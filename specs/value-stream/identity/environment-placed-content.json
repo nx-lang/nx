@@ -1,0 +1,65 @@
+{
+  "main.nx--iconGiven": [
+    {
+      "instances": [
+        [
+          "IconBox#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 161), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 42)]": []
+      },
+      "step": null
+    }
+  ],
+  "main.nx--inLogo": [
+    {
+      "instances": [
+        [
+          "Logo#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 144), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Instance(0, 3, 0), Hole(0), Node(0, 10), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 36)]": []
+      },
+      "step": null
+    }
+  ],
+  "main.nx--stamped": [
+    {
+      "instances": [
+        [
+          "Icon#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 66), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Instance(0, 3, 0), Hole(0), Node(0, 10), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Instance(0, 13, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 66), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Instance(0, 3, 0), Hole(0), Node(0, 10), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Instance(0, 13, 0)]) }, Component(0, 8)]": []
+      },
+      "step": null
+    }
+  ],
+  "main.nx--unrendered": [
+    {
+      "instances": [
+        [
+          "Box#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 103), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 29)]": []
+      },
+      "step": null
+    }
+  ],
+  "main.nx--viaArgument": [
+    {
+      "instances": [],
+      "states": {},
+      "step": null
+    }
+  ]
+}

@@ -480,7 +480,7 @@ export function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCa
   const items: Item[] = [];
   let len = 0;
   for (const value of values) {
-    const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+    const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
     len += placedLen(engine, placed);
     items.push({ value, placed });
   }
@@ -490,13 +490,32 @@ export function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCa
   block.listed = listed;
 }
 
-/** Places an item of a leaf, and counts the strings its values hold. */
-export function placeItem(engine: Engine, owner: Id, value: NxCanonicalValue, hint: Declared, ns: number): Placed {
-  const placed = place(engine, owner, value, hint, ns);
+/** Places the item at `index` of a leaf, and counts the strings its values hold. */
+export function placeItem(engine: Engine, owner: Id, index: number, value: NxCanonicalValue, hint: Declared, ns: number): Placed {
+  engine.placing.push({ leaf: owner, index, value, next: 0 });
+  let placed: Placed;
+  try {
+    placed = place(engine, owner, value, hint, ns);
+  } finally {
+    engine.placing.pop();
+  }
   if (engine.bytes) {
     holdPlaced(engine, placed);
   }
   return placed;
+}
+
+/** Numbers an instance just made among the instances the item being placed under `owner` has placed. */
+function number(engine: Engine, id: Id, owner: Id): void {
+  const entry = engine.placing[engine.placing.length - 1];
+  if (entry === undefined || entry.leaf !== owner) {
+    return;
+  }
+  const ordinal = entry.next;
+  entry.next = ordinal + 1;
+  if (ordinal !== 0) {
+    engine.live.writable(id).ordinal = ordinal;
+  }
 }
 
 /** Counts every string occurrence in the values of an item a live node now holds. */
@@ -822,6 +841,7 @@ function instance(engine: Engine, owner: Id, fragment: NxFragment, key: string, 
   engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
   const live = engine.live;
   const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [] });
+  number(engine, id, owner);
   // A plain computation runs where the first hole it feeds stands among the holes, and before any
   // hole it feeds.
   const ran = info.plain.map(() => false);
@@ -993,10 +1013,12 @@ function newComponent(
       contextAt(engine, linked, declaration),
     );
   }
-  return engine.live.insert(owner, {
+  const id = engine.live.insert(owner, {
     kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], emits: [], plain: [],
     carried: EMPTY, body: undefined,
   });
+  number(engine, id, owner);
+  return id;
 }
 
 /** How the template node of the component instance `id` gives its props. */

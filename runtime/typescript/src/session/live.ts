@@ -990,7 +990,7 @@ function dumpSlot(slot: Slot, generation: number): unknown {
   const made = (held: Made | undefined): unknown =>
     (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
   const plain = (held: readonly Plain[]): unknown => held.map((entry) => [comp(entry.comp), entry.values]);
-  const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, generation, watchers: [...slot.watchers].sort((left, right) => left - right) };
+  const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, ordinal: slot.ordinal, generation, watchers: [...slot.watchers].sort((left, right) => left - right) };
   switch (slot.kind) {
     case "root":
       return { ...base, args: slot.args.map(([at, c]) => [at, cell(c)]), child: slot.child ?? null };

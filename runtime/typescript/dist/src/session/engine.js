@@ -690,6 +690,8 @@ export class Engine {
     reads = NO_READS;
     /** The live tree the call works on. */
     live = new Live();
+    /** The items of leaves being placed, innermost last: an instance made under one is numbered among those the item placed. */
+    placing = [];
     /** The node id runs the call freed, which the next batch gives back. */
     released = [];
     /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */

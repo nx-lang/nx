@@ -1,0 +1,732 @@
+{
+  "main.nx--Page": [
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"\"",
+          "0"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"block\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"block\"",
+          "0"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"attr\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"attr\"",
+          "0"
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"call\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"call\"",
+          "0"
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"outer!\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"outer!\"",
+          "0"
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"gap 2 2\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"gap 2 2\"",
+          "0"
+        ]
+      },
+      "step": 8
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"page\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"page\"",
+          "0"
+        ]
+      },
+      "step": 10
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"card\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"card\"",
+          "0"
+        ]
+      },
+      "step": 12
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"card\"",
+            "1"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"card\"",
+          "1"
+        ]
+      },
+      "step": 14
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"bundle 6 2\"",
+            "1"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"bundle 6 2\"",
+          "1"
+        ]
+      },
+      "step": 16
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"block\"",
+            "1"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Component(0, 19)]": [
+          "\"block\"",
+          "1"
+        ]
+      },
+      "step": 18
+    }
+  ],
+  "main.nx--root": [
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"\"",
+          "0"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"block\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"block\"",
+          "0"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"attr\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"attr\"",
+          "0"
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"call\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"call\"",
+          "0"
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"outer!\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"outer!\"",
+          "0"
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"gap 2 2\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"gap 2 2\"",
+          "0"
+        ]
+      },
+      "step": 8
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"page\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"page\"",
+          "0"
+        ]
+      },
+      "step": 10
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"card\"",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"card\"",
+          "0"
+        ]
+      },
+      "step": 12
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"card\"",
+            "1"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"card\"",
+          "1"
+        ]
+      },
+      "step": 14
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"bundle 6 2\"",
+            "1"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"bundle 6 2\"",
+          "1"
+        ]
+      },
+      "step": 16
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"block\"",
+            "1"
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Box#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/Card#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 6, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 16)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 7, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]) }, Component(0, 17)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19), Node(0, 148), Item { index: 0, data: None, ordinal: 0, creator: Some([Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]) }, Component(0, 4)]": [],
+        "[Node(0, 149), Item { index: 0, data: None, ordinal: 0, creator: Some([]) }, Component(0, 19)]": [
+          "\"block\"",
+          "1"
+        ]
+      },
+      "step": 18
+    }
+  ]
+}

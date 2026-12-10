@@ -13,6 +13,7 @@ import { linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
 import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
+import * as identity from "../dist/src/session/identity.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
@@ -1047,6 +1048,74 @@ check("kept.rs: a variant no record holds an edge to is dropped when the call en
   mirror.apply(session.flush());
   equal(kept().variants.length, 1, "the default is kept again");
   equal(kept().orphans, [], "and its use is linked");
+  reads(session, mirror);
+});
+
+check("identity.rs: a value, a path and a reload path are written as Rust writes them", () => {
+  const moduleOf = () => 0;
+  const written = (value) => identity.signature(value, moduleOf);
+  equal(written(true), "true");
+  equal(written(7), "7");
+  equal(written(-3), "-3");
+  equal(written(1.5), "f3ff8000000000000", "a float by the bits of its double");
+  equal(written("a\"b\\c\nd\u0001"), "\"a\\\"b\\\\c\\nd\\u{1}\"", "a string as {:?} writes it");
+  equal(written([]), "[]");
+  equal(written([1, "x"]), "[1,\"x\",]");
+  equal(written({ $type: "Entry", id: 1, name: "n" }), "Entry{id=1,name=\"n\",}");
+  equal(written({ $type: "Model", entries: [{ $type: "Entry", id: 1, name: "n" }] }), "Model{entries=[Entry{id=1,name=\"n\",},],}");
+  const path = [
+    { kind: "component", module: 0, index: 1 }, { kind: "node", module: 0, node: 2 },
+    { kind: "item", index: 0, data: "E{id=1,}", ordinal: 1, creator: [{ kind: "component", module: 0, index: 1 }] },
+    { kind: "keyed", key: "\"a\"" }, { kind: "row", index: 3 }, { kind: "hole", hole: 0 }, { kind: "instance", module: 0, template: 1, tnode: 2 },
+    { kind: "item", index: 2, data: undefined, ordinal: 0, creator: undefined },
+  ];
+  equal(
+    identity.writtenPath(path),
+    "[Component(0, 1), Node(0, 2), Item { index: 0, data: Some(\"E{id=1,}\"), ordinal: 1, creator: Some([Component(0, 1)]) }, "
+      + "Keyed(\"\\\"a\\\"\"), Row(3), Hole(0), Instance(0, 1, 2), Item { index: 2, data: None, ordinal: 0, creator: None }]",
+    "a path as {:?} writes its steps",
+  );
+  // The next ordinal of each kind under one enclosing instance: a component, by its module and its name, and the keys.
+  const ordinals = new identity.Ordinals();
+  const page = ordinals.step("main.nx", "Page", []);
+  const todo = [ordinals.step("main.nx", "TodoList", ["\"a\""]), ordinals.step("main.nx", "TodoList", ["\"a\""]), ordinals.step("main.nx", "TodoList", ["\"b\""])];
+  equal(todo.map((step) => step.ordinal), [0, 1, 0], "the ordinals of instances with the same keys and with others");
+  equal(ordinals.step("other.nx", "Page", []).ordinal, 0, "a component of the same name in another module is another kind");
+  equal(identity.writtenReloadPath([page, todo[0]], () => false), "Page#0/TodoList[\"a\"]#0");
+  equal(identity.writtenReloadPath([page, todo[1]], (name) => name === "Page"), "main.nx::Page#0/TodoList[\"a\"]#1", "a name two modules declare is written with its module");
+  equal(identity.writtenReloadPath([{ module: "m", name: "Cell", keys: ["1", "\"x\""], ordinal: 2 }], () => false), "Cell[1,\"x\"]#2", "the keys outermost first");
+});
+
+check("identity.rs: identity paths and reload paths tell the instances of a tree apart", () => {
+  // `Listing` places a counter for each entry three ways: in rows keyed by the entry's id, in rows
+  // keyed by position, and as labels. A path names an instance by where it stands, and a reload
+  // path by its component, the keys around it and its number among the like.
+  const { session, mirror } = open("session-updates", "Listing");
+  const identity = () => $session.identity(session);
+  const first = identity();
+  equal(first.instances.map(([path]) => path), [
+    "Listing#0", "Listing#0/Counter[1]#0", "Listing#0/Counter[2]#0", "Listing#0/Counter[3]#0",
+    "Listing#0/Counter[0]#0", "Listing#0/Counter[1]#1", "Listing#0/Counter[2]#1",
+  ], "the reload paths, in tree order");
+  equal(first.states.length, 7, "one identity path for each instance");
+  equal(new Set(first.states.map(([path]) => path)).size, 7, "no two instances share a path");
+  assert(first.states.every(([path]) => path.startsWith("[Component(0, ")), "every path starts at the root's component");
+  assert(first.states.some(([path]) => path.includes("Keyed(\"1\")")), "a keyed row is a step by its key");
+  equal(first.states.map(([path]) => path), [...first.states.map(([path]) => path)].sort(), "the paths are in the order of their texts");
+  // Rotating the entries moves the keyed rows: each counter keeps its path and its reload path,
+  // and the rows keyed by position keep theirs with other state.
+  const keyed = (held) => held.instances.filter(([path]) => /Counter\[\d\]#0$/.test(path) && !path.endsWith("[0]#0"));
+  session.dispatch(tap(session, mirror, 2));
+  mirror.apply(session.flush());
+  const rotated = identity();
+  equal(rotated.instances.map(([path]) => path).slice(1, 4), ["Listing#0/Counter[2]#0", "Listing#0/Counter[3]#0", "Listing#0/Counter[1]#0"], "the keyed rows in their new order");
+  equal(stable(keyed(rotated).sort()), stable(keyed(first).sort()), "each keyed counter keeps its state under its path");
+  const paths = (held) => held.states.map(([path]) => path);
+  equal(paths(rotated), paths(first), "the identity paths after the rows moved");
+  // An instance that is dropped takes its path with it.
+  session.dispatch(tap(session, mirror, 1));
+  mirror.apply(session.flush());
+  equal(identity().states.length, 5, "the paths after an entry is dropped");
   reads(session, mirror);
 });
 

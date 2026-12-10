@@ -24,6 +24,7 @@ import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
 import { Journaled, type CompRef } from "./journal.js";
+import type { Placing } from "./identity.js";
 import { type VariantId } from "./kept.js";
 /** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
 export interface Reads {
@@ -236,6 +237,8 @@ export declare class Engine implements EngineHooks {
     reads: Reads;
     /** The live tree the call works on. */
     live: Live;
+    /** The items of leaves being placed, innermost last: an instance made under one is numbered among those the item placed. */
+    placing: Placing[];
     /** The node id runs the call freed, which the next batch gives back. */
     released: (readonly [number, number])[];
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */

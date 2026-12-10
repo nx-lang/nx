@@ -547,6 +547,16 @@ fn run_step(
 
 /// Runs a script: the batches the session writes, end to end, and what is recorded beside them.
 fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Json) {
+    run_watched(corpus, script, &mut |_, _| {})
+}
+
+/// Runs a script as [`run`] does, and shows `watch` the session after its start, with no step,
+/// and after each step, with the step's number.
+fn run_watched(
+    corpus: &BTreeMap<String, CorpusProgram>,
+    script: &Json,
+    watch: &mut dyn FnMut(Option<usize>, &Session),
+) -> (Vec<u8>, Json) {
     let name = script["program"].as_str().expect("program");
     let program = corpus
         .get(name)
@@ -587,10 +597,12 @@ fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Jso
                 runner.mirror.read_value(),
                 "{at}: render_once"
             );
+            watch(None, &session);
             let mut recorded: Vec<Json> = Vec::with_capacity(steps.len());
             for (index, found) in steps.iter().enumerate() {
                 let at = format!("{at} step {index}");
                 let (step, undone) = runner.step(&at, index, &mut session, found);
+                watch(Some(index), &session);
                 // The batch stays in the stream, and its step says that it was undone.
                 if let Some(undone) = undone {
                     recorded[undone]["undone"] = json!(true);
@@ -1023,4 +1035,75 @@ fn the_limit_probes_are_recorded() {
         });
         assert_eq!(recorded, pretty(&found), "{}", path.display());
     }
+}
+
+fn identity_root() -> PathBuf {
+    corpus_root().join("../value-stream/identity")
+}
+
+/// What a session's component instances are told apart by, as the session holds them now: each
+/// identity path written out with the state there, and each reload path, in tree order, with
+/// the state there.
+fn identity(session: &Session) -> Json {
+    let instances: Vec<Json> = session
+        .reload_instances()
+        .into_iter()
+        .map(|(path, state, _)| json!([path, state]))
+        .collect();
+    json!({ "states": session.states(), "instances": instances })
+}
+
+/// The identity records: for every script, the identity paths and the reload paths of the
+/// session's component instances after the start and after each step that changed them, with
+/// each instance's state as a path writes a value. A runtime that implements a session computes
+/// the same texts over its own tree, so two runtimes tell instances apart alike. With
+/// `NX_UPDATE_CORPUS=1` the test writes them.
+#[test]
+fn the_identity_paths_are_recorded() {
+    let corpus: BTreeMap<String, CorpusProgram> = load_corpus()
+        .into_iter()
+        .map(|program| (program.name.clone(), program))
+        .collect();
+    let mut programs: BTreeMap<String, BTreeMap<String, Json>> = BTreeMap::new();
+    for path in scripts_on_disk() {
+        let script: Json =
+            serde_json::from_str(&fs::read_to_string(&path).expect("a script")).expect("a script");
+        let mut entries: Vec<Json> = Vec::new();
+        let mut last = None;
+        run_watched(&corpus, &script, &mut |step, session| {
+            let found = identity(session);
+            if last.as_ref() != Some(&found) {
+                let mut entry = found.clone();
+                entry["step"] = json!(step);
+                entries.push(entry);
+                last = Some(found);
+            }
+        });
+        let name = path
+            .file_name()
+            .expect("a script's name")
+            .to_string_lossy()
+            .trim_end_matches(".json")
+            .to_string();
+        programs
+            .entry(script["program"].as_str().expect("program").to_string())
+            .or_default()
+            .insert(name, json!(entries));
+    }
+    let mut instances = 0;
+    for (program, scripts) in &programs {
+        let path = identity_root().join(format!("{program}.json"));
+        let found = pretty(&json!(scripts));
+        instances += found.matches("Component(").count();
+        if updating() {
+            fs::create_dir_all(identity_root()).expect("the directory");
+            fs::write(&path, found).expect("the identity record");
+            continue;
+        }
+        let recorded = fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!("{}: {error}; run with NX_UPDATE_CORPUS=1", path.display())
+        });
+        assert_eq!(recorded, found, "{}", path.display());
+    }
+    assert!(instances > 100, "only {instances} instances are recorded");
 }

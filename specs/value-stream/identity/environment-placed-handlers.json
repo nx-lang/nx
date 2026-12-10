@@ -1,0 +1,108 @@
+{
+  "main.nx--Framed": [
+    {
+      "instances": [
+        [
+          "Framed#0",
+          [
+            "\"\""
+          ]
+        ],
+        [
+          "Framed#0/Box#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 8), Node(0, 50), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 8)]) }, Instance(0, 12, 0), Hole(0), Node(0, 47), Node(0, 46), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 8), Node(0, 50), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 8)]) }, Instance(0, 12, 0)]) }, Component(0, 7)]": [],
+        "[Component(0, 8)]": [
+          "\"\""
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Framed#0",
+          [
+            "\"page\""
+          ]
+        ],
+        [
+          "Framed#0/Box#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 8), Node(0, 50), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 8)]) }, Instance(0, 12, 0), Hole(0), Node(0, 47), Node(0, 46), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 8), Node(0, 50), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 8)]) }, Instance(0, 12, 0)]) }, Component(0, 7)]": [],
+        "[Component(0, 8)]": [
+          "\"page\""
+        ]
+      },
+      "step": 0
+    }
+  ],
+  "main.nx--Page": [
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"\"",
+            "[]",
+            "b{tone=\"light\",}"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 6)]": [
+          "\"\"",
+          "[]",
+          "b{tone=\"light\",}"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"light\"",
+            "[]",
+            "b{tone=\"light\",}"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 6)]": [
+          "\"light\"",
+          "[]",
+          "b{tone=\"light\",}"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "\"light\"",
+            "b{tone=\"light\",}",
+            "b{tone=\"light\",}"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 6)]": [
+          "\"light\"",
+          "b{tone=\"light\",}",
+          "b{tone=\"light\",}"
+        ]
+      },
+      "step": 2
+    }
+  ]
+}

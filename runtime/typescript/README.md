@@ -757,7 +757,7 @@ The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
 
 The root entry's `$internals` and the session entries' `$session` are how the package's own
 entries and tests reach one another. In the metered entry `$session` also holds what the tests
-read of a session: `dump`, `clone`, `setLimits` and `probe`, the counts of the session's own
+read of a session: `dump`, `clone`, `setLimits`, `identity` and `probe`, the counts of the session's own
 mechanism and the faults a test plants; the guarded bundle holds none of them. They are internal
 and test-only: not an API, and they change without notice. The declarations keep `$internals` and
 `$session` (marked `@internal`) rather than strip
@@ -974,7 +974,7 @@ reports for the request.
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
 | `src/internals.ts` | What the session entries take from the root entry, exported from it as `$internals` |
-| `src/session/` | The template engine's first build, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, the `session` entry) and `metered.ts` (the `session/metered` entry), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, fuel), `place.ts` (instantiation, placement, components, keys), `live.ts` (the live tree), `kept.ts` (the derived results kept across calls, with their edges and revisions), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `tables.ts` (node ids, strings, types, templates and handler tokens in order of first use), `encode.ts` (symbolic ops written as a batch through `@nx-lang/value-stream`), `options.ts` (the render limits) and `meter.ts` (fuel and the meter report) |
+| `src/session/` | The template engine's first build, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, the `session` entry) and `metered.ts` (the `session/metered` entry), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, fuel), `place.ts` (instantiation, placement, components, keys), `live.ts` (the live tree), `kept.ts` (the derived results kept across calls, with their edges and revisions), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `tables.ts` (node ids, strings, types, templates and handler tokens in order of first use), `encode.ts` (symbolic ops written as a batch through `@nx-lang/value-stream`), `options.ts` (the render limits) and `meter.ts` (fuel and the meter report) |
 | `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing, then the two session bundles, `dist/src/session/index.js` and `dist/src/session/metered.js`, minified, which import the root entry and `@nx-lang/value-stream` |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |

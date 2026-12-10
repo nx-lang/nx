@@ -40,6 +40,7 @@ import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder, type Declared } from "./schema.js";
 import { Journaled, compSlot, type CompRef } from "./journal.js";
+import type { Placing } from "./identity.js";
 import { computationUser, type Validity, type VariantId } from "./kept.js";
 
 declare const METERED: boolean | undefined;
@@ -867,6 +868,8 @@ export class Engine implements EngineHooks {
   reads: Reads = NO_READS;
   /** The live tree the call works on. */
   live = new Live();
+  /** The items of leaves being placed, innermost last: an instance made under one is numbered among those the item placed. */
+  placing: Placing[] = [];
   /** The node id runs the call freed, which the next batch gives back. */
   released: (readonly [number, number])[] = [];
   /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */

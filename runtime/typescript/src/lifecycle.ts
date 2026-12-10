@@ -38,6 +38,8 @@ export interface ActionHandlerValue {
   readonly actionSlot: number;
   /** The declaration key of the component whose body bound the handler, or `undefined` at the root. */
   readonly owner: string | undefined;
+  /** The handler node's index in that module's node table. */
+  readonly node: number;
   readonly body: number;
   /** The frame as it stood when the handler was created: the by-value capture. */
   readonly captured: readonly NxCanonicalValue[];

@@ -58,8 +58,8 @@ export declare function signature(engine: Engine, value: NxCanonicalValue): stri
 export declare function itemsOf(engine: Engine, block: BlockSlot, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean];
 /** Places the items of a new leaf. */
 export declare function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void;
-/** Places an item of a leaf, and counts the strings its values hold. */
-export declare function placeItem(engine: Engine, owner: Id, value: NxCanonicalValue, hint: Declared, ns: number): Placed;
+/** Places the item at `index` of a leaf, and counts the strings its values hold. */
+export declare function placeItem(engine: Engine, owner: Id, index: number, value: NxCanonicalValue, hint: Declared, ns: number): Placed;
 /** Counts every string occurrence in the values of an item a live node now holds. */
 export declare function holdPlaced(engine: Engine, placed: Placed): void;
 /** How many items of the stream a placed item is. */

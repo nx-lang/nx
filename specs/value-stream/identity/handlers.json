@@ -1,0 +1,484 @@
+{
+  "main.nx--Counter": [
+    {
+      "instances": [
+        [
+          "Counter#0",
+          [
+            "0",
+            "\"count\""
+          ]
+        ],
+        [
+          "Counter#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 22), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Component(0, 6)]": [],
+        "[Component(0, 10)]": [
+          "0",
+          "\"count\""
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Counter#0",
+          [
+            "2",
+            "\"count\""
+          ]
+        ],
+        [
+          "Counter#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 22), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Component(0, 6)]": [],
+        "[Component(0, 10)]": [
+          "2",
+          "\"count\""
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Counter#0",
+          [
+            "6",
+            "\"count\""
+          ]
+        ],
+        [
+          "Counter#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 22), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Component(0, 6)]": [],
+        "[Component(0, 10)]": [
+          "6",
+          "\"count\""
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Counter#0",
+          [
+            "0",
+            "\"count\""
+          ]
+        ],
+        [
+          "Counter#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 22), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Component(0, 6)]": [],
+        "[Component(0, 10)]": [
+          "0",
+          "\"count\""
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Counter#0",
+          [
+            "2",
+            "\"count\""
+          ]
+        ],
+        [
+          "Counter#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 22), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Component(0, 6)]": [],
+        "[Component(0, 10)]": [
+          "2",
+          "\"count\""
+        ]
+      },
+      "step": 8
+    }
+  ],
+  "main.nx--Diffed": [
+    {
+      "instances": [
+        [
+          "Diffed#0",
+          [
+            "0",
+            "[]"
+          ]
+        ],
+        [
+          "Diffed#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 15), Node(0, 97), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 15)]) }, Component(0, 6)]": [],
+        "[Component(0, 15)]": [
+          "0",
+          "[]"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Diffed#0",
+          [
+            "1",
+            "\"tapped\""
+          ]
+        ],
+        [
+          "Diffed#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 15), Node(0, 97), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 15)]) }, Component(0, 6)]": [],
+        "[Component(0, 15)]": [
+          "1",
+          "\"tapped\""
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Diffed#0",
+          [
+            "1",
+            "[]"
+          ]
+        ],
+        [
+          "Diffed#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 15), Node(0, 97), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 15)]) }, Component(0, 6)]": [],
+        "[Component(0, 15)]": [
+          "1",
+          "[]"
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Diffed#0",
+          [
+            "2",
+            "\"tapped\""
+          ]
+        ],
+        [
+          "Diffed#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 15), Node(0, 97), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 15)]) }, Component(0, 6)]": [],
+        "[Component(0, 15)]": [
+          "2",
+          "\"tapped\""
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Diffed#0",
+          [
+            "3",
+            "\"tapped\""
+          ]
+        ],
+        [
+          "Diffed#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 15), Node(0, 97), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 15)]) }, Component(0, 6)]": [],
+        "[Component(0, 15)]": [
+          "3",
+          "\"tapped\""
+        ]
+      },
+      "step": 5
+    }
+  ],
+  "main.nx--Page": [
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "0",
+            "\"\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#0",
+          [
+            "\"Find\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#1",
+          [
+            "\"Again\""
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 3, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Find\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 4, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Again\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]": [],
+        "[Component(0, 14)]": [
+          "0",
+          "\"\""
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "1",
+            "\"\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#0",
+          [
+            "\"Find\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#1",
+          [
+            "\"Again\""
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 3, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Find\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 4, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Again\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]": [],
+        "[Component(0, 14)]": [
+          "1",
+          "\"\""
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "2",
+            "\"\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#0",
+          [
+            "\"Find\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#1",
+          [
+            "\"Again\""
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 3, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Find\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 4, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Again\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]": [],
+        "[Component(0, 14)]": [
+          "2",
+          "\"\""
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "3",
+            "\"\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0",
+          []
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#0",
+          [
+            "\"Find\""
+          ]
+        ],
+        [
+          "Page#0/Stack#0/SearchBox#1",
+          [
+            "\"Again\""
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 3, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Find\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6), Node(0, 1), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Instance(0, 0, 0), Hole(0), Node(0, 0), Item { index: 4, data: None, ordinal: 0, creator: Some([Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]) }, Component(0, 13)]": [
+          "\"Again\""
+        ],
+        "[Component(0, 14), Node(0, 73), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 14)]) }, Component(0, 6)]": [],
+        "[Component(0, 14)]": [
+          "3",
+          "\"\""
+        ]
+      },
+      "step": 3
+    }
+  ],
+  "main.nx--Tens": [
+    {
+      "instances": [
+        [
+          "Tens#0",
+          [
+            "0"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 12)]": [
+          "0"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Tens#0",
+          [
+            "11"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 12)]": [
+          "11"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Tens#0",
+          [
+            "21"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 12)]": [
+          "21"
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Tens#0",
+          [
+            "121"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 12)]": [
+          "121"
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Tens#0",
+          [
+            "11"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 12)]": [
+          "11"
+        ]
+      },
+      "step": 6
+    }
+  ]
+}

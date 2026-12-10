@@ -1401,6 +1401,7 @@ function evalActionHandler(context: EvalContext, nodeIndex: number, entry: Uint3
     action,
     actionSlot: entry[6]!,
     owner: owner === undefined ? undefined : `${owner.linked.module.identity}::${owner.declaration.name}`,
+    node: nodeIndex,
     body: entry[9]!,
     captured: capturedSlots(context, nodeIndex),
     environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : undefined,

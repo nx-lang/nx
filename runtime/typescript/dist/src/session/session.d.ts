@@ -117,12 +117,28 @@ export declare function startSession(program: NxPreparedProgram | NxPreparedModu
 export declare function startSession<R>(program: NxPreparedProgram | NxPreparedModule, options: NxSessionStart & {
     sink: NxSink<R>;
 }): NxSession<R>;
+/**
+ * What a session's component instances are told apart by, as the Rust session's tests write it:
+ * each identity path written out, in the order of the texts, with the state there, and each reload
+ * path, in tree order, with the state there. A state value is written as an identity path writes
+ * data.
+ */
+export interface NxSessionIdentity {
+    readonly states: readonly (readonly [string, readonly string[]])[];
+    readonly instances: readonly (readonly [string, readonly string[]])[];
+    /**
+     * For each entry of `instances`, what the tree says of the instance by itself: the reload path
+     * of the instance that encloses it, or `null` for none, and the keys of the keyed rows between.
+     */
+    readonly enclosing: readonly (readonly [string | null, readonly string[]])[];
+}
 /** @internal What the metered entry's `$session` reads of a session; `undefined` in the guarded build. */
 export declare const sessionInternals: {
     dump: (session: NxSession<unknown>) => unknown;
     clone: <R>(session: NxSession<R>) => NxSession<R>;
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits) => void;
     liveItems: (session: NxSession<unknown>) => number;
+    identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;
 } | undefined;

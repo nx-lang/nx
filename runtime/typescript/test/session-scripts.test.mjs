@@ -34,6 +34,7 @@ const only = process.env.NX_SCRIPT_ONLY;
 let failures = 0;
 let passed = 0;
 let steps = 0;
+let identitiesChecked = 0;
 const cutAt = [];
 
 const programs = new Map();
@@ -258,7 +259,7 @@ function sameBytes(found, wanted, at) {
  * Runs one script on one entry. `inProcess` sends dispatches with `dispatchActions` in place of
  * bytes. Returns what a second run is compared with: the batches and the fuel of each call.
  */
-function runScript(entry, label, script, expected, batches, inProcess) {
+function runScript(entry, label, script, expected, batches, inProcess, identities) {
   const { startSession, $session } = entry;
   const metered = $session.metered;
   const program = link(loadProgram(script.program), script.module);
@@ -310,6 +311,38 @@ function runScript(entry, label, script, expected, batches, inProcess) {
   };
   wrote(`${label} start`, session.firstBatch, expected.start);
   meter(`${label} start`, expected.start);
+
+  // The identity record of the script: what the Rust session's instances are told apart by after
+  // the start and after each step that changed it. An entry holds until the next one.
+  let identityAt = -1;
+  const sameIdentity = (at, step) => {
+    if (!metered) {
+      return;
+    }
+    if (identities === undefined) {
+      throw new Error(`${at}: the script has no identity record: run the Rust session scripts with NX_UPDATE_CORPUS=1`);
+    }
+    while (identityAt + 1 < identities.length && (identities[identityAt + 1].step ?? -1) <= step) {
+      identityAt += 1;
+    }
+    const wanted = identities[identityAt];
+    const found = $session.identity(session);
+    sameJson(found.states, Object.entries(wanted.states).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)), `${at}: the identity paths`);
+    sameJson(found.instances, wanted.instances, `${at}: the reload paths`);
+    // Each instance's reload path is the enclosing instance's and one step more, with the keys
+    // between the two: what a reload reads of the new tree as it builds it.
+    found.instances.forEach(([path], index) => {
+      const [above, keys] = found.enclosing[index];
+      const last = path.slice(path.lastIndexOf("/", path.lastIndexOf("#")) + 1);
+      const prefix = `${above === null ? "" : `${above}/`}`;
+      const between = keys.length === 0 ? "" : `[${keys.join(",")}]`;
+      if (!path.startsWith(prefix) || path.slice(prefix.length) !== last || !last.replace(/#\d+$/, "").endsWith(between) || (between === "" && last.includes("["))) {
+        throw new Error(`${at}: the instance ${path} is enclosed by ${above} under the keys ${JSON.stringify(keys)}`);
+      }
+    });
+    identitiesChecked += 1;
+  };
+  sameIdentity(`${label} start`, -1);
 
   const dumpOf = () => (metered ? plain($session.dump(session)) : undefined);
   let flushed = metered ? JSON.parse(dumpOf()) : undefined;
@@ -440,10 +473,20 @@ function runScript(entry, label, script, expected, batches, inProcess) {
         flushed = after;
       }
     }
+    sameIdentity(at, index);
   }
   session.dispose();
   session.dispose();
   return trace;
+}
+
+/** The identity records of a program's scripts (`specs/value-stream/identity`), by script. */
+const identityRecords = new Map();
+function identitiesOf(program) {
+  if (!identityRecords.has(program)) {
+    identityRecords.set(program, JSON.parse(readFileSync(join(scriptsRoot, "../identity", `${program}.json`), "utf8")));
+  }
+  return identityRecords.get(program);
 }
 
 let scripts = 0;
@@ -468,11 +511,11 @@ for (const name of readdirSync(scriptsRoot).sort()) {
       const path = join(dir, `${stem}.nxcs`);
       const batches = existsSync(path) ? splitBatches(new Uint8Array(readFileSync(path))) : [];
       const before = cutAt.length;
-      const metered = runScript(meteredEntry, label, script, expected, batches, false);
+      const metered = runScript(meteredEntry, label, script, expected, batches, false, identitiesOf(name)[stem]);
       // The guarded bundle writes the same batches for the same fuel, and so does a run whose
       // dispatches are sent in process.
       for (const [what, entry, inProcess] of [["the guarded bundle", guardedEntry, false], ["dispatchActions", meteredEntry, true]]) {
-        const again = runScript(entry, `${label} [${what}]`, script, expected, batches, inProcess);
+        const again = runScript(entry, `${label} [${what}]`, script, expected, batches, inProcess, identitiesOf(name)[stem]);
         // A cut is listed once, for the first run.
         cutAt.length = Math.min(cutAt.length, before + 1);
         if (again.length !== metered.length) {
@@ -597,6 +640,7 @@ for (const file of only === undefined && existsSync(probesRoot) ? readdirSync(pr
 console.log(`# limit probes: ${sweeps} sweeps, ${probed} runs`);
 
 console.log(`# session scripts: ${passed} of ${scripts} pass, ${steps} steps run on three runs`);
+console.log(`# identity records: ${identitiesChecked} comparisons of the identity paths and the reload paths with Rust's`);
 if (cutAt.length > 0) {
   console.log(`# ${cutAt.length} scripts cut at a step a later part runs:`);
   for (const line of cutAt) {

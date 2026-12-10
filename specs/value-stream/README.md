@@ -13,6 +13,7 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind, namespaces, and realized items (realized, replaced, re-indexed, released, an id reused, and a reset with items realized). |
 | `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
 | `runtime/<program>/` | Session scripts over conformance corpus programs, with the batches the Rust runtime's session writes for each and what a mirror reads after each step. See [Session scripts](#session-scripts). |
+| `identity/` | One `<program>.json` for each program with session scripts: the identity paths and the reload paths of the session's component instances, with their state, after each script's start and after each step that changed them. See [Identity records](#identity-records). |
 | `render-once/` | One `<program>.json` for each conformance corpus program: the rendered value, the fuel and the meter report of `render_once` for every function entrypoint. A lifecycle's start is in its session script, not here. See [Meter reports](#meter-reports). |
 | `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, the realized-item refusals (an element that is not live or not an element, a field out of range, an id realized elsewhere, an index or release of an id not realized, a `FREE` of an element with realized items or of an ancestor of one, leaked content, an item op in a reset batch), and dispatch batches the producer refuses. |
 
@@ -234,6 +235,41 @@ reload, so a script is run up to its first `realizeItem`, `releaseItem`, `undoFl
 step: the *cut list*, which the test prints with the step each script was cut at. Today that is
 every script of `realized-items` and of `hot-reload`; the scripts of the other
 programs run whole.
+
+## Identity records
+
+A session tells its component instances apart two ways, and `identity/<program>.json` records
+both for every script of the program, so that two runtimes tell them apart alike. An *identity
+path* says where an instance stands in the session's tree, in terms a second build of the same
+output gives the same instance: a build that starts over carries state from one tree to the next
+by it. A *reload path* says where an instance stands among the instances of its component, in
+terms that hold across two programs: `Page#0/TodoList["a"]#0` is the first `TodoList` under the
+keyed row `"a"` of the first `Page`.
+
+A file is one object with a member for each script, by the script's file name without `.json`.
+A script's value is a list of entries, the first for the session after its start (`"step": null`)
+and one more for each step after which anything differs from the entry before, with the step's
+number. An entry holds until the next one:
+
+| Member | Meaning |
+| --- | --- |
+| `step` | `null` for the start, or the number of the step the entry is the state after. |
+| `states` | For each component instance, its identity path written out, with its state values. The members are in the order of the paths' texts. |
+| `instances` | Each component instance outside realized items, in tree order: its reload path written out, and its state values. |
+
+An identity path is written as Rust's `{:?}` writes its steps, from the root down:
+`Component(module, declaration)`, `Instance(module, template, node)`, `Hole(index)`,
+`Node(module, node)` for a block, `Row(index)` or `Keyed(key)` for a row,
+`Item { index, data, ordinal, creator }` for an item of a value hole, and
+`Realized(node, field, key)` for a realized item. A state value and a key are written as a path
+tells data apart: a string in quotes with Rust's escapes, an int in decimal, a float as `f` and
+the hex digits of its bits, a list as its items each followed by `,` in brackets, and a record as
+its type name and its fields, each `name=value,`, in braces.
+
+`the_identity_paths_are_recorded` in `tests/session_scripts.rs` writes the files with
+`NX_UPDATE_CORPUS=1` and compares them otherwise. The TypeScript session computes both paths over
+its own tree (`session/identity.ts`), and `test/session-scripts.test.mjs` compares them with the
+entry in force after the start and after every step it runs.
 
 ## Meter reports
 

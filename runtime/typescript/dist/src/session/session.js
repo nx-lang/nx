@@ -21,6 +21,7 @@ import { irBodies } from "./bodies.js";
 import { commit } from "./commit.js";
 import { runHandler } from "./dispatch.js";
 import { Engine, statics } from "./engine.js";
+import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { Journaled } from "./journal.js";
 import { Live } from "./live.js";
@@ -240,6 +241,7 @@ class Session {
                 engine.ops = [];
                 engine.frees = [];
                 engine.released = [];
+                engine.placing = [];
                 engine.meter.begin(this.#limits.maxFuel);
                 engine.beginCall(keeping);
                 saved = engine.meter.saveCounts();
@@ -683,6 +685,23 @@ class Session {
             liveItems(session) {
                 return session.#now.live.liveItems;
             },
+            identity(session) {
+                const live = session.#now.live;
+                const engine = session.#engine;
+                const moduleOf = (linked) => engine.module(linked);
+                // A name is written with its module where more than one module declares a component of it.
+                const qualified = (name) => engine.statics.linked.filter((linked) => linked.module.declarationsByName.get(name)?.kind.tag === "component").length > 1;
+                const found = reloadStates(live, moduleOf);
+                const written = new Map(found.map((held) => [held.id, writtenReloadPath(held.path, qualified)]));
+                return {
+                    states: statesWritten(live, moduleOf),
+                    instances: found.map((held) => [written.get(held.id), held.state.map((value) => signature(value, moduleOf))]),
+                    enclosing: found.map((held) => {
+                        const [above, keys] = enclosingInstance(live, held.id, moduleOf);
+                        return [above === undefined ? null : written.get(above) ?? null, keys];
+                    }),
+                };
+            },
         }
         : undefined;
     /** The objects of the program, which a dump names and does not write out. */
@@ -779,6 +798,7 @@ export const sessionInternals = metered
         clone: (session) => Session.internals.clone(session),
         setLimits: (session, limits) => Session.internals.setLimits(session, limits),
         liveItems: (session) => Session.internals.liveItems(session),
+        identity: (session) => Session.internals.identity(session),
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,
     }

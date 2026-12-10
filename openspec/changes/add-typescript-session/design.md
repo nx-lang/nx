@@ -1025,9 +1025,9 @@ every part has landed and the gate of D12 and D13 is met or its misses are accep
 
 Part B1 is `runtime/typescript/src/session/`: `session.ts` (`startSession` and the session shell),
 `live.ts` (the tree by id in pages of 256, the write barrier, cells, records and the kept store),
-`journal.ts` (Rust's `Journaled`), `kept.ts` (the store of Rust's `kept.rs`), `commit.ts` and `sink.ts` (D4),
-`flush.ts` (Rust's `flush.rs`),
-`dispatch.ts`, `probe.ts`, and the update halves of `engine.ts` and `place.ts`. `encode.ts` became
+`journal.ts` (Rust's `Journaled`), `kept.ts` (the store of Rust's `kept.rs`), `commit.ts` and
+`sink.ts` (D4), `flush.ts` (Rust's `flush.rs`), `dispatch.ts`, `identity.ts` (Rust's
+`identity.rs`), `probe.ts`, and the update halves of `engine.ts` and `place.ts`. `encode.ts` became
 `commit.ts`, and part H's seam (`$session.start`, `first-build.ts`) is gone: the benchmark pages
 start a session, and the `DomSink` spike is an `NxSink` (checked against `DomApplier` under jsdom
 for 0, 1, 10 and 1,000 rows).
@@ -1067,6 +1067,25 @@ and reads the default under a provide of the root's own; before the port each di
 in a later step (the fuel, the meter's sites). Three tests in `test/session-api.test.mjs` read the
 store through `$session.dump`: the ported `rollback.rs` test below, the cutoff with a failed flush
 that leaves the store as the last flush left it, and the sweep.
+
+**Identity paths (task 7.1).** `session/identity.ts` is Rust's `identity.rs`: the identity path of
+a slot (`pathOf`, with the scope that made a fragment and the item being placed), the state of
+every instance by its path (`states`, `statesWritten`), and the reload paths (`reloadStates`,
+`Ordinals`, `enclosingInstance`, `writtenReloadPath`), with `signature`, the text a path tells
+data apart by. The engine numbers an instance among those its item placed, as Rust's `number`
+does (`Engine.placing`, a slot's `ordinal`). Nothing in part B1 reads a path: a reload does, in
+stage 3, through the engine's `seeded` hook. They are tested against Rust: the Rust runner writes
+`specs/value-stream/identity/<program>.json`, the identity paths and reload paths of every
+instance with its state after each script's start and after each step that changed them, from
+`Session::states` and `Session::reload_instances`, which Rust's own tests compare a session with
+its rebuild model and a reload's report by. `test/session-scripts.test.mjs` compares
+`$session.identity` with the entry in force after the start and after every step it runs (952
+comparisons), and checks each instance's reload path against `enclosingInstance`. Two things
+differ from Rust's texts. This runtime holds an `int` and a `float` as one kind of number, so a
+float that holds an integer is written as the integer is, where Rust writes its bits; no step
+the runner runs holds one in a key or in state. A string's escapes follow Rust's `{:?}` for quotes, backslashes
+and control characters, and not its table of other unprintable characters. A handler value gained
+its node's index (`ActionHandlerValue.node`), which a path writes a handler by.
 
 **What differs from the decisions above.**
 
@@ -1127,10 +1146,6 @@ that leaves the store as the last flush left it, and the sweep.
 
 **What part B1 leaves for later parts.**
 
-- **Identity paths (task 7.1's `identity.ts`).** Component instances have their prop and state
-  cells; the written path of an instance is read only by `reload`, so `identity.rs` is not ported
-  and waits for stage 3. The engine's `seeded` hook, which a reload uses to start an instance from
-  kept state, is in place and unused.
 - **`realizeItem`, `releaseItem`, `itemFailures`, `undoFlush`.** The members exist; the first two
   fail with `nx-session-item`, `undoFlush` with `nx-session-undo`, and `itemFailures` is empty,
   until parts B2 and B3. `keepUndo` is read and refused with a sink; the journal keeps the flush

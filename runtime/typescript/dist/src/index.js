@@ -7276,6 +7276,7 @@ function evalActionHandler(context, nodeIndex, entry) {
     action,
     actionSlot: entry[6],
     owner: owner === void 0 ? void 0 : `${owner.linked.module.identity}::${owner.declaration.name}`,
+    node: nodeIndex,
     body: entry[9],
     captured: capturedSlots(context, nodeIndex),
     environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : void 0,

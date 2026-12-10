@@ -653,7 +653,7 @@ export function reconcile(engine, id, ctx, given, listed) {
             continue;
         }
         engine.countItems(1);
-        const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+        const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
         const removed = placedLen(engine, was.placed);
         const added = placedLen(engine, placed);
         if (removed === 1 && added === 1) {
@@ -678,7 +678,7 @@ export function reconcile(engine, id, ctx, given, listed) {
     const insert = [];
     for (const value of values) {
         engine.countItems(1);
-        const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+        const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
         refsInto(engine, placed, insert);
         items.push({ value, placed });
     }

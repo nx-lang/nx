@@ -17,11 +17,12 @@ import { evaluate } from "../evaluate.js";
 import { measureRecord, measureValue, readHostValue, requirePlainRecord, type InputMeasure, type NxCanonicalValue, type NxHostRecord } from "../host.js";
 import { NxIrRuntimeError, fail, failLimit, type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { canonicalizeRendered, type ActionHandlerValue } from "../lifecycle.js";
-import { programOf, type NxPreparedProgram } from "../link.js";
+import { type LinkedModule, programOf, type NxPreparedProgram } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
 import { Engine, statics } from "./engine.js";
+import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { Journaled } from "./journal.js";
 import { Live } from "./live.js";
@@ -378,6 +379,7 @@ class Session<R> implements NxSession<R> {
         engine.ops = [];
         engine.frees = [];
         engine.released = [];
+        engine.placing = [];
         engine.meter.begin(this.#limits.maxFuel);
         engine.beginCall(keeping);
         saved = engine.meter.saveCounts();
@@ -838,6 +840,24 @@ class Session<R> implements NxSession<R> {
       liveItems(session: Session<unknown>): number {
         return session.#now.live.liveItems;
       },
+      identity(session: Session<unknown>): NxSessionIdentity {
+        const live = session.#now.live;
+        const engine = session.#engine;
+        const moduleOf = (linked: LinkedModule): number => engine.module(linked);
+        // A name is written with its module where more than one module declares a component of it.
+        const qualified = (name: string): boolean =>
+          engine.statics.linked.filter((linked) => linked.module.declarationsByName.get(name)?.kind.tag === "component").length > 1;
+        const found = reloadStates(live, moduleOf);
+        const written = new Map(found.map((held) => [held.id, writtenReloadPath(held.path, qualified)]));
+        return {
+          states: statesWritten(live, moduleOf),
+          instances: found.map((held) => [written.get(held.id)!, held.state.map((value) => signature(value, moduleOf))]),
+          enclosing: found.map((held) => {
+            const [above, keys] = enclosingInstance(live, held.id, moduleOf);
+            return [above === undefined ? null : written.get(above) ?? null, keys];
+          }),
+        };
+      },
     }
     : undefined;
 
@@ -942,6 +962,22 @@ export function startSession<R>(program: NxPreparedProgram | NxPreparedModule, o
 }
 
 
+/**
+ * What a session's component instances are told apart by, as the Rust session's tests write it:
+ * each identity path written out, in the order of the texts, with the state there, and each reload
+ * path, in tree order, with the state there. A state value is written as an identity path writes
+ * data.
+ */
+export interface NxSessionIdentity {
+  readonly states: readonly (readonly [string, readonly string[]])[];
+  readonly instances: readonly (readonly [string, readonly string[]])[];
+  /**
+   * For each entry of `instances`, what the tree says of the instance by itself: the reload path
+   * of the instance that encloses it, or `null` for none, and the keys of the keyed rows between.
+   */
+  readonly enclosing: readonly (readonly [string | null, readonly string[]])[];
+}
+
 /** @internal What the metered entry's `$session` reads of a session; `undefined` in the guarded build. */
 export const sessionInternals = metered
   ? {
@@ -949,6 +985,7 @@ export const sessionInternals = metered
     clone: <R>(session: NxSession<R>): NxSession<R> => Session.internals!.clone(session as Session<R>),
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => Session.internals!.setLimits(session as Session<unknown>, limits),
     liveItems: (session: NxSession<unknown>): number => Session.internals!.liveItems(session as Session<unknown>),
+    identity: (session: NxSession<unknown>): NxSessionIdentity => Session.internals!.identity(session as Session<unknown>),
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,
   }

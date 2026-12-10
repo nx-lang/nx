@@ -419,7 +419,7 @@ export function fillLeaf(engine, id, ctx, values, listed) {
     const items = [];
     let len = 0;
     for (const value of values) {
-        const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+        const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
         len += placedLen(engine, placed);
         items.push({ value, placed });
     }
@@ -428,13 +428,32 @@ export function fillLeaf(engine, id, ctx, values, listed) {
     block.len = len;
     block.listed = listed;
 }
-/** Places an item of a leaf, and counts the strings its values hold. */
-export function placeItem(engine, owner, value, hint, ns) {
-    const placed = place(engine, owner, value, hint, ns);
+/** Places the item at `index` of a leaf, and counts the strings its values hold. */
+export function placeItem(engine, owner, index, value, hint, ns) {
+    engine.placing.push({ leaf: owner, index, value, next: 0 });
+    let placed;
+    try {
+        placed = place(engine, owner, value, hint, ns);
+    }
+    finally {
+        engine.placing.pop();
+    }
     if (engine.bytes) {
         holdPlaced(engine, placed);
     }
     return placed;
+}
+/** Numbers an instance just made among the instances the item being placed under `owner` has placed. */
+function number(engine, id, owner) {
+    const entry = engine.placing[engine.placing.length - 1];
+    if (entry === undefined || entry.leaf !== owner) {
+        return;
+    }
+    const ordinal = entry.next;
+    entry.next = ordinal + 1;
+    if (ordinal !== 0) {
+        engine.live.writable(id).ordinal = ordinal;
+    }
 }
 /** Counts every string occurrence in the values of an item a live node now holds. */
 export function holdPlaced(engine, placed) {
@@ -743,6 +762,7 @@ function instance(engine, owner, fragment, key, ns, info) {
     engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
     const live = engine.live;
     const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [] });
+    number(engine, id, owner);
     // A plain computation runs where the first hole it feeds stands among the holes, and before any
     // hole it feeds.
     const ran = info.plain.map(() => false);
@@ -889,10 +909,12 @@ function newComponent(engine, owner, made, linked, declaration, name, ns) {
     if (depthOf(engine.live, owner, "component") >= limit) {
         failLimit({ name: "maxComponentDepth", value: limit }, `Component instances nest more than the ${limit} levels maxComponentDepth allows.`, contextAt(engine, linked, declaration));
     }
-    return engine.live.insert(owner, {
+    const id = engine.live.insert(owner, {
         kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], emits: [], plain: [],
         carried: EMPTY, body: undefined,
     });
+    number(engine, id, owner);
+    return id;
 }
 /** How the template node of the component instance `id` gives its props. */
 export function propsAt(engine, id) {

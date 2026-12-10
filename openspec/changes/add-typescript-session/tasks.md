@@ -156,7 +156,7 @@
 
 ## 7. Part B1: components, handlers and dispatch
 
-- [ ] 7.1 Component instances with prop and state cells and identity paths (`identity.ts`).
+- [x] 7.1 Component instances with prop and state cells and identity paths (`identity.ts`).
 - [x] 7.2 The emit table per component instance; handler property holes as computations that read
       exactly what they capture; tokens numbered at commit and retired as `tables.rs` does them.
 - [x] 7.3 `dispatch.ts`: decode a dispatch batch, check its sequence against
