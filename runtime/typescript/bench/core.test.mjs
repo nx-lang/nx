@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildSteps, stepName, storedStates } from "./core.mjs";
 import { corpusRoot, loadCorpus } from "./corpus.mjs";
+import { loadSide, measureInterleaved, renderPairs } from "./measure.mjs";
 import { loadRuntime } from "./runtime.mjs";
 import { verdict } from "./verdict.mjs";
 
@@ -167,6 +168,38 @@ check("a step is named by the median of its rounds and their agreement", () => {
     }
   }
 });
+
+// The interleaved mode of `run.mjs`: every root with a render has its evaluation paired with it,
+// and a pair measures as two timings and their ratio.
+const side = await loadSide(fileURLToPath(new URL("../dist/src", import.meta.url)), corpusRoot);
+const pairs = renderPairs(side);
+check("the interleaved mode pairs each render with the evaluation of the same root", () => {
+  for (const workload of ["large-catalog", "question-flow", "components"]) {
+    if (!pairs.some((pair) => pair.workload === workload)) {
+      throw new Error(`no pair of ${workload}`);
+    }
+  }
+  const renders = steps.filter((step) => step.phase === "render" && steps.some((other) => other.phase === "evaluate" && other.workload === step.workload && other.subject === step.subject));
+  if (pairs.length !== renders.length) {
+    throw new Error(`${pairs.length} pairs for ${renders.length} renders with an evaluation`);
+  }
+  for (const pair of pairs) {
+    const [evaluate, render] = [steps[pair.evaluate], steps[pair.render]];
+    if (evaluate.phase !== "evaluate" || render.phase !== "render" || evaluate.variant !== "unlimited" || evaluate.subject !== render.subject) {
+      throw new Error(`${pair.workload} / ${pair.subject} pairs ${stepName(evaluate)} (${evaluate.variant}) with ${stepName(render)}`);
+    }
+  }
+});
+{
+  const pair = pairs.find(({ workload }) => workload === "components");
+  const measured = await measureInterleaved(side, pair, 3, 2);
+  check("an interleaved pair measures as two timings and the isolates' ratios", () => {
+    const { ratio, least, most, ratios, evaluate, render } = measured;
+    if (ratios.length !== 2 || !(least <= ratio && ratio <= most) || !(evaluate.median > 0) || !(render.median > 0)) {
+      throw new Error(JSON.stringify(measured));
+    }
+  });
+}
 
 // The catalog is generated: the committed file is what its script writes, so an edit made to the
 // file and not to the script's tables is caught here and not lost at the next regeneration.

@@ -33,6 +33,6 @@ if (task.kind === "cold") {
   const starting = performance.now();
   (picked[0].first ?? picked[0].run)();
   const first = performance.now() - starting;
-  const timings = sampleWarm(picked, task.samples);
+  const timings = sampleWarm(picked, task.samples, task.together === true);
   parentPort.postMessage({ load, first, timings, usages: picked.map((step) => step.run()) });
 }

@@ -11,6 +11,54 @@ import { loadRuntime } from "./runtime.mjs";
 import { inFreshIsolate, median } from "./sample.mjs";
 
 /**
+ * The pairs the interleaved measurement takes: for each workload and subject of `side` that has
+ * both an `evaluate` row and a `render` row, `{ workload, subject, evaluate, render }`, the two
+ * being the indices of the steps with no limits. A pair one of whose rows this build cannot run is
+ * left out.
+ */
+export function renderPairs(side) {
+  const unlimited = (row) => row.variants.find(({ variant }) => variant === "unlimited")?.index;
+  const pairs = [];
+  for (const render of side.rows.filter((row) => row.phase === "render")) {
+    const evaluate = side.rows.find(
+      (row) => row.phase === "evaluate" && row.workload === render.workload && row.subject === render.subject,
+    );
+    if (evaluate === undefined || evaluate.unavailable !== undefined || render.unavailable !== undefined) {
+      continue;
+    }
+    pairs.push({ workload: render.workload, subject: render.subject, evaluate: unlimited(evaluate), render: unlimited(render) });
+  }
+  return pairs;
+}
+
+/**
+ * One pair of {@link renderPairs} measured interleaved: in each of `isolates` fresh isolates the
+ * evaluation and the render are warmed in turn, a window of each, and then sampled in turn, one
+ * sample of each, so each is optimized and timed in an isolate that runs the other, as a host's
+ * does, and whatever drifts falls on both.
+ * Resolves to `{ ratio, least, most, ratios, evaluate, render }`: the median, the least and the
+ * largest of the isolates' ratios of the render's median to the evaluation's, every ratio in the
+ * order taken, and the two timings of the isolate whose ratio is the median one.
+ */
+export async function measureInterleaved(side, pair, samples, isolates) {
+  const runs = [];
+  for (let isolate = 0; isolate < isolates; isolate += 1) {
+    const { timings } = await inFreshIsolate({ kind: "warm", indices: [pair.evaluate, pair.render], samples, together: true }, side.isolate);
+    runs.push({ evaluate: timings[0], render: timings[1], ratio: timings[1].median / timings[0].median });
+  }
+  const ratios = runs.map(({ ratio }) => ratio);
+  const middle = [...runs].sort((left, right) => left.ratio - right.ratio)[(runs.length - 1) >> 1];
+  return {
+    ratio: median(ratios),
+    least: Math.min(...ratios),
+    most: Math.max(...ratios),
+    ratios,
+    evaluate: middle.evaluate,
+    render: middle.render,
+  };
+}
+
+/**
  * A side to measure: the build in `runtimeDir` and the corpus in `corpusDir`, with the calls it
  * can make as `rows`. A row is one call, `{ name, workload, phase, subject, programs, calls }`,
  * whose variants are the steps of that name; it has `unavailable`, a reason, when this build does

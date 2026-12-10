@@ -169,10 +169,11 @@ sees what the `provide` gives. A handler is an `ActionHandler` record whose `tok
 string. Nothing is kept after the call: there is no instance, and no dispatch against what was
 rendered. Rendering is the first build of the Rust runtime's session and nothing after it. The
 value is built from the build's ops directly: no batch is written, applied to a mirror and read
-back. Measured beside `evaluateFunction` of the same root, a render takes about 0.6 to 0.7 times as
+back. Measured beside `evaluateFunction` of the same root, a render takes about 0.6 to 0.8 times as
 long where the root is mostly literal markup (`large-catalog`), 1.5 to 2.4 times on `question-flow`
-and, for a root of a few microseconds (`components`), 3.4 to 8 times, the range being how the two
-are run: interleaved in one process or each alone (see [Performance](#performance)).
+and, for a root of a few microseconds (`components`), 3.5 to 8 times, the range being how the two
+are run: in one isolate in turn (`bench/run.mjs --interleave`) or each alone (see
+[Performance](#performance)).
 
 Every image of the program must have been compiled with its templates section, which is what the
 compiler SDKs and the CLI emit by default. A program with an image that has none is refused with
@@ -930,6 +931,7 @@ is not part of the published package; run it from a checkout.
 ```bash
 pnpm --filter @nx-lang/ir-runtime bench          # every call, cold and warm, as a table and as JSON
 pnpm --filter @nx-lang/ir-runtime bench:compare  # this tree against the revision it is based on
+node bench/run.mjs --interleave                  # renderOnce over evaluateFunction, the two in one isolate
 ```
 
 **What is timed.** Two programs of the conformance corpus, read from their committed images, so
@@ -972,6 +974,16 @@ runtime module was loaded there, over 15 isolates: it includes the engine compil
 code for that call. It approximates the first request an isolate serves and is not another
 engine's cold start. `ns/op` is the warm time with no limits divided by the operations, which is
 the number to compare across phases.
+
+**`renderOnce` over `evaluateFunction`.** The table's `render` and `evaluate` rows are each timed
+alone, and `evaluateFunction` alone in an isolate runs up to twice as fast as it does in an isolate
+that has also run the session engine, which is every host that renders. `node bench/run.mjs
+--interleave` (after a build) measures the ratio where both run: for each root with both rows it
+warms the two in turn and samples them in turn in one isolate, in each of 5 isolates
+(`--isolates`), and reports the median of the isolates' ratios with the least and the largest. Three
+runs on a shared 4-core container, Node 22.23: `large-catalog` 0.76 to 0.80x, `question-flow` 1.52 to
+1.67x, `components` `labels` 3.5 to 3.6x and `root` 4.0x (single isolates from 3.1x to 6.2x). The
+JSON goes to `bench/out/render-ratio.json`.
 
 **Comparing two revisions.** `bench:compare` answers whether a change made a call slower. It
 reads the base revision's committed build (`dist/src`) and its corpus images from Git, the merge
