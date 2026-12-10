@@ -594,7 +594,10 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
           throw new Error(`${at}: the state after the failure differs at ${difference}`);
         }
       }
-      if (after.inputs.length === 0) {
+      // The state a failed flush or reset puts back is the one the last successful flush, reset
+      // or undo left. A call that takes no input may still hold another object for an equal
+      // value, as `setArguments` does, and so is not taken as that state.
+      if (failure === undefined && (kind === "flush" || kind === "reset" || kind === "undoFlush")) {
         flushed = after;
       }
     }

@@ -1962,13 +1962,45 @@ export function frameOf(live: Live, scope: ScopeRef): Framed {
   return { frame, origins, state };
 }
 
+/** The values found to hold no fragment and no NaN. A value does not change once it is made. */
+const wholesome = new WeakSet<object>();
+
+/**
+ * Whether a value compared with itself is the same as written: it is no fragment and holds none,
+ * and holds no NaN. A handler is the same as itself whatever it captured.
+ */
+function sameAsItself(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) {
+    return value === value;
+  }
+  if (value instanceof NxFragment) {
+    return false;
+  }
+  if (wholesome.has(value) || isFunctionReference(value) || isActionHandler(value)) {
+    return true;
+  }
+  const parts: readonly unknown[] = Array.isArray(value) ? value : Object.values(value);
+  if (!parts.every(sameAsItself)) {
+    return false;
+  }
+  wholesome.add(value);
+  return true;
+}
+
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
  * NaN the same as nothing.
  */
 export function sameWritten(left: unknown, right: unknown): boolean {
   if (left === right) {
-    return typeof left !== "number" || left !== 0 || Object.is(left, right);
+    if (typeof left !== "object" || left === null) {
+      return typeof left !== "number" || left !== 0 || Object.is(left, right);
+    }
+    // One object is the same as itself unless it holds a fragment or a NaN, which are the same as
+    // nothing, themselves included: the walk below finds those.
+    if (sameAsItself(left)) {
+      return true;
+    }
   }
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {

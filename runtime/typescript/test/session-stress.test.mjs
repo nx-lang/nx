@@ -8,6 +8,11 @@
  * Without it the test has nothing to replay and says so. The Rust test must have run with
  * `NX_SESSION_STRESS_NO_RELOAD` for a script to be replayed whole: one with a `reload` step is cut
  * there, as the conformance cuts it. `NX_SCRIPT_ONLY` keeps the scripts whose name holds it.
+ *
+ * One difference is expected, and a script is replayed up to the first step that meets it: the
+ * stack (`docs/nx-ir-format.md`, *The stack*). The Rust runtime bounds its stack in bytes, so a
+ * step it failed naming `maxStackBytes` may run here, and how deep that is depends on how the Rust
+ * test was built. The run says how many scripts were stopped there.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -32,6 +37,7 @@ let scripts = 0;
 let passed = 0;
 let failures = 0;
 let failed = 0;
+let stopped = 0;
 for (const name of readdirSync(root).sort()) {
   const dir = join(root, name);
   if (!statSync(dir).isDirectory()) {
@@ -51,6 +57,13 @@ for (const name of readdirSync(root).sort()) {
       const script = JSON.parse(readFileSync(join(dir, file), "utf8"));
       const expected = JSON.parse(readFileSync(join(dir, `${stem}.expected.json`), "utf8"));
       const batches = splitBatches(new Uint8Array(readFileSync(join(dir, `${stem}.nxcs`))));
+      // The stack: a step Rust failed for its stack's bytes may run here.
+      const stack = expected.steps.findIndex((step) => JSON.stringify(step).includes('"maxStackBytes"'));
+      if (stack >= 0) {
+        script.steps = script.steps.slice(0, stack);
+        expected.steps = expected.steps.slice(0, stack);
+        stopped += 1;
+      }
       failed += expected.steps.filter((step) => step.failure !== undefined).length;
       // A stress script has no identity record.
       runThrice(label, script, expected, batches, null);
@@ -64,6 +77,9 @@ for (const name of readdirSync(root).sort()) {
 }
 
 console.log(`# session stress: ${passed} of ${scripts} scripts pass, ${counts.steps} steps run on three runs, ${failed} of a script's steps fail`);
+if (stopped > 0) {
+  console.log(`# ${stopped} scripts stopped at a step Rust failed naming maxStackBytes, an expected difference (docs/nx-ir-format.md, The stack)`);
+}
 if (cutAt.length > 0) {
   console.log(`# ${cutAt.length} scripts cut at a step a later part runs`);
 }
