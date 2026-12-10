@@ -4,7 +4,7 @@
  * `NxSink` replace the seam (task 4.2). Not part of the API.
  */
 import type { StaticValue, StreamTemplate } from "./derive.js";
-import type { Sv } from "./encode.js";
+import type { Sv } from "./commit.js";
 import type { SchemaType } from "./schema.js";
 /**
  * What a first build's sink receives, before part B1's commit numbers and checks the ops (design

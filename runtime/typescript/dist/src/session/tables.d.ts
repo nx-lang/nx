@@ -1,52 +1,26 @@
 /**
- * The tables one stream numbers things from: node ids in runs, strings, types and templates in
- * order of first use, and handler tokens, as the Rust session's `tables.rs` and
- * `nx_value_stream::NodeRuns` give them.
- *
- * <para>A render builds one batch and drops everything, so these tables hold what the first batch
- * of a session needs and no journal: nothing is undone, freed or reused.</para>
+ * The node id allocator of one stream, as `nx_value_stream::NodeRuns` gives ids: in runs, a free
+ * run reused only by a run of its own length. The strings, types, templates and handler tokens of
+ * a stream are `journal.ts`'s.
  */
 /**
- * The node id allocator. Ids are taken in runs: a template instance takes one run for its
- * addressable nodes. A first build frees nothing, so every run is fresh and the next one starts
- * where the last one ended.
+ * The node id allocator. Ids are taken in runs: a data node takes a run of one and a template
+ * instance one run for its addressable nodes. A run of `n` takes the lowest-starting free run that
+ * was allocated as a run of exactly `n`, and the `n` ids after the highest id ever allocated when
+ * there is none. A run is never split or joined with another.
  */
 export declare class NodeRuns {
     #private;
     /** Takes a run of `length` ids and returns its first, or `undefined` when the ids are used up. */
     allocate(length: number): number | undefined;
+    /** Frees the run of `length` ids at `base`, which must have been allocated as that run. */
+    release(base: number, length: number): void;
+    /** One more than the highest id ever allocated. */
     get nextFresh(): number;
-}
-/** A handler the output holds: what the engine knows of it, and the token a batch gave it. */
-export interface HeldHandler<T> {
-    readonly handler: T;
-    token: number | undefined;
-}
-/**
- * The stream tables: the id of each string, type and template a batch has sent, and the handlers
- * held, by the handle their placed value carries.
- */
-export declare class Tables<T = unknown> {
-    #private;
-    get nextString(): number;
-    /**
-     * The id of a string, given on its first use. A call gave the id when it is the `nextString`
-     * of before the call.
-     */
-    stringId(text: string): number;
-    typeId(key: number): number | undefined;
-    /** Gives a type the next wire id. */
-    addType(key: number): number;
-    templateId(key: string): number | undefined;
-    /** Gives a template the next id, in order of first instantiation. */
-    addTemplate(key: string): number;
-    /** Holds a handler the output places, and returns its handle. A handle is internal: no batch carries one. */
-    hold(handler: T): number;
-    /**
-     * The token of a handler value as a batch writes it: the next token, each time the value is
-     * written, so tokens follow the order of the batch's ops.
-     */
-    sendHandler(handle: number): number;
-    /** The handlers held, by handle. */
-    get handlers(): readonly HeldHandler<T>[];
+    /** Forgets every run, as a reset does. */
+    clear(): void;
+    /** A copy that shares nothing with this one. */
+    clone(): NodeRuns;
+    /** The free runs, as `[length, starts ascending]` in ascending length, for a dump. */
+    dump(): unknown;
 }

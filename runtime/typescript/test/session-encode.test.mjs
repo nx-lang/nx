@@ -18,9 +18,10 @@ import { decodeBatch, splitBatches } from "@nx-lang/value-stream";
 import { prepareNxIrModule } from "../dist/src/image.js";
 import { linkNxIrProgram } from "../dist/src/link.js";
 import { derive, readIrTemplate } from "../dist/src/session/derive.js";
-import { encode, numberValue, typeStatic } from "../dist/src/session/encode.js";
+import { commit, eachString, numberValue, typeStatic } from "../dist/src/session/commit.js";
+import { Journaled } from "../dist/src/session/journal.js";
 import { DECLARED_ANY, DECLARED_INT, Namespace, Schema, TypeKind, elementShapes, linkOrder, writesAsInt } from "../dist/src/session/schema.js";
-import { NodeRuns, Tables } from "../dist/src/session/tables.js";
+import { NodeRuns } from "../dist/src/session/tables.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
@@ -122,7 +123,7 @@ function reencode(script, bytes) {
     }
     typeKeys.set(entry.id, key);
   }
-  const tables = new Tables();
+  const tables = new Journaled();
   const lift = (value) => {
     switch (value.tag) {
       case "string":
@@ -185,7 +186,23 @@ function reencode(script, bytes) {
         throw new Error(`a first batch holds the op ${op.op}`);
     }
   });
-  const again = encode(schema, tables, ops);
+  // The engine counts every string a live value holds as it places it.
+  const hold = (text) => tables.holdString(text);
+  for (const op of ops) {
+    if (op.op === "root") {
+      eachString(op.value, hold);
+    } else if (op.op === "create") {
+      op.fields.forEach(([, held]) => eachString(held, hold));
+    } else if (op.op === "createOpen") {
+      op.named.forEach(([name, held]) => {
+        hold(name);
+        eachString(held, hold);
+      });
+    } else {
+      op.values.forEach((held) => eachString(held, hold));
+    }
+  }
+  const again = commit(schema, tables, ops, { reset: false, epoch: 0, sequence: 0 }, true).batch;
   const length = Math.min(again.length, bytes.length);
   for (let index = 0; index < length; index += 1) {
     if (again[index] !== bytes[index]) {

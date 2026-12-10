@@ -13,7 +13,7 @@ import { NX_IR_NONE, admitsEmpty, fail, failLimit, nodeKinds, type PreparedDecla
 import { isActionHandler, lengthCost, resolveParentHandlersInProps, splitHandlerProperties, type ActionHandlerValue } from "../lifecycle.js";
 import type { LinkedModule } from "../link.js";
 import { finishProp, normalized, type Body, type Looped } from "./bodies.js";
-import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, numberValue, type Sv } from "./encode.js";
+import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue, type Sv } from "./commit.js";
 import {
   Class, internal, nested, onlyHole, streamKey, type Engine, type PropHoles, type StreamInfo,
 } from "./engine.js";
@@ -382,6 +382,7 @@ function fillLeaf(engine: Engine, block: BlockSlot, ctx: Ctx, values: readonly N
   let len = 0;
   for (const value of values) {
     const placed = place(engine, block, value, ctx.hint, ctx.ns);
+    holdPlaced(engine, placed);
     len += placedLen(placed);
     items.push(placed);
   }
@@ -391,6 +392,33 @@ function fillLeaf(engine: Engine, block: BlockSlot, ctx: Ctx, values: readonly N
 }
 
 /** How many items of the stream a placed item is. */
+/** Counts every string occurrence in the values of an item a live node now holds. */
+export function holdPlaced(engine: Engine, placed: Placed): void {
+  const tables = engine.tables;
+  const hold = (text: string): void => tables.holdString(text);
+  switch (placed.kind) {
+    case "inline":
+      eachString(placed.value, hold);
+      return;
+    case "data":
+      for (const [, held] of placed.fields) {
+        holdPlaced(engine, held);
+      }
+      for (const [name, held] of placed.named) {
+        tables.holdString(name);
+        holdPlaced(engine, held);
+      }
+      return;
+    case "list":
+      for (const item of placed.items) {
+        holdPlaced(engine, item);
+      }
+      return;
+    default:
+      return;
+  }
+}
+
 function placedLen(placed: Placed): number {
   return placed.kind === "component" ? (placed.slot.body?.len ?? 0) : 1;
 }
@@ -547,7 +575,7 @@ function create(engine: Engine, type: number | undefined, fields: readonly (read
   } else {
     engine.emit({ op: "create", node, type, fields: fields.map(([index, placed]) => [index, refs(placed)] as const) });
   }
-  return { kind: "data", node };
+  return { kind: "data", node, type, fields, named };
 }
 
 /**

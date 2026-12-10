@@ -177,16 +177,23 @@ export interface EnvironmentState {
 }
 /** One direct input of a kept result: how a value it read was supplied, or what it holds of its place. */
 export type KeptInput = 
-/** A read of a value no layer of the place sets. */
+/** A read of a value no layer of the place sets, and the kept results that supplied it (a provide or the default). */
 {
     readonly kind: "root";
     readonly key: string;
+    readonly edges: readonly number[];
 }
-/** A read a layer of the place sets, with the value found beneath the call's own layers. */
+/** A kept result used directly, by its variant: a top-level value. */
+ | {
+    readonly kind: "edge";
+    readonly id: number;
+}
+/** A read a layer of the place sets, with the value found beneath the call's own layers and the values its lookup read. */
  | {
     readonly kind: "override";
     readonly key: string;
     readonly value: NxCanonicalValue;
+    readonly lookup: readonly string[];
 }
 /** A read a layer of the place sets, a source of which was evaluated under a layer the call pushed itself. */
  | {

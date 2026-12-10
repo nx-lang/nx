@@ -5,9 +5,12 @@
 import { type NxHostRecord } from "../host.js";
 import { type ActionHandlerValue } from "../lifecycle.js";
 import { type Engine } from "./engine.js";
-import { type BlockSlot } from "./live.js";
+import { type BlockSlot, type Placed } from "./live.js";
 /** Builds the content of a new block. */
 export declare function fill(engine: Engine, block: BlockSlot): void;
+/** How many items of the stream a placed item is. */
+/** Counts every string occurrence in the values of an item a live node now holds. */
+export declare function holdPlaced(engine: Engine, placed: Placed): void;
 /**
  * Builds the root entrypoint `root` of the entry module with `args` by name, and writes the op
  * that makes its content the root.

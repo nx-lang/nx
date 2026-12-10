@@ -32,12 +32,13 @@ import {
   HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, type Derived, type HoleSource, type IrTemplate,
   type StreamTemplate,
 } from "./derive.js";
-import type { SOp } from "./encode.js";
+import type { SOp } from "./commit.js";
 import { sameScope, type FieldRef, type ScopeRef, type Slot } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder, type Declared } from "./schema.js";
-import { NodeRuns, Tables } from "./tables.js";
+import { Journaled } from "./journal.js";
+import { NodeRuns } from "./tables.js";
 
 declare const METERED: boolean | undefined;
 const metered: boolean = typeof METERED === "undefined" ? true : METERED;
@@ -807,7 +808,7 @@ export class Engine implements EngineHooks {
   /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
   readonly flags: Flags = { captured: false, madeData: false, madeScoped: false };
   readonly runs = new NodeRuns();
-  readonly tables = new Tables();
+  readonly tables = new Journaled();
   readonly ops: SOp[] = [];
   liveNodes = 0;
   /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */
@@ -1118,6 +1119,7 @@ export class Engine implements EngineHooks {
           valid = placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
           break;
         case "unchecked":
+        case "edge":
           valid = false;
           break;
         case "around":

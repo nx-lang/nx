@@ -5467,13 +5467,13 @@ function endRead(state, key, info) {
     if (info.host) {
       if (nested === void 0) {
         if (info.beneath !== void 0) {
-          addInput(parent, { kind: "override", key, value: info.beneath });
+          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [] });
         }
         return;
       }
       addInput(parent, { kind: "unchecked", key });
     } else {
-      addInput(parent, { kind: "root", key });
+      addInput(parent, { kind: "root", key, edges: [] });
     }
   }
   for (const input of track.inputs) {

@@ -12,7 +12,7 @@ import type { NxCanonicalValue } from "../host.js";
 import type { PreparedDeclaration, PreparedField } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import type { StreamInfo } from "./engine.js";
-import type { Sv } from "./encode.js";
+import type { Sv } from "./commit.js";
 import type { Site } from "./meter.js";
 import type { Declared } from "./schema.js";
 /** A declared field a template names: a record's, a union case's or a component's prop. */
@@ -60,9 +60,14 @@ export interface Made {
 export type Placed = {
     readonly kind: "inline";
     readonly value: Sv;
-} | {
+}
+/** A data node: its type (`undefined` for an open record) and what its fields and entries hold. */
+ | {
     readonly kind: "data";
     readonly node: number;
+    readonly type: number | undefined;
+    readonly fields: readonly (readonly [number, Placed])[];
+    readonly named: readonly (readonly [string, Placed])[];
 } | {
     readonly kind: "instance";
     readonly slot: InstanceSlot;

@@ -18,12 +18,13 @@ import { type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from 
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
-import type { SOp } from "./encode.js";
+import type { SOp } from "./commit.js";
 import { type FieldRef, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
-import { NodeRuns, Tables } from "./tables.js";
+import { Journaled } from "./journal.js";
+import { NodeRuns } from "./tables.js";
 export declare function internal(message: string): never;
 /** What the engine does with a node when the evaluator reaches it. */
 export declare const Class: {
@@ -215,7 +216,7 @@ export declare class Engine implements EngineHooks {
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
     readonly flags: Flags;
     readonly runs: NodeRuns;
-    readonly tables: Tables<unknown>;
+    readonly tables: Journaled<unknown>;
     readonly ops: SOp[];
     liveNodes: number;
     /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */

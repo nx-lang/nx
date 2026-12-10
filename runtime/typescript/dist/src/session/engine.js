@@ -19,7 +19,8 @@ import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } fr
 import { sameScope } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
-import { NodeRuns, Tables } from "./tables.js";
+import { Journaled } from "./journal.js";
+import { NodeRuns } from "./tables.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 const TEMPLATES = "nx-ir-templates";
 export function internal(message) {
@@ -641,7 +642,7 @@ export class Engine {
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
     flags = { captured: false, madeData: false, madeScoped: false };
     runs = new NodeRuns();
-    tables = new Tables();
+    tables = new Journaled();
     ops = [];
     liveNodes = 0;
     /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */
@@ -915,6 +916,7 @@ export class Engine {
                     valid = placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
                     break;
                 case "unchecked":
+                case "edge":
                     valid = false;
                     break;
                 case "around":

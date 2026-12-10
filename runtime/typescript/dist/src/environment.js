@@ -260,7 +260,7 @@ function endRead(state, key, info) {
             if (nested === undefined) {
                 // The value found beneath the call's own layers stands for the place's sources.
                 if (info.beneath !== undefined) {
-                    addInput(parent, { kind: "override", key, value: info.beneath });
+                    addInput(parent, { kind: "override", key, value: info.beneath, lookup: [] });
                 }
                 return;
             }
@@ -269,7 +269,7 @@ function endRead(state, key, info) {
             addInput(parent, { kind: "unchecked", key });
         }
         else {
-            addInput(parent, { kind: "root", key });
+            addInput(parent, { kind: "root", key, edges: [] });
         }
     }
     for (const input of track.inputs) {

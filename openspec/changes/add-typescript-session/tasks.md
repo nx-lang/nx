@@ -112,7 +112,7 @@
 - [ ] 5.2 The fork per call and the write barrier `writable(id)`: page and slot copies from older
       generations, arrays replaced and not mutated; a lint-style test that no module outside
       `live.ts` writes a slot without it.
-- [ ] 5.3 `journal.ts`: Rust's `Journaled`, with its guard per call, `settle`, `undoAll`, the
+- [x] 5.3 `journal.ts`: Rust's `Journaled`, with its guard per call, `settle`, `undoAll`, the
       flush segments for undo, and `tables.rs`' test ported.
 - [ ] 5.4 `session/session.ts`: `startSession` and the `NxSession` class with `sdk-wasm`'s member
       names, `nextDispatchSequence`, `liveNodes`, `fuelSpent`, `dispose` (repeatable; later calls

@@ -18,7 +18,7 @@ import { measureRecord, measureValue, requirePlainRecord, type InputMeasure, typ
 import { fail, type NxPreparedModule } from "../image.js";
 import { programOf, type NxPreparedProgram } from "../link.js";
 import { irBodies, type HoleBodies } from "./bodies.js";
-import { encode, typeStatic } from "./encode.js";
+import { commit, typeStatic } from "./commit.js";
 import { Engine, statics } from "./engine.js";
 import type { FirstBuildSink, FirstBuilt } from "./first-build.js";
 import type { NxMeterReport } from "./meter.js";
@@ -156,7 +156,7 @@ function render(
   }
   const rendered = firstBuild(program, root, args, options, bodies, limits, (engine) => {
     // Nothing receives the batch, so it is not bound by `maxBatchCells`.
-    const batch = encode(engine.schema, engine.tables, engine.ops);
+    const batch = commit(engine.schema, engine.tables, engine.ops, FIRST, true).batch!;
     const cells = batch.length / 4;
     const mirror = new HostMirror();
     try {
@@ -316,6 +316,8 @@ function readOpen(mirror: HostMirror, entries: Iterable<readonly [string, MValue
 // The first build's seam, for part H's benchmark spike (test-only; part B1 replaces it)
 // ------------------------------------------------------------------------------------------------
 
+const FIRST = { reset: false, epoch: 0, sequence: 0 };
+
 function replay(engine: Engine, sink: FirstBuildSink): void {
   const schema = engine.schema;
   sink.begin({
@@ -358,7 +360,7 @@ function start(
   return firstBuild(program, root, args, options, irBodies, limits, (engine) => {
     let batch: Uint8Array | undefined;
     if (output === "batch") {
-      batch = encode(engine.schema, engine.tables, engine.ops);
+      batch = commit(engine.schema, engine.tables, engine.ops, FIRST, true).batch;
     } else if (output !== "ops") {
       replay(engine, output);
     }

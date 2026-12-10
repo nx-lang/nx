@@ -379,10 +379,12 @@ export interface EnvironmentState {
 
 /** One direct input of a kept result: how a value it read was supplied, or what it holds of its place. */
 export type KeptInput =
-  /** A read of a value no layer of the place sets. */
-  | { readonly kind: "root"; readonly key: string }
-  /** A read a layer of the place sets, with the value found beneath the call's own layers. */
-  | { readonly kind: "override"; readonly key: string; readonly value: NxCanonicalValue }
+  /** A read of a value no layer of the place sets, and the kept results that supplied it (a provide or the default). */
+  | { readonly kind: "root"; readonly key: string; readonly edges: readonly number[] }
+  /** A kept result used directly, by its variant: a top-level value. */
+  | { readonly kind: "edge"; readonly id: number }
+  /** A read a layer of the place sets, with the value found beneath the call's own layers and the values its lookup read. */
+  | { readonly kind: "override"; readonly key: string; readonly value: NxCanonicalValue; readonly lookup: readonly string[] }
   /** A read a layer of the place sets, a source of which was evaluated under a layer the call pushed itself. */
   | { readonly kind: "unchecked"; readonly key: string }
   /** The overrides written around the use, which a fragment or a handler in the result captured. */
@@ -471,7 +473,7 @@ function endRead(state: EnvironmentState, key: string, info: ReadInfo): void {
       if (nested === undefined) {
         // The value found beneath the call's own layers stands for the place's sources.
         if (info.beneath !== undefined) {
-          addInput(parent, { kind: "override", key, value: info.beneath });
+          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [] });
         }
         return;
       }
@@ -479,7 +481,7 @@ function endRead(state: EnvironmentState, key: string, info: ReadInfo): void {
       // be compared with a lookup at the place.
       addInput(parent, { kind: "unchecked", key });
     } else {
-      addInput(parent, { kind: "root", key });
+      addInput(parent, { kind: "root", key, edges: [] });
     }
   }
   for (const input of track.inputs) {

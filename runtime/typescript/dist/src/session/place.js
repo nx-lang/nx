@@ -8,7 +8,7 @@ import { readHostRecord } from "../host.js";
 import { NX_IR_NONE, admitsEmpty, fail, failLimit, nodeKinds } from "../image.js";
 import { isActionHandler, lengthCost, resolveParentHandlersInProps, splitHandlerProperties } from "../lifecycle.js";
 import { finishProp, normalized } from "./bodies.js";
-import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, numberValue } from "./encode.js";
+import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
 import { Class, internal, nested, onlyHole, streamKey, } from "./engine.js";
 import { aroundOf, depthOf, environmentOf, scopeAt, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
@@ -331,6 +331,7 @@ function fillLeaf(engine, block, ctx, values, listed) {
     let len = 0;
     for (const value of values) {
         const placed = place(engine, block, value, ctx.hint, ctx.ns);
+        holdPlaced(engine, placed);
         len += placedLen(placed);
         items.push(placed);
     }
@@ -339,6 +340,32 @@ function fillLeaf(engine, block, ctx, values, listed) {
     block.listed = listed;
 }
 /** How many items of the stream a placed item is. */
+/** Counts every string occurrence in the values of an item a live node now holds. */
+export function holdPlaced(engine, placed) {
+    const tables = engine.tables;
+    const hold = (text) => tables.holdString(text);
+    switch (placed.kind) {
+        case "inline":
+            eachString(placed.value, hold);
+            return;
+        case "data":
+            for (const [, held] of placed.fields) {
+                holdPlaced(engine, held);
+            }
+            for (const [name, held] of placed.named) {
+                tables.holdString(name);
+                holdPlaced(engine, held);
+            }
+            return;
+        case "list":
+            for (const item of placed.items) {
+                holdPlaced(engine, item);
+            }
+            return;
+        default:
+            return;
+    }
+}
 function placedLen(placed) {
     return placed.kind === "component" ? (placed.slot.body?.len ?? 0) : 1;
 }
@@ -491,7 +518,7 @@ function create(engine, type, fields, named) {
     else {
         engine.emit({ op: "create", node, type, fields: fields.map(([index, placed]) => [index, refs(placed)]) });
     }
-    return { kind: "data", node };
+    return { kind: "data", node, type, fields, named };
 }
 /**
  * A record that is data: a declared record, case or external component by its type's field
