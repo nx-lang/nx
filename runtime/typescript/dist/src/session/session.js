@@ -438,6 +438,9 @@ class Session {
         if (metered) {
             this.#flushes.push({ ops: written.committed.says ? ops.length : 0, cells: written.batch === undefined ? 0 : written.batch.length / 4 });
         }
+        // The ops are the call's alone: once they are written or handed over nothing reads them, and a
+        // first build's are a large part of what the session would hold (the design's *As built (part C1)*).
+        this.#engine.ops = [];
         if (sink === undefined) {
             return written.batch;
         }

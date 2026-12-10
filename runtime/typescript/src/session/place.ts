@@ -560,12 +560,21 @@ function formula(engine: Engine, block: BlockSlot, held: Record<string, NxCanoni
 export function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void {
   // A new leaf's items are counted together, before any is placed.
   engine.countItems(values.length);
-  const items: Item[] = [];
+  let items: Item[];
   let len = 0;
-  for (const value of values) {
-    const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
-    len += placedLen(engine, placed);
-    items.push({ value, placed });
+  if (values.length === 1) {
+    // Most leaves hold one item: a list of exactly that, where one grown by a push holds room for sixteen more.
+    const value = values[0]!;
+    const placed = placeItem(engine, id, 0, value, ctx.hint, ctx.ns);
+    len = placedLen(engine, placed);
+    items = [{ value, placed }];
+  } else {
+    items = [];
+    for (const value of values) {
+      const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
+      len += placedLen(engine, placed);
+      items.push({ value, placed });
+    }
   }
   const block = engine.live.writableBlock(id);
   block.content = { kind: "leaf", items };
@@ -884,13 +893,30 @@ function open(engine: Engine, owner: Id, name: string | undefined, record: Recor
 
 // -------------------------------------------------------------------------------------- instances
 
+/** The captures of a fragment that captured nothing: never written. */
+const NO_CAPTURES: (readonly [number, Cell])[] = [];
+
 function madeOf(engine: Engine, fragment: NxFragment, ns: number): Made {
-  const captures: (readonly [number, Cell])[] = [];
-  fragment.frame.forEach((value, slot) => {
-    if (value !== undefined) {
-      captures.push([slot, newCell(value)]);
+  // A list of exactly the captures: a fragment made in its scope's own frame captures none.
+  const frame = fragment.frame;
+  let count = 0;
+  for (let slot = 0; slot < frame.length; slot += 1) {
+    if (frame[slot] !== undefined) {
+      count += 1;
     }
-  });
+  }
+  let captures: (readonly [number, Cell])[] = NO_CAPTURES;
+  if (count > 0) {
+    captures = new Array<readonly [number, Cell]>(count);
+    let position = 0;
+    for (let slot = 0; slot < frame.length; slot += 1) {
+      const value = frame[slot];
+      if (value !== undefined) {
+        captures[position] = [slot, newCell(value)];
+        position += 1;
+      }
+    }
+  }
   return {
     linked: fragment.linked, module: engine.module(fragment.linked), declaration: fragment.declaration, node: fragment.node,
     template: fragment.template, tnode: fragment.tnode, ns, creator: fragment.scope as Made["creator"], through: fragment.through,
@@ -954,6 +980,11 @@ function instance(engine: Engine, owner: Id, fragment: NxFragment, key: string, 
     for (let plain = 0; plain < plains; plain += 1) {
       runOnce(engine, id, info, plain, ran);
     }
+  }
+  if (info.holes.length > 0) {
+    // The holes as a list of exactly them: the one the pushes grew holds room for sixteen more.
+    const slot = live.writableInstance(id);
+    slot.holes = slot.holes.slice();
   }
   emitInstance(engine, id);
   return { kind: "instance", id };

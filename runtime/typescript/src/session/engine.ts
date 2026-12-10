@@ -1871,10 +1871,25 @@ export class Engine implements EngineHooks {
       value = read.run(scratchFrame);
       if (value !== INEXACT) {
         const slots = read.slots;
-        for (let index = 0; index < slots.length; index += 1) {
-          const cell = scratchOrigins[slots[index]!];
-          if (cell !== undefined) {
-            (cells ??= []).push(cell);
+        // A list of exactly the cells where there are one or two: one grown by a push holds room
+        // for sixteen more, and a session holds it for as long as the hole stands.
+        const first = slots.length === 0 ? undefined : scratchOrigins[slots[0]!];
+        if (slots.length === 1) {
+          if (first !== undefined) {
+            cells = [first];
+          }
+        } else if (slots.length === 2 && first !== undefined && scratchOrigins[slots[1]!] !== undefined) {
+          cells = [first, scratchOrigins[slots[1]!]!];
+        } else {
+          for (let index = 0; index < slots.length; index += 1) {
+            const cell = scratchOrigins[slots[index]!];
+            if (cell !== undefined) {
+              if (cells === undefined) {
+                cells = [cell];
+              } else {
+                cells.push(cell);
+              }
+            }
           }
         }
       }
@@ -1946,7 +1961,11 @@ export class Engine implements EngineHooks {
         if (read[slot] === true) {
           const cell = framed.origins[slot];
           if (cell !== undefined) {
-            (cells ??= []).push(cell);
+            if (cells === undefined) {
+              cells = [cell];
+            } else {
+              cells.push(cell);
+            }
           }
         }
       }
