@@ -97,6 +97,9 @@ let otherList() = <p>{pair() == otherPair()}</p>
 let sameRecord() = <p>{boxed("a") == boxed("a")}</p>
 let otherRecord() = <p>{boxed("a") != boxed("b")}</p>
 
+// An `svg` subtree is typed in its namespace: the `a` inside it is not the `a` beside it.
+let namespaced() = <div><svg><a /></svg><a /></div>
+
 // A range iterates in order.
 let ranged() = <p>{for i in 2..=4 { <b>{i}</b> }}</p>
 
@@ -407,8 +410,9 @@ component <Records /> = {
 // Handlers that read the environment under an element under a provide whose value follows state,
 // one shape beside the next: a top-level value and a function's result in a component's content,
 // a named prop, no component, content two components deep, a branch, a loop, an inner provide of
-// another value, keyed rows that reorder around a component that keeps a count, a branch with an
-// `else`, and a component's own body.
+// another value, keyed rows that reorder around a component that keeps a count, rows by position
+// that shorten, a branch with an `else`, a component's own body, keyed rows that are components,
+// a handler nine levels deep, and a provide in a stateful component's content.
 let stored = <Button label={env.mode} onTapped=<Seen mode={env.mode} /> />
 let makes(x:int) = <Button label="s" onTapped=<Seen mode={env.mode + env.other} /> />
 component <Host content body?:object+ /> = { <Panel>{body}</Panel> }
@@ -460,6 +464,15 @@ component <Shapes emits { Saved { mode:string } } /> = {
           <Panel><Host><Keep><Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> /></Keep></Host></Panel>
         }}
         <Wrap />
+        {for x in order(rev) key x {
+          <Keep><Panel><Host><Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> /></Host></Panel></Keep>
+        }}
+        <Panel><Panel><Keep><Panel><Panel><Host><Panel><Host><Panel>
+          <Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> />
+        </Panel></Host></Panel></Host></Panel></Panel></Keep></Panel></Panel>
+        <Keep><Panel>{provide env.other={other} {
+          <Panel><Host><Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> /></Host></Panel>
+        }}</Panel></Keep>
       </Panel>
     }}
   </Panel>

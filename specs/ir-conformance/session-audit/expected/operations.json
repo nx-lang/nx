@@ -82,7 +82,7 @@
     },
     "main.nx::Shapes": {
       "batches": [],
-      "initial": 595
+      "initial": 808
     },
     "main.nx::Written": {
       "batches": [],
@@ -118,6 +118,7 @@
     "main.nx::labelTwice": 25,
     "main.nx::madeAlike#n": 19,
     "main.nx::memberRead#n": 14,
+    "main.nx::namespaced": 12,
     "main.nx::otherList": 24,
     "main.nx::otherRecord": 31,
     "main.nx::patternOverMarkup": 30,

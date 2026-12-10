@@ -16,33 +16,33 @@
           "instantiation": 1,
           "kind": "template",
           "module": "main.nx",
-          "template": 85
+          "template": 86
         },
         {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 85
+          "template": 86
         },
         {
           "hole": 1,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 85
+          "template": 86
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 341
+          "node": 345
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 421
+          "node": 425
         },
         {
           "component": 1,
@@ -112,27 +112,27 @@
             "instantiation": 1,
             "kind": "template",
             "module": "main.nx",
-            "template": 71
+            "template": 72
           },
           {
             "hole": 0,
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
-            "template": 71
+            "template": 72
           },
           {
             "hole": 1,
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
-            "template": 85
+            "template": 86
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 341
+            "node": 345
           },
           {
             "derivedRun": 1,
@@ -209,13 +209,13 @@
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
-            "template": 85
+            "template": 86
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 341
+            "node": 345
           }
         ]
       },

@@ -117,6 +117,10 @@
     },
     {
       "module": "main.nx",
+      "function": "namespaced"
+    },
+    {
+      "module": "main.nx",
       "function": "ranged"
     },
     {

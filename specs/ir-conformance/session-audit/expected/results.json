@@ -169,10 +169,10 @@
                   }
                 ],
                 "declaration": "Carded",
-                "fingerprint": "7319747935212529249",
+                "fingerprint": "12508714149606635125",
                 "locals": {},
                 "module": "main.nx",
-                "node": 793
+                "node": 797
               },
               "title": "title page"
             }
@@ -587,10 +587,10 @@
                 }
               ],
               "declaration": "PlacedPage",
-              "fingerprint": "7319747935212529249",
+              "fingerprint": "12508714149606635125",
               "locals": {},
               "module": "main.nx",
-              "node": 692
+              "node": 696
             },
             {
               "$type": "Button",
@@ -957,10 +957,10 @@
                     }
                   ],
                   "declaration": "stored",
-                  "fingerprint": "7319747935212529249",
+                  "fingerprint": "12508714149606635125",
                   "locals": {},
                   "module": "main.nx",
-                  "node": 1198
+                  "node": 1202
                 }
               ]
             },
@@ -1005,10 +1005,10 @@
                     }
                   ],
                   "declaration": "stored",
-                  "fingerprint": "7319747935212529249",
+                  "fingerprint": "12508714149606635125",
                   "locals": {},
                   "module": "main.nx",
-                  "node": 1198
+                  "node": 1202
                 }
               ]
             },
@@ -1065,10 +1065,10 @@
                         }
                       ],
                       "declaration": "Shapes",
-                      "fingerprint": "7319747935212529249",
+                      "fingerprint": "12508714149606635125",
                       "locals": {},
                       "module": "main.nx",
-                      "node": 1306
+                      "node": 1310
                     }
                   ]
                 }
@@ -1419,6 +1419,203 @@
                 }
               ],
               "$type": "Wrap"
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": "a",
+                  "value": "main.nx::mode"
+                }
+              ],
+              "$type": "Keep",
+              "body": [
+                {
+                  "$type": "Panel",
+                  "children": [
+                    {
+                      "$type": "Host",
+                      "body": [
+                        {
+                          "$type": "Button",
+                          "label": "s",
+                          "onTapped": {
+                            "$type": "ActionHandler",
+                            "action": "Button.Tapped",
+                            "token": "h1-19"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": "a",
+                  "value": "main.nx::mode"
+                }
+              ],
+              "$type": "Keep",
+              "body": [
+                {
+                  "$type": "Panel",
+                  "children": [
+                    {
+                      "$type": "Host",
+                      "body": [
+                        {
+                          "$type": "Button",
+                          "label": "s",
+                          "onTapped": {
+                            "$type": "ActionHandler",
+                            "action": "Button.Tapped",
+                            "token": "h1-20"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": "a",
+                  "value": "main.nx::mode"
+                }
+              ],
+              "$type": "Keep",
+              "body": [
+                {
+                  "$type": "Panel",
+                  "children": [
+                    {
+                      "$type": "Host",
+                      "body": [
+                        {
+                          "$type": "Button",
+                          "label": "s",
+                          "onTapped": {
+                            "$type": "ActionHandler",
+                            "action": "Button.Tapped",
+                            "token": "h1-21"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "$type": "Panel",
+              "children": [
+                {
+                  "$type": "Panel",
+                  "children": [
+                    {
+                      "$env": [
+                        {
+                          "path": [],
+                          "to": "a",
+                          "value": "main.nx::mode"
+                        }
+                      ],
+                      "$type": "Keep",
+                      "body": [
+                        {
+                          "$type": "Panel",
+                          "children": [
+                            {
+                              "$type": "Panel",
+                              "children": [
+                                {
+                                  "$type": "Host",
+                                  "body": [
+                                    {
+                                      "$type": "Panel",
+                                      "children": [
+                                        {
+                                          "$type": "Host",
+                                          "body": [
+                                            {
+                                              "$type": "Panel",
+                                              "children": [
+                                                {
+                                                  "$type": "Button",
+                                                  "label": "s",
+                                                  "onTapped": {
+                                                    "$type": "ActionHandler",
+                                                    "action": "Button.Tapped",
+                                                    "token": "h1-22"
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": "a",
+                  "value": "main.nx::mode"
+                }
+              ],
+              "$type": "Keep",
+              "body": [
+                {
+                  "$type": "Panel",
+                  "children": [
+                    {
+                      "$type": "Panel",
+                      "children": [
+                        {
+                          "$env": [
+                            {
+                              "path": [],
+                              "to": "b",
+                              "value": "main.nx::other"
+                            }
+                          ],
+                          "$type": "Host",
+                          "body": [
+                            {
+                              "$type": "Button",
+                              "label": "s",
+                              "onTapped": {
+                                "$type": "ActionHandler",
+                                "action": "Button.Tapped",
+                                "token": "h1-23"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -1459,10 +1656,10 @@
                 }
               ],
               "declaration": "Written",
-              "fingerprint": "7319747935212529249",
+              "fingerprint": "12508714149606635125",
               "locals": {},
               "module": "main.nx",
-              "node": 730
+              "node": 734
             }
           ]
         },
@@ -1508,7 +1705,7 @@
           }
         ],
         "declaration": "boxedMarkup",
-        "fingerprint": "7319747935212529249",
+        "fingerprint": "12508714149606635125",
         "locals": {},
         "module": "main.nx",
         "node": 74
@@ -1538,7 +1735,7 @@
           }
         ],
         "declaration": "named",
-        "fingerprint": "7319747935212529249",
+        "fingerprint": "12508714149606635125",
         "locals": {},
         "module": "main.nx",
         "node": 63
@@ -1553,7 +1750,7 @@
           }
         ],
         "declaration": "helper",
-        "fingerprint": "7319747935212529249",
+        "fingerprint": "12508714149606635125",
         "locals": {},
         "module": "main.nx",
         "node": 66
@@ -1568,7 +1765,7 @@
           }
         ],
         "declaration": "slot",
-        "fingerprint": "7319747935212529249",
+        "fingerprint": "12508714149606635125",
         "locals": {},
         "module": "main.nx",
         "node": 69
@@ -1596,7 +1793,7 @@
           }
         ],
         "declaration": "boxedText",
-        "fingerprint": "7319747935212529249",
+        "fingerprint": "12508714149606635125",
         "locals": {},
         "module": "main.nx",
         "node": 91
@@ -1749,6 +1946,20 @@
     "$type": "p",
     "content": "n"
   },
+  "main.nx::namespaced": {
+    "$type": "div",
+    "content": [
+      {
+        "$type": "svg",
+        "content": {
+          "$type": "a"
+        }
+      },
+      {
+        "$type": "a"
+      }
+    ]
+  },
   "main.nx::otherList": {
     "$type": "p",
     "content": false
@@ -1848,7 +2059,7 @@
           }
         ],
         "declaration": "throughBodies",
-        "fingerprint": "7319747935212529249",
+        "fingerprint": "12508714149606635125",
         "locals": {},
         "module": "main.nx",
         "node": 119

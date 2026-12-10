@@ -16,20 +16,20 @@
           "instantiation": 1,
           "kind": "template",
           "module": "main.nx",
-          "template": 83
+          "template": 84
         },
         {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 83
+          "template": 84
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 410
+          "node": 414
         },
         {
           "component": 1,
@@ -80,7 +80,7 @@
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
-            "template": 83
+            "template": 84
           }
         ]
       },
@@ -118,7 +118,7 @@
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
-            "template": 83
+            "template": 84
           }
         ]
       },

@@ -82,7 +82,7 @@
                     "string": "boxedMarkup"
                   },
                   "fingerprint": {
-                    "string": "7319747935212529249"
+                    "string": "12508714149606635125"
                   },
                   "locals": {
                     "open": {}
@@ -154,7 +154,7 @@
                     "string": "named"
                   },
                   "fingerprint": {
-                    "string": "7319747935212529249"
+                    "string": "12508714149606635125"
                   },
                   "locals": {
                     "open": {}
@@ -191,7 +191,7 @@
                     "string": "helper"
                   },
                   "fingerprint": {
-                    "string": "7319747935212529249"
+                    "string": "12508714149606635125"
                   },
                   "locals": {
                     "open": {}
@@ -228,7 +228,7 @@
                     "string": "slot"
                   },
                   "fingerprint": {
-                    "string": "7319747935212529249"
+                    "string": "12508714149606635125"
                   },
                   "locals": {
                     "open": {}
@@ -299,7 +299,7 @@
                     "string": "boxedText"
                   },
                   "fingerprint": {
-                    "string": "7319747935212529249"
+                    "string": "12508714149606635125"
                   },
                   "locals": {
                     "open": {}
@@ -754,6 +754,37 @@
       }
     ]
   },
+  "main.nx::namespaced": {
+    "source": "session-audit/main.nx::namespaced",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "svg",
+                "fields": {
+                  "content": {
+                    "element": "a",
+                    "fields": {},
+                    "ns": 1
+                  }
+                },
+                "ns": 1
+              },
+              {
+                "element": "a",
+                "fields": {},
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
   "main.nx::otherList": {
     "source": "session-audit/main.nx::otherList",
     "values": [
@@ -1013,7 +1044,7 @@
                     "string": "throughBodies"
                   },
                   "fingerprint": {
-                    "string": "7319747935212529249"
+                    "string": "12508714149606635125"
                   },
                   "locals": {
                     "open": {}

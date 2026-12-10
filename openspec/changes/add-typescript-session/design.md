@@ -208,9 +208,11 @@ the ones that test the port's own mechanism, and the rest stay Rust-only, named 
   ported through a guard count if the TypeScript engine guards per item as Rust does; otherwise
   Rust-only and listed.
 
-The 73 `nx-api` tests are audited once: each is mapped to the script that covers its behavior, and
-one with no such script gets one in `specs/value-stream/runtime/`, written by the Rust runner, so
-both runtimes run it. The audit's table goes in the PR that lands each part of the port.
+The 78 `nx-api` tests (38 in `ir_session_tests.rs`, 35 in `ir_session_update_tests.rs` and 5 in
+`ir_session_meter_tests.rs`) are audited once: each is mapped to the script or the record that
+covers its behavior, and one with none gets one in `specs/value-stream/`, written by the Rust
+runner, so both runtimes run it. A test no corpus program can hold is ported by hand. The audit's
+table is [session-test-audit.md](session-test-audit.md).
 
 ### D4. The engine numbers and checks a call's ops in its commit; a sink receives them after
 
@@ -1032,15 +1034,15 @@ Part B1 is `runtime/typescript/src/session/`: `session.ts` (`startSession` and t
 start a session, and the `DomSink` spike is an `NxSink` (checked against `DomApplier` under jsdom
 for 0, 1, 10 and 1,000 rows).
 
-**Conformance.** `test/session-scripts.test.mjs` runs all 77 scripts of
-`specs/value-stream/runtime/` up to the cut, 1,197 steps over three runs (the metered bundle, the
+**Conformance.** `test/session-scripts.test.mjs` runs all 102 scripts of
+`specs/value-stream/runtime/` up to the cut, 1,836 steps over three runs (the metered bundle, the
 guarded bundle, and with dispatches sent through `dispatchActions`): every batch byte for byte,
 the mirror's value, the fuel, the live nodes and items, the meter report, the effects and stale
 tokens of every dispatch, every failure and its discarded inputs, and the session's dump after
 every failed step. It also replays every sweep of the limit probes through the steps (217 sweeps,
 739 runs). `reset` is implemented and its steps run; a script is cut at its first `realizeItem`,
 `releaseItem`, `undoFlush` or `reload` step, which is every script of `realized-items` (13) and of
-`hot-reload` (21). The other 43 scripts run whole. No Rust bug was found through parity, so task
+`hot-reload` (21). The other 68 scripts run whole. No Rust bug was found through parity, so task
 8.6 changed nothing.
 
 **Kept results (D3, task 6.4).** `session/kept.ts` is the store of Rust's `kept.rs`: variants by
@@ -1079,7 +1081,7 @@ stage 3, through the engine's `seeded` hook. They are tested against Rust: the R
 instance with its state after each script's start and after each step that changed them, from
 `Session::states` and `Session::reload_instances`, which Rust's own tests compare a session with
 its rebuild model and a reload's report by. `test/session-scripts.test.mjs` compares
-`$session.identity` with the entry in force after the start and after every step it runs (952
+`$session.identity` with the entry in force after the start and after every step it runs (1,428
 comparisons), and checks each instance's reload path against `enclosingInstance`. Two things
 differ from Rust's texts. This runtime holds an `int` and a `float` as one kind of number, so a
 float that holds an integer is written as the integer is, where Rust writes its bits; no step
@@ -1144,14 +1146,27 @@ its node's index (`ActionHandlerValue.node`), which a path writes a handler by.
   the `test` script against `bindings/wasm/src`, the source of `sdk-wasm`'s declarations, so it
   needs no build of that package.
 
+**The audit of the `nx-api` session tests (task 8.3).**
+[session-test-audit.md](session-test-audit.md) maps each of the 78 tests to what holds this
+runtime to it. The corpus program `session-audit` holds the programs no other corpus program
+held, as 44 render-once records and 25 session scripts the Rust runner recorded, and
+`test/session-audit.test.mjs` ports by hand the 13 that no corpus program can hold, the
+comparison of the session with ordinary evaluation over every shape of markup among them. 75 are
+covered, one of them in part (the programs drawn at random, which are held to Rust's rebuild
+model), and three do not apply: the 64-bit wrap, the stack budget, and the overrides a host
+enters. The audit found two differences in this runtime, both fixed. `diff` over records that
+hold deferred markup did not end: equality now compares a fragment an `envContent` node yielded
+as the formula it stands for, as Rust's `values_equal` does, and compares two formulas by
+computation with or without an operation budget. And a flush wrote a node again when a
+computation gave an equal handler that was another object: `sameWritten` now compares two
+handlers by node and capture, as Rust's `same_written` does.
+
 **What part B1 leaves for later parts.**
 
 - **`realizeItem`, `releaseItem`, `itemFailures`, `undoFlush`.** The members exist; the first two
   fail with `nx-session-item`, `undoFlush` with `nx-session-undo`, and `itemFailures` is empty,
   until parts B2 and B3. `keepUndo` is read and refused with a sink; the journal keeps the flush
   segments undo needs (`journal.ts`), and the session keeps no undo slot yet.
-- **The audit of the `nx-api` codegen session tests (task 8.3)** is not done: the 78 tests
-  (38, 35 and 5) are not yet mapped to scripts.
 
 **Rust's session tests (task 8.2).** Ported to `test/session-api.test.mjs`, each under the Rust
 test's name:
@@ -1188,7 +1203,7 @@ test's name:
 | A disposed session refuses calls; A sink without batches refuses undo | `session-api`: "startSession checks its options, and a disposed session refuses every call" |
 | A batch over the cells limit fails the flush | `session-api`: "rollback.rs: a_failed_flush_undoes_its_table_writes" |
 | A failed flush writes nothing to the sink; The commit's checks run for every sink | `session-api`: "a call that fails writes nothing to the sink, and fails alike on both paths", "the commit refuses what the wire cannot carry on both paths, before any sink is told" |
-| Every sink sees the same ops | `session-api`: "a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel" (all 77 scripts) |
+| Every sink sees the same ops | `session-api`: "a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel" (all 102 scripts) |
 | A throwing sink breaks the session until a reset | `session-api`: "a sink that throws breaks the session until reset" |
 | A session flush that holds too many rows names the item limit | `session-scripts`: the peak pairs of `session-updates` and the `maxLiveItems` sweeps of the probes |
 | A script with a reload is run up to the reload; A probe pins where a limit fires (`reactive-runtime`) | `session-scripts`: the cut list and the probe sweeps |

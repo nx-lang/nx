@@ -164,8 +164,12 @@ scripts of `realized-items` realize and release items of templated lists. The sc
 flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values
 under kept derived results: one a kept default read, to a value that leaves the default as it
 was, which evaluates the default again and runs no hole that used it (`toned`), one it read on
-no branch, and one it reads beneath a provide of the root's own. The others tap each
-handler of their output once, then one twice before a flush.
+no branch, and one it reads beneath a provide of the root's own. The 25 scripts of
+`session-audit` are the programs of the `nx-api` session tests that no other program held: keyed
+rows that are appended to, swapped, rotated, reversed and given a repeated key, a flush that
+reaches a limit, a token the session never gave, markup and handlers placed under overrides
+computed from state, top-level values that hold markup or a handler, and root values set under
+them. The others tap each handler of their output once, then one twice before a flush.
 
 The output limits `maxLiveNodes` and `maxLiveItems` are checked as the engine counts, and a script
 records only which limit a failed step reached, not where. Two kinds of file pin where:

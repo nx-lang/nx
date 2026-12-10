@@ -180,8 +180,9 @@
       `model.rs`), the probe tests D3's second table ports through `$session.probe` among them,
       naming each test left out and why (reload, stack budget, a later part, or a Rust-only
       measure of Rust's maps and conversions); `reloading.rs` listed as stage 3.
-- [ ] 8.3 Audit the 73 `nx-api` codegen session tests: map each to the script that covers it, and
-      add a script, written by the Rust runner, for each that none covers; the table in the PR.
+- [x] 8.3 Audit the 78 `nx-api` codegen session tests: map each to the script that covers it, and
+      add a script, written by the Rust runner, for each that none covers; the table in
+      `session-test-audit.md`.
 - [x] 8.4 Both bundles write identical batches and fuel for every script run; the guarded bundle
       still holds no meter code and no `$session` (`test/session-bundles.test.mjs`).
 - [x] 8.5 Tests for every scenario of the spec deltas that part B1 implements, named in the PR.
