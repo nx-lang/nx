@@ -79,18 +79,17 @@ const ALL_ROWS = [
 // check then requires; NX's parser does not yet take a hyphenated attribute name (specs/future.md).
 // `testOnly`: run only when `--apps` names it.
 const APPS = [
-  { key: "react", name: "React 19", path: "/react-hooks/index.html", rows: ALL_ROWS, session: true, ariaHidden: true },
-  { key: "solid", name: "Solid", path: "/solid/index.html", rows: ALL_ROWS, session: true, ariaHidden: true },
-  { key: "nx-wasm", name: "NX sdk-wasm + DomApplier", path: "/nx-wasm/index.html", rows: ALL_ROWS, session: true },
-  { key: "nx-ts", name: "NX TS byte path + DomApplier", path: "/nx-ts/index.html", rows: ALL_ROWS, session: true },
-  { key: "nx-sink", name: "NX TS DomSink", path: "/nx-sink/index.html", rows: ALL_ROWS, session: true },
+  { key: "react", name: "React 19", path: "/react-hooks/index.html", rows: ALL_ROWS, ariaHidden: true },
+  { key: "solid", name: "Solid", path: "/solid/index.html", rows: ALL_ROWS, ariaHidden: true },
+  { key: "nx-wasm", name: "NX sdk-wasm + DomApplier", path: "/nx-wasm/index.html", rows: ALL_ROWS },
+  { key: "nx-ts", name: "NX TS byte path + DomApplier", path: "/nx-ts/index.html", rows: ALL_ROWS },
+  { key: "nx-sink", name: "NX TS DomSink", path: "/nx-sink/index.html", rows: ALL_ROWS },
   // A page that updates its rows in place, for the test that a non-keyed app is not reported.
   {
     key: "nonkeyed",
     name: "Non-keyed test page",
     path: "/test/nonkeyed.html",
     rows: ALL_ROWS,
-    session: true,
     ariaHidden: true,
     testOnly: true
   }
@@ -519,17 +518,6 @@ async function keyedCheck(browser, base, app) {
     await click(page, "#add");
     await containsText(page, "tbody>tr:nth-of-type(1000)>td:nth-of-type(1)", "1000");
     const markup = await rowMarkup(page);
-    if (!app.session) {
-      // A first-build column renders the page again on each click, so the detector's table goes
-      // with it: the check is that a create makes every row anew, with the benchmark's markup.
-      await page.evaluate(() => {
-        window.firstRow = document.querySelector("tbody>tr");
-      });
-      await click(page, "#run");
-      await containsText(page, "tbody>tr:nth-of-type(1000)>td:nth-of-type(1)", "2000");
-      const fresh = await page.evaluate(() => document.querySelector("tbody>tr") !== window.firstRow);
-      return { keyed: fresh && markupHolds(app, markup), scope: "create only", run: fresh, markup };
-    }
     await page.evaluate(DETECTOR);
     await page.evaluate("window.nonKeyedDetector_instrument()");
     await page.evaluate("nonKeyedDetector_storeTr()");

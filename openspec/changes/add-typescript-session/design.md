@@ -1886,6 +1886,167 @@ change, and the Rust runtime may already do some.
   for Rust is allocator time, so the frame, list and record savings above are worth measuring
   there.
 
+### As built (part C2)
+
+**What was built** (tasks 12.1 to 12.6, 13.1 and 13.3; 13.2, the gate run on the owner's quiet
+machine, is not part of this part).
+
+- `packages/web/src/shared.ts` holds what `DomApplier` and `DomSink` share: the external-component
+  types (`ExternalContext` with `listen`, `ExternalView`, `ExternalFactory`, `HostField`,
+  `DispatchArg`, `ListenArgs`), the namespaces, the setter table and `Delegation`. The setter table
+  takes an `AttrValue` (`string | boolean | null`), which each side reads its own value form down
+  to (`MValue` in the applier, the engine's `Sv` in the sink), so one function decides what every
+  field does to its element in both. `class` on an HTML element is set through `className`, in
+  both, which gives the same attribute.
+- `listen(element, type, field, args?)` records the element and type in a `WeakMap` and adds one
+  capture-phase listener per event type at the container. A bubbling event dispatches for the
+  nearest listening element from the target up to the container; one that does not bubble only when
+  its target listens. `DomApplier` sends through `encodeDispatch`, `DomSink` through
+  `dispatchActions`; a freed or reset node's context and listened elements send nothing.
+- `DomSink` (`src/session/dom-sink.ts`) implements `NxSink<void>`. A template is built on its first
+  instance: the static DOM, a placeholder text node for each hole that is its element's only
+  content, and for every tnode one step of a walk (`from`, `first`, `next` as typed arrays: from an
+  earlier tnode's node, its first child or not, then so many next siblings). An instance clones the
+  islands, walks them once, makes a record only for each addressable tnode (the others, and every
+  node's fields, are made from the instance's plan when an op or a factory needs them), sets the
+  attribute holes and the placeholders' `data`, and inserts the other content holes. Nodes are a
+  dense array by id (the session reuses ids in runs, so it stays small). `LIST_SET` and `SET` of a
+  string over a string set the text node's `data` (`stats.textsInPlace`); list ops on content reach
+  a node item's DOM node directly and walk `childNodes` only for a text item. The fields of an
+  external component, a data node or an open record are kept *owned*: a handler with its token and
+  its action's stream type id, a case or record with its stream type id, since a frame's handles
+  and schema keys mean nothing after its call. A reset (and a start) disposes every factory view
+  and empties the tables.
+- `mountSession` (`src/session/mount.ts`) starts the session on a `DomSink`, connects the sink's
+  dispatches to `dispatchActions`, and flushes once per microtask or, with `flush: "sync"`, after
+  each dispatch; `onDispatched` and `onError` as D11 says, `reportError` or else `console.error`.
+- `package.json`: the `./session` export; `@nx-lang/ir-runtime` a peer (`workspace:^`) marked
+  optional, and a dev dependency for the tests.
+- Tests (`test/session.test.ts`, jsdom): all 68 session scripts of the 102 that have no
+  `realizeItem`, `releaseItem`, `undoFlush` or `reload` step (544 steps) run on a `DomSink` and on
+  the byte path with a `DomApplier`, with one generic factory for every external type, and the two
+  containers are compared after the start and after every step (a failed step must fail the same
+  way on both); the template clone count on the `rows` page with 1,000 rows (equal to
+  `DomApplier`'s, under 10 built and 1,000 to 1,010 clones); text set in place with no mutation
+  record and no text node created for an items hole of one text; one capture listener per event
+  type and none on an element; a non-bubbling event on a descendant not delegated to a listening
+  ancestor; `args` giving `null`; freed and reset contexts; a shared microtask flush; `"sync"`;
+  a fuel failure of a flush reaching `onError` with the DOM kept; `console.error` under Node; a
+  throwing factory breaking the session until `reset`; and a bundle of the root entry holding no
+  `ir-runtime` module. `test/dom.test.ts` has the same delegation cases for `DomApplier`.
+  `bench/jfb/app.test.mjs` runs the benchmark's app on the three NX paths (sdk-wasm, the byte
+  path, `DomSink`) through every button and row click and requires the same DOM on all three after
+  each, the rows keyed, and no factory `update` call.
+
+**The gate app (13.1).** As the owner answered question 14: the `tbody` is intrinsic and NX's own
+list ops place its rows. A create is one `LIST_SPLICE` of 1,000 nodes, update every 10th 100
+`LIST_SET`s of a string (each a text node's `data` on `DomSink`), swap two `LIST_MOVE`s. `Rows` and
+its `reconcile` are gone; `DataTable` (`external component <DataTable content body?:object+ emits
+{ RowClicked ... } />`) makes the `table`, appends its content (the `tbody`) and takes every row's
+click with one `listen`, whose `args` gives `null` for a click on no link; `Command` listens for
+its button's click. Hyphenated attribute names have not landed, so the id is still read from the
+first cell and the glyph has no `aria-hidden`. The byte-path and `DomSink` columns are now pages
+holding one session for the whole page (`bench/jfb/nx/ts.js`, `sink.js`), flushing after each
+dispatch, and run all nine rows; the first-build columns of part H are gone (the shown-session
+rule of RF72 holds: every column keeps its session for the page's life). Part H's spike stays only
+in the probe page, as the baseline the sink's own time is measured against.
+
+**Sink time on create 1k (before and after).** The probe page builds `Main` with 1,000 host rows
+into a detached container, 40 times after 5 warm-ups, with no sink, with part H's spike and with
+`DomSink`, in one page (`createParts`; medians of each, the sink's own time its row less the
+build's). Before part C2 (two harness passes at `3f90c149`): the spike 7.7 and 6.3 ms. After it
+(three passes at `761620bb`): the spike 8.3, 8.1 and 7.1 ms, `DomSink` 6.3, 5.1 and 5.2 ms, so
+about 2.9 ms (36%) less on the same page; four more pages of an unminified build gave 6.6 / 5.9,
+7.2 / 5.2, 6.6 / 4.7 and 9.0 / 6.8 ms. At 10,000 rows 75 to 97 ms for the spike and 54 to 78 for
+`DomSink`. Against `DomApplier` with its batch (about 9 ms at 1k) `DomSink` saves about 4 ms. A
+profile of the sink's build puts about 2.2 ms in `cloneNode` and 1.3 ms in `appendChild` (the
+1,000 rows into one fragment), which the browser's DOM costs any app, and about 2.2 ms in the
+sink's own JavaScript. C1 estimated 3 to 4 ms; this is the low end. (A first version made two
+text nodes per row and removed the placeholders, because an items hole holds its text as a list
+of one; the three passes before the fix are left out of the tables below.)
+
+**The harness here (13.2's protocol, not its machine).** `bench-jfb.mjs --iterations 5 --memory
+1`, three passes at `761620bb` (clean tree), headless Chromium 158.0.8127.88, this shared
+container (4 cores of an Intel Xeon at 2.30 GHz); each cell the median of the passes' medians, ms,
+with the passes' range. Indicative only: React's own create 1k moved from 61 to 96 ms across
+iterations, and the D12 gate run waits for the quiet machine (open question 5).
+
+| Row | React 19 | Solid | NX sdk-wasm + DomApplier | NX TS byte path + DomApplier | NX TS DomSink | DomSink / React | / Solid |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| create 1k | 83.5 (61.4-95.5) | 62.3 | 80.2 | 81.6 | 75.4 (71.1-79.6) | 0.90 | 1.21 |
+| replace all 1k | 87.6 | 70.4 | 105.2 | 106.6 | 101.2 | 1.16 | 1.44 |
+| update every 10th (4x) | 72.7 | 60.8 | 85.8 | 136.9 | 97.0 | 1.33 | 1.59 |
+| select a row (4x) | 18.5 | 13.0 | 42.2 | 53.0 | 66.7 (43.3-66.7) | 3.60 | 5.11 |
+| swap rows (4x) | 334.4 | 69.7 | 80.6 | 109.6 | 101.1 | 0.30 | 1.45 |
+| remove a row (2x) | 42.4 | 40.9 | 46.0 | 62.1 | 75.3 (55.0-79.5) | 1.78 | 1.84 |
+| create 10k | 840.6 | 643.1 | 919.5 | 888.9 | 890.1 | 1.06 | 1.38 |
+| append 1k to 1k | 100.0 | 76.4 | 95.4 | 137.6 | 120.4 | 1.20 | 1.58 |
+| clear 1k (4x) | 50.2 | 35.7 | 77.3 | 67.4 | 55.4 | 1.10 | 1.55 |
+| geometric mean of the ratios | | | 1.03 / 1.52 | 1.22 / 1.81 | | 1.16 | 1.72 |
+| memory after 1k, JS heap (MB) | 4.68 | 3.04 | 3.83 to 4.05 + 20.6 wasm | 7.05 | 6.62 | 1.41 | |
+| `measureUserAgentSpecificMemory` (MB) | 4.92 to 5.03 | 3.15 to 3.19 | 4.08 to 4.13 | 7.56 to 7.64 | 7.05 to 7.17 | | |
+| startup to first button (ms) | 46 to 57 | 30 to 35 | 211 to 242 | 59 to 65 | 70 to 77 | | |
+
+Per pass, `DomSink`'s geometric mean was 1.07, 1.18 and 1.17 of React's and 1.57, 1.69 and 1.84 of
+Solid's; the three passes before the text fix gave 1.21, 1.17, 1.21 and 1.52, 1.68, 1.67, and two
+of their rows (select 55.1 against the byte path's 64.9, remove 68.9 against 76.0) came out the
+other way round from these, which is the size of this container's noise on the small rows. Script
+time, medians (ms): create 1k React 17.7, Solid 7.2, sdk-wasm 24.3, byte path 34.0, `DomSink`
+24.1; update every 10th 13.5 / 3.9 / 31.3 / 71.7 / 53.1; select 7.7 / 2.2 / 29.9 / 40.7 / 49.7;
+remove 3.9 / 1.1 / 8.5 / 21.5 / 22.3.
+
+Against D12's gate, on this container: **gate 1** (geometric mean over Solid at most 1.35) is
+missed at 1.72; **gate 2** (over React 19 at most 1.0) is missed at 1.16; **gate 3** (no row above
+1.10x React) is met by create 1k (0.90), swap (0.30), create 10k (1.06) and clear (1.10) and missed
+by replace (1.16), update every 10th (1.33), select (3.6), remove (1.78) and append (1.20); **gate
+4** (memory at most React's) is missed, 6.62 MB of JS heap against 4.68 (1.41x; it was 6.05 MB for
+part H's first-build page, which held a session that had made one build and dispatched nothing).
+
+*Where the remaining time is.* The rows that miss are the flushes, and their time is the engine's,
+not the sink's: update every 10th is 100 `LIST_SET`s that set text in place, select two attribute
+sets, swap two moves and remove one splice, yet their script is 53, 50 and 22 ms on `DomSink` (4x
+and 2x slowdowns) against sdk-wasm's 31, 30 and 9 for the same ops through `DomApplier`, so the
+sink's part of them is small and the time is the TypeScript engine's flush. C1's Node figures for
+the same steps (7.9 ms for update every 10th, 4.85 for select, 3.65 for remove, no slowdown) times
+the slowdowns are 32, 19 and 7 ms; the rest is the engine in the page after the benchmark's forced
+collection, as C1's *Where the create-1k time goes* found for the build. A select re-runs every row's `row.id == selected` hole (D12
+accepts it; a selector or D10's collection-granular invalidation is the fix), and every flush still
+walks per-hole reader sets (D10's per-instance bitmask is moved to *Later*). The memory miss is the
+live session's engine state (C1 measured 3.75 MB retained by the engine for 1,000 rows), with the
+sink's records a small part of it (three records and two eight-slot arrays a row). Open question 16
+stays as it stood: the owner decides gates 3 and 4 after 13.2's run on the quiet machine; this
+container's numbers say the create rows are near React's and the flush rows are not.
+
+**Sizes (13.3; minified with esbuild, gzip level 9, bytes).**
+
+| Bundle | Before part C2 | After |
+| --- | --- | --- |
+| `@nx-lang/web` root entry, bundled | 32,543 / 10,726 | 33,253 / 10,957 (`listen` and its delegation) |
+| `@nx-lang/web/session`, `@nx-lang/ir-runtime` left external | none | 17,390 / 6,045 |
+| `@nx-lang/ir-runtime/session` (guarded, `dist/src/session/index.js`) | 157,986 / 50,967 | unchanged |
+| `@nx-lang/ir-runtime/session/metered` | 174,396 / 56,561 | unchanged |
+| The `DomSink` page of the harness (`nx-sink`, everything bundled) | 336,808 / 109,856 (spike) | 345,310 / 112,433 |
+| The byte-path page (`nx-ts`) | 352,470 / 114,282 | 352,228 / 114,127 |
+
+**Deviations.**
+
+- `listen`'s `args` may give `null` to send nothing for an event (D11 and the `dom-applier` delta
+  say so now): one `listen` on the table has to ignore clicks on no link, which a factory with its
+  own listener did by returning early.
+- `DomSink` hands `dispatchActions` an int argument as a number (a host value holds ints as
+  numbers, and a `bigint` is refused with `nx-ir-dispatch`); one beyond the safe integers is left a
+  `bigint`, so the session refuses it rather than receive it rounded. A factory still passes ints
+  as `bigint`, as to `DomApplier`.
+- `mountSession` does not flush after a dispatch that threw (it changed nothing), and an
+  `onDispatched` that throws goes to `onError`.
+- Additions beyond D11: `DomSink.connect` (how `mountSession` gives it the session), `dispose`,
+  `domOf`, `listenedTypes` (also on `DomApplier`) and `stats.textsInPlace`.
+- The equivalence test runs each script's dispatches through `dispatchActions` on both sessions,
+  and through bytes for a step that names an epoch, with one generic factory; it compares after
+  every step, a superset of "after every flush and reset".
+- Part H's first-build pages and the spike's column are replaced by session pages; the spike is
+  kept in the probe page only.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string
@@ -2003,6 +2164,11 @@ review thread and wait for the owner's confirmation.
       figures (a first build in the page at half React's script, a select under 0.15 ms) are
       missed and are not gates.
     - *Task 11.1's per-instance bitmask* was not built and is moved to D10's *Later*.
+
+    *Part C2's indicative passes on the shared container* (*As built (part C2)*): `DomSink` at
+    1.16x React and 1.72x Solid by geometric mean, create 1k at 0.90x React, the flush rows
+    (update every 10th 1.33x, select 3.6x, remove 1.78x) above gate 3 on the engine's flush time,
+    and 6.62 MB of JS heap against React's 4.68.
 
     **Recommended:** accept the D13 reading of question 15 and the move of the bitmask; decide
     gate 3 and gate 4 after part C2's gate run on the quiet machine, where all nine rows and a
