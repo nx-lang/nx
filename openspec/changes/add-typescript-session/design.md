@@ -1683,7 +1683,10 @@ A build allocates 14.4 MB where it allocated 40.9, and the RF65 copy (68 µs) is
 build in Node and 0.7% of the 9.5 ms the page's probe measures, so it stays under 3%. The memory
 bench (`bench/memory.mjs`, which had been reading counts the engine no longer carries and is
 fixed here) gives 178 bytes a live node and 127 a live item on the `rows` page, and the least heap
-for a `renderOnce` of 4,990 rows is 55 MB where the mirror path needed 89.
+for a `renderOnce` of 4,990 rows is 55 MB where the mirror path needed 89. (The bench reached the
+engine through hole bodies of its own, which turns exact reads off; RF69 made it wrap the IR's own
+bodies instead. Measured both ways the `rows` page holds the same within 0.01%, 8,058,088 and
+8,057,744 bytes for 9,000 rows more, so the figures are the shipped path's.)
 
 **Part H's harness, and gate 3.** `bench-jfb.mjs`, 10 iterations, this container (shared cores:
 React's own create 1k ranged 57.8 to 93.8 ms in one run, so a ratio here is good to about 20%):

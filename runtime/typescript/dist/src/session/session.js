@@ -583,7 +583,7 @@ class Session {
             this.#fits(index, dispatch.token, handler, value);
             events.push([handler, value]);
         });
-        return this.#dispatched(events, stale, true);
+        return this.#dispatched(events, stale, false);
     }
     dispatchActions(actions) {
         this.#open();
@@ -624,7 +624,7 @@ class Session {
             dispatchError(`Dispatch ${index}: token ${token} takes a ${name} record.`);
         }
     }
-    #dispatched(passed, stale, inProcess = false) {
+    #dispatched(passed, stale, inProcess) {
         let events = passed;
         const held = this.#now;
         const sequence = this.#inbound;
@@ -645,7 +645,8 @@ class Session {
                 }
                 return produced.map(([component, action]) => ({ component: component ?? null, action: canonicalizeRendered(action).value }));
             }, false, inProcess ? () => {
-                // An in-process action is the host's object; a byte dispatch's was decoded here.
+                // An in-process action is the host's object, so it is copied; a byte dispatch's was decoded here and is
+                // the session's own already.
                 events = events.map(([handler, value]) => [handler, ownHostValue(value)]);
                 return undefined;
             } : undefined);

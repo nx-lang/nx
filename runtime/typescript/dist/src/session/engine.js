@@ -775,6 +775,8 @@ export class Engine {
     #around = EMPTY;
     #lastLinked;
     #lastTable;
+    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    exactReads = 0;
     constructor(program, limits, evaluation, bodies) {
         this.program = program;
         this.limits = limits;
@@ -1643,6 +1645,9 @@ export class Engine {
             this.#memo = NO_MEMO;
         }
         this.reads = cells === undefined ? NO_READS : { cells, inputs: NO_INPUTS, overridden: false, captured: false };
+        if (metered) {
+            this.exactReads += 1;
+        }
         return value;
     }
     run(where, scope, environment, around, at, ns, work) {

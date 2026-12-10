@@ -770,7 +770,7 @@ class Session<R> implements NxSession<R> {
       this.#fits(index, dispatch.token, handler, value);
       events.push([handler, value]);
     });
-    return this.#dispatched(events, stale, true);
+    return this.#dispatched(events, stale, false);
   }
 
   dispatchActions(actions: readonly NxActionDispatch[]): NxSessionDispatched {
@@ -816,7 +816,7 @@ class Session<R> implements NxSession<R> {
   #dispatched(
     passed: readonly (readonly [ActionHandlerValue, NxCanonicalValue])[],
     stale: number[],
-    inProcess = false,
+    inProcess: boolean,
   ): NxSessionDispatched {
     let events = passed;
     const held = this.#now;
@@ -838,7 +838,8 @@ class Session<R> implements NxSession<R> {
         }
         return produced.map(([component, action]) => ({ component: component ?? null, action: canonicalizeRendered(action).value }));
       }, false, inProcess ? () => {
-        // An in-process action is the host's object; a byte dispatch's was decoded here.
+        // An in-process action is the host's object, so it is copied; a byte dispatch's was decoded here and is
+        // the session's own already.
         events = events.map(([handler, value]) => [handler, ownHostValue(value)] as const);
         return undefined;
       } : undefined);

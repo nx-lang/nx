@@ -10,15 +10,23 @@
  * - What an exact read answers over a frame: its value where every slot is bound to what it reads,
  *   and `INEXACT` for an unbound slot, an operand of the wrong type, a member of a list, of a markup
  *   formula or of a record that does not store it.
+ * - That an exact read never answers anything but what ordinary evaluation gives: each sampled
+ *   read is run over generated frames (`NaN`, `-0`, integers outside the safe range, infinities,
+ *   strings against numbers, lists, fragments, handlers) and beside it the evaluator's `evalNode`
+ *   over the same frame; a read that answers must answer the evaluator's value, and one the
+ *   evaluator fails on must answer `INEXACT`.
  * - That the engine's use of it changes nothing: every render-once entrypoint is rendered by the
  *   metered build twice, with exact reads and over hole bodies that turn them off, and the batch,
- *   the fuel, the live nodes, the meter report or the failure must be the same.
+ *   the fuel, the live nodes, the meter report or the failure must be the same; and that exact
+ *   reads ran in the first and not in the second, by the metered build's count of them.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { NxFragment, evalNode, evaluate } from "../dist/src/evaluate.js";
 import { binaryOperators, nodeKinds, unaryOperators } from "../dist/src/image.js";
+import { madeHandlers } from "../dist/src/lifecycle.js";
 import { environment, linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
 import { $session } from "../dist/src/session/metered.js";
 import { INEXACT, MAX_EXACT_DEPTH, exactCondition, exactRead } from "../dist/src/session/static-reads.js";
@@ -117,16 +125,19 @@ function walk(image, node, depth = MAX_EXACT_DEPTH) {
 
 const counts = { nodes: 0, exact: 0, withSlots: 0, ifs: 0, conditions: 0 };
 const byProgram = [];
-/** Exact reads to run over frames below: `[linked, node, read]`. */
+/** Exact reads to run over frames below: `[linked, node, read, program]`. */
 const samples = [];
+let constants = 0;
 for (const name of programNames) {
   check(`${name}: each node's exactness is the rule's, with the slots its nodes read`, () => {
     const modules = loadProgram(name);
     const own = { exact: 0, conditions: 0 };
     for (const identity of [...modules.keys()].sort()) {
       let linked;
+      let program;
       try {
-        linked = link(modules, identity).entry;
+        program = link(modules, identity);
+        linked = program.entry;
       } catch {
         // A module that does not link alone is read through the module that imports it.
         continue;
@@ -171,8 +182,10 @@ for (const name of programNames) {
           const value = found.run([]);
           assert(value === INEXACT || ["string", "number", "boolean"].includes(typeof value), `${identity} node ${node}: a read of no slot gives ${typeof value}`);
         }
-        if (samples.length < 4000) {
-          samples.push([linked, node, found]);
+        // Every read of a slot, and the constants up to a bound.
+        if (found.slots.length > 0 || constants < 2000) {
+          constants += found.slots.length > 0 ? 0 : 1;
+          samples.push([linked, node, found, program]);
         }
       }
     }
@@ -186,8 +199,28 @@ check("the corpus holds exact reads of slots and exact conditions", () => {
 
 // ------------------------------------------------------------------- what a read answers
 
+/** An evaluation of the evaluator's own, with no engine attached and no operation budget. */
+function newEvaluation() {
+  let made;
+  evaluate({}, () => {}, (evaluation) => {
+    made = evaluation;
+  });
+  return made;
+}
+
+/** What ordinary evaluation gives for node `node` over `frame`: `{ value }`, or `{ failed }` where it throws. */
+function ordinary(program, linked, node, frame) {
+  const evaluation = newEvaluation();
+  const context = { program, linked, declaration: linked.module.declarations[0], frame, evaluation, depth: 0 };
+  try {
+    return { value: evalNode(node, context) };
+  } catch (error) {
+    return { failed: error };
+  }
+}
+
 /** Evaluates node `node` as the rule's semantics say, over `frame`, or gives `INEXACT`. */
-function reference(image, node, frame) {
+function reference(image, node, frame, literal) {
   const entry = image.entry("nodes", node);
   switch (entry[0]) {
     case nodeKinds.bool:
@@ -195,12 +228,13 @@ function reference(image, node, frame) {
     case nodeKinds.string:
       return image.string(entry[1]);
     case nodeKinds.number:
-      return undefined;
+      // A number literal's value is the image's to say, and the evaluator reads it.
+      return literal(node);
     case nodeKinds.slot:
       return frame[entry[1]] === undefined ? INEXACT : frame[entry[1]];
     case nodeKinds.member: {
-      const base = reference(image, entry[1], frame);
-      if (base === INEXACT || base === undefined) {
+      const base = reference(image, entry[1], frame, literal);
+      if (base === INEXACT) {
         return base;
       }
       const name = image.string(entry[2]);
@@ -210,16 +244,16 @@ function reference(image, node, frame) {
       return base[name];
     }
     case nodeKinds.text: {
-      const value = reference(image, entry[1], frame);
-      if (value === INEXACT || value === undefined) {
+      const value = reference(image, entry[1], frame, literal);
+      if (value === INEXACT) {
         return value;
       }
       const carried = image.string(entry[2]) === "boolean" ? "boolean" : "number";
       return typeof value === carried ? String(value) : INEXACT;
     }
     case nodeKinds.unary: {
-      const value = reference(image, entry[2], frame);
-      if (value === INEXACT || value === undefined) {
+      const value = reference(image, entry[2], frame, literal);
+      if (value === INEXACT) {
         return value;
       }
       return unaryOperators[entry[1]] === "neg"
@@ -227,12 +261,12 @@ function reference(image, node, frame) {
         : (typeof value === "boolean" ? !value : INEXACT);
     }
     case nodeKinds.binary: {
-      const lhs = reference(image, entry[2], frame);
-      if (lhs === INEXACT || lhs === undefined) {
+      const lhs = reference(image, entry[2], frame, literal);
+      if (lhs === INEXACT) {
         return lhs;
       }
-      const rhs = reference(image, entry[3], frame);
-      if (rhs === INEXACT || rhs === undefined) {
+      const rhs = reference(image, entry[3], frame, literal);
+      if (rhs === INEXACT) {
         return rhs;
       }
       const operator = binaryOperators[entry[1]];
@@ -289,14 +323,24 @@ function membersOf(image, node, out = new Map()) {
 
 check("an exact read answers what the rule's semantics give over a frame, and INEXACT where they refuse", () => {
   // The leaves a frame's records hold, by round: numbers, strings, booleans, and values no exact read reads through.
-  const leaves = [() => 7, () => "seven", () => true, () => 2.5, () => [1, 2], () => ({ $type: "$content" }), () => null];
+  const leaves = [
+    () => 7, () => "seven", () => true, () => 2.5, () => [1, 2], () => ({ $type: "$content" }), () => null,
+    () => NaN, () => -0, () => 2 ** 53 + 2,
+  ];
   let answered = 0;
   let refused = 0;
-  for (const [linked, node, read] of samples) {
+  let literals = 0;
+  for (const [linked, node, read, program] of samples) {
     if (read.slots.length === 0) {
       continue;
     }
     const image = linked.module.artifact;
+    const literal = (index) => {
+      literals += 1;
+      const evaluated = ordinary(program, linked, index, []);
+      assert(!("failed" in evaluated), `${linked.module.identity} node ${index}: the evaluator refuses a number literal an exact read holds`);
+      return evaluated.value;
+    };
     const members = membersOf(image, node);
     for (let round = 0; round < leaves.length * 2; round += 1) {
       const frame = [];
@@ -321,11 +365,7 @@ check("an exact read answers what the rule's semantics give over a frame, and IN
         }
         frame[slot] = record;
       });
-      const wanted = reference(image, node, frame);
-      if (wanted === undefined) {
-        // A number literal's value is the image's to say: the read's own answer is taken.
-        continue;
-      }
+      const wanted = reference(image, node, frame, literal);
       const found = read.run(frame);
       assert(Object.is(found, wanted), `${linked.module.identity} node ${node} round ${round}: found ${String(found)}, the rule gives ${String(wanted)}`);
       if (found === INEXACT) {
@@ -343,7 +383,108 @@ check("an exact read answers what the rule's semantics give over a frame, and IN
       assert(read.run(frame) === INEXACT, `${linked.module.identity} node ${node}: a member no record stores was read`);
     }
   }
-  assert(answered > 500 && refused > 100, `answered ${answered}, refused ${refused}`);
+  assert(answered > 500 && refused > 100 && literals > 100, `answered ${answered}, refused ${refused}, number literals read ${literals}`);
+});
+
+// ------------------------------------------------- an exact read beside ordinary evaluation
+
+/** A generator of the same numbers on every run (mulberry32). */
+function seeded(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+check("an exact read answers what evalNode gives over generated frames, and INEXACT wherever evalNode fails", () => {
+  const first = samples.find(([linked]) => linked.module.declarations.length > 0)[0];
+  const fragment = () => new NxFragment(first, first.module.declarations[0], 0, 0, 0, 0, "R", false, [], [], [], [], undefined, undefined, undefined);
+  const handler = () => {
+    const made = { $type: "ActionHandler" };
+    madeHandlers.add(made);
+    return made;
+  };
+  // The values where an exact read and ordinary evaluation could part, beside the ordinary ones.
+  const leaves = [
+    () => NaN, () => -0, () => 0, () => 2 ** 53 + 2, () => -(2 ** 53 + 2), () => Infinity, () => -Infinity, () => 1e21, () => 5e-324,
+    () => 7, () => -3, () => 2.5, () => 0.1, () => "", () => "7", () => "seven", () => "NaN", () => true, () => false,
+    () => [], () => [7], () => [1, 2], () => ({ $type: "$content" }), () => ({ $type: "R", value: 7 }), fragment, handler,
+  ];
+  const random = seeded(0x5eed);
+  let answered = 0;
+  let refused = 0;
+  let failedBoth = 0;
+  const kinds = { nan: 0, negativeZero: 0, unsafe: 0, fragment: 0, handler: 0 };
+  for (const [linked, node, read, program] of samples) {
+    if (read.slots.length === 0) {
+      // A read of no slot is a constant: once.
+      const evaluated = ordinary(program, linked, node, []);
+      const found = read.run([]);
+      if ("failed" in evaluated) {
+        assert(found === INEXACT, `${linked.module.identity} node ${node}: it answers ${String(found)} where evalNode fails`);
+      } else if (found !== INEXACT) {
+        assert(Object.is(found, evaluated.value), `${linked.module.identity} node ${node}: found ${String(found)}, evalNode gives ${String(evaluated.value)}`);
+        answered += 1;
+      }
+      continue;
+    }
+    const image = linked.module.artifact;
+    const members = membersOf(image, node);
+    for (let round = 0; round < 24; round += 1) {
+      // Mostly numbers in the first rounds, so the arithmetic and the comparisons answer; anything after.
+      const pick = () => leaves[Math.floor(random() * (round < 8 ? 13 : leaves.length))]();
+      const frame = [];
+      for (const slot of read.slots) {
+        const paths = members.get(slot);
+        if (paths === undefined) {
+          frame[slot] = pick();
+          continue;
+        }
+        const record = { $type: "R" };
+        for (const path of paths) {
+          let at = record;
+          path.forEach((name, index) => {
+            if (index === path.length - 1) {
+              at[name] = pick();
+            } else {
+              at[name] = typeof at[name] === "object" && at[name] !== null && !Array.isArray(at[name]) && !(at[name] instanceof NxFragment) && !madeHandlers.has(at[name])
+                ? at[name] : { $type: "R" };
+              at = at[name];
+            }
+          });
+        }
+        frame[slot] = record;
+      }
+      const found = read.run(frame);
+      const evaluated = ordinary(program, linked, node, frame);
+      const where = `${linked.module.identity} node ${node} round ${round}`;
+      if ("failed" in evaluated) {
+        assert(found === INEXACT, `${where}: it answers ${String(found)} where evalNode fails with ${String(evaluated.failed?.message ?? evaluated.failed)}`);
+        failedBoth += 1;
+        continue;
+      }
+      if (found === INEXACT) {
+        // Ordinary evaluation's to decide: a value the read does not handle.
+        refused += 1;
+        continue;
+      }
+      assert(Object.is(found, evaluated.value), `${where}: found ${String(found)}, evalNode gives ${String(evaluated.value)}`);
+      answered += 1;
+      if (typeof found === "number" || typeof found === "string") {
+        kinds.nan += Number.isNaN(found) || found === "NaN" ? 1 : 0;
+        kinds.negativeZero += Object.is(found, -0) ? 1 : 0;
+        kinds.unsafe += typeof found === "number" && Number.isFinite(found) && !Number.isSafeInteger(found) && Number.isInteger(found) ? 1 : 0;
+      }
+      kinds.fragment += found instanceof NxFragment ? 1 : 0;
+      kinds.handler += typeof found === "object" && found !== null && madeHandlers.has(found) ? 1 : 0;
+    }
+  }
+  console.log(`# beside evalNode: ${answered} answered the same, ${refused} left to it, ${failedBoth} failed in both; answers ${JSON.stringify(kinds)}`);
+  assert(answered > 5000 && failedBoth > 300, `answered ${answered}, failed in both ${failedBoth}`);
+  assert(kinds.nan > 0 && kinds.negativeZero > 0 && kinds.unsafe > 0 && kinds.fragment > 0 && kinds.handler > 0, JSON.stringify(kinds));
 });
 
 // ----------------------------------------------------------- the engine with and without
@@ -351,10 +492,14 @@ check("an exact read answers what the rule's semantics give over a frame, and IN
 /** Hole bodies that are not the engine's own, so no exact read is used, and that run each body as the engine's do. */
 const plainBodies = { run: (body, context, engine) => $session.bodies.run(body, context, engine) };
 
+/** The exact reads the metered build counted: over the engine's own bodies, and over `plainBodies`. */
+const exactReads = [0, 0];
+
 function outcome(program, root, args, options, bodies) {
   const meter = {};
   try {
     const rendered = $session.render(program, root, args, { ...options, meter }, bodies);
+    exactReads[bodies === undefined ? 0 : 1] += rendered.exactReads;
     return { batch: Buffer.from(rendered.batch).toString("base64"), fuel: rendered.fuel, liveNodes: rendered.liveNodes, meter };
   } catch (error) {
     const diagnostic = error?.diagnostics?.[0];
@@ -389,9 +534,14 @@ for (const file of readdirSync(recordsRoot).sort()) {
   });
 }
 
+check("exact reads ran over the engine's own bodies, and none over bodies that turn them off", () => {
+  assert(exactReads[0] > 100 && exactReads[1] === 0, `exact reads counted: ${exactReads[0]} with, ${exactReads[1]} without`);
+});
+
 console.log(
   `# static reads: ${counts.exact} of ${counts.nodes} nodes are exact reads (${counts.withSlots} read a slot), `
-  + `${counts.conditions} of ${counts.ifs} plain ifs have an exact condition, ${renders} entrypoints rendered both ways: `
+  + `${counts.conditions} of ${counts.ifs} plain ifs have an exact condition, ${renders} entrypoints rendered both ways `
+  + `(${exactReads[0]} exact reads ran): `
   + `${passed} pass, ${failures} fail`,
 );
 console.log(`# exact reads / exact conditions by program: ${byProgram.join(", ")}`);

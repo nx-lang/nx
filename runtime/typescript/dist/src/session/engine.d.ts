@@ -272,6 +272,8 @@ export declare class Engine implements EngineHooks {
     keeping: boolean;
     /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
     links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[];
+    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    exactReads: number;
     constructor(program: NxPreparedProgram, limits: SessionLimits, evaluation: Evaluation, bodies: HoleBodies);
     get schema(): Schema;
     /**

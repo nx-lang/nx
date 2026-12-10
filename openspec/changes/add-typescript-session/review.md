@@ -2702,7 +2702,7 @@ the metered build (`render-once`, `session`, `session-static-reads`, `session-bu
 guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does not read the batch;
 `packages/web` does not use `$session`.
 
-### 🔴 Open - RF68 The byte `dispatch` path copies the actions it decoded itself, against the comment, and `inProcess` is never false
+### 🟡 Fixed - RF68 The byte `dispatch` path copies the actions it decoded itself, against the comment, and `inProcess` is never false
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2715,8 +2715,11 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   2026-12-10 07:22 review)*: "the actions of `dispatchActions`").
 - **Recommendation:** Pass `false` (or drop the argument) from `dispatch`, and drop the default so
   each caller says which it is.
+- **Fix:** The byte `dispatch` passes `false` and `#dispatched`'s `inProcess` has no default, so each
+  caller says which it is; the comment says an in-process action is copied and a decoded one is
+  the session's own already (`src/session/session.ts`).
 
-### 🔴 Open - RF69 The memory bench measures the engine with exact reads turned off
+### 🟡 Fixed - RF69 The memory bench measures the engine with exact reads turned off
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2729,8 +2732,14 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
 - **Recommendation:** Reach the engine without replacing the bodies (a metered-build hook, or
   `$session.render` returning the engine for tests), or say in the bench and in *As built* that
   its per-node figures are of the ordinary path, and measure the difference once.
+- **Fix:** `bench/memory.mjs` no longer passes bodies of its own: it wraps the `run` of the IR's own
+  bodies (`$session.bodies`) in place for the call and puts it back, so `engine.bodies === irBodies`
+  holds and exact reads are taken; its header says why. Measured both ways once in this container:
+  `rows` page 1,000 to 10,000, 8,058,088 bytes held with exact reads and 8,057,744 with them off
+  (179 bytes a node and 128 an item either way), so the figures *As built (part C1)* quotes stand
+  for the shipped path, and *As built* now says so.
 
-### 🔴 Open - RF70 The exact-read tests never compare an exact read with ordinary evaluation on the values where the two could part, skip every read with a number literal, and cannot see whether exact reads ran
+### 🟡 Fixed - RF70 The exact-read tests never compare an exact read with ordinary evaluation on the values where the two could part, skip every read with a number literal, and cannot see whether exact reads ran
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2753,6 +2762,24 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   `2 ** 53 + 2`, strings against numbers and a fragment among the leaves, and evaluate number
   literals instead of skipping them; and count in the metered build the holes and conditions run
   exactly, and require the count to be above zero on the corpus.
+- **Fix:** `test/session-static-reads.test.mjs` has a new check that runs every sampled read beside
+  the evaluator's own `evalNode` (`dist/src/evaluate.js`, no engine attached) over the same frame,
+  24 seeded frames a read, with leaves `NaN`, `-0`, `0`, `2 ** 53 + 2` and its negative, both
+  infinities, `1e21`, `5e-324`, strings against numbers, lists, a `$content` record, a fragment
+  (`NxFragment`) and a handler: a read that answers must answer `Object.is` the evaluator's value,
+  and one the evaluator fails on must answer `INEXACT`. It requires answers that are `NaN`, `-0`,
+  an integer outside the safe range, a fragment and a handler to have occurred (47,338 answered the
+  same, 2,216 failed in both, 902 left to the evaluator). The older check keeps `reference` but
+  evaluates a number literal with `evalNode` instead of skipping the read, with `NaN`, `-0` and
+  `2 ** 53 + 2` among its leaves, and requires more than 100 literals read. Every exact read of a
+  slot is sampled now (the first 4,000 nodes were, most of them constants). The metered build
+  counts the exact reads that answer (`Engine.exactReads`, on `$session.render`'s result as
+  `exactReads`; `undefined` in the guarded build), and the with-and-without check requires more
+  than 100 over the engine's own bodies and none over the bodies that turn them off (226 on the 516
+  entry points). No difference between an exact read and `evalNode` was found. Mutations tried:
+  `Object.is` for `===` in `equality` and a clamped `add` each fail both checks; `0 - value` for
+  `-value` in `neg` fails neither, because no exact read of the corpus negates a slot (a corpus
+  gap, not a test gap: the check would see it on such a read).
 
 ### 🔴 Open - RF71 D10 and the task list still say what part C1 did not do, and the gate misses have no open question for the owner
 

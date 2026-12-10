@@ -6,9 +6,11 @@
  *
  *   node --expose-gc bench/memory.mjs
  *
- * The engine and the live tree are reached through the hole bodies `$session.render` takes, which
- * are handed the engine, and its scope, on every run; they are held past the call, the heap is
- * collected, and what they hold is what collecting once more frees when they are let go.
+ * The engine and the live tree are reached through the IR's own hole bodies (`$session.bodies`),
+ * whose `run` is handed the engine on every run and is wrapped in place for the call: passing
+ * other bodies would turn exact reads off (`place.ts` takes them only for the IR's own), and the
+ * figures would not be of the path that ships. The engine is held past the call, the heap is
+ * collected, and what it holds is what collecting once more frees when it is let go.
  *
  * <para>What the live tree holds is not what a render needs: while it runs it also holds its ops,
  * its batch, the mirror and the value it returns. So last, a whole `renderOnce` of the `rows` page
@@ -63,15 +65,21 @@ function compiled(source) {
 /** The heap a finished build of `root` holds, with its live counts. */
 function held(program, root, args) {
   // The engine holds the live tree (`engine.live`), and each run of a body is handed the engine.
+  // The engine takes exact reads only while its bodies are the IR's own object, so that object's
+  // `run` is wrapped in place for the call instead of other bodies being passed.
   let engine;
-  const bodies = {
-    run(body, context, given) {
-      engine = given;
-      return $session.bodies.run(body, context, given);
-    },
+  const bodies = $session.bodies;
+  const run = bodies.run;
+  bodies.run = (body, context, given) => {
+    engine = given;
+    return run(body, context, given);
   };
   const options = { maxLiveNodes: Number.MAX_SAFE_INTEGER, maxLiveItems: Number.MAX_SAFE_INTEGER, maxRangeLength: Number.MAX_SAFE_INTEGER };
-  $session.render(program, root, args, options, bodies);
+  try {
+    $session.render(program, root, args, options);
+  } finally {
+    bodies.run = run;
+  }
   globalThis.gc();
   globalThis.gc();
   const holding = process.memoryUsage().heapUsed;

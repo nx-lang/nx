@@ -967,6 +967,9 @@ export class Engine implements EngineHooks {
   #lastLinked: LinkedModule | undefined;
   #lastTable: ClassTable | undefined;
 
+  /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+  exactReads = 0;
+
   constructor(
     readonly program: NxPreparedProgram,
     public limits: SessionLimits,
@@ -1907,6 +1910,9 @@ export class Engine implements EngineHooks {
       this.#memo = NO_MEMO;
     }
     this.reads = cells === undefined ? NO_READS : { cells, inputs: NO_INPUTS, overridden: false, captured: false };
+    if (metered) {
+      this.exactReads += 1;
+    }
     return value;
   }
 
