@@ -456,7 +456,7 @@ export declare function depthOf(live: Live, id: Id, kind: "instance" | "componen
  * `own` is whether the layers of `child` itself are among them, as they are for the holes of an
  * instance and the body of a component.
  */
-export declare function environmentOf(live: Live, child: Id, own: boolean): NxCanonicalValue[];
+export declare function environmentOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[];
 /**
  * The overrides written around the position of `child`, which a handler or a fragment made there
  * captures before the provides its own computation evaluates: the around of the fragment whose

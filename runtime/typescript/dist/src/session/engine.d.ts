@@ -411,10 +411,10 @@ export interface Framed {
  * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
  * nearest first, as a frame a computation may write to.
  *
- * <para>The scopes are walked twice: once to find how long the frame is, so that the frame and
- * its origins are each one allocation of that length, and once to fill them. A computation runs
- * over a frame of its own, and a first build runs several for every row, so what this allocates
- * is a large part of what a build allocates (the design's *As built (part C1)*).</para>
+ * <para>The scopes are walked once, into two lists every walk shares, and the frame and its
+ * origins are each one copy of the part bound. A computation runs over a frame of its own, and a
+ * first build runs several for every row, so what this allocates was a large part of what a build
+ * allocates (the design's *As built (part C1)*).</para>
  */
 export declare function frameOf(live: Live, scope: ScopeRef): Framed;
 /**

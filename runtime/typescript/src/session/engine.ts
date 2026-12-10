@@ -1927,37 +1927,50 @@ export interface Framed {
  * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
  * nearest first, as a frame a computation may write to.
  *
- * <para>The scopes are walked twice: once to find how long the frame is, so that the frame and
- * its origins are each one allocation of that length, and once to fill them. A computation runs
- * over a frame of its own, and a first build runs several for every row, so what this allocates
- * is a large part of what a build allocates (the design's *As built (part C1)*).</para>
+ * <para>The scopes are walked once, into two lists every walk shares, and the frame and its
+ * origins are each one copy of the part bound. A computation runs over a frame of its own, and a
+ * first build runs several for every row, so what this allocates was a large part of what a build
+ * allocates (the design's *As built (part C1)*).</para>
  */
 export function frameOf(live: Live, scope: ScopeRef): Framed {
-  const length = walkScopes(live, scope, undefined, undefined);
+  const length = walkScopes(live, scope);
+  // A slot nothing bound stays a hole of the frame, as in a frame built slot by slot.
   const frame = new Array<NxCanonicalValue>(length);
   const origins = new Array<CellRef | undefined>(length);
-  walkScopes(live, scope, frame, origins);
+  for (let slot = 0; slot < length; slot += 1) {
+    const value = scratchFrame[slot];
+    if (value !== undefined) {
+      frame[slot] = value;
+      scratchFrame[slot] = undefined;
+    }
+    const origin = scratchOrigins[slot];
+    if (origin !== undefined) {
+      origins[slot] = origin;
+      scratchOrigins[slot] = undefined;
+    }
+  }
   return { frame, origins, state: walkedState };
 }
 
 const NO_STATE: readonly [number, number] = [0, 0];
 /** The state slots the last {@link walkScopes} found. */
 let walkedState: readonly [number, number] = NO_STATE;
+/**
+ * Where {@link walkScopes} binds the slots: two lists every walk shares, which {@link frameOf}
+ * copies the bound part of and clears. The walk calls nothing that walks.
+ */
+const scratchFrame: (NxCanonicalValue | undefined)[] = [];
+const scratchOrigins: (CellRef | undefined)[] = [];
 
 /**
- * Walks the scopes `scope` is in, the nearest first. With a `frame`, binds each slot from the
- * first cell that holds it; without one, binds nothing. Returns the length of the frame, and
- * leaves the state slots in {@link walkedState}.
+ * Walks the scopes `scope` is in, the nearest first, and binds each slot from the first cell that
+ * holds it, in {@link scratchFrame} and {@link scratchOrigins}. Returns the length of the frame,
+ * and leaves the state slots in {@link walkedState}.
  *
  * <para>A row's scope goes on under the scope its loop is in. A slot is bound from there only by a
  * cell that holds a value, as it is from a nearer scope by any cell.</para>
  */
-function walkScopes(
-  live: Live,
-  scope: ScopeRef,
-  frame: NxCanonicalValue[] | undefined,
-  origins: (CellRef | undefined)[] | undefined,
-): number {
+function walkScopes(live: Live, scope: ScopeRef): number {
   let length = 0;
   let under = false;
   let state = NO_STATE;
@@ -1966,6 +1979,8 @@ function walkScopes(
     const id = at.id;
     const slot = live.get(id);
     if (slot === undefined) {
+      scratchFrame.fill(undefined, 0, length);
+      scratchOrigins.fill(undefined, 0, length);
       return internal("A scope of the live tree is gone.");
     }
     if (slot.kind === "root" || slot.kind === "realized") {
@@ -1973,14 +1988,14 @@ function walkScopes(
       const args = slot.args;
       for (let position = 0; position < args.length; position += 1) {
         const [index, cell] = args[position]!;
-        length = bind(frame, origins, index, cell, cellRef(kind, slot.kind === "root" ? 0 : id, position), under, length);
+        length = bind(index, cell, cellRef(kind, slot.kind === "root" ? 0 : id, position), under, length);
       }
       break;
     }
     if (slot.kind === "row") {
-      length = bind(frame, origins, slot.itemSlot, slot.item, cellRef(CellKind.item, id, 0), under, length);
+      length = bind(slot.itemSlot, slot.item, cellRef(CellKind.item, id, 0), under, length);
       if (slot.indexSlot !== undefined) {
-        length = bind(frame, origins, slot.indexSlot, slot.index, cellRef(CellKind.index, id, 0), under, length);
+        length = bind(slot.indexSlot, slot.index, cellRef(CellKind.index, id, 0), under, length);
       }
       if (slot.parent === undefined) {
         break;
@@ -1992,12 +2007,12 @@ function walkScopes(
     if (slot.kind === "component" && at.body) {
       const props = slot.props;
       for (let index = 0; index < props.length; index += 1) {
-        length = bind(frame, origins, index, props[index]!, cellRef(CellKind.prop, id, index), under, length);
+        length = bind(index, props[index]!, cellRef(CellKind.prop, id, index), under, length);
       }
       const first = props.length;
       const held = slot.state;
       for (let index = 0; index < held.length; index += 1) {
-        length = bind(frame, origins, first + index, held[index]!, cellRef(CellKind.state, id, index), under, length);
+        length = bind(first + index, held[index]!, cellRef(CellKind.state, id, index), under, length);
       }
       if (state[0] === state[1]) {
         state = [first, first + held.length];
@@ -2005,6 +2020,8 @@ function walkScopes(
       break;
     }
     if (slot.kind === "block") {
+      scratchFrame.fill(undefined, 0, length);
+      scratchOrigins.fill(undefined, 0, length);
       return internal("A block is no scope.");
     }
     const made = slot.made;
@@ -2014,7 +2031,7 @@ function walkScopes(
     const captures = made.captures;
     for (let position = 0; position < captures.length; position += 1) {
       const [index, cell] = captures[position]!;
-      length = bind(frame, origins, index, cell, cellRef(CellKind.capture, id, position), under, length);
+      length = bind(index, cell, cellRef(CellKind.capture, id, position), under, length);
     }
     if (made.creator === undefined || !made.through) {
       break;
@@ -2026,22 +2043,14 @@ function walkScopes(
 }
 
 /** Binds `slot` from `cell` unless a nearer cell bound it, and returns the frame's length with it. */
-function bind(
-  frame: NxCanonicalValue[] | undefined,
-  origins: (CellRef | undefined)[] | undefined,
-  slot: number,
-  cell: Cell,
-  origin: CellRef,
-  under: boolean,
-  length: number,
-): number {
+function bind(slot: number, cell: Cell, origin: CellRef, under: boolean, length: number): number {
   const value = cell.value;
   if (under && value === undefined) {
     return length;
   }
-  if (frame !== undefined && frame[slot] === undefined) {
-    frame[slot] = value;
-    origins![slot] = origin;
+  if (scratchFrame[slot] === undefined) {
+    scratchFrame[slot] = value;
+    scratchOrigins[slot] = origin;
   }
   return slot >= length ? slot + 1 : length;
 }

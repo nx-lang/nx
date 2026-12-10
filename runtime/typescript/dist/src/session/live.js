@@ -767,8 +767,9 @@ export function depthOf(live, id, kind) {
  * instance and the body of a component.
  */
 export function environmentOf(live, child, own) {
-    // Innermost first, each layer's entries in order.
-    const layers = [];
+    // Innermost first, each layer's entries in order. Most positions are under no provide, no stamp
+    // and no carried layer, and then nothing is allocated.
+    let layers;
     let whole;
     let below = child;
     let at = own ? child : live.get(child)?.parent;
@@ -781,12 +782,16 @@ export function environmentOf(live, child, own) {
             const content = slot.content;
             if (content.kind === "provide" && content.body === below) {
                 for (let index = content.entries.length - 1; index >= 0; index -= 1) {
-                    layers.push(content.entries[index]);
+                    if (content.entries[index].length > 0) {
+                        (layers ??= []).push(content.entries[index]);
+                    }
                 }
             }
         }
         else if (slot.kind === "instance") {
-            layers.push(slot.made.stamps);
+            if (slot.made.stamps.length > 0) {
+                (layers ??= []).push(slot.made.stamps);
+            }
             if (slot.made.isData) {
                 whole = slot.made.environment;
                 break;
@@ -795,15 +800,18 @@ export function environmentOf(live, child, own) {
         else if (slot.kind === "component") {
             // The body reads the layers a descriptor carried; the computations of the component's own
             // template node do not.
-            if (slot.body === below) {
-                layers.push(slot.carried);
+            if (slot.body === below && slot.carried.length > 0) {
+                (layers ??= []).push(slot.carried);
             }
-            if (slot.made !== undefined) {
-                layers.push(slot.made.stamps);
+            if (slot.made !== undefined && slot.made.stamps.length > 0) {
+                (layers ??= []).push(slot.made.stamps);
             }
         }
         below = at;
         at = slot.parent;
+    }
+    if (layers === undefined) {
+        return whole === undefined || whole.length === 0 ? EMPTY : [...whole];
     }
     const entries = whole === undefined ? [] : [...whole];
     for (let index = layers.length - 1; index >= 0; index -= 1) {

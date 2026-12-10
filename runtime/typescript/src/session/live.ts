@@ -1156,9 +1156,10 @@ export function depthOf(live: Live, id: Id, kind: "instance" | "component"): num
  * `own` is whether the layers of `child` itself are among them, as they are for the holes of an
  * instance and the body of a component.
  */
-export function environmentOf(live: Live, child: Id, own: boolean): NxCanonicalValue[] {
-  // Innermost first, each layer's entries in order.
-  const layers: (readonly NxCanonicalValue[])[] = [];
+export function environmentOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[] {
+  // Innermost first, each layer's entries in order. Most positions are under no provide, no stamp
+  // and no carried layer, and then nothing is allocated.
+  let layers: (readonly NxCanonicalValue[])[] | undefined;
   let whole: readonly NxCanonicalValue[] | undefined;
   let below: Id = child;
   let at: Id | undefined = own ? child : live.get(child)?.parent;
@@ -1171,11 +1172,15 @@ export function environmentOf(live: Live, child: Id, own: boolean): NxCanonicalV
       const content = slot.content;
       if (content.kind === "provide" && content.body === below) {
         for (let index = content.entries.length - 1; index >= 0; index -= 1) {
-          layers.push(content.entries[index]!);
+          if (content.entries[index]!.length > 0) {
+            (layers ??= []).push(content.entries[index]!);
+          }
         }
       }
     } else if (slot.kind === "instance") {
-      layers.push(slot.made.stamps);
+      if (slot.made.stamps.length > 0) {
+        (layers ??= []).push(slot.made.stamps);
+      }
       if (slot.made.isData) {
         whole = slot.made.environment;
         break;
@@ -1183,15 +1188,18 @@ export function environmentOf(live: Live, child: Id, own: boolean): NxCanonicalV
     } else if (slot.kind === "component") {
       // The body reads the layers a descriptor carried; the computations of the component's own
       // template node do not.
-      if (slot.body === below) {
-        layers.push(slot.carried);
+      if (slot.body === below && slot.carried.length > 0) {
+        (layers ??= []).push(slot.carried);
       }
-      if (slot.made !== undefined) {
-        layers.push(slot.made.stamps);
+      if (slot.made !== undefined && slot.made.stamps.length > 0) {
+        (layers ??= []).push(slot.made.stamps);
       }
     }
     below = at;
     at = slot.parent;
+  }
+  if (layers === undefined) {
+    return whole === undefined || whole.length === 0 ? EMPTY : [...whole];
   }
   const entries: NxCanonicalValue[] = whole === undefined ? [] : [...whole];
   for (let index = layers.length - 1; index >= 0; index -= 1) {
