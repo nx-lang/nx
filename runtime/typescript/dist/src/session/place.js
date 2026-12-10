@@ -7,13 +7,14 @@ import { NxFragment, contentTypeName, evalNode, isFunctionReference, isObject, n
 import { readHostRecord } from "../host.js";
 import { NX_IR_NONE, admitsEmpty, fail, failLimit, nodeKinds } from "../image.js";
 import { isActionHandler, lengthCost, resolveParentHandlersInProps, splitHandlerProperties } from "../lifecycle.js";
-import { finishProp, normalized } from "./bodies.js";
+import { finishProp, irBodies, normalized } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
 import { Class, internal, nested, onlyHole, sameWritten, streamKey, } from "./engine.js";
 import { compRef } from "./journal.js";
 import { CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ITEMS, NO_WATCHERS, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
 import { DECLARED_ANY, Namespace } from "./schema.js";
+import { INEXACT } from "./static-reads.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 const EMPTY = [];
 const NONE = 0xffffffff;
@@ -108,10 +109,10 @@ function contextAt(engine, linked, declaration) {
  * Runs a computation of `block` over the frame of the block's scope, in the environment of its
  * position, charging one hole run at `at` first. What it read is the engine's `reads`.
  */
-function runBlock(engine, block, at, what) {
+function runBlock(engine, block, at, what, charged = false) {
     // The guarded build has one site, so the lists of it are two shared ones.
     const sites = at === undefined ? NO_SITES : metered ? [at] : ONE_SITE;
-    if (at !== undefined) {
+    if (at !== undefined && !charged) {
         engine.meter.holeRun(at);
     }
     const body = typeof what === "string"
@@ -119,6 +120,18 @@ function runBlock(engine, block, at, what) {
         : { what: "override", index: what.override, module: block.module, node: block.node, sites };
     const live = engine.live;
     return engine.run(block, scopeAt(live, block.id), environmentOf(live, block.id, false), aroundOf(live, block.id, false), block.within ?? at ?? block.site, block.ctx.ns, (context) => engine.bodies.run(body, context, engine));
+}
+/**
+ * Runs the exact read a block's computation is (`static-reads.ts`), charged at `at` as
+ * {@link runBlock} charges it. Where it answers `INEXACT` the block is run with `runBlock`, which
+ * does not charge it again.
+ */
+function runExact(engine, block, at, read) {
+    if (at !== undefined) {
+        engine.meter.holeRun(at);
+    }
+    const live = engine.live;
+    return engine.exact(read, scopeAt(live, block.id), environmentOf(live, block.id, false), aroundOf(live, block.id, false));
 }
 /** Charges a block that evaluates nothing itself, a sequence or a provide scope, at its site. */
 function chargeBlock(engine, block) {
@@ -130,7 +143,15 @@ function chargeBlock(engine, block) {
 /** Runs the condition of an if block, and returns the node of the branch taken. */
 export function runIf(engine, id) {
     const block = blockAt(engine, id);
-    const taken = runBlock(engine, block, block.site, "condition");
+    const exact = engine.bodies === irBodies ? engine.statics.condition(block.linked, block.node) : undefined;
+    if (exact !== undefined) {
+        const value = runExact(engine, block, block.site, exact.read);
+        if (typeof value === "boolean") {
+            engine.record(compRef(id, 0));
+            return value ? exact.then : exact.otherwise;
+        }
+    }
+    const taken = runBlock(engine, block, block.site, "condition", exact !== undefined);
     engine.record(compRef(id, 0));
     return taken;
 }
@@ -198,7 +219,15 @@ export function runLeaf(engine, id) {
     // here, and the second charges its own capture.
     const kind = engine.statics.classOf(block.module, block.node);
     const at = block.body || kind === Class.block || kind === Class.hole ? block.site : undefined;
-    const value = runBlock(engine, block, at, "leaf");
+    const exact = engine.bodies === irBodies ? engine.statics.exact(block.linked, block.node) : undefined;
+    if (exact !== undefined) {
+        const found = runExact(engine, block, at, exact);
+        if (found !== INEXACT) {
+            engine.record(compRef(id, 0));
+            return found;
+        }
+    }
+    const value = runBlock(engine, block, at, "leaf", exact !== undefined);
     engine.record(compRef(id, 0));
     return value;
 }

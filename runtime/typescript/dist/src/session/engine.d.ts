@@ -23,6 +23,7 @@ import { Live, type CellRef, type Comp, type FieldRef, type Id, type Placed, typ
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
+import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js";
 import { Journaled, type CompRef } from "./journal.js";
 import type { Placing } from "./identity.js";
 import { type VariantId } from "./kept.js";
@@ -208,6 +209,10 @@ export declare class Statics {
     template(module: number, template: number): IrTemplate | undefined;
     shapes(module: number): [string, string[]][];
     captures(linked: LinkedModule, node: number): boolean;
+    /** The exact read node `node` of `linked` is, if it is one: found from the image once. */
+    exact(linked: LinkedModule, node: number): ExactRead | undefined;
+    /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
+    condition(linked: LinkedModule, node: number): ExactCondition | undefined;
     slots(linked: LinkedModule, node: number): readonly number[];
 }
 /** The statics of a program, built on its first render. A program with an image that has no templates section is refused. */
@@ -393,6 +398,17 @@ export declare class Engine implements EngineHooks {
      * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
      * frame.
      */
+    /**
+     * Runs an exact read over the cells of `scope`, at the place `environment` and `around` name,
+     * and leaves its reads as {@link run} would: the cells of the slots it reads, known from the
+     * image, and nothing else, since it reads no environment value and makes nothing. Returns
+     * {@link INEXACT}, with nothing changed, wherever ordinary evaluation must decide; the caller
+     * then runs the node with {@link run}.
+     *
+     * <para>It builds no frame and no context and holds no track of what is read, which is most of
+     * what a computation costs a first build (the design's *As built (part C1)*).</para>
+     */
+    exact(read: ExactRead, scope: ScopeRef, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[]): NxCanonicalValue | typeof INEXACT;
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;

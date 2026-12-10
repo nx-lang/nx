@@ -26,6 +26,7 @@ import {
   type PreparedDeclaration, type PreparedField, type PreparedType,
 } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
+import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import {
@@ -39,6 +40,7 @@ import {
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder, type Declared } from "./schema.js";
+import { INEXACT, exactCondition, exactRead, type ExactCondition, type ExactRead } from "./static-reads.js";
 import { Journaled, compSlot, type CompRef } from "./journal.js";
 import type { Placing } from "./identity.js";
 import { computationUser, type Validity, type VariantId } from "./kept.js";
@@ -604,6 +606,9 @@ export class Statics {
   readonly #shapes: [string, string[]][][] = [];
   /** Whether what each construction node makes can capture the overrides written around it. */
   readonly #captures = new Map<LinkedModule, Map<number, boolean>>();
+  /** The exact read each node is, and the exact condition each `if` node has (`static-reads.ts`). */
+  readonly #exact = new Map<LinkedModule, Map<number, ExactRead | undefined>>();
+  readonly #conditions = new Map<LinkedModule, Map<number, ExactCondition | undefined>>();
   /** The slots each lazy node reads, in ascending order. */
   readonly #slots = new Map<LinkedModule, Map<number, readonly number[]>>();
   /** How each component template node gives its props. */
@@ -696,6 +701,32 @@ export class Statics {
       known.set(node, found);
     }
     return found;
+  }
+
+  /** The exact read node `node` of `linked` is, if it is one: found from the image once. */
+  exact(linked: LinkedModule, node: number): ExactRead | undefined {
+    let known = this.#exact.get(linked);
+    if (known === undefined) {
+      known = new Map();
+      this.#exact.set(linked, known);
+    }
+    if (!known.has(node)) {
+      known.set(node, exactRead(linked, node));
+    }
+    return known.get(node);
+  }
+
+  /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
+  condition(linked: LinkedModule, node: number): ExactCondition | undefined {
+    let known = this.#conditions.get(linked);
+    if (known === undefined) {
+      known = new Map();
+      this.#conditions.set(linked, known);
+    }
+    if (!known.has(node)) {
+      known.set(node, exactCondition(linked, node));
+    }
+    return known.get(node);
   }
 
   slots(linked: LinkedModule, node: number): readonly number[] {
@@ -1814,6 +1845,54 @@ export class Engine implements EngineHooks {
    * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
    * frame.
    */
+  /**
+   * Runs an exact read over the cells of `scope`, at the place `environment` and `around` name,
+   * and leaves its reads as {@link run} would: the cells of the slots it reads, known from the
+   * image, and nothing else, since it reads no environment value and makes nothing. Returns
+   * {@link INEXACT}, with nothing changed, wherever ordinary evaluation must decide; the caller
+   * then runs the node with {@link run}.
+   *
+   * <para>It builds no frame and no context and holds no track of what is read, which is most of
+   * what a computation costs a first build (the design's *As built (part C1)*).</para>
+   */
+  exact(
+    read: ExactRead, scope: ScopeRef, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[],
+  ): NxCanonicalValue | typeof INEXACT {
+    const evaluation = this.evaluation;
+    // A session has no operation budget, so a node's operation is not counted; one that has is
+    // counted node by node. The nesting limit is tested where each node is evaluated.
+    if (evaluation.remaining !== Infinity || evaluation.nesting + read.depth > MAX_EXPRESSION_NESTING) {
+      return INEXACT;
+    }
+    const length = walkScopes(this.live, scope);
+    let value: NxCanonicalValue | typeof INEXACT;
+    let cells: CellRef[] | undefined;
+    try {
+      value = read.run(scratchFrame);
+      if (value !== INEXACT) {
+        const slots = read.slots;
+        for (let index = 0; index < slots.length; index += 1) {
+          const cell = scratchOrigins[slots[index]!];
+          if (cell !== undefined) {
+            (cells ??= []).push(cell);
+          }
+        }
+      }
+    } finally {
+      scratchFrame.fill(undefined, 0, length);
+      scratchOrigins.fill(undefined, 0, length);
+    }
+    if (value === INEXACT) {
+      return INEXACT;
+    }
+    // A run moves the build to its place and back, which forgets what was found valid at another.
+    if (!samePlace(this.#place, environment) || !samePlace(this.#around, around)) {
+      this.#memo = NO_MEMO;
+    }
+    this.reads = cells === undefined ? NO_READS : { cells, inputs: NO_INPUTS, overridden: false, captured: false };
+    return value;
+  }
+
   run<T>(
     where: { readonly linked: LinkedModule; readonly declaration: PreparedDeclaration; readonly node: number },
     scope: ScopeRef,
