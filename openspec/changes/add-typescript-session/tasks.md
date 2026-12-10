@@ -91,41 +91,41 @@
 
 ## 4. Part B1: the sink seam and the commit
 
-- [ ] 4.1 `session/commit.ts`: one walk of the op log that numbers types, templates and handler
+- [x] 4.1 `session/commit.ts`: one walk of the op log that numbers types, templates and handler
       tokens at first use through the journaled tables, refuses what the wire cannot carry with
       `nx-ir-templates`, and, on the byte path only, writes the batch with its string table and
       frees and checks `maxBatchCells` (D4). Stage 1's encoder tests pass through it.
-- [ ] 4.2 `session/sink.ts`: `NxSink`, `SinkFrame`, `SinkValue` and the op log reused across
+- [x] 4.2 `session/sink.ts`: `NxSink`, `SinkFrame`, `SinkValue` and the op log reused across
       calls; replay after a successful commit, passing the op log's own objects. It replaces part
       H's seam (`$session.start` and `session/first-build.ts`), and the benchmark pages move to it.
-- [ ] 4.3 A throwing sink: the call throws `nx-session-sink`, the session is broken, every call
+- [x] 4.3 A throwing sink: the call throws `nx-session-sink`, the session is broken, every call
       but `reset` and `dispose` is refused with `nx-session-sink`, and `reset` mends it.
-- [ ] 4.4 Tests: a recording sink sees the decoded byte batches' ops, in order, with the same ids;
+- [x] 4.4 Tests: a recording sink sees the decoded byte batches' ops, in order, with the same ids;
       a failed commit (an unencodable value, `maxBatchCells`) writes nothing to the sink; the same
       calls fail on the byte path and on a recording sink; fuel is equal on both.
 
 ## 5. Part B1: the session shell, snapshots and rollback
 
-- [ ] 5.1 `live.ts`: pages of 256 slots, generations, node owners and realized items; a `Held`
+- [x] 5.1 `live.ts`: pages of 256 slots, generations, node owners and realized items; a `Held`
       with its page directory and the parts copied whole on first write (free lists, node-id
       runs, the kept-results store when a call keeps results).
-- [ ] 5.2 The fork per call and the write barrier `writable(id)`: page and slot copies from older
+- [x] 5.2 The fork per call and the write barrier `writable(id)`: page and slot copies from older
       generations, arrays replaced and not mutated; a lint-style test that no module outside
       `live.ts` writes a slot without it.
 - [x] 5.3 `journal.ts`: Rust's `Journaled`, with its guard per call, `settle`, `undoAll`, the
       flush segments for undo, and `tables.rs`' test ported.
-- [ ] 5.4 `session/session.ts`: `startSession` and the `NxSession` class with `sdk-wasm`'s member
+- [x] 5.4 `session/session.ts`: `startSession` and the `NxSession` class with `sdk-wasm`'s member
       names, `nextDispatchSequence`, `liveNodes`, `fuelSpent`, `dispose` (repeatable; later calls
       throw `nx-session-disposed`) and `takeMeterReport` in the metered build; `maxStackBytes`
       checked and ignored; `keepUndo` with a sink refused with `nx-ir-options`.
-- [ ] 5.5 `NxIrDiagnostic.note`, and the discarded inputs of a failed flush in the first
+- [x] 5.5 `NxIrDiagnostic.note`, and the discarded inputs of a failed flush in the first
       diagnostic's note as `sdk-wasm` writes them (`Discarded inputs: dispatch 3, realizeItem 2.`,
       after any note the diagnostic carries); `NxIrItemFailure`.
-- [ ] 5.6 Calls on forks: a failed input drops its fork and undoes its guard, and a taken dispatch
+- [x] 5.6 Calls on forks: a failed input drops its fork and undoes its guard, and a taken dispatch
       whose handler fails still advances the inbound sequence; a failed flush sets
       `now = flushed`, undoes the journal and lists the discarded inputs, keeping the undo slot,
       the epoch and the inbound sequence; a successful flush settles in constant time.
-- [ ] 5.7 `$session` in the metered entry: `dump`, `clone` (tables and journal copied whole),
+- [x] 5.7 `$session` in the metered entry: `dump`, `clone` (tables and journal copied whole),
       `setLimits` and `probe` (table-write, page-copy and slot-copy counts; a fault point that
       throws after a chosen number of table writes or at the next call); the guarded bundle holds
       none of them.
@@ -135,37 +135,37 @@
 
 ## 6. Part B1: the reactive core
 
-- [ ] 6.1 `live.ts`: cells with changed-at revisions, the session's revision counter, the equality
+- [x] 6.1 `live.ts`: cells with changed-at revisions, the session's revision counter, the equality
       cutoff as a host would see a value written.
-- [ ] 6.2 `bodies.ts`: read hooks in the hole-body context (cells, root values, override cells,
+- [x] 6.2 `bodies.ts`: read hooks in the hole-body context (cells, root values, override cells,
       kept-result edges), recorded per computation in read order.
-- [ ] 6.3 `flush.ts`: marking through subscriber lists and edges; the pre-order visit (instances'
+- [x] 6.3 `flush.ts`: marking through subscriber lists and edges; the pre-order visit (instances'
       holes in hole-list order, component bodies, blocks before content, overrides before bodies,
       rows in new order); record checks; computations created during the flush run at once; drop
       and free, with string counts released as content is dropped on the byte path.
 - [ ] 6.4 Kept results across flushes: variants by classification, changed-at and verified-at
       revisions, records of direct inputs, validation stopping at the first input that does not
       hold, dropping unreferenced variants (the dependency records stage 1 left out).
-- [ ] 6.5 If blocks keep the same branch and switch with one splice; for blocks match rows by key
+- [x] 6.5 If blocks keep the same branch and switch with one splice; for blocks match rows by key
       with Rust's list-op rule; provide blocks as scopes of override cells; sequences.
-- [ ] 6.6 Value holes of several items change through `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE`
+- [x] 6.6 Value holes of several items change through `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE`
       with the run set aside at the end; leaves by position; the root and value holes otherwise
       whole.
-- [ ] 6.7 The environment of a position updates (D8): root values as source cells, override cells,
+- [x] 6.7 The environment of a position updates (D8): root values as source cells, override cells,
       reads recorded by what supplied them.
 
 ## 7. Part B1: components, handlers and dispatch
 
 - [ ] 7.1 Component instances with prop and state cells and identity paths (`identity.ts`).
-- [ ] 7.2 The emit table per component instance; handler property holes as computations that read
+- [x] 7.2 The emit table per component instance; handler property holes as computations that read
       exactly what they capture; tokens numbered at commit and retired as `tables.rs` does them.
-- [ ] 7.3 `dispatch.ts`: decode a dispatch batch, check its sequence against
+- [x] 7.3 `dispatch.ts`: decode a dispatch batch, check its sequence against
       `nextDispatchSequence`, run each handler against its owner, route emitted actions, update
       records and effects; stale tokens; input limits.
-- [ ] 7.4 `dispatchActions` as one dispatch batch with the next inbound sequence (D7): an action as
+- [x] 7.4 `dispatchActions` as one dispatch batch with the next inbound sequence (D7): an action as
       a canonical host value; one that does not fit the action type fails with `nx-ir-dispatch`;
       a test that mixes byte batches and in-process dispatches on one session.
-- [ ] 7.5 `setArguments` and `setEnvironment` checked at the boundary, with the equality cutoff.
+- [x] 7.5 `setArguments` and `setEnvironment` checked at the boundary, with the equality cutoff.
 
 ## 8. Part B1: conformance, ported tests and documents
 
@@ -182,7 +182,7 @@
       measure of Rust's maps and conversions); `reloading.rs` listed as stage 3.
 - [ ] 8.3 Audit the 73 `nx-api` codegen session tests: map each to the script that covers it, and
       add a script, written by the Rust runner, for each that none covers; the table in the PR.
-- [ ] 8.4 Both bundles write identical batches and fuel for every script run; the guarded bundle
+- [x] 8.4 Both bundles write identical batches and fuel for every script run; the guarded bundle
       still holds no meter code and no `$session` (`test/session-bundles.test.mjs`).
 - [ ] 8.5 Tests for every scenario of the spec deltas that part B1 implements, named in the PR.
 - [ ] 8.6 Any Rust bug parity finds: fix, script and a line in the design (stage 1 D9).

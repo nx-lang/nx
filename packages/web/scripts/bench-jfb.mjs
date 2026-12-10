@@ -912,7 +912,7 @@ function markdown(result) {
   }
   if (columns.includes("nx-ts") || columns.includes("nx-sink")) {
     lines.push(
-      "The two NX TS first-build columns have no session: each create renders `Main` again with the rows " +
+      "The two NX TS first-build columns keep no session: each create starts one over `Main` again with the rows " +
         "passed as finished `RowData` records (the session column builds them in NX from the ids and labels), " +
         "keeps no session state and rebuilds the top bar, so their create rows are not the same work as the " +
         "other columns'."

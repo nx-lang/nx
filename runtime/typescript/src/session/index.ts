@@ -20,7 +20,6 @@ import { programOf, type NxPreparedProgram } from "../link.js";
 import { irBodies, type HoleBodies } from "./bodies.js";
 import { commit, typeStatic } from "./commit.js";
 import { Engine, statics } from "./engine.js";
-import type { FirstBuildSink, FirstBuilt } from "./first-build.js";
 import type { NxMeterReport } from "./meter.js";
 import { readSessionLimits, type NxSessionOptions, type SessionLimits } from "./options.js";
 import { buildRoot } from "./place.js";
@@ -318,61 +317,7 @@ function readOpen(mirror: HostMirror, entries: Iterable<readonly [string, MValue
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------
-// The first build's seam, for part H's benchmark spike (test-only; part B1 replaces it)
-// ------------------------------------------------------------------------------------------------
-
 const FIRST = { reset: false, epoch: 0, sequence: 0 };
-
-function replay(engine: Engine, sink: FirstBuildSink): void {
-  const schema = engine.schema;
-  sink.begin({
-    type: (key) => schema.get(key),
-    value: (value, type, field) => typeStatic(schema, value, schema.get(type).fields[field]?.declared ?? DECLARED_ANY),
-    token: (handle) => engine.tables.sendHandler(handle),
-  });
-  for (const op of engine.ops) {
-    switch (op.op) {
-      case "root":
-        sink.root(op.value);
-        break;
-      case "create":
-        sink.create(op.node, op.type, op.fields);
-        break;
-      case "createOpen":
-        sink.createOpen(op.node, op.named);
-        break;
-      case "instance":
-        sink.instance(op.base, op.key, op.template, op.values);
-        break;
-    }
-  }
-  sink.end();
-}
-
-/**
- * The first build alone, for the benchmark: `"ops"` stops at the op log, `"batch"` also writes
- * the batch (the byte path, with no mirror, and no `maxBatchCells` check), and a sink receives the
- * op log in place of a batch. Test-only, as `$session` is; part B1's commit replaces it.
- */
-function start(
-  program: NxPreparedProgram | NxPreparedModule,
-  root: string,
-  args: NxHostRecord,
-  options: NxSessionOptions,
-  output: "ops" | "batch" | FirstBuildSink,
-): FirstBuilt {
-  const limits = readSessionLimits(options);
-  return firstBuild(program, root, args, options, irBodies, limits, (engine) => {
-    let batch: Uint8Array | undefined;
-    if (output === "batch") {
-      batch = commit(engine.schema, engine.tables, engine.ops, FIRST, true).batch;
-    } else if (output !== "ops") {
-      replay(engine, output);
-    }
-    return { batch, ops: engine.ops.length, fuel: engine.meter.spent, liveNodes: engine.live.liveNodes };
-  });
-}
 
 // ------------------------------------------------------------------------------------------------
 // The API
@@ -404,8 +349,8 @@ export function renderOnce(
 
 /**
  * @internal What the package's own tests read of a render: the first batch, the fuel and the live
- * nodes beside the value, and the render run over other hole bodies; and `start`, the first build's
- * seam that part H's benchmark pages call. Not part of the API.
+ * nodes beside the value, and the render run over other hole bodies; and, in the metered build
+ * alone, what a test reads of a session (`dump`, `clone`, `setLimits`, `probe`). Not part of the API.
  */
 export const $session = {
   render(
@@ -417,13 +362,11 @@ export const $session = {
   ): Rendered {
     return render(program, root, args, options, bodies);
   },
-  start,
   bodies: irBodies,
   metered,
   ...sessionInternals,
 } as {
   render(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: RenderOptions, bodies?: HoleBodies): Rendered;
-  start: typeof start;
   bodies: HoleBodies;
   metered: boolean;
 } & Partial<NonNullable<typeof sessionInternals>>;

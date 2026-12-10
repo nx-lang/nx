@@ -154,7 +154,13 @@ function takeMark(engine, at) {
     if (comp === undefined || comp.inputs.length === 0) {
         return false;
     }
-    return !engine.recordHolds(at, comp);
+    const holds = engine.recordHolds(at, comp);
+    // A record that holds takes the revision it was checked at, which the next check compares its
+    // inputs with: a write of the record, and so of its page.
+    if (holds) {
+        engine.live.verify(at, engine.live.kept.revision);
+    }
+    return !holds;
 }
 function rerun(engine, id) {
     const live = engine.live;

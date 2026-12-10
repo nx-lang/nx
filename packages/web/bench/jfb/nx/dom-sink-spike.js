@@ -1,11 +1,11 @@
 // Part H's spike (design D15): a `DomSink` prototype for the first build's ROOT, CREATE and
-// INSTANCE, fed the engine's op log through the seam `$session.start(..., sink)` with no encoding,
-// no string table and no decoding. It builds each stream template's static DOM once, clones it per
+// INSTANCE, an `NxSink` of `startSession`: it is given the engine's op log once the call has
+// committed, with no encoding, no string table and no decoding. It builds each stream template's static DOM once, clones it per
 // instance and walks each hole's path once, renders external components through the factories
 // `DomApplier` takes, and builds what `DomApplier` builds from the same build's batch (the harness
-// compares the two). It does not number types, templates or tokens as part B1's commit will, so
-// it is a lower bound for the create rows of the sink path. A spike: not part of the package.
-import { HoleKind, TypeKind, ValueKind } from "@nx-lang/value-stream";
+// compares the two). It builds only: an op that updates what a build made is refused. A spike: not
+// part of the package.
+import { FIELD_FLAG_CONTENT, HoleKind, TypeKind, ValueKind } from "@nx-lang/value-stream";
 
 const NAMESPACES = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
 const FORM_TAGS = new Set(["input", "select", "textarea", "option"]);
@@ -26,23 +26,41 @@ export class DomSinkSpike {
     this.stats = { templatesBuilt: 0, templateClones: 0 };
     this.views = [];
     this.frame = null;
-    this.types = new Map();
-    this.templates = new Map();
+    this.takesItems = false;
+    this.typeEntries = [];
+    this.templateEntries = [];
+    this.types = [];
+    this.templates = [];
     this.nodes = [];
   }
 
-  // ---------------------------------------------------------------- the seam's calls
+  // ---------------------------------------------------------------- the sink's calls
 
   begin(frame) {
-    // Each first build is a new session: its keys and handles mean nothing to the last one.
+    if (!frame.reset && frame.sequence !== 0) {
+      throw new Error("The DomSink spike builds only: it takes no flush.");
+    }
+    // Each first build is a new session: its ids and handles mean nothing to the last one.
     for (const view of this.views) {
       view.dispose?.();
     }
     this.views = [];
     this.frame = frame;
-    this.types = new Map();
-    this.templates = new Map();
+    this.typeEntries = [];
+    this.templateEntries = [];
+    this.types = [];
+    this.templates = [];
     this.nodes = [];
+  }
+
+  /** A stream type, told before the op that first uses it. */
+  type(id, entry) {
+    this.typeEntries[id] = entry;
+  }
+
+  /** A stream template, told before its first instance. */
+  template(id, entry) {
+    this.templateEntries[id] = entry;
   }
 
   root(value) {
@@ -51,7 +69,7 @@ export class DomSinkSpike {
   }
 
   create(node, type, fields) {
-    const t = this.type(type);
+    const t = this.typeById(type);
     const record = { dom: this.placeholderOf(t), type: t };
     this.nodes[node] = record;
     if (t.kind === TypeKind.element) {
@@ -74,8 +92,8 @@ export class DomSinkSpike {
     this.nodes[node] = { dom: this.doc.createComment("open record"), type: null };
   }
 
-  instance(base, key, template, values) {
-    const tpl = this.templates.get(key) ?? this.define(key, template);
+  instance(base, template, values) {
+    const tpl = this.templates[template] ?? this.define(template, this.templateEntries[template]);
     this.stats.templateClones++;
     const clones = tpl.islands.map((island) => island.cloneNode(true));
     const records = new Array(tpl.types.length);
@@ -119,18 +137,59 @@ export class DomSinkSpike {
     }
   }
 
+  set() {
+    this.updates();
+  }
+
+  listSplice() {
+    this.updates();
+  }
+
+  listSet() {
+    this.updates();
+  }
+
+  listMove() {
+    this.updates();
+  }
+
+  itemRealize() {
+    this.updates();
+  }
+
+  itemIndex() {
+    this.updates();
+  }
+
+  itemRelease() {
+    this.updates();
+  }
+
+  free() {
+    this.updates();
+  }
+
+  updates() {
+    throw new Error("The DomSink spike builds only: it takes no op that updates.");
+  }
+
   end() {
     return undefined;
   }
 
   // ---------------------------------------------------------------- types and templates
 
-  type(key) {
-    let t = this.types.get(key);
+  /** The type a value names by its schema key. */
+  typeOf(key) {
+    return this.typeById(this.frame.typeId(key));
+  }
+
+  typeById(id) {
+    let t = this.types[id];
     if (t !== undefined) {
       return t;
     }
-    const schema = this.frame.type(key);
+    const schema = this.typeEntries[id];
     const element = schema.kind === TypeKind.element;
     t = {
       kind: schema.kind,
@@ -143,13 +202,13 @@ export class DomSinkSpike {
         if (!element) {
           return null;
         }
-        if (field.content) {
+        if ((field.flags & FIELD_FLAG_CONTENT) !== 0) {
           return "content";
         }
         return this.makeSetter(schema.ns === 0 ? schema.name : "", field.name, field.valueKind);
       })
     };
-    this.types.set(key, t);
+    this.types[id] = t;
     return t;
   }
 
@@ -189,7 +248,7 @@ export class DomSinkSpike {
           el.setAttribute(name, String(value.value));
           return;
         case "case":
-          el.setAttribute(name, this.type(value.type).cases[value.index]);
+          el.setAttribute(name, this.typeOf(value.type).cases[value.index]);
           return;
         case "string":
           el.setAttribute(name, value.value);
@@ -209,15 +268,15 @@ export class DomSinkSpike {
       case "float":
         return String(value.value);
       case "case":
-        return this.type(value.type).cases[value.index];
+        return this.typeOf(value.type).cases[value.index];
       default:
         return "";
     }
   }
 
   /** Builds a template's static DOM once: islands, each tnode's path, field plans and hole anchors. */
-  define(key, template) {
-    const types = template.tnodes.map((tnode) => this.type(tnode.type));
+  define(id, template) {
+    const types = template.tnodes.map((tnode) => this.typeById(tnode.type));
     const plans = template.tnodes.map(() => new Map());
     const add = (tnode, field, entry) => {
       let list = plans[tnode].get(field);
@@ -228,10 +287,10 @@ export class DomSinkSpike {
       list.push(entry);
     };
     template.tnodes.forEach((tnode, index) => {
-      for (const [field, position, value] of tnode.statics) {
-        add(index, field, { e: "static", position, value: this.frame.value(value, tnode.type, field) });
+      for (const { field, position, value } of tnode.statics) {
+        add(index, field, { e: "static", position, value });
       }
-      if (tnode.parent !== undefined && tnode.field !== undefined) {
+      if (tnode.parent !== null && tnode.field !== null) {
         add(tnode.parent, tnode.field, { e: "tnode", position: tnode.position, index });
       }
     });
@@ -242,7 +301,7 @@ export class DomSinkSpike {
     const fieldPlans = plans.map((byField) => {
       const out = [];
       for (const [field, list] of byField) {
-        const single = list.some((e) => e.position === undefined);
+        const single = list.some((e) => e.position === null);
         list.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
         let statics = 0;
         for (const e of list) {
@@ -306,7 +365,7 @@ export class DomSinkSpike {
       properties,
       externals: types.flatMap((t, i) => (t.kind === TypeKind.externalComponent ? [i] : [])).reverse()
     };
-    this.templates.set(key, tpl);
+    this.templates[id] = tpl;
     this.stats.templatesBuilt++;
     return tpl;
   }
@@ -341,9 +400,9 @@ export class DomSinkSpike {
       case "float":
         return this.doc.createTextNode(String(value.value));
       case "record":
-        return this.doc.createComment(this.type(value.type).name);
+        return this.doc.createComment(this.typeOf(value.type).name);
       case "case":
-        return this.doc.createComment(this.type(value.type).cases[value.index]);
+        return this.doc.createComment(this.typeOf(value.type).cases[value.index]);
       default:
         return this.doc.createComment(value.tag);
     }
@@ -398,13 +457,13 @@ export class DomSinkSpike {
       case "string":
         return value.value;
       case "case":
-        return this.type(value.type).cases[value.index];
+        return this.typeOf(value.type).cases[value.index];
       case "node":
         return this.nodes[value.id]?.dom ?? null;
       case "list":
         return value.items.map((item) => this.hostField(item));
       case "record": {
-        const type = this.type(value.type);
+        const type = this.typeOf(value.type);
         const out = { $type: type.name };
         for (const [field, held] of value.fields) {
           out[type.fields[field].name] = this.hostField(held);
@@ -419,7 +478,7 @@ export class DomSinkSpike {
         return out;
       }
       case "handler":
-        return { token: this.frame.token(value.handle), action: this.type(value.action).name };
+        return { token: this.frame.token(value.handle), action: this.typeOf(value.action).name };
       case "function":
         return { module: value.module, name: value.name };
       default:

@@ -486,7 +486,8 @@ class Session {
             }, false);
         }
         catch (error) {
-            if (taken) {
+            // A handler that fails spends the batch's number; a fault that is no diagnostic leaves the session untouched.
+            if (taken && error instanceof NxIrRuntimeError) {
                 this.#inbound += 1;
             }
             throw error;
@@ -543,6 +544,7 @@ class Session {
         const sequence = live.sequence;
         let ops;
         let written;
+        const start = this.#tables.position;
         const counts = this.#engine.meter.saveCounts();
         try {
             ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
@@ -560,6 +562,11 @@ class Session {
         }
         catch (error) {
             this.#engine.meter.restoreCounts(counts);
+            if (!(error instanceof NxIrRuntimeError)) {
+                // No failure of the program: the session is as it was before the call, its inputs kept.
+                this.#tables.undoTo(start);
+                throw error;
+            }
             return this.#failFlush(error);
         }
         this.#settle(live, held);
@@ -572,6 +579,7 @@ class Session {
         const epoch = this.#epoch + 1;
         let ops;
         let written;
+        const start = this.#tables.position;
         const counts = this.#engine.meter.saveCounts();
         try {
             ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
@@ -593,6 +601,11 @@ class Session {
         }
         catch (error) {
             this.#engine.meter.restoreCounts(counts);
+            if (!(error instanceof NxIrRuntimeError)) {
+                // No failure of the program: the session is as it was before the call, its inputs kept.
+                this.#tables.undoTo(start);
+                throw error;
+            }
             return this.#failFlush(error);
         }
         this.#settle(live, held);

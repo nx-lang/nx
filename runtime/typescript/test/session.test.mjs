@@ -528,47 +528,6 @@ check("every hole run of every corpus render was asked of the hole bodies", () =
   assert(renders >= 400 && sites >= 1000, `only ${renders} renders and ${sites} sites were checked`);
 });
 
-// --------------------------------------------------------------- the first build's seam
-
-// `$session.start` is test-only (part H's benchmark pages call it, and part B1's commit replaces
-// it): in each of its three modes it runs the build `renderOnce` runs.
-check("$session.start gives the ops, fuel and batch of a render's first build in each mode", () => {
-  const program = link(loadProgram("rows"), "main.nx");
-  const args = { count: 50 };
-  const rendered = $session.render(program, "Page", args);
-  const ops = $session.start(program, "Page", args, {}, "ops");
-  equal(ops.batch, undefined, "the batch of \"ops\"");
-  equal(ops.fuel, rendered.fuel, "the fuel of \"ops\"");
-  equal(ops.liveNodes, rendered.liveNodes, "the live nodes of \"ops\"");
-  assert(ops.ops > 50, `only ${ops.ops} ops`);
-
-  const batch = $session.start(program, "Page", args, {}, "batch");
-  assert(Buffer.from(batch.batch).equals(Buffer.from(rendered.batch)), "the batch differs from the render's");
-  equal([batch.ops, batch.fuel, batch.liveNodes], [ops.ops, ops.fuel, ops.liveNodes], "the counts of \"batch\"");
-  // Like `renderOnce`'s, the seam's batch is not bound by `maxBatchCells`.
-  equal($session.start(program, "Page", args, { maxBatchCells: 1 }, "batch").batch.length, rendered.batch.length);
-
-  const calls = [];
-  let frame;
-  const sink = {
-    begin(given) {
-      frame = given;
-      calls.push("begin");
-    },
-    root: () => calls.push("root"),
-    create: () => calls.push("create"),
-    createOpen: () => calls.push("createOpen"),
-    instance: () => calls.push("instance"),
-    end: () => calls.push("end"),
-  };
-  const replayed = $session.start(program, "Page", args, {}, sink);
-  equal([replayed.batch, replayed.ops, replayed.fuel], [undefined, ops.ops, ops.fuel], "the counts of a sink");
-  equal([calls[0], calls.at(-1)], ["begin", "end"], "the sink's first and last calls");
-  equal(calls.length - 2, ops.ops, "one sink call for each op");
-  equal(calls.filter((name) => name === "root").length, 1, "the root ops");
-  assert(typeof frame.type === "function" && typeof frame.value === "function" && typeof frame.token === "function", "the frame");
-});
-
 if (failures > 0) {
   process.exitCode = 1;
 }

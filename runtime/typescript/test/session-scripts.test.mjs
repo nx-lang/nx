@@ -120,10 +120,9 @@ function failureOf(error) {
   return diagnostic.limit === undefined ? { code: diagnostic.code } : { code: diagnostic.code, limit: diagnostic.limit.name };
 }
 
-/** The handler tokens of the value a mirror holds, in document order, each once. */
+/** The token of each handler value a mirror holds, in document order, as Rust's `HostMirror::handlers` lists them. */
 function handlersOf(mirror) {
   const tokens = [];
-  const seen = new Set();
   const walk = (value) => {
     switch (value.k) {
       case "node": {
@@ -153,10 +152,7 @@ function handlersOf(mirror) {
         }
         return;
       case "handler":
-        if (!seen.has(value.token)) {
-          seen.add(value.token);
-          tokens.push(value.token);
-        }
+        tokens.push(value.token);
         return;
       default:
     }

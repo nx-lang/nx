@@ -11,7 +11,6 @@ import { type NxCanonicalValue, type NxHostRecord } from "../host.js";
 import { type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
 import { type HoleBodies } from "./bodies.js";
-import type { FirstBuildSink, FirstBuilt } from "./first-build.js";
 import { type NxSessionOptions } from "./options.js";
 import { sessionInternals } from "./session.js";
 export { NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions, } from "./options.js";
@@ -32,12 +31,6 @@ export interface Rendered {
     readonly liveItems: number;
 }
 /**
- * The first build alone, for the benchmark: `"ops"` stops at the op log, `"batch"` also writes
- * the batch (the byte path, with no mirror, and no `maxBatchCells` check), and a sink receives the
- * op log in place of a batch. Test-only, as `$session` is; part B1's commit replaces it.
- */
-declare function start(program: NxPreparedProgram | NxPreparedModule, root: string, args: NxHostRecord, options: NxSessionOptions, output: "ops" | "batch" | FirstBuildSink): FirstBuilt;
-/**
  * Renders the root entrypoint `root` of the entry module once, a function or a component, with
  * `args` by name, and returns its value with every authored component replaced by what its body
  * renders. A handler in the value is an `ActionHandler` record whose `token` is the stream's
@@ -55,12 +48,11 @@ declare function start(program: NxPreparedProgram | NxPreparedModule, root: stri
 export declare function renderOnce(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: NxSessionOptions): NxCanonicalValue;
 /**
  * @internal What the package's own tests read of a render: the first batch, the fuel and the live
- * nodes beside the value, and the render run over other hole bodies; and `start`, the first build's
- * seam that part H's benchmark pages call. Not part of the API.
+ * nodes beside the value, and the render run over other hole bodies; and, in the metered build
+ * alone, what a test reads of a session (`dump`, `clone`, `setLimits`, `probe`). Not part of the API.
  */
 export declare const $session: {
     render(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: RenderOptions, bodies?: HoleBodies): Rendered;
-    start: typeof start;
     bodies: HoleBodies;
     metered: boolean;
 } & Partial<NonNullable<typeof sessionInternals>>;

@@ -1,12 +1,42 @@
-// The probe page, which no column times: D13's engine-only first build of the `rows` corpus
+// The probe page, which no column times: D13's first build with no output (the build and its commit, given to a sink that does nothing) of the `rows` corpus
 // program's `Page`, timed in the page, and the spike's equivalence check against `DomApplier`.
 import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
-import { $session } from "@nx-lang/ir-runtime/session";
+import { startSession } from "@nx-lang/ir-runtime/session";
 import { DomApplier } from "@nx-lang/web";
 
 import { DomSinkSpike } from "./dom-sink-spike.js";
 import { factories } from "./factories.js";
 import { buildRows } from "./labels.js";
+
+/** A sink that takes a call's ops and does nothing: the build and its commit, with no output. */
+const nothing = () => {};
+const noSink = {
+  takesItems: true,
+  begin: nothing,
+  type: nothing,
+  template: nothing,
+  root: nothing,
+  create: nothing,
+  createOpen: nothing,
+  instance: nothing,
+  set: nothing,
+  listSplice: nothing,
+  listSet: nothing,
+  listMove: nothing,
+  itemRealize: nothing,
+  itemIndex: nothing,
+  itemRelease: nothing,
+  free: nothing,
+  end: nothing
+};
+
+/** The first build of `root`: with a sink, given to it; without, the first batch. */
+function build(program, root, args, sink) {
+  const session = startSession(program, sink === undefined ? { root, arguments: args } : { root, arguments: args, sink });
+  const batch = sink === undefined ? session.firstBatch : undefined;
+  session.dispose();
+  return batch;
+}
 
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -46,8 +76,8 @@ window.nx = {
     const program = await fetchProgram("rows.nxir");
     return timeEach(
       {
-        ops: () => $session.start(program, "Page", { count }, {}, "ops"),
-        batch: () => $session.start(program, "Page", { count }, {}, "batch")
+        ops: () => build(program, "Page", { count }, noSink),
+        batch: () => build(program, "Page", { count })
       },
       runs
     );
@@ -63,14 +93,12 @@ window.nx = {
     const components = factories(() => {});
     return timeEach(
       {
-        build: () => $session.start(program, "Main", { rows }, {}, "ops"),
-        batch: () => $session.start(program, "Main", { rows }, {}, "batch"),
+        build: () => build(program, "Main", { rows }, noSink),
+        batch: () => build(program, "Main", { rows }),
         applier: () => {
-          const { batch } = $session.start(program, "Main", { rows }, {}, "batch");
-          new DomApplier(document.createElement("div"), { components }).apply(batch);
+          new DomApplier(document.createElement("div"), { components }).apply(build(program, "Main", { rows }));
         },
-        sink: () =>
-          $session.start(program, "Main", { rows }, {}, new DomSinkSpike(document.createElement("div"), { components }))
+        sink: () => build(program, "Main", { rows }, new DomSinkSpike(document.createElement("div"), { components }))
       },
       runs
     );
@@ -81,9 +109,9 @@ window.nx = {
     const rows = buildRows(count);
     const components = factories(() => {});
     const viaApplier = document.createElement("div");
-    new DomApplier(viaApplier, { components }).apply($session.start(program, "Main", { rows }, {}, "batch").batch);
+    new DomApplier(viaApplier, { components }).apply(build(program, "Main", { rows }));
     const viaSink = document.createElement("div");
-    $session.start(program, "Main", { rows }, {}, new DomSinkSpike(viaSink, { components }));
+    build(program, "Main", { rows }, new DomSinkSpike(viaSink, { components }));
     return { same: viaApplier.innerHTML === viaSink.innerHTML, length: viaApplier.innerHTML.length };
   }
 };

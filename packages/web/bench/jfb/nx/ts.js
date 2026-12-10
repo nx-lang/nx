@@ -1,9 +1,9 @@
-// NX's stage-1 first build through the byte path with `DomApplier`: the create rows of the report
-// before the TypeScript session exists (part H, design D15). With no session, each create renders
-// `Main` again with the rows the host made and applies the first batch to a new `DomApplier`;
+// The first build of a TypeScript session through the byte path with `DomApplier`: the create rows
+// of the report (part H, design D15). Each create starts a session over `Main` again with the rows
+// the host made and applies its first batch to a new `DomApplier`;
 // `#clear` renders it with none. Only the create rows are timed.
 import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
-import { $session } from "@nx-lang/ir-runtime/session";
+import { startSession } from "@nx-lang/ir-runtime/session";
 import { DomApplier } from "@nx-lang/web";
 
 import { commandCount, factories } from "./factories.js";
@@ -15,8 +15,9 @@ const program = prepareNxIrProgram(new Uint8Array(await (await fetch("/build/app
 const components = factories((id) => render(id === "clear" ? [] : buildRows(commandCount(id))));
 
 function render(rows) {
-  const { batch } = $session.start(program, "Main", { rows }, {}, "batch");
-  new DomApplier(container, { components }).apply(batch);
+  const session = startSession(program, { root: "Main", arguments: { rows } });
+  new DomApplier(container, { components }).apply(session.firstBatch);
+  session.dispose();
 }
 
 render([]);

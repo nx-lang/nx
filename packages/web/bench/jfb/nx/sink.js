@@ -1,8 +1,8 @@
-// Part H's spike: NX's stage-1 first build replayed to a `DomSink` prototype through the seam, with
-// no batch. As in the byte-path column, each create renders `Main` again; only the create rows are
-// timed.
+// Part H's spike: the first build of a new session given to a `DomSink` prototype as its sink, with
+// no batch. As in the byte-path column, each create starts a session over `Main` again; only the
+// create rows are timed.
 import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
-import { $session } from "@nx-lang/ir-runtime/session";
+import { startSession } from "@nx-lang/ir-runtime/session";
 
 import { DomSinkSpike } from "./dom-sink-spike.js";
 import { commandCount, factories } from "./factories.js";
@@ -16,7 +16,7 @@ const sink = new DomSinkSpike(container, {
 });
 
 function render(rows) {
-  $session.start(program, "Main", { rows }, {}, sink);
+  startSession(program, { root: "Main", arguments: { rows }, sink }).dispose();
 }
 
 render([]);
