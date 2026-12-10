@@ -496,10 +496,14 @@ export class DomSink implements NxSink<void> {
     }
     this.pendingSelects = [];
     // Taken before the loop: a view's `update` may dispatch, and a flush that runs from there must
-    // not update this call's views again.
+    // not update this call's views again. A view freed during the loop (an `update` that unmounts)
+    // is skipped, so no `update` comes after a `dispose`.
     const dirty = this.dirty;
     this.dirty = new Set();
     for (const rec of dirty) {
+      if (rec.freed) {
+        continue;
+      }
       rec.view?.update?.(this.hostFields(rec));
     }
     return undefined;
@@ -1079,6 +1083,10 @@ export class DomSink implements NxSink<void> {
       },
       dispatch: (field, args) => this.dispatchFrom(rec, field, args ?? {}),
       listen: (element, eventType, field, args) => {
+        // A context kept past its node's free, a reset or the unmount adds no listener back.
+        if (rec.freed) {
+          return;
+        }
         this.delegation.listen(element, eventType, (event) => {
           const fields = listenedArgs(args, event);
           if (fields !== null) {

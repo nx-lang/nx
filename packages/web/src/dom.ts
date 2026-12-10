@@ -323,10 +323,14 @@ export class DomApplier {
     }
     this.pendingSelects = [];
     // Taken before the loop: a view's `update` may dispatch, and a batch applied from there must
-    // not update this batch's views again.
+    // not update this batch's views again. A view the nested batch freed is skipped, so no `update`
+    // comes after a `dispose`.
     const dirty = this.dirty;
     this.dirty = new Set();
     for (const node of dirty) {
+      if (node.freed === true) {
+        continue;
+      }
       node.view?.update?.(this.hostFields(node));
     }
   }
@@ -512,6 +516,10 @@ export class DomApplier {
       },
       dispatch: (field, args) => this.dispatchFrom(node, field, args ?? {}),
       listen: (element, type, field, args) => {
+        // A context kept past its node's free or a reset adds no listener back.
+        if (node.freed === true) {
+          return;
+        }
         this.delegation.listen(element, type, (event) => {
           const fields = listenedArgs(args, event);
           if (fields !== null) {

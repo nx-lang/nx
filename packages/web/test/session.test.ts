@@ -761,6 +761,110 @@ for (const flush of ["sync", "microtask"] as const) {
   });
 }
 
+for (const flush of ["sync", "microtask"] as const) {
+  test(`an unmount from a factory's update ends the flush and reports nothing (${flush})`, async () => {
+    const { document, make } = dom();
+    const container = make();
+    const errors: unknown[] = [];
+    const late: string[] = [];
+    let updates = 0;
+    let mount: ReturnType<typeof mountSession> | undefined;
+    mount = mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 30 } }, container, {
+      startSession: startSession as never,
+      flush,
+      onError: (error) => errors.push(error),
+      components: {
+        Command(context) {
+          const button = document.createElement("button");
+          const label = String(context.fields["label"]);
+          button.textContent = label;
+          context.listen(button, "click", "onTapped");
+          let disposed = false;
+          return {
+            node: button,
+            update: () => {
+              if (disposed) {
+                late.push(label);
+              }
+              // A view that closes its page.
+              updates++;
+              mount!.unmount();
+            },
+            dispose: () => {
+              disposed = true;
+            }
+          };
+        }
+      }
+    });
+    const update = [...container.querySelectorAll("button")].find((b) => b.textContent === "Update")!;
+    update.click();
+    await Promise.resolve();
+    // Rows 0, 10 and 20 changed: the first `update` unmounts, and the other two are skipped.
+    assert.equal(updates, 1);
+    assert.deepEqual(late, []);
+    assert.deepEqual(errors, []);
+    assert.equal(container.childNodes.length, 0);
+  });
+}
+
+test("under DomApplier, a nested batch's freed views get no update after their dispose", () => {
+  const { document, make } = dom();
+  const container = make();
+  const late: string[] = [];
+  let updates = 0;
+  let clear: ExternalContext | undefined;
+  let applier: DomApplier | undefined;
+  const linked = program("rows", "main.nx");
+  const session = startSession(linked, { root: "Page", arguments: { count: 30 } });
+  // A host that applies the reply inside `send`, as the benchmark's hosts do.
+  applier = new DomApplier(container, {
+    send: (bytes) => {
+      session.dispatch(bytes);
+      const batch = session.flush();
+      if (batch !== undefined) {
+        applier!.apply(batch);
+      }
+    },
+    components: {
+      Command(context) {
+        const button = document.createElement("button");
+        const label = String(context.fields["label"]);
+        button.textContent = label;
+        if (label === "Clear") {
+          clear = context;
+        }
+        context.listen(button, "click", "onTapped");
+        let disposed = false;
+        return {
+          node: button,
+          update: () => {
+            if (disposed) {
+              late.push(label);
+            }
+            updates++;
+            // The first changed row clears the table in a batch applied inside this one's loop.
+            if (updates === 1) {
+              clear!.dispatch("onTapped");
+            }
+          },
+          dispose: () => {
+            disposed = true;
+          }
+        };
+      }
+    }
+  });
+  applier.apply(session.firstBatch);
+  assert.equal(container.querySelectorAll("tbody tr").length, 30);
+  const update = [...container.querySelectorAll("button")].find((b) => b.textContent === "Update")!;
+  update.click();
+  assert.equal(applier.brokenReason, null);
+  assert.equal(updates, 1);
+  assert.deepEqual(late, []);
+  assert.equal(container.querySelectorAll("tbody tr").length, 0);
+});
+
 test("unmount disposes every view, empties the container, removes its listeners, and is idempotent", async () => {
   const errors: unknown[] = [];
   const { container, mount, session, button, buttons, disposed } = mountedRows({ onError: (e) => errors.push(e) });
@@ -786,7 +890,7 @@ test("unmount disposes every view, empties the container, removes its listeners,
 });
 
 test("unmount removes the container's listeners, so a second mount adds one set", () => {
-  const { window, container, mount } = mountedRows();
+  const { window, container, mount, buttons } = mountedRows();
   const added: string[] = [];
   const removed: string[] = [];
   const add = window.Element.prototype.addEventListener;
@@ -801,6 +905,9 @@ test("unmount removes the container's listeners, so a second mount adds one set"
   } as typeof container.removeEventListener;
   mount.unmount();
   assert.deepEqual(removed, ["click"]);
+  // A kept context's `listen` after the unmount (a late `load` or timer) adds no listener back.
+  buttons[0]!.listen(window.document.createElement("input"), "keydown", "onTapped");
+  assert.deepEqual(added, []);
   const again = mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 1 } }, container, {
     startSession: startSession as never,
     components: {

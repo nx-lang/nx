@@ -667,6 +667,9 @@ test("a context kept from before a reset sends nothing", () => {
   // token 0 and type 0 belong to the new session.
   assert.equal(contexts[0]!.dispatch("onTapped"), false);
   assert.equal(sent.length, 0);
+  // Nor does it add a listener to the container.
+  contexts[0]!.listen(document.createElement("input"), "keydown", "onTapped");
+  assert.deepEqual(applier.listenedTypes, []);
   assert.equal(contexts[1]!.dispatch("onTapped"), true);
   const decoded = decodeDispatch(sent[0]!);
   assert.equal(decoded.header.epoch, 1);

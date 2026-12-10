@@ -3431,7 +3431,7 @@ All eight findings are fixed; the 12:56 verification below verified them.
 
 ## New Findings Discovered During 2026-12-10 12:56 Verification
 
-### 🔴 Open - RF84 The `update` loop no longer skips a view freed while it runs: `unmount` from a factory's `update` reports `nx-session-sink` after the unmount, and under `DomApplier` a nested batch's freed views are updated after their `dispose`
+### 🟡 Fixed - RF84 The `update` loop no longer skips a view freed while it runs: `unmount` from a factory's `update` reports `nx-session-sink` after the unmount, and under `DomApplier` a nested batch's freed views are updated after their `dispose`
 
 - **Severity:** Low
 - **Confidence:** High (both probed in jsdom at `bc0e038f`)
@@ -3456,6 +3456,13 @@ All eight findings are fixed; the 12:56 verification below verified them.
 - **Recommendation:** In both loops skip a record that is freed (`if (rec.freed) continue`, checked
   per iteration), and add the two cases to the tests. That keeps "once per call" and restores
   "never after `dispose`".
+- **Fix:** Both loops (`DomSink.end()`, `DomApplier.applyContents`) skip a record whose `freed` is
+  set, checked per iteration. New tests in `session.test.ts`: *an unmount from a factory's update
+  ends the flush and reports nothing* (`sync` and `microtask`; 30 rows, the first `update`
+  unmounts: one `update`, no `update` after `dispose`, no report, container empty) and *under
+  DomApplier, a nested batch's freed views get no update after their dispose* (a `send` that
+  applies the reply synchronously; the first `update` dispatches `Clear`). All three fail without
+  the fix.
 
 ### 🔴 Open - RF85 "Never inside it" holds only for flushes the mount starts: under `flush: "sync"` a dispatch from `update` during a flush the host called runs a nested `session.flush()`
 
@@ -3501,7 +3508,7 @@ All eight findings are fixed; the 12:56 verification below verified them.
   three texts to say the report comes once the views are disposed and the container emptied,
   before the new page is built.
 
-### 🔴 Open - RF87 `context.listen` called after `unmount` puts a capture listener back on the container
+### 🟡 Fixed - RF87 `context.listen` called after `unmount` puts a capture listener back on the container
 
 - **Severity:** Low
 - **Confidence:** High (probed)
@@ -3518,6 +3525,11 @@ All eight findings are fixed; the 12:56 verification below verified them.
 - **Recommendation:** Make `listen` do nothing for a freed record (as `dispatch` returns `false`),
   or have `Delegation.dispose()` mark itself disposed and ignore later `listen` calls. One
   assertion in the unmount test covers it.
+- **Fix:** A context's `listen` returns at once when its record is freed, in `DomSink` and
+  `DomApplier` alike (so after a free, a reset or the unmount); `ExternalContext.listen`'s comment
+  says so. The unmount-listeners test calls `listen` from a kept context after `unmount` and
+  checks that no `addEventListener` is made; `dom.test.ts`'s kept-context test checks that a
+  pre-reset context's `listen` leaves `listenedTypes` empty.
 
 ## Verification 2026-12-10 12:56 (RF76 to RF83)
 

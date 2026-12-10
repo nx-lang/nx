@@ -52,7 +52,8 @@ export interface ExternalContext {
    * to the element: the container has one capture-phase listener per event type. A bubbling event
    * dispatches for the nearest listening element from its target up to the container, and one that
    * does not bubble only when its target itself listens. A later `listen` of the same element and
-   * type replaces the earlier one.
+   * type replaces the earlier one. Once the node has been freed, the session reset or the mount
+   * taken down, it does nothing.
    */
   listen(element: Element, type: string, field: string, args?: ListenArgs): void;
 }
