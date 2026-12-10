@@ -2702,7 +2702,7 @@ the metered build (`render-once`, `session`, `session-static-reads`, `session-bu
 guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does not read the batch;
 `packages/web` does not use `$session`.
 
-### 🟡 Fixed - RF68 The byte `dispatch` path copies the actions it decoded itself, against the comment, and `inProcess` is never false
+### ✅ Verified - RF68 The byte `dispatch` path copies the actions it decoded itself, against the comment, and `inProcess` is never false
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2718,8 +2718,12 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
 - **Fix:** The byte `dispatch` passes `false` and `#dispatched`'s `inProcess` has no default, so each
   caller says which it is; the comment says an in-process action is copied and a decoded one is
   the session's own already (`src/session/session.ts`).
+- **Verification:** `#dispatched(passed, stale, inProcess: boolean)` has no default; the byte
+  `dispatch` passes `false` and `dispatchActions` `true` (`src/session/session.ts:773`, `:805`), and the
+  comment says which is copied and why. `dist` is rebuilt to match. The `session-api` tests of RF65
+  (an in-process action held by state) still pass.
 
-### 🟡 Fixed - RF69 The memory bench measures the engine with exact reads turned off
+### ✅ Verified - RF69 The memory bench measures the engine with exact reads turned off
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2738,8 +2742,12 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   `rows` page 1,000 to 10,000, 8,058,088 bytes held with exact reads and 8,057,744 with them off
   (179 bytes a node and 128 an item either way), so the figures *As built (part C1)* quotes stand
   for the shipped path, and *As built* now says so.
+- **Verification:** `bench/memory.mjs`'s `held` wraps `$session.bodies.run` in place and restores it in
+  a `finally`, and calls `$session.render` without bodies, so `engine.bodies === irBodies` holds and
+  exact reads are taken; the header says why. *As built (part C1)* says the figures are the shipped
+  path's and gives the both-ways measurement.
 
-### 🟡 Fixed - RF70 The exact-read tests never compare an exact read with ordinary evaluation on the values where the two could part, skip every read with a number literal, and cannot see whether exact reads ran
+### ✅ Verified - RF70 The exact-read tests never compare an exact read with ordinary evaluation on the values where the two could part, skip every read with a number literal, and cannot see whether exact reads ran
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2780,8 +2788,20 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   `Object.is` for `===` in `equality` and a clamped `add` each fail both checks; `0 - value` for
   `-value` in `neg` fails neither, because no exact read of the corpus negates a slot (a corpus
   gap, not a test gap: the check would see it on such a read).
+- **Verification:** `test/session-static-reads.test.mjs` now runs each sampled read beside the
+  evaluator's own `evalNode` (no engine, no operation budget) over 24 seeded frames with `NaN`, `-0`,
+  `±(2 ** 53 + 2)`, the infinities, `1e21`, `5e-324`, numeric strings, lists, a `$content` record, an
+  `NxFragment` and a made handler; an answer must be `Object.is` the evaluator's value and an
+  evaluator failure must be `INEXACT`, and it requires answers of each awkward kind to occur. This
+  run: 47,338 answered the same, 902 left to the evaluator, 2,216 failed in both; answers of `NaN`
+  3,420, `-0` 2,104, unsafe integers 6,758, fragments 1,068, handlers 1,059. Every exact read of a
+  slot is sampled; the older check evaluates number literals (more than 100 required) instead of
+  skipping them. `Engine.exactReads` is counted in the metered build only and surfaced as
+  `Rendered.exactReads` (`undefined` in the guarded build); the with-and-without check requires
+  more than 100 over the IR's bodies and 0 over `plainBodies` (226 this run). The `neg` gap the fix
+  names (no corpus read negates a slot) is a corpus gap, stated as such. `pnpm test` exit 0.
 
-### 🟡 Fixed - RF71 D10 and the task list still say what part C1 did not do, and the gate misses have no open question for the owner
+### ✅ Verified - RF71 D10 and the task list still say what part C1 did not do, and the gate misses have no open question for the owner
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2813,8 +2833,14 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   13,180 nodes in the modules' node tables", and the condition named as the operation budget
   (`maxOperations`, `remaining`), with `maxFuel` said to be always set. The misses themselves stay
   open for the owner; nothing here accepts them.
+- **Verification:** D10's stage 2 item is "Static slot reads" with a note that the bitmask was moved,
+  and *Later* has "Per-instance dirty bitmasks for exact holes" with the reason (`design.md:594-620`);
+  task 11.1's note says so and points at question 16. Questions 15 and 16 exist, 16 is marked pending
+  and lists gate 3, gate 4, the D13 readings, the tracked `rows` figures and the bitmask without
+  accepting any. The two wordings are corrected (`design.md:1581-1586`). One stale line on gate 4
+  is left in *As built (part H)*, RF75.
 
-### 🟡 Fixed - RF72 The tier explanation of the in-page create-1k gap is not what a measurement in the page shows: after the five warm-ups the click is near its steady state
+### ✅ Verified - RF72 The tier explanation of the in-page create-1k gap is not what a measurement in the page shows: after the five warm-ups the click is near its steady state
 
 - **Severity:** Medium
 - **Confidence:** Medium
@@ -2867,8 +2893,37 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   *Findings for Rust* line is rewritten. Gate 3 is still missed. No further cheap fix was found: a
   session pinned forever gains nothing over the kept one (26.9 against 28.7 ms). The harness's
   report and the web README say the pages keep their session.
+- **Verification:** The new explanation holds and the change is a fair comparison.
+  *Mechanism.* I reproduced it outside the browser: Node 22.23 `--expose-gc --trace-deopt`, `app.nx`
+  `Main` on the byte path, five create/clear pairs, `gc()`, then a create of 1,000 rows (script
+  outside the repository). Disposing each session at once, the collection marks 30 to 85 functions
+  "embedded weak objects cleared" and the create takes 24 to 63 ms (four runs); keeping the shown
+  session as `sink.js` now does, 8 or 9 and 17 to 22 ms. So code is discarded because the engine's
+  maps die with the session, as the design says.
+  *Fairness.* React's column keeps its root and fibers across clicks, Solid's its signals and the
+  sdk-wasm column its session; a page showing a build holds the session that made it. Before the
+  timed click the kept session is the one of the `#clear` render (no rows), so what is kept alive is
+  the engine's shapes, not work or caches for the timed create; the previous session is disposed
+  inside the timed click, which costs NX, not helps it. The cost is reported where it belongs: the
+  memory row now counts a live 1,000-row session, and gate 4 is stated as not met.
+  *Numbers* (`bench-jfb.mjs --iterations 5 --memory 1`, Chromium 1243, at `ace116f4`). The full run:
+  create 1k React 90.1, spike 101.0 (1.12x), byte path 99.3 (1.10x); script 17.6 / 41.6 / 39.9; create
+  10k 1.01x spike, 0.94x byte path; JS heap React 4.68, spike 6.05, byte path 7.06 (the design: 6.05
+  and 7.05). Then four runs of `--apps react,nx-sink --rows 01_run1k`, alternating the committed
+  page with a temporary copy that disposes at once (restored after): kept 1.29x and 0.99x, script
+  34.9 and 35.1 ms to React's 14.4 and 17.9, heap 6.06 and 6.05 MB; disposed 1.58x and 1.06x, script
+  58.6 and 50.7 to 17.5 and 18.8, heap 4.10 MB. The script drop of about 20 ms and the heap figures
+  reproduce; the ratio moves with React's time (67 to 99 ms here), as the design says. The design's
+  1.23x and 33.7 ms script sit inside what I get.
+  *Where the create-1k time goes* adds up (19.1 + 8.3 + 1.2 + 5.3 = 33.9 of 34.3 ms; gap 18.6 ms;
+  5.3 ms of scavenges for 14.4 MB is the stated 0.4 ms a megabyte), and the per-part split is not
+  something I re-traced. *What would close it* is labelled as estimates. The rewritten *Findings for
+  Rust* line ("about half of the in-page script gap was V8's", 55.2 to 34.3 against React's 15.7)
+  follows from the table, and the allocation point is carried as the part that ports. Questions 15
+  and 16 and the gate-4 claim (6.05 MB against 4.68, 1.29x, not met) match the run. The harness's
+  gate line and the web README say the session is kept.
 
-### 🟡 Fixed - RF73 The measurement on which D13's gates are met is not in the repository
+### ✅ Verified - RF73 The measurement on which D13's gates are met is not in the repository
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2899,6 +2954,14 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   question 15 now say. (Warming each call alone first and only sampling in turn gave 4.9 to 5.2x
   for `components`: the ratio depends on the engine having seen both before it optimizes either,
   so the mode warms them together.)
+- **Verification:** `node bench/run.mjs --interleave` exists (`renderPairs`, `measureInterleaved`,
+  `sampleWarm(..., together)`), writes `bench/out/render-ratio.json`, and `bench/core.test.mjs`
+  checks the pairing and one measurement (both pass in `pnpm test`). Five runs here (four at 150
+  samples, one at the default 200): `large-catalog` 0.76 to 0.80x and `question-flow` 1.53 to 1.67x,
+  as the design has; `components` `labels` 3.61 to 4.35x and `root` 4.06 to 4.56x, above the
+  design's 3.5 to 3.6x and 4.0x, with single isolates from 3.28 to 5.03x and 3.72 to 9.05x. The
+  measurement is now in the repository, which is what RF73 asked; the reading of `components` it
+  gives is RF74.
 
 ### Verification of RF59 and RF65 to RF67 (2026-12-10 09:26)
 
@@ -2954,3 +3017,61 @@ RF67 are verified.
 | RF71 | Low | High | D10 still lists the bitmask in stage 2; no open question for the gate reading and the C1 misses; two inaccurate wordings |
 | RF72 | Medium | Medium | In the page the sixth click is near steady state; the "still in baseline and Maglev" explanation and the conclusion drawn from it are not supported |
 | RF73 | Low | High | The interleaved measurement that meets D13's gates is not in the repository |
+
+## New Findings Discovered During 2026-12-10 10:52 Verification
+
+### 🔴 Open - RF74 The interleaved `components` ratios do not stay in the range D13's table gives, and `root` is above its gate in every run here
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** D13's table, the README (`runtime/typescript/README.md:985`), task 11.5 and open
+  questions 15 and 16 give `components` `labels` 3.5 to 3.6x ("under the gate") and `root` 4.0x
+  (3.97, 3.99, 4.01: "at the gate") from three runs of `bench/run.mjs --interleave`. Five runs here at
+  `ace116f4` (Node 22.23, 4 shared cores; four at `--samples 150`, one at the default): `labels`
+  4.35, 3.82, 3.67, 3.61, 3.97x and `root` 4.27, 4.52, 4.06, 4.56, 4.20x, so `root` is above the 4x gate
+  in all five and `labels` above it in one. The isolates' ratios inside a run spread further
+  (`labels` 3.28 to 5.03x, `root` 3.72 to 9.05x), and the evaluation alone moved from 1.95 to 5.47 µs
+  between runs. `large-catalog` (0.76 to 0.80x) and `question-flow` (1.53 to 1.67x) reproduce the
+  design's ranges. So the reading question 15 recommends does not, on this container, decide
+  `components` the way the documents say: the three-run range understates the spread, and "at the
+  gate" is a reading of one machine's runs.
+- **Recommendation:** Give the `components` rows as the range of more runs (or of all isolates) and
+  say that on a shared machine they straddle the gate; in question 15/16 state that `components`
+  `root` may be above 4x on this reading too, and either raise `--samples` or report a p95 of the
+  isolates' ratios for roots of a few microseconds, so the owner chooses with the spread in view.
+
+### 🔴 Open - RF75 *As built (part H)* still says gate 4 is met, from a page that had disposed its session
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `design.md:913`: "Memory, as the JS heap, meets gate 4 (4.20 MB to React's 4.68),
+  though for a first build only." The part H pages disposed each session as soon as it was built,
+  which RF72's fix shows is not what a page does; *Where the create-1k time goes* and question 16 now
+  say a live session is 6.05 MB (1.29x React), but part H's line has no pointer to that. A reader of
+  the checkpoint section takes gate 4 as met.
+- **Recommendation:** Keep the historical figure and add "(of a disposed session; with the session
+  kept, 6.05 MB, not met: *Where the create-1k time goes*)", as the gate-3 table in part C1 did for
+  its rows.
+
+## Verification 2026-12-10 10:52
+
+Verified RF68 to RF73 (commits `2511d30c`, `b39c6cb4`, `3ac65b90`, `8b42704e`, `ace116f4`).
+
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok` (the static-reads line: 6,885 of 13,180
+  nodes, 226 exact reads ran; beside `evalNode` 47,338 / 902 / 2,216; `bench/core.test.mjs`'s two
+  interleave checks pass). `git status` clean after it.
+- `packages/web` `pnpm test` with `CHROME` set to Chromium 1243: exit 0, 19 and 4 tests, 0 fail.
+- `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.2.0 validate add-typescript-session --strict`:
+  valid.
+- `bench-jfb.mjs --iterations 5 --memory 1`: create 1k React 90.1, spike 101.0 (1.12x), byte path
+  99.3 (1.10x); script 17.6 / 41.6 / 39.9 ms; create 10k 1.01x / 0.94x; JS heap 4.68 / 6.05 / 7.06 MB.
+  Kept against disposed (two passes each, `--apps react,nx-sink --rows 01_run1k`): 1.29x and 0.99x
+  against 1.58x and 1.06x; script about 35 ms against 51 to 59; heap 6.05 against 4.10 MB.
+- `bench/run.mjs --interleave`, five runs: see RF73's verification and RF74.
+- The RF72 mechanism reproduced in Node with `--trace-deopt` (weak-object deopts 30 to 85 disposed,
+  8 to 9 kept), see RF72's verification.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF74 | Low | Medium | Interleaved `components` ratios spread wider than D13's table says; `root` above its 4x gate in all five runs here |
+| RF75 | Low | High | *As built (part H)* still says gate 4 is met, from a page that disposed its session |
