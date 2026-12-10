@@ -3020,7 +3020,7 @@ RF67 are verified.
 
 ## New Findings Discovered During 2026-12-10 10:52 Verification
 
-### 🟡 Fixed - RF74 The interleaved `components` ratios do not stay in the range D13's table gives, and `root` is above its gate in every run here
+### ✅ Verified - RF74 The interleaved `components` ratios do not stay in the range D13's table gives, and `root` is above its gate in every run here
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -3050,7 +3050,7 @@ RF67 are verified.
   and 16 and the runtime README carry the same range, and question 15 says that choosing the
   interleaved reading does not by itself meet the `components` gate.
 
-### 🟡 Fixed - RF75 *As built (part H)* still says gate 4 is met, from a page that had disposed its session
+### ✅ Verified - RF75 *As built (part H)* still says gate 4 is met, from a page that had disposed its session
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3097,3 +3097,98 @@ Both findings are fixed and await verification by the reviewer.
 | --- | --- | --- |
 | RF74 | 🟡 Fixed | 14 interleaved runs: `components` `labels` 3.5 to 4.55x and `root` 3.97 to 5.37x, above 4x in 11 of 14; the design, tasks and README say it straddles the gate |
 | RF75 | 🟡 Fixed | *As built (part H)*'s gate-4 line says its figure is of a disposed session and points to the 6.05 MB live-session figure |
+
+## New Findings Discovered During 2026-12-10 13:10 Review
+
+Scope of this pass: the implementation of part C2 (tasks 12.1 to 12.6, 13.1 and 13.3; commits
+`8582db8a` to `2938a4b3`, head `2938a4b3`), and the verification of RF74 and RF75 (`3f90c149`).
+
+**Reviewed artifacts:** `design.md` (D11, D12, D15, *As built (part C2)*, open questions 14 to 16),
+`tasks.md` (12, 13), `specs/dom-applier/spec.md`, `AGENTS.md`.
+**Reviewed code:** `packages/web/src/session/{dom-sink,mount,index}.ts`, `src/shared.ts`,
+`src/dom.ts`, `src/index.ts`, `package.json`, `pnpm-lock.yaml`, `test/session.test.ts`,
+`test/dom.test.ts`, `bench/jfb/{app.nx,app.test.mjs}`, `bench/jfb/nx/{factories,sink,ts,probe}.js`,
+`scripts/bench-jfb.mjs`, `README.md`, `.github/workflows/build.yml`.
+
+**Verification of RF74 and RF75.** RF74: D13's table (`design.md:1658`), *The spread (RF74)*
+(`design.md:1678-1688`), task 11.5 (`tasks.md:249-250`), open questions 15 and 16
+(`design.md:2148-2149`, `2162-2163`) and `runtime/typescript/README.md:985-987` all give `labels`
+3.5 to 4.55x and `root` 3.97 to 5.37x, above 4x in 11 of 14 runs, and say `components` straddles its
+gate; no "at the gate" or "3.5 to 3.6x" wording is left. The 14 runs were not made again in this
+pass. RF75: *As built (part H)*'s checkpoint line now says its 4.20 MB is of a page that had disposed
+its session and that the live session's 6.05 MB does not meet gate 4. Both verified.
+
+How the new findings were found: besides reading, probe programs compiled with `@nx-lang/sdk-wasm`
+were run on the byte path with `DomApplier` and under `mountSession` (`flush: "sync"`) in jsdom, and
+the two containers compared after every step by a structural dump (namespace of every element, each
+text node and comment on its own, attributes, and the `value`, `checked` and `selected` properties),
+with the factories' make, update and dispose calls compared too. The dumps were the same for: SVG
+with a `class` hole, boolean and absent attributes, `value` / `checked` / `selected` on `input`,
+`select`, `option` and `textarea`; holes that are an element's only content holding a string, an
+int, an empty string, nothing, an element, and changing between those; mixed static and hole
+content with two list holes in one parent; keyed lists with static siblings, swaps, inserts at the
+front, removals, a clear, a refill, label updates after moves (the clone's hole paths), an external
+component in every row and an external with content; and a reset in the middle. No DOM difference
+was found. The findings below are what remains.
+
+### 🔴 Open - RF76 A mounted session cannot be taken down: `session.dispose()` leaves the factory views undisposed, the container's content and its capture listeners in place, and every later event an error
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `mountSession` returns only the session (`src/session/mount.ts:61-103`), and
+  `NxSession.dispose()` drops its sink without a call (`runtime/typescript/src/session/session.ts:1063-1077`).
+  `DomSink.dispose()` exists (`dom-sink.ts:242-245`) but nothing a host holds reaches it. Probed
+  under jsdom: after `session.dispose()` no factory `dispose` had run, the container still held the
+  whole page, and a click on a listened button gave `onError` an `nx-session-disposed` error (as
+  did a microtask flush queued before the dispose). `test/session.test.ts:682-697` relies on that
+  last behaviour for its `console.error` case, so it is tested as intended. A factory's `dispose`
+  is where it stops timers and subscriptions (`README.md:109-110`); a host that mounts and unmounts
+  (the previewer's hot reload, a route change) leaks every view, and must clear the container and
+  swallow errors itself. The same holds for a start that fails: a factory that throws in the first
+  build makes `mountSession` throw `nx-session-sink` with the views already made never disposed
+  (probed), and the caller has no object to clean up with. `DomSink.dispose()` also leaves the
+  `Delegation`'s listeners on the container (`shared.ts:183`; there is no removal), so a second
+  mount into the same container adds a second set.
+- **Recommendation:** Give the host a teardown. Either `mountSession` returns something with an
+  `unmount()` (dispose the session, cancel the queued flush, `sink.dispose()`, remove the
+  delegated listeners), or the sink is told when its session is disposed. Make a dispatch after
+  the teardown send nothing instead of reporting. On a failed start, dispose what the sink built
+  before rethrowing. Say in D11 and the README which it is, and test that `dispose` runs.
+
+### 🔴 Open - RF77 The size table gives `@nx-lang/ir-runtime/session` as 158 KB, which is one file; the entry bundled is 327 KB (106 KB gzipped)
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `design.md:2026-2027` give the guarded entry as 157,986 / 50,967 bytes and the
+  metered one as 174,396 / 56,561. Those are the files `dist/src/session/index.js` and `metered.js`
+  minified alone. Each imports the package's root module (`dist/src/index.js`, 156 KB minified:
+  the reader and the evaluator) and `wire.js`, `encode.js`, `dispatch.js`. Bundled and minified
+  with esbuild the guarded entry is 326,750 / 106,266 and the metered one 366,379 / 118,573, which
+  is what the harness's own page shows (345,310 with `DomSink` and the factories, `design.md:2028`).
+  The other rows reproduce exactly here: root entry 33,253 / 10,957, `@nx-lang/web/session` with
+  the runtime external 17,390 / 6,045, the `nx-sink` page 345,310 and `nx-ts` 352,228. A reader of
+  task 13.3's table takes a session to cost a page 158 KB plus 17 KB; it costs about twice that.
+- **Recommendation:** Give the two rows as bundled entries (or add the bundled figures beside the
+  single-file ones and name what the single file leaves out), in the design and wherever the PR
+  quotes them.
+
+### 🔴 Open - RF78 The equivalence test compares `innerHTML`, which cannot see what `DomSink` does differently: text-node boundaries, placeholders, properties and namespaces
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `test/session.test.ts:306-309` asserts `viaSink.innerHTML === viaApplier.innerHTML`.
+  Serialization joins adjacent text nodes and drops empty ones, does not show `value`, `checked` or
+  `selected` (which `DomSink` sets from its own per-clone list, `dom-sink.ts:371-373`, and defers
+  for `select`), and prints an element the same whatever its namespace. The sink's list ops reach a
+  text item by child index (`dom-sink.ts:430`, `631`), so a placeholder left behind or a second text
+  node shifts every later index, yet the serialized DOM stays equal until an op lands on the wrong
+  child. *As built (part C2)* records exactly that slip: a first version made two text nodes per
+  row and removed the placeholders, and the equivalence test passed; the fix came with a one-off
+  `createTextNode` count (`session.test.ts:468-478`) for one template shape. The structural probes
+  of this review found no difference today, so this is a gap in what the test would catch, not a
+  bug.
+- **Recommendation:** Compare a structural dump instead of `innerHTML` (node kind, namespace, each
+  text node's data on its own, attributes, and the three properties on form elements), and add a
+  handful of programs to the compared set that the session scripts may not hold: SVG, form
+  properties with a `select`, a sole-content hole that changes between text, nothing and an
+  element, and two list holes in one parent.
