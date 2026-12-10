@@ -3431,7 +3431,7 @@ All eight findings are fixed; the 12:56 verification below verified them.
 
 ## New Findings Discovered During 2026-12-10 12:56 Verification
 
-### 🟡 Fixed - RF84 The `update` loop no longer skips a view freed while it runs: `unmount` from a factory's `update` reports `nx-session-sink` after the unmount, and under `DomApplier` a nested batch's freed views are updated after their `dispose`
+### ✅ Verified - RF84 The `update` loop no longer skips a view freed while it runs: `unmount` from a factory's `update` reports `nx-session-sink` after the unmount, and under `DomApplier` a nested batch's freed views are updated after their `dispose`
 
 - **Severity:** Low
 - **Confidence:** High (both probed in jsdom at `bc0e038f`)
@@ -3463,8 +3463,17 @@ All eight findings are fixed; the 12:56 verification below verified them.
   DomApplier, a nested batch's freed views get no update after their dispose* (a `send` that
   applies the reply synchronously; the first `update` dispatches `Clear`). All three fail without
   the fix.
+- **Verification:** Fixed. Both loops check `freed` per iteration (`dom-sink.ts` `finish`,
+  `dom.ts` `applyContents`), and every free sets it (`release`, `releaseNode`, both `clear()`s).
+  Probed on `rows` with 30 rows in both flush modes: an `unmount` from the first `update` gives one
+  `update`, none after a `dispose`, no report and an empty container; the same from an `update`
+  inside a flush the host called on `mount.session` (the host's `flush` returns without throwing);
+  an `unmount` from a view's `dispose` during a `Clear` is clean too. The dirty set holds records,
+  not ids, so a nested batch that frees an id and makes it again cannot be mistaken. Removing the
+  two checks from the built files fails the three new tests. An `unmount` from a factory call
+  (not from `update`) during a flush still reports: RF88.
 
-### 🟡 Fixed - RF85 "Never inside it" holds only for flushes the mount starts: under `flush: "sync"` a dispatch from `update` during a flush the host called runs a nested `session.flush()`
+### ✅ Verified - RF85 "Never inside it" holds only for flushes the mount starts: under `flush: "sync"` a dispatch from `update` during a flush the host called runs a nested `session.flush()`
 
 - **Severity:** Low
 - **Confidence:** High (probed; the nested flush gave the right DOM in the case tried)
@@ -3498,8 +3507,26 @@ All eight findings are fixed; the 12:56 verification below verified them.
   flush). `mountSession`'s comment, the README, D11 and the `dom-applier` delta (requirement and a
   new scenario) now say "a flush or reset the mount or the host runs"; `writing` is listed with
   the additions beyond D11 and in the README.
+- **Verification:** Fixed. Read for a dispatch that is lost or never flushed; found none.
+  `flushNow` has three ways out, and each ends in a flush: `again` is read by the loop that is on
+  the stack, `queue()` leaves a microtask pending whenever `queued` is set (`runQueued` clears it
+  before it runs, so a dispatch made in that flush queues another), and `run()` flushes at once.
+  The queued flush does not read `writing`, so a flag left set cannot hold it back. Probed under
+  `"sync"`: a dispatch from `update` in the host's flush is applied in the microtask (depth 1), and
+  a click before that microtask flushes both at once, the microtask then finding nothing; a chain
+  of three dispatches from `update` in the mount's own flush is all applied before the click
+  returns. `writing` stays set only after a sink method threw (a factory or an `update` that
+  throws), which also breaks the session, so until the host's `reset` every dispatch is refused
+  and reported; the reset's `begin` and `end` clear the flag, and the next `"sync"` click flushes
+  at once (probed). An `unmount` from inside a call clears it and stops every later flush. With the
+  `writing` branch removed from the built file the new test fails. One path remains and is noted
+  only: `end()` clears the flag before it reports a kept `dispose` error (and `begin` reports one
+  before it sets the flag), so an `onError` handler that itself dispatches through a factory's
+  context during the host's `reset` flushes inside that reset (probed: depth 2, right DOM). A
+  handler holding a factory's context is not a case worth a finding; reporting after the flag is
+  cleared or set the other way round would close it.
 
-### 🟡 Fixed - RF86 A throwing `dispose` is reported before the reset has built the new page, not after it, and an `onError` that throws there fails the reset
+### ✅ Verified - RF86 A throwing `dispose` is reported before the reset has built the new page, not after it, and an `onError` that throws there fails the reset
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3530,8 +3557,16 @@ All eight findings are fixed; the 12:56 verification below verified them.
   `session.test.ts`) check that the reset (and the unmount) succeed and the handler's error goes to
   `console.error`. All four fail without the fix. D11, both options' comments, the README and the
   `dom-applier` delta (the DOM sink requirement) say the report comes once the new page is built.
+- **Verification:** Fixed. `clear()` keeps the first error in both classes; `DomSink` reports it
+  in `end()`'s `finally`, in `dispose()` after the listeners are removed, and at the next `begin`;
+  `DomApplier.applyBatch` reports it in the `finally` after `applyContents`. Probed under
+  `mountSession`: the handler sees the new page's 8 buttons, and a handler that throws fails
+  neither the reset nor the unmount, its error going to `console.error`. Two mutations of the
+  built files (reporting inside `clear()`; `reportSafely` rethrowing) fail the four tests. Noted
+  only: when the reset's own call fails after `clear()` (a factory throws while the new page is
+  built), the kept error is reported at the start of the next call, before that call's page.
 
-### 🟡 Fixed - RF87 `context.listen` called after `unmount` puts a capture listener back on the container
+### ✅ Verified - RF87 `context.listen` called after `unmount` puts a capture listener back on the container
 
 - **Severity:** Low
 - **Confidence:** High (probed)
@@ -3553,6 +3588,11 @@ All eight findings are fixed; the 12:56 verification below verified them.
   says so. The unmount-listeners test calls `listen` from a kept context after `unmount` and
   checks that no `addEventListener` is made; `dom.test.ts`'s kept-context test checks that a
   pre-reset context's `listen` leaves `listenedTypes` empty.
+- **Verification:** Fixed. `listen` returns for a freed record in both classes. Probed with kept
+  contexts under `mountSession`: after a reset, after the row's free (`Clear`) and after `unmount`
+  (also from inside `update`) a `listen` makes no `addEventListener` call and `dispatch` returns
+  `false`; a live context's `listen` still adds its type. Removing the two guards from the built
+  files fails *a context kept from before a reset sends nothing* and the unmount-listeners test.
 
 ## Verification 2026-12-10 12:56 (RF76 to RF83)
 
@@ -3587,3 +3627,50 @@ repository, and `git status` was clean after each.
 | RF85 | Low | High | Under `"sync"`, a dispatch from `update` during a flush the host called on `mount.session` flushes inside it; "never inside it" holds only for the mount's own flushes |
 | RF86 | Low | High | A throwing `dispose` is reported with the container empty, before the reset builds the new page, where D11 and the comments say after; an `onError` that throws there fails the reset |
 | RF87 | Low | High | `context.listen` after `unmount` adds a capture listener back to the container |
+
+## New Findings Discovered During 2026-12-10 13:10 Verification
+
+### 🔴 Open - RF88 An `unmount` from a factory call during a flush still reports `nx-session-sink` after the unmount
+
+- **Severity:** Low
+- **Confidence:** High (probed in jsdom at `4979c627`, both flush modes)
+- **Evidence:** RF84's fix skips freed views in the `update` loop, which runs last in the call. A
+  factory that takes the mount down while it is being made (a redirect component whose factory
+  navigates, and the host unmounts the page on navigation) does so in the middle of the call's ops:
+  `sink.dispose()` empties the node and type tables, the session goes on writing the rest of the
+  ops into the emptied sink, a sink method throws, and `run()`'s `catch` (`mount.ts:97-101`) passes
+  the error to `onError` without looking at `unmounted`. Probed on `rows` with 3 rows: the first
+  `Command` made by `Append` calls `mount.unmount()`; the container ends empty, and `onError`
+  receives "The sink threw while it was given the call's ops, so its output is part-applied. Call
+  reset() to write the output again." after the unmount, under `"sync"` and `"microtask"`. The
+  host is told to reset a mount it has taken down. An `unmount` from `update` or from a view's
+  `dispose` reports nothing.
+- **Recommendation:** In `run()`, drop a flush's error when `unmounted` is set (the mount is gone,
+  and the error is only the torn-down sink), and add the factory case to the unmount test. A host
+  that drives `mount.session.flush()` itself and unmounts from a factory still gets the throw; say
+  so in the README or leave it.
+
+## Verification 2026-12-10 13:10 (RF84 to RF87)
+
+At `4979c627` (fix commits `87d714cf`, `eba6c4f7`, `4979c627`). Each fix was checked in the code,
+the tests and the documents (README, D11, the `dom-applier` delta). No code was changed; the probe
+tests and the five mutations (made to the built `dist` files and restored) are not in the
+repository, and `git status` was clean afterwards.
+
+**Run:**
+- `packages/web` `pnpm test` with `CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`:
+  exit 0; 48 of 48 and 6 of 6, 0 skipped.
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok`.
+- `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.2.0 validate add-typescript-session --strict`:
+  valid.
+- Mutations: no `freed` check in the two loops fails the three RF84 tests; no `writing` branch
+  fails the RF85 test; no `listen` guard fails two tests; a report inside `clear()` and a
+  rethrowing `reportSafely` fail the four RF86 tests.
+
+- **Verified (4):** RF84, RF85, RF86, RF87.
+- **Reopened (0).**
+- **New (1):** RF88, Low.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF88 | Low | High | An `unmount` from a factory call (not `update`) during a flush leaves the session writing into the emptied sink; `onError` receives `nx-session-sink` after the unmount |
