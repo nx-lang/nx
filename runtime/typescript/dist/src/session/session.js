@@ -300,7 +300,8 @@ class Session {
             const message = error instanceof Error ? error.message : String(error);
             throw new NxIrRuntimeError([{
                     severity: "error", code: "nx-session-sink",
-                    message: `The sink threw while it was given the call's ops, so its output is part-applied: ${message}. Call reset() to write the output again.`,
+                    message: "The sink threw while it was given the call's ops, so its output is part-applied. Call reset() to write the output again.",
+                    note: message,
                 }]);
         }
     }

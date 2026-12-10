@@ -434,7 +434,7 @@ check("a sink that throws breaks the session until reset", () => {
   failAt.op = "set";
   const thrown = failure(() => session.flush());
   equal(thrown.code, "nx-session-sink");
-  assert(thrown.message.includes("the sink fails"), `the message does not carry the sink's: ${thrown.message}`);
+  equal(thrown.note, "the sink fails", "the note is the sink's message");
   for (const [name, call] of Object.entries({
     flush: () => session.flush(),
     dispatch: () => session.dispatch(new Uint8Array(0)),
@@ -572,6 +572,74 @@ check("setArguments and setEnvironment are checked at the boundary and cut off w
   themed.session.setEnvironment({ locale: "fr" });
   equal(themed.session.flush(), undefined, "the same environment again");
   reads(themed.session, themed.mirror);
+});
+
+// ---------------------------------------------------------------- the scenarios of the spec
+
+check("spec: two dispatches and one flush give one batch", () => {
+  const { session, mirror } = open("session-updates", "Counter");
+  session.dispatch(tap(session, mirror, 0));
+  session.dispatch(tap(session, mirror, 0));
+  const batch = session.flush();
+  assert(batch instanceof Uint8Array, "the flush gives no batch");
+  equal(session.flush(), undefined, "a second flush");
+  const once = open("session-updates", "Counter");
+  once.session.dispatch(tap(once.session, once.mirror, 0));
+  flushInto(once.session, once.mirror);
+  once.session.dispatch(tap(once.session, once.mirror, 0));
+  flushInto(once.session, once.mirror);
+  mirror.apply(batch);
+  equal(mirror.readTagged(), once.mirror.readTagged(), "one flush of two taps against two flushes of one");
+});
+
+check("spec: an in-process dispatch is one batch, and a failed flush names what it discarded", () => {
+  const { session, mirror } = open("session-updates", "sized", { count: 2 });
+  const tokens = handlersOf(mirror);
+  session.dispatchActions([{ token: tokens[0], action: TAPPED }]);
+  $session.setLimits(session, { maxFuel: 0 });
+  const thrown = failure(() => session.flush());
+  equal([thrown.code, thrown.limit.name, thrown.note], ["nx-ir-resource-limit", "maxFuel", "Discarded inputs: dispatch 0."]);
+  $session.setLimits(session, { maxFuel: 10_000_000 });
+  equal(codeOf(() => session.dispatch(tap(session, mirror, 0, 0))), "nx-ir-dispatch", "a batch numbered 0 after dispatch 0 was taken");
+  // The session goes on: a later dispatch and flush succeed.
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush after the failed one writes a batch");
+  reads(session, mirror);
+  // An argument and a dispatch, in the order they were given.
+  session.setArguments({ count: 3 });
+  session.dispatch(tap(session, mirror, 0));
+  $session.setLimits(session, { maxFuel: 0 });
+  assert(failure(() => session.flush()).note.endsWith("Discarded inputs: setArguments, dispatch 2."), "the note of an argument and a dispatch");
+});
+
+check("spec: a failed flush restores the last flushed state", () => {
+  const { session, mirror } = open("session-updates", "Listing");
+  session.dispatch(tap(session, mirror, 0));
+  flushInto(session, mirror);
+  const first = $session.dump(session);
+  session.dispatch(tap(session, mirror, 0));
+  session.dispatch(tap(session, mirror, 0));
+  // The flush builds the new rows and fails part-way, at the node that passes the limit.
+  $session.setLimits(session, { maxLiveNodes: session.liveNodes + 2 });
+  const thrown = failure(() => session.flush());
+  equal([thrown.limit.name, thrown.note], ["maxLiveNodes", "Discarded inputs: dispatch 1, dispatch 2."]);
+  const second = $session.dump(session);
+  equal(second.inbound, first.inbound + 2, "the inbound sequence");
+  equal({ ...second, inbound: 0 }, { ...first, inbound: 0 }, "the session after the failed flush against the one after the last flush");
+});
+
+check("spec: a dispatch whose handler fails is still taken", () => {
+  const { session, mirror } = open("session-updates", "Tally");
+  const before = $session.dump(session);
+  $session.setLimits(session, { maxFuel: 0 });
+  equal(failure(() => session.dispatch(tap(session, mirror, 0))).limit.name, "maxFuel");
+  const after = $session.dump(session);
+  equal(after.inbound, before.inbound + 1, "the inbound sequence");
+  equal({ ...after, inbound: 0 }, { ...before, inbound: 0 }, "the session after the failed dispatch");
+  $session.setLimits(session, { maxFuel: 10_000_000 });
+  equal(session.nextDispatchSequence, 1);
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the next dispatch runs");
 });
 
 // ----------------------------------------------------------------------------- the write barrier
