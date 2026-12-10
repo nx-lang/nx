@@ -778,6 +778,80 @@ summary and never fails the workflow (a shared runner is too noisy to hold a thr
 question 5); its JSON is committed as `packages/web/bench/jfb/results/<date>.json` and quoted in
 the PR.
 
+*As built (part H).* The harness is `packages/web/bench/jfb/` and `scripts/bench-jfb.mjs`
+(`bench:jfb`, options `--runs`, `--gate`, `--iterations`, `--apps`, `--rows`, `--check`). React 19
+(`react-hooks`: react and react-dom 19.2.0) and Solid (`solid-js` 1.9.3) are vendored as built at
+js-framework-benchmark `c821254606`. `app.nx` has D12's shape: `Rows` declares a `content` field
+for its rows and its `update` reorders the tbody's children (`reconcile`, longest increasing
+run); `Command` makes each top-bar button. Its test (`bench/jfb/app.test.mjs`, under jsdom on
+`sdk-wasm`) counts factory `update` calls: update every 10th and select call none, and create,
+swap, remove and clear call `Rows`' once. The two TypeScript columns time the create rows only,
+since stage 1 has no flush: `$session.start` gains a mode (internal, the spike's seam) that runs the
+first build and stops at the op log (`"ops"`), writes the batch (`"batch"`), or replays the op log
+to a sink, here `DomSinkSpike` (`bench/jfb/nx/dom-sink-spike.js`: `ROOT`, `CREATE` and `INSTANCE`,
+each template built once and cloned, holes reached by paths). Its DOM for 1,000 rows equals
+`DomApplier`'s. NX's parser does not yet take a hyphenated attribute name on an element (`<span
+aria-hidden="true" />` is "Invalid element syntax"), so the `tr` carries no `data-id` (`Rows` reads
+the id from the row's first cell) and the remove link's glyph `span` has no `aria-hidden`; the
+keyed check reports that markup difference and passes.
+
+The run (`results/2026-12-10.json`): one full run of 15 iterations (5 for create 10k) and 5 memory
+samples, at commit `2bc974d5`, in headless Chromium 158.0.8127.88 in a shared cloud container (4
+cores of an Intel Xeon at 2.10 GHz, 16 GB, Linux 6.18, Node 22.23). The container is noisy: each
+cell is the median, in milliseconds, with the range of its iterations; a short pass the same day
+(`results/2026-12-10-first-pass.json`, 3 iterations) put React's create 1k at 69.1 and the spike's
+at 81.9 (1.18x). It is not D12's gate run, which waits for the owner's quiet machine.
+
+| Row | React 19 | Solid | NX sdk-wasm + DomApplier | NX TS byte path + DomApplier | NX TS DomSink spike |
+| --- | --- | --- | --- | --- | --- |
+| create 1k | 67.0 (56.4-116.6) | 58.8 (49.6-67.0) | 80.3 (67.1-93.5) | 96.8 (82.6-115.9) | 83.7 (75.5-91.4) |
+| replace all 1k | 81.8 (67.8-95.5) | 65.7 (53.5-70.4) | 98.3 (86.9-109.1) | | |
+| update every 10th (4x) | 53.2 (37.7-69.2) | 44.1 (38.3-50.7) | 70.7 (60.6-81.6) | | |
+| select a row (4x) | 14.8 (11.9-20.4) | 10.4 (8.6-19.6) | 31.3 (26.2-48.5) | | |
+| swap rows (4x) | 262.1 (215.0-295.7) | 45.7 (33.2-56.5) | 68.7 (54.8-77.7) | | |
+| remove a row (2x) | 33.2 (28.6-41.2) | 32.7 (24.7-52.3) | 41.9 (34.9-50.6) | | |
+| create 10k | 778.8 (749.2-847.7) | 618.2 (550.2-635.5) | 774.0 (765.5-868.7) | 767.4 (724.0-840.8) | 797.9 (704.7-807.0) |
+| append 1k to 1k | 74.2 (63.5-81.2) | 68.6 (60.0-114.1) | 89.3 (79.1-97.1) | | |
+| clear 1k (4x) | 41.5 (24.5-51.4) | 28.8 (22.6-30.4) | 57.2 (46.6-79.4) | | |
+| memory after 1k, JS heap (MB) | 4.68 | 3.04 | 3.82 + 20.7 wasm | 4.76 | 4.20 |
+| startup to first button | 43.6 | 24.7 | 203.4 | 47.4 | 51.5 |
+| bundle, minified / gzip (KB) | 194.6 / 61.2 | 11.6 / 4.8 | 69.1 / 20.5 + 6,593 / 2,237 wasm | 274.0 / 89.5 | 264.6 / 86.9 |
+
+Ratios to React 19 / to Solid: sdk-wasm with `DomApplier` 1.20 / 1.37 (create 1k), 1.20 / 1.50
+(replace), 1.33 / 1.60 (update 10th), 2.11 / 3.00 (select), 0.26 / 1.50 (swap), 1.26 / 1.28
+(remove), 0.99 / 1.25 (create 10k), 1.20 / 1.30 (append), 1.38 / 1.99 (clear); geometric means
+1.09 / 1.58 (React's swap, which moves 998 rows, pulls the first down). The TypeScript byte path
+1.44 / 1.65 on create 1k and 0.99 / 1.24 on create 10k; the spike 1.25 / 1.42 and 1.02 / 1.29.
+Memory of the two TypeScript columns is a first build's, with no session state kept; the sdk-wasm
+column's heap leaves out its 20.7 MB of WebAssembly memory. The sdk-wasm bundle's module is the
+SDK's whole compiler and runtime.
+
+Script time in the trace's create 1k: React 15.5, Solid 7.3, sdk-wasm 25.4, byte path 41.5,
+spike 27.8. Timed in the page into a detached container (40 runs, medians): the first build of
+`app.nx`'s `Main` with 1,000 host rows takes 6.7 ms, the build and batch 6.3, those with
+`DomApplier` 15.7, and the build with the spike 12.8; at 10,000 rows 85.5, 89.4, 165.6 and 164.3.
+The sink saves `DomApplier`'s decoding and node table (about 3 ms of 16 at 1k; writing the batch
+costs nothing measurable) but not the DOM work, which is about half of the script, and at 10k
+the two are equal within the noise.
+
+D13's engine-only target: the first build of the `rows` corpus program's `Page` with 1,000 rows
+takes 19.2 ms (14.0 to 51.2), 19.3 with the batch, against half React's create-1k script, 7.75 ms.
+It misses by 2.5x. That program builds its rows in NX and renders each through the authored
+`RowView` with a `Command` per label; `app.nx`'s build of the same rows from the host, with
+intrinsic cells, takes 6.7 ms and meets it.
+
+**The checkpoint (D12, D15).** The spike puts create 1k at 1.25x React 19 here (1.18x in the
+short pass), above gate 3's 1.10; create 10k is at 1.02x. By D12, the owner decides before part B1
+whether to change the gate or the plan. What the numbers say: the per-row gap is in script, not
+layout (the spike's script is 27.8 ms to React's 15.5 in a 67 ms row), and of it the engine's build
+is about 7 ms and the DOM work of the sink about 6; the byte path's batch and its decoding, which
+`DomSink` removes, are worth about 3 ms at 1k. To reach 1.10x on create 1k (about 74 ms here) the
+script needs to drop by about 10 ms: the sink's DOM work (the spike is a first cut of D11's
+template clone and path walk) and C1's engine work, not the sink alone.
+The remaining seven rows cannot be judged until C2: the sdk-wasm column, the same tree with a flush
+through WebAssembly, is at 1.20 to 2.11 on them, select the worst. Memory meets gate 4 (4.20 MB to
+React's 4.68), though for a first build only.
+
 ### D13. `renderOnce` through a value sink, and the engine targets
 
 `renderOnce` runs the build and the commit of D4 (numbering and the encoder's checks, so it fails

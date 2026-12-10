@@ -85,7 +85,7 @@
 - [x] 3.6 Spike: a minimal sink seam on stage 1's first build and a `DomSink` prototype for
       `ROOT`, `CREATE` and `INSTANCE`, timed on create 1k and create 10k. The engine-only first
       build and commit of `rows` `Page` with 1,000 rows, against React 19's create-1k script time.
-- [ ] 3.7 Record the run in *As built* (machine, browser, commit, every column) and hand the owner
+- [x] 3.7 Record the run in *As built* (machine, browser, commit, every column) and hand the owner
       the checkpoint of D12 before part B1 starts.
 
 ## 4. Part B1: the sink seam and the commit
