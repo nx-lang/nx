@@ -2308,7 +2308,7 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   (none dispatches between a flush and its undo) and fails the stress replay, 11 scripts in one of
   four shards of the default seeds ("the next dispatch sequence is 1, expected 2").
 
-### 🔴 Open - RF61 `sameAsItself` caches on an immutability that host `object` values do not have, and the design's "paid once a value" holds only for values without markup
+### 🟡 Fixed - RF61 `sameAsItself` caches on an immutability that host `object` values do not have, and the design's "paid once a value" holds only for values without markup
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2329,6 +2329,19 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   session, or say in the comment and the README that a host must not mutate a value it passed. Fix
   the design sentence to "once a value that holds no markup", and record the harness's update-rows
   number before and after `1c415e47`.
+- **Fix:** By the owner's decision the `WeakSet` is gone: nothing tells a value the session built
+  from one that holds a host's object, so `sameAsItself` (`src/session/engine.ts`) walks on every
+  comparison of an object with itself, as Rust's `same_written` does, and its comment says why.
+  The walk no longer allocates. New test in `test/session-api.test.mjs`: an object that gains a
+  NaN after it was first compared is no longer the same as itself (it was, with the set). The
+  identity short-cut itself is documented rather than closed: the README (*A live session*) says a
+  session holds what it is passed and a host passes a new object for a changed value; copying at
+  the boundary was left (design.md says why). *As built (part B3)*'s "paid once a value" is
+  corrected. Bench, recorded in design.md: `rows/Page`, 1,000 rows, dispatch and flush, three runs
+  each: update every tenth row 8.4 to 8.8 ms with the set, 8.4 to 9.4 ms without, 7.8 to 11.3 ms
+  before `1c415e47` (all within the run-to-run spread; an ad-hoc Node script, not the browser
+  harness of part H, which was not run); a 1,000-row list compared with itself takes 20 µs and a
+  10,000-row one 200 µs, per comparison, where the set made it free after the first.
 
 ### 🟡 Fixed - RF62 A realized item that overflows the JavaScript stack fails the whole flush, where Rust fails the item alone, and no document says so
 

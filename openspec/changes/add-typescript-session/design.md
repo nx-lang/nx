@@ -1377,9 +1377,10 @@ fixed, neither in Rust:
   `same_written` walks the value, and a fragment or a NaN is the same as nothing, itself included,
   so a kept value that holds markup is written again where it is read again. Four of the 408
   scripts differed (`environment-placed-content/iconGiven`, `session-audit/Props`): a site of the
-  meter, a fuel count. `sameWritten` now walks an object compared with itself until it has found
-  it to hold no fragment and no NaN, and remembers the values it found so (`sameAsItself` in
-  `engine.ts`, a `WeakSet`), so the walk is paid once a value.
+  meter, a fuel count. `sameWritten` now walks an object compared with itself to find whether it
+  holds a fragment or a NaN (`sameAsItself` in `engine.ts`). As first built it remembered in a
+  `WeakSet` the values it found to hold neither, which the review's RF61 took out: the walk is
+  paid on every such comparison, as in Rust (*As built (the 2026-12-10 06:25 review)* below).
 - *The runner's kept state,* above.
 
 No Rust bug was found through parity in part B3. The 24 seeds took 15 minutes to write with a
@@ -1436,6 +1437,32 @@ committed expected files were written again and differ by that member alone. Che
 undo's give-back of the inbound sequence out of its `reset` case: the committed scripts do not
 see it (none dispatches between a flush and its undo; the ported `undo.rs` tests do), and the
 stress replay fails 11 of the 102 scripts of one shard of the four default seeds.
+
+**`sameAsItself` remembers nothing (RF61).** The `WeakSet` of values found to hold no fragment
+and no NaN rested on "a value does not change once it is made", which holds for the values the
+runtime builds and not for a host's: `readHostValue` returns plain data as it was passed, and an
+`object`-typed position holds it, so a host could change an object the set already vouched for.
+Nothing tells a value the session built from one that holds a host's object, so the set is gone
+and the walk is made on every comparison of an object with itself, which is Rust's cost
+(`same_written` walks too). The walk no longer allocates (`for`-`in` in place of `Object.values`).
+*As built (part B3)* said the walk was "paid once a value"; that was true only of a value without
+markup, and is now true of none. The README says that a session holds what it is given and that a
+host passes a new object for a changed value: the same object passed again is the same as itself
+unless it holds a NaN or markup, where Rust compares with its own copy. Copying host values at the
+session's boundary would close that too; it was left, since the copy must come after the input
+is measured and before anything reads it, on four paths, for a difference a host avoids by not
+changing what it passed.
+
+Measured here (Node 22, 4 cores, `rows/Page` with 1,000 rows through a session, in-process
+dispatch and flush, median of 40 after 5 warm-up rounds, three runs each): update every tenth row
+8.4 to 8.8 ms with the set, 8.4 to 9.4 ms without it, and 7.8 to 11.3 ms on the code before
+`1c415e47`, which took one object for the same as itself with no walk; select a row 7.1 to 7.8,
+7.3 to 7.9 and 6.9 to 10.1 ms; swap rows 6.9 to 7.5, 6.9 to 9.6 and 7.3 to 10.0 ms. The three are
+inside one another's spread: the rows are small records, and a set lookup costs about what walking
+one does. The walk alone, a list of rows compared with itself: 20 µs for 1,000 rows and 200 µs for
+10,000 (82 and 810 µs with `Object.values`), against none once the set held it. A flush that reads
+a large unchanged value again pays that per read. This was an ad-hoc Node script; the browser
+harness of part H was not run for it.
 
 ## Risks / Trade-offs
 

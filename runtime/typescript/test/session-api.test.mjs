@@ -15,6 +15,7 @@ import { callFunction, linkNxIrProgram, prepareNxIrModule } from "../dist/src/in
 import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
+import { sameWritten } from "../dist/src/session/engine.js";
 import { Journaled } from "../dist/src/session/journal.js";
 import * as identity from "../dist/src/session/identity.js";
 import { nodesWithField } from "./session-runner.mjs";
@@ -831,6 +832,20 @@ check("a patch that nests component state past 256 levels fails naming maxValueN
   // In process too, and the session goes on.
   equal(failure(() => session.dispatchActions([{ token: handlersOf(mirror)[0], action: TAPPED }])).limit.name, "maxValueNesting");
   session.flush();
+});
+
+check("an object compared with itself is walked each time: what a host's object held once is not remembered (RF61)", () => {
+  // A value at an `object`-typed position is the host's own object, which it can change later.
+  const held = { $type: "Pin", at: [1, 2], inner: { x: 1 } };
+  assert(sameWritten(held, held), "an object that holds no NaN is the same as itself");
+  held.at.push(Number.NaN);
+  assert(!sameWritten(held, held), "the same object once it holds a NaN is the same as nothing, as in Rust");
+  held.at.pop();
+  held.inner.x = Number.NaN;
+  assert(!sameWritten(held, held), "a NaN in a record it holds");
+  held.inner.x = 2;
+  assert(sameWritten(held, held), "and the same as itself again without it");
+  assert(sameWritten([null, "a", -0, { list: [] }], [null, "a", -0, { list: [] }]) && !sameWritten([0], [-0]), "equal values, and the zeros apart");
 });
 
 // ----------------------------------------------------------------------------- the write barrier

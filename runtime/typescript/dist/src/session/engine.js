@@ -1685,11 +1685,14 @@ export function frameOf(live, scope) {
     }
     return { frame, origins, state };
 }
-/** The values found to hold no fragment and no NaN. A value does not change once it is made. */
-const wholesome = new WeakSet();
 /**
  * Whether a value compared with itself is the same as written: it is no fragment and holds none,
  * and holds no NaN. A handler is the same as itself whatever it captured.
+ *
+ * <para>The walk is made on every such comparison, as the Rust session's `same_written` makes it,
+ * and its answer is not remembered by object: a value at an `object`-typed position can be the
+ * host's own object (`readHostValue` returns plain data as it was passed), which the host may
+ * change after the call, so what was found of it once says nothing of it later.</para>
  */
 function sameAsItself(value) {
     if (typeof value !== "object" || value === null) {
@@ -1698,14 +1701,24 @@ function sameAsItself(value) {
     if (value instanceof NxFragment) {
         return false;
     }
-    if (wholesome.has(value) || isFunctionReference(value) || isActionHandler(value)) {
+    if (Array.isArray(value)) {
+        for (let index = 0; index < value.length; index += 1) {
+            const item = value[index];
+            if (typeof item === "object" ? !sameAsItself(item) : item !== item) {
+                return false;
+            }
+        }
         return true;
     }
-    const parts = Array.isArray(value) ? value : Object.values(value);
-    if (!parts.every(sameAsItself)) {
-        return false;
+    if (isFunctionReference(value) || isActionHandler(value)) {
+        return true;
     }
-    wholesome.add(value);
+    for (const key in value) {
+        const part = value[key];
+        if (typeof part === "object" ? !sameAsItself(part) : part !== part) {
+            return false;
+        }
+    }
     return true;
 }
 /**
