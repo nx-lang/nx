@@ -117,6 +117,86 @@ function unfit(message) {
     throw new Unfit(message);
 }
 const dispatchError = (message) => fail("nx-ir-dispatch", message);
+/** The objects of a program, numbered: what a dump names and does not write out. Used by the metered build alone. */
+function opaqueOf(program) {
+    const opaque = new Map();
+    const pending = [program];
+    while (pending.length > 0) {
+        const next = pending.pop();
+        if (typeof next !== "object" || next === null || opaque.has(next)) {
+            continue;
+        }
+        opaque.set(next, opaque.size);
+        if (next instanceof Map) {
+            for (const [key, held] of next) {
+                pending.push(key, held);
+            }
+        }
+        else if (next instanceof Set) {
+            pending.push(...next);
+        }
+        else if (!ArrayBuffer.isView(next)) {
+            pending.push(...Object.values(next));
+        }
+    }
+    return opaque;
+}
+/**
+ * A value as plain data two dumps compare by: an object of the program by its number, any other
+ * object written once and named by its number where it is held again. Used by the metered build
+ * alone.
+ */
+function plain(program, value) {
+    const seen = new Map();
+    const write = (held) => {
+        switch (typeof held) {
+            case "bigint":
+                return `${held}n`;
+            case "function":
+                return "<function>";
+            case "symbol":
+                return String(held);
+            case "number":
+                return Number.isFinite(held) && !Object.is(held, -0) ? held : `<${Object.is(held, -0) ? "-0" : String(held)}>`;
+            case "undefined":
+                return "<undefined>";
+            case "object":
+                break;
+            default:
+                return held;
+        }
+        if (held === null) {
+            return null;
+        }
+        const known = program.get(held);
+        if (known !== undefined) {
+            return { $program: known };
+        }
+        const again = seen.get(held);
+        if (again !== undefined) {
+            return { $seen: again };
+        }
+        seen.set(held, seen.size);
+        if (Array.isArray(held)) {
+            return held.map(write);
+        }
+        if (held instanceof Map) {
+            return { $map: Array.from(held, ([key, inner]) => [write(key), write(inner)]) };
+        }
+        if (held instanceof Set) {
+            return { $set: Array.from(held, write) };
+        }
+        if (ArrayBuffer.isView(held)) {
+            return { $bytes: Array.from(held) };
+        }
+        const out = {};
+        for (const [key, inner] of Object.entries(held)) {
+            out[key] = write(inner);
+        }
+        return out;
+    };
+    return write(value);
+}
 /**
  * What a copy of a session is made from, in the metered build. The module keeps the class to
  * itself, so nothing a host passes `startSession` is one, and the guarded build holds no copy path.
@@ -163,14 +243,13 @@ class Session {
             attachPlace(engine);
             Engine.internals.copyCaches(engine, from.#engine);
             this.#engine = engine;
-            this.#tables = from.#tables.clone();
+            this.#tables = Journaled.internals.clone(from.#tables);
             this.#now = from.#now;
             this.#flushed = from.#flushed;
             this.#inputs = [...from.#inputs];
             this.#epoch = from.#epoch;
             this.#inbound = from.#inbound;
             this.#fuel = from.#fuel;
-            this.#disposed = from.#disposed;
             this.#broken = from.#broken;
             this.#first = from.#first;
             this.#flushes = from.#flushes.map((flush) => ({ ...flush }));
@@ -347,19 +426,20 @@ class Session {
                 }]);
         }
     }
-    #open(resetting = false) {
+    #undisposed() {
         if (this.#disposed) {
             fail("nx-session-disposed", "The session was disposed.");
         }
+    }
+    #open(resetting = false) {
+        this.#undisposed();
         if (this.#broken && !resetting) {
             fail("nx-session-sink", "The session's sink threw, so its output is part-applied. Call reset() to write the output again.");
         }
     }
     // ----------------------------------------------------------------------------------- inputs
     get firstBatch() {
-        if (this.#disposed) {
-            fail("nx-session-disposed", "The session was disposed.");
-        }
+        this.#undisposed();
         return this.#first;
     }
     get nextDispatchSequence() {
@@ -664,8 +744,23 @@ class Session {
         return this.#deliver(written, ops, true, epoch, 0);
     }
     dispose() {
+        if (this.#disposed) {
+            return;
+        }
         this.#disposed = true;
+        // Every other member is refused from here (`#open`), so nothing reads these again: a host that
+        // keeps the disposed session keeps no tree, no table, no engine, no sink and no program by it.
+        const released = undefined;
         this.#first = undefined;
+        this.#now = released;
+        this.#flushed = released;
+        this.#tables = released;
+        this.#engine = released;
+        this.#program = released;
+        this.#sink = undefined;
+        this.#inputs = [];
+        this.#flushes = [];
+        this.#opaque = undefined;
     }
     [Symbol.dispose]() {
         this.dispose();
@@ -690,15 +785,17 @@ class Session {
                 return { sites: report.sites ?? [], flushes };
             },
             dump(session) {
+                session.#undisposed();
                 const point = (held) => ({
                     arguments: held.arguments,
                     environment: held.environment.roots,
-                    live: held.live.dump(),
+                    live: Live.internals.dump(held.live),
                 });
-                return session.#plain({
+                session.#opaque ??= opaqueOf(session.#program);
+                return plain(session.#opaque, {
                     now: point(session.#now),
                     flushed: point(session.#flushed),
-                    tables: session.#tables.dump((handler) => ({
+                    tables: Journaled.internals.dump(session.#tables, (handler) => ({
                         action: handler.action.declaration.name,
                         // How many overrides the handler captured, and their text: a dump names an object held twice by its number.
                         overrides: handler.environment?.length ?? null,
@@ -712,15 +809,19 @@ class Session {
                 });
             },
             clone(session) {
+                session.#undisposed();
                 return new _a(new Copy(session), { root: session.#root });
             },
             setLimits(session, limits) {
+                session.#undisposed();
                 session.#limits = readLimits({ ...session.#limits, ...limits });
             },
             liveItems(session) {
+                session.#undisposed();
                 return session.#now.live.liveItems;
             },
             identity(session) {
+                session.#undisposed();
                 const live = session.#now.live;
                 const engine = session.#engine;
                 const moduleOf = (linked) => engine.module(linked);
@@ -739,88 +840,8 @@ class Session {
             },
         }
         : undefined;
-    /** The objects of the program, which a dump names and does not write out. */
+    /** The objects of the program, which a dump names and does not write out; made by the first dump, in the metered build. */
     #opaque;
-    /**
-     * A value as plain data two dumps compare by: an object of the program by its number, any
-     * other object written once and named by its number where it is held again.
-     */
-    #plain(value) {
-        let opaque = this.#opaque;
-        if (opaque === undefined) {
-            opaque = new Map();
-            const pending = [this.#program];
-            while (pending.length > 0) {
-                const next = pending.pop();
-                if (typeof next !== "object" || next === null || opaque.has(next)) {
-                    continue;
-                }
-                opaque.set(next, opaque.size);
-                if (next instanceof Map) {
-                    for (const [key, held] of next) {
-                        pending.push(key, held);
-                    }
-                }
-                else if (next instanceof Set) {
-                    pending.push(...next);
-                }
-                else if (!ArrayBuffer.isView(next)) {
-                    pending.push(...Object.values(next));
-                }
-            }
-            this.#opaque = opaque;
-        }
-        const program = opaque;
-        const seen = new Map();
-        const write = (held) => {
-            switch (typeof held) {
-                case "bigint":
-                    return `${held}n`;
-                case "function":
-                    return "<function>";
-                case "symbol":
-                    return String(held);
-                case "number":
-                    return Number.isFinite(held) && !Object.is(held, -0) ? held : `<${Object.is(held, -0) ? "-0" : String(held)}>`;
-                case "undefined":
-                    return "<undefined>";
-                case "object":
-                    break;
-                default:
-                    return held;
-            }
-            if (held === null) {
-                return null;
-            }
-            const known = program.get(held);
-            if (known !== undefined) {
-                return { $program: known };
-            }
-            const again = seen.get(held);
-            if (again !== undefined) {
-                return { $seen: again };
-            }
-            seen.set(held, seen.size);
-            if (Array.isArray(held)) {
-                return held.map(write);
-            }
-            if (held instanceof Map) {
-                return { $map: Array.from(held, ([key, inner]) => [write(key), write(inner)]) };
-            }
-            if (held instanceof Set) {
-                return { $set: Array.from(held, write) };
-            }
-            if (ArrayBuffer.isView(held)) {
-                return { $bytes: Array.from(held) };
-            }
-            const out = {};
-            for (const [key, inner] of Object.entries(held)) {
-                out[key] = write(inner);
-            }
-            return out;
-        };
-        return write(value);
-    }
 }
 _a = Session;
 export function startSession(program, options) {

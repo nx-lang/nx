@@ -14,6 +14,7 @@
  * <para>This module is the store and its reverse indexes. Validating a variant, checking an edge
  * and keeping a result evaluate, so they are the engine's (`engine.ts`).</para>
  */
+const metered = typeof METERED === "undefined" ? true : METERED;
 /** The user that is variant `id`: a negative number, which no computation's reference is. */
 export function variantUser(id) {
     return -1 - id;
@@ -283,23 +284,27 @@ export class KeptStore {
         }
         return into;
     }
-    /** The store as plain data, for a test: the revisions, each variant with its inputs, and the reverse indexes. */
-    dump() {
-        const sorted = (users) => [...users].sort((left, right) => left - right);
-        const ids = [...this.#variants.keys()].sort((left, right) => left - right);
-        return {
-            revision: this.revision,
-            next: this.#next,
-            roots: [...this.#roots].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-            variants: ids.map((id) => {
-                const variant = this.#variants.get(id);
-                return { id, changed: variant.changed, verified: variant.verified, inputs: variant.inputs.map(dumpInput), scoped: variant.scope !== undefined };
-            }),
-            users: [...this.#users].map(([id, users]) => [id, sorted(users)]).sort(([left], [right]) => left - right),
-            readers: [...this.#readers].map(([key, users]) => [key, sorted(users)]).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-            orphans: sorted(this.#orphans),
-        };
-    }
+    /** @internal The store as plain data, in the metered build: the revisions, each variant with its inputs, and the reverse indexes. */
+    static internals = metered
+        ? {
+            dump(store) {
+                const sorted = (users) => [...users].sort((left, right) => left - right);
+                const ids = [...store.#variants.keys()].sort((left, right) => left - right);
+                return {
+                    revision: store.revision,
+                    next: store.#next,
+                    roots: [...store.#roots].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+                    variants: ids.map((id) => {
+                        const variant = store.#variants.get(id);
+                        return { id, changed: variant.changed, verified: variant.verified, inputs: variant.inputs.map(dumpInput), scoped: variant.scope !== undefined };
+                    }),
+                    users: [...store.#users].map(([id, users]) => [id, sorted(users)]).sort(([left], [right]) => left - right),
+                    readers: [...store.#readers].map(([key, users]) => [key, sorted(users)]).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+                    orphans: sorted(store.#orphans),
+                };
+            },
+        }
+        : undefined;
 }
 /** One direct input as plain data: its kind, and what it names. */
 export function dumpInput(input) {

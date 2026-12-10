@@ -4,6 +4,9 @@
  * a stream are `journal.ts`'s.
  */
 
+declare const METERED: boolean | undefined;
+const metered: boolean = typeof METERED === "undefined" ? true : METERED;
+
 /** A min-heap of run starts. */
 function push(heap: number[], value: number): void {
   let at = heap.length;
@@ -109,11 +112,15 @@ export class NodeRuns {
     return copy;
   }
 
-  /** The free runs, as `[length, starts ascending]` in ascending length, for a dump. */
-  dump(): unknown {
-    return {
-      nextFresh: this.#nextFresh,
-      free: [...this.#free].sort((left, right) => left[0] - right[0]).map(([length, heap]) => [length, heap.slice().sort((a, b) => a - b)]),
-    };
-  }
+  /** @internal What a dump reads of the runs, in the metered build: the free runs, as `[length, starts ascending]` in ascending length. */
+  static readonly internals = metered
+    ? {
+      dump(runs: NodeRuns): unknown {
+        return {
+          nextFresh: runs.#nextFresh,
+          free: [...runs.#free].sort((left, right) => left[0] - right[0]).map(([length, heap]) => [length, heap.slice().sort((a, b) => a - b)]),
+        };
+      },
+    }
+    : undefined;
 }

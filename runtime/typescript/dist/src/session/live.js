@@ -12,6 +12,7 @@ import { KeptStore, dumpInput } from "./kept.js";
 import { compIndex, compSlot } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
 import { NodeRuns } from "./tables.js";
+const metered = typeof METERED === "undefined" ? true : METERED;
 /** The root's slot. */
 export const ROOT = 0;
 export const CellKind = { arg: 0, prop: 1, state: 2, capture: 3, item: 4, index: 5, param: 6 };
@@ -228,17 +229,21 @@ export class Live {
             }
         }
     }
-    /** What the tree holds, for a test to compare two points. */
-    dump() {
-        const slots = [];
-        for (const id of this.ids()) {
-            slots.push(dumpSlot(this.#slots.get(id), this.generation(id)));
+    /** @internal What the tree holds, for a test to compare two points; nothing in the guarded build. */
+    static internals = metered
+        ? {
+            dump(live) {
+                const slots = [];
+                for (const id of live.ids()) {
+                    slots.push(dumpSlot(live.#slots.get(id), live.generation(id)));
+                }
+                return {
+                    slots, liveNodes: live.liveNodes, liveItems: live.liveItems, sequence: live.sequence, runs: NodeRuns.internals.dump(live.#runs),
+                    free: [...live.#free], kept: KeptStore.internals.dump(live.#kept),
+                };
+            },
         }
-        return {
-            slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free],
-            kept: this.#kept.dump(),
-        };
-    }
+        : undefined;
     // ------------------------------------------------------------------------------------ writing
     /**
      * The slot `id`, to write: the write barrier. A slot of an older generation is copied first,

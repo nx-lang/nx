@@ -243,6 +243,86 @@ function unfit(message: string): never {
 
 const dispatchError = (message: string): never => fail("nx-ir-dispatch", message);
 
+/** The objects of a program, numbered: what a dump names and does not write out. Used by the metered build alone. */
+function opaqueOf(program: NxPreparedProgram): Map<object, number> {
+  const opaque = new Map<object, number>();
+  const pending: unknown[] = [program];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (typeof next !== "object" || next === null || opaque.has(next)) {
+      continue;
+    }
+    opaque.set(next, opaque.size);
+    if (next instanceof Map) {
+      for (const [key, held] of next) {
+        pending.push(key, held);
+      }
+    } else if (next instanceof Set) {
+      pending.push(...next);
+    } else if (!ArrayBuffer.isView(next)) {
+      pending.push(...Object.values(next));
+    }
+  }
+  return opaque;
+}
+
+/**
+ * A value as plain data two dumps compare by: an object of the program by its number, any other
+ * object written once and named by its number where it is held again. Used by the metered build
+ * alone.
+ */
+function plain(program: ReadonlyMap<object, number>, value: unknown): unknown {
+  const seen = new Map<object, number>();
+  const write = (held: unknown): unknown => {
+    switch (typeof held) {
+      case "bigint":
+        return `${held}n`;
+      case "function":
+        return "<function>";
+      case "symbol":
+        return String(held);
+      case "number":
+        return Number.isFinite(held) && !Object.is(held, -0) ? held : `<${Object.is(held, -0) ? "-0" : String(held)}>`;
+      case "undefined":
+        return "<undefined>";
+      case "object":
+        break;
+      default:
+        return held;
+    }
+    if (held === null) {
+      return null;
+    }
+    const known = program.get(held as object);
+    if (known !== undefined) {
+      return { $program: known };
+    }
+    const again = seen.get(held as object);
+    if (again !== undefined) {
+      return { $seen: again };
+    }
+    seen.set(held as object, seen.size);
+    if (Array.isArray(held)) {
+      return held.map(write);
+    }
+    if (held instanceof Map) {
+      return { $map: Array.from(held, ([key, inner]) => [write(key), write(inner)]) };
+    }
+    if (held instanceof Set) {
+      return { $set: Array.from(held, write) };
+    }
+    if (ArrayBuffer.isView(held)) {
+      return { $bytes: Array.from(held as Uint8Array) };
+    }
+    const out: Record<string, unknown> = {};
+    for (const [key, inner] of Object.entries(held as object)) {
+      out[key] = write(inner);
+    }
+    return out;
+  };
+  return write(value);
+}
+
 /**
  * What a copy of a session is made from, in the metered build. The module keeps the class to
  * itself, so nothing a host passes `startSession` is one, and the guarded build holds no copy path.
@@ -252,12 +332,12 @@ class Copy<R> {
 }
 
 class Session<R> implements NxSession<R> {
-  readonly #program: NxPreparedProgram;
+  #program: NxPreparedProgram;
   readonly #root: string;
   #limits: SessionLimits;
   readonly #keepUndo: boolean;
-  readonly #sink: NxSink<R> | undefined;
-  readonly #engine: Engine;
+  #sink: NxSink<R> | undefined;
+  #engine: Engine;
   #tables = new Journaled<ActionHandlerValue>();
   #now: Held;
   #flushed: Held;
@@ -288,14 +368,13 @@ class Session<R> implements NxSession<R> {
       attachPlace(engine);
       Engine.internals!.copyCaches(engine, from.#engine);
       this.#engine = engine;
-      this.#tables = from.#tables.clone();
+      this.#tables = Journaled.internals!.clone(from.#tables);
       this.#now = from.#now;
       this.#flushed = from.#flushed;
       this.#inputs = [...from.#inputs];
       this.#epoch = from.#epoch;
       this.#inbound = from.#inbound;
       this.#fuel = from.#fuel;
-      this.#disposed = from.#disposed;
       this.#broken = from.#broken;
       this.#first = from.#first;
       this.#flushes = from.#flushes.map((flush) => ({ ...flush }));
@@ -483,10 +562,14 @@ class Session<R> implements NxSession<R> {
     }
   }
 
-  #open(resetting = false): void {
+  #undisposed(): void {
     if (this.#disposed) {
       fail("nx-session-disposed", "The session was disposed.");
     }
+  }
+
+  #open(resetting = false): void {
+    this.#undisposed();
     if (this.#broken && !resetting) {
       fail("nx-session-sink", "The session's sink threw, so its output is part-applied. Call reset() to write the output again.");
     }
@@ -495,9 +578,7 @@ class Session<R> implements NxSession<R> {
   // ----------------------------------------------------------------------------------- inputs
 
   get firstBatch(): R {
-    if (this.#disposed) {
-      fail("nx-session-disposed", "The session was disposed.");
-    }
+    this.#undisposed();
     return this.#first as R;
   }
 
@@ -811,8 +892,23 @@ class Session<R> implements NxSession<R> {
   }
 
   dispose(): void {
+    if (this.#disposed) {
+      return;
+    }
     this.#disposed = true;
+    // Every other member is refused from here (`#open`), so nothing reads these again: a host that
+    // keeps the disposed session keeps no tree, no table, no engine, no sink and no program by it.
+    const released = undefined as never;
     this.#first = undefined;
+    this.#now = released;
+    this.#flushed = released;
+    this.#tables = released;
+    this.#engine = released;
+    this.#program = released;
+    this.#sink = undefined;
+    this.#inputs = [];
+    this.#flushes = [];
+    this.#opaque = undefined;
   }
 
   [Symbol.dispose](): void {
@@ -843,15 +939,17 @@ class Session<R> implements NxSession<R> {
         return { sites: report.sites ?? [], flushes };
       },
       dump(session: Session<unknown>): unknown {
+        session.#undisposed();
         const point = (held: Held): unknown => ({
           arguments: held.arguments,
           environment: held.environment.roots,
-          live: held.live.dump(),
+          live: Live.internals!.dump(held.live),
         });
-        return session.#plain({
+        session.#opaque ??= opaqueOf(session.#program);
+        return plain(session.#opaque, {
           now: point(session.#now),
           flushed: point(session.#flushed),
-          tables: session.#tables.dump((handler) => ({
+          tables: Journaled.internals!.dump(session.#tables, (handler) => ({
             action: handler.action.declaration.name,
             // How many overrides the handler captured, and their text: a dump names an object held twice by its number.
             overrides: handler.environment?.length ?? null,
@@ -865,15 +963,19 @@ class Session<R> implements NxSession<R> {
         });
       },
       clone<R>(session: Session<R>): Session<R> {
+        session.#undisposed();
         return new Session<R>(new Copy(session), { root: session.#root });
       },
       setLimits(session: Session<unknown>, limits: NxSessionLimits): void {
+        session.#undisposed();
         session.#limits = readLimits({ ...(session.#limits as unknown as NxSessionLimits), ...limits });
       },
       liveItems(session: Session<unknown>): number {
+        session.#undisposed();
         return session.#now.live.liveItems;
       },
       identity(session: Session<unknown>): NxSessionIdentity {
+        session.#undisposed();
         const live = session.#now.live;
         const engine = session.#engine;
         const moduleOf = (linked: LinkedModule): number => engine.module(linked);
@@ -894,87 +996,8 @@ class Session<R> implements NxSession<R> {
     }
     : undefined;
 
-  /** The objects of the program, which a dump names and does not write out. */
+  /** The objects of the program, which a dump names and does not write out; made by the first dump, in the metered build. */
   #opaque: Map<object, number> | undefined;
-
-  /**
-   * A value as plain data two dumps compare by: an object of the program by its number, any
-   * other object written once and named by its number where it is held again.
-   */
-  #plain(value: unknown): unknown {
-    let opaque = this.#opaque;
-    if (opaque === undefined) {
-      opaque = new Map();
-      const pending: unknown[] = [this.#program];
-      while (pending.length > 0) {
-        const next = pending.pop();
-        if (typeof next !== "object" || next === null || opaque.has(next)) {
-          continue;
-        }
-        opaque.set(next, opaque.size);
-        if (next instanceof Map) {
-          for (const [key, held] of next) {
-            pending.push(key, held);
-          }
-        } else if (next instanceof Set) {
-          pending.push(...next);
-        } else if (!ArrayBuffer.isView(next)) {
-          pending.push(...Object.values(next));
-        }
-      }
-      this.#opaque = opaque;
-    }
-    const program = opaque;
-    const seen = new Map<object, number>();
-    const write = (held: unknown): unknown => {
-      switch (typeof held) {
-        case "bigint":
-          return `${held}n`;
-        case "function":
-          return "<function>";
-        case "symbol":
-          return String(held);
-        case "number":
-          return Number.isFinite(held) && !Object.is(held, -0) ? held : `<${Object.is(held, -0) ? "-0" : String(held)}>`;
-        case "undefined":
-          return "<undefined>";
-        case "object":
-          break;
-        default:
-          return held;
-      }
-      if (held === null) {
-        return null;
-      }
-      const known = program.get(held as object);
-      if (known !== undefined) {
-        return { $program: known };
-      }
-      const again = seen.get(held as object);
-      if (again !== undefined) {
-        return { $seen: again };
-      }
-      seen.set(held as object, seen.size);
-      if (Array.isArray(held)) {
-        return held.map(write);
-      }
-      if (held instanceof Map) {
-        return { $map: Array.from(held, ([key, inner]) => [write(key), write(inner)]) };
-      }
-      if (held instanceof Set) {
-        return { $set: Array.from(held, write) };
-      }
-      if (ArrayBuffer.isView(held)) {
-        return { $bytes: Array.from(held as Uint8Array) };
-      }
-      const out: Record<string, unknown> = {};
-      for (const [key, inner] of Object.entries(held as object)) {
-        out[key] = write(inner);
-      }
-      return out;
-    };
-    return write(value);
-  }
 }
 
 /**

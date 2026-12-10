@@ -1150,9 +1150,19 @@ its node's index (`ActionHandlerValue.node`), which a path writes a handler by.
 - **A sink's failure.** The diagnostic's `note` is the sink's message, as the spec says, and its
   `message` says the output is part-applied.
 - **`$session` in the guarded bundle.** `$session.render`, `bodies` and `metered` stay there, as
-  in stage 1; `dump`, `clone`, `setLimits`, `probe`, `liveItems` and `takeMeterReport` are in the
-  metered bundle alone, and the guarded bundle holds none of their code
-  (`test/session-bundles.test.mjs`, `test/session-api.test.mjs`).
+  in stage 1; `dump`, `clone`, `setLimits`, `probe`, `liveItems`, `identity` and `takeMeterReport`
+  are in the metered bundle alone, and the guarded bundle holds none of their code (RF54): each
+  class that a dump or a copy reads (`Session`, `Live`, `KeptStore`, `Journaled`, `NodeRuns`,
+  `Engine`) gives it through a static `internals` literal that is `undefined` unless `metered`,
+  the dump writer is a free function only that literal calls, and a copy is made from a
+  module-private token the constructor looks for under `metered`. `startSession` takes a prepared
+  program or module, as `sdk-wasm`'s does, and refuses anything else, a session included, with
+  `nx-ir-options` in both builds. `test/session-bundles.test.mjs` looks for the dump's and the
+  copy's marks in both bundles, and `test/session-api.test.mjs` for the refusal.
+- **`dispose` drops every reference (RF55).** The trees, the tables, the engine, the program, the
+  sink, the pending inputs and the first batch are let go of, and every other member, the
+  `$session` readers included, is refused with `nx-session-disposed`. `session-api` holds what a
+  session was given by weak references and collects.
 - **The type test** is `type-tests/session-assignable.ts`, compiled by `tsconfig.types.json` in
   the `test` script against `bindings/wasm/src`, the source of `sdk-wasm`'s declarations, so it
   needs no build of that package.

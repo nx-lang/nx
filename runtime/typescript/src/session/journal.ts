@@ -17,6 +17,9 @@
 import type { KeptInput } from "../environment.js";
 import { tableWrite, wholeCopy } from "./probe.js";
 
+declare const METERED: boolean | undefined;
+const metered: boolean = typeof METERED === "undefined" ? true : METERED;
+
 /** Whether a computation is to run in the flush under way: clean, to be checked, or to run. */
 export const Mark = { clean: 0, check: 1, run: 2 } as const;
 
@@ -149,30 +152,6 @@ export class Journaled<T = unknown> {
   // The journal.
   #records: Entry<T>[] = [];
   #settled = 0;
-
-  /** A copy that shares nothing a later write changes: the tables and the journal whole, as a clone of a session copies them. */
-  clone(): Journaled<T> {
-    wholeCopy();
-    const copy = new Journaled<T>();
-    copy.#strings = new Map(this.#strings);
-    copy.#nextString = this.#nextString;
-    copy.#types = new Map(this.#types);
-    copy.#typeKeys = [...this.#typeKeys];
-    copy.#templates = new Map(this.#templates);
-    copy.#noted = [...this.#noted];
-    copy.#held = this.#held.map((held) => (held === undefined ? undefined : { ...held }));
-    copy.#free = [...this.#free];
-    copy.#released = [...this.#released];
-    copy.#tokens = new Map(this.#tokens);
-    copy.#nextToken = this.#nextToken;
-    copy.#marked = new Set(this.#marked);
-    copy.#below = new Set(this.#below);
-    copy.#comps = new Map(this.#comps);
-    copy.#records = this.#records.map((record) =>
-      record.k === "release" ? { ...record, held: { ...record.held } } : record);
-    copy.#settled = this.#settled;
-    return copy;
-  }
 
   // -------------------------------------------------------------------------------- the journal
 
@@ -478,11 +457,6 @@ export class Journaled<T = unknown> {
     return this.#marked.size === 0 && this.#below.size === 0 && this.#comps.size === 0;
   }
 
-  /** The marked computations with their marks, in ascending order, for a dump. */
-  listedMarks(): (readonly [CompRef, number])[] {
-    return [...this.#comps].sort((left, right) => left[0] - right[0]);
-  }
-
   #setMarked(id: number): void {
     if (!this.#marked.has(id)) {
       this.#marked.add(id);
@@ -710,27 +684,58 @@ export class Journaled<T = unknown> {
     }
   }
 
-  // --------------------------------------------------------------------------------------- dump
+  // ----------------------------------------------------------------------------- the metered build
 
-  /** The tables in a canonical form, for a test's comparison of two sessions. `handler` names a handler. */
-  dump(handler: (held: T) => unknown): unknown {
-    const sorted = <K extends string | number, V>(map: Map<K, V>): [K, V][] =>
-      [...map].sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
-    return {
-      strings: sorted(this.#strings).map(([text, sent]) => [text, sent.id ?? null, sent.count, sent.pinned]),
-      nextString: this.#nextString,
-      types: this.#typeKeys,
-      templates: sorted(this.#templates),
-      noted: this.#noted,
-      held: this.#held.map((held) => (held === undefined ? null : [handler(held.handler), held.token ?? null])),
-      free: this.#free,
-      released: this.#released,
-      tokens: sorted(this.#tokens),
-      nextToken: this.#nextToken,
-      marked: [...this.#marked].sort((left, right) => left - right),
-      below: [...this.#below].sort((left, right) => left - right),
-      comps: this.listedMarks(),
-      journal: [this.#records.length, this.#settled],
-    };
-  }
+  /**
+   * @internal What a test reads of the tables, and nothing in the guarded build: `dump`, the tables
+   * in a canonical form for a comparison of two sessions, in which `handler` names a handler; and
+   * `clone`, a copy that shares nothing a later write changes, the tables and the journal whole,
+   * as a copy of a session copies them.
+   */
+  static readonly internals = metered
+    ? {
+      dump<T>(tables: Journaled<T>, handler: (held: T) => unknown): unknown {
+        const sorted = <K extends string | number, V>(map: Map<K, V>): [K, V][] =>
+          [...map].sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
+        return {
+          strings: sorted(tables.#strings).map(([text, sent]) => [text, sent.id ?? null, sent.count, sent.pinned]),
+          nextString: tables.#nextString,
+          types: tables.#typeKeys,
+          templates: sorted(tables.#templates),
+          noted: tables.#noted,
+          held: tables.#held.map((held) => (held === undefined ? null : [handler(held.handler), held.token ?? null])),
+          free: tables.#free,
+          released: tables.#released,
+          tokens: sorted(tables.#tokens),
+          nextToken: tables.#nextToken,
+          marked: [...tables.#marked].sort((left, right) => left - right),
+          below: [...tables.#below].sort((left, right) => left - right),
+          comps: [...tables.#comps].sort((left, right) => left[0] - right[0]),
+          journal: [tables.#records.length, tables.#settled],
+        };
+      },
+      clone<T>(tables: Journaled<T>): Journaled<T> {
+        wholeCopy();
+        const copy = new Journaled<T>();
+        copy.#strings = new Map(tables.#strings);
+        copy.#nextString = tables.#nextString;
+        copy.#types = new Map(tables.#types);
+        copy.#typeKeys = [...tables.#typeKeys];
+        copy.#templates = new Map(tables.#templates);
+        copy.#noted = [...tables.#noted];
+        copy.#held = tables.#held.map((held) => (held === undefined ? undefined : { ...held }));
+        copy.#free = [...tables.#free];
+        copy.#released = [...tables.#released];
+        copy.#tokens = new Map(tables.#tokens);
+        copy.#nextToken = tables.#nextToken;
+        copy.#marked = new Set(tables.#marked);
+        copy.#below = new Set(tables.#below);
+        copy.#comps = new Map(tables.#comps);
+        copy.#records = tables.#records.map((record) =>
+          (record.k === "release" ? { ...record, held: { ...record.held } } : record));
+        copy.#settled = tables.#settled;
+        return copy;
+      },
+    }
+    : undefined;
 }

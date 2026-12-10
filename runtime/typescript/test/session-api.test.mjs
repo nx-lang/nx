@@ -6,6 +6,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 
 import { HostMirror, decodeBatch, encodeDispatch } from "@nx-lang/value-stream";
 
@@ -394,7 +396,7 @@ check("a call whose batch holds string frees alone takes a sequence number on bo
     } else {
       equal(freed.batch, undefined, "a sink's commit writes no bytes");
     }
-    return { says: [first.says, freed.says, nothing.says], tables: sent.dump(() => null) };
+    return { says: [first.says, freed.says, nothing.says], tables: Journaled.internals.dump(sent, () => null) };
   });
   equal(outcomes[0].says, [true, true, false], "the byte path");
   equal(outcomes[1], outcomes[0], "the sink's commit says what the byte path's does, over the same string table");
@@ -541,7 +543,64 @@ check("startSession checks its options, and a disposed session refuses every cal
   })) {
     equal(codeOf(call), "nx-session-disposed", `${name} on a disposed session`);
   }
+  // What a test reads of a session is refused the same.
+  for (const name of ["dump", "clone", "liveItems", "identity"]) {
+    equal(codeOf(() => $session[name](session)), "nx-session-disposed", `$session.${name} of a disposed session`);
+  }
+  equal(codeOf(() => $session.setLimits(session, {})), "nx-session-disposed", "$session.setLimits of a disposed session");
+  // No session is a program: neither build copies one it is given (RF54).
+  for (const build of [guarded.startSession, startSession]) {
+    equal(codeOf(() => build(plain, { root: "anything", keepUndo: true, limits: "junk" })), "nx-ir-options", "startSession over a session");
+    equal(codeOf(() => build(undefined, { root: "Toggle" })), "nx-ir-options", "startSession over nothing");
+  }
 });
+
+// A weak reference keeps its target until the job that made it ends, so the sessions are made in
+// one job and what they hold is looked for in later ones.
+{
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  const linked = program("environment-placed-content");
+  // What a session holds of what its host gave it: the arguments record, a host record the live
+  // tree's cells and items hold, the environment's values, and the sink. Each is reachable from
+  // here through the session alone.
+  const started = (sunk) => {
+    const piece = { $type: "b", held: "by the tree" };
+    const args = { piece };
+    const sink = sunk ? recordingSink() : undefined;
+    const session = startSession(linked, { root: "frame", arguments: args, environment: {}, ...(sunk ? { sink } : {}) });
+    // A later point of the tree, and a pending input, are held too.
+    session.setArguments({ piece: { $type: "b", held: "by now" } });
+    session.flush();
+    const later = { $type: "b", held: "pending" };
+    session.setArguments({ piece: later });
+    return { session, refs: [new WeakRef(piece), new WeakRef(args), new WeakRef(later), ...(sunk ? [new WeakRef(sink)] : [])] };
+  };
+  const made = [false, true].map((sunk) => ({ sunk, kept: started(sunk), disposed: started(sunk) }));
+  for (const { disposed } of made) {
+    disposed.session.dispose();
+  }
+  await new Promise((done) => setTimeout(done, 0));
+  collect();
+  check("dispose releases the trees, the tables, the engine, the arguments and the sink (RF55)", () => {
+    for (const { sunk, kept, disposed } of made) {
+      // A live session's first arguments went with the flush; the pending ones and the sink are the session's.
+      assert(kept.refs.slice(2).every((ref) => ref.deref() !== undefined), "a live session holds its pending arguments and its sink");
+      assert(disposed.refs.every((ref) => ref.deref() === undefined), `a disposed session ${sunk ? "with a sink " : ""}still holds what it was given`);
+      equal(codeOf(() => disposed.session.flush()), "nx-session-disposed");
+      disposed.session.dispose();
+      kept.session.dispose();
+    }
+  });
+  await new Promise((done) => setTimeout(done, 0));
+  collect();
+  check("a session disposed later releases what it held as well", () => {
+    for (const { kept } of made) {
+      assert(kept.refs.every((ref) => ref.deref() === undefined), "the session still holds what it was given");
+    }
+  });
+}
+
 
 check("a dispatch batch is checked against the session's epoch and sequence, and bytes and actions mix", () => {
   const { session, mirror } = open("session-updates", "Tally");

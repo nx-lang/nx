@@ -61,6 +61,23 @@ check("the guarded bundle holds no meter attribution code and no per-site table"
   assert(guardedSource.length < meteredSource.length, "the guarded bundle is no smaller than the metered one");
 });
 
+// What only a test's dump and copy of a session need: the keys the dump writer gives an object of
+// the program, one seen twice, a map and bytes; a key each of the dumps of the node runs, the kept
+// store, the tables and the engine's caches; and the journal's whole copy.
+const testOnly = ["$program", "$seen", "$map", "$bytes", "nextFresh:", "orphans:", "journal:[", "extended:", '.k==="release"?{', "<not written>"];
+
+check("the guarded bundle holds no dump writer and no copy path of a session (RF54)", () => {
+  for (const mark of testOnly) {
+    assert(!guardedSource.includes(mark), `the guarded bundle holds ${mark}`);
+    assert(meteredSource.includes(mark), `the metered bundle does not hold ${mark}, so the mark tests nothing`);
+  }
+  // The one class of the copy path is the token a copy is made from, which holds the session as `of`.
+  assert(!/\bthis\.of=/.test(guardedSource) && /\bthis\.of=/.test(meteredSource), "the guarded bundle holds the copy token");
+  for (const name of ["dump", "clone", "setLimits", "probe", "liveItems", "identity", "takeMeterReport"]) {
+    assert(!(name in guarded.$session) && name in metered.$session, `$session.${name}`);
+  }
+});
+
 check("the session bundles take the evaluator from the root entry, and the root entry imports nothing", () => {
   for (const [name, source] of [["session", guardedSource], ["session/metered", meteredSource]]) {
     const found = importsOf(source);

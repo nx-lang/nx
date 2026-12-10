@@ -1967,7 +1967,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   built*, the README's *Sinks* and `sink.ts` say so. Cost: a sink's session now keeps string
   counts and walks its ops' strings at commit.
 
-### 🔴 Open - RF54 The guarded bundle ships the clone and dump code, and its public `startSession` clones a session it is given
+### 🟡 Fixed - RF54 The guarded bundle ships the clone and dump code, and its public `startSession` clones a session it is given
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The copy path of `$session.clone` is the `Session` constructor's own first branch
@@ -1990,8 +1990,23 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   `internals` literal calls, or a module only the metered build imports) so the guarded bundle
   drops them. Add marks for them to `session-bundles.test.mjs` and a check that
   `startSession(session, …)` is refused.
+- **Fix:** The copy path left the public constructor: a copy is made from `Copy`, a class
+  `session.ts` keeps to itself, which the constructor looks for only under `metered`, so no value
+  a host passes `startSession` is one and the guarded bundle holds neither the class nor the
+  branch. `startSession` takes a prepared program or module, as design D1 and `sdk-wasm`'s
+  `startSession` do, and refuses anything else with `nx-ir-options` in both builds. A copy has
+  its own `Engine`, with the other's schema (shared until either extends it), derivations and
+  meter counts, as Rust's `Clone` copies the caches and counts. The dump and copy code moved
+  behind `metered`: `Session`'s dump writer is two free functions only the `internals` literal
+  calls, and `Live`, `KeptStore`, `Journaled` (`dump`, `clone`), `NodeRuns` and `Engine` each
+  give theirs through a static `internals` that is `undefined` in the guarded build. Verified in
+  the built `dist/src/session/index.js`: no `$program`, `$seen`, `$map`, `$bytes`, `nextFresh:`,
+  `orphans:`, `journal:[`, `extended:`, journal copy or copy token (the bundle is 3.3 kB smaller);
+  what is left of `clone` there is `Schema.clone` and `NodeRuns.clone`, which the engine uses.
+  `session-bundles` checks those marks in both bundles and `session-api` that both builds refuse
+  `startSession(session, …)`.
 
-### 🔴 Open - RF55 `dispose` keeps the session's trees, tables and engine
+### 🟡 Fixed - RF55 `dispose` keeps the session's trees, tables and engine
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `dispose` (`session.ts:781-784`) sets `#disposed` and drops `#first`; `#now`,
@@ -2002,6 +2017,14 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 - **Recommendation:** Drop the references in `dispose` (make the fields optional, or point them at
   shared empty values), and add a test that a disposed session holds no `Live` (a `WeakRef` with
   `--expose-gc`, or the dump's size through `$session`).
+- **Fix:** `dispose` drops `#now`, `#flushed`, `#tables`, `#engine`, `#program`, `#sink`, the
+  pending inputs, the first batch and the metered build's flush list and dump cache; a second
+  call does nothing. Every other member is refused with `nx-session-disposed` before it reads
+  any of them, the `$session` readers (`dump`, `clone`, `liveItems`, `identity`, `setLimits`)
+  included; a copy of a disposed session is refused rather than made. Test (`session-api`):
+  weak references to the arguments record, a host record the live tree holds, a pending input
+  and the sink are collected once the session is disposed while the session object is kept, on
+  both paths, and are not while a session is live.
 
 ### 🔴 Open - RF56 The equality change alters ordinary evaluation with no operation budget, and no test of ordinary evaluation covers it
 - **Severity:** Low

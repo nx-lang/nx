@@ -20,6 +20,9 @@ import type { NxCanonicalValue } from "../host.js";
 import type { CompRef } from "./journal.js";
 import type { ScopeRef } from "./live.js";
 
+declare const METERED: boolean | undefined;
+const metered: boolean = typeof METERED === "undefined" ? true : METERED;
+
 /** Which variant of a kept result: a number no other variant of the session has had. */
 export type VariantId = number;
 
@@ -340,23 +343,27 @@ export class KeptStore {
     return into;
   }
 
-  /** The store as plain data, for a test: the revisions, each variant with its inputs, and the reverse indexes. */
-  dump(): unknown {
-    const sorted = (users: Iterable<User>): User[] => [...users].sort((left, right) => left - right);
-    const ids = [...this.#variants.keys()].sort((left, right) => left - right);
-    return {
-      revision: this.revision,
-      next: this.#next,
-      roots: [...this.#roots].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-      variants: ids.map((id) => {
-        const variant = this.#variants.get(id)!;
-        return { id, changed: variant.changed, verified: variant.verified, inputs: variant.inputs.map(dumpInput), scoped: variant.scope !== undefined };
-      }),
-      users: [...this.#users].map(([id, users]) => [id, sorted(users)]).sort(([left], [right]) => (left as number) - (right as number)),
-      readers: [...this.#readers].map(([key, users]) => [key, sorted(users)]).sort(([left], [right]) => (left! < right! ? -1 : left! > right! ? 1 : 0)),
-      orphans: sorted(this.#orphans),
-    };
-  }
+  /** @internal The store as plain data, in the metered build: the revisions, each variant with its inputs, and the reverse indexes. */
+  static readonly internals = metered
+    ? {
+      dump(store: KeptStore): unknown {
+        const sorted = (users: Iterable<User>): User[] => [...users].sort((left, right) => left - right);
+        const ids = [...store.#variants.keys()].sort((left, right) => left - right);
+        return {
+          revision: store.revision,
+          next: store.#next,
+          roots: [...store.#roots].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+          variants: ids.map((id) => {
+            const variant = store.#variants.get(id)!;
+            return { id, changed: variant.changed, verified: variant.verified, inputs: variant.inputs.map(dumpInput), scoped: variant.scope !== undefined };
+          }),
+          users: [...store.#users].map(([id, users]) => [id, sorted(users)]).sort(([left], [right]) => (left as number) - (right as number)),
+          readers: [...store.#readers].map(([key, users]) => [key, sorted(users)]).sort(([left], [right]) => (left! < right! ? -1 : left! > right! ? 1 : 0)),
+          orphans: sorted(store.#orphans),
+        };
+      },
+    }
+    : undefined;
 }
 
 /** One direct input as plain data: its kind, and what it names. */

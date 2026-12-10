@@ -25,7 +25,7 @@ function equal(found, expected, what) {
   }
 }
 
-const dump = (tables) => JSON.stringify(tables.dump(() => null));
+const dump = (tables) => JSON.stringify(Journaled.internals.dump(tables, () => null));
 
 /** Runs `work` as a call does: what it wrote is undone when it throws. */
 function guarded(tables, work) {
@@ -53,14 +53,14 @@ check("a fault inside the free step leaves the noted strings", () => {
     throw new Error("the kept segment is empty");
   }
   const before = dump(tables);
-  const counted = tables.clone();
+  const counted = Journaled.internals.clone(tables);
   probe.tableWrites = 0;
   equal(guarded(counted, () => counted.freeStrings()).length, 3, "the strings freed");
   const writes = probe.tableWrites;
   // A record for each string removed, and one for the list.
   equal(writes, 4, "the writes of the free step");
   for (let point = 1; point <= writes; point += 1) {
-    const copy = tables.clone();
+    const copy = Journaled.internals.clone(tables);
     let thrown = false;
     try {
       guarded(copy, () => {

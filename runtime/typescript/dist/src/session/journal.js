@@ -14,6 +14,7 @@
  * the class, so no write skips the journal.</para>
  */
 import { tableWrite, wholeCopy } from "./probe.js";
+const metered = typeof METERED === "undefined" ? true : METERED;
 /** Whether a computation is to run in the flush under way: clean, to be checked, or to run. */
 export const Mark = { clean: 0, check: 1, run: 2 };
 const INDEX = 0x100000;
@@ -72,28 +73,6 @@ export class Journaled {
     // The journal.
     #records = [];
     #settled = 0;
-    /** A copy that shares nothing a later write changes: the tables and the journal whole, as a clone of a session copies them. */
-    clone() {
-        wholeCopy();
-        const copy = new Journaled();
-        copy.#strings = new Map(this.#strings);
-        copy.#nextString = this.#nextString;
-        copy.#types = new Map(this.#types);
-        copy.#typeKeys = [...this.#typeKeys];
-        copy.#templates = new Map(this.#templates);
-        copy.#noted = [...this.#noted];
-        copy.#held = this.#held.map((held) => (held === undefined ? undefined : { ...held }));
-        copy.#free = [...this.#free];
-        copy.#released = [...this.#released];
-        copy.#tokens = new Map(this.#tokens);
-        copy.#nextToken = this.#nextToken;
-        copy.#marked = new Set(this.#marked);
-        copy.#below = new Set(this.#below);
-        copy.#comps = new Map(this.#comps);
-        copy.#records = this.#records.map((record) => record.k === "release" ? { ...record, held: { ...record.held } } : record);
-        copy.#settled = this.#settled;
-        return copy;
-    }
     // -------------------------------------------------------------------------------- the journal
     /** Where the journal stands: a call that fails undoes back to the position it started at. */
     get position() {
@@ -363,10 +342,6 @@ export class Journaled {
     get marksEmpty() {
         return this.#marked.size === 0 && this.#below.size === 0 && this.#comps.size === 0;
     }
-    /** The marked computations with their marks, in ascending order, for a dump. */
-    listedMarks() {
-        return [...this.#comps].sort((left, right) => left[0] - right[0]);
-    }
     #setMarked(id) {
         if (!this.#marked.has(id)) {
             this.#marked.add(id);
@@ -587,25 +562,55 @@ export class Journaled {
             }
         }
     }
-    // --------------------------------------------------------------------------------------- dump
-    /** The tables in a canonical form, for a test's comparison of two sessions. `handler` names a handler. */
-    dump(handler) {
-        const sorted = (map) => [...map].sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
-        return {
-            strings: sorted(this.#strings).map(([text, sent]) => [text, sent.id ?? null, sent.count, sent.pinned]),
-            nextString: this.#nextString,
-            types: this.#typeKeys,
-            templates: sorted(this.#templates),
-            noted: this.#noted,
-            held: this.#held.map((held) => (held === undefined ? null : [handler(held.handler), held.token ?? null])),
-            free: this.#free,
-            released: this.#released,
-            tokens: sorted(this.#tokens),
-            nextToken: this.#nextToken,
-            marked: [...this.#marked].sort((left, right) => left - right),
-            below: [...this.#below].sort((left, right) => left - right),
-            comps: this.listedMarks(),
-            journal: [this.#records.length, this.#settled],
-        };
-    }
+    // ----------------------------------------------------------------------------- the metered build
+    /**
+     * @internal What a test reads of the tables, and nothing in the guarded build: `dump`, the tables
+     * in a canonical form for a comparison of two sessions, in which `handler` names a handler; and
+     * `clone`, a copy that shares nothing a later write changes, the tables and the journal whole,
+     * as a copy of a session copies them.
+     */
+    static internals = metered
+        ? {
+            dump(tables, handler) {
+                const sorted = (map) => [...map].sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
+                return {
+                    strings: sorted(tables.#strings).map(([text, sent]) => [text, sent.id ?? null, sent.count, sent.pinned]),
+                    nextString: tables.#nextString,
+                    types: tables.#typeKeys,
+                    templates: sorted(tables.#templates),
+                    noted: tables.#noted,
+                    held: tables.#held.map((held) => (held === undefined ? null : [handler(held.handler), held.token ?? null])),
+                    free: tables.#free,
+                    released: tables.#released,
+                    tokens: sorted(tables.#tokens),
+                    nextToken: tables.#nextToken,
+                    marked: [...tables.#marked].sort((left, right) => left - right),
+                    below: [...tables.#below].sort((left, right) => left - right),
+                    comps: [...tables.#comps].sort((left, right) => left[0] - right[0]),
+                    journal: [tables.#records.length, tables.#settled],
+                };
+            },
+            clone(tables) {
+                wholeCopy();
+                const copy = new Journaled();
+                copy.#strings = new Map(tables.#strings);
+                copy.#nextString = tables.#nextString;
+                copy.#types = new Map(tables.#types);
+                copy.#typeKeys = [...tables.#typeKeys];
+                copy.#templates = new Map(tables.#templates);
+                copy.#noted = [...tables.#noted];
+                copy.#held = tables.#held.map((held) => (held === undefined ? undefined : { ...held }));
+                copy.#free = [...tables.#free];
+                copy.#released = [...tables.#released];
+                copy.#tokens = new Map(tables.#tokens);
+                copy.#nextToken = tables.#nextToken;
+                copy.#marked = new Set(tables.#marked);
+                copy.#below = new Set(tables.#below);
+                copy.#comps = new Map(tables.#comps);
+                copy.#records = tables.#records.map((record) => (record.k === "release" ? { ...record, held: { ...record.held } } : record));
+                copy.#settled = tables.#settled;
+                return copy;
+            },
+        }
+        : undefined;
 }

@@ -64,8 +64,6 @@ export declare function readsAny(inputs: readonly KeptInput[], keys: ReadonlySet
  */
 export declare class Journaled<T = unknown> {
     #private;
-    /** A copy that shares nothing a later write changes: the tables and the journal whole, as a clone of a session copies them. */
-    clone(): Journaled<T>;
     /** Where the journal stands: a call that fails undoes back to the position it started at. */
     get position(): number;
     /** How many of the first records are of the last flush interval, kept for `undoFlush`. */
@@ -124,8 +122,6 @@ export declare class Journaled<T = unknown> {
     /** Whether a computation of slot `id` is marked. */
     holdsMark(live: MarkedTree, id: number): boolean;
     get marksEmpty(): boolean;
-    /** The marked computations with their marks, in ascending order, for a dump. */
-    listedMarks(): (readonly [CompRef, number])[];
     /** Clears the mark of slot `id`, and returns whether it was marked. */
     clearMarked(id: number): boolean;
     clearBelow(id: number): void;
@@ -144,6 +140,14 @@ export declare class Journaled<T = unknown> {
     markWatchers(live: MarkedTree, source: number, environment: boolean, keys: ReadonlySet<string> | undefined, around: boolean): void;
     /** Clears every mark of slot `id`, which is being freed, while it still says how many computations it has. */
     clearSlot(live: MarkedTree, id: number): void;
-    /** The tables in a canonical form, for a test's comparison of two sessions. `handler` names a handler. */
-    dump(handler: (held: T) => unknown): unknown;
+    /**
+     * @internal What a test reads of the tables, and nothing in the guarded build: `dump`, the tables
+     * in a canonical form for a comparison of two sessions, in which `handler` names a handler; and
+     * `clone`, a copy that shares nothing a later write changes, the tables and the journal whole,
+     * as a copy of a session copies them.
+     */
+    static readonly internals: {
+        dump<T_1>(tables: Journaled<T_1>, handler: (held: T_1) => unknown): unknown;
+        clone<T_1>(tables: Journaled<T_1>): Journaled<T_1>;
+    } | undefined;
 }

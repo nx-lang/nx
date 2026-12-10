@@ -277,7 +277,7 @@ session.dispose();
 | `reset()` | Flushes with no batch for it and writes the whole output again, in the next epoch, for a host that lost its tree. |
 | `realizeItem`, `releaseItem`, `itemFailures`, `undoFlush` | The members of `sdk-wasm`'s session for realized items and undo. This build realizes no item and undoes no flush: the first two fail with `nx-session-item`, the last with `nx-session-undo`. |
 | `liveNodes`, `fuelSpent` | The nodes the output holds, and the fuel the last call spent. |
-| `dispose()` | Releases what the session holds. It may be called again; any other member then throws with `nx-session-disposed`. |
+| `dispose()` | Releases what the session holds: its trees, its tables, its engine, the arguments and environment it was given, its sink and its program, so a host that keeps the disposed object keeps none of them. It may be called again; any other member then throws with `nx-session-disposed`. |
 
 A call that fails throws `NxIrRuntimeError` and leaves the session as it was before the call. A
 dispatch whose batch was taken and whose handler then failed still spends its sequence number. A
@@ -984,7 +984,7 @@ reports for the request.
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
 | `test/session-meter.test.mjs` | The session limits' defaults and refusals, the fuel each event costs and the meter report's form |
 | `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's; and replays the limit probes of `specs/value-stream/runtime/probes`, comparing the start's outcome at every value where it changes. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
-| `test/session-bundles.test.mjs` | The guarded bundle holds no meter code, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
+| `test/session-bundles.test.mjs` | The guarded bundle holds no meter code and no dump writer or copy path of a session, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
 | `test/session.test.mjs` | `renderOnce` over programs it compiles through the CLI: the scenarios of the specification, the limits, the host form, and that every hole the meter reports was asked of the hole bodies |
 | `test/session-audit.test.mjs` | The `nx-api` session tests no corpus program can hold, over programs it compiles through the CLI: roots the session renders and ordinary evaluation fails, the session against ordinary evaluation over every shape of markup, a repeated key's diagnostic for each kind of key, and what a key costs |
 | `test/runtime.test.ts` | Preparation, linking and boundary tests over images written by the test |

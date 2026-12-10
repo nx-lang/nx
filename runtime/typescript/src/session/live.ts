@@ -22,6 +22,9 @@ import { NodeRuns } from "./tables.js";
 import type { Site } from "./meter.js";
 import type { Declared } from "./schema.js";
 
+declare const METERED: boolean | undefined;
+const metered: boolean = typeof METERED === "undefined" ? true : METERED;
+
 /** A declared field a template names: a record's, a union case's or a component's prop. */
 export interface FieldRef {
   readonly linked: LinkedModule;
@@ -503,17 +506,21 @@ export class Live implements MarkedTree {
     }
   }
 
-  /** What the tree holds, for a test to compare two points. */
-  dump(): unknown {
-    const slots: unknown[] = [];
-    for (const id of this.ids()) {
-      slots.push(dumpSlot(this.#slots.get(id)!, this.generation(id)));
+  /** @internal What the tree holds, for a test to compare two points; nothing in the guarded build. */
+  static readonly internals = metered
+    ? {
+      dump(live: Live): unknown {
+        const slots: unknown[] = [];
+        for (const id of live.ids()) {
+          slots.push(dumpSlot(live.#slots.get(id)!, live.generation(id)));
+        }
+        return {
+          slots, liveNodes: live.liveNodes, liveItems: live.liveItems, sequence: live.sequence, runs: NodeRuns.internals!.dump(live.#runs),
+          free: [...live.#free], kept: KeptStore.internals!.dump(live.#kept),
+        };
+      },
     }
-    return {
-      slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free],
-      kept: this.#kept.dump(),
-    };
-  }
+    : undefined;
 
   // ------------------------------------------------------------------------------------ writing
 

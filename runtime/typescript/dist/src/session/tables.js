@@ -3,6 +3,7 @@
  * run reused only by a run of its own length. The strings, types, templates and handler tokens of
  * a stream are `journal.ts`'s.
  */
+const metered = typeof METERED === "undefined" ? true : METERED;
 /** A min-heap of run starts. */
 function push(heap, value) {
     let at = heap.length;
@@ -100,11 +101,15 @@ export class NodeRuns {
         }
         return copy;
     }
-    /** The free runs, as `[length, starts ascending]` in ascending length, for a dump. */
-    dump() {
-        return {
-            nextFresh: this.#nextFresh,
-            free: [...this.#free].sort((left, right) => left[0] - right[0]).map(([length, heap]) => [length, heap.slice().sort((a, b) => a - b)]),
-        };
-    }
+    /** @internal What a dump reads of the runs, in the metered build: the free runs, as `[length, starts ascending]` in ascending length. */
+    static internals = metered
+        ? {
+            dump(runs) {
+                return {
+                    nextFresh: runs.#nextFresh,
+                    free: [...runs.#free].sort((left, right) => left[0] - right[0]).map(([length, heap]) => [length, heap.slice().sort((a, b) => a - b)]),
+                };
+            },
+        }
+        : undefined;
 }

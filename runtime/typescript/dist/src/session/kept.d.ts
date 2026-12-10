@@ -93,8 +93,10 @@ export declare class KeptStore {
     add(key: unknown, source: DerivedSource, value: NxCanonicalValue, inputs: readonly KeptInput[], scope: ScopeRef | undefined): VariantId;
     /** The values variant `id` read at any depth, through its edges included. */
     leaves(id: VariantId, into?: Set<string>, seen?: Set<VariantId>): Set<string>;
-    /** The store as plain data, for a test: the revisions, each variant with its inputs, and the reverse indexes. */
-    dump(): unknown;
+    /** @internal The store as plain data, in the metered build: the revisions, each variant with its inputs, and the reverse indexes. */
+    static readonly internals: {
+        dump(store: KeptStore): unknown;
+    } | undefined;
 }
 /** One direct input as plain data: its kind, and what it names. */
 export declare function dumpInput(input: KeptInput): unknown;

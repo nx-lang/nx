@@ -21,6 +21,8 @@ export declare class NodeRuns {
     clear(): void;
     /** A copy that shares nothing with this one. */
     clone(): NodeRuns;
-    /** The free runs, as `[length, starts ascending]` in ascending length, for a dump. */
-    dump(): unknown;
+    /** @internal What a dump reads of the runs, in the metered build: the free runs, as `[length, starts ascending]` in ascending length. */
+    static readonly internals: {
+        dump(runs: NodeRuns): unknown;
+    } | undefined;
 }
