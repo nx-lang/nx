@@ -2384,3 +2384,31 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   print the seed line in the replay summary). Record the measured nightly time in *As built (part
   B3)* after the first run; if it is near the limit, run the next chunk's emit while the previous
   chunk replays, or replay with `nproc` shards.
+
+### Questions (2026-12-10 06:25 review)
+
+- RF62: is a whole-flush failure for a realized item that overflows the JavaScript stack the
+  intended reading of "MAY fail with another `nx-ir-resource-limit`", or should the item fail
+  alone as in Rust?
+- RF63: should the TypeScript session bound component-state nesting at 256 (parity) or should the
+  replay keep `maxValueNesting` as a second expected difference?
+
+### Summary (2026-12-10 06:25 review)
+
+- Parts B2 and B3 port `items.rs` and the undo slot closely: the guarded step, item failure and
+  heal, matching by key, nested release order, `undoFlush` and `reset` follow Rust line for line
+  where checked, and the scripts, the ported tests, `pnpm test`, the Rust tests and 408 debug-built
+  stress scripts pass. The one serious problem is CI: a release-built emitter, which the nightly
+  uses, records `maxValueNesting` for `hot-reload/Nested`, and the replay fails on it (3 of 8 seeds
+  here), so the nightly will fail on every run (RF63). The rest is Low: the inbound sequence is
+  never compared with Rust's in the replay (RF60), the `sameAsItself` cache's immutability claim
+  and cost note (RF61), a realized item's stack overflow failing the whole flush (RF62), and the
+  nightly's time and failure naming (RF64).
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF60 | Low | High | Replay never compares the inbound dispatch sequence with Rust's; after an undo it is not checked at all |
+| RF61 | Low | Medium | `sameAsItself`'s WeakSet assumes immutability that host `object` values lack; "paid once a value" holds only without markup |
+| RF62 | Low | Medium | A realized item overflowing the JS stack fails the whole flush (Rust: the item alone); undocumented |
+| RF63 | High | High | Nightly (release) emitter records `maxValueNesting` on `hot-reload/Nested`; the replay treats only `maxStackBytes` as expected and fails |
+| RF64 | Low | Medium | Nightly's new half ~2.5 h of 240 min, emit and replay serialized; a Rust failure in the no-reload run is not named by seed |
