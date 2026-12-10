@@ -63,12 +63,22 @@ export interface NxActionDispatch {
     token: number;
     action: Readonly<Record<string, unknown>>;
 }
+/**
+ * What `realizeItem` is asked for: one item of a templated list, built by calling the list's
+ * template with it.
+ */
 export interface NxRealizeItemOptions {
+    /** The id of the list's element node, as the session's output names it. */
     node: number;
+    /** The name of the element's field that holds the template, a function. */
     template: string;
+    /** The name of the element's field that holds the items. */
     items: string;
+    /** The item's position among the items. */
     index: number;
+    /** The name of the template's parameter that takes the item. */
     item: string;
+    /** The name of the template's parameter that takes the item's index, for a template that has one. */
     indexParam?: string;
 }
 /** A realized item that failed in a flush, with the runtime's diagnostics. */
@@ -88,13 +98,28 @@ export interface NxSession<R = Uint8Array> {
     readonly nextDispatchSequence: number;
     setArguments(values: Readonly<Record<string, unknown>>): void;
     setEnvironment(values: Readonly<Record<string, unknown>>): void;
+    /**
+     * Builds one item of a templated list and returns its id, which the next flush's batch names in
+     * an `ITEM_REALIZE` op. An item the session holds already, found by its key or, with no key, its
+     * position, gives the id it has and builds nothing. A failed call builds nothing and takes no
+     * id. Refused with `nx-session-item` on a sink that takes no items.
+     */
     realizeItem(options: NxRealizeItemOptions): number;
+    /** Lets a realized item go: the next flush frees what it holds and says `ITEM_RELEASE`. An id the session does not hold is ignored. */
     releaseItem(item: number): void;
+    /** The realized items the last flush or reset emptied because building them failed, each with its diagnostics. */
     itemFailures(): readonly NxIrItemFailure[];
     /** Runs what the inputs since the last flush changed, and writes it; `undefined` when nothing is to be said. */
     flush(): R | undefined;
     /** Writes the whole output again as a new epoch. */
     reset(): R;
+    /**
+     * Takes back the last successful flush or reset of a session started with `keepUndo`, for a
+     * host that could not apply its batch: the session holds what it held after the flush before,
+     * and the inputs since are discarded and returned by name, those the undone call flushed first.
+     * One call is undone: with nothing to undo the call fails with `nx-session-undo` and changes
+     * nothing.
+     */
     undoFlush(): readonly string[];
     readonly liveNodes: number;
     /** The fuel the last call spent. */

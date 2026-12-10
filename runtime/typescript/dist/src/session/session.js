@@ -681,6 +681,7 @@ class Session {
     }
     undoFlush() {
         this.#open();
+        callEntry();
         const undo = this.#undo;
         if (undo === undefined) {
             return fail("nx-session-undo", this.#keepUndo ? "The session has no flush to undo." : "The session was started without keepUndo, so it keeps no flush to undo.");

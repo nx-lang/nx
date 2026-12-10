@@ -1,6 +1,6 @@
 /**
- * The session's API, its sink path and its rollback (add-typescript-session part B1): what the
- * session scripts do not pin. The Rust session's own tests that this runtime ports are here, each
+ * The session's API, its sink path, its rollback, its realized items and its undo
+ * (add-typescript-session parts B1 to B3): what the session scripts do not pin. The Rust session's own tests that this runtime ports are here, each
  * named by the Rust test it follows; the change's design lists the ones left out, and why.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -11,12 +11,13 @@ import { runInNewContext } from "node:vm";
 
 import { HostMirror, decodeBatch, encodeDispatch } from "@nx-lang/value-stream";
 
-import { linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
+import { callFunction, linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
 import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
 import { Journaled } from "../dist/src/session/journal.js";
 import * as identity from "../dist/src/session/identity.js";
+import { nodesWithField } from "./session-runner.mjs";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
@@ -115,6 +116,10 @@ function handlersOf(mirror) {
   if (mirror.root !== null) {
     walk(mirror.root);
   }
+  // Then each realized item's content, in ascending id.
+  for (const [, item] of [...mirror.realizedItems].sort(([a], [b]) => a - b)) {
+    walk(item.content);
+  }
   return tokens;
 }
 
@@ -124,8 +129,25 @@ const TAPPED = { $type: "Button.Tapped" };
 function open(name, root, args = {}, more = {}) {
   const session = startSession(program(name), { root, arguments: args, ...more });
   const mirror = new HostMirror();
-  mirror.apply(session.firstBatch);
+  applyTo(mirror, session.firstBatch);
   return { session, mirror };
+}
+
+/** The batches each mirror applied through `applyTo`, so that a test can copy the mirror. */
+const appliedTo = new WeakMap();
+
+function applyTo(mirror, batch) {
+  mirror.apply(batch);
+  appliedTo.set(mirror, [...(appliedTo.get(mirror) ?? []), batch]);
+}
+
+/** Rust's `mirror.clone()`: a mirror that applied what `mirror` applied. */
+function copyMirror(mirror) {
+  const copy = new HostMirror();
+  for (const batch of appliedTo.get(mirror) ?? []) {
+    applyTo(copy, batch);
+  }
+  return copy;
 }
 
 /** A dispatch batch that taps the `index`-th handler of the mirror's value. */
@@ -137,7 +159,7 @@ function tap(session, mirror, index, sequence = session.nextDispatchSequence, ep
 function flushInto(session, mirror) {
   const batch = session.flush();
   if (batch !== undefined) {
-    mirror.apply(batch);
+    applyTo(mirror, batch);
   }
   return batch;
 }
@@ -146,12 +168,39 @@ const hex = (bytes) => (bytes === undefined ? undefined : Buffer.from(bytes).toS
 const dump = (session) => stable($session.dump(session));
 const tables = (session) => stable($session.dump(session).tables);
 
-/** A mirror that holds what `mirror` holds: the batches applied again. */
-function reads(session, mirror) {
-  // The session's reset writes its whole output: a mirror of it reads what the flushed one reads.
+const LIST = { template: "ItemTemplate", items: "ItemsSource", item: "Item" };
+
+/** Rust's `realize`: realizes the `index`-th item of the first list the mirror holds; `null` for a template that takes no index. */
+function realize(session, mirror, index, indexParam = "Index") {
+  const node = nodesWithField(mirror, LIST.template)[0];
+  return session.realizeItem({ node, ...LIST, index, ...(indexParam === null ? {} : { indexParam }) });
+}
+
+/** The realized items a session holds, by id. */
+const itemsOf = (session) => $session.dump(session).now.live.items.map(([item]) => item);
+
+/**
+ * Rust's `assert_reads_as_the_model`, by what this runtime has in place of the rebuild model: the
+ * mirror reads what a reset of a copy of the session writes, and holds the realized items the
+ * session holds. A reset releases the realized items, so the copy realizes each again and the
+ * contents are compared by index; `state` leaves that out for a session whose items hold state a
+ * new item would not start with.
+ */
+function reads(session, mirror, { state = false, indexParam = "Index" } = {}) {
+  const built = $session.clone(session);
   const model = new HostMirror();
-  model.apply($session.clone(session).reset());
+  model.apply(built.reset());
   equal(mirror.readTagged(), model.readTagged(), "the mirror against the session's own output");
+  const held = [...mirror.realizedItems].sort(([a], [b]) => a - b);
+  equal(held.map(([item]) => item), itemsOf(session), "the realized items the mirror holds against the session's");
+  if (held.length > 0 && !state) {
+    for (const [, item] of held) {
+      realize(built, model, item.index, indexParam);
+    }
+    model.apply(built.flush());
+    const contents = (from) => from.readItemsTagged().map(({ index, element, field, content }) => ({ index, element, field, content })).sort((a, b) => a.index - b.index);
+    equal(contents(mirror), contents(model), "the realized items against the session's own output");
+  }
 }
 
 // ------------------------------------------------------------------------------------ the sink
@@ -255,11 +304,13 @@ function batchOps(batch, strings) {
 /** An op with its members in one order, so two forms of it compare. */
 const ordered = (op) => stable(Object.fromEntries(Object.entries(op).sort(([a], [b]) => (a < b ? -1 : 1))));
 
-const cutSteps = ["realizeItem", "releaseItem", "undoFlush", "reload"];
+// A sink's session undoes no flush, and no session of this runtime reloads.
+const cutSteps = ["undoFlush", "reload"];
 
 check("a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel", () => {
   let scripts = 0;
   let outputs = 0;
+  let itemSteps = 0;
   for (const name of readdirSync(scriptsRoot).sort()) {
     if (name === "probes") {
       continue;
@@ -325,6 +376,8 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
         continue;
       }
       const both = [starts[0].value, starts[1].value];
+      // The realized items, by the `realizeItem` step that realized each.
+      const realized = [];
       same(`${at} start`, both[0].firstBatch, both[1].firstBatch, both);
       for (const [index, step] of script.steps.entries()) {
         const kind = Object.keys(step).find((key) => key !== "epoch");
@@ -333,8 +386,22 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
         }
         const where = `${at} step ${index} (${kind})`;
         const tokens = handlersOf(mirror.held);
-        const results = both.map((session) => outcome(() => {
+        const results = both.map((session, path) => outcome(() => {
           switch (kind) {
+            case "realizeItem": {
+              const body = step.realizeItem;
+              const held = itemsOf(session);
+              const item = session.realizeItem({
+                node: nodesWithField(mirror.held, body.template)[body.element], template: body.template, items: body.items, index: body.index,
+                item: body.item, ...(body.indexParam === undefined ? {} : { indexParam: body.indexParam }),
+              });
+              if (path === 0 && !held.includes(item)) {
+                realized.push(item);
+              }
+              return item;
+            }
+            case "releaseItem":
+              return session.releaseItem(realized[step.releaseItem]);
             case "setArguments":
               return session.setArguments(step.setArguments);
             case "setEnvironment":
@@ -362,19 +429,26 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
         if (results[0].failure !== undefined) {
           continue;
         }
-        if (kind === "dispatch") {
-          equal(results[1].value, results[0].value, `${where}: the dispatch's outcome`);
+        if (kind === "dispatch" || kind === "realizeItem") {
+          equal(results[1].value, results[0].value, `${where}: the ${kind === "dispatch" ? "dispatch's outcome" : "item's id"}`);
+          itemSteps += kind === "realizeItem" ? 1 : 0;
         } else if (kind === "flush" || kind === "reset") {
           if (kind === "reset") {
             mirror.held = new HostMirror();
             strings.length = 0;
           }
           same(where, results[0].value, results[1].value, both);
+          equal(
+            both[1].itemFailures().map((failed) => [failed.item, failed.diagnostics[0].code]),
+            both[0].itemFailures().map((failed) => [failed.item, failed.diagnostics[0].code]),
+            `${where}: the item failures`,
+          );
         }
       }
     }
   }
   assert(scripts >= 70 && outputs >= 200, `only ${scripts} scripts and ${outputs} outputs were compared`);
+  assert(itemSteps >= 30, `only ${itemSteps} items were realized on both paths`);
   // No script has a call whose batch holds string frees alone; the check below pins one at the commit.
 });
 
@@ -899,9 +973,20 @@ check("mod.rs: a one-hole dispatch and flush copy one page each and no table", (
 
 // ---------------------------------------------------- Rust's session tests: `rollback.rs`
 
-/** Rust's `toggled`: a session with two taps pending, its mirror, and a copy from before the taps. */
-function toggled() {
-  const { session, mirror } = open("session-updates", "Toggle");
+/**
+ * Rust's `toggled`: a session with two taps pending, its mirror, and a copy from before the taps.
+ * With `keepUndo` the session has flushed once before, so its journal holds that flush's interval
+ * and the boundary a failed flush undoes back to is not the journal's start.
+ */
+function toggled(keepUndo = false) {
+  const { session, mirror } = open("session-updates", "Toggle", {}, { keepUndo });
+  if (keepUndo) {
+    session.dispatch(tap(session, mirror, 1));
+    assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+    assert($session.dump(session).tables.journal[1] > 0, "the flush's interval is kept");
+  }
+  const [records, settled] = $session.dump(session).tables.journal;
+  equal(records, settled, "the journal after a flush");
   const flushed = $session.clone(session);
   session.dispatch(tap(session, mirror, 2));
   session.dispatch(tap(session, mirror, 0));
@@ -914,73 +999,96 @@ function toggled() {
   return { session, mirror, flushed };
 }
 
-/** A mirror of what a session's host holds, by the reset of a copy of the session. */
-const copyOf = (session) => {
-  const copy = new HostMirror();
-  copy.apply($session.clone(session).reset());
-  return copy;
-};
-
 check("rollback.rs: a_failed_flush_undoes_its_table_writes", () => {
-  for (const limit of ["maxLiveNodes", "maxBatchCells"]) {
-    const { session, mirror, flushed: twin } = toggled();
-    const [records, settled] = $session.dump(session).tables.journal;
-    assert(records > settled, "the dispatches wrote marks");
-    $session.setLimits(session, { [limit]: 1 });
-    $session.probe.tableWrites = 0;
-    const thrown = failure(() => session.flush());
-    equal(thrown.limit?.name, limit);
-    equal(thrown.note, "Discarded inputs: dispatch 0, dispatch 1.", limit);
-    assert($session.probe.tableWrites > 0, `${limit}: the flush wrote the tables`);
-    equal(tables(session), tables(twin), `${limit}: the tables and marks`);
-    equal($session.dump(session).tables.comps.length, 0, `${limit}: the marks`);
-    equal(session.nextDispatchSequence, 2, `${limit}: the inbound sequence is kept`);
-    $session.setLimits(session, { maxLiveNodes: 2_000_000, maxBatchCells: 16_777_216 });
-    // The twin never took the two taps, so its next batch carries sequence 0 where this one's carries 2.
-    session.dispatch(tap(session, mirror, 1));
-    twin.dispatch(tap(twin, mirror, 1));
-    const batch = flushInto(session, mirror);
-    equal(hex(batch), hex(twin.flush()), limit);
-    equal(tables(session), tables(twin), limit);
-    reads(session, mirror);
+  for (const keepUndo of [false, true]) {
+    for (const limit of ["maxLiveNodes", "maxBatchCells"]) {
+      const what = `${limit}${keepUndo ? ", keepUndo" : ""}`;
+      const { session, mirror, flushed: twin } = toggled(keepUndo);
+      const first = session.nextDispatchSequence - 2;
+      const [records, settled] = $session.dump(session).tables.journal;
+      assert(records > settled, "the dispatches wrote marks");
+      $session.setLimits(session, { [limit]: 1 });
+      $session.probe.tableWrites = 0;
+      const thrown = failure(() => session.flush());
+      equal(thrown.limit?.name, limit);
+      equal(thrown.note, `Discarded inputs: dispatch ${first}, dispatch ${first + 1}.`, what);
+      assert($session.probe.tableWrites > 0, `${what}: the flush wrote the tables`);
+      equal(tables(session), tables(twin), `${what}: the tables and marks, and the journal`);
+      equal($session.dump(session).tables.comps.length, 0, `${what}: the marks`);
+      equal(session.nextDispatchSequence, first + 2, `${what}: the inbound sequence is kept`);
+      equal($session.dump(session).undo === null, !keepUndo, `${what}: the failed flush left the undo slot`);
+      $session.setLimits(session, { maxLiveNodes: 2_000_000, maxBatchCells: 16_777_216 });
+      // The twin never took the two taps, so its next dispatch is numbered two lower.
+      session.dispatch(tap(session, mirror, 1));
+      twin.dispatch(tap(twin, mirror, 1));
+      const batch = flushInto(session, mirror);
+      equal(hex(batch), hex(twin.flush()), what);
+      equal(tables(session), tables(twin), what);
+      reads(session, mirror);
+    }
   }
 });
 
 check("rollback.rs: a_failed_reset_puts_the_tables_back", () => {
-  const { session, mirror, flushed: twin } = toggled();
-  $session.setLimits(session, { maxBatchCells: 1 });
-  $session.probe.tableWrites = 0;
-  equal(failure(() => session.reset()).limit?.name, "maxBatchCells");
-  assert($session.probe.tableWrites > 0, "the reset wrote the tables");
-  equal(tables(session), tables(twin), "the tables and marks");
-  $session.setLimits(session, { maxBatchCells: 16_777_216 });
-  session.dispatch(tap(session, mirror, 1));
-  twin.dispatch(tap(twin, mirror, 1));
-  equal(hex(flushInto(session, mirror)), hex(twin.flush()));
-  reads(session, mirror);
-  equal(hex(session.reset()), hex(twin.reset()), "the reset");
-  equal(tables(session), tables(twin));
+  for (const keepUndo of [false, true]) {
+    const what = keepUndo ? "keepUndo" : "no undo";
+    const { session, mirror, flushed: twin } = toggled(keepUndo);
+    $session.setLimits(session, { maxBatchCells: 1 });
+    $session.probe.tableWrites = 0;
+    equal(failure(() => session.reset()).limit?.name, "maxBatchCells");
+    assert($session.probe.tableWrites > 0, `${what}: the reset wrote the tables`);
+    equal(tables(session), tables(twin), `${what}: the tables and marks`);
+    $session.setLimits(session, { maxBatchCells: 16_777_216 });
+    session.dispatch(tap(session, mirror, 1));
+    twin.dispatch(tap(twin, mirror, 1));
+    equal(hex(flushInto(session, mirror)), hex(twin.flush()), what);
+    reads(session, mirror);
+    equal(hex(session.reset()), hex(twin.reset()), `${what}: the reset`);
+    equal(tables(session), tables(twin), what);
+  }
 });
 
 check("rollback.rs: a_clone_that_fails_a_flush_leaves_both_sessions_whole", () => {
-  const { session, mirror, flushed } = toggled();
-  const clone = $session.clone(session);
-  equal($session.dump(clone).tables.journal, $session.dump(session).tables.journal);
-  $session.setLimits(clone, { maxLiveNodes: 1 });
-  failure(() => clone.flush());
-  equal(tables(clone), tables(flushed), "the clone");
-  $session.setLimits(clone, { maxLiveNodes: 2_000_000 });
-  reads(clone, mirror);
-  const other = copyOf(clone);
-  flushInto(session, mirror);
+  for (const keepUndo of [false, true]) {
+    const what = keepUndo ? "keepUndo" : "no undo";
+    const { session, mirror, flushed } = toggled(keepUndo);
+    const clone = $session.clone(session);
+    equal($session.dump(clone).tables.journal, $session.dump(session).tables.journal, what);
+    $session.setLimits(clone, { maxLiveNodes: 1 });
+    failure(() => clone.flush());
+    equal(tables(clone), tables(flushed), `${what}: the clone`);
+    $session.setLimits(clone, { maxLiveNodes: 2_000_000 });
+    reads(clone, mirror);
+    const other = copyMirror(mirror);
+    flushInto(session, mirror);
+    reads(session, mirror);
+    // The clone goes on from the flush it went back to.
+    clone.dispatch(tap(clone, other, 1));
+    assert(flushInto(clone, other) !== undefined, `${what}: the clone's flush writes a batch`);
+    reads(clone, other);
+  }
+});
+
+check("rollback.rs: a_call_whose_result_is_discarded_leaves_the_tables", () => {
+  // A `realizeItem` that finds the item realized.
+  const { session, mirror } = open("realized-items", "Roster");
+  const item = realize(session, mirror, 0);
+  const before = tables(session);
+  assert($session.dump(session).tables.journal[0] > 0, "the realized item wrote the tables");
+  const held = dump(session);
+  equal(realize(session, mirror, 0), item, "the same item");
+  equal(tables(session), before, "realizeItem: the tables and the journal");
+  equal(dump(session), held, "realizeItem: the session");
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
   reads(session, mirror);
-  clone.dispatch(tap(clone, other, 1, clone.nextDispatchSequence, 0));
-  const batch = clone.flush();
-  assert(batch !== undefined, "the clone's flush writes a batch");
-  const applied = new HostMirror();
-  applied.apply(flushed.firstBatch);
-  applied.apply(batch);
-  reads(clone, applied);
+  // A `setArguments` that changes nothing.
+  const sized = open("session-updates", "sized", { count: 3 });
+  sized.session.dispatch(tap(sized.session, sized.mirror, 1));
+  const marked = tables(sized.session);
+  sized.session.setArguments({ count: 3 });
+  equal(tables(sized.session), marked, "setArguments: the tables and the journal");
+  assert(flushInto(sized.session, sized.mirror) !== undefined, "the flush writes a batch");
+  reads(sized.session, sized.mirror);
 });
 
 check("a failed flush takes back the element fields it added to the schema, on both paths (RF52)", () => {
@@ -1044,53 +1152,82 @@ check("a failed flush takes back the element fields it added to the schema, on b
   equal(hex(session.flush()), hex(flushedCopy), "the original's batch");
 });
 
-check("rollback.rs: a_call_that_panics_after_writes_leaves_the_tables_and_the_marks", () => {
-  // The dispatch, the flush and the reset of Rust's test; its realized items are a later part's.
-  const { session, mirror } = open("session-updates", "Toggle");
-  let points = 0;
-  const faultsLeaveTheTables = (name, from, call) => {
-    const counted = $session.clone(from);
-    $session.probe.tableWrites = 0;
-    call(counted);
-    const writes = $session.probe.tableWrites;
-    assert(writes > 0, `${name}: the call writes the tables or the marks`);
-    for (let point = 1; point <= writes; point += 1) {
-      const copy = $session.clone(from);
-      const before = dump(copy);
-      $session.probe.faultAfterWrites = point;
-      let faulted = false;
-      try {
-        call(copy);
-      } catch (error) {
-        faulted = error.diagnostics === undefined && error.name === "ProbeFault";
-      }
-      $session.probe.faultAfterWrites = undefined;
-      assert(faulted, `${name}: write ${point} of ${writes} does not fault`);
-      equal(dump(copy), before, `${name}, write ${point} of ${writes}: the session`);
-      // The call made again gives what it gives on a session that never faulted.
+/**
+ * Rust's `panics_leave_the_tables`: runs `call` on copies of `from`, with a fault planted at each
+ * of its journaled writes in turn, and checks each time that the session is as before the call,
+ * and that the call made again then gives what it gives on a session that never faulted. Returns
+ * how many fault points were tried.
+ */
+function faultsLeaveTheTables(name, from, call) {
+  const counted = $session.clone(from);
+  $session.probe.tableWrites = 0;
+  call(counted);
+  const writes = $session.probe.tableWrites;
+  assert(writes > 0, `${name}: the call writes the tables or the marks`);
+  const direct = $session.clone(from);
+  const wrote = hex(call(direct));
+  const flushedDirect = hex(direct.flush());
+  const wanted = new HostMirror();
+  wanted.apply(direct.reset());
+  for (let point = 1; point <= writes; point += 1) {
+    const copy = $session.clone(from);
+    const before = dump(copy);
+    $session.probe.faultAfterWrites = point;
+    let faulted = false;
+    try {
       call(copy);
-      const again = $session.clone(copy);
-      again.flush();
-      const model = new HostMirror();
-      model.apply(again.reset());
-      const direct = $session.clone(from);
-      call(direct);
-      direct.flush();
-      const wanted = new HostMirror();
-      wanted.apply(direct.reset());
-      equal(model.readTagged(), wanted.readTagged(), `${name}, write ${point} of ${writes}: the output after the call is made again`);
-      points += 1;
+    } catch (error) {
+      faulted = error.diagnostics === undefined && error.name === "ProbeFault";
     }
-  };
+    $session.probe.faultAfterWrites = undefined;
+    assert(faulted, `${name}: write ${point} of ${writes} does not fault`);
+    equal(dump(copy), before, `${name}, write ${point} of ${writes}: the session`);
+    // The session is whole: the same call goes through, and what it leads to is right.
+    equal(hex(call(copy)), wrote, `${name}, write ${point} of ${writes}: what the call made again writes`);
+    equal(hex(copy.flush()), flushedDirect, `${name}, write ${point} of ${writes}: the flush after the call is made again`);
+    const model = new HostMirror();
+    model.apply(copy.reset());
+    equal(model.readTagged(), wanted.readTagged(), `${name}, write ${point} of ${writes}: the output after the call is made again`);
+  }
+  return writes;
+}
+
+check("rollback.rs: a_call_that_panics_after_writes_leaves_the_tables_and_the_marks", () => {
+  let points = 0;
+  for (const keepUndo of [false, true]) {
+    const what = keepUndo ? ", keepUndo" : "";
+    const { session, mirror } = open("realized-items", "Roster", {}, { keepUndo });
+    realize(session, mirror, 0);
+    assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+    points += faultsLeaveTheTables(`realizeItem${what}`, session, (target) => {
+      realize(target, mirror, 1);
+    });
+    // `Fix` gives the second contact another weight, which the realized items' list reads. A
+    // dispatch that faulted was not taken, so the same batch is in sequence again.
+    const bytes = tap(session, mirror, 5);
+    points += faultsLeaveTheTables(`dispatch${what}`, session, (target) => {
+      target.dispatch(bytes);
+    });
+    // The flush and the reset follow a `realizeItem`, so the call's start is not the last
+    // successful flush, and the tables come back to the call's start.
+    realize(session, mirror, 1);
+    const [records, settled] = $session.dump(session).tables.journal;
+    assert(records > settled, "the realized item wrote the tables");
+    equal(settled > 0, keepUndo, "the flush's interval is kept with keepUndo alone");
+    points += faultsLeaveTheTables(`flush${what}`, session, (target) => target.flush());
+    points += faultsLeaveTheTables(`reset${what}`, session, (target) => target.reset());
+  }
+  // The same over a session with no realized item, as part B1 ran it.
+  const { session, mirror } = open("session-updates", "Toggle");
   const bytes = tap(session, mirror, 0);
-  faultsLeaveTheTables("dispatch", session, (target) => {
+  points += faultsLeaveTheTables("Toggle dispatch", session, (target) => {
     target.dispatch(bytes);
   });
   session.dispatch(bytes);
   session.dispatch(tap(session, mirror, 2));
-  faultsLeaveTheTables("flush", session, (target) => target.flush());
-  faultsLeaveTheTables("reset", session, (target) => target.reset());
-  assert(points >= 20, `only ${points} fault points were tried`);
+  points += faultsLeaveTheTables("Toggle flush", session, (target) => target.flush());
+  points += faultsLeaveTheTables("Toggle reset", session, (target) => target.reset());
+  assert(points >= 60, `only ${points} fault points were tried`);
 });
 
 check("rollback.rs: a_failed_dispatch_leaves_no_marks", () => {
@@ -1307,6 +1444,430 @@ check("rollback.rs: resent_handlers_keep_the_handler_table_bounded", () => {
     equal(now, sizes, `the table sizes at round ${round}`);
   }
   reads(session, mirror);
+});
+
+// ------------------------------------------------------------- part B2: realized items
+
+check("rollback.rs: a_failed_call_leaves_the_marks_it_found", () => {
+  // Rust fails the second `realize_item` by the stack budget, which this runtime does not have:
+  // here the item is one node past the node cap.
+  const { session, mirror } = open("realized-items", "Roster");
+  realize(session, mirror, 0);
+  session.dispatch(tap(session, mirror, 5));
+  const before = dump(session);
+  assert($session.dump(session).tables.comps.length > 0, "the dispatch left no mark");
+  $session.setLimits(session, { maxLiveNodes: session.liveNodes });
+  equal(failure(() => realize(session, mirror, 1)).limit?.name, "maxLiveNodes");
+  $session.setLimits(session, { maxLiveNodes: 1_000_000 });
+  equal(dump(session), before, "the failed call");
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  const held = $session.dump(session).tables;
+  equal([held.comps.length, held.journal], [0, [0, 0]], "the marks and the journal after the flush: no undo is kept by default");
+  reads(session, mirror, { state: true });
+});
+
+check("mod.rs: a_flush_guards_the_items_it_works_in_and_not_each_kept_item", () => {
+  const { session, mirror } = open("realized-items", "Roster");
+  for (let index = 0; index < 3; index += 1) {
+    realize(session, mirror, index);
+  }
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  // `Fix` gives the second contact another weight: three items are kept, one has work.
+  equal(session.dispatch(tap(session, mirror, 5)).stale, []);
+  $session.probe.guards = 0;
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  equal(itemsOf(session).length, 3, "the realized items");
+  equal($session.probe.guards, 1, "one guard for the one item with work");
+});
+
+/** The first record of a tagged value, in document order, that has an `ItemTemplate` field. */
+function listOf(tagged) {
+  if (Array.isArray(tagged?.list)) {
+    return tagged.list.map(listOf).find((found) => found !== undefined);
+  }
+  if (tagged?.fields === undefined) {
+    return undefined;
+  }
+  return tagged.fields.ItemTemplate !== undefined ? tagged.fields : Object.values(tagged.fields).map(listOf).find((found) => found !== undefined);
+}
+
+/** A tagged value of the realized-items lists as the canonical value it reads as. */
+function untagged(tagged) {
+  if (tagged.string !== undefined) {
+    return tagged.string;
+  }
+  if (tagged.int !== undefined) {
+    return Number(tagged.int);
+  }
+  if (tagged.bool !== undefined) {
+    return tagged.bool;
+  }
+  if (tagged.list !== undefined) {
+    return tagged.list.map(untagged);
+  }
+  if (tagged.function !== undefined) {
+    return { $type: "Function", module: tagged.function.module, name: tagged.function.name };
+  }
+  const name = tagged.record ?? tagged.element;
+  assert(name !== undefined, `no canonical form is written here for ${stable(tagged)}`);
+  return { $type: name, ...Object.fromEntries(Object.entries(tagged.fields).map(([field, inner]) => [field, untagged(inner)])) };
+}
+
+/** A canonical value with its record fields in one order. */
+const sorted = (value) => (Array.isArray(value)
+  ? value.map(sorted)
+  : typeof value === "object" && value !== null
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
+    : value);
+
+/** Rust's `realized`: starts `root`, realizes every item of its first list, and returns the mirror with the item ids in list order. */
+function realizedAll(root, indexParam) {
+  const { session, mirror } = open("realized-items", root);
+  const sources = listOf(mirror.readTagged())?.ItemsSource;
+  const count = sources?.list?.length ?? (sources === undefined ? 0 : 1);
+  assert(count > 0, `${root}: the list holds no items`);
+  const items = [];
+  for (let index = 0; index < count; index += 1) {
+    items.push(realize(session, mirror, index, indexParam));
+  }
+  assert(flushInto(session, mirror) !== undefined, `${root}: a batch for the items`);
+  return { session, mirror, items };
+}
+
+check("session_items.rs: a_realized_item_is_what_calling_its_template_gives", () => {
+  const linked = program("realized-items");
+  let checked = 0;
+  for (const [root, indexParam] of [["Notes", "Index"], ["Things", "Index"], ["Scaled", "Index"], ["Scraps", null]]) {
+    const { mirror, items } = realizedAll(root, indexParam);
+    const fields = listOf(mirror.readTagged());
+    const template = untagged(fields.ItemTemplate);
+    const sources = fields.ItemsSource.list ?? [fields.ItemsSource];
+    const contents = new Map(mirror.readItemsTagged().map((held) => [held.item, held.content]));
+    items.forEach((item, index) => {
+      const args = { Item: untagged(sources[index]), ...(indexParam === null ? {} : { [indexParam]: index }) };
+      const called = callFunction(linked, template, args);
+      const content = contents.get(item);
+      assert(content !== undefined, `${root} item ${index}: the item is not realized`);
+      equal(sorted(untagged(content)), sorted(called), `${root} item ${index}: what the session built against what the call gives`);
+      checked += 1;
+    });
+  }
+  assert(checked >= 10, `${checked} items checked`);
+});
+
+check("session_items.rs: a_realized_item_reads_the_overrides_around_its_list", () => {
+  // `Roster` places its list under `provide env.mode="dark"`, and `ContactRow` reads `env.mode`:
+  // a realized item reads the override around its list, where a call of the template from the
+  // host reads the root's "light".
+  const { mirror, items } = realizedAll("Roster", "Index");
+  const content = mirror.readItemsTagged().find((held) => held.item === items[1]).content;
+  equal([content.record, content.fields.title], ["Panel", { string: "kai #1" }], "the row");
+  const children = content.fields.children.list;
+  // The counter the row holds is rendered, the label reads the override, and the button is the row's own.
+  equal(children.map((child) => child.fields.title ?? child.fields.text ?? child.fields.label), [{ string: "count 1" }, { string: "dark" }, { string: "Log" }], "the row's children");
+  const linked = program("realized-items");
+  const fields = listOf(mirror.readTagged());
+  const called = callFunction(linked, untagged(fields.ItemTemplate), { Item: untagged(fields.ItemsSource.list[1]), Index: 1 });
+  assert(stable(called).includes('"light"') && !stable(called).includes('"dark"'), "a call of the template from the host reads the root's value");
+});
+
+check("spec: a sink that takes no items refuses a realization, and one that takes them is told them", () => {
+  const linked = program("realized-items");
+  const log = [];
+  const none = { ...recordingSink(log), takesItems: false };
+  const session = startSession(linked, { root: "Roster", sink: none });
+  const model = open("realized-items", "Roster");
+  const node = nodesWithField(model.mirror, LIST.template)[0];
+  const before = dump(session);
+  equal(codeOf(() => session.realizeItem({ node, ...LIST, index: 0, indexParam: "Index" })), "nx-session-item");
+  equal(dump(session), before, "the session after the refusal");
+  equal(session.flush(), undefined, "nothing is pending after the refusal");
+  equal(log.length, 1, "the sink was told the first build alone");
+  // A sink that takes items is told the realization, the index a later insert gives it, and the release.
+  const told = [];
+  const taking = startSession(linked, { root: "Roster", sink: recordingSink(told) });
+  const item = taking.realizeItem({ node, ...LIST, index: 1, indexParam: "Index" });
+  const realizedOps = taking.flush().ops;
+  equal(realizedOps.filter((op) => op.op.startsWith("item")).map((op) => [op.op, op.item, op.index]), [["itemRealize", item, 1]], "the realization");
+  // `Insert` puts a contact before it.
+  taking.dispatchActions([{ token: handlersOf(model.mirror)[0], action: TAPPED }]);
+  equal(taking.flush().ops.filter((op) => op.op.startsWith("item")), [{ op: "itemIndex", item, index: 2 }], "the item's new index");
+  taking.releaseItem(item);
+  equal(taking.flush().ops.filter((op) => op.op.startsWith("item")), [{ op: "itemRelease", item }], "the release");
+  equal(itemsOf(taking), [], "the session holds no item");
+});
+
+// --------------------------------------------------- part B3: Rust's session tests, `undo.rs`
+
+/** Rust's `counter`: a `Counter` started with `keepUndo`, tapped and flushed once, so that the flush to undo is not the session's first. */
+function counter() {
+  const { session, mirror } = open("session-updates", "Counter", { start: 3 }, { keepUndo: true });
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  return { session, mirror };
+}
+
+/**
+ * Rust's `assert_undone`: the session holds what `before`, a copy taken at the flush it went back
+ * to, holds: the tree, the tables and the marks, the numbering of what comes next, the realized
+ * items and their failures and the epoch, with an empty journal, no input pending and no flush
+ * left to undo. The inbound sequence is the undo's own to keep or to give back.
+ */
+function assertUndone(session, before, what) {
+  const [found, wanted] = [session, before].map((held) => JSON.parse(stable($session.dump(held))));
+  equal(found.tables.journal, [0, 0], `${what}: the journal`);
+  equal(found.tables.comps.length, 0, `${what}: the marks`);
+  equal([found.inputs, found.undo], [[], null], `${what}: no input is pending and one flush is undone`);
+  equal(
+    found,
+    { ...wanted, undo: null, inbound: found.inbound, caches: found.caches, tables: { ...wanted.tables, journal: [0, 0] } },
+    `${what}: the session against the one at the flush before`,
+  );
+}
+
+const sequenceOf = (batch) => decodeBatch(batch).header.sequence;
+
+check("undo.rs: an_undone_flush_discards_the_tap", () => {
+  const { session, mirror } = counter();
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  const refused = session.flush();
+  assert(refused !== undefined, "the flush writes a batch");
+  equal(session.undoFlush(), ["dispatch 1"], "the discarded inputs");
+  assertUndone(session, before, "flush");
+  // The dispatch stays taken, as after a failed flush.
+  equal(session.nextDispatchSequence, 2);
+  equal(session.flush(), undefined);
+  reads(session, mirror);
+  // The host's mirror never applied the refused batch: its token is the session's.
+  session.dispatch(tap(session, mirror, 0));
+  const batch = flushInto(session, mirror);
+  equal(sequenceOf(batch), sequenceOf(refused), "the batch is numbered as the refused one was");
+  reads(session, mirror);
+});
+
+check("undo.rs: an_undone_flush_drops_the_items_it_wrote", () => {
+  const { session, mirror } = open("realized-items", "Roster", {}, { keepUndo: true });
+  const first = realize(session, mirror, 0);
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  const before = $session.clone(session);
+  const second = realize(session, mirror, 1);
+  session.releaseItem(first);
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  equal(itemsOf(session), [second]);
+  equal(session.undoFlush(), [`realizeItem ${second}`, `releaseItem ${first}`], "the discarded inputs");
+  assertUndone(session, before, "items");
+  equal(itemsOf(session), [first]);
+  // The session goes on: the same item again, a tap, and a flush the old mirror applies.
+  equal(realize(session, mirror, 1), second, "the item's id");
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror);
+  session.dispatch(tap(session, mirror, 5));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror, { state: true });
+});
+
+check("undo.rs: an_undone_reset_gives_back_the_epoch", () => {
+  const { session, mirror } = counter();
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  session.reset();
+  equal([$session.dump(session).epoch, session.nextDispatchSequence], [1, 0]);
+  equal(session.undoFlush(), ["dispatch 1"], "the discarded inputs");
+  assertUndone(session, before, "reset");
+  // The dispatch the reset flushed stays taken.
+  equal([$session.dump(session).epoch, session.nextDispatchSequence], [0, 2]);
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror);
+});
+
+check("undo.rs: an_undone_flush_discards_the_inputs_taken_after_it", () => {
+  const { session, mirror } = open("realized-items", "Roster", {}, { keepUndo: true });
+  const first = realize(session, mirror, 0);
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  const before = $session.clone(session);
+  // `Extra` adds a label beside the list. The host refuses the batch and, before it undoes, takes
+  // a second tap and realizes and releases an item.
+  session.dispatch(tap(session, mirror, 6));
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  session.dispatch(tap(session, mirror, 6));
+  const second = realize(session, mirror, 1);
+  session.releaseItem(first);
+  const [records, settled] = $session.dump(session).tables.journal;
+  assert(settled > 0 && records > settled, "the journal holds the flush's interval and the inputs since");
+  equal(session.undoFlush(), ["dispatch 0", "dispatch 1", `realizeItem ${second}`, `releaseItem ${first}`], "the discarded inputs");
+  assertUndone(session, before, "inputs after a flush");
+  equal(itemsOf(session), [first]);
+  equal(session.flush(), undefined);
+  reads(session, mirror);
+  session.dispatch(tap(session, mirror, 6));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror);
+});
+
+check("undo.rs: an_undone_reset_discards_the_inputs_taken_after_it", () => {
+  const { session, mirror } = counter();
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  const rebuilt = new HostMirror();
+  rebuilt.apply(session.reset());
+  session.dispatch(tap(session, rebuilt, 0));
+  equal(session.undoFlush(), ["dispatch 1", "dispatch 0"], "the discarded inputs");
+  assertUndone(session, before, "inputs after a reset");
+  equal(session.nextDispatchSequence, 2);
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror);
+});
+
+check("undo.rs: an_undo_after_a_failed_flush_undoes_the_flush_before", () => {
+  const { session, mirror } = counter();
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  const applied = copyMirror(mirror);
+  applied.apply(session.flush());
+  session.dispatch(tap(session, applied, 0));
+  // The flush writes one cell and makes no node: the fuel is what stops it.
+  $session.setLimits(session, { maxFuel: 0 });
+  equal(failure(() => session.flush()).note, "Discarded inputs: dispatch 2.");
+  $session.setLimits(session, { maxFuel: 10_000_000 });
+  assert($session.dump(session).undo !== null, "the failed flush left the slot");
+  equal(session.undoFlush(), ["dispatch 1"], "the discarded inputs");
+  assertUndone(session, before, "after a failed flush");
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror);
+});
+
+check("undo.rs: a_second_undo_fails_and_changes_nothing", () => {
+  const { session, mirror } = counter();
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  session.undoFlush();
+  const undone = dump(session);
+  equal(codeOf(() => session.undoFlush()), "nx-session-undo");
+  equal(dump(session), undone, "the session after the second undo");
+  assertUndone(session, before, "twice");
+  // A flush with no input is not a flush to undo.
+  equal(session.flush(), undefined);
+  equal(codeOf(() => session.undoFlush()), "nx-session-undo");
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  // And it leaves the flush before it to undo.
+  equal(session.flush(), undefined);
+  assert($session.dump(session).undo !== null, "a flush with no input took the flush to undo");
+  reads(session, mirror);
+  const started = open("session-updates", "Counter", {}, { keepUndo: true }).session;
+  equal(codeOf(() => started.undoFlush()), "nx-session-undo", "a start is not undone");
+});
+
+check("undo.rs: a_panic_in_an_undo_changes_nothing", () => {
+  const { session, mirror } = counter();
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  const flushed = dump(session);
+  $session.probe.faultAtCall = true;
+  let faulted = false;
+  try {
+    session.undoFlush();
+  } catch (error) {
+    faulted = error.diagnostics === undefined && error.name === "ProbeFault";
+  }
+  $session.probe.faultAtCall = false;
+  assert(faulted, "the undo does not fault");
+  equal(dump(session), flushed, "the session after the fault, with the flush still to undo");
+  session.undoFlush();
+  assertUndone(session, before, "after a fault");
+  session.dispatch(tap(session, mirror, 0));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  reads(session, mirror);
+});
+
+check("undo.rs: a_session_keeps_no_undo_by_default", () => {
+  const { session, mirror } = open("session-updates", "Counter");
+  for (let round = 0; round < 2; round += 1) {
+    session.dispatch(tap(session, mirror, 0));
+    assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+    const held = $session.dump(session);
+    equal([held.tables.journal, held.undo], [[0, 0], null], "the journal and the slot after a flush");
+  }
+  const before = dump(session);
+  const thrown = failure(() => session.undoFlush());
+  equal(thrown.code, "nx-session-undo");
+  assert(thrown.message.includes("keepUndo"), thrown.message);
+  equal(dump(session), before, "the session after the refusal");
+  reads(session, mirror);
+  session.reset();
+  const held = $session.dump(session);
+  equal([held.tables.journal, held.undo], [[0, 0], null], "the journal and the slot after a reset");
+});
+
+check("undo.rs: a_first_build_leaves_an_empty_journal", () => {
+  // Rust's test also reads the journal of its rebuild model, which this runtime does not have.
+  const built = $session.dump(open("session-updates", "Toggle", {}, { keepUndo: true }).session);
+  equal([built.tables.journal, built.undo], [[0, 0], null], "the journal and the slot of a first build");
+  // A flush interval is kept from the first flush on, and replaced by the next.
+  const { session, mirror } = counter();
+  const [, kept] = $session.dump(session).tables.journal;
+  assert(kept > 0, "the flush's interval is kept");
+  session.dispatch(tap(session, mirror, 0));
+  assert($session.dump(session).tables.journal[0] > kept, "the dispatch wrote the journal");
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  const [records, settled] = $session.dump(session).tables.journal;
+  equal(records, settled, "the journal holds the last flush's interval alone");
+});
+
+check("undo.rs: an_item_realized_and_updated_in_one_flush_holds_live_handlers", () => {
+  const { session, mirror } = open("realized-items", "Roster");
+  realize(session, mirror, 0);
+  flushInto(session, mirror);
+  realize(session, mirror, 1);
+  // `Fix` changes the weight of the item just realized.
+  session.dispatch(tap(session, mirror, 5));
+  flushInto(session, mirror);
+  reads(session, mirror, { state: true });
+  const handlers = handlersOf(mirror);
+  assert(handlers.length > 8, "the mirror holds the items' handlers");
+  for (let handler = 0; handler < handlers.length; handler += 1) {
+    equal(session.dispatch(tap(session, mirror, handler)).stale, [], `handler ${handler} is held`);
+  }
+});
+
+check("mod.rs: a one-hole dispatch and flush copy the same with keepUndo, and the undo copies nothing", () => {
+  // The `keep_undo` half of Rust's `a_one_hole_dispatch_and_flush_copy_no_table`.
+  const probe = $session.probe;
+  const taken = () => {
+    const counts = [probe.pageCopies, probe.slotCopies, probe.wholeCopies, probe.tableWrites];
+    [probe.pageCopies, probe.slotCopies, probe.wholeCopies, probe.tableWrites] = [0, 0, 0, 0];
+    return counts;
+  };
+  const run = (keepUndo) => {
+    const { session, mirror } = open("session-updates", "sized", { count: 2000 }, { keepUndo });
+    // A first tap, so that the measured one is not the session's first flush.
+    for (const handler of [700, 701]) {
+      session.dispatch(tap(session, mirror, handler));
+      assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+    }
+    const bytes = tap(session, mirror, 1200);
+    taken();
+    session.dispatch(bytes);
+    const dispatched = taken();
+    assert(session.flush() !== undefined, "the flush writes a batch");
+    const flushed = taken();
+    if (keepUndo) {
+      // The host refuses the batch: the session goes back with no copy.
+      session.undoFlush();
+    }
+    return { dispatched, flushed, undone: taken() };
+  };
+  const [plain, kept] = [run(false), run(true)];
+  equal(kept.dispatched, plain.dispatched, "what the dispatch copies with keepUndo");
+  equal(kept.flushed, plain.flushed, "what the flush copies with keepUndo");
+  equal([plain.dispatched[0], plain.flushed[0]], [1, 1], "the pages the dispatch and the flush copied");
+  equal(kept.undone.slice(0, 3), [0, 0, 0], "the undo copies no page, no slot and no part of the tree");
 });
 
 if (failures > 0) {

@@ -400,6 +400,12 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
 
   const dumpOf = () => (metered ? plain($session.dump(session)) : undefined);
   let flushed = metered ? JSON.parse(dumpOf()) : undefined;
+  // What an undo puts back: the state the session held after the call before its last successful
+  // flush with an input, or reset, that settled one (the start, such a flush, a reset or an undo),
+  // with the item failures the session held since. An undo takes it, so a second has nothing to
+  // put back. A flush with no input settles nothing and empties the item failures.
+  let settled = flushed;
+  let undoable;
   for (let index = 0; index < script.steps.length; index += 1) {
     const step = script.steps[index];
     const kind = Object.keys(step).find((name) => name !== "epoch");
@@ -597,7 +603,25 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       // The state a failed flush or reset puts back is the one the last successful flush, reset
       // or undo left. A call that takes no input may still hold another object for an equal
       // value, as `setArguments` does, and so is not taken as that state.
+      if (failure === undefined && kind === "undoFlush") {
+        // What D5 gives for an undo: the state before the undone call, with no undo left and an
+        // empty journal. The inbound sequence is the undo's own to give back or keep, and the
+        // caches are not part of what a flush settles.
+        if (undoable === undefined) {
+          throw new Error(`${at}: an undo succeeded with no flush to undo`);
+        }
+        sameJson(after.tables.journal, [0, 0], `${at}: the journal after the undo`);
+        const wanted = { ...undoable, undo: null, inbound: after.inbound, caches: after.caches, tables: { ...undoable.tables, journal: [0, 0] } };
+        const difference = firstDifference(after, wanted);
+        if (difference !== undefined) {
+          throw new Error(`${at}: the state after the undo differs at ${difference}`);
+        }
+      }
       if (failure === undefined && (kind === "flush" || kind === "reset" || kind === "undoFlush")) {
+        if (kind !== "flush" || JSON.parse(before).inputs.length > 0) {
+          undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: flushed.itemFailures };
+          settled = after;
+        }
         flushed = after;
       }
     }
