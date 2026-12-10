@@ -36,13 +36,18 @@ a second code editor rather than a reading of the document, which is the viewer'
   element value that itself holds an element value (`completion=<FlowCompletion.continue
   screen=<CompletionScreen … primaryAction=<CompletionAction.continue … /> /> />`) never reads as one
   line of tags: in a group it reads as a group of its own that starts folded, its row reading its
-  kind and, as a folded element value does, the value it is named by or its summary. Unfolded, its
-  properties read as rows, by the same rules. A summary looks one level into an element value that
-  nothing names, so `FlowCompletion.continue` reads `Thanks · See you on the mat · Your answers…`.
-- **Selecting reveals a value an inspector folds away.** Selecting a node inside a folded element
-  value in an inspector, from the host's `selection`, Go to or the keys, opens every element value
-  that holds it, as it already unfolds groups, runs and comment blocks; today the inspector opens
-  but the value stays shut, so the selection cannot be seen, and the host, which sees no such fold
+  kind and, as a folded element value does, the value it is named by or its summary, with no
+  properties on its header. Unfolded, its properties read as rows, by the same rules. In an
+  inspector it stays an element value field, shut until its chevron or a selection opens it, and
+  out of `folded`; one with a comment among its attributes reads as written, as today. A value
+  named by its one setting (`<Action.go label="Keep chatting" />`) enters a summary by that value.
+  A summary looks one level into an element value that nothing names, so `FlowCompletion.continue`
+  reads `Thanks · See you on the mat · Your answers…`.
+- **Selecting reveals a value an inspector folds away.** When the host's `selection` names a node
+  that a shut element value in an inspector keeps from being drawn, the viewer opens every element
+  value that holds it, as it already unfolds groups, runs and comment blocks; a property already
+  drawn on a short value's line opens nothing. Today the inspector opens but the value stays shut,
+  so the selection cannot be seen, and the host, which sees no such fold
   in `folded`, has no way to open it.
 - **The "Out of date" badge never covers the reading.** The badge floats over the reading's top
   right corner today, over the text there. It moves into a row of its own above the reading that
@@ -120,3 +125,7 @@ None.
   system UI font; setting `--nx-viewer-font-family` gives it its app font. The playground sets
   `--nx-viewer-prose-font-family` and keeps its face, with nested kinds, case chips and summaries now
   in it.
+- Hosts: every deep element value in the group reading now starts folded, so the first reading of a
+  document a host already shows changes (ReachMe's `QuestionFlow` and its `completion` start
+  folded). A host that keeps `folded` from `nx-fold`, as the playground does, keeps the reader's
+  choice; one that sets `folded` itself and omits a deep value's key reads it open.

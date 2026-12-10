@@ -55,8 +55,9 @@ See proposal.md for the problem. What the code does today:
   the key. An element value in an inspector opens through the private `#valuesOpen`
   (`index.ts:469`), which only its chevron changes (`#toggleValue`, `index.ts:1017`), and
   `writeNested` draws its fields only when that set holds its key (`source.ts:1216`). So a host
-  that sets `selection` to a property of a folded value gets an open inspector, a value still shut
-  and nothing selected on screen; `folded` reads `[]` then, and the host has no property that opens
+  that sets `selection` to a property of a folded value too long for its field's line gets an open
+  inspector, a value still shut and nothing selected on screen (a short value draws its properties
+  on its line, so they select); `folded` reads `[]` then, and the host has no property that opens
   the value. After a new tree, the selection moves to a folded unit that holds it only when that
   unit is in `#folded` (`index.ts:1418`).
 - **The stale badge.** The toolbar is a sticky row of height 0 at the top of the frame, and the
@@ -218,9 +219,14 @@ rejected, the chip already says "this is a name", and braces read as code.
 `headValue` keeps its order (title, text, id, sole setting) and gains a last step, for folded element
 values in an inspector and folded deep element values in a group (see below) only: a quiet summary
 of the first three set properties, in inspector order, whose value reads on one line as text, a case
-(in words), a name, or an element value named by its own title, text or id, or, one level down, by
-its own summary. Numbers, booleans and colors are skipped: `30 · 60 · 21` says nothing without
-labels. The summary is a label, not a value, so a click selects the element value rather than editing
+(in words), a name, or a named element value, or, one level down, what an unnamed element value's
+own summary reads. Which element values enter is stated once, in the delta's "A named element
+value enters a summary by its name": a named element value is one `headValue` names by its title,
+text or id, or by its sole setting when that setting's value would itself enter (text, a case or a
+name), and it enters by that value, so `<Action.go label="Keep chatting" />` enters as `Keep
+chatting`; every other element value is unnamed and lends one level down. Numbers, booleans and
+colors are skipped: `30 · 60 · 21` says nothing without labels. The summary is a label, not a value,
+so a click selects the element value rather than editing
 a property. "A row names its element by one value" is modified to point at this step, so one
 requirement states the rule.
 
@@ -234,24 +240,52 @@ the reader in the test found unhelpful.
 
 An element is *deep* when it is a property's value and one of its own properties' values is an
 element, or a list that holds one. A deep element never reads as a line: `lineable` answers no for
-it, so it reads as a group, and so does every element holding it. Its default fold is folded: the
-structure is known from the tree alone, so `defaultFolded` adds its key beside the runs', and it
-folds and unfolds as any group does, through `folded`, `nx-fold`, `collapseAll`, `expandAll`, the
-fold control and the arrow keys, and unfolds when something inside it is selected.
+it, so it reads as a group when `sheetable` allows, and so does every element holding it.
+
+Each deep value has one fold state, owned by the reading that draws it:
+
+- **Drawn by the group reading** (`writeSheet`): its default fold is folded. The structure is known
+  from the tree alone, so `defaultFolded` adds its key beside the runs', and it folds and unfolds as
+  any group does, through `folded`, `nx-fold`, `collapseAll`, `expandAll`, the fold control and the
+  arrow keys, and unfolds when something inside it is selected.
+- **Drawn by an inspector** (`writtenField` gives a `nestable` value of a composition row's
+  attribute, or of a value already drawn that way, to `writeNested`, `source.ts:1174`): it stays on
+  `valuesOpen` as any element value field does, shut by default, opened by its chevron or a
+  selection, and never in `defaultFolded` or `folded`, so no `nx-fold` fires for it. `defaultFolded`
+  tells the two apart from the tree: `rowAt` (`isComposition` and the tag) and `nestable` are both
+  structural.
+- **Not sheetable** (`sheetable` refuses a comment among its attributes or a value a row cannot
+  show, `source.ts:718`): it reads as written, tags included, as such an element does today, and
+  stays out of `defaultFolded`. This is the one place a deep value still reads as tags; no group
+  reading is possible there, and folding written code to a line is a separate reading this change
+  does not add.
+
+A deep value's group puts no property on its header, folded or open: `inHeader`
+(`source.ts:681`) answers no for an element that is a property's deep value, so every property
+reads on a row of its own whatever the pane's width, and a folded header reads its kind and the
+value it is named by once, never also the header properties that value repeats. Without this an
+unwrapped `Screen` in a wide pane would read `Screen  eyebrow="Thanks"  …  primaryAction=<Action.go
+… />` on its header, tags one level down, and folded it would read `Thanks` twice.
 
 Folded, a deep element's group reads on its property's row, in the value column (`spansLines`
 answers no for a folded group): the fold control, its icon, its kind as written
 (`FlowCompletion.continue`), and the value `headValue` names it by, as a folded element value in an
-inspector reads (title, text, id, sole setting, then the summary), instead of a count of rows.
+inspector reads (title, text, id, sole setting, then the summary), instead of a count of rows; with
+none of these and an empty summary (a value whose properties are numbers, colors or lists), its
+header alone.
 Unfolded, it reads under its property's name, a step in, as a group does today: a row to each
 property, each by these same rules, so `screen` reads its own folded `CompletionScreen` and a
 `CompletionAction.continue` with nothing deep in it stays a line on its row.
 
-The summary looks one level down: a property whose element value nothing names (no title, text, id
-or sole setting) lends the values its own summary would read, counted toward the three. So the
+The summary looks one level down: a property whose element value is unnamed, by the rule above,
+lends the values its own summary would read, counted toward the three. So the
 folded `FlowCompletion.continue`, whose one property is an unnamed `CompletionScreen`, reads
 `Thanks · See you on the mat · Your answers…`, and the same holds for that value folded in an
 inspector (`writeNested`). One level keeps the summary about the value itself and bounds the work.
+
+A deep value's holder is often deep too: ReachMe's `QuestionFlow`, a property's value holding
+`completion=<…>`, is itself a deep element, so it also starts folded, reading its title or summary,
+and its `completion` row reads folded once it is opened.
 
 Only deep elements change. A short element value with no element in it (`<Thickness …/>`,
 `<CompletionAction.continue label="Continue to chat" />`) keeps its line on its row, tags included;
@@ -269,15 +303,29 @@ found unhelpful.
 
 ### Selecting opens the element values that hold the selection
 
-With `reveal`, as when the host sets `selection`, the reader goes to a name or walks with the keys,
-`#select` adds to `#valuesOpen` the key of every element value that holds the selected node (by the
-tree, as `#isInside` asks, not by comparing key strings, so `a.b` never counts as holding
-`a.bc.x`), before the render it already makes when inspectors open, and then unfolds `#folded`
-entries as today. Group folds, the new folded element-value groups included, keep unfolding
+With `reveal`, as when the host sets `selection`, `#select` opens the inspectors as today and, when
+the selected node is still not drawn (`#rendered` lacks its key) and a shut element value holds it,
+adds to `#valuesOpen` the key of every element value that holds it (by the tree, as `#isInside`
+asks, not by comparing key strings, so `a.b` never counts as holding `a.bc.x`), then unfolds
+`#folded` entries as today. A node already drawn opens nothing: a short value (`inlineable`,
+`source.ts:1270`) draws its properties on its field's line (`writeInlineProperties`,
+`source.ts:1345`), so selecting one there selects it without unfolding the value, and a host that
+follows the editor's cursor does not leave short values open behind it. The render that opens
+values goes through the same path as the render that opens inspectors and as `#toggleValue`:
+behind `finishEditing` (if it refuses, nothing opens and the selection is answered as today) and
+inside `#keepRow`, so the selected row keeps its place. Group folds, the new folded element-value
+groups included, keep unfolding
 through `#folded` and `nx-fold`; the values it opens in an inspector stay out of `folded`, as the
 chevron's do, and fire no `nx-fold`. The selected value itself is not opened, only what holds it.
-Without `reveal` (a redraw), nothing opens; a new tree whose selection sits inside a shut value
-selects that value, as it selects the folded group that hides a selection.
+Without `reveal` (a redraw), nothing opens; a redraw whose selection sits inside a shut value,
+after a new tree or the chevron shutting the value over it, selects that value, as it selects the
+folded group that hides a selection (`index.ts:1418` looks among drawn element values as well as
+`#folded`).
+
+The host's `selection` is the trigger that matters. Go to's goal is a top-level `let` or its value
+(`#referenceGoal`, `index.ts:4498`), never a node inside an inspector's element value, and the
+arrow keys move among drawn units (`index.ts:1735`), so neither can land inside a shut value; the
+requirement names neither.
 
 *Alternatives:* put inspector value folds into `folded` and `nx-fold`: the host would get control,
 but every host would have to carry keys it never set, `collapseAll` would shut every value field
@@ -291,7 +339,18 @@ host asked for a node and would get another, and `nx-select` would disagree with
 The toolbar becomes a row in flow above the reading, no longer sticky, holding the badge at its
 right; it takes room only while the badge shows, and it appears with the badge, half a second after
 `stale` is set (the delay the muting uses, so a tree that comes quickly moves nothing), and goes at
-once. It scrolls away with the top of the reading; scrolled down, the muting still says the reading
+once. Today the half second is an animation delay on the badge's opacity (`styles.ts:64`) while
+`stale`'s setter clears `hidden` at once (`index.ts:1200`); in flow, that badge would take its row
+the moment `stale` is set, invisible. So the delay moves into the element: setting `stale` (by the
+property or the attribute) starts a 500 ms timer that clears the badge's `hidden`; clearing `stale`
+cancels a pending timer and sets `hidden` at once. The toolbar holds only the badge and has no
+padding of its own, so it takes no height while the badge is hidden. The badge's fade keeps its
+0.15 s but loses its delay. The muting stays CSS (`opacity` with a 0.5 s transition delay), which
+moves nothing. The badge's `hidden` is backed by `.badge[hidden] { display: none !important; }`:
+the attribute alone is the browser's `display: none` at the lowest priority, which a host's
+`::part(badge) { display: inline-flex }` would beat, showing the badge and its row for good; an
+inner `!important` wins over `::part`. It scrolls away with the top of the reading; scrolled down,
+the muting still says the reading
 is out of date. The toolbar and badge get `part="toolbar"` and `part="badge"`, so a host can style
 them, place the badge in a corner it keeps free, or hide it (`::part(badge) { display: none }`)
 and show `stale` in its own chrome; a hidden badge takes no room. "One element shows a source tree
@@ -412,6 +471,8 @@ types `ContactKind.`. The VS Code extension picks it up from the server's capabi
 
 - [The reading moves down one row when a tree stays stale] → only past half a second, once, and back
   at once when the tree arrives; a host that wants no move hides the badge through `::part(badge)`.
+  The row also shifts what `keyAtTop` reports and what a host syncing scroll sees, by that one row
+  while it shows.
 - [Opening values on selection leaves them open] → they stay open as a chevron's do, which is what
   the reader then sees; the chevron shuts them again.
 
@@ -442,3 +503,18 @@ Bret delegated these choices; each has the default this change takes, open to hi
   written.
 - Should a visualizer be able to name a summary's properties or label a union's cases? **Default:**
   yes, in a later change, winning over the derived rules.
+- Should a deep value an inspector draws (`writeNested`) fold through `folded` as a group's does, or
+  should inspectors move to the group reading? **Default:** neither; it stays on `valuesOpen`, shut
+  by default there, out of `defaultFolded` and `folded`, firing no `nx-fold`. The folded-group rule
+  applies to the group reading only.
+- Should a deep value's group show properties that fit on its header line? **Default:** no; a deep
+  element value never puts a property on its group's header, open or folded, so a folded header
+  never repeats the value it is named by.
+- Should a deep value that cannot read as a group (a comment among its attributes) be made
+  sheetable or folded to a line? **Default:** neither; it reads as written, as today, the one place a
+  deep value keeps its tags, and starts open.
+- Does a value named by its sole setting (`<Action.go label="Keep chatting" />`) enter its holder's
+  summary? **Default:** yes, by that value (`Keep chatting`), when the value would enter on its own.
+- Should selecting a property of a short value read on its field's line open the value?
+  **Default:** no; a selection opens a shut inspector value only when the selected node is not
+  already drawn.

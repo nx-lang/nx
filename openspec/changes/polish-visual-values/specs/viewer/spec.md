@@ -5,8 +5,9 @@ An element read as a group and a top-level declaration written over several line
 a group to its header, followed by its title's value when its visualizer names a title and otherwise
 by how many properties and children it hides, cut to one line; a declaration to its first line. A
 group that is a property's element value SHALL instead fold to its header followed by the value it is
-named by, as "A folded element value is named as a row is" says, and SHALL read no count. `if` and
-`for` blocks SHALL NOT fold.
+named by, as "A folded element value is named as a row is" says, and SHALL read no count; when
+nothing names it and its summary is empty, it SHALL read its header alone. `if` and `for` blocks
+SHALL NOT fold.
 
 #### Scenario: A folded group
 - **WHEN** the reader folds a group whose visualizer names `title` as its title and which sets
@@ -22,7 +23,13 @@ named by, as "A folded element value is named as a row is" says, and SHALL read 
 #### Scenario: A folded element value group reads what names it
 - **WHEN** the group of a property's value is folded, the value being
   `<Screen eyebrow="Thanks" headline="See you soon" primaryAction=<Action.go label="Keep chatting" /> />`
-- **THEN** the group SHALL show its header and, quieter, `Thanks · See you soon`, and no count
+- **THEN** the group SHALL show its header and, quieter, `Thanks · See you soon · Keep chatting`, and
+  no count, the `Action.go` value entering by the one value it sets
+
+#### Scenario: A folded element value group with nothing to read
+- **WHEN** the group of a property's value is folded, the value being
+  `<Frame gap=4 layers={ <Layer opacity=0.5 /> } />`, and `Frame` has no visualizer title
+- **THEN** the group SHALL show its header alone: no count and no summary
 
 #### Scenario: Supporting declarations come folded
 - **WHEN** a document imports a library, declares two types, a function and a visualizer, and then a
@@ -703,11 +710,11 @@ SHALL read the chosen case in words, muted as stale.
 - **THEN** the source SHALL then read `size=small`
 
 ### Requirement: A folded element value sums up what it sets
-A folded element value that nothing names by title, text, id or sole setting SHALL read a quiet summary after its kind: the first three
-of its set properties, in inspector order, whose value reads on one line as text, a case, a name or
-an element value so named, each as its field reads it, joined by ` · `, cut and faded as a title is.
-Numbers, booleans and colors SHALL NOT enter it. A click on it SHALL select the element value. A
-composition row SHALL NOT read a summary.
+A folded element value that nothing names by title, text, id or sole setting SHALL read a quiet
+summary after its kind: the first three of its set properties, in inspector order, whose value
+reads on one line as text, a case, a name or a named element value, each as its field reads it,
+joined by ` · `, cut and faded as a title is. Numbers, booleans and colors SHALL NOT enter it. A
+click on it SHALL select the element value. A composition row SHALL NOT read a summary.
 
 #### Scenario: A folded value with a title
 - **WHEN** a `Preview` whose visualizer has `title=title` writes `title="Northwind Bakery"` and a
@@ -720,11 +727,6 @@ composition row SHALL NOT read a summary.
   title
 - **THEN** its field SHALL read `Booking` and, quieter, `orders@example.com · Book a pickup`
 
-#### Scenario: A folded value sums up what its values are named by
-- **WHEN** a property's value, folded, is an `Appearance` whose `identity` is a `Contact` titled by
-  `name="Northwind Bakery"` and whose `brand` and `background` are elements with no title, text or id
-- **THEN** its field SHALL read `Appearance` and, quieter, `Northwind Bakery`
-
 #### Scenario: Cases in a summary
 - **WHEN** a folded `Meeting`, whose visualizer sets `inline=false`, sets
   `recording={Recording.transcriptAndAiNotes}` and `sharing={Sharing.aiNotes}`
@@ -734,9 +736,27 @@ composition row SHALL NOT read a summary.
 - **WHEN** a `Star` row with no title, text or id writes `pointCount=5 fill={blue}`
 - **THEN** its row SHALL read its icon and `Star` alone, with no summary
 
+### Requirement: A named element value enters a summary by its name
+An element value enters a summary only when it is named: by its title, text or id as "A folded
+element value is named as a row is" says, or by its sole setting when that setting's value would
+itself enter a summary. It SHALL enter by the value it is named by. This is the one rule for which
+element values enter a summary.
+
+#### Scenario: A folded value sums up what its values are named by
+- **WHEN** a property's value, folded, is an `Appearance` whose `identity` is a `Contact` titled by
+  `name="Northwind Bakery"`, whose `action` is `<Action.go label="Order ahead" />` and whose `brand`
+  and `background` are elements with no title, text or id that each set two colors
+- **THEN** its field SHALL read `Appearance` and, quieter, `Northwind Bakery · Order ahead`
+
+#### Scenario: A value named by its one setting enters by it
+- **WHEN** a property's value, folded, is `<Screen headline="See you soon" primaryAction=<Action.go
+  label="Keep chatting" /> />`, and `Screen` has no visualizer title
+- **THEN** its field SHALL read `Screen` and, quieter, `See you soon · Keep chatting`
+
 ### Requirement: A summary looks one level into an unnamed element value
-In a summary, a property whose element value nothing names SHALL lend the values that value's own
-summary reads, each counted toward the three, one level down only.
+In a summary, a property whose element value is not named, as "A named element value enters a
+summary by its name" says, SHALL lend the values that value's own summary reads, each
+counted toward the three, one level down only.
 
 #### Scenario: A summary looks one level into an unnamed value
 - **WHEN** a property's value, folded, is `<Finish.carryOn screen=<Screen eyebrow="Thanks"
@@ -747,24 +767,34 @@ summary reads, each counted toward the three, one level down only.
 
 ### Requirement: An element value that holds an element value reads as a folded group
 An element that is a property's value and one of whose properties' values is an element, or a list
-that holds one, SHALL NOT read as a line, wherever it is, and nor SHALL any element that holds it: it
-SHALL read as a group, never as its tags, and SHALL start folded, keyed by its element. An element
-value with no element in it SHALL read as it does today.
+that holds one, is deep. A deep element SHALL NOT read as a line, and nor SHALL any element that
+holds it. In the group reading it SHALL read as a group, never as its tags, and SHALL start folded,
+keyed by its element, with no property on its header, folded or open. An element value with no
+element in it SHALL read as it does today.
 
 #### Scenario: A survey's completion reads folded
-- **WHEN** a `let` holds `<Survey title="Studio survey" finish=<Finish.carryOn screen=<Screen
-  eyebrow="Thanks" headline="See you soon" body="Your answers are in." primaryAction=<Action.go
-  label="Keep chatting" /> /> />>` holding a step, and the host sets no `folded`
+- **WHEN** an `Experience` row's `flow` property holds `<Survey title="Studio survey"
+  finish=<Finish.carryOn screen=<Screen eyebrow="Thanks" headline="See you soon" body="Your answers
+  are in." primaryAction=<Action.go label="Keep chatting" /> /> />>` holding a step, so its field
+  reads the Survey below it as a group, the host sets no `folded`, and the reader unfolds the
+  Survey, itself deep and so folded at first
 - **THEN** Survey's `finish` row SHALL read the fold control, `Finish.carryOn` and, quieter,
   `Thanks · See you soon · Your answers are in.` on one line, cut and faded where the pane ends
 - **AND** no `<`, `/>` or `screen=` SHALL read on that row
 
 #### Scenario: A deep value that fits the pane still folds
 - **WHEN** the same document is read in a pane wide enough for the whole `finish` value on one line
-- **THEN** `finish` SHALL still read as a folded group, not as a line
+- **THEN** `finish` SHALL still read as a folded group, not as a line, and its row SHALL read
+  `Thanks` once
+
+#### Scenario: A deep value's header holds no properties
+- **WHEN** the reader unfolds `finish` and its `screen` in a pane wide enough for each value's
+  properties on its header line
+- **THEN** the `screen` group's header SHALL read its kind alone, and `eyebrow`, `headline`, `body` and
+  `primaryAction` SHALL each read on a row of their own
 
 #### Scenario: A short element value keeps its line
-- **WHEN** a Card's property holds `<Thickness left=1 top=2 />`
+- **WHEN** a property of the same Survey group holds `<Thickness left=1 top=2 />`
 - **THEN** it SHALL read as a line on its row, as before, and SHALL NOT fold
 
 #### Scenario: Selecting into a deep value
@@ -774,6 +804,23 @@ value with no element in it SHALL read as it does today.
 #### Scenario: Collapsing and expanding everything
 - **WHEN** the reader unfolds `finish`, then the host calls `collapseAll`, then `expandAll`
 - **THEN** `finish` SHALL fold with everything else, then unfold with everything else
+
+### Requirement: A deep value outside the group reading keeps its reading
+A deep element an inspector draws as an element value field SHALL read as that field does, shut
+until its chevron or a selection opens it, and SHALL NOT enter `folded`. A deep element that cannot
+read as a group (a comment among its attributes, or a value a row cannot show) SHALL read as
+written, as such an element does today, and SHALL NOT start folded.
+
+#### Scenario: A deep value in an inspector
+- **WHEN** a composition row's inspector reads a property whose value is
+  `<Finish.carryOn screen=<Screen eyebrow="Thanks" … /> />`, its tag holding properties alone, and
+  the host sets no `folded`
+- **THEN** the property's field SHALL read shut, its chevron, `Finish.carryOn` and its summary, and
+  `folded` SHALL NOT list its key
+
+#### Scenario: A deep value that cannot be a group
+- **WHEN** a property's deep element value has a comment among its attributes
+- **THEN** it SHALL read as written, its tags included, and `folded` SHALL NOT list its key
 
 ### Requirement: A folded element value group reads on its property's row
 A folded group that is a property's element value SHALL read on its property's row, in the value
@@ -810,8 +857,6 @@ other escape SHALL read as written.
 While `stale` is set the reading SHALL read muted and selection SHALL still work. Once `stale` has
 stayed set for half a second, an "Out of date" badge SHALL show in a row of its own above the
 reading, which takes room only while the badge shows, so the badge SHALL never cover the reading.
-The row and the badge SHALL be the parts `toolbar` and `badge`, so a host can style, place or hide
-them; a hidden badge SHALL take no room.
 
 #### Scenario: A stale tree
 - **WHEN** the host sets the element's `stale` property while it computes a newer tree
@@ -827,27 +872,55 @@ them; a hidden badge SHALL take no room.
 - **WHEN** the reading's first line runs to the pane's right edge and `stale` stays set for a second
 - **THEN** the badge SHALL read above that line, and its box SHALL overlap no line of the reading
 
+### Requirement: The badge and its row are parts
+The badge's row and the badge SHALL be the parts `toolbar` and `badge`, so a host can style, place
+or hide them; a badge a host hides SHALL take no room, and a badge the viewer hides SHALL stay
+hidden whatever `display` a host gives the part.
+
 #### Scenario: A host hides the badge
 - **WHEN** the host styles `nx-viewer::part(badge)` with `display: none` and sets `stale` for a
   second
 - **THEN** no badge SHALL show, the reading SHALL NOT move, and it SHALL still read muted
 
+#### Scenario: A host styles the badge's display
+- **WHEN** the host styles `nx-viewer::part(badge)` with `display: inline-flex` and `stale` is not set
+- **THEN** no badge SHALL show and the reading SHALL NOT move
+
 ### Requirement: Selecting opens the element values that hold the selection
-Selecting a node inside an element value folded in an inspector, by the host's `selection`, Go to
-or the keys, SHALL open every element value that holds it, as well as the inspector and every
-folded group that holds it, so the node reads selected on screen. The values it opens SHALL stay
-open, SHALL NOT enter `folded` and SHALL fire no `nx-fold`. A redraw SHALL open nothing.
+Selecting, by the host's `selection`, a node that an element value shut in an inspector keeps from
+being drawn SHALL open every element value that holds it, as well as the inspector and every folded
+group that holds it, so the node reads selected on screen. A node already drawn, as a property of a
+short value read on its field's line, SHALL open no value. The values it opens SHALL stay open,
+SHALL NOT enter `folded` and SHALL fire no `nx-fold`.
 
 #### Scenario: The host selects into a folded value
-- **WHEN** a Panel's inspector reads its `badge` value `<Badge label="new" count=3 />` folded, and the
-  host sets `selection` to the key of that Badge's `label` property
-- **THEN** the inspector and the `badge` value SHALL open, `label`'s field SHALL read selected and be
-  scrolled into view, and `folded` SHALL be unchanged
+- **WHEN** a Holder's inspector reads its `box` value `<Box a=1 b=2 c=3 d=4 e=5 />` shut, too long for
+  its field's line, and the host sets `selection` to the key of that Box's `a` property
+- **THEN** the inspector and the `box` value SHALL open, `a`'s field SHALL read selected and be
+  scrolled into view, `folded` SHALL be unchanged and no `nx-fold` SHALL fire
+
+#### Scenario: A short value's property is already drawn
+- **WHEN** a Panel's inspector reads its `badge` value `<Badge label="new" count=3 />` shut, its
+  properties on its field's line, and the host sets `selection` to the key of that Badge's `label`
+- **THEN** `label` SHALL read selected on that line and the `badge` value SHALL stay shut
 
 #### Scenario: Two values deep
-- **WHEN** the host selects a property of an element value held by another element value, both
-  folded in an inspector
-- **THEN** both values SHALL open and the property SHALL read selected
+- **WHEN** the host selects a property of an element value held by another element value, both shut
+  in an inspector, the outer one deep
+- **THEN** both values SHALL open and the property SHALL read selected, `folded` SHALL be unchanged
+  and no `nx-fold` SHALL fire
+
+
+### Requirement: A redraw selects the shut value that hides the selection
+A redraw, after a new tree or a chevron, SHALL open no element value: when its selection sits
+inside a shut value, that value SHALL be selected instead, as the folded group that hides a
+selection is.
+
+#### Scenario: Shutting a value over the selection
+- **WHEN** a property inside an open element value of an inspector is selected and the reader shuts
+  the value by its chevron
+- **THEN** the element value SHALL be selected and nothing SHALL open
+- **AND** a new `tree` of the same text SHALL keep the element value selected and open nothing
 
 ## REMOVED Requirements
 
