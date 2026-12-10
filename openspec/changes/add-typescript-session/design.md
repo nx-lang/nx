@@ -1070,6 +1070,14 @@ every failed step. It also replays every sweep of the limit probes through the s
   the tree through are readonly, so a write that skips `writable(id)` does not compile; the test
   scans the session's source for what would defeat that (a cast to a writable slot, a mapped type
   that takes `readonly` off, a suppressed error, an `any`).
+- **Reads are recorded by the evaluator, not by `bodies.ts` (D3, task 6.2).** A computation's
+  frame is built from the cells of its scope, and the evaluator notes each slot, state, capture and
+  environment read of the running computation's frame (`Evaluation.renderFrame`, `renderRead`,
+  the environment's tracks); `Engine.run` turns the notes into the record. `HoleBodies` gained no
+  read hook: every body, the IR walker's included, reads through the frame.
+- **The op log is a new array for each call (D4, task 4.2).** The sink is given the op log's own
+  objects, with no copy and no allocation per op in replay; the array itself is not reused from
+  one call to the next.
 - **Cells carry no revision (D3, task 6.1).** A cell is a value and its readers, as Rust's is; the
   session's one revision counter is the kept store's, advanced by `setEnvironment`. Marks, not
   revisions, say what a flush runs.
