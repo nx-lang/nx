@@ -147,8 +147,10 @@ for three apps:
 The NX app runs in three columns: on `@nx-lang/sdk-wasm`'s session with `DomApplier`; on the
 TypeScript runtime's first build through the byte path with `DomApplier`; and on that first build
 replayed to `DomSink`'s prototype (`bench/jfb/nx/dom-sink-spike.js`) with no batch. The last two
-have no session yet, so they render the page again on each create and are timed on the create rows
-only.
+dispatch to no session yet, so they render the page again on each create and are timed on the create
+rows only; the session of the build on the page is kept until the next build replaces it, as the
+other columns keep their state, so the benchmark's forced collection before a timed click finds the
+engine in use and the memory row counts a live session.
 
 `scripts/bench-jfb.mjs` builds the NX pages (`app.nx` compiled with the SDK, bundled with esbuild in
 production mode), runs the benchmark's keyed checks on every app and reports none that fails them,

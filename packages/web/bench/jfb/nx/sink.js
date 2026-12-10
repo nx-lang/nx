@@ -21,9 +21,11 @@ let shown;
 function render(rows) {
   const session = startSession(program, { root: "Main", arguments: { rows }, sink });
   // The session of the build on the page stays until the next build replaces it, as a page's
-  // session stays for as long as its DOM does. With none alive, the collection the benchmark
-  // forces before a timed click finds nothing of the engine's reachable and V8 drops the
-  // optimized code that depends on it (design.md, *Where the create-1k time goes*).
+  // session stays for as long as its DOM does, and as React's tree and Solid's signals do in their
+  // columns. With none alive, the collection the benchmark forces before a timed click clears
+  // every object shape the engine's optimized code holds weakly, V8 discards that code, and the
+  // timed click runs the engine from its first tier again (design.md, *Where the create-1k time
+  // goes*). The memory row then counts a live session too.
   shown?.dispose();
   shown = session;
 }

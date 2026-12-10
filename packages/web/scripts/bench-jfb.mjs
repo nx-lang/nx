@@ -912,10 +912,11 @@ function markdown(result) {
   }
   if (columns.includes("nx-ts") || columns.includes("nx-sink")) {
     lines.push(
-      "The two NX TS first-build columns keep no session: each create starts one over `Main` again with the rows " +
-        "passed as finished `RowData` records (the session column builds them in NX from the ids and labels), " +
-        "keeps no session state and rebuilds the top bar, so their create rows are not the same work as the " +
-        "other columns'."
+      "The two NX TS first-build columns dispatch to no session: each create starts one over `Main` again with " +
+        "the rows passed as finished `RowData` records (the session column builds them in NX from the ids and " +
+        "labels) and rebuilds the top bar, so their create rows are not the same work as the other columns'. " +
+        "The session of the build on the page is kept until the next build replaces it, so the memory row " +
+        "counts a live session of 1,000 rows, as React's counts its tree."
     );
     lines.push("");
   }
@@ -1173,7 +1174,7 @@ try {
         "4. memory after 1k rows <= React 19's":
           sink.memory?.heap && react.memory?.heap
             ? `JS heap ${f(sink.memory.heap.median, 2)} MB against ${f(react.memory.heap.median, 2)} MB ` +
-              "(a first build keeps no session state)"
+              "(the session of the first build, kept alive)"
             : "not measured"
       };
     }
