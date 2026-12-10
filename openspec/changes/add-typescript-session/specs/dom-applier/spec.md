@@ -30,7 +30,8 @@ function and a `listen(element, type, field, args?)` function. The factory's DOM
 only through those two functions, as a dispatch with the token of the handler field and an action
 value of the field's action type. `listen` SHALL record, without adding a listener to the element,
 that an event of `type` on the element dispatches the handler in `field` with the action built from
-what `args(event)` gives by the action type's field names; the applier SHALL add at most one
+what `args(event)` gives by the action type's field names, and dispatches nothing for an event for
+which `args(event)` gives `null`; the applier SHALL add at most one
 listener per event type, at its container, in the capture phase. On an event that bubbles
 (`event.bubbles`) it SHALL dispatch for the nearest listening element from the target up to the
 container; on one that does not, it SHALL dispatch only when the target itself listens for it. A

@@ -648,7 +648,9 @@ identically under both. It differs in how:
   `data` instead of replacing the node.
 - **Node table:** a dense array from node id to DOM node, grown by runs.
 - **Events:** a factory's context gains `listen(element, type, field, args?)`, where `args(event)`
-  gives the action's `DispatchArg`s by field name (an input's value, a picked id). It records the
+  gives the action's `DispatchArg`s by field name (an input's value, a picked id), or `null` to
+  send nothing for that event (added in part C2, so that one `listen` on a table can ignore a click
+  that is on no link). It records the
   element's handler field and `args` for the event type in a `WeakMap` and adds no listener to the
   element. The sink adds one listener per event type at the container, in the capture phase, so that
   events that do not bubble (`focus`, `blur`, `mouseenter`) reach it too. On an event that bubbles
@@ -702,7 +704,7 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   holds `rows: RowData[]` (keyed by `id`) and `selected: int` as state. Every `tr`, `td` and `a`
   of a row is an NX intrinsic element and the label is a text child of the intrinsic `a`. Each
   `tr` was to carry its row's id as `data-id`, but NX's parser does not yet take a hyphenated
-  attribute name (`specs/future.md`), so `Rows` reads the id from the row's first cell and the
+  attribute name (`specs/future.md`), so `DataTable` reads the id from the row's first cell and the
   remove glyph has no `aria-hidden` (*As built*). A factory receives its node's fields as `HostField`
   values and an external component has no content setter (`packages/web/src/dom.ts:36-46`,
   `347-353`), so a label placed in a factory's content would be a field of that node and its
@@ -710,22 +712,23 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   string `SET` in a text position and takes the sink's text path, and "update every 10th" makes no
   factory call. NX intrinsic elements take no handlers (`dom-applier`), so two external
   components carry the events:
-  - `Rows`, one instance, whose factory creates the `<tbody>`, takes the rows' `tr` nodes as its
-    content and keeps the tbody's children in that order in its `update`, and calls
-    `listen(tbody, "click", "onRowClicked", args)`, where `args(event)` reads the row's id from the
-    first cell of the target's nearest `tr` and whether the target is the remove link, for one `RowClicked` action
-    (before part C2, its own listener on the tbody calls `dispatch`). A select or label update
-    changes no `Rows` field; create, replace, append, swap, remove and clear change its content
-    and call its `update` once per batch, which the report states.
+  - `DataTable`, one instance, whose factory creates the `<table>` and holds its content, the
+    intrinsic `<tbody>` whose `tr`s NX's own list ops place (open question 14), and calls
+    `listen(table, "click", "onRowClicked", args)`, where `args(event)` reads the row's id from the
+    first cell of the target's nearest `tr` and whether the target is the remove link, for one
+    `RowClicked` action, and gives `null` (no dispatch) for a click on no link. No row operation
+    changes a `DataTable` field, so no factory's `update` runs for any row of the benchmark. (Part
+    H's app had a `Rows` factory that made the `tbody` and placed its rows with a hand-written
+    `reconcile`; part C2 replaced it as question 14's answer says.)
   - `Command`, one per button of the top bar (`#run`, `#runlots`, `#add`, `#update`, `#clear`,
     `#swaprows`), whose factory creates the `<button>` with a label that never changes and listens
     for its click.
 
   ```nx
-  external component <Rows emits { RowClicked { id:int remove:boolean } } />
+  external component <DataTable content body?:object+ emits { RowClicked { id:int remove:boolean } } />
 
-  <table class="table table-hover table-striped test-data">
-    <Rows onRowClicked={clicked}>
+  <DataTable onRowClicked={clicked}>
+    <tbody>
       {for row in rows key row.id {
         <tr class={if row.id == selected { "danger" } else { "" }}>
           <td class="col-md-1">{row.id}</td>
@@ -734,16 +737,16 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
           <td class="col-md-6"></td>
         </tr>
       }}
-    </Rows>
-  </table>
+    </tbody>
+  </DataTable>
   ```
 
-  The markup is a sketch of the shape (`clicked` stands for the page's handler, and how `Rows`
-  declares its content is task 3.2's); the `lbl` and `remove` classes, which upstream's rows do not
+  The markup is a sketch of the shape (`clicked` stands for the page's handler); the `lbl` and
+  `remove` classes, which upstream's rows do not
   have, let the click handler tell the two links apart. The `rows` corpus program has the same row
   markup. The report states
-  which DOM the factories built (the `tbody` and the top-bar buttons) and which NX built (every
-  row).
+  which DOM the factories built (the `table` and the top-bar buttons) and which NX built (the
+  `tbody` and every row).
 - **Row data.** As the upstream apps do, the host builds row data in JavaScript with
   js-framework-benchmark's label generator and passes it in the action of the create, replace and
   append buttons. Row rendering, keys and every update (update every 10th, select, swap, remove,

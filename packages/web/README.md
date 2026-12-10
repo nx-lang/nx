@@ -9,10 +9,23 @@ and re-exports what its own API hands a host, so a browser host depends on this 
 | Export | What it does |
 | --- | --- |
 | `DomApplier` | Applies batches to a container element, with templates and external components. |
+| `ListenArgs` | What `listen` calls with an event to build the action's fields. |
 | `ExternalFactory`, `ExternalView`, `ExternalContext` | The types of an external component's factory, the view it returns, and its context. |
 | `HostField`, `Handler`, `DispatchArg` | A field as a factory sees it, a handler field's value, and an argument to `dispatch`. |
 | `DomApplierOptions`, `DomApplierStats` | The applier's options, and the counters it keeps. |
 | `StreamError`, `DispatchValue` | Re-exported from `@nx-lang/value-stream`: the error `apply` throws for a refused batch, and a value `dispatch` takes as is. |
+
+The `session` entry, `@nx-lang/web/session`, renders a TypeScript session of
+[`@nx-lang/ir-runtime`](../../runtime/typescript/README.md) into the DOM with no batch in between:
+
+| Export | What it does |
+| --- | --- |
+| `mountSession` | Starts a session on a `DomSink` in a container and sends its factories' events to it. |
+| `DomSink` | The session's sink that renders its ops straight into a container. |
+| `MountOptions`, `DomSinkOptions`, `DomSinkStats` | Their options, and the counters the sink keeps. |
+
+It is the only entry that imports `@nx-lang/ir-runtime`, a peer dependency marked optional: a page
+that imports only the root entry bundles no module of the runtime.
 
 The wire format is specified in `openspec/changes/add-value-stream/specs/value-stream/spec.md`,
 the applier in `openspec/changes/add-value-stream/specs/dom-applier/spec.md`, and both are
@@ -70,7 +83,7 @@ const applier = new DomApplier(container, {
     Button: (context) => {
       const button = document.createElement("button");
       button.textContent = String(context.fields.label);
-      button.addEventListener("click", () => context.dispatch("onTapped"));
+      context.listen(button, "click", "onTapped");
       return {
         node: button,
         update: (fields) => {
@@ -90,10 +103,14 @@ const applier = new DomApplier(container, {
   action value of the field's action type. `args` gives the action's fields by name: a string,
   boolean, `bigint` (int), number (float), array, or a `DispatchValue`. It returns `false`, sending
   nothing, when the field holds no handler.
+- `context.listen(element, type, field, args?)` makes an event of `type` on `element` dispatch the
+  handler in `field`, as `dispatch(field, args(event))` would; `args` may return `null` to send
+  nothing for that event, and without `args` the action has no fields. See *Delegated events*.
 - `update` is called once at the end of each batch that changed the node's fields, and `dispose`
   when the node is freed or the session resets. A factory may return a bare `Node` instead.
 - Once its node is freed or the session resets, a context's `dispatch` returns `false` and sends
-  nothing, so a queued click or a timer from an old view never reaches the new session.
+  nothing, and its listened elements send nothing, so a queued click or a timer from an old view
+  never reaches the new session.
 - A type with no factory renders as a comment naming the type.
 
 For example, a text input that reports its value:
@@ -101,10 +118,88 @@ For example, a text input that reports its value:
 ```ts
 TextInput: (context) => {
   const input = document.createElement("input");
-  input.addEventListener("input", () => context.dispatch("onChanged", { value: input.value }));
+  context.listen(input, "input", "onChanged", () => ({ value: input.value }));
   return input;
 }
 ```
+
+### Delegated events
+
+`listen` adds no listener to the element. The container gets one listener per event type, in the
+capture phase, the first time a factory listens for that type, and records each listening element
+and type in a `WeakMap`:
+
+- An event that bubbles (`event.bubbles`) dispatches for the nearest listening element from its
+  target up to the container, so one `listen` on a table takes the clicks of every row in it:
+
+  ```ts
+  DataTable: (context) => {
+    const table = document.createElement("table");
+    table.append(...[context.fields.body].flat());
+    context.listen(table, "click", "onRowClicked", (event) => {
+      const link = (event.target as Element).closest("a");
+      return link === null ? null : { id: BigInt(link.closest("tr")!.firstChild!.textContent!) };
+    });
+    return table;
+  }
+  ```
+
+- An event that does not bubble (`focus`, `blur`, `mouseenter`) reaches the container in the capture
+  phase too, and dispatches only when its target itself listens, as a listener on the element
+  would: a wrapper listening for `focus` is not told when a descendant gains focus.
+- The container's listener runs in the capture phase, before any listener on the element, so a
+  factory's own `stopPropagation` does not stop a delegated dispatch; a factory that needs to
+  filter events returns `null` from `args`.
+- `DomApplier` and `DomSink` delegate the same way, so one set of factories runs under both. A
+  factory's own `addEventListener` with `context.dispatch` keeps working.
+
+## Rendering a session in place: `mountSession` and `DomSink`
+
+```ts
+import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
+import { mountSession } from "@nx-lang/web/session";
+
+const program = prepareNxIrProgram(bytes);
+const session = mountSession(program, { root: "Main" }, document.getElementById("app")!, {
+  components: { Button, TextInput },
+  onDispatched: ({ effects }) => effects.forEach(handleEffect),
+  onError: (error) => showError(error)
+});
+```
+
+`mountSession(program, start, container, options?)` starts a session with the guarded
+`startSession` of `@nx-lang/ir-runtime/session` on a `DomSink` in `container` and returns it.
+A factory's dispatch, from `context.dispatch` or a listened element, goes to the session's
+`dispatchActions`, with the action built from the factory's arguments by the action type's field
+names and no dispatch batch encoded; an int argument is passed as a number.
+
+- `flush: "microtask"` (the default) queues one microtask at the first dispatch after a flush, so
+  every dispatch made before it runs, the two of one event listener among them, shares one flush.
+  `flush: "sync"` flushes after each dispatch.
+- `onDispatched` receives what each dispatch gave: the effects no handler took, and the stale
+  tokens.
+- `onError` receives what a dispatch or a flush threw; neither throws into the event listener.
+  Without it the error goes to `reportError` where the platform defines it, and to
+  `console.error` where it does not (Node 22). A failed flush leaves the container as the last
+  flush left it. A flush whose sink threw (a factory that throws, say) breaks the session; every
+  later flush fails until the host calls `session.reset()`, which builds the container again.
+- `startSession` runs another entry's `startSession`, such as the metered one, for tests.
+
+`DomSink` renders what `DomApplier` renders from the same session's batches, with the same setter
+table, namespaces, factories and placeholders; the package's tests compare the two after every step
+of the runtime's session scripts. It differs in how:
+
+- A template's static DOM is built once. An instance clones it and reaches the nodes it needs by a
+  walk of `firstChild` and `nextSibling` steps worked out once; a hole that is its element's only
+  content has a text node in the template, whose `data` the instance sets.
+- Only the template nodes an op can name get a record when an instance is made, kept in a dense
+  array by node id; the others, and every node's fields, are made when something needs them.
+- A `LIST_SET` or `SET` that replaces a string with a string sets the text node's `data`.
+- A reset disposes every factory view and builds the container's content again.
+
+A `DomSink` takes no realized items (`realizeItem` is refused on its session). `domOf(id)` gives a
+node's DOM node, `stats` counts the templates built and cloned and the texts set in place, and
+`listenedTypes` lists the container's delegated event types.
 
 ## Development
 
@@ -115,11 +210,15 @@ pnpm --filter @nx-lang/web bench:jfb  # js-framework-benchmark's keyed rows, aga
 ```
 
 The tests apply every golden stream in `specs/value-stream/` to a `DomApplier` and check that it
-refuses the template-node golden in `refused/`, run the benchmark's NX app on `@nx-lang/sdk-wasm`
-under jsdom, and check that the benchmark harness refuses an app that is not keyed. Build the
+refuses the template-node golden in `refused/`; run every session script of
+`specs/value-stream/runtime/` with no realized item, undo or reload step on a `DomSink` and on the
+byte path with a `DomApplier`, comparing the two containers after every step; test `listen`,
+`mountSession` and the sink's template clones and text in place; check that a bundle of the root
+entry holds no module of `@nx-lang/ir-runtime`; run the benchmark's NX app on its three paths under
+jsdom; and check that the benchmark harness refuses an app that is not keyed. Build the
 workspace first; `pnpm -r build` builds every package in order. The app's test reads the SDK's
 build from `bindings/wasm/dist`, which this package cannot declare (the SDK depends on it): without
-that build its two tests are skipped with a message, and under CI (`CI` set) they fail. The
+that build its tests are skipped with a message, and under CI (`CI` set) they fail. The
 harness test needs Chromium (`CHROME`, or playwright-core's own) and is skipped without it. In
 CI it runs only in the report-only `dom-performance` job, so a failure there shows on that job but
 does not fail the workflow; run it locally when changing the harness.
@@ -135,22 +234,19 @@ for three apps:
   `bench/jfb/vendor/` as the upstream toolchain built them at a pinned commit, with their
   licenses and the versions in `vendor.json`. `node bench/jfb/vendor.mjs [commit]` rebuilds them
   (it needs git, npm and the network).
-- NX: `bench/jfb/app.nx`. Every row's `tr`, `td`, `a` and `span` is an intrinsic element, so NX
-  builds, keys and updates every row; two external components carry the events, since intrinsic
-  elements take no handlers: `Rows` makes the `tbody`, keeps the rows in content order and takes
-  their clicks, and `Command` makes each top-bar button. The rows are `Rows`' content, so the
-  tbody's children are placed by the benchmark's own `reconcile` in `bench/jfb/nx/factories.js`
-  (with a clear and a one-fragment create as fast paths), not by `DomApplier`'s list operations;
-  the report says so. As in the other apps, the host builds the
-  row data with the benchmark's label generator and passes it in the create and append actions.
+- NX: `bench/jfb/app.nx`. The `tbody` and every row's `tr`, `td`, `a` and `span` are intrinsic
+  elements, so NX builds, keys and updates every row and its own list operations insert, move and
+  remove the `tr`s. Two external components carry the events, since intrinsic elements take no
+  handlers: `DataTable` makes the `table` around the `tbody` and takes every row's clicks with one
+  `listen`, and `Command` makes each top-bar button. As in the other apps, the host builds the row
+  data with the benchmark's label generator and passes it in the create and append actions.
 
-The NX app runs in three columns: on `@nx-lang/sdk-wasm`'s session with `DomApplier`; on the
-TypeScript runtime's first build through the byte path with `DomApplier`; and on that first build
-replayed to `DomSink`'s prototype (`bench/jfb/nx/dom-sink-spike.js`) with no batch. The last two
-dispatch to no session yet, so they render the page again on each create and are timed on the create
-rows only; the session of the build on the page is kept until the next build replaces it, as the
-other columns keep their state, so the benchmark's forced collection before a timed click finds the
-engine in use and the memory row counts a live session.
+The NX app runs in three columns, each holding one session for the whole page and flushing after
+each dispatch: on `@nx-lang/sdk-wasm`'s session with `DomApplier`; on the TypeScript runtime's
+session through the byte path with `DomApplier`; and on `DomSink` under `mountSession`, the column
+the gate is judged on. A probe page, which no column times, measures the engine's first build
+alone, a create's script by part (with part H's `DomSink` prototype, `bench/jfb/nx/dom-sink-spike.js`,
+beside `DomSink`), and checks that both sinks build what `DomApplier` builds.
 
 `scripts/bench-jfb.mjs` builds the NX pages (`app.nx` compiled with the SDK, bundled with esbuild in
 production mode), runs the benchmark's keyed checks on every app and reports none that fails them,
