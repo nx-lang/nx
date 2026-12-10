@@ -3131,7 +3131,7 @@ front, removals, a clear, a refill, label updates after moves (the clone's hole 
 component in every row and an external with content; and a reset in the middle. No DOM difference
 was found. The findings below are what remains.
 
-### 🟡 Fixed - RF76 A mounted session cannot be taken down: `session.dispose()` leaves the factory views undisposed, the container's content and its capture listeners in place, and every later event an error
+### ✅ Verified - RF76 A mounted session cannot be taken down: `session.dispose()` leaves the factory views undisposed, the container's content and its capture listeners in place, and every later event an error
 
 - **Severity:** Medium
 - **Confidence:** High
@@ -3155,8 +3155,9 @@ was found. The findings below are what remains.
   the teardown send nothing instead of reporting. On a failed start, dispose what the sink built
   before rethrowing. Say in D11 and the README which it is, and test that `dispose` runs.
 - **Fix:** `mountSession` returns an `NxMount` (`{ session, unmount(), [Symbol.dispose] }`), as the owner chose; `unmount` disposes the session, cancels a queued flush, calls `DomSink.dispose()` (every view disposed once, container emptied, `Delegation.dispose()` removes the capture listeners, dispatches disconnected) and is idempotent; a dispatch after it sends and reports nothing. A start that throws disposes the views already made and empties the container before rethrowing. D11, the `dom-applier` delta (two scenarios), *As built (part C2)* and the README say so. The `console.error` test now fails a flush by fuel; new tests: unmount, a remount adding one listener set, a failed start (`test/session.test.ts`).
+- **Verification:** At `bc0e038f`. `mountSession` returns `NxMount` (`mount.ts`); `unmount` is guarded by `unmounted`, disposes the session, then `DomSink.dispose()` (dispatcher dropped, `clear()`, `Delegation.dispose()`); the queued flush returns at once. Probed in jsdom besides the three new tests: every view disposed once, container empty, `removeEventListener` called once per listened type, a second `unmount` and `[Symbol.dispose]` do nothing, a click and a kept context after it send and report nothing, an `unmount` from `onDispatched` is clean, and a failed start disposes what it made, empties the container and removes the listeners (`sink.dispose()`). D11 (signature, *Teardown*), the `dom-applier` delta (requirement and *Unmounting disposes the views*), `design.md`'s interface listing and the README agree with the code and with each other. Two edges are new findings: `unmount` called from a factory's `update` (RF84) and `context.listen` after `unmount` (RF87).
 
-### 🟡 Fixed - RF77 The size table gives `@nx-lang/ir-runtime/session` as 158 KB, which is one file; the entry bundled is 327 KB (106 KB gzipped)
+### ✅ Verified - RF77 The size table gives `@nx-lang/ir-runtime/session` as 158 KB, which is one file; the entry bundled is 327 KB (106 KB gzipped)
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3173,8 +3174,9 @@ was found. The findings below are what remains.
   single-file ones and name what the single file leaves out), in the design and wherever the PR
   quotes them.
 - **Fix:** *As built (part C2)*'s size table now gives every row as a bundled entry: the guarded `@nx-lang/ir-runtime/session` 326,750 / 106,266 and the metered 366,379 / 118,573 (esbuild, minify, gzip 9; matching this review), says what the old single-file figures left out, adds `@nx-lang/web/session` with the runtime bundled (343,482 / 111,618 at `112d5e3c`), a column after the RF76 to RF81 fixes (root 33,697 / 11,131, session entry with the runtime external 18,021 / 6,307, with it 344,115 / 111,860; the harness's `nx-sink` page 345,943 / 112,684 and `nx-ts` 352,672 / 114,282, from the harness's own report), and a sentence on what a `DomSink` page carries (about 344 KB / 112 KB). The PR description, if it quotes the old rows, is not edited here (no GitHub changes in this pass).
+- **Verification:** The size table's rows are bundled entries, and every figure of its last two columns that this pass rebuilt with esbuild (minify, gzip 9) at `bc0e038f` reproduces to the byte: root 33,697 / 11,131; `@nx-lang/web/session` with the runtime external 18,021 / 6,307 and bundled 344,115 / 111,860; guarded runtime 326,750 / 106,266; metered 366,379 / 118,573. The paragraph names what the old rows left out, and no 158 KB figure is left outside that sentence. The two harness-page rows were not rebuilt in this pass.
 
-### 🟡 Fixed - RF78 The equivalence test compares `innerHTML`, which cannot see what `DomSink` does differently: text-node boundaries, placeholders, properties and namespaces
+### ✅ Verified - RF78 The equivalence test compares `innerHTML`, which cannot see what `DomSink` does differently: text-node boundaries, placeholders, properties and namespaces
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3195,8 +3197,9 @@ was found. The findings below are what remains.
   properties with a `select`, a sole-content hole that changes between text, nothing and an
   element, and two list holes in one parent.
 - **Fix:** `bothWays` compares `structure()` (`test/structure.ts`): one line per node with the element's namespace, sorted attributes and the `value` / `checked` / `selected` properties of form elements, and every text node and comment on its own line with its data. New `test/equivalence.test.ts` compiles a program with the SDK (skipped without `bindings/wasm/dist`, failing under CI, as `app.test.mjs` does) and compares both paths after every argument change and a reset for SVG with attribute holes, `input`/`select`/`option`/`textarea` properties, a sole-content hole cycling through text, an element, an int and `""`, a hole with no else, and two list holes with static text and a hole between them; plus a check that the dump distinguishes split text, an HTML vs SVG `circle` and a typed `value`, which `innerHTML` does not. No difference found. D11, the `dom-applier` delta and the README say "node by node" instead of "serializes identically".
+- **Verification:** `bothWays` and `test/equivalence.test.ts` compare `structure()`. Mutated to check: with `DomSink`'s built `fragmentOf` changed to append an empty text node after every text item (same `innerHTML`), both equivalence tests fail with "the two containers differ" at the first compared step (`Forms start`, `environment-reuse ... start`); restored, 42 of 42 pass. The dump prints namespace, sorted attributes, `.value` / `.checked` / `.selected` and each text node and comment on its own line. D11, the delta and the README say "node by node".
 
-### 🟡 Fixed - RF79 With `flush: "sync"`, a factory that dispatches from `update` is called again for every nested flush: one field change gave 616 `update` calls, a stack overflow and a broken session
+### ✅ Verified - RF79 With `flush: "sync"`, a factory that dispatches from `update` is called again for every nested flush: one field change gave 616 `update` calls, a stack overflow and a broken session
 
 - **Severity:** Medium
 - **Confidence:** High
@@ -3219,8 +3222,9 @@ was found. The findings below are what remains.
   when the running one returns. Test a dispatch made in `update` under both modes (same final DOM,
   one `update` per change).
 - **Fix:** `DomSink.end()` (and `DomApplier`'s batch end) takes the dirty set before the `update` loop; `mountSession` never flushes inside a flush: under `"sync"` a dispatch during a flush marks another flush, run once when the running one returns. Tested under both modes on `rows` with a row command whose `update` dispatches an append: one `update`, flush depth 1, six rows, no error (fails with both fixes reverted; the depth check fails with the mount guard alone reverted). D11 and the README allow a dispatch from `update` and say how it is flushed.
+- **Verification:** No recursion in either mode: `DomSink.end()` and `DomApplier`'s batch end take the dirty set before the loop, and `mountSession`'s `flush` marks `again` while one runs (`"sync"`) or queues the next microtask (`queued` is cleared at the start of a flush, so a dispatch made during it is never dropped). Both tests pass (one `update`, depth 1, six rows). Taking the set first cannot lose an update: a field changed during the loop is added to the new set and updated by the flush that follows. What it does lose is the old loop's skipping of a view freed during the loop (RF84), and the guard covers only the flushes the mount itself starts (RF85); both are new, Low findings, and the reported defect (616 calls, stack overflow, broken session) is gone.
 
-### 🟡 Fixed - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
+### ✅ Verified - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
 
 - **Severity:** Low
 - **Confidence:** High (the first two probed in jsdom, the third in headless Chromium 158)
@@ -3254,8 +3258,9 @@ was found. The findings below are what remains.
   consider a development-time warning from `listen`. Add to the README that the delegated dispatch
   and, for a user's event, its flush come before the element's own listeners.
 - **Fix:** `Delegation.handle` walks `event.composedPath()` up to the container (and takes `path[0]` as a non-bubbling event's target), so an element in an open shadow root is found; a closed shadow root and non-composed events are documented as not delegated. An element outside the container is documented (README *Delegated events*, D11 *Delegation limits*) as sending nothing, with the factory's own `addEventListener` as the way; no warning was added. The README now gives both orders of the default flush against the element's own listeners. Tests: jsdom (`test/dom.test.ts`: the shadow-root click and focus reach the inner element, the host's own click the wrapper, an outside dialog sends nothing; fails with the old `parentNode` walk) and Chromium via playwright-core (`test/browser/delegation-order.test.mjs`, added to `pnpm test` and CI's `dom-performance` step).
+- **Verification:** `Delegation.handle` walks `event.composedPath()` to the container: the nearest listener inside an open shadow root is found before the host's wrapper, a non-bubbling event takes `path[0]`, and a closed root's event is seen at its host as documented. Mutated to check: with the built `handle` walking `parentNode` from `event.target` again, the shadow-root test in `dom.test.ts` fails. `test/browser/delegation-order.test.mjs` passes in Chromium 1243 with `CHROME` set (both orders), is skipped with a reason when no Chromium is found (probed with `CHROME` unset and playwright's browser path absent: `pnpm test` exit 0, 2 skipped), and throws only under `NX_JFB_REQUIRE_BROWSER`, which only the `dom-performance` job sets (`continue-on-error`, after its own Chromium install and a build that makes `packages/web/dist`); the build job's `pnpm test` skips it. So the order is asserted in CI only in a job that cannot fail the workflow, which is as the harness test already is. README and D11 give the limits and both orders.
 
-### 🟡 Fixed - RF81 A factory `dispose` that throws during a reset leaves the old page on screen with every control dead, disposes the other views twice, and repeats on each reset
+### ✅ Verified - RF81 A factory `dispose` that throws during a reset leaves the old page on screen with every control dead, disposes the other views twice, and repeats on each reset
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3273,8 +3278,9 @@ was found. The findings below are what remains.
   so a reset always leaves a consistent sink; and empty the container in `DomSink.clear()` as
   `DomApplier` does, so a failed reset does not leave dead controls on screen. Test it.
 - **Fix:** `clear()` in `DomSink` and `DomApplier` marks the views freed, empties every table, disposes from a copy with each `dispose` in its own `try`, empties the container, finishes the reset, then reports the first error to the new `onError` option (`DomSinkOptions`, set by `mountSession` to its own; `DomApplierOptions`; default `reportError` / `console.error`). Tested in both: the reset succeeds, each view is disposed once, the error is reported once, the new page's controls work, and the next reset disposes each new view once.
+- **Verification:** `clear()` in both classes marks the views freed, replaces every table, then `disposeAll` on a copy, then empties the container, then reports. Both tests pass; probed under `mountSession` with a view whose `dispose` throws every time: the reset succeeds with one report and the new page built, every view is disposed, and `unmount` afterwards does not throw and removes the listeners. No double dispose was found on any path (`release` removes from `views` before disposing; `dispose()` after a `clear()` finds none). One point on the order is a new finding: the report is made inside `clear()`, before the reset has built the new page, not after the reset finished as D11 and the option's comment say (RF86).
 
-### 🟡 Fixed - RF82 The gate app finds a row's id by reading the DOM in app code, which js-framework-benchmark marks as manual event delegation; the report does not say so
+### ✅ Verified - RF82 The gate app finds a row's id by reading the DOM in app code, which js-framework-benchmark marks as manual event delegation; the report does not say so
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -3299,8 +3305,9 @@ was found. The findings below are what remains.
   so a published table carries it; nothing to change in the app until NX elements can carry a
   handler or a `data-id`.
 - **Fix:** `scripts/bench-jfb.mjs`'s markdown report adds, under the main table when an NX column ran, that `DataTable`'s `args` reads the row id from the first cell and the kind of click from the link's class in the app's factory, where React's and Solid's apps bind the id through the framework, and that upstream marks this as manual event delegation (no issue number given, since the review's was from memory). The README's harness section says the same; *As built (part C2)* lists it. No change to the app.
+- **Verification:** `scripts/bench-jfb.mjs` adds the paragraph under the table whenever an `nx-` column ran, the README's harness section and *As built (part C2)* say the same, and the app is unchanged.
 
-### 🟡 Fixed - RF83 *As built (part C2)* reads create 1k as 0.90x React and "met", and the sink's gain as "about 2.9 ms (36%)"; its own script times and this review's passes put both lower
+### ✅ Verified - RF83 *As built (part C2)* reads create 1k as 0.90x React and "met", and the sink's gain as "about 2.9 ms (36%)"; its own script times and this review's passes put both lower
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -3343,6 +3350,7 @@ was found. The findings below are what remains.
   create 1k with this review's two), and point to the script times as the steadier reading. Give
   the sink's gain as about 2 ms with its range. No change to open question 16.
 - **Fix:** *As built (part C2)*: the gate paragraph now says gate 3 is met by swap only; create 1k, create 10k and clear are within the noise of 1.10x, not decided, with the review's ranges; a new *Create 1k (RF83)* paragraph gives create 1k as about 1.0 to 1.3x React (noise), names the 83.5 ms React median it rested on and the review's 1.02 and 1.31, and points to the script times (24 to 26 ms against 13 to 18) to expect about 1.1 to 1.2x on a quiet machine; the closing sentence says the create rows are within the noise and the flush rows clearly above. The sink's gain reads "about 2 ms (0.7 to 3.0 across the pairings, a fifth to a third of the spike's time)" with the per-pass figures. Open question 16's summary of part C2's passes now gives create 1k the same way; its question and recommendation are unchanged. The table itself is left as measured.
+- **Verification:** The gate paragraph gives gate 3 as met by swap only, with create 1k, create 10k and clear within the noise and not decided; *Create 1k (RF83)* names the 83.5 ms React median, the review's 1.02 and 1.31 and the script times; the sink's gain reads about 2 ms (0.7 to 3.0) with the per-pass figures; open question 16's summary matches. No "met by create 1k", "2.9 ms" or "36%" is left. The benchmark was not run again in this pass. (The prose's "about 1.0 to 1.3x" leaves the table's own 0.90 to the sentence before it, which is enough.)
 
 ## Verification 2026-12-10 12:19 (part C2)
 
@@ -3408,15 +3416,139 @@ way to take a mount down (RF76), and `flush: "sync"` recurses when a factory dis
 
 ### Fixes (2026-12-10, RF76 to RF83)
 
-All eight findings are fixed and await verification by the reviewer.
+All eight findings are fixed; the 12:56 verification below verified them.
 
 | ID | Status | Fix |
 | --- | --- | --- |
-| RF76 | 🟡 Fixed | `mountSession` returns `NxMount` with an idempotent `unmount` (session, views, container, listeners); a failed start disposes its views |
-| RF77 | 🟡 Fixed | The size table gives bundled entries: guarded runtime 326,750 / 106,266, metered 366,379 / 118,573, plus a column after the fixes |
-| RF78 | 🟡 Fixed | Equivalence compares a structural dump; SDK-compiled programs add SVG, form properties, sole-content holes and two list holes |
-| RF79 | 🟡 Fixed | `end()` takes the dirty set first; `mountSession` flushes after a running flush, never inside it; tested in both modes |
-| RF80 | 🟡 Fixed | Delegation walks the composed path (open shadow roots); limits and both flush orders documented; Chromium order test |
-| RF81 | 🟡 Fixed | `clear()` in both classes empties its tables first, disposes each view once past a throw, and reports the first error to `onError` |
-| RF82 | 🟡 Fixed | The harness report and README carry the manual-event-delegation note |
-| RF83 | 🟡 Fixed | *As built* gives create 1k as about 1.0 to 1.3x React (noise, expect 1.1 to 1.2x) and the sink's gain as about 2 ms (0.7 to 3.0) |
+| RF76 | ✅ Verified | `mountSession` returns `NxMount` with an idempotent `unmount` (session, views, container, listeners); a failed start disposes its views |
+| RF77 | ✅ Verified | The size table gives bundled entries: guarded runtime 326,750 / 106,266, metered 366,379 / 118,573, plus a column after the fixes |
+| RF78 | ✅ Verified | Equivalence compares a structural dump; SDK-compiled programs add SVG, form properties, sole-content holes and two list holes |
+| RF79 | ✅ Verified | `end()` takes the dirty set first; `mountSession` flushes after a running flush, never inside it; tested in both modes |
+| RF80 | ✅ Verified | Delegation walks the composed path (open shadow roots); limits and both flush orders documented; Chromium order test |
+| RF81 | ✅ Verified | `clear()` in both classes empties its tables first, disposes each view once past a throw, and reports the first error to `onError` |
+| RF82 | ✅ Verified | The harness report and README carry the manual-event-delegation note |
+| RF83 | ✅ Verified | *As built* gives create 1k as about 1.0 to 1.3x React (noise, expect 1.1 to 1.2x) and the sink's gain as about 2 ms (0.7 to 3.0) |
+
+## New Findings Discovered During 2026-12-10 12:56 Verification
+
+### 🔴 Open - RF84 The `update` loop no longer skips a view freed while it runs: `unmount` from a factory's `update` reports `nx-session-sink` after the unmount, and under `DomApplier` a nested batch's freed views are updated after their `dispose`
+
+- **Severity:** Low
+- **Confidence:** High (both probed in jsdom at `bc0e038f`)
+- **Evidence:** `DomSink.end()` (`dom-sink.ts:500-504`) and `DomApplier`'s batch end
+  (`dom.ts:327-331`) now loop over a set taken before the loop. `release` and `clear()` remove a
+  freed view from `this.dirty`, which is no longer the set being walked, and the loop does not
+  look at `freed`.
+  - *`unmount` during a flush.* `rows` with 30 rows under `mountSession`; the first row's `update`
+    calls `mount.unmount()` (a view that closes its page). `unmount` returns, the container is
+    emptied, and the loop goes on to the next dirty view, whose `hostFields` throws
+    `type 2 is not defined` out of the sink's `end`: `onError` receives `nx-session-sink` after the
+    unmount, in both flush modes. D11, the delta and the README say a mount taken down reports
+    nothing. An `unmount` from `onDispatched` is clean.
+  - *A nested batch under `DomApplier`.* A host that applies the reply inside `send`, as
+    `bench/jfb/nx/wasm.js:22-27` and `ts.js:16` do, applies a batch inside the outer batch's loop
+    when an `update` dispatches. With the same 30 rows and the first row's `update` dispatching
+    `Clear`: the nested batch disposed all 30 row views, and the outer loop then called `update`
+    on rows 11 and 21, after their `dispose`. Before `3b7ee61a` the loop walked `this.dirty`, from
+    which `releaseNode` deletes, so a freed view was skipped; this is new with the RF79 fix. A
+    factory that touches what its `dispose` released (an observer, a chart) throws there, which
+    breaks the applier.
+- **Recommendation:** In both loops skip a record that is freed (`if (rec.freed) continue`, checked
+  per iteration), and add the two cases to the tests. That keeps "once per call" and restores
+  "never after `dispose`".
+
+### 🔴 Open - RF85 "Never inside it" holds only for flushes the mount starts: under `flush: "sync"` a dispatch from `update` during a flush the host called runs a nested `session.flush()`
+
+- **Severity:** Low
+- **Confidence:** High (probed; the nested flush gave the right DOM in the case tried)
+- **Evidence:** The guard is `mountSession`'s own `flushing` flag (`mount.ts:93-118`), set only by
+  its `flush`. A host drives `mount.session` directly for `setArguments`, `setEnvironment`,
+  `dispatchActions`, `flush` and `reset`. Probed on `rows` under `"sync"`: with a dispatch pending
+  and the host calling `mount.session.flush()`, the changed row's `update` dispatched and the
+  mount flushed inside the host's flush (depth 2). The result was right (one `update`, six rows, no
+  error), because `end()` takes its set first; but `this.frame` and `pendingSelects` are still
+  swapped under the outer call, which RF79 named, and the delta's "A dispatch made while a flush
+  runs SHALL be flushed after that flush returns, never inside it", D11's "never flushes inside a
+  flush" and the README's sentence are not true of this path. The test's depth check wraps
+  `session.flush` but only ever enters it through the mount. Under `"microtask"` the depth is 1.
+  A factory that dispatches while it is being made during a host's `reset()` or flush is the same
+  path and was not probed.
+- **Recommendation:** Let the sink say when it is inside a call (set a flag in `begin`, clear it
+  after `end`'s loop, or have `mountSession` wrap the session's `flush` and `reset`), and have the
+  mount's `flush` defer on that instead of on its own flag, running the extra flush when the
+  outer call has returned (a microtask is enough for a host-called flush). Or narrow the three
+  sentences to "a flush `mountSession` runs". Test a host-called flush under `"sync"`.
+
+### 🔴 Open - RF86 A throwing `dispose` is reported before the reset has built the new page, not after it, and an `onError` that throws there fails the reset
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `clear()` calls `this.report` as its last statement in both classes
+  (`dom-sink.ts:536-540`, `dom.ts:287-291`), and `clear()` runs at the start of the reset
+  (`begin`, `dom-sink.ts:266-268`; before `applyContents`, `dom.ts:232-234`). Probed under
+  `mountSession`: when `onError` received the `dispose` error the container had 0 children and 0
+  buttons; the 8 buttons came after. D11 says the reset "finishes the reset; the first error then
+  goes to the sink's `onError`", the options' comments say "after every other view has been
+  disposed and the reset finished / applied", and the fix note and both tests' names say "after
+  the reset"; the tests read `errors` once `reset()` has returned and cannot tell. It matters when
+  the handler acts on what it is told: an `onError` that shows the error in the page writes into a
+  container the reset then overwrites, and one that throws (a test's handler that rethrows)
+  throws out of the sink's `begin`, so the reset fails with `nx-session-sink` (probed: note
+  `onError threw`) although every view was disposed; the next reset succeeds.
+- **Recommendation:** Keep the first error in a field and report it when the reset's call ends
+  (`end()` in the sink, after `applyContents` in the applier, and after `delegation.dispose()` in
+  `DomSink.dispose()`), inside a `try` so a throwing handler cannot break the reset. Or change the
+  three texts to say the report comes once the views are disposed and the container emptied,
+  before the new page is built.
+
+### 🔴 Open - RF87 `context.listen` called after `unmount` puts a capture listener back on the container
+
+- **Severity:** Low
+- **Confidence:** High (probed)
+- **Evidence:** `Delegation.dispose()` removes the listeners and clears `types`, but the object
+  stays usable, and a context a factory kept still reaches `delegation.listen`
+  (`dom-sink.ts:1081-1088`), which does not look at `rec.freed`. Probed: after `mount.unmount()`,
+  `context.listen(element, "keydown", ...)` from a kept context called
+  `container.addEventListener("keydown", ..., true)`. Nothing is dispatched (the record is freed),
+  but the container keeps a listener, and through its closure the sink, for as long as the
+  container lives; a view that calls `listen` from a late callback (an image's `load`, a timer)
+  does this on every unmount. The same holds after a reset for a freed node's context, where the
+  listener is merely unused. `DomApplier` has no teardown at all, so its listeners always stay;
+  that was not part of RF76 and is noted only.
+- **Recommendation:** Make `listen` do nothing for a freed record (as `dispatch` returns `false`),
+  or have `Delegation.dispose()` mark itself disposed and ignore later `listen` calls. One
+  assertion in the unmount test covers it.
+
+## Verification 2026-12-10 12:56 (RF76 to RF83)
+
+At `bc0e038f` (fix commits `3b7ee61a`, `c490a0e3`, `ed23e863`, `c797efa4`, `bc0e038f`). Each fix
+was checked in the code, the tests, the workflow and the documents. No code was changed; the probe
+tests and the two mutations (made to the built `dist` files and restored) are not in the
+repository, and `git status` was clean after each.
+
+**Run:**
+- `pnpm install --frozen-lockfile` at the repository root: exit 0, nothing to change.
+- `packages/web` `pnpm test` with `CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`:
+  exit 0; 42 of 42 and 6 of 6, 0 skipped.
+- `packages/web` `pnpm test` with `CHROME` unset: exit 0; 42 of 42, and 4 of 6 with 2 skipped
+  ("no Chromium at ...chromium-1248..."; playwright-core's own build is not installed here). The
+  same with playwright's browser path absent; with `NX_JFB_REQUIRE_BROWSER=1` and no browser the
+  order test fails, as meant.
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok`.
+- `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.2.0 validate add-typescript-session --strict`:
+  valid.
+- Mutations: an empty text node after each text item in `DomSink` fails both equivalence tests
+  (RF78); a `parentNode` walk in `Delegation.handle` fails the shadow-root test (RF80).
+- Sizes rebuilt with esbuild: RF77's five entry rows reproduce exactly.
+- Not run again: the benchmark (RF83 is a wording fix) and the two harness-page sizes.
+
+- **Verified (8):** RF76, RF77, RF78, RF79, RF80, RF81, RF82, RF83.
+- **Reopened (0).**
+- **New (4):** RF84 to RF87, all Low.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF84 | Low | High | The `update` loop does not skip a view freed during it: `unmount` from `update` reports `nx-session-sink` after the unmount; under `DomApplier` with a synchronous `send`, views a nested batch disposed are updated afterwards (new with the RF79 fix) |
+| RF85 | Low | High | Under `"sync"`, a dispatch from `update` during a flush the host called on `mount.session` flushes inside it; "never inside it" holds only for the mount's own flushes |
+| RF86 | Low | High | A throwing `dispose` is reported with the container empty, before the reset builds the new page, where D11 and the comments say after; an `onError` that throws there fails the reset |
+| RF87 | Low | High | `context.listen` after `unmount` adds a capture listener back to the container |
