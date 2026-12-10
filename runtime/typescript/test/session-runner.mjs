@@ -16,12 +16,12 @@ import * as guardedEntry from "../dist/src/session/index.js";
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
 
-/** The kinds of step a later part of the session runs: a script stops at its first one. */
+/** The kinds of step a later stage of the session runs (`reload`, stage 3): a script stops at its first one. */
 export const cut = ["reload"];
 
 /** What the runs counted: the steps run, and the comparisons of identity records. */
 export const counts = { steps: 0, identities: 0 };
-/** The scripts cut at a step a later part runs, each with its step. */
+/** The scripts cut at a step a later stage runs, each with its step. */
 export const cutAt = [];
 
 const programs = new Map();

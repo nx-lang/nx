@@ -94,7 +94,7 @@ if (stopped > 0) {
   console.log(`# ${stopped} scripts stopped at a step Rust failed naming maxStackBytes, an expected difference (docs/nx-ir-format.md, The stack)`);
 }
 if (cutAt.length > 0) {
-  console.log(`# ${cutAt.length} scripts cut at a step a later part runs`);
+  console.log(`# ${cutAt.length} scripts cut at a step a later stage runs`);
 }
 if (found === 0) {
   console.log(`# session stress: ${root} holds no script`);

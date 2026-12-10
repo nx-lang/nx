@@ -306,6 +306,7 @@ fn without_reloads() -> bool {
 
 /// Writes a run as a script under `dir`, with the batches and the expected file the script
 /// runner records for it. The script's session must end holding what the run's holds.
+#[allow(clippy::too_many_arguments)]
 fn emit(
     dir: &Path,
     corpus: &BTreeMap<String, CorpusProgram>,

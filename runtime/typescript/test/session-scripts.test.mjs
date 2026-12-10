@@ -8,7 +8,8 @@
  * and how many tokens were stale; for a failure its code and limit, and for a failed flush the
  * inputs it discarded. After every failed step `$session.dump` is compared with the state the
  * design gives for its kind: the last flushed state with the inbound sequence kept after a failed
- * flush or reset, and the state before the step otherwise.
+ * flush or reset, and the state before the step otherwise. After every undo it is compared with
+ * the state before the undone call.
  *
  * `cut` names the kinds of step this runtime does not run yet; a script is run up to its first
  * such step, and the run prints which scripts were cut and where.
@@ -74,7 +75,7 @@ for (const name of readdirSync(scriptsRoot).sort()) {
 
 /**
  * What each call of a script gives under its options, the start first: `ok`, or the failure's code
- * with `:` and the limit's name. The steps stop at the first one a later part runs.
+ * with `:` and the limit's name. The steps stop at the first one a later stage runs.
  */
 function outcomesOf(script) {
   const outcome = (run) => {
@@ -181,7 +182,7 @@ for (const file of only === undefined && existsSync(probesRoot) ? readdirSync(pr
         }
         for (const [value, wanted] of cases) {
           const found = outcomesOf({ ...script, options: { ...script.options, ...fixed, [swept]: value } });
-          // A script cut at a later part's step is compared up to there.
+          // A script cut at a later stage's step is compared up to there.
           sameJson(found, wanted.slice(0, found.length), `with ${under}${swept} ${value} the outcomes of the calls`);
           probed += 1;
         }
@@ -197,7 +198,7 @@ console.log(`# limit probes: ${sweeps} sweeps, ${probed} runs`);
 console.log(`# session scripts: ${passed} of ${scripts} pass, ${counts.steps} steps run on three runs`);
 console.log(`# identity records: ${counts.identities} comparisons of the identity paths and the reload paths with Rust's`);
 if (cutAt.length > 0) {
-  console.log(`# ${cutAt.length} scripts cut at a step a later part runs:`);
+  console.log(`# ${cutAt.length} scripts cut at a step a later stage runs:`);
   for (const line of cutAt) {
     console.log(`#   ${line}`);
   }

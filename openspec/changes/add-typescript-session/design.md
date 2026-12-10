@@ -1367,9 +1367,10 @@ were. `NX_SESSION_STRESS_SHARD=<i>/<n>` splits a directory between processes.
   script, and the summary says how to replay it.
 
 **What the replay found.** Run here over the four default seeds of 40 steps (408 scripts), 24
-seeds of 100 steps from seed 5000 (2,448 scripts): every batch, count, failure and restored
-state is Rust's, over 293,000 steps, each on three runs. 27 of the 2,856 scripts were stopped at
-a `maxStackBytes` step of a debug build of the Rust test. Two differences were found on the way and
+seeds of 100 steps from seed 5000 (2,448 scripts) and 16 seeds of 60 steps from seed 777000
+(1,632 scripts): every batch, count, failure and restored state is Rust's, over 429,000 steps,
+each on three runs. 42 of the 4,488 scripts were stopped at a `maxStackBytes` step of a debug
+build of the Rust test. Two differences were found on the way and
 fixed, neither in Rust:
 
 - *An object compared with itself.* `sameWritten` took one object for the same as itself. Rust's
