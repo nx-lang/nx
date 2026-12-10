@@ -76,8 +76,9 @@
       `DomApplier`; a test that "update every 10th" calls no factory's `update`.
 - [x] 3.3 `scripts/bench-jfb.mjs` and `bench:jfb`: headless Chromium, the keyed checks, the nine
       rows, the upstream CPU slowdowns and warm-ups, trace-based timing from the click to the end
-      of the paint, D12's full run and gate run, memory by forced collection and
-      `JSHeapUsedSize`, bundle sizes, JSON and markdown output with the gate's four results and
+      of the paint, D12's full run and gate run, memory as the JS heap after a forced collection
+      (`JSHeapUsedSize`, not upstream's `measureUserAgentSpecificMemory()`, which is recorded
+      beside it; D12), bundle sizes, JSON and markdown output with the gate's four results and
       which DOM the factories built.
 - [x] 3.4 CI `dom-performance` job, report-only, writing the table to the job summary.
 - [x] 3.5 The create rows on stage 1's first build through the byte path and `DomApplier`, as a
@@ -95,7 +96,8 @@
       `nx-ir-templates`, and, on the byte path only, writes the batch with its string table and
       frees and checks `maxBatchCells` (D4). Stage 1's encoder tests pass through it.
 - [ ] 4.2 `session/sink.ts`: `NxSink`, `SinkFrame`, `SinkValue` and the op log reused across
-      calls; replay after a successful commit, passing the op log's own objects.
+      calls; replay after a successful commit, passing the op log's own objects. It replaces part
+      H's seam (`$session.start` and `session/first-build.ts`), and the benchmark pages move to it.
 - [ ] 4.3 A throwing sink: the call throws `nx-session-sink`, the session is broken, every call
       but `reset` and `dispose` is refused with `nx-session-sink`, and `reset` mends it.
 - [ ] 4.4 Tests: a recording sink sees the decoded byte batches' ops, in order, with the same ids;
@@ -262,7 +264,10 @@
 ## 13. Part C2: the gate run
 
 - [ ] 13.1 Move the NX app's `Rows` and `Command` factories to `listen`, add the NX `DomSink` and
-      the TypeScript byte path with `DomApplier` columns.
+      the TypeScript byte path with `DomApplier` columns. Place the tbody's rows as the owner
+      answers open question 14 (recommended: NX's own list ops, not `Rows`' `reconcile`), and
+      write `data-id` and `aria-hidden` if hyphenated attribute names have landed
+      (`specs/future.md`).
 - [ ] 13.2 Run the gate on the machine the owner names, commit the JSON under
       `packages/web/bench/jfb/results/`, and record the result in the PR and in *As built*; a miss
       follows D12's rule.

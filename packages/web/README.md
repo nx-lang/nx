@@ -115,9 +115,12 @@ pnpm --filter @nx-lang/web bench:jfb  # js-framework-benchmark's keyed rows, aga
 ```
 
 The tests apply every golden stream in `specs/value-stream/` to a `DomApplier` and check that it
-refuses the template-node golden in `refused/`, and run the benchmark's NX app on
-`@nx-lang/sdk-wasm` under jsdom. Build the workspace first; `pnpm -r build` builds every package
-in order.
+refuses the template-node golden in `refused/`, run the benchmark's NX app on `@nx-lang/sdk-wasm`
+under jsdom, and check that the benchmark harness refuses an app that is not keyed. Build the
+workspace first; `pnpm -r build` builds every package in order. The app's test reads the SDK's
+build from `bindings/wasm/dist`, which this package cannot declare (the SDK depends on it): without
+that build its two tests are skipped with a message, and under CI (`CI` set) they fail. The
+harness test needs Chromium (`CHROME`, or playwright-core's own) and is skipped without it.
 
 ### The js-framework-benchmark harness
 
@@ -133,7 +136,10 @@ for three apps:
 - NX: `bench/jfb/app.nx`. Every row's `tr`, `td`, `a` and `span` is an intrinsic element, so NX
   builds, keys and updates every row; two external components carry the events, since intrinsic
   elements take no handlers: `Rows` makes the `tbody`, keeps the rows in content order and takes
-  their clicks, and `Command` makes each top-bar button. As in the other apps, the host builds the
+  their clicks, and `Command` makes each top-bar button. The rows are `Rows`' content, so the
+  tbody's children are placed by the benchmark's own `reconcile` in `bench/jfb/nx/factories.js`
+  (with a clear and a one-fragment create as fast paths), not by `DomApplier`'s list operations;
+  the report says so. As in the other apps, the host builds the
   row data with the benchmark's label generator and passes it in the create and append actions.
 
 The NX app runs in three columns: on `@nx-lang/sdk-wasm`'s session with `DomApplier`; on the
@@ -148,9 +154,14 @@ then times each row in headless Chromium as the benchmark does: a fresh page per
 warm-ups and CPU slowdown, and the time from the click's event to the end of the following paint,
 read from a Chrome trace. One full run takes 15 iterations of each row (5 of create 10,000);
 `--runs <n>` makes several and reports the median of their medians, and `--gate` makes the five of
-the gate run. It also reports memory after creating 1,000 rows (a forced collection, then
-`JSHeapUsedSize`), the bundle sizes, which DOM the factories built, and the TypeScript engine's
-first build alone. It writes the table to the console and the JSON to
-`bench/jfb/results/<date>.json`; `CHROME` names the browser, and the options are listed at the top
+the gate run. It also reports memory after creating 1,000 rows: the JS heap after a forced
+collection (`JSHeapUsedSize`), which leaves out DOM and WebAssembly memory, and beside it
+js-framework-benchmark's own measure at the pinned commit, `performance.measureUserAgentSpecificMemory()`
+(the server sends the cross-origin isolation headers it needs); the bundle sizes, which DOM the
+factories built, and the TypeScript engine's first build alone. A failed iteration is retried up
+to three times and then dropped; every failed attempt is listed in the JSON and the report, which
+are written whatever happens. It writes the table to the console and the JSON to
+`bench/jfb/results/<date>.json` (`<date>-2.json` and on when that exists), with whether the working
+tree differed from the commit; `CHROME` names the browser, and the options are listed at the top
 of the script. CI's `dom-performance` job makes one full run and writes the table to its summary;
 a shared runner is too noisy to hold a threshold, so it never fails the workflow.

@@ -689,8 +689,10 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   vendored with their licenses, the pinned versions and `vendor.mjs`, which rebuilds it.
 - **NX** is `app.nx`, bundled with esbuild in production mode with the runtime it uses. Its `Page`
   holds `rows: RowData[]` (keyed by `id`) and `selected: int` as state. Every `tr`, `td` and `a`
-  of a row is an NX intrinsic element, the label is a text child of the intrinsic `a`, and each
-  `tr` carries its row's id as `data-id`. A factory receives its node's fields as `HostField`
+  of a row is an NX intrinsic element and the label is a text child of the intrinsic `a`. Each
+  `tr` was to carry its row's id as `data-id`, but NX's parser does not yet take a hyphenated
+  attribute name (`specs/future.md`), so `Rows` reads the id from the row's first cell and the
+  remove glyph has no `aria-hidden` (*As built*). A factory receives its node's fields as `HostField`
   values and an external component has no content setter (`packages/web/src/dom.ts:36-46`,
   `347-353`), so a label placed in a factory's content would be a field of that node and its
   change a call of the factory's `update`; with the label in an intrinsic `a`, a label update is a
@@ -700,7 +702,7 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   - `Rows`, one instance, whose factory creates the `<tbody>`, takes the rows' `tr` nodes as its
     content and keeps the tbody's children in that order in its `update`, and calls
     `listen(tbody, "click", "onRowClicked", args)`, where `args(event)` reads the row's id from the
-    target's nearest `tr` and whether the target is the remove link, for one `RowClicked` action
+    first cell of the target's nearest `tr` and whether the target is the remove link, for one `RowClicked` action
     (before part C2, its own listener on the tbody calls `dispatch`). A select or label update
     changes no `Rows` field; create, replace, append, swap, remove and clear change its content
     and call its `update` once per batch, which the report states.
@@ -714,10 +716,10 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   <table class="table table-hover table-striped test-data">
     <Rows onRowClicked={clicked}>
       {for row in rows key row.id {
-        <tr class={if row.id == selected { "danger" } else { "" }} data-id={row.id}>
+        <tr class={if row.id == selected { "danger" } else { "" }}>
           <td class="col-md-1">{row.id}</td>
           <td class="col-md-4"><a class="lbl">{row.label}</a></td>
-          <td class="col-md-1"><a class="remove">x</a></td>
+          <td class="col-md-1"><a class="remove"><span class="glyphicon glyphicon-remove" /></a></td>
           <td class="col-md-6"></td>
         </tr>
       }}
@@ -726,7 +728,9 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   ```
 
   The markup is a sketch of the shape (`clicked` stands for the page's handler, and how `Rows`
-  declares its content is task 3.2's); the `rows` corpus program has the same row markup. The report states
+  declares its content is task 3.2's); the `lbl` and `remove` classes, which upstream's rows do not
+  have, let the click handler tell the two links apart. The `rows` corpus program has the same row
+  markup. The report states
   which DOM the factories built (the `tbody` and the top-bar buttons) and which NX built (every
   row).
 - **Row data.** As the upstream apps do, the host builds row data in JavaScript with
@@ -751,10 +755,16 @@ slowdown factor and warm-up iterations for each row. Each measured iteration is 
 time is read from a Chrome trace, from the click event's start to the end of the following paint,
 as that benchmark does. A *full run* measures 15 iterations of each row (5 for create 10k) for
 each app and takes each row's median. A *gate run* is five full runs on one machine; a row's value
-is the median of its five medians. Memory is js-framework-benchmark's method: after creating 1k
-rows, force a collection through the DevTools protocol (`HeapProfiler.collectGarbage`) and read
-`JSHeapUsedSize` from `Performance.getMetrics`; its value is the median over the five runs. The
-result records the machine, the browser version and the commit.
+is the median of its five medians. Memory is the JS heap after a forced collection: after creating
+1k rows, force a collection through the DevTools protocol (`HeapProfiler.collectGarbage`) and read
+`JSHeapUsedSize` from `Performance.getMetrics`; its value is the median of the runs' medians. This
+is not js-framework-benchmark's measure at the pinned commit, which runs `window.gc()`, waits
+40 ms and reads `performance.measureUserAgentSpecificMemory()` (its `Performance.getMetrics` lines
+are commented out), so the values are not comparable with published results; the JS heap also
+leaves out DOM memory and, for `sdk-wasm`, the WebAssembly memory, which is reported beside it.
+The harness records upstream's measure too, from a cross-origin isolated page, as a second
+figure. The result records the machine, the browser version, the commit and whether the tree
+differed from it.
 
 **Gate (judged by the owner, not by a spec):**
 
@@ -785,17 +795,44 @@ js-framework-benchmark `c821254606`. `app.nx` has D12's shape: `Rows` declares a
 for its rows and its `update` reorders the tbody's children (`reconcile`, longest increasing
 run); `Command` makes each top-bar button. Its test (`bench/jfb/app.test.mjs`, under jsdom on
 `sdk-wasm`) counts factory `update` calls: update every 10th and select call none, and create,
-swap, remove and clear call `Rows`' once. The two TypeScript columns time the create rows only,
-since stage 1 has no flush: `$session.start` gains a mode (internal, the spike's seam) that runs the
+swap, remove and clear call `Rows`' once.
+
+The tbody's keyed child list is placed by benchmark code, not by `DomApplier`. The rows are the
+content of the external `Rows`, so `DomApplier` hands its factory the `tr` nodes NX built and
+`Rows.update` places them with the hand-written `reconcile` of `bench/jfb/nx/factories.js`: a
+head and tail scan, a longest-increasing-run move, and two fast paths (`textContent = ""` for a
+clear, one fragment for a create or a whole replace). For create, replace, append, swap, remove
+and clear, the insert, move, remove and clear of the tbody's children are that code's;
+`DomApplier`'s own list ops for an intrinsic parent never run for the table. Update every 10th and
+select change no `Rows` field. The report says so under its table. Whether the gate run may keep
+this is open question 14; part C2's `DomSink` column inherits it until that is answered.
+
+The two TypeScript columns time the create rows only, since stage 1 has no flush: `$session.start` gains a mode (internal, the spike's seam) that runs the
 first build and stops at the op log (`"ops"`), writes the batch (`"batch"`), or replays the op log
 to a sink, here `DomSinkSpike` (`bench/jfb/nx/dom-sink-spike.js`: `ROOT`, `CREATE` and `INSTANCE`,
 each template built once and cloned, holes reached by paths). Its DOM for 1,000 rows equals
-`DomApplier`'s. NX's parser does not yet take a hyphenated attribute name on an element (`<span
-aria-hidden="true" />` is "Invalid element syntax"), so the `tr` carries no `data-id` (`Rows` reads
-the id from the row's first cell) and the remove link's glyph `span` has no `aria-hidden`; the
-keyed check reports that markup difference and passes.
+`DomApplier`'s. These two columns do less than a create through a session: the host passes
+finished `RowData` records as `Main`'s `rows` (`labels.js`'s `buildRows`), so `make(first, labels)`,
+which the session column runs in NX, is not in their time; they keep no session state and rebuild
+the top bar on each click. Their keyed check ("create only") checks that a create makes every row
+anew, which any page that renders again passes. NX's parser does not yet take a hyphenated
+attribute name on an element (`<span aria-hidden="true" />` is "Invalid element syntax";
+`specs/future.md` tracks it), so the `tr` carries no `data-id` (`Rows` reads the id from the row's
+first cell) and the remove link's glyph `span` has no `aria-hidden`. The keyed check requires
+upstream's `aria-hidden` of React and Solid and names NX's exception in the report.
 
-The run (`results/2026-12-10.json`): one full run of 15 iterations (5 for create 10k) and 5 memory
+After the review of part H the harness changed in ways the committed run predates: a failed
+iteration (no single click in the trace, no commit, a check that does not hold) is retried up to
+three times and then dropped, and every failed attempt is listed in the JSON and the report, which
+are written whatever happens; the trace stops 100 ms after the row's check, as upstream's does
+(it was 40 ms); an iteration whose last frame, timer, layout or function call has no commit after
+it is timed to the last commit after the click, as upstream does, and each cell counts those
+fallbacks; the JSON records whether the tree differed from the commit, and a default result file
+of a day that has one gets a suffix. In a one-iteration check of those changes, React's replace,
+select, remove and clear fell back in every iteration (a `FunctionCall` after the only commit),
+so React's values on those rows are timed to that commit; the committed run could not show it.
+
+The run (`results/2026-12-10.json`, made before those changes): one full run of 15 iterations (5 for create 10k) and 5 memory
 samples, at commit `2bc974d5`, in headless Chromium 158.0.8127.88 in a shared cloud container (4
 cores of an Intel Xeon at 2.10 GHz, 16 GB, Linux 6.18, Node 22.23). The container is noisy: each
 cell is the median, in milliseconds, with the range of its iterations; a short pass the same day
@@ -817,14 +854,21 @@ at 81.9 (1.18x). It is not D12's gate run, which waits for the owner's quiet mac
 | startup to first button | 43.6 | 24.7 | 203.4 | 47.4 | 51.5 |
 | bundle, minified / gzip (KB) | 194.6 / 61.2 | 11.6 / 4.8 | 69.1 / 20.5 + 6,593 / 2,237 wasm | 274.0 / 89.5 | 264.6 / 86.9 |
 
-Ratios to React 19 / to Solid: sdk-wasm with `DomApplier` 1.20 / 1.37 (create 1k), 1.20 / 1.50
-(replace), 1.33 / 1.60 (update 10th), 2.11 / 3.00 (select), 0.26 / 1.50 (swap), 1.26 / 1.28
-(remove), 0.99 / 1.25 (create 10k), 1.20 / 1.30 (append), 1.38 / 1.99 (clear); geometric means
-1.09 / 1.58 (React's swap, which moves 998 rows, pulls the first down). The TypeScript byte path
-1.44 / 1.65 on create 1k and 0.99 / 1.24 on create 10k; the spike 1.25 / 1.42 and 1.02 / 1.29.
-Memory of the two TypeScript columns is a first build's, with no session state kept; the sdk-wasm
-column's heap leaves out its 20.7 MB of WebAssembly memory. The sdk-wasm bundle's module is the
-SDK's whole compiler and runtime.
+Ratios to React 19 / to Solid, from this one run and rough: the review's pass of the same kind
+moved single rows by up to about 0.6, so read the first decimal only, and the ranges below are
+those the passes span where they differ. sdk-wasm with `DomApplier`: create 1k 1.0 to 1.2 / 1.4
+(the first pass put it under React's, 66.5 to 69.1), replace 1.2 / 1.5, update every 10th 1.3 to
+1.5 / 1.6, select 1.5 to 2.1 / 3.0, swap 0.3 to 0.4 / 1.5, remove 1.3 / 1.3, create 10k 1.0 / 1.3,
+append 1.2 / 1.3, clear 1.4 to 1.5 / 2.0; geometric means about 1.1 / 1.6 (React's swap, which
+moves 998 rows, pulls the first down). The TypeScript byte path about 1.4 / 1.7 on create 1k and
+1.0 / 1.2 on create 10k; the spike 1.2 to 1.3 / 1.4 and 1.0 / 1.3. Memory is the JS heap after a
+forced collection (`JSHeapUsedSize`), not upstream's `measureUserAgentSpecificMemory()` (D12); it
+leaves out DOM memory, and the sdk-wasm column's leaves out its 20.7 MB of WebAssembly memory.
+Memory of the two TypeScript columns is a first build's, with no session state kept. The harness
+now records upstream's measure as well; the one-iteration check read 4.9 (React), 3.3 (Solid), 4.1
+(sdk-wasm), 5.3 (byte path) and 4.6 MB (spike), and Chromium 158's figure for the sdk-wasm page
+does not count its WebAssembly memory either. The sdk-wasm bundle's module is the SDK's whole
+compiler and runtime.
 
 Script time in the trace's create 1k: React 15.5, Solid 7.3, sdk-wasm 25.4, byte path 41.5,
 spike 27.8. Timed in the page into a detached container (40 runs, medians): the first build of
@@ -840,8 +884,9 @@ It misses by 2.5x. That program builds its rows in NX and renders each through t
 `RowView` with a `Command` per label; `app.nx`'s build of the same rows from the host, with
 intrinsic cells, takes 6.7 ms and meets it.
 
-**The checkpoint (D12, D15).** The spike puts create 1k at 1.25x React 19 here (1.18x in the
-short pass), above gate 3's 1.10; create 10k is at 1.02x. By D12, the owner decides before part B1
+**The checkpoint (D12, D15).** The spike puts create 1k at about 1.2x React 19 in every pass (1.25
+here, 1.18 in the short pass, 1.17 in the review's), above gate 3's 1.10; create 10k is at about
+1.0x. By D12, the owner decides before part B1
 whether to change the gate or the plan. What the numbers say: the per-row gap is in script, not
 layout (the spike's script is 27.8 ms to React's 15.5 in a 67 ms row), and of it the engine's build
 is about 7 ms and the DOM work of the sink about 6; the byte path's batch and its decoding, which
@@ -849,8 +894,8 @@ is about 7 ms and the DOM work of the sink about 6; the byte path's batch and it
 script needs to drop by about 10 ms: the sink's DOM work (the spike is a first cut of D11's
 template clone and path walk) and C1's engine work, not the sink alone.
 The remaining seven rows cannot be judged until C2: the sdk-wasm column, the same tree with a flush
-through WebAssembly, is at 1.20 to 2.11 on them, select the worst. Memory meets gate 4 (4.20 MB to
-React's 4.68), though for a first build only.
+through WebAssembly, is at about 1.2 to 2 on them, select the worst. Memory, as the JS heap, meets
+gate 4 (4.20 MB to React's 4.68), though for a first build only.
 
 ### D13. `renderOnce` through a value sink, and the engine targets
 
@@ -865,8 +910,10 @@ batch, without the check, so its report's flush entry holds the ops and cells th
 render-once runner checks the metered build against the records' tagged values and the guarded
 build's value and fuel against the same records converted to the host form.
 
-Targets, measured with the runtime's harness (`runtime/typescript/bench`) and reported in the PR.
-A gate miss follows D12's rule.
+Targets, measured with the runtime's harness (`runtime/typescript/bench`) and reported in the PR,
+except the first build and commit of `rows`' `Page`, which part H times in the page with
+`bench-jfb.mjs`'s probe (`bench/jfb/nx/probe.js`, the browser's clock in 0.1 ms steps) to set it
+beside React's script time in the same browser. A gate miss follows D12's rule.
 
 | Workload | Stage 1 | Gate | Target |
 | --- | --- | --- | --- |
@@ -1048,3 +1095,11 @@ review thread and wait for the owner's confirmation.
 13. **Is `DomSink` required if the byte path and `DomApplier` already meet the gate?** *Thread
     decision.* **Recommended:** `DomSink` is required in this stage regardless; the byte path with
     `DomApplier` stays a column of every report, so its gain is known (D12).
+14. **May the gate run's NX app keep the hand-written `reconcile` in its `Rows` factory?** Part H's
+    app places the tbody's rows with benchmark code written for these nine rows, with a clear and
+    a whole-replace fast path (*As built (part H)*), so the NX columns time that code, not the
+    package's list ops, on six of the nine rows. **Recommended:** no. For part C2's gate run the
+    `tr`s are children of an intrinsic `tbody`, placed by NX's own list ops (`DomSink`, and
+    `DomApplier` in its column), with the rows' clicks taken by a listener on a factory around the
+    table; the factory's `reconcile` stays only in a comparison column, if at all. Part H's app is
+    not rewritten before the owner answers.

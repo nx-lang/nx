@@ -538,6 +538,27 @@ If this is revisited in the future:
 - Note that this closes the second half of "Findings not fixed" in the `resolve-editor-positions`
   review; the first half, literal spans, was fixed in that change.
 
+## Hyphenated Attribute Names On Elements
+
+**Observed.** An element cannot take an attribute whose name has a hyphen: `<span aria-hidden="true" />`
+and `<tr data-id={1} />` are syntax errors ("Invalid element syntax" in the editor), while
+`<span ariaHidden="true" />` parses. The grammar's `markup_identifier`
+(`crates/nx-syntax/grammar.js`) admits `-`, so the gap is in how an element's attribute name is
+lexed or chosen there, not in the identifier rule itself. Any real web page needs these names:
+`aria-*` for accessibility and `data-*` for the hooks scripts and tests read.
+
+**Where it showed.** The js-framework-benchmark app of `add-typescript-session` (part H,
+`packages/web/bench/jfb/app.nx`) cannot write upstream's `aria-hidden="true"` on the remove glyph or
+a `data-id` on each row: its `Rows` factory reads the id from the row's first cell, and the
+harness's keyed check excuses the NX apps from the `aria-hidden` rule it requires of React and
+Solid. Task 13.1 of that change writes both once this lands, before its gate run if it can.
+
+If this is taken up:
+- Decide what a hyphenated name lowers to: the DOM attribute as written, or a property name
+  (`ariaHidden`), and whether a declared component may declare one.
+- Check the value stream and `DomApplier` set such a name as an attribute (`setAttribute`), not as
+  a DOM property.
+
 ## String Literal Quotes And Escapes: The Semantics Are Unconfirmed
 
 **Observed.** A string literal is one opaque token. The grammar accepts a backslash before any
