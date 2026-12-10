@@ -3098,7 +3098,7 @@ Both findings are fixed and await verification by the reviewer.
 | RF74 | 🟡 Fixed | 14 interleaved runs: `components` `labels` 3.5 to 4.55x and `root` 3.97 to 5.37x, above 4x in 11 of 14; the design, tasks and README say it straddles the gate |
 | RF75 | 🟡 Fixed | *As built (part H)*'s gate-4 line says its figure is of a disposed session and points to the 6.05 MB live-session figure |
 
-## New Findings Discovered During 2026-12-10 13:10 Review
+## New Findings Discovered During 2026-12-10 12:19 Review
 
 Scope of this pass: the implementation of part C2 (tasks 12.1 to 12.6, 13.1 and 13.3; commits
 `8582db8a` to `2938a4b3`, head `2938a4b3`), and the verification of RF74 and RF75 (`3f90c149`).
@@ -3192,3 +3192,101 @@ was found. The findings below are what remains.
   handful of programs to the compared set that the session scripts may not hold: SVG, form
   properties with a `select`, a sole-content hole that changes between text, nothing and an
   element, and two list holes in one parent.
+
+### 🔴 Open - RF79 With `flush: "sync"`, a factory that dispatches from `update` is called again for every nested flush: one field change gave 616 `update` calls, a stack overflow and a broken session
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `DomSink.end()` calls each dirty view's `update` while iterating `this.dirty` and
+  clears the set only after the loop (`dom-sink.ts:483-486`). Under `flush: "sync"`,
+  `mountSession` flushes inside the dispatch (`mount.ts:95-96`), so a `context.dispatch` made in an
+  `update` runs a whole nested `begin` ... `end` inside the outer `end`'s loop. The nested `end`
+  finds the outer call's views still in `dirty` and calls their `update` again. Probed: two
+  `Cmd`s, `a` showing `n` and `b` showing `m`; `a`'s `update` dispatches `b`'s handler once per
+  call (`m + 1`). One click on `a` changes `a`'s field once. With the default flush the page ends at
+  `1/1` and `update` ran once. With `"sync"` it ended at `1/616`: `a`'s `update` ran once per nested
+  flush until the stack overflowed, `onError` received `nx-session-sink`, and the session stayed
+  broken until `reset`. Nothing in D11 or the README forbids a dispatch in `update` (a view that
+  reports a measured size does it), and `this.frame` and `pendingSelects` are also swapped under
+  the outer call by the nested one. The nested `session.flush()` inside a sink's call is itself
+  never tested.
+- **Recommendation:** In `end()` take the dirty set before the loop (`const dirty = this.dirty;
+  this.dirty = new Set()`), so a view is updated once per call; and in `mountSession` do not flush
+  inside a flush: under `"sync"`, when a flush is running, mark that another is wanted and run it
+  when the running one returns. Test a dispatch made in `update` under both modes (same final DOM,
+  one `update` per change).
+
+### 🔴 Open - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
+
+- **Severity:** Low
+- **Confidence:** High for the first two (probed in jsdom), Medium for the third (from the HTML
+  event-loop rules, not run in a browser here)
+- **Evidence:** `Delegation.handle` walks `parentNode` from `event.target` and only for events that
+  reach the container's capture listener (`shared.ts:187-204`).
+  - *Outside the container.* A factory that appends a dialog or menu to `document.body` and calls
+    `listen` on it gets no dispatch and no error: `listen` accepts any element. Probed: a click on
+    such a `dialog` dispatched nothing.
+  - *Shadow tree.* An event from inside a shadow root reaches the container retargeted to the
+    host, so the listened inner element is never found and the walk goes on to the next listening
+    ancestor. Probed: `listen(inner, "click", "onGo")` on a button in a shadow root inside a `Wrap`
+    that also listens for `click`: the click on `inner` dispatched `Wrap`'s handler, not its own.
+  - *Order within one event.* The capture listener runs first, and for an event the user causes the
+    platform runs its microtask checkpoint as soon as that listener returns, before the target's
+    own listeners. So under the default flush the DOM is flushed before a factory's own listener on
+    the same element sees the event, and a `listen` plus a factory's own `addEventListener` that
+    calls `context.dispatch` take two flushes, not one. The tests click from script (jsdom), where
+    the checkpoint waits for the whole dispatch, so they show one. The README's "every dispatch
+    made before it runs ... shares one flush" (`README.md:171-173`) and D11's "once the event
+    listener that dispatched returns" are true of one listener only.
+  The nearest-listener rule (an outer element listening for the same type is not told) and
+  `stopPropagation` are as D11 and the README say; probed and they hold. A non-bubbling event, an
+  event whose target is a text node and a capture-phase `stopPropagation` above the container also
+  behave as documented.
+- **Recommendation:** Walk `event.composedPath()` up to the container when the event is composed,
+  so an open shadow tree's elements are found. For an element that is not in the container when
+  its event would fire there is nothing to delegate to: say so in the README (and D11), and
+  consider a development-time warning from `listen`. Add to the README that the delegated dispatch
+  and, for a user's event, its flush come before the element's own listeners.
+
+### 🔴 Open - RF81 A factory `dispose` that throws during a reset leaves the old page on screen with every control dead, disposes the other views twice, and repeats on each reset
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `DomSink.clear()` marks every node freed, then calls each view's `dispose` in a loop
+  and only afterwards empties `views`, `nodes` and the tables (`dom-sink.ts:496-516`); it does not
+  empty the container (`DomApplier.clear()` does, `dom.ts:267`). Probed with three `Cmd`s whose
+  second throws once in `dispose`: `session.reset()` threw `nx-session-sink`; the container still
+  showed the three buttons; a click on one did nothing and reported nothing to `onError` (its
+  node is freed, so `dispatchFrom` returns `false`); the second `reset` called `dispose` again on
+  the view the first had already disposed, then succeeded. A `dispose` that throws every time makes
+  every reset fail, so the session can never be mended, which is the one way out D11 gives.
+  `DomApplier.clear()` has the same loop.
+- **Recommendation:** In `clear()` (both classes) empty the tables first and dispose from a copy,
+  each `dispose` in its own `try`, rethrowing the first error after all have run (or reporting it),
+  so a reset always leaves a consistent sink; and empty the container in `DomSink.clear()` as
+  `DomApplier` does, so a failed reset does not leave dead controls on screen. Test it.
+
+### 🔴 Open - RF82 The gate app finds a row's id by reading the DOM in app code, which js-framework-benchmark marks as manual event delegation; the report does not say so
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `bench/jfb/nx/factories.js:19-28`: the `DataTable` factory's `args` takes
+  `event.target.closest("a")`, checks `table.contains(link)`, reads the id with
+  `BigInt(link.closest("tr").firstChild.textContent)` and tells select from remove by a class.
+  The delegation itself is the package's (`listen`), as Solid's and React's is their framework's,
+  but the step from the event to the row is hand-written for this table, where React's and Solid's
+  apps bind the row's id per row through the framework. Upstream lists that as a deviation of an
+  implementation (its "manual event delegation" note, issue 801 as I recall it; the number is
+  from memory). It saves the per-row handler work the two compared apps do on every create row,
+  the rows nearest the gate. Otherwise the app is fair by upstream's keyed rules as far as this
+  review could check: the harness's keyed checks pass for all three NX columns (`full`), the `tbody`
+  and all 8,000 row elements per 1k rows are NX's, no factory `update` runs for any row, there is
+  no `reconcile` and no fast path left in `factories.js`, swap is rows 1 and 998, update appends
+  ` !!!` to every 10th, and every column holds one session for the page. The harness's report says
+  that `DataTable` "takes the rows' clicks with one `listen`" but not that the id is read from the
+  first cell; *As built (part C2)* says the latter and gives the reason (no hyphenated attributes,
+  NX elements take no handlers).
+- **Recommendation:** Add the sentence to the harness's report under the table (the id and the
+  kind of click are read from the DOM by the factory, upstream's manual-event-delegation note),
+  so a published table carries it; nothing to change in the app until NX elements can carry a
+  handler or a `data-id`.
