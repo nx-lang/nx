@@ -1464,6 +1464,24 @@ one does. The walk alone, a list of rows compared with itself: 20 µs for 1,000 
 a large unchanged value again pays that per read. This was an ad-hoc Node script; the browser
 harness of part H was not run for it.
 
+**The nightly's differential half overlaps, and every failure names its seed (RF64).** The replay
+step of `thorough.yml` writes a fifty of seeds in the background (the Rust test runs on one
+thread) while a process for each core replays the fifty before it, where it wrote and replayed in
+turn. What the writing run prints goes to `emit.log`, and "Name the failing seed" now runs after
+any failure and reads that log after `stress.log`, so a Rust failure of the run without reloads
+is named by seed, with `NX_SESSION_STRESS_NO_RELOAD`, `NX_SESSION_STRESS_EMIT` and the `metered`
+feature in the command it gives; when no Rust run failed and a script differs, the scripts are
+named and that step says nothing. Both summary steps were run here against logs of each case.
+
+Measured here on 4 cores with the nightly's release settings, 100 steps: 24 seeds from 91234000
+in fifties of six, 2,448 scripts, all passing, in 259 s, which is 10.8 s a seed with the first
+fifty's writing and the last one's replay not overlapped; the review measured 14.5 s a seed
+written and replayed in turn (60 s and 56 s for 8 seeds). For 500 seeds that is about 90 minutes
+in place of about 120, so with the stress run (about 21 minutes) and the builds the job is about
+two hours of its 240-minute limit, where it was about two and a half. The first scheduled run's
+own time is not known yet. *As built (part B3)* says "four processes to each fifty"; it is one for
+each core, with the next fifty being written beside them.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

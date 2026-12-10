@@ -2410,7 +2410,7 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   say that the bound covers component state in both sessions; the host boundary stays unbounded in
   TypeScript. Recorded in design.md, *As built (the 2026-12-10 06:25 review)*.
 
-### 🔴 Open - RF64 The nightly's new half roughly doubles its run with little margin under the new limit, and a Rust failure in the no-reload run is not named by seed
+### 🟡 Fixed - RF64 The nightly's new half roughly doubles its run with little margin under the new limit, and a Rust failure in the no-reload run is not named by seed
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2428,6 +2428,16 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   print the seed line in the replay summary). Record the measured nightly time in *As built (part
   B3)* after the first run; if it is near the limit, run the next chunk's emit while the previous
   chunk replays, or replay with `nproc` shards.
+- **Fix:** `thorough.yml`: the writing run's output goes to `emit.log`; "Name the failing seed"
+  runs on any failure (`if: failure()`) and reads `stress.log`, then `emit.log`, giving the
+  no-reload settings in the command for the second; the scripts step says nothing when no script
+  differs. Both steps were run locally against logs of each case (a failing emit, a differing
+  script, neither, a seed with no step, a failing stress run). The emit of the next fifty now runs
+  in the background while `nproc` processes replay the current one. Run locally with the nightly's
+  release settings: 24 seeds of 100 steps in fifties of six, 2,448 of 2,448 scripts pass, 259 s
+  (10.8 s a seed, against 14.5 s in turn), so about 90 min for 500 seeds and about 2 h for the
+  job, of 240 min. The limit stays. The nightly itself has not run: its real time is to be recorded
+  after the first scheduled run.
 
 ### Questions (2026-12-10 06:25 review)
 
@@ -2436,6 +2446,10 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   alone as in Rust?
 - RF63: should the TypeScript session bound component-state nesting at 256 (parity) or should the
   replay keep `maxValueNesting` as a second expected difference?
+- **Answers (owner, 2026-12-10):** RF62: the item fails alone, as in Rust and as the
+  `reactive-runtime` delta requires. RF63: parity, the TypeScript session bounds component state
+  at 256 levels with Rust's failure, and the replay keeps one expected difference. Both are
+  recorded in design.md, *As built (the 2026-12-10 06:25 review: RF60 to RF64)*.
 
 ### Summary (2026-12-10 06:25 review)
 
@@ -2456,3 +2470,20 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
 | RF62 | Low | Medium | A realized item overflowing the JS stack fails the whole flush (Rust: the item alone); undocumented |
 | RF63 | High | High | Nightly (release) emitter records `maxValueNesting` on `hot-reload/Nested`; the replay treats only `maxStackBytes` as expected and fails |
 | RF64 | Low | Medium | Nightly's new half ~2.5 h of 240 min, emit and replay serialized; a Rust failure in the no-reload run is not named by seed |
+
+### Fixes (2026-12-10, RF60 to RF64)
+
+All five findings are fixed and await verification by the reviewer; none is left open.
+
+| ID | Status | Fix |
+| --- | --- | --- |
+| RF60 | 🟡 Fixed | Every expected step records `nextDispatchSequence`; the TypeScript runner compares it after every step |
+| RF61 | 🟡 Fixed | The `WeakSet` is removed; the walk is made each time and no longer allocates; bench recorded in design.md |
+| RF62 | 🟡 Fixed | `guarded` fails the item alone on a `RangeError`, and restores the nesting count after any item failure |
+| RF63 | 🟡 Fixed | Component state is bounded at 256 levels in the TypeScript session, naming `maxValueNesting`; release seeds 91234000, 91234002 and 91234004 pass |
+| RF64 | 🟡 Fixed | The nightly names a failing seed of either Rust run, and writes the next fifty while it replays the current one |
+
+One thing the fixes found beside the findings, fixed with RF62: an item failure of any kind left
+`evaluation.nesting` raised for the rest of its flush. One thing left as documented behaviour, not
+closed (RF61): a host that changes an object after passing it to a session and passes the same
+object again is not seen to have changed it; the README says to pass a new object.
