@@ -67,7 +67,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -86,14 +87,16 @@
             "name": "env.color"
           }
         ]
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -116,6 +119,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "list": [
           {
@@ -132,7 +136,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -144,14 +149,16 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -163,14 +170,16 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -211,6 +220,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "list": [
           {
@@ -227,21 +237,24 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -260,7 +273,8 @@
             "name": "env.color"
           }
         ]
-      }
+      },
+      "nextDispatchSequence": 0
     }
   ]
 }

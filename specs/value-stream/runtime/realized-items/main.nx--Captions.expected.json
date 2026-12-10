@@ -125,7 +125,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -135,7 +136,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -145,7 +147,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -155,7 +158,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -165,7 +169,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -177,7 +182,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     }
   ]
 }

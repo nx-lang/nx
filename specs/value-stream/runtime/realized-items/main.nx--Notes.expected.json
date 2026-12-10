@@ -152,7 +152,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -184,6 +185,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "children": {
@@ -263,6 +265,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -316,6 +319,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -403,7 +407,8 @@
           }
         ]
       },
-      "new": false
+      "new": false,
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -438,7 +443,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 1
     },
     {
       "batch": true,
@@ -484,6 +490,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -590,14 +597,16 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -639,7 +648,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -674,7 +684,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 1
     },
     {
       "batch": true,
@@ -734,6 +745,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {

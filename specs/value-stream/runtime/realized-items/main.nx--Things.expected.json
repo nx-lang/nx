@@ -191,7 +191,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -226,7 +227,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -272,6 +274,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "children": {
@@ -366,6 +369,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -424,6 +428,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -529,6 +534,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -581,6 +587,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {

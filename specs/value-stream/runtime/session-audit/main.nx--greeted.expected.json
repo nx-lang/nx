@@ -67,7 +67,8 @@
             "name": "greeting"
           }
         ]
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -91,6 +92,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "text": {
@@ -112,7 +114,8 @@
             "name": "greeting"
           }
         ]
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -136,6 +139,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "text": {
@@ -157,7 +161,8 @@
             "name": "greeting"
           }
         ]
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -181,6 +186,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "text": {

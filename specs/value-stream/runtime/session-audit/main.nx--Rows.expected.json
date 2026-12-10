@@ -270,6 +270,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -294,6 +295,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -448,6 +450,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -513,6 +516,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {
@@ -720,6 +724,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -745,6 +750,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "fields": {
           "children": {
@@ -952,6 +958,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
@@ -977,6 +984,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "value": {
         "fields": {
           "children": {
@@ -1184,6 +1192,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "stale": 0
     },
     {
@@ -1209,6 +1218,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "value": {
         "fields": {
           "children": {
@@ -1402,6 +1412,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "stale": 0
     },
     {
@@ -1426,6 +1437,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "value": {
         "fields": {
           "children": {
@@ -1626,6 +1638,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 7,
       "stale": 0
     },
     {
@@ -1641,7 +1654,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 7
     },
     {
       "batch": false,
@@ -1653,7 +1667,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 7
     },
     {
       "batch": false,
@@ -1683,6 +1698,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 8,
       "stale": 0
     },
     {
@@ -1708,6 +1724,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 8,
       "value": {
         "fields": {
           "children": {
@@ -1894,6 +1911,7 @@
         "flushes": [],
         "sites": []
       },
+      "nextDispatchSequence": 9,
       "stale": 1
     },
     {
@@ -1906,7 +1924,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 9
     },
     {
       "batch": true,
@@ -1922,6 +1941,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "children": {
@@ -2129,6 +2149,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -2154,6 +2175,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -2347,6 +2369,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -2371,6 +2394,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {

@@ -169,6 +169,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -185,6 +186,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -209,6 +211,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {
@@ -299,6 +302,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -380,6 +384,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "report": {
         "all": false,
         "below": [],

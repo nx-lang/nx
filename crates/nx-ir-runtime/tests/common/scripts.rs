@@ -271,7 +271,10 @@ impl Runner<'_> {
             session.next_sequence(),
         );
         let length = self.stream.len();
-        let (recorded, undone) = self.run_step(at, session, step);
+        let (mut recorded, undone) = self.run_step(at, session, step);
+        // The sequence number the next dispatch batch must carry, after every step: a failed
+        // dispatch that was taken spends one, and an undone reset gives its own back.
+        recorded["nextDispatchSequence"] = json!(session.next_dispatch_sequence());
         if self.stream.len() > length {
             let (mirror, epoch, sequence) = before;
             self.wrote = Some(Wrote {

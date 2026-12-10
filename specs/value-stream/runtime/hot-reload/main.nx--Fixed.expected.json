@@ -87,6 +87,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -136,6 +137,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "report": {
         "all": false,
         "below": [],
@@ -178,7 +180,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     }
   ]
 }

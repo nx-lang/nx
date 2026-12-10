@@ -177,6 +177,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -201,6 +202,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -255,6 +257,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -271,6 +274,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -283,7 +287,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 3
     },
     {
       "batch": false,
@@ -295,7 +300,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 3
     }
   ]
 }

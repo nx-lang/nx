@@ -270,6 +270,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -299,6 +300,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -318,7 +320,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 2
     },
     {
       "batch": false,
@@ -330,7 +333,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 2
     },
     {
       "batch": false,
@@ -360,6 +364,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -385,6 +390,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "fields": {
           "children": {

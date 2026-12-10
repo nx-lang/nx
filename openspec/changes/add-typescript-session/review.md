@@ -2277,7 +2277,7 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
 (debug, 4 seeds, 408 scripts): 78 s, replayed in 35 s, 408 of 408 pass, 3 stopped at
 `maxStackBytes`. `openspec validate add-typescript-session --strict`: valid.
 
-### 🔴 Open - RF60 The replay never compares the inbound dispatch sequence with Rust's, and after an undo it does not check it at all
+### 🟡 Fixed - RF60 The replay never compares the inbound dispatch sequence with Rust's, and after an undo it does not check it at all
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2298,6 +2298,15 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   the undone call was a `reset` and the dump before the step's otherwise (the runner knows which
   step `lastWrote` names). Better, have `tests/common/scripts.rs` record `nextDispatchSequence`
   (and `nextSequence`) in each expected step, and compare them in the runner.
+- **Fix:** The better option: `Runner::step` (`crates/nx-ir-runtime/tests/common/scripts.rs`)
+  records `nextDispatchSequence` in every step's entry, and `test/session-runner.mjs` compares the
+  session's with it after every step, on all three runs, failed steps and undos included. The 102
+  committed expected files were regenerated (`NX_UPDATE_CORPUS=1`, `--features metered`) and differ
+  by that member alone; `specs/value-stream/README.md` describes it. The outbound `nextSequence`
+  is not recorded: it is in every batch's header, which is compared byte for byte. Mutation check:
+  an `undoFlush` that gives the inbound sequence back for a flush too passes the committed scripts
+  (none dispatches between a flush and its undo) and fails the stress replay, 11 scripts in one of
+  four shards of the default seeds ("the next dispatch sequence is 1, expected 2").
 
 ### 🔴 Open - RF61 `sameAsItself` caches on an immutability that host `object` values do not have, and the design's "paid once a value" holds only for values without markup
 

@@ -93,6 +93,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -142,6 +143,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "element": "div",
         "fields": {
@@ -189,6 +191,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -219,6 +222,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "element": "div",
         "fields": {

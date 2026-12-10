@@ -1427,6 +1427,16 @@ evaluated, which a throw left raised: before this an item failure of any kind le
 the failed item's open nodes on the rest of the flush, toward `maxExpressionNesting`. The test
 plants a real overflow in the hole one item's content reads (`test/session-api.test.mjs`).
 
+**The scripts record the inbound sequence (RF60).** `Runner::step` of `tests/common/scripts.rs`
+writes `nextDispatchSequence` into every step's entry, and the TypeScript runner compares the
+session's with it after every step, failed steps and undos included (`specs/value-stream/README.md`
+describes the member). The runner still sends each byte dispatch with its session's own number,
+since a script names no number; the comparison is what holds that number to Rust's. The 102
+committed expected files were written again and differ by that member alone. Checked by moving the
+undo's give-back of the inbound sequence out of its `reset` case: the committed scripts do not
+see it (none dispatches between a flush and its undo; the ported `undo.rs` tests do), and the
+stress replay fails 11 of the 102 scripts of one shard of the four default seeds.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

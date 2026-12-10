@@ -153,6 +153,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -184,6 +185,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "element": "column",
         "fields": {
@@ -251,6 +253,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -275,6 +278,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "element": "column",
         "fields": {
@@ -342,6 +346,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -358,6 +363,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
@@ -389,6 +395,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "value": {
         "element": "column",
         "fields": {
@@ -452,7 +459,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 4
     }
   ]
 }

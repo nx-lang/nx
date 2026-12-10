@@ -136,6 +136,13 @@ is `false` wrote nothing:
 | `reload` | As a reset, with `report`, the reload report: `all`, and `changed`, `below` and `unmatched`, each entry a `component`, its `module` and its written `path`. Or `failure`, which changes nothing. |
 | `undoFlush` | `discarded`, the inputs that are gone with the undone call, in the form a failed flush records them. Or `failure` when the session has nothing to undo. |
 
+Every entry of `steps` also records `nextDispatchSequence`, the sequence number the session's
+next dispatch batch must carry once the step is over. A dispatch that was taken spends one whether
+its handlers ran or failed, a failed flush and an undone flush give none back, and an undone reset
+gives back the number the session had before the reset. A suite compares it after every step: a
+runner that sends each dispatch with the number its own session asks for would otherwise agree
+with itself.
+
 An `undoFlush` step that undid a batch also marks the entry of the step that wrote it with
 `"undone": true`. The batch stays in the `.nxcs` file, and the entry's `value` is what a mirror
 reads with it applied; but a host does not keep an undone batch, so a suite that replays the file

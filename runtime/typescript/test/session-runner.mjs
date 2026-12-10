@@ -578,6 +578,11 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       throw new Error(`${at}: succeeded, expected ${JSON.stringify(recorded.failure)}`);
     }
     meter(at, recorded);
+    // The inbound sequence is Rust's after every step, a failed one and an undo included: the
+    // runner sends each dispatch with the session's own number, which would agree with itself.
+    if (session.nextDispatchSequence !== recorded.nextDispatchSequence) {
+      throw new Error(`${at}: the next dispatch sequence is ${session.nextDispatchSequence}, expected ${recorded.nextDispatchSequence}`);
+    }
     if (metered) {
       const after = JSON.parse(dumpOf());
       if (failure !== undefined) {
@@ -607,8 +612,9 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       }
       if (failure === undefined && kind === "undoFlush") {
         // What D5 gives for an undo: the state before the undone call, with no undo left and an
-        // empty journal. The inbound sequence is the undo's own to give back or keep, and the
-        // caches are not part of what a flush settles.
+        // empty journal. The inbound sequence is the undo's own to give back (a reset's) or keep
+        // (a flush's), and is compared with Rust's above; the caches are not part of what a flush
+        // settles.
         if (undoable === undefined) {
           throw new Error(`${at}: an undo succeeded with no flush to undo`);
         }

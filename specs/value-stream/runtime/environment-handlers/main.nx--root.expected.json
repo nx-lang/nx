@@ -469,6 +469,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -493,6 +494,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "element": "column",
         "fields": {
@@ -649,6 +651,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -673,6 +676,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "element": "column",
         "fields": {
@@ -835,6 +839,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -859,6 +864,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "element": "column",
         "fields": {
@@ -1021,6 +1027,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
@@ -1045,6 +1052,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "value": {
         "element": "column",
         "fields": {
@@ -1207,6 +1215,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "stale": 0
     },
     {
@@ -1231,6 +1240,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "value": {
         "element": "column",
         "fields": {
@@ -1387,6 +1397,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "stale": 0
     },
     {
@@ -1411,6 +1422,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "value": {
         "element": "column",
         "fields": {
@@ -1573,6 +1585,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 7,
       "stale": 0
     },
     {
@@ -1597,6 +1610,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 7,
       "value": {
         "element": "column",
         "fields": {
@@ -1753,6 +1767,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 8,
       "stale": 0
     },
     {
@@ -1765,7 +1780,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 8
     },
     {
       "batch": false,
@@ -1781,6 +1797,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 9,
       "stale": 0
     },
     {
@@ -1805,6 +1822,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 9,
       "value": {
         "element": "column",
         "fields": {
@@ -1961,6 +1979,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 10,
       "stale": 0
     },
     {
@@ -1977,6 +1996,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 11,
       "stale": 0
     },
     {
@@ -2001,6 +2021,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 11,
       "value": {
         "element": "column",
         "fields": {
@@ -2153,7 +2174,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 11
     }
   ]
 }

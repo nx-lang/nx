@@ -487,6 +487,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -499,7 +500,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -528,6 +530,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -598,6 +601,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "element": "div",
         "fields": {
@@ -1159,6 +1163,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -1201,6 +1206,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "element": "div",
         "fields": {
@@ -1762,6 +1768,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
@@ -1786,6 +1793,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "value": {
         "element": "div",
         "fields": {
@@ -1915,6 +1923,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "stale": 0
     },
     {
@@ -1944,6 +1953,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "stale": 0
     },
     {
@@ -2014,6 +2024,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "value": {
         "element": "div",
         "fields": {
@@ -2351,7 +2362,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 6
     }
   ]
 }

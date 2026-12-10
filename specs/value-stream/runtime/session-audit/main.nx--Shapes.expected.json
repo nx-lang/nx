@@ -1803,6 +1803,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -1827,6 +1828,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -2947,6 +2949,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -3155,6 +3158,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {
@@ -4441,6 +4445,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -4465,6 +4470,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "fields": {
           "children": {
@@ -5585,6 +5591,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
@@ -5637,6 +5644,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "value": {
         "fields": {
           "children": {
@@ -6879,6 +6887,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "stale": 0
     },
     {
@@ -6903,6 +6912,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "value": {
         "fields": {
           "children": {
@@ -7979,6 +7989,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "stale": 0
     },
     {
@@ -8087,6 +8098,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "value": {
         "fields": {
           "children": {
@@ -9298,6 +9310,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 7,
       "stale": 0
     },
     {
@@ -9322,6 +9335,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 7,
       "value": {
         "fields": {
           "children": {
@@ -10367,6 +10381,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 8,
       "stale": 0
     },
     {
@@ -10424,6 +10439,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 8,
       "value": {
         "fields": {
           "children": {
@@ -11635,6 +11651,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 9,
       "stale": 0
     },
     {
@@ -11659,6 +11676,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 9,
       "value": {
         "fields": {
           "children": {
@@ -12704,6 +12722,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 10,
       "stale": 0
     },
     {
@@ -12905,6 +12924,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 10,
       "value": {
         "fields": {
           "children": {
@@ -13950,6 +13970,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 11,
       "stale": 0
     },
     {
@@ -14080,6 +14101,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 11,
       "value": {
         "fields": {
           "children": {
@@ -15169,6 +15191,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 12,
       "stale": 0
     },
     {
@@ -15290,6 +15313,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 12,
       "value": {
         "fields": {
           "children": {
@@ -16576,6 +16600,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 13,
       "stale": 0
     },
     {
@@ -16600,6 +16625,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 13,
       "value": {
         "fields": {
           "children": {
@@ -17711,7 +17737,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 13
     },
     {
       "batch": false,
@@ -17723,7 +17750,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 13
     },
     {
       "batch": false,
@@ -17899,6 +17927,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 14,
       "stale": 0
     },
     {
@@ -17923,6 +17952,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 14,
       "value": {
         "fields": {
           "children": {
@@ -19043,6 +19073,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "children": {
@@ -20323,6 +20354,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -20347,6 +20379,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
