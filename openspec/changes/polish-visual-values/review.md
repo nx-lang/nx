@@ -264,11 +264,12 @@ specs/viewer/spec.md and tasks.md (sections 7, 8 and 9.1). Checked against `pack
 
 ## New Findings Discovered During 2026-12-10 04:24 Verification
 
-### 🔴 Open - RF24 The Survey group is drawn only in an open inspector, and the Verify steps that click its fold control do not say so
+### 🟡 Fixed - RF24 The Survey group is drawn only in an open inspector, and the Verify steps that click its fold control do not say so
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** In the reshaped `deepValues` fixture and the 9.1 example the Survey is the value of `Experience`'s `flow`, so it is drawn in that row's inspector field (`writtenField`, `source.ts:1570`), and an inspector is drawn only for a selected or pinned row. Task 7.2 says its tests run "each opening the Survey" and task 9.1's Playwright step says "after one click on the Survey's fold control", but neither selects the `experience` row first; before that no Survey fold control exists, so 9.1 fails as written. Two slips in the same tasks: 7.2 lacks a comma between "Unfolding a deep value" and "A deep value's header holds no properties", and 8.4 reads "how to hide it. and that".
 - **Recommendation:** In 7.2 and 9.1, say the step first selects the `experience` row (`element.selection = "experience.value"`, or a click on the row) so its inspector opens, then unfolds the Survey. Fix the two slips.
+- **Fix:** tasks 7.2 and 9.1 now select the `experience` row first (`element.selection = "experience.value"` in tests, a click on the row in the playground step) so its inspector draws the Survey, then unfold it; the missing comma in 7.2 and the slip in 8.4 are fixed.
 
 ## Verification (2026-12-10 04:24)
 - Verified: RF15 to RF23 (9). The fixes are in the proposal's text only; each was checked against `packages/viewer/src` and `packages/viewer/test` for whether the code can do what the text now says.
