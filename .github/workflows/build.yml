@@ -451,8 +451,9 @@ jobs:
         { echo '## Session performance'; echo; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # The keyed js-framework-benchmark rows in headless Chromium: React 19 and Solid, vendored at a
-  # pinned upstream commit, against the NX app on sdk-wasm with DomApplier and on the TypeScript
-  # runtime's first build (packages/web/bench/jfb, design D12 of add-typescript-session). One full
+  # pinned upstream commit, against the NX app on sdk-wasm with DomApplier, on the TypeScript
+  # session's byte path with DomApplier and on DomSink (packages/web/bench/jfb, design D12 of
+  # add-typescript-session). One full
   # run, its table in the job summary and its JSON uploaded. A shared runner is too noisy to hold
   # a threshold, so the job never fails the workflow; the gate run is made on a quiet machine.
   dom-performance:
