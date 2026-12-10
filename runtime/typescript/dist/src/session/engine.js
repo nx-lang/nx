@@ -664,6 +664,14 @@ export function nested(image, index) {
     }
 }
 const EMPTY = [];
+/** The cells a computation's fragments captured, of one that captured none: never written. */
+const NO_EXTRA = [];
+const NO_CELLS = [];
+const NO_INPUTS = [];
+/** The memo of a place where no kept variant was checked yet: never written. */
+const NO_MEMO = new Map();
+/** Whether two lists of `$env` entries name one place: one list, or two empty ones. */
+const samePlace = (old, now) => old === now || (old.length === 0 && now.length === 0);
 /** Drops every entry of `held` after its first `size`, in insertion order. */
 function truncate(held, size) {
     if (held.size <= size) {
@@ -720,7 +728,8 @@ export class Engine {
     /** The realized items that failed in the flush, in visit order. */
     itemFailures = [];
     /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */
-    #scope = [EMPTY, 0];
+    #scopePlace = EMPTY;
+    #scopeBefore = 0;
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
     flags = { captured: false, madeData: false, madeScoped: false };
     tables = new Journaled();
@@ -728,7 +737,7 @@ export class Engine {
     /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
     keeping = true;
     /** What the call found of each variant at the place it stands at. */
-    #memo = new Map();
+    #memo = NO_MEMO;
     /** The revision at which the call found each variant valid, which the store takes when the call ends. */
     #verified = new Map();
     /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
@@ -915,7 +924,8 @@ export class Engine {
         if (isData) {
             // Data holds the whole environment it was made in, which no input stands for.
             this.flags.madeData = true;
-            const [place, before] = this.#scope;
+            const place = this.#scopePlace;
+            const before = this.#scopeBefore;
             environment = around.length > before ? [...place, ...around.slice(before)] : place;
         }
         const frame = [];
@@ -1027,6 +1037,9 @@ export class Engine {
                 frame[slot] = value;
                 const cell = framed.origins[slot];
                 if (cell !== undefined && this.current !== undefined) {
+                    if (this.#extra === NO_EXTRA) {
+                        this.#extra = [];
+                    }
                     this.#extra.push(cell);
                 }
             }
@@ -1111,27 +1124,34 @@ export class Engine {
     // ------------------------------------------------------------------------------- kept results
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
     inEnvironment(context, node, environment, around, work) {
-        const outer = this.#moveTo(environment, around);
+        const outerPlace = this.#place;
+        const outerAround = this.#around;
+        this.#moveTo(environment, around);
         try {
             return inEnvironment(context, node, environment, around, work);
         }
         finally {
-            this.#moveTo(outer[0], outer[1]);
+            this.#moveTo(outerPlace, outerAround);
         }
     }
     /**
      * Moves the build to the place whose `$env` entries are `place` and whose computations capture
-     * `around`, and gives the one it stood at. What it found valid at another place is forgotten.
+     * `around`. What it found valid at another place is forgotten.
      */
     #moveTo(place, around) {
-        const same = (old, now) => old === now || (old.length === 0 && now.length === 0);
-        const outer = [this.#place, this.#around];
-        if (!same(this.#place, place) || !same(this.#around, around)) {
-            this.#memo = new Map();
+        if (!samePlace(this.#place, place) || !samePlace(this.#around, around)) {
+            // The memo of a place nothing was checked at is the shared empty one, which is never written.
+            this.#memo = NO_MEMO;
         }
         this.#place = place;
         this.#around = around;
-        return outer;
+    }
+    /** Notes what a kept variant was found to be at the place the build stands at. */
+    #remember(id, validity) {
+        if (this.#memo === NO_MEMO) {
+            this.#memo = new Map();
+        }
+        this.#memo.set(id, validity);
     }
     /** Whether the call has pushed a provide of its own around where it stands. */
     #providesItsOwn(evaluation) {
@@ -1269,7 +1289,7 @@ export class Engine {
         if (validity === "valid") {
             this.#verified.set(id, this.live.kept.revision);
         }
-        this.#memo.set(id, validity);
+        this.#remember(id, validity);
         return validity;
     }
     /**
@@ -1393,13 +1413,13 @@ export class Engine {
             this.live.keptMut().replace(id, value, same, inputs, scope);
             this.#verified.delete(id);
         }
-        this.#memo.set(id, "valid");
+        this.#remember(id, "valid");
         return id;
     }
     /** Starts a call: what an earlier call found valid at its places is forgotten. */
     beginCall(keeping) {
         this.keeping = keeping;
-        this.#memo = new Map();
+        this.#memo = NO_MEMO;
         this.#verified = new Map();
         this.links = [];
         this.#place = EMPTY;
@@ -1541,45 +1561,53 @@ export class Engine {
         const outerExtra = this.#extra;
         this.current = scope;
         this.#origins = framed.origins;
-        this.#extra = [];
+        this.#extra = NO_EXTRA;
         const outerSite = metered && at !== undefined ? this.meter.enter(at) : undefined;
         const outerNs = this.keyNs;
         this.keyNs = ns;
-        const outerScope = this.#scope;
-        this.#scope = [environment, around.length];
-        const outerFlags = { ...this.flags };
-        this.flags.captured = false;
-        this.flags.madeData = false;
-        this.flags.madeScoped = false;
+        const outerPlace = this.#scopePlace;
+        const outerBefore = this.#scopeBefore;
+        this.#scopePlace = environment;
+        this.#scopeBefore = around.length;
+        const flags = this.flags;
+        const outerCaptured = flags.captured;
+        const outerMadeData = flags.madeData;
+        const outerMadeScoped = flags.madeScoped;
+        flags.captured = false;
+        flags.madeData = false;
+        flags.madeScoped = false;
         const outerFrame = evaluation.renderFrame;
         const outerRead = evaluation.renderRead;
         const outerState = evaluation.renderState;
         evaluation.renderFrame = framed.frame;
-        evaluation.renderRead = [];
+        // One allocation of the frame's length: a slot past it, which a body binds, grows it.
+        evaluation.renderRead = new Array(framed.frame.length);
         evaluation.renderState = framed.state;
         const tracks = evaluation.env.tracks;
         const track = newTrack("render");
         tracks?.push(track);
         const depth = tracks?.length;
         try {
-            const value = this.inEnvironment(context, where.node, environment, around, () => work(context));
+            const value = this.inEnvironment(context, where.node, environment, around, work);
             const read = evaluation.renderRead;
-            const cells = [];
+            let cells;
             for (let slot = 0; slot < read.length; slot += 1) {
                 if (read[slot] === true) {
                     const cell = framed.origins[slot];
                     if (cell !== undefined) {
-                        cells.push(cell);
+                        (cells ??= []).push(cell);
                     }
                 }
             }
             for (const cell of this.#extra) {
-                if (!cells.includes(cell)) {
-                    cells.push(cell);
+                if (cells === undefined || !cells.includes(cell)) {
+                    (cells ??= []).push(cell);
                 }
             }
+            // A computation that read nothing holds no list of its own.
             this.reads = {
-                cells, inputs: track.inputs, overridden: track.low !== undefined || this.flags.madeData, captured: this.flags.captured,
+                cells: cells ?? NO_CELLS, inputs: track.inputs.length === 0 ? NO_INPUTS : track.inputs,
+                overridden: track.low !== undefined || flags.madeData, captured: flags.captured,
             };
             return value;
         }
@@ -1590,8 +1618,11 @@ export class Engine {
             evaluation.renderFrame = outerFrame;
             evaluation.renderRead = outerRead;
             evaluation.renderState = outerState;
-            Object.assign(this.flags, outerFlags);
-            this.#scope = outerScope;
+            flags.captured = outerCaptured;
+            flags.madeData = outerMadeData;
+            flags.madeScoped = outerMadeScoped;
+            this.#scopePlace = outerPlace;
+            this.#scopeBefore = outerBefore;
             this.keyNs = outerNs;
             if (outerSite !== undefined) {
                 this.meter.enter(outerSite);
@@ -1616,18 +1647,34 @@ export class Engine {
 /**
  * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
  * nearest first, as a frame a computation may write to.
+ *
+ * <para>The scopes are walked twice: once to find how long the frame is, so that the frame and
+ * its origins are each one allocation of that length, and once to fill them. A computation runs
+ * over a frame of its own, and a first build runs several for every row, so what this allocates
+ * is a large part of what a build allocates (the design's *As built (part C1)*).</para>
  */
 export function frameOf(live, scope) {
-    const frame = [];
-    const origins = [];
-    let state = [0, 0];
-    const put = (slot, cell, origin) => {
-        if (frame[slot] !== undefined) {
-            return;
-        }
-        frame[slot] = cell.value;
-        origins[slot] = origin;
-    };
+    const length = walkScopes(live, scope, undefined, undefined);
+    const frame = new Array(length);
+    const origins = new Array(length);
+    walkScopes(live, scope, frame, origins);
+    return { frame, origins, state: walkedState };
+}
+const NO_STATE = [0, 0];
+/** The state slots the last {@link walkScopes} found. */
+let walkedState = NO_STATE;
+/**
+ * Walks the scopes `scope` is in, the nearest first. With a `frame`, binds each slot from the
+ * first cell that holds it; without one, binds nothing. Returns the length of the frame, and
+ * leaves the state slots in {@link walkedState}.
+ *
+ * <para>A row's scope goes on under the scope its loop is in. A slot is bound from there only by a
+ * cell that holds a value, as it is from a nearer scope by any cell.</para>
+ */
+function walkScopes(live, scope, frame, origins) {
+    let length = 0;
+    let under = false;
+    let state = NO_STATE;
     let at = scope;
     for (;;) {
         const id = at.id;
@@ -1635,39 +1682,40 @@ export function frameOf(live, scope) {
         if (slot === undefined) {
             return internal("A scope of the live tree is gone.");
         }
-        if (slot.kind === "root") {
-            slot.args.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.arg, 0, position)));
-            break;
-        }
-        if (slot.kind === "realized") {
-            slot.args.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.param, id, position)));
+        if (slot.kind === "root" || slot.kind === "realized") {
+            const kind = slot.kind === "root" ? CellKind.arg : CellKind.param;
+            const args = slot.args;
+            for (let position = 0; position < args.length; position += 1) {
+                const [index, cell] = args[position];
+                length = bind(frame, origins, index, cell, cellRef(kind, slot.kind === "root" ? 0 : id, position), under, length);
+            }
             break;
         }
         if (slot.kind === "row") {
-            put(slot.itemSlot, slot.item, cellRef(CellKind.item, id, 0));
+            length = bind(frame, origins, slot.itemSlot, slot.item, cellRef(CellKind.item, id, 0), under, length);
             if (slot.indexSlot !== undefined) {
-                put(slot.indexSlot, slot.index, cellRef(CellKind.index, id, 0));
+                length = bind(frame, origins, slot.indexSlot, slot.index, cellRef(CellKind.index, id, 0), under, length);
             }
             if (slot.parent === undefined) {
                 break;
             }
-            const under = frameOf(live, scopeAt(live, slot.parent));
-            under.frame.forEach((value, index) => {
-                if (value !== undefined && frame[index] === undefined) {
-                    frame[index] = value;
-                    origins[index] = under.origins[index];
-                }
-            });
-            if (state[0] === state[1]) {
-                state = under.state;
-            }
-            break;
+            at = scopeAt(live, slot.parent);
+            under = true;
+            continue;
         }
         if (slot.kind === "component" && at.body) {
-            slot.props.forEach((cell, index) => put(index, cell, cellRef(CellKind.prop, id, index)));
-            const first = slot.props.length;
-            slot.state.forEach((cell, index) => put(first + index, cell, cellRef(CellKind.state, id, index)));
-            state = [first, first + slot.state.length];
+            const props = slot.props;
+            for (let index = 0; index < props.length; index += 1) {
+                length = bind(frame, origins, index, props[index], cellRef(CellKind.prop, id, index), under, length);
+            }
+            const first = props.length;
+            const held = slot.state;
+            for (let index = 0; index < held.length; index += 1) {
+                length = bind(frame, origins, first + index, held[index], cellRef(CellKind.state, id, index), under, length);
+            }
+            if (state[0] === state[1]) {
+                state = [first, first + held.length];
+            }
             break;
         }
         if (slot.kind === "block") {
@@ -1677,13 +1725,30 @@ export function frameOf(live, scope) {
         if (made === undefined) {
             break;
         }
-        made.captures.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.capture, id, position)));
+        const captures = made.captures;
+        for (let position = 0; position < captures.length; position += 1) {
+            const [index, cell] = captures[position];
+            length = bind(frame, origins, index, cell, cellRef(CellKind.capture, id, position), under, length);
+        }
         if (made.creator === undefined || !made.through) {
             break;
         }
         at = made.creator;
     }
-    return { frame, origins, state };
+    walkedState = state;
+    return length;
+}
+/** Binds `slot` from `cell` unless a nearer cell bound it, and returns the frame's length with it. */
+function bind(frame, origins, slot, cell, origin, under, length) {
+    const value = cell.value;
+    if (under && value === undefined) {
+        return length;
+    }
+    if (frame !== undefined && frame[slot] === undefined) {
+        frame[slot] = value;
+        origins[slot] = origin;
+    }
+    return slot >= length ? slot + 1 : length;
 }
 /**
  * Whether a value compared with itself is the same as written: it is no fragment and holds none,

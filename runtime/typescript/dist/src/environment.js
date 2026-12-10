@@ -457,24 +457,45 @@ export function withRunEnvironment(context, nodeIndex, stamps, around, work) {
 export function inEnvironment(context, nodeIndex, environment, around, work) {
     const state = context.evaluation.env;
     const base = Math.min(state.base, state.layers.length);
-    const layers = state.layers.splice(base);
+    // The usual place has no provide being evaluated around it, and nothing to set aside.
+    const layers = state.layers.length > base ? state.layers.splice(base) : undefined;
     const provided = state.provided;
     const providedBase = state.providedBase;
     state.provided = [];
     try {
         // The environment's entries are layers of the place for the length of the work: a read of a
-        // value one of them sets is a read of the place's value.
-        return withRunEnvironment(context, nodeIndex, environment, around, () => {
-            state.base = state.layers.length;
-            state.providedBase = state.provided.length;
-            return work();
-        });
+        // value one of them sets is a read of the place's value. This is `withRunEnvironment` with
+        // the work written in place, for a place with no entry, which is most places.
+        if (environment.length > 0) {
+            const index = environmentIndex(context.program);
+            const pushed = [];
+            for (const item of environment) {
+                const bundle = isObject(item) && item.bundle !== undefined;
+                const entries = [];
+                bundleEntriesOf(context, nodeIndex, [item], index, entries);
+                for (const { target, path, source } of entries) {
+                    pushed.push({ set: true, key: target.key, path, source, bundle });
+                }
+            }
+            state.provided.push({ own: around, whole: true });
+            for (const layer of pushed) {
+                pushEnvironmentLayer(state, layer);
+            }
+        }
+        else {
+            state.provided.push({ own: around, whole: true });
+        }
+        state.base = state.layers.length;
+        state.providedBase = state.provided.length;
+        return work(context);
     }
     finally {
         state.base = base;
         state.providedBase = providedBase;
         state.layers.length = base;
-        state.layers.push(...layers);
+        if (layers !== undefined) {
+            state.layers.push(...layers);
+        }
         state.provided = provided;
     }
 }

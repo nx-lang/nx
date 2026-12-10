@@ -360,7 +360,7 @@ export declare class Engine implements EngineHooks {
     /** Records what the last computation to end read as the record of `at`, and clears its mark. */
     record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
-    inEnvironment<T>(context: EvalContext, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+    inEnvironment<T>(context: EvalContext, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: (context: EvalContext) => T): T;
     /**
      * The kept variant of `key` this use may take, entered into the call's own reuse, or `undefined`
      * when the session keeps none valid here or the call keeps nothing.
@@ -410,6 +410,11 @@ export interface Framed {
 /**
  * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
  * nearest first, as a frame a computation may write to.
+ *
+ * <para>The scopes are walked twice: once to find how long the frame is, so that the frame and
+ * its origins are each one allocation of that length, and once to fill them. A computation runs
+ * over a frame of its own, and a first build runs several for every row, so what this allocates
+ * is a large part of what a build allocates (the design's *As built (part C1)*).</para>
  */
 export declare function frameOf(live: Live, scope: ScopeRef): Framed;
 /**

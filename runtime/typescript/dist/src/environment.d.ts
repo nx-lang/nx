@@ -301,7 +301,7 @@ export declare function withRunEnvironment<T>(context: EvalContext, nodeIndex: n
  * captures `around`, then the provides `work` evaluates around it, and nothing of `environment`.
  * The template engine runs each computation this way, in the environment of its place.
  */
-export declare function inEnvironment<T>(context: EvalContext, nodeIndex: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+export declare function inEnvironment<T>(context: EvalContext, nodeIndex: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: (context: EvalContext) => T): T;
 /** Whether a layer of the place, below the call's own, sets `key` wholly or at a path. */
 export declare function placeSets(state: EnvironmentState, key: string): boolean;
 /** Whether a layer the call pushed itself, below `start`, sets or caps one of `keys`. */

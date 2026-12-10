@@ -1523,6 +1523,37 @@ frozen.
 **The comment on `Evaluation.nesting` (RF66)** says what `guarded` relies on. **The nightly's
 reproduce commands (RF67)** are the release build's, in the summary and in the file's header.
 
+### As built (part C1)
+
+*Working notes, kept as the part is built; the section is written out when it ends.*
+
+**Where the engine's time went.** Measured before any change of this part (`d8db7551` with the
+RF65 copy): a first build of `app.nx`'s `Main` with 1,000 host rows allocated 40.9 MB (a sampled
+allocation profile that counts collected objects, Node 22.23), about 41 KB a row, and V8 ran
+about 2.8 scavenges a build; the collector was 27% of the build's samples in Node and 16% of a
+create-1k click's in the page, the largest single entry of either profile. In part H's harness at
+that commit the spike's create 1k was 122.4 ms against React 19's 66.7 (1.84x; script 68.0 ms
+against 15.3), and the probe's build of the same rows 14.3 ms: parts B1 to B3 had more than
+doubled the 6.7 ms part H measured.
+
+**Round 1** (the allocation profile's first entries):
+
+- `frameOf` (`engine.ts`) was 9.6 MB of the 40.9: two arrays grown slot by slot, a closure, and for
+  a row the whole frame of the scope above it built again and merged. It walks the scopes twice
+  now, once for the length and once to fill, with no recursion: two allocations of the frame's
+  length.
+- `Engine.run` was 5.1 MB: a copy of the flags, a tuple for the scope, a list for the captured
+  cells, a read list grown from nothing, a closure. Each is a local, a shared empty list, or one
+  allocation of the right length. `inEnvironment` (`environment.ts`) sets no layers aside and
+  builds none for a place with no entry, which is most places, and takes the work with its
+  context, so a computation makes no closure for it.
+- The readers of a cell and the watchers of a slot are one shared empty set until the first reader
+  (`live.ts`): a build made a `Set` for every slot and every cell, about 9,000 for 1,000 rows.
+- `NxIrImage.entry` keeps the typed-array view it makes for an entry: 1.8 MB of views a build.
+
+After it: 28.5 MB a build; the build with a no-op sink in Node 18.8 ms against 22.7 before
+(medians of four alternating runs of 200), CPU time 28.6 ms against 35.5.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

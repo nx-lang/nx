@@ -22,8 +22,22 @@ export function cellRef(kind, id, index) {
 const cellKind = (cell) => cell % 8;
 const cellId = (cell) => Math.floor(cell / 0x80000);
 const cellIndex = (cell) => Math.floor(cell / 8) % 0x10000;
+/**
+ * The readers of a cell nothing reads, and the watchers of a slot nothing watches: one empty set
+ * that is never written. A cell or a slot gets a set of its own at its first reader ({@link joined}),
+ * so the many that have none (a row's index, a block that supplies no environment) hold no set.
+ */
+const NO_REFS = new Set();
+/** `refs` with `at` in it: a set of the holder's own when it held the shared empty one. */
+function joined(refs, at) {
+    const own = refs === NO_REFS ? new Set() : refs;
+    own.add(at);
+    return own;
+}
+/** A copy of `refs` that a copy of its holder may write. */
+const copyRefs = (refs) => (refs.size === 0 ? NO_REFS : new Set(refs));
 export function newCell(value) {
-    return { value, readers: new Set() };
+    return { value, readers: NO_REFS };
 }
 /** The realized items of an instance that has none. */
 export const NO_ITEMS = [];
@@ -72,12 +86,12 @@ class Pages {
     }
 }
 let generations = 0;
-const cloneCell = (cell) => ({ value: cell.value, readers: new Set(cell.readers) });
+const cloneCell = (cell) => ({ value: cell.value, readers: copyRefs(cell.readers) });
 const cloneMade = (made) => ({ ...made, captures: made.captures.map(([slot, cell]) => [slot, cloneCell(cell)]) });
 const clonePlain = (plain) => plain.map((entry) => ({ comp: entry.comp, values: entry.values }));
 /** A copy of a slot that shares nothing a write changes in place with the slot it was made from. */
 function cloneSlot(slot, generation) {
-    const base = { generation, watchers: new Set(slot.watchers) };
+    const base = { generation, watchers: copyRefs(slot.watchers) };
     switch (slot.kind) {
         case "root":
             return { ...slot, ...base, args: slot.args.map(([index, cell]) => [index, cloneCell(cell)]) };
@@ -138,7 +152,7 @@ export class Live {
             this.#itemsFree = [];
             this.#itemsFreeShared = false;
             this.#slots.set(ROOT, {
-                kind: "root", id: ROOT, generation: this.#generation, parent: undefined, ordinal: 0, watchers: new Set(), args: [], child: undefined,
+                kind: "root", id: ROOT, generation: this.#generation, parent: undefined, ordinal: 0, watchers: NO_REFS, args: [], child: undefined,
             }, this.#generation, undefined);
             this.#generations.set(ROOT, 0, this.#generation, 0);
             return;
@@ -422,7 +436,7 @@ export class Live {
     insert(parent, slot) {
         const free = this.#freeList();
         const id = free.length > 0 ? free.pop() : this.#slots.length;
-        const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: new Set() };
+        const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: NO_REFS };
         this.#slots.set(id, made, this.#generation, undefined);
         if (id >= this.#generations.length) {
             this.#generations.set(id, 0, this.#generation, 0);
@@ -634,7 +648,10 @@ export class Live {
         }
         for (const cell of cells) {
             if (!old.cells.includes(cell)) {
-                this.#cellW(cell)?.readers.add(at);
+                const held = this.#cellW(cell);
+                if (held !== undefined) {
+                    held.readers = joined(held.readers, at);
+                }
             }
         }
         const [sources, around] = overridden || captured || inputs.length > 0 ? this.#sourcesOf(at) : [[], 0];
@@ -647,7 +664,8 @@ export class Live {
             }
             for (const source of sources) {
                 if (this.#slots.get(source) !== undefined) {
-                    this.writable(source).watchers.add(at);
+                    const slot = this.writable(source);
+                    slot.watchers = joined(slot.watchers, at);
                 }
             }
         }

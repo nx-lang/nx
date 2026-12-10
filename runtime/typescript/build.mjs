@@ -104,14 +104,14 @@ const internals = {
   },
 };
 
-const bundleSession = async (entry, metered) => {
+const bundleSession = async (entry, metered, minify = true) => {
   const result = await build({
     absWorkingDir: here,
     entryPoints: [join("dist", "src", "session", entry)],
     outfile: join("dist", "src", "session", entry),
     write: false,
     bundle: true,
-    minify: true,
+    minify,
     format: "esm",
     platform: "neutral",
     target: "es2022",
@@ -128,6 +128,13 @@ const bundleSession = async (entry, metered) => {
 // Both are bundled before either is written: the metered entry is written over the module that
 // imports the guarded one.
 const bundles = [await bundleSession("index.js", false), await bundleSession("metered.js", true)];
+// For a profile that names the source's functions (`node --cpu-prof`): with NX_SESSION_READABLE
+// set, the guarded build is also written unminified, as `dist/src/session/index.readable.js`,
+// which is no part of the package.
+const readable = process.env.NX_SESSION_READABLE ? await bundleSession("index.js", false, false) : undefined;
 for (const bundle of bundles) {
   writeFileSync(bundle.path, bundle.contents);
+}
+if (readable !== undefined) {
+  writeFileSync(join(sessionDir, "index.readable.js"), readable.contents);
 }

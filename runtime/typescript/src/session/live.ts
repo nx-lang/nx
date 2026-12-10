@@ -105,8 +105,25 @@ interface CellW {
   readers: Set<CompRef>;
 }
 
+/**
+ * The readers of a cell nothing reads, and the watchers of a slot nothing watches: one empty set
+ * that is never written. A cell or a slot gets a set of its own at its first reader ({@link joined}),
+ * so the many that have none (a row's index, a block that supplies no environment) hold no set.
+ */
+const NO_REFS: Set<CompRef> = new Set();
+
+/** `refs` with `at` in it: a set of the holder's own when it held the shared empty one. */
+function joined(refs: Set<CompRef>, at: CompRef): Set<CompRef> {
+  const own = refs === NO_REFS ? new Set<CompRef>() : refs;
+  own.add(at);
+  return own;
+}
+
+/** A copy of `refs` that a copy of its holder may write. */
+const copyRefs = (refs: ReadonlySet<CompRef>): Set<CompRef> => (refs.size === 0 ? NO_REFS : new Set(refs));
+
 export function newCell(value: NxCanonicalValue): Cell {
-  return { value, readers: new Set() };
+  return { value, readers: NO_REFS };
 }
 
 /** What a computation read when it last ran. A record is replaced whole, never changed. */
@@ -397,13 +414,13 @@ class Pages<T> {
 
 let generations = 0;
 
-const cloneCell = (cell: Cell): Cell => ({ value: cell.value, readers: new Set(cell.readers) });
+const cloneCell = (cell: Cell): Cell => ({ value: cell.value, readers: copyRefs(cell.readers) });
 const cloneMade = (made: Made): Made => ({ ...made, captures: made.captures.map(([slot, cell]) => [slot, cloneCell(cell)] as const) });
 const clonePlain = (plain: readonly Plain[]): Plain[] => plain.map((entry) => ({ comp: entry.comp, values: entry.values }));
 
 /** A copy of a slot that shares nothing a write changes in place with the slot it was made from. */
 function cloneSlot(slot: SlotW, generation: number): SlotW {
-  const base = { generation, watchers: new Set(slot.watchers) };
+  const base = { generation, watchers: copyRefs(slot.watchers) };
   switch (slot.kind) {
     case "root":
       return { ...slot, ...base, args: slot.args.map(([index, cell]) => [index, cloneCell(cell)] as const) };
@@ -466,7 +483,7 @@ export class Live implements MarkedTree {
       this.#itemsFree = [];
       this.#itemsFreeShared = false;
       this.#slots.set(ROOT, {
-        kind: "root", id: ROOT, generation: this.#generation, parent: undefined, ordinal: 0, watchers: new Set(), args: [], child: undefined,
+        kind: "root", id: ROOT, generation: this.#generation, parent: undefined, ordinal: 0, watchers: NO_REFS, args: [], child: undefined,
       }, this.#generation, undefined);
       this.#generations.set(ROOT, 0, this.#generation, 0);
       return;
@@ -793,7 +810,7 @@ export class Live implements MarkedTree {
   insert(parent: Id | undefined, slot: NewSlot): Id {
     const free = this.#freeList();
     const id = free.length > 0 ? free.pop()! : this.#slots.length;
-    const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: new Set<CompRef>() } as SlotW;
+    const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: NO_REFS } as SlotW;
     this.#slots.set(id, made, this.#generation, undefined);
     if (id >= this.#generations.length) {
       this.#generations.set(id, 0, this.#generation, 0);
@@ -1013,7 +1030,10 @@ export class Live implements MarkedTree {
     }
     for (const cell of cells) {
       if (!old.cells.includes(cell)) {
-        this.#cellW(cell)?.readers.add(at);
+        const held = this.#cellW(cell);
+        if (held !== undefined) {
+          held.readers = joined(held.readers, at);
+        }
       }
     }
     const [sources, around] = overridden || captured || inputs.length > 0 ? this.#sourcesOf(at) : [[], 0];
@@ -1026,7 +1046,8 @@ export class Live implements MarkedTree {
       }
       for (const source of sources) {
         if (this.#slots.get(source) !== undefined) {
-          this.writable(source).watchers.add(at);
+          const slot = this.writable(source);
+          slot.watchers = joined(slot.watchers, at);
         }
       }
     }

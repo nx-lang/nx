@@ -3014,6 +3014,8 @@ var NxIrImage = class _NxIrImage {
   #stringBytes;
   #strings;
   #tables;
+  /** The views {@link entry} made, by table and index. */
+  #views = {};
   #declarationSpans;
   #nodeSpans;
   #sourceBytes;
@@ -3166,8 +3168,12 @@ var NxIrImage = class _NxIrImage {
   }
   /** Entry `index` of `table`, kind cell first, as a view over the pool. The index must be inside the table. */
   entry(table, index) {
-    const { offsets, pool } = this.#tables[table];
-    return pool.subarray(offsets[index], offsets[index + 1]);
+    const { offsets, pool, count } = this.#tables[table];
+    if (!(index >= 0 && index < count)) {
+      return pool.subarray(offsets[index], offsets[index + 1]);
+    }
+    const views = this.#views[table] ??= new Array(count);
+    return views[index] ??= pool.subarray(offsets[index], offsets[index + 1]);
   }
   /**
    * The offsets and the pool of `table`, for the runtime's own readers of it: entry `index` is the
@@ -5630,21 +5636,39 @@ function withRunEnvironment(context, nodeIndex, stamps, around, work) {
 function inEnvironment(context, nodeIndex, environment2, around, work) {
   const state = context.evaluation.env;
   const base = Math.min(state.base, state.layers.length);
-  const layers = state.layers.splice(base);
+  const layers = state.layers.length > base ? state.layers.splice(base) : void 0;
   const provided = state.provided;
   const providedBase = state.providedBase;
   state.provided = [];
   try {
-    return withRunEnvironment(context, nodeIndex, environment2, around, () => {
-      state.base = state.layers.length;
-      state.providedBase = state.provided.length;
-      return work();
-    });
+    if (environment2.length > 0) {
+      const index = environmentIndex(context.program);
+      const pushed = [];
+      for (const item of environment2) {
+        const bundle = isObject(item) && item.bundle !== void 0;
+        const entries = [];
+        bundleEntriesOf(context, nodeIndex, [item], index, entries);
+        for (const { target, path, source } of entries) {
+          pushed.push({ set: true, key: target.key, path, source, bundle });
+        }
+      }
+      state.provided.push({ own: around, whole: true });
+      for (const layer of pushed) {
+        pushEnvironmentLayer(state, layer);
+      }
+    } else {
+      state.provided.push({ own: around, whole: true });
+    }
+    state.base = state.layers.length;
+    state.providedBase = state.provided.length;
+    return work(context);
   } finally {
     state.base = base;
     state.providedBase = providedBase;
     state.layers.length = base;
-    state.layers.push(...layers);
+    if (layers !== void 0) {
+      state.layers.push(...layers);
+    }
     state.provided = provided;
   }
 }

@@ -158,6 +158,8 @@ export class NxIrImage {
   readonly #stringBytes: Uint8Array;
   readonly #strings: (string | undefined)[];
   readonly #tables: Record<NxIrTable, CellTable>;
+  /** The views {@link entry} made, by table and index. */
+  readonly #views: Partial<Record<NxIrTable, (Uint32Array | undefined)[]>> = {};
   readonly #declarationSpans: Uint32Array | undefined;
   readonly #nodeSpans: Uint32Array | undefined;
   readonly #sourceBytes: Uint8Array | undefined;
@@ -351,8 +353,14 @@ export class NxIrImage {
 
   /** Entry `index` of `table`, kind cell first, as a view over the pool. The index must be inside the table. */
   entry(table: NxIrTable, index: number): Uint32Array {
-    const { offsets, pool } = this.#tables[table];
-    return pool.subarray(offsets[index]!, offsets[index + 1]!);
+    const { offsets, pool, count } = this.#tables[table];
+    if (!(index >= 0 && index < count)) {
+      return pool.subarray(offsets[index]!, offsets[index + 1]!);
+    }
+    // A view is made once for an entry and kept: the evaluator reads an entry at every visit of
+    // its node, and a typed-array view is an allocation each time it is made.
+    const views = (this.#views[table] ??= new Array<Uint32Array | undefined>(count));
+    return (views[index] ??= pool.subarray(offsets[index]!, offsets[index + 1]!));
   }
 
   /**
