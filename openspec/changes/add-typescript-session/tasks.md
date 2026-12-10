@@ -129,7 +129,7 @@
       `setLimits` and `probe` (table-write, page-copy and slot-copy counts; a fault point that
       throws after a chosen number of table writes or at the next call); the guarded bundle holds
       none of them.
-- [ ] 5.8 A type test that `NxSession<Uint8Array>` is assignable to `sdk-wasm`'s `NxSession`
+- [x] 5.8 A type test that `NxSession<Uint8Array>` is assignable to `sdk-wasm`'s `NxSession`
       without `reload` and `itemFailures`, compiled in `runtime/typescript`'s tests against
       `bindings/wasm`'s `.d.ts`, and that `NxSessionLimits` objects pass unchanged.
 
@@ -169,7 +169,7 @@
 
 ## 8. Part B1: conformance, ported tests and documents
 
-- [ ] 8.1 `test/session-scripts.test.mjs` (D14) on the metered entry, in the `test` script: every
+- [x] 8.1 `test/session-scripts.test.mjs` (D14) on the metered entry, in the `test` script: every
       step of every script up to its first `realizeItem`, `reset`, `undoFlush` or `reload` step,
       with the list of scripts cut and where; `$session.dump` after every failed step compared
       with the state D5 expects for its kind (the last flushed dump with the current inbound

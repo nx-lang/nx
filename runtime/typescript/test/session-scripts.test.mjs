@@ -488,6 +488,114 @@ for (const name of readdirSync(scriptsRoot).sort()) {
   }
 }
 
+// ---------------------------------------------------------------------------- the limit probes
+
+/**
+ * What each call of a script gives under its options, the start first: `ok`, or the failure's code
+ * with `:` and the limit's name. The steps stop at the first one a later part runs.
+ */
+function outcomesOf(script) {
+  const outcome = (run) => {
+    try {
+      run();
+      return "ok";
+    } catch (error) {
+      const failure = failureOf(error);
+      return failure.limit === undefined ? failure.code : `${failure.code}:${failure.limit}`;
+    }
+  };
+  const program = link(loadProgram(script.program), script.module);
+  let session;
+  const found = [outcome(() => {
+    session = meteredEntry.startSession(program, {
+      root: script.root, arguments: script.arguments ?? {}, environment: script.environment ?? {}, limits: script.options ?? {},
+    });
+  })];
+  if (session === undefined) {
+    return found;
+  }
+  let mirror = new HostMirror();
+  mirror.apply(session.firstBatch);
+  for (const step of script.steps) {
+    const kind = Object.keys(step).find((name) => name !== "epoch");
+    if (cut.includes(kind)) {
+      break;
+    }
+    found.push(outcome(() => {
+      switch (kind) {
+        case "setArguments":
+          session.setArguments(step.setArguments);
+          break;
+        case "setEnvironment":
+          session.setEnvironment(step.setEnvironment);
+          break;
+        case "dispatch": {
+          const handlers = handlersOf(mirror);
+          session.dispatch(encodeDispatch({
+            epoch: step.epoch === "before" ? mirror.epoch - 1 : mirror.epoch,
+            sequence: session.nextDispatchSequence,
+            dispatches: step.dispatch.map((dispatch) => ({ token: dispatch.token ?? handlers[dispatch.handler], value: dispatchValue(mirror, dispatch.action) })),
+          }));
+          break;
+        }
+        case "flush": {
+          const batch = session.flush();
+          if (batch !== undefined) {
+            mirror.apply(batch);
+          }
+          break;
+        }
+        case "reset": {
+          const batch = session.reset();
+          mirror = new HostMirror();
+          mirror.apply(batch);
+          break;
+        }
+        default:
+          throw new Error(`a script has no step '${kind}'`);
+      }
+    }));
+  }
+  return found;
+}
+
+// Each probe lists, for a limit swept with others fixed, the values at which a call of its script
+// changes its outcome, with the outcome of every call. The script is run at each listed value and
+// at the value below it, which gives what the listed value before it gives.
+let sweeps = 0;
+let probed = 0;
+const probesRoot = join(scriptsRoot, "probes");
+for (const file of only === undefined && existsSync(probesRoot) ? readdirSync(probesRoot).sort() : []) {
+  const probe = JSON.parse(readFileSync(join(probesRoot, file), "utf8"));
+  const script = JSON.parse(readFileSync(join(scriptsRoot, probe.script), "utf8"));
+  const all = [
+    ...Object.entries(probe.limits).map(([swept, changes]) => ({ fixed: {}, swept, changes })),
+    ...(probe.crossed ?? []),
+  ];
+  for (const { fixed, swept, changes } of all) {
+    sweeps += 1;
+    const under = Object.entries(fixed).map(([limit, value]) => `${limit} ${value}, `).join("");
+    try {
+      changes.forEach((change, index) => {
+        const cases = [[change.value, change.outcomes]];
+        if (index > 0 && change.value - 1 > changes[index - 1].value) {
+          cases.push([change.value - 1, changes[index - 1].outcomes]);
+        }
+        for (const [value, wanted] of cases) {
+          const found = outcomesOf({ ...script, options: { ...script.options, ...fixed, [swept]: value } });
+          // A script cut at a later part's step is compared up to there.
+          sameJson(found, wanted.slice(0, found.length), `with ${under}${swept} ${value} the outcomes of the calls`);
+          probed += 1;
+        }
+      });
+    } catch (error) {
+      failures += 1;
+      console.log(`not ok - probe ${probe.script} ${under}${swept}\n  ${String(error?.message ?? error).split("\n").slice(0, 6).join("\n  ")}`);
+    }
+  }
+}
+console.log(`# limit probes: ${sweeps} sweeps, ${probed} runs`);
+
 console.log(`# session scripts: ${passed} of ${scripts} pass, ${steps} steps run on three runs`);
 if (cutAt.length > 0) {
   console.log(`# ${cutAt.length} scripts cut at a step a later part runs:`);

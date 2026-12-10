@@ -574,6 +574,42 @@ check("setArguments and setEnvironment are checked at the boundary and cut off w
   reads(themed.session, themed.mirror);
 });
 
+// ----------------------------------------------------------------------------- the write barrier
+
+check("no module outside live.ts writes a slot of the live tree but through the write barrier", () => {
+  // The views a module reads the tree through are readonly types, so a write that skips
+  // `writable(id)` does not compile. What would defeat that is a cast to a writable slot, a cast
+  // that takes `readonly` off, or a suppressed error: none is in the session's source.
+  const sessionRoot = resolve(testRoot, "../src/session");
+  const barred = [
+    [/\bas\s+(?:Writable|RootW|BlockW|RowW|InstanceW|ComponentW)\b/, "a cast to a writable slot"],
+    [/-readonly\b/, "a mapped type that takes readonly off"],
+    [/@ts-ignore|@ts-expect-error|@ts-nocheck/, "a suppressed type error"],
+    [/\bas\s+any\b|:\s*any\b/, "an any"],
+    [/\bas\s+unknown\s+as\s+(?:\{[^}]*\b(?:watchers|readers|content|holes|state|props|comp|plain)\b|Slot\b|Cell\b|Comp\b)/, "a cast of a slot, a cell or a record"],
+  ];
+  const found = [];
+  let files = 0;
+  for (const file of readdirSync(sessionRoot).sort()) {
+    if (!file.endsWith(".ts") || file === "live.ts") {
+      continue;
+    }
+    files += 1;
+    readFileSync(join(sessionRoot, file), "utf8").split("\n").forEach((line, index) => {
+      for (const [pattern, what] of barred) {
+        if (pattern.test(line)) {
+          found.push(`${file}:${index + 1}: ${what}: ${line.trim()}`);
+        }
+      }
+    });
+  }
+  assert(files >= 15, `only ${files} modules were read`);
+  equal(found, [], "what skips the write barrier");
+  // And the barrier is the one way in: a slot a call did not write is the object the last call left.
+  const live = readFileSync(join(sessionRoot, "live.ts"), "utf8");
+  assert(/writable\(id: Id\)/.test(live) && /pageCopy\(\)/.test(live) && /slotCopy\(\)/.test(live), "live.ts has no write barrier that counts its copies");
+});
+
 // -------------------------------------------------------- Rust's session tests: `mod.rs`
 
 check("mod.rs: a_flush_with_no_input_runs_nothing", () => {
