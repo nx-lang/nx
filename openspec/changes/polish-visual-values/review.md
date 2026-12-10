@@ -163,3 +163,83 @@ Each is answered in design.md's Open Questions with the default this change take
 - Reopened: none.
 - New: none.
 - `openspec validate polish-visual-values --strict` passes.
+
+## New Findings Discovered During 2026-12-10 04:30 Review
+
+Scope: only what commits 91faadf (element values that hold element values) and 6b0e44c (selection
+reveal in inspector values, the stale badge's row and parts) added to proposal.md, design.md,
+specs/viewer/spec.md and tasks.md (sections 7, 8 and 9.1). Checked against `packages/viewer/src`
+(`source.ts`, `index.ts`, `styles.ts`), `packages/viewer/test`, `sites/playground` and
+`openspec/specs/viewer/spec.md`. The line citations in the two new Context paragraphs are right.
+
+### 🔴 Open - RF15 A deep value drawn in an inspector gets two fold states, and the new selection scenarios contradict the new default fold
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** The design has `defaultFolded` add the key of every deep element "from the tree alone". An element value whose tag holds properties alone is drawn in an inspector by `writeNested` (`source.ts:1174`, `nestable`), which reads only `layout.valuesOpen` (`source.ts:1216`) and has no fold control with a `foldKey`. So for the commonest case (a row's inspector with `finish=<Finish.carryOn screen=<Screen … /> />`) the key sits in `#folded` and in `folded` with nothing drawn for it. Then `#selectNode` (`index.ts:1863`) finds it in `#folded` as hiding the selection and calls `#setFolded`, which changes `folded` and fires `nx-fold` (`index.ts:1550`). That breaks "Two values deep" and the requirement's "SHALL NOT enter `folded` and SHALL fire no `nx-fold`": the outer of two nested values is deep by definition, so it is in `folded` by default. The delta's "An element value that holds an element value … SHALL read as a group … wherever it is" also contradicts the unchanged `writeNested` reading the design keeps for inspectors (its summary step names `writeNested`). The ReachMe case only works because `QuestionFlow` holds content and is not `nestable`.
+- **Recommendation:** Say which state owns a deep value in each reading. Simplest: the default fold covers only deep values a group draws (not a `nestable` value of a composition row's attribute, which `isComposition` and the tree can tell), and the requirement says "in a group" rather than "wherever it is"; inspector values stay on `valuesOpen`. Add a scenario for a deep value in an inspector (`folded` does not list it) and a task 7.2 test for it.
+
+### 🔴 Open - RF16 Unfolded, a deep value's group still puts its properties and their tags on its header
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `writeSheet` appends every `inHeader` attribute to the header before it looks at `folded` (`source.ts:1634`), and `inHeader` is true for any unwrapped group whose attribute passes `inlineValue` (`source.ts:681`). In a pane wide enough, the unfolded `Screen` is not wrapped, so its header reads `Screen  eyebrow="Thanks"  headline=…  primaryAction=<Action.go label="Keep chatting" />`: one line with tags, which is what this change removes, one level down. Folded, the header keeps those properties too and then adds the summary, so the row reads `Thanks` twice. The scenario "Unfolding a deep value" expects rows `eyebrow`, `headline`, `body`, `primaryAction`, which holds only when the group is measured as wrapped; under the unit tests nothing is measured, so the test in task 7.2 fails or passes by what it passes as `wrapped`. Neither the design nor task 7.2 mentions `inHeader`.
+- **Recommendation:** Decide and state it: a group that is a property's deep value shows no properties on its header (folded or open), each on a row. Add that to task 7.2 and a scenario for the wide pane, as "A deep value that fits the pane still folds" does for the fold.
+
+### 🔴 Open - RF17 A deep element that cannot be a group still reads as tags
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `shapeOf` is `lineable ? line : sheetable ? group : written` (`source.ts:663`). Making `lineable` answer no sends a deep element to `sheetable`, which refuses an element with a comment in an attribute or a value a cell cannot show (`source.ts:718`); it then reads as written, tags and all, with no fold control. The requirement says "SHALL read as a group, never as its tags, and SHALL start folded", and `defaultFolded` would still list its key.
+- **Recommendation:** Add "when it can read as a group" to the requirement and keep such keys out of the default fold, or fold an as-written deep value to its first line.
+
+### 🔴 Open - RF18 Which values enter a summary is stated three ways, and a value named by its one setting falls between them
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** The delta's summary requirement takes "an element value so named" after a sentence listing "title, text, id or sole setting"; design.md and task 6.1 say "named by its own title, text or id"; the new one-level rule lends only from a value that "nothing names", sole setting included. `<Action.go label="Keep chatting" />` is named by its sole setting (`soleSetting`, `source.ts:1113`), so by the design it neither enters nor lends, and by the delta's wording it enters. The new scenario "A folded element value group reads what names it" expects `Thanks · See you soon` (it is left out), while "Unfolding a deep value" reads the same value as `Keep chatting` on its row. A reader of the folded `Screen` loses the one value its action shows, though an unnamed value two levels richer would be read.
+- **Recommendation:** Pick one rule and write it once in the requirement: either a value named by its sole setting enters the summary by that value (then the scenarios with two strings read `Thanks · See you soon · Keep chatting`, and task 9.1's check follows), or say outright that it is left out and why.
+
+### 🔴 Open - RF19 Selection reveal would open short values whose properties already read on the field's line
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** Task 8.1 adds "the key of every element value that holds the selected node" to `#valuesOpen`. A shut value that is `inlineable` (`source.ts:1270`) draws each property on its line as a keyed field (`writeInlineProperties`, `source.ts:1345`), so the node is drawn and can be selected today. The scenario and the 8.1 test use `<Badge label="new" count=3 />` on the `panel` source, which is exactly that case: `inspector.test.ts:322` reads its properties inline "the value still folded". So the Context claim ("a value still shut and nothing selected on screen") is false for the fixture chosen, and the rule would unfold every short value a host's selection passes through and leave it open, a regression for hosts that follow the editor's cursor (the playground's `ReadingView` sets `selection` from Source).
+- **Recommendation:** Open a value only when the selected node is not drawn (`#rendered` lacks its key) with the value shut. Change the scenario and test to a value that is not inline (`<Box a=1 b=2 c=3 d=4 e=5 />` in `inspector.test.ts:477`, or one with a long string), and add a scenario that selecting a property of an inline value opens nothing.
+
+### 🔴 Open - RF20 Smaller gaps in the selection reveal: the new-tree rule has no task, and the Go to test has no reachable case
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:**
+  - The design says a new tree whose selection sits in a shut value "selects that value". Today that path looks only in `#folded` (`index.ts:1423`) and otherwise clears the selection. No scenario states it and task 8.1's test only checks that nothing opens.
+  - `#select` renders only when the set of open inspectors changes, behind `finishEditing` (`index.ts:1788`). Selecting into a shut value of an inspector already open changes only `#valuesOpen`; the task says "render when that set changed" but not that it goes through `finishEditing` and the scroll-keeping that render has.
+  - Task 8.1 asks for "a test that Go to a name inside a shut value opens it". Go to selects `#referenceGoal`'s declaration (`index.ts:4550`); the tasks name no fixture in which a goal lies inside an inspector's element value, and a top-level `let` never does.
+- **Recommendation:** Add the new-tree scenario and a line in 8.1 (or drop the sentence from the design); say the `#valuesOpen` render shares the guarded path; name the fixture for the Go to test or drop "Go to" from the requirement's list.
+
+### 🔴 Open - RF21 The half-second delay is CSS opacity today and cannot delay a row that takes room; the tests would not catch it
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `stale`'s setter clears the badge's `hidden` at once (`index.ts:1200`); the half second is an animation delay on its opacity (`styles.ts:64`). Moved into flow, the badge takes its row the moment `stale` is set, invisible, so "Stale for a moment … SHALL NOT be … moved" fails on every edit (the playground sets `stale` on each one, `ReadingView.tsx:250`). Task 8.2 says "appearing with it after the half-second delay" but not how: it needs a timer, or a delayed discrete `display`/`height` animation. The existing test asserts `hidden === false` right after `stale = true` (`element.test.ts:110`, `:128`), which a timer breaks and 8.2 does not mention. Task 8.3's check that "setting and clearing `stale` within 200 ms leaves the first row's top unchanged" passes even when the row jumps, unless the top is sampled while `stale` is still set.
+- **Recommendation:** Name the mechanism in design.md and 8.2 (for example a 500 ms timer that clears `hidden`, cancelled when `stale` clears; update the two existing tests with fake timers). In 8.3, read the first row's top at about 100 ms, while `stale` is set, and again after a second.
+
+### 🔴 Open - RF22 A host that styles `::part(badge)` with a `display` un-hides the badge for good
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** The badge is hidden by the `hidden` attribute alone, which is the browser's `display: none` at the lowest priority. A host rule such as `nx-viewer::part(badge) { display: inline-flex }`, the obvious way to "style or place" it, beats it, and the badge and its row then show always. Nothing in the delta, the README task (8.4) or the tests covers this. The row appearing also shifts what `keyAtTop` and a host's scroll sync see, which the Risks entry mentions only as "moves down one row".
+- **Recommendation:** Add `.badge[hidden] { display: none !important; }` (an inner `!important` wins over `::part`) to task 8.2 with a stylesheet assertion, and a README line in 8.4.
+
+### 🔴 Open - RF23 Smaller points in the new text
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:**
+  - "The reading folds" keeps the scenario "A folded group" (title, else count) and adds "A group that is a property's element value SHALL instead fold to … the value it is named by … and SHALL read no count". An element value group with children and nothing naming it, with no summary values (numbers only), reads its header alone: say so, as "Nothing names the value" does for the inspector.
+  - Default folds now change the first reading of documents hosts already show: every deep value in a group starts folded, and a host that keeps `folded` from `nx-fold` (the playground, `App.tsx:218`) gets them open again after the reader's first fold only if they were unfolded. This is in Risks; the proposal's Impact "Hosts" paragraph names only the badge and the font.
+  - Tasks 7.5 and 8.4 verify the README by `grep` for a phrase the task itself dictates, which proves little; 9.1 checks `Thanks · See you soon`, a prefix that passes for either answer to RF18.
+  - Removing "One element shows a source tree in any host" could not be checked against the open change `add-host-visualizer-modules` (its branch is not in this clone); if that change modifies the same requirement, whichever archives second fails.
+- **Recommendation:** Add the header-alone clause; add a line on default folds to Impact; tighten the greps or drop them for a review of the section; check PR 103's viewer delta for the removed requirement's name.
+
+## Questions (2026-12-10 review)
+- Should a deep value in an inspector (drawn by `writeNested`) start shut as it does today and stay out of `folded` (RF15's recommendation), or should inspectors move to the group reading?
+- Does a value named by its one setting (`<Action.go label="Keep chatting" />`) belong in its holder's summary (RF18)?
+- Does `add-host-visualizer-modules` (PR 103) touch "One element shows a source tree in any host" (RF23)?
+
+## Summary (2026-12-10 review)
+- 9 findings on the two commits: 1 High (RF15), 4 Medium (RF16, RF18, RF19, RF21), 4 Low (RF17, RF20, RF22, RF23). RF1 to RF14 are untouched.
+- The Context claims and line citations of both commits hold, with one exception: the selection claim is false for short inline values, which is the fixture the scenario uses (RF19).
+- The deep-value rule is sound for a group's row (the ReachMe case) but is not thought through for inspector values (RF15) or for a group's header (RF16). The badge's row needs a real delay mechanism (RF21).
+- `openspec validate polish-visual-values --strict` passes.
