@@ -1993,7 +1993,9 @@ into a detached container, 40 times after 5 warm-ups, with no sink, with part H'
 `DomSink`, in one page (`createParts`; medians of each, the sink's own time its row less the
 build's). Before part C2 (two harness passes at `3f90c149`): the spike 7.7 and 6.3 ms. After it
 (three passes at `761620bb`): the spike 8.3, 8.1 and 7.1 ms, `DomSink` 6.3, 5.1 and 5.2 ms, so
-about 2.9 ms (36%) less on the same page; four more pages of an unminified build gave 6.6 / 5.9,
+about 2 ms (0.7 to 3.0 across the pairings, a fifth to a third of the spike's time) less on the
+same page (RF83: paired by pass, 2.0, 3.0 and 1.9 ms; the review's two passes gave 1.2 and 2.1);
+four more pages of an unminified build gave 6.6 / 5.9,
 7.2 / 5.2, 6.6 / 4.7 and 9.0 / 6.8 ms. At 10,000 rows 75 to 97 ms for the spike and 54 to 78 for
 `DomSink`. Against `DomApplier` with its batch (about 9 ms at 1k) `DomSink` saves about 4 ms. A
 profile of the sink's build puts about 2.2 ms in `cloneNode` and 1.3 ms in `appendChild` (the
@@ -2034,10 +2036,18 @@ remove 3.9 / 1.1 / 8.5 / 21.5 / 22.3.
 
 Against D12's gate, on this container: **gate 1** (geometric mean over Solid at most 1.35) is
 missed at 1.72; **gate 2** (over React 19 at most 1.0) is missed at 1.16; **gate 3** (no row above
-1.10x React) is met by create 1k (0.90), swap (0.30), create 10k (1.06) and clear (1.10) and missed
-by replace (1.16), update every 10th (1.33), select (3.6), remove (1.78) and append (1.20); **gate
+1.10x React) is met by swap (0.30); create 1k, create 10k (1.06 here, 0.91 to 0.99 in the review's
+passes) and clear (1.10 here, 1.03 to 1.16) are within the noise of 1.10x on this container, not
+decided; and it is missed by replace (1.16), update every 10th (1.33), select (3.6), remove (1.78) and append (1.20); **gate
 4** (memory at most React's) is missed, 6.62 MB of JS heap against 4.68 (1.41x; it was 6.05 MB for
 part H's first-build page, which held a session that had made one build and dispatched nothing).
+
+*Create 1k (RF83).* The table's 0.90 rests on React's median of 83.5 ms in these passes (61.4 to
+95.5); the review's two passes at `2938a4b3` gave React 74.1 and 63.9 ms against `DomSink`'s 75.8
+and 83.5, ratios 1.02 and 1.31. Create 1k is about 1.0 to 1.3x React here, which is this
+container's noise; the steadier reading is the script time, where `DomSink` spends 24 to 26 ms
+against React's 13 to 18 for the same 1,000 rows laid out and painted the same way, so expect about
+1.1 to 1.2x on a quiet machine. 13.2's run decides it.
 
 *Where the remaining time is.* The rows that miss are the flushes, and their time is the engine's,
 not the sink's: update every 10th is 100 `LIST_SET`s that set text in place, select two attribute
@@ -2052,7 +2062,8 @@ walks per-hole reader sets (D10's per-instance bitmask is moved to *Later*). The
 live session's engine state (C1 measured 3.75 MB retained by the engine for 1,000 rows), with the
 sink's records a small part of it (three records and two eight-slot arrays a row). Open question 16
 stays as it stood: the owner decides gates 3 and 4 after 13.2's run on the quiet machine; this
-container's numbers say the create rows are near React's and the flush rows are not.
+container's numbers say the create rows are within the noise of the gate (create 1k likely about
+1.1 to 1.2x React) and the flush rows are clearly above it.
 
 **Sizes (13.3; minified with esbuild, gzip level 9, bytes).**
 
@@ -2247,7 +2258,8 @@ review thread and wait for the owner's confirmation.
     - *Task 11.1's per-instance bitmask* was not built and is moved to D10's *Later*.
 
     *Part C2's indicative passes on the shared container* (*As built (part C2)*): `DomSink` at
-    1.16x React and 1.72x Solid by geometric mean, create 1k at 0.90x React, the flush rows
+    1.16x React and 1.72x Solid by geometric mean, create 1k about 1.0 to 1.3x React (noise;
+    expect about 1.1 to 1.2x on a quiet machine, RF83), the flush rows
     (update every 10th 1.33x, select 3.6x, remove 1.78x) above gate 3 on the engine's flush time,
     and 6.62 MB of JS heap against React's 4.68.
 

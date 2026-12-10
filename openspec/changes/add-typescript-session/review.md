@@ -3300,7 +3300,7 @@ was found. The findings below are what remains.
   handler or a `data-id`.
 - **Fix:** `scripts/bench-jfb.mjs`'s markdown report adds, under the main table when an NX column ran, that `DataTable`'s `args` reads the row id from the first cell and the kind of click from the link's class in the app's factory, where React's and Solid's apps bind the id through the framework, and that upstream marks this as manual event delegation (no issue number given, since the review's was from memory). The README's harness section says the same; *As built (part C2)* lists it. No change to the app.
 
-### 🔴 Open - RF83 *As built (part C2)* reads create 1k as 0.90x React and "met", and the sink's gain as "about 2.9 ms (36%)"; its own script times and this review's passes put both lower
+### 🟡 Fixed - RF83 *As built (part C2)* reads create 1k as 0.90x React and "met", and the sink's gain as "about 2.9 ms (36%)"; its own script times and this review's passes put both lower
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -3342,6 +3342,7 @@ was found. The findings below are what remains.
   noise of 1.10x here, not decided" with the range of the ratio across passes (0.90 to 1.31 for
   create 1k with this review's two), and point to the script times as the steadier reading. Give
   the sink's gain as about 2 ms with its range. No change to open question 16.
+- **Fix:** *As built (part C2)*: the gate paragraph now says gate 3 is met by swap only; create 1k, create 10k and clear are within the noise of 1.10x, not decided, with the review's ranges; a new *Create 1k (RF83)* paragraph gives create 1k as about 1.0 to 1.3x React (noise), names the 83.5 ms React median it rested on and the review's 1.02 and 1.31, and points to the script times (24 to 26 ms against 13 to 18) to expect about 1.1 to 1.2x on a quiet machine; the closing sentence says the create rows are within the noise and the flush rows clearly above. The sink's gain reads "about 2 ms (0.7 to 3.0 across the pairings, a fifth to a third of the spike's time)" with the per-pass figures. Open question 16's summary of part C2's passes now gives create 1k the same way; its question and recommendation are unchanged. The table itself is left as measured.
 
 ## Verification 2026-12-10 12:19 (part C2)
 
@@ -3390,6 +3391,9 @@ was found. The findings below are what remains.
   (RF76)? The owner's, since it changes D11's signature.
 - Is a dispatch from a factory's `update` meant to be allowed (RF79)? If not, the README should
   forbid it and the sink should refuse it rather than recurse.
+- **Answered by the owner (2026-12-10):** `mountSession` returns a handle that can unmount
+  (`NxMount`, `{ session, unmount() }`); a dispatch from `update` is allowed and must never recurse
+  (flushed once after the running flush). Both are recorded in D11.
 
 ## Summary (part C2)
 
@@ -3401,3 +3405,18 @@ disclosure missing from the report (RF82); and the benchmark table reproduces on
 The two findings that matter are in `mountSession`'s life cycle, not in the DOM work: there is no
 way to take a mount down (RF76), and `flush: "sync"` recurses when a factory dispatches from
 `update` (RF79). The rest are documentation and test-strength points.
+
+### Fixes (2026-12-10, RF76 to RF83)
+
+All eight findings are fixed and await verification by the reviewer.
+
+| ID | Status | Fix |
+| --- | --- | --- |
+| RF76 | 🟡 Fixed | `mountSession` returns `NxMount` with an idempotent `unmount` (session, views, container, listeners); a failed start disposes its views |
+| RF77 | 🟡 Fixed | The size table gives bundled entries: guarded runtime 326,750 / 106,266, metered 366,379 / 118,573, plus a column after the fixes |
+| RF78 | 🟡 Fixed | Equivalence compares a structural dump; SDK-compiled programs add SVG, form properties, sole-content holes and two list holes |
+| RF79 | 🟡 Fixed | `end()` takes the dirty set first; `mountSession` flushes after a running flush, never inside it; tested in both modes |
+| RF80 | 🟡 Fixed | Delegation walks the composed path (open shadow roots); limits and both flush orders documented; Chromium order test |
+| RF81 | 🟡 Fixed | `clear()` in both classes empties its tables first, disposes each view once past a throw, and reports the first error to `onError` |
+| RF82 | 🟡 Fixed | The harness report and README carry the manual-event-delegation note |
+| RF83 | 🟡 Fixed | *As built* gives create 1k as about 1.0 to 1.3x React (noise, expect 1.1 to 1.2x) and the sink's gain as about 2 ms (0.7 to 3.0) |
