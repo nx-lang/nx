@@ -414,11 +414,47 @@ export interface EnvironmentTrack {
    * value found beneath those layers does not stand for.
    */
   readonly ownInputs: KeptInput[];
+  /** Whether the track holds a direct input, asked without making the list. */
+  readonly hasInputs: boolean;
+}
+
+/**
+ * A track that makes each of its lists when it is first asked for: a computation that reads no
+ * environment value, which is most, asks for none of them.
+ */
+class Track implements EnvironmentTrack {
+  low: number | undefined = undefined;
+  private heldLeaves: Set<string> | undefined = undefined;
+  private heldInputs: KeptInput[] | undefined = undefined;
+  private heldEdges: number[] | undefined = undefined;
+  private heldOwn: KeptInput[] | undefined = undefined;
+
+  constructor(readonly kind: TrackKind) {}
+
+  get leaves(): Set<string> {
+    return (this.heldLeaves ??= new Set());
+  }
+
+  get inputs(): KeptInput[] {
+    return (this.heldInputs ??= []);
+  }
+
+  get edges(): number[] {
+    return (this.heldEdges ??= []);
+  }
+
+  get ownInputs(): KeptInput[] {
+    return (this.heldOwn ??= []);
+  }
+
+  get hasInputs(): boolean {
+    return this.heldInputs !== undefined && this.heldInputs.length > 0;
+  }
 }
 
 /** A new track of kind `kind`, with nothing read. */
 export function newTrack(kind: TrackKind): EnvironmentTrack {
-  return { kind, leaves: new Set(), low: undefined, inputs: [], edges: [], ownInputs: [] };
+  return new Track(kind);
 }
 
 /** What a use of a derived result adds to what encloses it. */

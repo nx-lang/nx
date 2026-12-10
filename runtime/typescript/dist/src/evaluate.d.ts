@@ -449,7 +449,7 @@ export declare function applyContentBinding(input: Record<string, NxCanonicalVal
  * module, and a nominal type resolves through that module's table. `evaluation` is the caller's
  * own, so a default is evaluated under the host's limits and charged to the call's budget.
  */
-export declare function normalizeFields(program: NxPreparedProgram, linked: LinkedModule, declaration: PreparedDeclaration, fields: readonly PreparedField[], input: Record<string, NxCanonicalValue>, frame: NxCanonicalValue[], path: string, requireExplicit: boolean, evaluation: Evaluation): Record<string, NxCanonicalValue>;
+export declare function normalizeFields(program: NxPreparedProgram, linked: LinkedModule, declaration: PreparedDeclaration, fields: readonly PreparedField[], input: Record<string, NxCanonicalValue>, frame: NxCanonicalValue[], path: string, requireExplicit: boolean, evaluation: Evaluation, typed?: string): Record<string, NxCanonicalValue>;
 /**
  * Normalizes a value to a declared type, which is where a value takes its site's occurrence.
  *

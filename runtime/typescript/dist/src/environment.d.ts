@@ -233,6 +233,8 @@ export interface EnvironmentTrack {
      * value found beneath those layers does not stand for.
      */
     readonly ownInputs: KeptInput[];
+    /** Whether the track holds a direct input, asked without making the list. */
+    readonly hasInputs: boolean;
 }
 /** A new track of kind `kind`, with nothing read. */
 export declare function newTrack(kind: TrackKind): EnvironmentTrack;

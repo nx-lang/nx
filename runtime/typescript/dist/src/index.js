@@ -5444,8 +5444,34 @@ function environmentByHostName(index, name) {
   }
   fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
+var Track = class {
+  kind;
+  low = void 0;
+  heldLeaves = void 0;
+  heldInputs = void 0;
+  heldEdges = void 0;
+  heldOwn = void 0;
+  constructor(kind) {
+    this.kind = kind;
+  }
+  get leaves() {
+    return this.heldLeaves ??= /* @__PURE__ */ new Set();
+  }
+  get inputs() {
+    return this.heldInputs ??= [];
+  }
+  get edges() {
+    return this.heldEdges ??= [];
+  }
+  get ownInputs() {
+    return this.heldOwn ??= [];
+  }
+  get hasInputs() {
+    return this.heldInputs !== void 0 && this.heldInputs.length > 0;
+  }
+};
 function newTrack(kind) {
-  return { kind, leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [], edges: [], ownInputs: [] };
+  return new Track(kind);
 }
 function addInput(track, input) {
   const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
@@ -8073,19 +8099,25 @@ function applyContentBinding(input, contentField, fields, content, path, hasBody
   const bindsList = declared !== void 0 && admitsMany(declared);
   input[contentField] = bindsList || content.length !== 1 ? [...content] : content[0];
 }
-function normalizeFields(program, linked, declaration, fields, input, frame, path, requireExplicit, evaluation) {
-  const known2 = new Set(fields.map((field) => field.name));
-  for (const key of Object.keys(input)) {
-    if (!known2.has(key)) {
+function normalizeFields(program, linked, declaration, fields, input, frame, path, requireExplicit, evaluation, typed) {
+  const isTyped = typed !== void 0;
+  let known2 = fieldNames.get(fields);
+  if (known2 === void 0) {
+    known2 = new Set(fields.map((field) => field.name));
+    fieldNames.set(fields, known2);
+  }
+  for (const key in input) {
+    if (!known2.has(key) && !(isTyped && key === "$type") && Object.prototype.hasOwnProperty.call(input, key)) {
       fail("nx-ir-boundary-field", `Unknown ${path} field '${key}'.`);
     }
   }
   const context = { program, linked, declaration, frame, evaluation, depth: 0 };
   const firstSlot = frame.length;
-  const output = {};
-  fields.forEach((field, offset) => {
+  const output = isTyped ? { $type: typed } : {};
+  for (let offset = 0; offset < fields.length; offset += 1) {
+    const field = fields[offset];
     let value;
-    if (Object.prototype.hasOwnProperty.call(input, field.name)) {
+    if (Object.prototype.hasOwnProperty.call(input, field.name) && !(isTyped && field.name === "$type")) {
       value = normalizeValue(context, field.ty, input[field.name], `${path}.${field.name}`);
     } else if (!requireExplicit && field.default >= 0) {
       try {
@@ -8103,9 +8135,10 @@ function normalizeFields(program, linked, declaration, fields, input, frame, pat
       output[field.name] = value;
     }
     frame[firstSlot + offset] = value;
-  });
+  }
   return output;
 }
+var fieldNames = /* @__PURE__ */ new WeakMap();
 function normalizePatchFields(context, fields, input, path) {
   const byName = new Map(fields.map((field) => [field.name, field]));
   for (const key of Object.keys(input)) {
@@ -8272,7 +8305,6 @@ function normalizeNominalValue(context, ty, value, path) {
   const { linked, declaration } = resolveReference(context.linked, ty.slot, ty.name);
   const display = declaration.name;
   const kind = declaration.kind;
-  const key = `${linked.module.identity}::${declaration.name}`;
   if (kind.tag === "record" && kind.updateTarget !== void 0) {
     const object = requireObject(value, path);
     const { $type: discriminator, ...rest } = object;
@@ -8286,6 +8318,7 @@ function normalizeNominalValue(context, ty, value, path) {
     const object = requireObject(value, path);
     const discriminator = object.$type;
     if (discriminator !== void 0 && discriminator !== display) {
+      const key = `${linked.module.identity}::${declaration.name}`;
       const subtype = resolveSubtype(context.program, String(discriminator), key, display, path);
       const { $type: _derived, ...derived } = object;
       return carryOrigin({
@@ -8296,11 +8329,7 @@ function normalizeNominalValue(context, ty, value, path) {
     if (kind.isAbstract) {
       fail("nx-ir-boundary-type", discriminator === void 0 ? `Expected ${path} to be a concrete type extending ${display}, got an object with no '$type' discriminator naming one.` : `Expected ${path} to be a concrete type extending ${display}, got abstract '${display}'.`);
     }
-    const { $type: _discard, ...rest } = object;
-    return carryOrigin({
-      $type: display,
-      ...normalizeFields(context.program, linked, declaration, kind.fields, rest, [], path, false, context.evaluation)
-    }, object, context.evaluation);
+    return carryOrigin(normalizeFields(context.program, linked, declaration, kind.fields, object, [], path, false, context.evaluation, display), object, context.evaluation);
   }
   if (kind.tag === "component") {
     const object = requireObject(value, path);
@@ -8338,11 +8367,7 @@ function normalizeNominalValue(context, ty, value, path) {
     if (unionCase === void 0) {
       fail("nx-ir-boundary-type", `Invalid union case '${typeName}' for ${path}.`);
     }
-    const { $type: _discard, ...rest } = object;
-    return carryOrigin({
-      $type: typeName,
-      ...normalizeFields(context.program, linked, declaration, unionCase.fields, rest, [], path, false, context.evaluation)
-    }, object, context.evaluation);
+    return carryOrigin(normalizeFields(context.program, linked, declaration, unionCase.fields, object, [], path, false, context.evaluation, typeName), object, context.evaluation);
   }
   return value;
 }

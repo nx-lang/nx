@@ -11,12 +11,14 @@ import { finishProp, normalized } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
 import { Class, internal, nested, onlyHole, sameWritten, streamKey, } from "./engine.js";
 import { compRef } from "./journal.js";
-import { CellKind, NO_COMP, NO_ITEMS, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, } from "./live.js";
+import { CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ITEMS, NO_WATCHERS, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
 import { DECLARED_ANY, Namespace } from "./schema.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 const EMPTY = [];
 const NONE = 0xffffffff;
+const NO_SITES = [];
+const ONE_SITE = [NO_SITE];
 const nodeSite = (module, node) => (metered ? site(module, SiteKind.node, node) : NO_SITE);
 const holeAt = (module, template, hole) => (metered ? holeSite(module, template, hole) : NO_SITE);
 // ------------------------------------------------------------------------------------------ nodes
@@ -34,8 +36,35 @@ function ids(engine, count) {
 export function newBlock(engine, parent, spec) {
     // A spec may be a block itself, so each member is named.
     return engine.live.insert(parent, {
+        id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
         kind: "block", linked: spec.linked, module: spec.module, declaration: spec.declaration, node: spec.node, site: spec.site,
-        within: spec.within, body: spec.body, ctx: spec.ctx, comp: NO_COMP, content: { kind: "leaf", items: [] }, len: 0, listed: false,
+        within: spec.within, body: spec.body, ctx: spec.ctx, comp: NO_COMP, content: EMPTY_LEAF, len: 0, listed: false,
+    });
+}
+/** `ctx` as the position of some of its field's items, kept by the `ctx` it is made from: every row of a loop has one. */
+const itemsCtx = new WeakMap();
+function asItems(ctx) {
+    if (ctx.items) {
+        return ctx;
+    }
+    let found = itemsCtx.get(ctx);
+    if (found === undefined) {
+        found = { ...ctx, items: true };
+        itemsCtx.set(ctx, found);
+    }
+    return found;
+}
+/**
+ * A new block under `parent` for a node nested in `spec`'s: {@link newBlock} of {@link childSpec},
+ * with no object made for the spec between them.
+ */
+function childBlock(engine, parent, spec, node, items) {
+    const kind = engine.statics.classOf(spec.module, node);
+    return engine.live.insert(parent, {
+        id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
+        kind: "block", linked: spec.linked, module: spec.module, declaration: spec.declaration, node,
+        site: kind === Class.block || kind === Class.hole ? nodeSite(spec.module, node) : undefined,
+        within: undefined, body: false, ctx: items ? asItems(spec.ctx) : spec.ctx, comp: NO_COMP, content: EMPTY_LEAF, len: 0, listed: false,
     });
 }
 /**
@@ -68,7 +97,7 @@ export function childSpec(engine, spec, node, items) {
         site: kind === Class.block || kind === Class.hole ? nodeSite(spec.module, node) : undefined,
         within: undefined,
         body: false,
-        ctx: items && !spec.ctx.items ? { ...spec.ctx, items: true } : spec.ctx,
+        ctx: items ? asItems(spec.ctx) : spec.ctx,
     };
 }
 /** A context over no frame, for work that is no computation of a scope. */
@@ -80,9 +109,10 @@ function contextAt(engine, linked, declaration) {
  * position, charging one hole run at `at` first. What it read is the engine's `reads`.
  */
 function runBlock(engine, block, at, what) {
-    const sites = at === undefined ? [] : [at];
-    for (const charged of sites) {
-        engine.meter.holeRun(charged);
+    // The guarded build has one site, so the lists of it are two shared ones.
+    const sites = at === undefined ? NO_SITES : metered ? [at] : ONE_SITE;
+    if (at !== undefined) {
+        engine.meter.holeRun(at);
     }
     const body = typeof what === "string"
         ? { what, module: block.module, node: block.node, sites }
@@ -107,7 +137,7 @@ export function runIf(engine, id) {
 /** Builds the branch an if block took as its content. */
 export function buildBranch(engine, id, taken) {
     const spec = blockAt(engine, id);
-    const body = taken === undefined ? undefined : newBlock(engine, id, childSpec(engine, spec, taken, false));
+    const body = taken === undefined ? undefined : childBlock(engine, id, spec, taken, false);
     const block = engine.live.writableBlock(id);
     block.content = { kind: "if", taken, body };
     block.len = 0;
@@ -135,13 +165,14 @@ export function buildRow(engine, id, position, item, key) {
     const block = blockAt(engine, id);
     const entry = block.linked.module.artifact.entry("nodes", block.node);
     const row = engine.live.insert(id, {
+        id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
         kind: "row", itemSlot: entry[1], indexSlot: entry[3] === NX_IR_NONE ? undefined : entry[3], item: newCell(item),
         index: newCell(position), key, body: undefined,
     });
     // The row is counted when it is created, before its iteration is charged.
     engine.countItems(1);
     engine.meter.iteration(block.site ?? (metered ? engine.meter.site : NO_SITE));
-    const body = newBlock(engine, row, childSpec(engine, block, entry[6], true));
+    const body = childBlock(engine, row, block, entry[6], true);
     engine.live.writableRow(row).body = body;
     fill(engine, body);
     return row;
@@ -220,7 +251,7 @@ export function fill(engine, id) {
             block.content = { kind: "seq", elements };
             block.listed = true;
             for (const element of nested(image, spec.node)) {
-                const child = newBlock(engine, id, childSpec(engine, spec, element, true));
+                const child = childBlock(engine, id, spec, element, true);
                 fill(engine, child);
                 elements.push(child);
                 block.len += blockAt(engine, child).len;
@@ -242,7 +273,7 @@ export function fill(engine, id) {
                 const entry = runOverride(engine, id, index);
                 setEntry(engine, id, index, [entry]);
             }
-            const child = newBlock(engine, id, childSpec(engine, spec, cells.body, false));
+            const child = childBlock(engine, id, spec, cells.body, false);
             const block = live.writableBlock(id);
             if (block.content.kind === "provide") {
                 block.content = { ...block.content, body: child };
@@ -770,42 +801,57 @@ function instantiate(engine, owner, fragment, ns) {
         ? componentFragment(engine, owner, fragment, keyNs, ns)
         : instance(engine, owner, fragment, streamKey(module, fragment.template, fragment.tnode, keyNs), keyNs, stream);
 }
-const noPlain = (count) => Array.from({ length: count }, () => ({ comp: NO_COMP, values: [] }));
+function noPlain(count) {
+    const plain = [];
+    for (let index = 0; index < count; index += 1) {
+        plain.push({ comp: NO_COMP, values: [] });
+    }
+    return plain;
+}
 function instance(engine, owner, fragment, key, ns, info) {
     const made = madeOf(engine, fragment, ns);
     engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
     const live = engine.live;
-    const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [], realized: NO_ITEMS, keyed: NO_ITEMS });
+    const plains = info.plain.length;
+    const id = live.insert(owner, {
+        id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
+        kind: "instance", made, key, info, base: NONE, plain: noPlain(plains), holes: [], realized: NO_ITEMS, keyed: NO_ITEMS,
+    });
     number(engine, id, owner);
     // A plain computation runs where the first hole it feeds stands among the holes, and before any
-    // hole it feeds.
-    const ran = info.plain.map(() => false);
-    const run = (index) => {
-        if (ran[index] !== false) {
-            return;
-        }
-        ran[index] = true;
-        const values = runPlain(engine, id, info, index);
-        const slot = live.writableInstance(id);
-        slot.plain[index] = { comp: slot.plain[index].comp, values };
-    };
+    // hole it feeds. Most templates have none, and then nothing is kept of which ran.
+    const ran = plains === 0 ? undefined : new Array(plains).fill(false);
     for (let index = 0; index < info.holes.length; index += 1) {
-        const first = info.first[index] ?? NONE;
-        const src = info.holes[index].src;
-        info.plain.forEach((found, plain) => {
-            if (found.hole <= first || (src.kind === "plain" && src.plain === plain)) {
-                run(plain);
+        if (ran !== undefined) {
+            const first = info.first[index] ?? NONE;
+            const src = info.holes[index].src;
+            for (let plain = 0; plain < plains; plain += 1) {
+                if (info.plain[plain].hole <= first || (src.kind === "plain" && src.plain === plain)) {
+                    runOnce(engine, id, info, plain, ran);
+                }
             }
-        });
+        }
         const block = holeBlock(engine, id, info, index);
         live.writableInstance(id).holes.push(block);
         fillHole(engine, id, info, index, block);
     }
-    for (let plain = 0; plain < info.plain.length; plain += 1) {
-        run(plain);
+    if (ran !== undefined) {
+        for (let plain = 0; plain < plains; plain += 1) {
+            runOnce(engine, id, info, plain, ran);
+        }
     }
     emitInstance(engine, id);
     return { kind: "instance", id };
+}
+/** Runs plain computation `index` of the new instance `id` unless it ran. */
+function runOnce(engine, id, info, index, ran) {
+    if (ran[index] !== false) {
+        return;
+    }
+    ran[index] = true;
+    const values = runPlain(engine, id, info, index);
+    const slot = engine.live.writableInstance(id);
+    slot.plain[index] = { comp: slot.plain[index].comp, values };
 }
 /** Takes the node ids of a template instance whose holes hold their content, and writes its `INSTANCE`. */
 export function emitInstance(engine, id) {
@@ -845,24 +891,53 @@ export function holeValue(engine, id, index) {
     }
     return value.tag !== "list" && hole.wraps ? { tag: "list", items: [value] } : value;
 }
+/**
+ * How the content of each stream hole of a derivation is placed, made at the hole's first block
+ * and kept by the derivation: it is the same for every instance of the template.
+ */
+const holeCtxs = new WeakMap();
+function holeCtx(info, index) {
+    let ctxs = holeCtxs.get(info);
+    if (ctxs === undefined) {
+        ctxs = [];
+        holeCtxs.set(info, ctxs);
+    }
+    let ctx = ctxs[index];
+    if (ctx === undefined) {
+        const hole = info.template.holes[index];
+        const shape = info.holes[index];
+        ctx = {
+            hint: shape.hint, ns: info.childNs[hole.tnode] ?? Namespace.html, field: shape.src.kind === "inline" ? undefined : shape.field,
+            result: undefined, items: shape.layout,
+        };
+        ctxs[index] = ctx;
+    }
+    return ctx;
+}
 /** The block of a stream hole, before it has content. */
 function holeBlock(engine, id, info, index) {
-    const hole = info.template.holes[index];
-    const shape = info.holes[index];
     const { linked, module, declaration, template } = engine.live.instance(id).made;
-    const ctx = {
-        hint: shape.hint, ns: info.childNs[hole.tnode] ?? Namespace.html, field: shape.field, result: undefined, items: shape.layout,
-    };
-    const common = { linked, module, declaration, within: undefined, body: false };
-    const src = shape.src;
+    const src = info.holes[index].src;
+    let node;
+    let at;
     switch (src.kind) {
         case "block":
-            return newBlock(engine, id, { ...common, node: src.node, site: holeAt(module, template, src.hole), ctx });
+            node = src.node;
+            at = holeAt(module, template, src.hole);
+            break;
         case "inline":
-            return newBlock(engine, id, { ...common, node: src.node, site: nodeSite(module, src.node), ctx: { ...ctx, field: undefined } });
+            node = src.node;
+            at = nodeSite(module, src.node);
+            break;
         default:
-            return newBlock(engine, id, { ...common, node: NX_IR_NONE, site: undefined, ctx });
+            node = NX_IR_NONE;
+            at = undefined;
     }
+    return engine.live.insert(id, {
+        id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
+        kind: "block", linked, module, declaration, node, site: at, within: undefined, body: false, ctx: holeCtx(info, index),
+        comp: NO_COMP, content: EMPTY_LEAF, len: 0, listed: false,
+    });
 }
 /** The fragment of the component a component hole of instance `id` constructs: it reads what the instance's fragment captured. */
 export function holeFragment(engine, id, src) {
@@ -924,6 +999,7 @@ function newComponent(engine, owner, made, linked, declaration, name, ns) {
         failLimit({ name: "maxComponentDepth", value: limit }, `Component instances nest more than the ${limit} levels maxComponentDepth allows.`, contextAt(engine, linked, declaration));
     }
     const id = engine.live.insert(owner, {
+        id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
         kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], emits: [], plain: [],
         carried: EMPTY, body: undefined,
     });

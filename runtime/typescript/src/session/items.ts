@@ -21,7 +21,7 @@ import { internal, type Engine } from "./engine.js";
 import { children, dropSlot, forget, takeMark, visit, write } from "./flush.js";
 import { signature } from "./identity.js";
 import { compRef } from "./journal.js";
-import { CellKind, NO_COMP, cellRef, newCell, type Cell, type Id, type ItemKey, type Live } from "./live.js";
+import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell, type Cell, type Id, type ItemKey, type Live } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
 import { compose, fill, itemBlock, keyCost } from "./place.js";
 import { guard } from "./probe.js";
@@ -600,6 +600,7 @@ function realizeIn(engine: Engine, element: Element, request: ItemRequest, id: n
   }
   chain.reverse();
   const slot = live.insert(element.instance, {
+    id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
     kind: "realized", item: itemId, tnode: element.tnode, node: element.node, template: element.template, items: element.items,
     templateHole: element.templateHole, itemsHole: element.itemsHole, itemParam: request.item, indexParam: request.indexParam,
     function: fn, linked: bound.linked, module: bound.module, declaration: bound.declaration, key, index: request.index,

@@ -2515,10 +2515,18 @@ export function normalizeFields(
   path: string,
   requireExplicit: boolean,
   evaluation: Evaluation,
+  typed?: string,
 ): Record<string, NxCanonicalValue> {
-  const known = new Set(fields.map((field) => field.name));
-  for (const key of Object.keys(input)) {
-    if (!known.has(key)) {
+  // With `typed`, `input` is a record as it was passed, its `$type` still in it, and the result
+  // starts with `$type: typed`: no copy of the input without it, and none of the result with it.
+  const isTyped = typed !== undefined;
+  let known = fieldNames.get(fields);
+  if (known === undefined) {
+    known = new Set(fields.map((field) => field.name));
+    fieldNames.set(fields, known);
+  }
+  for (const key in input) {
+    if (!known.has(key) && !(isTyped && key === "$type") && Object.prototype.hasOwnProperty.call(input, key)) {
       fail("nx-ir-boundary-field", `Unknown ${path} field '${key}'.`);
     }
   }
@@ -2527,10 +2535,11 @@ export function normalizeFields(
   // it everywhere.
   const context: EvalContext = { program, linked, declaration, frame, evaluation, depth: 0 };
   const firstSlot = frame.length;
-  const output: Record<string, NxCanonicalValue> = {};
-  fields.forEach((field, offset) => {
+  const output: Record<string, NxCanonicalValue> = isTyped ? { $type: typed } : {};
+  for (let offset = 0; offset < fields.length; offset += 1) {
+    const field = fields[offset]!;
     let value: NxCanonicalValue;
-    if (Object.prototype.hasOwnProperty.call(input, field.name)) {
+    if (Object.prototype.hasOwnProperty.call(input, field.name) && !(isTyped && field.name === "$type")) {
       value = normalizeValue(context, field.ty, input[field.name]!, `${path}.${field.name}`);
     } else if (!requireExplicit && field.default >= 0) {
       try {
@@ -2548,9 +2557,12 @@ export function normalizeFields(
       output[field.name] = value;
     }
     frame[firstSlot + offset] = value;
-  });
+  }
   return output;
 }
+
+/** The names of a declaration's fields, kept by the field list: a record is normalized against them each time one is made. */
+const fieldNames = new WeakMap<readonly PreparedField[], Set<string>>();
 
 /**
  * Normalizes the fields of an update record: only the fields supplied, each checked against its
@@ -2780,7 +2792,6 @@ function normalizeNominalValue(
   const { linked, declaration } = resolveReference(context.linked, ty.slot, ty.name);
   const display = declaration.name;
   const kind = declaration.kind;
-  const key = `${linked.module.identity}::${declaration.name}`;
   if (kind.tag === "record" && kind.updateTarget !== undefined) {
     // An update record has no subtypes, so a discriminator must name it exactly.
     const object = requireObject(value, path);
@@ -2800,6 +2811,7 @@ function normalizeNominalValue(
     // wherever `Base` is, and it is normalized against its own schema.
     const discriminator = object.$type;
     if (discriminator !== undefined && discriminator !== display) {
+      const key = `${linked.module.identity}::${declaration.name}`;
       const subtype = resolveSubtype(context.program, String(discriminator), key, display, path);
       const { $type: _derived, ...derived } = object;
       return carryOrigin(
@@ -2830,12 +2842,8 @@ function normalizeNominalValue(
           : `Expected ${path} to be a concrete type extending ${display}, got abstract '${display}'.`,
       );
     }
-    const { $type: _discard, ...rest } = object;
     return carryOrigin(
-      {
-        $type: display,
-        ...normalizeFields(context.program, linked, declaration, kind.fields, rest, [], path, false, context.evaluation),
-      },
+      normalizeFields(context.program, linked, declaration, kind.fields, object, [], path, false, context.evaluation, display),
       object,
       context.evaluation,
     );
@@ -2881,12 +2889,8 @@ function normalizeNominalValue(
     if (unionCase === undefined) {
       fail("nx-ir-boundary-type", `Invalid union case '${typeName}' for ${path}.`);
     }
-    const { $type: _discard, ...rest } = object;
     return carryOrigin(
-      {
-        $type: typeName,
-        ...normalizeFields(context.program, linked, declaration, unionCase.fields, rest, [], path, false, context.evaluation),
-      },
+      normalizeFields(context.program, linked, declaration, unionCase.fields, object, [], path, false, context.evaluation, typeName),
       object,
       context.evaluation,
     );

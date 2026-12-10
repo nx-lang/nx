@@ -213,9 +213,39 @@ export function environmentByHostName(index, name) {
     }
     fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
+/**
+ * A track that makes each of its lists when it is first asked for: a computation that reads no
+ * environment value, which is most, asks for none of them.
+ */
+class Track {
+    kind;
+    low = undefined;
+    heldLeaves = undefined;
+    heldInputs = undefined;
+    heldEdges = undefined;
+    heldOwn = undefined;
+    constructor(kind) {
+        this.kind = kind;
+    }
+    get leaves() {
+        return (this.heldLeaves ??= new Set());
+    }
+    get inputs() {
+        return (this.heldInputs ??= []);
+    }
+    get edges() {
+        return (this.heldEdges ??= []);
+    }
+    get ownInputs() {
+        return (this.heldOwn ??= []);
+    }
+    get hasInputs() {
+        return this.heldInputs !== undefined && this.heldInputs.length > 0;
+    }
+}
 /** A new track of kind `kind`, with nothing read. */
 export function newTrack(kind) {
-    return { kind, leaves: new Set(), low: undefined, inputs: [], edges: [], ownInputs: [] };
+    return new Track(kind);
 }
 /** Adds a direct input to a track, once: an edge by its variant, a read by its key, and what a result holds of its place by its kind. */
 export function addInput(track, input) {

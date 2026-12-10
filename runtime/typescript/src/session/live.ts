@@ -111,6 +111,10 @@ interface CellW {
  * so the many that have none (a row's index, a block that supplies no environment) hold no set.
  */
 const NO_REFS: Set<CompRef> = new Set();
+/** The watchers of a new slot: the shared empty set. */
+export const NO_WATCHERS: Set<CompRef> = NO_REFS;
+/** The content of a block before it is filled: a leaf of no item, never written. */
+export const EMPTY_LEAF: BlockContent = { kind: "leaf", items: [] };
 
 /** `refs` with `at` in it: a set of the holder's own when it held the shared empty one. */
 function joined(refs: Set<CompRef>, at: CompRef): Set<CompRef> {
@@ -142,6 +146,8 @@ export interface Comp extends MarkedComp {
 
 /** The realized items of an instance that has none. */
 export const NO_ITEMS: readonly never[] = [];
+
+const NO_SOURCES: readonly Id[] = [];
 
 export const NO_COMP: Comp = { cells: [], inputs: [], verified: 0, overridden: false, captured: false, sources: [], around: 0 };
 
@@ -203,7 +209,8 @@ export type BlockContent =
     };
 
 interface SlotBase {
-  readonly id: Id;
+  /** The slot's id, which {@link Live.insert} gives it. */
+  id: Id;
   /** The generation of the tree that may write the slot in place. */
   generation: number;
   parent: Id | undefined;
@@ -355,14 +362,16 @@ export type Slot = RootSlot | BlockSlot | RowSlot | InstanceSlot | ComponentSlot
 export type Writable = RootW | BlockW | RowW | InstanceW | ComponentW | RealizedW;
 type SlotW = Writable;
 
-/** What a new slot is made from: everything but what the tree gives it. */
-export type NewSlot =
-  | Omit<RootW, keyof SlotBase>
-  | Omit<BlockW, keyof SlotBase>
-  | Omit<RowW, keyof SlotBase>
-  | Omit<InstanceW, keyof SlotBase>
-  | Omit<ComponentW, keyof SlotBase>
-  | Omit<RealizedW, keyof SlotBase>;
+/**
+ * What a new slot is made from: the slot whole, as one object literal that {@link Live.insert}
+ * keeps and writes the id, the generation and the parent of. Its base members are
+ * {@link NEW_ID}, {@link NEW_GENERATION}, `parent: undefined`, `ordinal: 0` and {@link NO_WATCHERS}.
+ */
+export type NewSlot = Writable;
+
+/** The id and the generation a slot literal is written with before {@link Live.insert} gives it its own. */
+export const NEW_ID: Id = 0;
+export const NEW_GENERATION = 0;
 
 const PAGE = 256;
 const NO_SLOT = -1;
@@ -810,8 +819,11 @@ export class Live implements MarkedTree {
   insert(parent: Id | undefined, slot: NewSlot): Id {
     const free = this.#freeList();
     const id = free.length > 0 ? free.pop()! : this.#slots.length;
-    const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: NO_REFS } as SlotW;
-    this.#slots.set(id, made, this.#generation, undefined);
+    // The literal the caller made is the slot: a copy of it was a second object for every slot.
+    slot.id = id;
+    slot.generation = this.#generation;
+    slot.parent = parent;
+    this.#slots.set(id, slot, this.#generation, undefined);
     if (id >= this.#generations.length) {
       this.#generations.set(id, 0, this.#generation, 0);
     }
@@ -1036,7 +1048,11 @@ export class Live implements MarkedTree {
         }
       }
     }
-    const [sources, around] = overridden || captured || inputs.length > 0 ? this.#sourcesOf(at) : [[], 0];
+    let sources: readonly Id[] = NO_SOURCES;
+    let around = 0;
+    if (overridden || captured || inputs.length > 0) {
+      [sources, around] = this.#sourcesOf(at);
+    }
     const watched = old.sources;
     if (sources.length !== watched.length || sources.some((source, index) => source !== watched[index])) {
       for (const source of watched) {
@@ -1051,7 +1067,10 @@ export class Live implements MarkedTree {
         }
       }
     }
-    this.#setComp(at, { cells, inputs, verified, overridden, captured, sources, around });
+    // The record of a computation that read nothing, at the revision a session starts at, is the
+    // one every computation starts with.
+    const nothing = cells.length === 0 && inputs.length === 0 && verified === 0 && !overridden && !captured && sources.length === 0;
+    this.#setComp(at, nothing ? NO_COMP : { cells, inputs, verified, overridden, captured, sources, around });
   }
 
   /** Marks the record of `at` as found to hold at revision `verified`. */

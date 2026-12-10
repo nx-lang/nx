@@ -1606,7 +1606,7 @@ export class Engine {
             }
             // A computation that read nothing holds no list of its own.
             this.reads = {
-                cells: cells ?? NO_CELLS, inputs: track.inputs.length === 0 ? NO_INPUTS : track.inputs,
+                cells: cells ?? NO_CELLS, inputs: track.hasInputs ? track.inputs : NO_INPUTS,
                 overridden: track.low !== undefined || flags.madeData, captured: flags.captured,
             };
             return value;

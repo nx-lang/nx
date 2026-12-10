@@ -89,6 +89,10 @@ export interface Cell {
     readonly value: NxCanonicalValue;
     readonly readers: ReadonlySet<CompRef>;
 }
+/** The watchers of a new slot: the shared empty set. */
+export declare const NO_WATCHERS: Set<CompRef>;
+/** The content of a block before it is filled: a leaf of no item, never written. */
+export declare const EMPTY_LEAF: BlockContent;
 export declare function newCell(value: NxCanonicalValue): Cell;
 /** What a computation read when it last ran. A record is replaced whole, never changed. */
 export interface Comp extends MarkedComp {
@@ -182,7 +186,8 @@ export type BlockContent = {
     readonly body: Id | undefined;
 };
 interface SlotBase {
-    readonly id: Id;
+    /** The slot's id, which {@link Live.insert} gives it. */
+    id: Id;
     /** The generation of the tree that may write the slot in place. */
     generation: number;
     parent: Id | undefined;
@@ -326,8 +331,15 @@ export type RealizedSlot = View<RealizedW>;
 export type Slot = RootSlot | BlockSlot | RowSlot | InstanceSlot | ComponentSlot | RealizedSlot;
 /** A slot as {@link Live.writable} gives it. */
 export type Writable = RootW | BlockW | RowW | InstanceW | ComponentW | RealizedW;
-/** What a new slot is made from: everything but what the tree gives it. */
-export type NewSlot = Omit<RootW, keyof SlotBase> | Omit<BlockW, keyof SlotBase> | Omit<RowW, keyof SlotBase> | Omit<InstanceW, keyof SlotBase> | Omit<ComponentW, keyof SlotBase> | Omit<RealizedW, keyof SlotBase>;
+/**
+ * What a new slot is made from: the slot whole, as one object literal that {@link Live.insert}
+ * keeps and writes the id, the generation and the parent of. Its base members are
+ * {@link NEW_ID}, {@link NEW_GENERATION}, `parent: undefined`, `ordinal: 0` and {@link NO_WATCHERS}.
+ */
+export type NewSlot = Writable;
+/** The id and the generation a slot literal is written with before {@link Live.insert} gives it its own. */
+export declare const NEW_ID: Id;
+export declare const NEW_GENERATION = 0;
 /**
  * The live tree of one session at one point: the slots by id, the node ids each instance owns,
  * the free ids and the counts a limit bounds.

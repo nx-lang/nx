@@ -28,6 +28,10 @@ const cellIndex = (cell) => Math.floor(cell / 8) % 0x10000;
  * so the many that have none (a row's index, a block that supplies no environment) hold no set.
  */
 const NO_REFS = new Set();
+/** The watchers of a new slot: the shared empty set. */
+export const NO_WATCHERS = NO_REFS;
+/** The content of a block before it is filled: a leaf of no item, never written. */
+export const EMPTY_LEAF = { kind: "leaf", items: [] };
 /** `refs` with `at` in it: a set of the holder's own when it held the shared empty one. */
 function joined(refs, at) {
     const own = refs === NO_REFS ? new Set() : refs;
@@ -41,7 +45,11 @@ export function newCell(value) {
 }
 /** The realized items of an instance that has none. */
 export const NO_ITEMS = [];
+const NO_SOURCES = [];
 export const NO_COMP = { cells: [], inputs: [], verified: 0, overridden: false, captured: false, sources: [], around: 0 };
+/** The id and the generation a slot literal is written with before {@link Live.insert} gives it its own. */
+export const NEW_ID = 0;
+export const NEW_GENERATION = 0;
 const PAGE = 256;
 const NO_SLOT = -1;
 /** A list in pages, each shared with the lists it was forked from until it is written. */
@@ -436,8 +444,11 @@ export class Live {
     insert(parent, slot) {
         const free = this.#freeList();
         const id = free.length > 0 ? free.pop() : this.#slots.length;
-        const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: NO_REFS };
-        this.#slots.set(id, made, this.#generation, undefined);
+        // The literal the caller made is the slot: a copy of it was a second object for every slot.
+        slot.id = id;
+        slot.generation = this.#generation;
+        slot.parent = parent;
+        this.#slots.set(id, slot, this.#generation, undefined);
         if (id >= this.#generations.length) {
             this.#generations.set(id, 0, this.#generation, 0);
         }
@@ -654,7 +665,11 @@ export class Live {
                 }
             }
         }
-        const [sources, around] = overridden || captured || inputs.length > 0 ? this.#sourcesOf(at) : [[], 0];
+        let sources = NO_SOURCES;
+        let around = 0;
+        if (overridden || captured || inputs.length > 0) {
+            [sources, around] = this.#sourcesOf(at);
+        }
         const watched = old.sources;
         if (sources.length !== watched.length || sources.some((source, index) => source !== watched[index])) {
             for (const source of watched) {
@@ -669,7 +684,10 @@ export class Live {
                 }
             }
         }
-        this.#setComp(at, { cells, inputs, verified, overridden, captured, sources, around });
+        // The record of a computation that read nothing, at the revision a session starts at, is the
+        // one every computation starts with.
+        const nothing = cells.length === 0 && inputs.length === 0 && verified === 0 && !overridden && !captured && sources.length === 0;
+        this.#setComp(at, nothing ? NO_COMP : { cells, inputs, verified, overridden, captured, sources, around });
     }
     /** Marks the record of `at` as found to hold at revision `verified`. */
     verify(at, verified) {
