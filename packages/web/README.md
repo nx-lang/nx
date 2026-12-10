@@ -120,7 +120,9 @@ under jsdom, and check that the benchmark harness refuses an app that is not key
 workspace first; `pnpm -r build` builds every package in order. The app's test reads the SDK's
 build from `bindings/wasm/dist`, which this package cannot declare (the SDK depends on it): without
 that build its two tests are skipped with a message, and under CI (`CI` set) they fail. The
-harness test needs Chromium (`CHROME`, or playwright-core's own) and is skipped without it.
+harness test needs Chromium (`CHROME`, or playwright-core's own) and is skipped without it. In
+CI it runs only in the report-only `dom-performance` job, so a failure there shows on that job but
+does not fail the workflow; run it locally when changing the harness.
 
 ### The js-framework-benchmark harness
 

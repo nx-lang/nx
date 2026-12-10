@@ -1799,7 +1799,7 @@ run of part C2 and RF42 before a five-run gate run is attempted; none blocks the
 
 ## New Findings Discovered During 2026-12-10 01:03 Verification
 
-### 🔴 Open - RF50 The test that a non-keyed app is not reported can fail no workflow
+### 🟡 Fixed - RF50 The test that a non-keyed app is not reported can fail no workflow
 
 - **Severity:** Low
 - **Confidence:** High
@@ -1813,8 +1813,11 @@ run of part C2 and RF42 before a five-run gate run is attempted; none blocks the
 - **Recommendation:** Run the test where a failure counts: install Chromium in one leg of `build`
   (Linux) and set `NX_JFB_REQUIRE_BROWSER` there, or give it a small job of its own without
   `continue-on-error`. Or say in task 3.6 and the README that the check is report-only in CI.
+- **Fix:** Documented as report-only: the `packages/web` README now says the harness test runs in
+  CI only in the report-only `dom-performance` job and should be run locally when the harness
+  changes. Installing Chromium in `build` was judged not worth its time for a benchmark-only check.
 
-### 🔴 Open - RF51 On `main`, `v*.*` and `validate/*` the new concurrency group cancels a waiting `dom-performance` job
+### 🟡 Fixed - RF51 On `main`, `v*.*` and `validate/*` the new concurrency group cancels a waiting `dom-performance` job
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -1829,6 +1832,8 @@ run of part C2 and RF42 before a five-run gate run is attempted; none blocks the
 - **Recommendation:** Keep the group to pull requests, for example `group: dom-performance-${{
   github.event_name == 'pull_request' && github.ref || github.run_id }}`, so a push's job has a
   group of its own; or say in the comment that a waiting job on a branch is replaced.
+- **Fix:** The group is now `dom-performance-${{ github.event_name == 'pull_request' &&
+  github.ref || github.run_id }}`, so only pull-request runs share a group; the comment says so.
 
 ## Verification 2026-12-10 01:03
 
