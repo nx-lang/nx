@@ -2827,3 +2827,58 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
 - **Recommendation:** Add the interleaved measurement to the harness (a `--interleave` mode of
   `bench/run.mjs` or a `bench/render-ratio.mjs`), name it in *As built* beside the numbers, and give
   the `components` ratios with the spread of a few runs.
+
+### Verification of RF59 and RF65 to RF67 (2026-12-10 09:26)
+
+- **RF59, Verified.** `test/session-runner.mjs:590-600`: after a failed `flush` or `reset` the
+  expected `caches` (and `itemFailures`) are taken from the dump before the step, with the comment
+  naming Rust's `fail_flush` (`mod.rs:914-921`, which restores `now` and the tables and keeps the
+  caches). All 102 scripts pass.
+- **RF65, Verified.** `ownHostValue` (`src/host.ts`) copies every array and plain object (a
+  `__proto__` member defined, not assigned; handlers, functions and non-plain objects kept), and
+  `Session.#run` calls it after the input is measured and before anything reads it, for
+  `startSession`'s arguments and environment, `setArguments`, `setEnvironment` and dispatched
+  actions; a value the reading refuses is left as passed, so the refusal and its path are the same.
+  The `session-api` test covers the three effects, an environment value, an in-process action held
+  by state and the refusals. (The byte `dispatch` copies too, which is RF68, not a parity issue.)
+- **RF66, Verified.** `Evaluation.nesting`'s comment (`src/evaluate.ts:148-152`) says a throw leaves
+  the count raised and `guarded` puts it back.
+- **RF67, Verified.** `thorough.yml`: the summary's reproduce command and both header commands are
+  `cargo test --release` with both `CARGO_PROFILE_RELEASE_*` settings (the job's own `env`), the
+  writing run's command keeps `--features metered` and its two variables, and the note on debug
+  builds is there.
+
+### Questions and numbers (2026-12-10 09:26 review)
+
+- Which reading does D13's gate take, and are the C1 misses accepted (RF71, RF73)? The owner's.
+- **Numbers re-run.** `bench/run.mjs --samples 150 --cold 0` (Node 22.23, 4 shared cores): `rows`
+  first build 27.6 ms byte path / 27.7 sink (design 28.5 / 29.3), `renderOnce` 25.2 (27.3), select
+  8.62 (7.29), nothing marked 11.0 ns (9.75). `bench-jfb.mjs --iterations 3 --memory 1` at
+  `fa5d4634`: create 1k React 74.5, spike 125.3 (1.68x; the design's end-of-part run 1.83x), script
+  15.7 / 56.0 (16.0 / 57.4); create 10k 1.11x; probe build of `app.nx`'s 1,000 rows 7.81 ms (9.5),
+  with the spike 15.9 (about 19); `rows` `Page` in the page 20.2 ms (23.2); JS heap 4.10 MB against
+  React's 4.68. The claimed figures reproduce within this container's noise, mine a little faster.
+  Gate 3 is missed as the design says. The minified `nx-sink` page is 336.8 KB (264.6 at part H's
+  checkpoint), of which part C1's share was not measured.
+
+### Summary (2026-12-10 09:26 review)
+
+Part C1 is careful work: exact reads are a sound subset of ordinary evaluation (no case found where
+value, op order, fuel or failure differ, including `NaN`, `-0`, unsafe integers, members not
+stored and slots under a provide), the value sink's and the checking commit's caches are keyed on
+objects that cannot change under them, and the guarded build's missing batch breaks no caller. The
+findings are about evidence more than behaviour: the tier explanation of the in-page gap does not
+hold up in the page (RF72, Medium), the measurement that meets D13's gates is not committed
+(RF73), the exact-read tests cannot fail on the cases they are meant to guard (RF70), the memory
+bench measures with exact reads off (RF69), the documents still promise the bitmask and leave the
+gate choice untracked (RF71), and one wasted copy on the byte dispatch (RF68). RF59 and RF65 to
+RF67 are verified.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF68 | Low | High | The byte `dispatch` copies its own decoded actions; `inProcess` is never false and the comment is wrong |
+| RF69 | Low | High | `bench/memory.mjs` replaces the hole bodies, which turns exact reads off, so its per-node figures are not of the shipped path |
+| RF70 | Low | High | Exact-read tests compare with a restatement of the rule, never with `evalNode`, skip reads with number literals, use no `NaN`/`-0`/unsafe values, and cannot see whether exact reads ran |
+| RF71 | Low | High | D10 still lists the bitmask in stage 2; no open question for the gate reading and the C1 misses; two inaccurate wordings |
+| RF72 | Medium | Medium | In the page the sixth click is near steady state; the "still in baseline and Maglev" explanation and the conclusion drawn from it are not supported |
+| RF73 | Low | High | The interleaved measurement that meets D13's gates is not in the repository |
