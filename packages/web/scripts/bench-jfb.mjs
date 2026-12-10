@@ -782,6 +782,16 @@ function markdown(result) {
   });
   lines.push(`| startup, ms to the first button | ${startupCells.join(" | ")} |`);
   lines.push("");
+  if (columns.some((c) => c.startsWith("nx-"))) {
+    lines.push(
+      "NX's row clicks: `DataTable` takes every row's click with one delegated `listen` on the table, and its " +
+        "`args` reads the row's id from the row's first cell and the kind of click from the link's class, in the " +
+        "app's factory, where React's and Solid's apps bind each row's id through the framework. Upstream marks " +
+        "that as manual event delegation in an implementation's notes; NX elements cannot carry a handler or a " +
+        "`data-id` yet."
+    );
+    lines.push("");
+  }
   if (columns.some((c) => Object.values(result.apps[c].rows).some((r) => r.fallbacks > 0))) {
     lines.push(
       "`[k/n fb]`: in k of the cell's n iterations no commit followed the trace's last frame, timer, layout or " +

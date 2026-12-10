@@ -268,7 +268,11 @@ for three apps:
   elements, so NX builds, keys and updates every row and its own list operations insert, move and
   remove the `tr`s. Two external components carry the events, since intrinsic elements take no
   handlers: `DataTable` makes the `table` around the `tbody` and takes every row's clicks with one
-  `listen`, and `Command` makes each top-bar button. As in the other apps, the host builds the row
+  `listen`, and `Command` makes each top-bar button. `DataTable`'s `args` reads the row's id from
+  the row's first cell and tells select from remove by the link's class, in the app's code, where
+  React's and Solid's apps bind each row's id through the framework: js-framework-benchmark marks
+  that as manual event delegation, and the harness's report says so under its table. It stays
+  until NX elements can carry a handler or a `data-id`. As in the other apps, the host builds the row
   data with the benchmark's label generator and passes it in the create and append actions.
 
 The NX app runs in three columns, each holding one session for the whole page and flushing after

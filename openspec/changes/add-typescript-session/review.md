@@ -3156,7 +3156,7 @@ was found. The findings below are what remains.
   before rethrowing. Say in D11 and the README which it is, and test that `dispose` runs.
 - **Fix:** `mountSession` returns an `NxMount` (`{ session, unmount(), [Symbol.dispose] }`), as the owner chose; `unmount` disposes the session, cancels a queued flush, calls `DomSink.dispose()` (every view disposed once, container emptied, `Delegation.dispose()` removes the capture listeners, dispatches disconnected) and is idempotent; a dispatch after it sends and reports nothing. A start that throws disposes the views already made and empties the container before rethrowing. D11, the `dom-applier` delta (two scenarios), *As built (part C2)* and the README say so. The `console.error` test now fails a flush by fuel; new tests: unmount, a remount adding one listener set, a failed start (`test/session.test.ts`).
 
-### 🔴 Open - RF77 The size table gives `@nx-lang/ir-runtime/session` as 158 KB, which is one file; the entry bundled is 327 KB (106 KB gzipped)
+### 🟡 Fixed - RF77 The size table gives `@nx-lang/ir-runtime/session` as 158 KB, which is one file; the entry bundled is 327 KB (106 KB gzipped)
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3172,6 +3172,7 @@ was found. The findings below are what remains.
 - **Recommendation:** Give the two rows as bundled entries (or add the bundled figures beside the
   single-file ones and name what the single file leaves out), in the design and wherever the PR
   quotes them.
+- **Fix:** *As built (part C2)*'s size table now gives every row as a bundled entry: the guarded `@nx-lang/ir-runtime/session` 326,750 / 106,266 and the metered 366,379 / 118,573 (esbuild, minify, gzip 9; matching this review), says what the old single-file figures left out, adds `@nx-lang/web/session` with the runtime bundled (343,482 / 111,618 at `112d5e3c`), a column after the RF76 to RF81 fixes (root 33,697 / 11,131, session entry with the runtime external 18,021 / 6,307, with it 344,115 / 111,860; the harness's `nx-sink` page 345,943 / 112,684 and `nx-ts` 352,672 / 114,282, from the harness's own report), and a sentence on what a `DomSink` page carries (about 344 KB / 112 KB). The PR description, if it quotes the old rows, is not edited here (no GitHub changes in this pass).
 
 ### 🟡 Fixed - RF78 The equivalence test compares `innerHTML`, which cannot see what `DomSink` does differently: text-node boundaries, placeholders, properties and namespaces
 
@@ -3273,7 +3274,7 @@ was found. The findings below are what remains.
   `DomApplier` does, so a failed reset does not leave dead controls on screen. Test it.
 - **Fix:** `clear()` in `DomSink` and `DomApplier` marks the views freed, empties every table, disposes from a copy with each `dispose` in its own `try`, empties the container, finishes the reset, then reports the first error to the new `onError` option (`DomSinkOptions`, set by `mountSession` to its own; `DomApplierOptions`; default `reportError` / `console.error`). Tested in both: the reset succeeds, each view is disposed once, the error is reported once, the new page's controls work, and the next reset disposes each new view once.
 
-### 🔴 Open - RF82 The gate app finds a row's id by reading the DOM in app code, which js-framework-benchmark marks as manual event delegation; the report does not say so
+### 🟡 Fixed - RF82 The gate app finds a row's id by reading the DOM in app code, which js-framework-benchmark marks as manual event delegation; the report does not say so
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -3297,6 +3298,7 @@ was found. The findings below are what remains.
   kind of click are read from the DOM by the factory, upstream's manual-event-delegation note),
   so a published table carries it; nothing to change in the app until NX elements can carry a
   handler or a `data-id`.
+- **Fix:** `scripts/bench-jfb.mjs`'s markdown report adds, under the main table when an NX column ran, that `DataTable`'s `args` reads the row id from the first cell and the kind of click from the link's class in the app's factory, where React's and Solid's apps bind the id through the framework, and that upstream marks this as manual event delegation (no issue number given, since the review's was from memory). The README's harness section says the same; *As built (part C2)* lists it. No change to the app.
 
 ### 🔴 Open - RF83 *As built (part C2)* reads create 1k as 0.90x React and "met", and the sink's gain as "about 2.9 ms (36%)"; its own script times and this review's passes put both lower
 

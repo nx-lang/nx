@@ -2056,14 +2056,23 @@ container's numbers say the create rows are near React's and the flush rows are 
 
 **Sizes (13.3; minified with esbuild, gzip level 9, bytes).**
 
-| Bundle | Before part C2 | After |
-| --- | --- | --- |
-| `@nx-lang/web` root entry, bundled | 32,543 / 10,726 | 33,253 / 10,957 (`listen` and its delegation) |
-| `@nx-lang/web/session`, `@nx-lang/ir-runtime` left external | none | 17,390 / 6,045 |
-| `@nx-lang/ir-runtime/session` (guarded, `dist/src/session/index.js`) | 157,986 / 50,967 | unchanged |
-| `@nx-lang/ir-runtime/session/metered` | 174,396 / 56,561 | unchanged |
-| The `DomSink` page of the harness (`nx-sink`, everything bundled) | 336,808 / 109,856 (spike) | 345,310 / 112,433 |
-| The byte-path page (`nx-ts`) | 352,470 / 114,282 | 352,228 / 114,127 |
+Every row is an entry bundled with what it imports (RF77: the first version of this table gave the
+two `@nx-lang/ir-runtime` rows as the entry file minified alone, 157,986 / 50,967 and 174,396 /
+56,561, which leaves out the root module, the reader and the evaluator, that the entry imports).
+
+| Bundle | Before part C2 | After | After the review fixes (RF76 to RF81) |
+| --- | --- | --- | --- |
+| `@nx-lang/web` root entry | 32,543 / 10,726 | 33,253 / 10,957 (`listen` and its delegation) | 33,697 / 11,131 |
+| `@nx-lang/web/session`, `@nx-lang/ir-runtime` left external | none | 17,390 / 6,045 | 18,021 / 6,307 |
+| `@nx-lang/web/session` with `@nx-lang/ir-runtime` | none | 343,482 / 111,618 | 344,115 / 111,860 |
+| `@nx-lang/ir-runtime/session` (guarded) | 326,750 / 106,266 | unchanged | unchanged |
+| `@nx-lang/ir-runtime/session/metered` | 366,379 / 118,573 | unchanged | unchanged |
+| The `DomSink` page of the harness (`nx-sink`, everything bundled) | 336,808 / 109,856 (spike) | 345,310 / 112,433 | 345,943 / 112,684 |
+| The byte-path page (`nx-ts`) | 352,470 / 114,282 | 352,228 / 114,127 | 352,672 / 114,282 |
+
+So a page that renders a session with `DomSink` carries about 344 KB minified, 112 KB gzipped, of
+NX: the session runtime (327 / 106) and the sink with `mountSession` (18 / 6); the harness's page
+adds its app's factories.
 
 **Deviations.**
 
@@ -2114,6 +2123,10 @@ in D11 (*Teardown*, *Dispatch from `update`*, *A `dispose` that throws*, *Delega
   shows nothing, and two list holes with static content between them in one parent, compared after
   every argument change and a reset; and a test that the dump tells apart what `innerHTML` does
   not (split text, namespace, a typed `value`). No difference was found.
+- RF77: the size table above gives bundled entries.
+- RF82: the harness's markdown report, under its main table when an NX column ran, and the README
+  say that `DataTable`'s `args` reads the row id from the first cell and the kind of click from
+  the link's class in app code, upstream's manual-event-delegation note.
 
 ## Risks / Trade-offs
 
