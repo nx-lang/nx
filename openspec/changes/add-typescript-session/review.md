@@ -1464,7 +1464,7 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   (MIT) and js-framework-benchmark (Apache-2.0) each have their license file beside the vendored
   output, and `bench/` is outside the package's `files`.
 
-### 🟡 Fixed - RF40 The tbody's keyed child list is reconciled by the benchmark's own `reconcile`, not by `DomApplier`, and the report does not say so
+### ✅ Verified - RF40 The tbody's keyed child list is reconciled by the benchmark's own `reconcile`, not by `DomApplier`, and the report does not say so
 
 - **Severity:** Medium
 - **Evidence:** The rows are the content of the external `Rows`, so `DomApplier` hands the factory
@@ -1492,8 +1492,14 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   owner whether C2's gate run may keep it and recommends no (an intrinsic `tbody` placed by NX's own
   list ops via `DomSink`/`DomApplier`, clicks taken by a factory around the table); task 13.1
   follows the answer. The app is not rewritten.
+- **Verification:** Satisfactory for what was asked (state it, do not rewrite the app). *As built
+  (part H)*, the README's NX bullet and the generated report all say that `Rows.update`'s
+  `reconcile` places the tbody's rows on create, replace, append, swap, remove and clear and that
+  `DomApplier`'s list ops do not; the paragraph is in the report of this verification's smoke run.
+  Open question 14 puts the gate run's shape to the owner and task 13.1 follows the answer. The
+  measurement itself is unchanged, so the question stays the owner's before part C2.
 
-### 🟡 Fixed - RF41 D12 calls `JSHeapUsedSize` js-framework-benchmark's memory method; the pinned commit measures something else
+### ✅ Verified - RF41 D12 calls `JSHeapUsedSize` js-framework-benchmark's memory method; the pinned commit measures something else
 
 - **Severity:** Medium
 - **Evidence:** At `c821254606`, `forkedBenchmarkRunnerPuppeteer.ts:249-251` runs `window.gc(...)`,
@@ -1517,8 +1523,16 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   check read 4.9 / 3.3 / 4.1 / 5.3 / 4.6 MB (React, Solid, sdk-wasm, byte path, spike); Chromium
   158's figure for the sdk-wasm page does not count its 20.7 MB of WebAssembly memory either, which
   the comment, report and *As built* say.
+- **Verification:** Satisfactory. D12, task 3.3 and the README call the figure the JS heap after a
+  forced collection and say what upstream reads at `c821254606` (checked again in
+  `forkedBenchmarkRunnerPuppeteer.ts:249-251`). The server's COOP/COEP headers isolate the pages,
+  and the smoke run recorded `userAgent` for all five columns: 4.91, 3.14, 4.06, 5.26 and 4.69 MB,
+  with no WebAssembly memory in sdk-wasm's 4.06. *As built* quotes Solid at 3.3 and the spike at 4.6
+  from the fixer's run; the difference is run to run. The harness reads the measure straight after a
+  synchronous major `gc()` where upstream waits 40 ms; with a second figure labelled as such that is
+  fine.
 
-### 🟡 Fixed - RF42 One failed iteration ends the whole run with no report
+### ✅ Verified - RF42 One failed iteration ends the whole run with no report
 
 - **Severity:** Medium
 - **Evidence:** `measureRow`, `measureMemory` and the page steps throw on a trace without exactly
@@ -1536,8 +1550,14 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   third. A cell with no successful iteration is left out. Any other error is caught as
   `result.fatal`; the JSON and markdown are written either way, with the failures listed, and the
   exit code is 1 only for a fatal error. Seen working in the smoke run (below, RF43).
+- **Verification:** Satisfactory. Checked with a temporary copy of the script (deleted afterwards)
+  in which one `measureRow` call threw once and Solid's select threw always: the first was retried
+  and its cell kept both iterations, the second was tried three times per iteration and dropped,
+  Solid's select cell was left empty, the JSON's `failures` held all seven attempts with `dropped`
+  on the two last, the report listed them, both files were written and the exit code was 0. An error
+  outside `attempt` is kept as `result.fatal`, written, and exits 1 (read, not run).
 
-### 🟡 Fixed - RF43 The trace is stopped 40 ms after the row's check where upstream waits 100 ms, and a missing commit falls back silently
+### ✅ Verified - RF43 The trace is stopped 40 ms after the row's check where upstream waits 100 ms, and a missing commit falls back silently
 
 - **Severity:** Low
 - **Evidence:** `bench-jfb.mjs:625` sleeps 40 ms before `stopTracing`; upstream waits 100 ms
@@ -1556,8 +1576,20 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   `fallbackEvents` in the JSON, and the report marks the cell `[k/n fb]` with a legend. *As built*
   says React's values on those four rows are timed that way and that the committed run could not
   show it. The owner may still prefer failing; that is a one-line change in `traceDuration`.
+- **Verification:** Satisfactory, and the departure from the recommendation is sound. Upstream's
+  `computeResultsCPU` (`timeline.ts:221-240` at the pinned commit) takes the last of click,
+  animation frame, timer, layout and function call, looks for a commit after it, and when there is
+  none logs "No commit event found according to filter" and takes the last commit after the click;
+  it throws only when no commit follows the click at all. `traceDuration` now does exactly that, so
+  failing the iteration would have been stricter than upstream and would drop rows upstream reports.
+  The smoke run shows the same four React cells falling back (`[1/1 fb]` on replace, select, remove
+  and clear; none for Solid or NX). A temporary copy that printed the late event showed it is
+  React's own: a `FunctionCall` in `react-hooks/dist/main.js` of 0.02 to 0.07 ms that starts 0.05 to
+  0.7 ms after the only commit ends, so the last commit is the click's paint and the time does not
+  read short. The trace stops 100 ms after the check (`forkedBenchmarkRunnerPuppeteer.ts:145`). Each
+  cell's `fallbacks` and `fallbackEvents` are in the JSON and the report's legend explains the mark.
 
-### 🟡 Fixed - RF44 The NX rows are not the benchmark's markup, the harness's check lets that pass, and the parser gap behind it has no task
+### ✅ Verified - RF44 The NX rows are not the benchmark's markup, the harness's check lets that pass, and the parser gap behind it has no task
 
 - **Severity:** Low
 - **Evidence:** Upstream's `checkTRcorrect` requires `aria-hidden="true"` on the remove glyph and
@@ -1579,8 +1611,12 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   Names On Elements* (confirmed again with the SDK: `aria-hidden=` and `data-id=` are syntax errors,
   `ariaHidden=` parses; the grammar's `markup_identifier` admits `-`), and task 13.1 writes both
   attributes if it has landed.
+- **Verification:** Satisfactory. `markupHolds` requires `aria-hidden` of React, Solid and the test
+  page; the report's keyed line names `nx-wasm`, `nx-ts` and `nx-sink` as excused and why (seen in
+  the smoke run). D12's body and sketch no longer carry `data-id`, `specs/future.md` has the section
+  on hyphenated attribute names, and task 13.1 writes both attributes once they parse.
 
-### 🟡 Fixed - RF45 The spike's seam ships in the published session entries, typed in the public declarations and untested there
+### ✅ Verified - RF45 The spike's seam ships in the published session entries, typed in the public declarations and untested there
 
 - **Severity:** Low
 - **Evidence:** `runtime/typescript/src/session/index.ts:317-401` exports `FirstBuildSink`,
@@ -1606,8 +1642,16 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   `environment` re-export from `internals.d.ts`. Task 4.2 says part B1's sink replaces the seam.
   `start`'s doc comment names the missing `maxBatchCells` check. dist rebuilt
   (`first-build.{js,d.ts}` added with `-f`); the bundles are unchanged.
+- **Verification:** Satisfactory. `src/session/first-build.ts` holds the three interfaces and
+  `package.json`'s `exports` name only `.`, `./session` and `./session/metered`, so no entry exports
+  them; `dist/src/session/index.d.ts` imports two of them as types for `start`'s signature only.
+  Between `8fc686dd` and the head the only changes under `dist` are `first-build.{js,d.ts}` (the
+  `.js` is an empty module) and 41 lines of `session/index.d.ts`: the bundles `index.js` and
+  `metered.js` are byte for byte the same, and `pnpm test`'s rebuild leaves `git status` clean. The
+  new check in `session.test.mjs` runs and passes in all three modes. The README says the seam is
+  internal and why `stripInternal` is not used; task 4.2 replaces it.
 
-### 🟡 Fixed - RF46 `packages/web`'s tests now need `bindings/wasm` built, by a path the package does not declare
+### ✅ Verified - RF46 `packages/web`'s tests now need `bindings/wasm` built, by a path the package does not declare
 
 - **Severity:** Low
 - **Evidence:** `package.json`'s `test` runs `bench/jfb/app.test.mjs`, which imports
@@ -1623,8 +1667,12 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   file fails instead, so CI cannot pass it silently. The `reconcile` test still runs. The README's
   Development section documents the dependency. Checked by moving `bindings/wasm/dist` away: 1 pass
   and 2 skipped, and a failure under `CI=1`.
+- **Verification:** Satisfactory. With `bindings/wasm/dist` moved away, `node --test
+  bench/jfb/app.test.mjs` gave 1 pass and 2 skipped with the message naming the build command, exit
+  0; with `CI=true` the file threw at load and the run failed (0 pass, 1 fail, exit 1). GitHub sets
+  `CI=true`, so a workflow cannot pass the two tests by skipping them. The build was moved back.
 
-### 🟡 Fixed - RF47 The first-build columns do less than a create through a session, in one way *As built* does not name
+### ✅ Verified - RF47 The first-build columns do less than a create through a session, in one way *As built* does not name
 
 - **Severity:** Low
 - **Evidence:** `nx/ts.js` and `nx/sink.js` pass finished `RowData` records as `Main`'s `rows`
@@ -1640,8 +1688,12 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   (`buildRows`), so `make(first, labels)` is not in their time, that they keep no session state and
   rebuild the top bar, and that their "create only" check is one any re-rendering page passes. The
   report has a paragraph saying the same whenever either column runs.
+- **Verification:** Satisfactory. *As built* and the report's paragraph under the tables (seen in
+  the smoke run) say the two first-build columns get finished `RowData` records, keep no session
+  state and rebuild the top bar, and *As built* says what their "create only" check does and does
+  not show.
 
-### 🟡 Fixed - RF48 The per-row ratios are quoted to two decimals from one run whose spread is wider than their differences
+### ✅ Verified - RF48 The per-row ratios are quoted to two decimals from one run whose spread is wider than their differences
 
 - **Severity:** Low
 - **Evidence:** *As built* gives sdk-wasm "1.20 to 2.11 ... select the worst" and a ratio for each
@@ -1657,8 +1709,12 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   create 1k 1.0 to 1.2, swap 0.3 to 0.4), says that the first pass put sdk-wasm's create 1k under
   React's (66.5 to 69.1), and gives the spike's create 1k as about 1.2x in every pass (1.25, 1.18,
   1.17). The generated report keeps two decimals, which gate 3's 1.10 needs.
+- **Verification:** Satisfactory. *As built* gives the ratios to one decimal with the passes'
+  ranges, says the first pass put sdk-wasm's create 1k under React's, and gives the spike's create
+  1k for each of the three passes. This verification's one-iteration smoke run sits inside those
+  ranges where one iteration can say anything (spike create 1k 1.19x React, sdk-wasm 1.13x).
 
-### 🟡 Fixed - RF49 Small points of the harness, CI and attribution
+### ✅ Verified - RF49 Small points of the harness, CI and attribution
 
 - **Severity:** Low
 - **Evidence:** (a) `bench-jfb.mjs` carries upstream's detector script, row steps and trace rule
@@ -1693,6 +1749,16 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   measure and the value the median of those (`runMedians` recorded), as D12 says. (f) D13 says the
   `rows` `Page` target is timed in the page by the probe at the browser's 0.1 ms steps, not by
   `runtime/typescript/bench`. (g) The extra blank line in `index.ts` is gone.
+- **Verification:** Satisfactory for (a) to (g). (a) The header names the source, license file and
+  that the parts were changed. (b) `harness.test.mjs` passes here with Chromium (1.7 s), is skipped
+  without one and fails with `NX_JFB_REQUIRE_BROWSER=1` and no browser; where it can fail CI is
+  RF50. (c) The `concurrency` key is inside the `dom-performance` job, the only one in the workflow;
+  its group name is that job's alone and no job `needs` it, so no other job is cancelled or skipped.
+  Pull-request pushes trigger only `pull_request` (the `push` trigger is `main`, `v*.*` and
+  `validate/*`), so the cancellation covers this PR's case; what it does on those three branches is
+  RF51. (d) The smoke run's JSON has `dirty: false`, the temporary-copy run `dirty: true`;
+  `freshResultFile` was read. (e) `overRuns` takes the median of the runs' medians and records
+  `runMedians`. (f) D13 says where the figure is timed. (g) One blank line.
 
 ### Questions (part H)
 
@@ -1730,3 +1796,65 @@ run of part C2 and RF42 before a five-run gate run is attempted; none blocks the
 | RF47 | Low | High | The first-build columns skip `make` (rows arrive as records), which *As built* does not name |
 | RF48 | Low | High | Per-row ratios quoted to two decimals from one run; a second pass moves them by up to 0.6 |
 | RF49 | Low | High | Attribution line, an untested refusal path, CI minutes without cancellation, result-file hygiene, two wording mismatches, a blank line |
+
+## New Findings Discovered During 2026-12-10 01:03 Verification
+
+### 🔴 Open - RF50 The test that a non-keyed app is not reported can fail no workflow
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `bench/jfb/harness.test.mjs` is skipped when no Chromium is found
+  (`harness.test.mjs:19-25`). The workflow installs Chromium in one job only, `dom-performance`
+  (`build.yml:463`), which has `continue-on-error: true` (`build.yml:447`); the `build` job that
+  runs the workspace's tests has no browser and sets no `CHROME`, so there `pnpm test` skips it.
+  A change that makes the harness time an app that fails the keyed checks therefore turns the
+  report-only job red and leaves the workflow green. The spec's scenario "An app that is not keyed
+  is not reported" has a test, but nothing that must pass depends on it.
+- **Recommendation:** Run the test where a failure counts: install Chromium in one leg of `build`
+  (Linux) and set `NX_JFB_REQUIRE_BROWSER` there, or give it a small job of its own without
+  `continue-on-error`. Or say in task 3.6 and the README that the check is report-only in CI.
+
+### 🔴 Open - RF51 On `main`, `v*.*` and `validate/*` the new concurrency group cancels a waiting `dom-performance` job
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `build.yml:451-453` gives the job the group `dom-performance-${{ github.ref }}`
+  with `cancel-in-progress` false on a push. A group holds one running and one pending job: with
+  two pushes to `main` inside the job's 15 to 17 minutes the second waits, and a third cancels the
+  second's waiting job. The comment above the key says only that a running job is left to finish.
+  The cancelled job is not a failure, so `continue-on-error` does not cover it, and that push's
+  run on the branch then shows as cancelled although every other job passed; its commit gets no
+  benchmark report. Jobs of the same ref also run one after another. Not seen running: this is
+  GitHub's documented behavior of a group, read against the workflow.
+- **Recommendation:** Keep the group to pull requests, for example `group: dom-performance-${{
+  github.event_name == 'pull_request' && github.ref || github.run_id }}`, so a push's job has a
+  group of its own; or say in the comment that a waiting job on a branch is replaced.
+
+## Verification 2026-12-10 01:03
+
+At `1501adc0`. Each fix of RF40 to RF49 was checked in the code, the documents and the workflow,
+and against the upstream driver at `c821254606` (`timeline.ts` and
+`forkedBenchmarkRunnerPuppeteer.ts`, fetched again). No code was changed; two temporary copies of
+`bench-jfb.mjs` were deleted, `bindings/wasm/dist` was moved back, and the tree was left clean.
+
+**Run:** `runtime/typescript`: `npm test` passes, with the new `$session.start` check, and its
+rebuild of `dist` leaves `git status` clean. `packages/web`: `npm test` with `CHROME` naming
+Chromium 158.0.8127.88 passes, the four tests of `app.test.mjs` and `harness.test.mjs` among them.
+`openspec validate add-typescript-session --strict`: valid. A smoke run of the harness,
+`--iterations 1 --memory 1` (2 min 29 s, exit 0, no failed attempt, `dirty: false`): all five keyed
+checks pass, every cell is filled, both memory figures are recorded for every column, and React's
+replace, select, remove and clear carry `[1/1 fb]`. A run with injected failures (RF42), a run that
+printed the event behind each fallback (RF43), and `app.test.mjs` without the SDK's build, with and
+without `CI` (RF46).
+
+- **Verified (10):** RF40 to RF49.
+- **Reopened (0).**
+- **New (2):** RF50 and RF51, both Low and both about CI; neither blocks the owner's checkpoint.
+
+RF40's fix states the shape and does not change it: whether the gate run may keep the factory's
+`reconcile` is design.md's open question 14, still the owner's to answer before part C2.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF50 | Low | High | `harness.test.mjs` is skipped in `build` (no Chromium) and runs only in `dom-performance`, which cannot fail the workflow |
+| RF51 | Low | Medium | On a branch push the concurrency group cancels a waiting `dom-performance` job, which the comment does not say |
