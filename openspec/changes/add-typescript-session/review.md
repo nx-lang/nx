@@ -2649,3 +2649,83 @@ All three findings are fixed and await verification by the reviewer.
 | RF65 | 🟡 Fixed | The session copies arguments, environment values and in-process actions at its boundary; 68 µs per 1,000 records, measured under 1% of a create |
 | RF66 | 🟡 Fixed | `Evaluation.nesting`'s comment says a throw leaves the count raised and `guarded` puts it back |
 | RF67 | 🟡 Fixed | The summary's and the header's reproduce commands are the release build's, with both profile settings |
+
+## New Findings Discovered During 2026-12-10 09:26 Review
+
+Review of the implementation of part C1 (tasks.md section 11; commits `92bb997e` to `fa5d4634`)
+and of the fixes of RF65 to RF67 (`87d149f6`, `92bb997e`), against the Rust session
+(`crates/nx-ir-runtime/src/session/`) as the reference and design.md D10, D12, D13 and the owner
+decisions of 2026-12-10.
+
+**Reviewed code:** `runtime/typescript/src/session/static-reads.ts`, `value-sink.ts`,
+`mirror-value.ts`, the C1 changes to `engine.ts` (`Engine.exact`, `frameOf`/`walkScopes`, `run`),
+`place.ts` (`runExact`, `runIf`, `runLeaf`), `live.ts` (shared empty reader and watcher sets),
+`environment.ts` (`inEnvironment`, lazy `Track`), `commit.ts` (the checking walk and its
+`checked` cache), `session/index.ts` (`render`, `$session`), `session.ts` (dropping ops, RF65's
+`ownHostValue` calls), `host.ts` (`ownHostValue`, `copyAsPassed`), `evaluate.ts` (RF66);
+`bench/core.mjs`, `bench/memory.mjs`, `bench/runtime.mjs`; `test/session-static-reads.test.mjs`,
+`test/render-once.test.mjs` (sink against mirror, `sameGuarded`), the RF65 test in
+`test/session-api.test.mjs`; `.github/workflows/thorough.yml` (RF67); design.md *As built (part
+C1)* and *Findings for Rust*; the README's `renderOnce` paragraph.
+
+**Run:** `runtime/typescript` `pnpm test`: exit 0, no `not ok`, `git status` clean after it.
+`node bench/run.mjs --samples 150 --cold 0` and an interleaved script of my own (outside the
+repository) for the D13 ratios; `packages/web` `bench-jfb.mjs --iterations 3 --memory 1` with
+Chromium 1243 (results under *Questions and numbers* below).
+
+**Exact reads against the ordinary path (no finding).** Checked case by case against
+`evalNodeKind`/`evalBinary`/`primitiveText`/`readMember`: `add`, `sub`, `mul` and the orderings
+have no overflow check on the ordinary path either, so an unsafe integer, `NaN` and `-0` come out
+the same (`-0 + 0`, `neg 0`, `NaN < x`); `eq`/`ne` on two primitives of one type is `===` there too
+(`valuesEqual`), and its charges are made only under `maxOperations`, which also turns exact reads
+off (`remaining !== Infinity`); a member not stored, of a list, a fragment or a markup formula
+answers `INEXACT`; the nesting test (`nesting + depth > MAX`) is the ordinary one's at the deepest
+node; the closures have no side effect, so a fallback starts from the state the ordinary path
+starts from, and the hole's `holeRun` is charged once on either path, before evaluation. Under a
+provide the ordinary path's `inEnvironment` pushes the place's entries (`bundleEntriesOf`, which can
+fail), which the exact path skips; those entries are made by `overrideEntry`, which validates them
+when the override runs, so the skipped failure is unreachable. The memo handling in
+`Engine.exact` is the net effect of `#moveTo` there and back. Slots under a provide are bound by the
+same `walkScopes` as `frameOf`. I found no input on which an exact read gives another value, op
+order, fuel or failure.
+
+**Caches (no finding).** The value sink's `plans` (`WeakMap<StreamTemplate, Plan>`) holds only what
+the template itself holds (schema keys and field indices it was derived with); types are looked
+up in the render's schema at use. The checking commit's `checked` (`WeakMap<Schema,
+WeakSet<StreamTemplate>>`) is used only by a render's commit (`bytes` and `defining` both false);
+a schema object is extended only after `#writable()` copied it, and an extension never changes an
+existing key's type, so a template that passed stays valid for that schema object. A reloaded
+program has new `Statics`, templates and schema, so neither cache can answer for it.
+
+**Guarded `$session.render` returns no batch (no finding).** Every reader of `.batch` from it is
+the metered build (`render-once`, `session`, `session-static-reads`, `session-bundles` checks the
+guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does not read the batch;
+`packages/web` does not use `$session`.
+
+### 🔴 Open - RF68 The byte `dispatch` path copies the actions it decoded itself, against the comment, and `inProcess` is never false
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `#dispatched(passed, stale, inProcess = false)` copies the actions with
+  `ownHostValue` when `inProcess`, with the comment "An in-process action is the host's object; a
+  byte dispatch's was decoded here" (`src/session/session.ts:840-843`). Both callers pass `true`:
+  `dispatchActions` (`:802`) and the byte `dispatch` (`:772`), whose values `dispatchValue` has just
+  built from the wire. So the default is dead, the comment is wrong, and the byte path (the
+  `DomApplier` column) pays a copy RF65's fix says it does not make (design.md *As built (the
+  2026-12-10 07:22 review)*: "the actions of `dispatchActions`").
+- **Recommendation:** Pass `false` (or drop the argument) from `dispatch`, and drop the default so
+  each caller says which it is.
+
+### 🔴 Open - RF69 The memory bench measures the engine with exact reads turned off
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `bench/memory.mjs`'s `held` reaches the engine by passing its own hole bodies
+  (`run(body, context, given) { engine = given; ... }`), and the engine takes exact reads only when
+  `engine.bodies === irBodies` (`src/session/place.ts:194`, `:276`). So the figures *As built (part
+  C1)* quotes from it (178 bytes a live node, 127 a live item) are of a build in which every hole
+  runs the ordinary way, not of what ships, and the bench's header does not say so. The
+  `leastHeap` part (`renderOnce` in a child process) is unaffected.
+- **Recommendation:** Reach the engine without replacing the bodies (a metered-build hook, or
+  `$session.render` returning the engine for tests), or say in the bench and in *As built* that
+  its per-node figures are of the ordinary path, and measure the difference once.
