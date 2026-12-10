@@ -236,6 +236,18 @@ export function defaultReport(error: unknown): void {
 }
 
 /**
+ * Calls `report` with `error`. What `report` itself throws goes to {@link defaultReport}, so an
+ * `onError` that throws cannot fail the reset or teardown it is told of.
+ */
+export function reportSafely(report: (error: unknown) => void, error: unknown): void {
+  try {
+    report(error);
+  } catch (thrown) {
+    defaultReport(thrown);
+  }
+}
+
+/**
  * Calls `dispose` on each view, going on past one that throws, and returns the first error thrown,
  * or `undefined` with `failed` false when none threw.
  */

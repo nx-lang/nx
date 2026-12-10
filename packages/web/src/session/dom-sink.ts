@@ -33,6 +33,7 @@ import {
   makeSetter,
   NAMESPACES,
   propertyText,
+  reportSafely,
   type AttrValue,
   type DispatchArg,
   type ExternalContext,
@@ -46,8 +47,10 @@ export interface DomSinkOptions {
   /** External-component factories by type name, as `DomApplierOptions` names them. */
   readonly components?: Readonly<Record<string, ExternalFactory>>;
   /**
-   * Receives the first error a factory view's `dispose` threw during a reset or `dispose`, after
-   * every other view has been disposed and the reset finished. The default is `reportError` where
+   * Receives the first error a factory view's `dispose` threw during a reset or `dispose`, once
+   * every other view has been disposed and the reset's call has built the new page (its `end`), or
+   * `dispose` has removed the listeners. A handler that throws does not fail the reset: what it
+   * throws goes to the default. The default is `reportError` where
    * the platform defines it and `console.error` where it does not.
    */
   onError?(error: unknown): void;
@@ -218,6 +221,9 @@ export class DomSink implements NxSink<void> {
   private nodes: (DNode | undefined)[] = [];
   private views = new Set<DNode>();
   private dirty = new Set<DNode>();
+  /** The first error a `dispose` threw in `clear()`, reported when the call ends. */
+  private disposeFailure: { error: unknown } | null = null;
+  private inCall = false;
   private pendingSelects: [Element, AttrValue][] = [];
   private readonly deferSelect = (el: Element, value: AttrValue): void => {
     this.pendingSelects.push([el, value]);
@@ -243,6 +249,14 @@ export class DomSink implements NxSink<void> {
     return this.delegation.listenedTypes;
   }
 
+  /**
+   * Whether a session call is writing to the sink: from its `begin` until its `end` returns.
+   * `mountSession` flushes no dispatch while it is set.
+   */
+  get writing(): boolean {
+    return this.inCall;
+  }
+
   /** The DOM node of node `id`. */
   domOf(id: number): Node | undefined {
     return this.nodes[id]?.dom;
@@ -255,13 +269,18 @@ export class DomSink implements NxSink<void> {
    */
   dispose(): void {
     this.dispatcher = null;
+    this.inCall = false;
     this.clear();
     this.delegation.dispose();
+    this.reportDisposeFailure();
   }
 
   // ---------------------------------------------------------------- the sink's calls
 
   begin(frame: SinkFrame): void {
+    // One left by a call that failed before its `end`.
+    this.reportDisposeFailure();
+    this.inCall = true;
     // A reset, and the first build, start a new stream: its ids mean nothing to the last one.
     if (frame.reset || frame.sequence === 0) {
       this.clear();
@@ -491,6 +510,16 @@ export class DomSink implements NxSink<void> {
   }
 
   end(): undefined {
+    try {
+      this.finish();
+    } finally {
+      this.inCall = false;
+      this.reportDisposeFailure();
+    }
+    return undefined;
+  }
+
+  private finish(): void {
     for (const [el, value] of this.pendingSelects) {
       (el as HTMLSelectElement).value = propertyText(value);
     }
@@ -506,7 +535,14 @@ export class DomSink implements NxSink<void> {
       }
       rec.view?.update?.(this.hostFields(rec));
     }
-    return undefined;
+  }
+
+  private reportDisposeFailure(): void {
+    const failure = this.disposeFailure;
+    if (failure !== null) {
+      this.disposeFailure = null;
+      reportSafely(this.report, failure.error);
+    }
   }
 
   // ---------------------------------------------------------------- nodes and fields
@@ -539,8 +575,10 @@ export class DomSink implements NxSink<void> {
     this.nodes = [];
     const disposed = disposeAll([...views].map((rec) => rec.view));
     this.container.textContent = "";
-    if (disposed.failed) {
-      this.report(disposed.error);
+    // Reported when the call ends, once the new page is built: a handler that writes into the
+    // container would otherwise be overwritten by the reset.
+    if (disposed.failed && this.disposeFailure === null) {
+      this.disposeFailure = { error: disposed.error };
     }
   }
 

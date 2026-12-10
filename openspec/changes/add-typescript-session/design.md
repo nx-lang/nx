@@ -708,9 +708,13 @@ own (RF78: serialization would hide adjacent and empty text nodes, properties an
 
   *A `dispose` that throws (RF81, the owner's answer).* A reset empties the sink's tables before
   any view's `dispose` runs, calls every `dispose` (each once, going on past one that throws),
-  empties the container, and finishes the reset; the first error then goes to the sink's
-  `onError` (`DomSinkOptions.onError`, which `mountSession` sets to its own; `reportError` or
-  `console.error` by default). `DomApplier.clear()` does the same, with `DomApplierOptions.onError`.
+  empties the container, and keeps the first error. The reset goes on and builds the new page; the
+  error goes to the sink's `onError` when the reset's call ends (`DomSinkOptions.onError`, which
+  `mountSession` sets to its own; `reportError` or `console.error` by default): in the sink's `end`,
+  after the views' `update`s, and in `DomSink.dispose()` after the listeners are removed.
+  `DomApplier` does the same, reporting to `DomApplierOptions.onError` once the reset's batch is
+  applied. An `onError` that throws there does not fail the reset: what it throws goes to the
+  default report (RF86).
 
   *Delegation limits (RF80).* Only events that reach the container are delegated: a listened
   element outside the container (a dialog appended to `document.body`) sends nothing, which the

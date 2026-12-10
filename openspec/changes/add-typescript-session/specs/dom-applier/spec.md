@@ -37,9 +37,10 @@ listener per event type, at its container, in the capture phase. On an event tha
 container; on one that does not, it SHALL dispatch only when the target itself listens for it. A
 type with no factory SHALL render as a comment placeholder naming the type. Setting a handler field
 again SHALL give the factory the new token, and `absent` SHALL remove it. Once its node is freed, or
-the session resets, a factory's dispatch function and its listened elements SHALL send nothing, and
-the dispatch function SHALL report that it did not, so an event from an old view never reaches the
-new session with a token or type id that now means something else.
+the session resets, a factory's dispatch function and its listened elements SHALL send nothing, the
+dispatch function SHALL report that it did not, and its `listen` SHALL add no listener, so an event
+from an old view never reaches the new session with a token or type id that now means something
+else. A view freed while the views' `update`s run SHALL get no `update` after its `dispose`.
 
 #### Scenario: An external button dispatches its handler
 - **WHEN** `action Tapped = { }`, `external component <Button label:string emits { Tapped } />`, a
@@ -89,7 +90,9 @@ properties (`value`, `checked`, `selected`), and the same text nodes and comment
 It SHALL build each stream template's static structure once and clone it for each
 instance, reaching its holes by paths computed once. A string that replaces a string in a text
 position SHALL update the text node's data in place. A reset SHALL dispose every factory view and
-build the container's content again. When the sink throws while applying a call, the session SHALL
+build the container's content again; a `dispose` that throws SHALL NOT stop it, the first such
+error SHALL go to `onError` once the new content is built, and an `onError` that throws there SHALL
+NOT fail the reset. When the sink throws while applying a call, the session SHALL
 be broken as `typescript-ir-runtime` says, and the reset that mends it SHALL build the container
 again from nothing.
 

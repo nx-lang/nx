@@ -992,8 +992,17 @@ test("a throwing factory breaks the session until reset", async () => {
 
 test("a dispose that throws during a reset is reported after the reset, and no view is disposed twice", async () => {
   const errors: unknown[] = [];
+  // The buttons the page holds when the report comes: the reset has built the new page by then.
+  const shown: number[] = [];
+  let page: Element | undefined;
   let throwOnce = true;
-  const { container, mount, session, button, disposed } = mountedRows({ onError: (error) => errors.push(error) });
+  const { container, mount, session, button, disposed } = mountedRows({
+    onError: (error) => {
+      errors.push(error);
+      shown.push(page!.querySelectorAll("button").length);
+    }
+  });
+  page = container;
   const labels = [...container.querySelectorAll("button")].map((b) => b.textContent ?? "");
   const commands = labels.length;
   const realDispose = disposed.push.bind(disposed);
@@ -1008,6 +1017,7 @@ test("a dispose that throws during a reset is reported after the reset, and no v
   session.reset();
   assert.deepEqual([...disposed].sort(), [...labels].sort());
   assert.deepEqual(errors.map((error) => (error as Error).message), ["the dispose failed"]);
+  assert.deepEqual(shown, [commands]);
   // The reset finished: a new page whose controls work.
   assert.equal(container.querySelectorAll("button").length, commands);
   button("Append").click();
@@ -1017,6 +1027,34 @@ test("a dispose that throws during a reset is reported after the reset, and no v
   assert.equal(disposed.length, 2 * commands + 3);
   assert.equal(errors.length, 1);
   mount.unmount();
+});
+
+test("an onError that throws on a dispose's report fails neither the reset nor the unmount", () => {
+  const logged: unknown[] = [];
+  const real = console.error;
+  console.error = (error: unknown) => logged.push(error);
+  try {
+    const { container, mount, session, disposed } = mountedRows({
+      onError: () => {
+        throw new Error("the handler failed");
+      }
+    });
+    const commands = container.querySelectorAll("button").length;
+    disposed.push = () => {
+      throw new Error("the dispose failed");
+    };
+    session.reset();
+    assert.equal(container.querySelectorAll("button").length, commands);
+    mount.unmount();
+    assert.equal(container.childNodes.length, 0);
+  } finally {
+    console.error = real;
+  }
+  // The handler's own errors go to the default report, one for the reset and one for the unmount.
+  assert.deepEqual(
+    logged.map((error) => (error as Error).message),
+    ["the handler failed", "the handler failed"]
+  );
 });
 
 // ------------------------------------------------------------------------------------------------

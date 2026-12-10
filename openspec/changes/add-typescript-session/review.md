@@ -3486,7 +3486,7 @@ All eight findings are fixed; the 12:56 verification below verified them.
   outer call has returned (a microtask is enough for a host-called flush). Or narrow the three
   sentences to "a flush `mountSession` runs". Test a host-called flush under `"sync"`.
 
-### 🔴 Open - RF86 A throwing `dispose` is reported before the reset has built the new page, not after it, and an `onError` that throws there fails the reset
+### 🟡 Fixed - RF86 A throwing `dispose` is reported before the reset has built the new page, not after it, and an `onError` that throws there fails the reset
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3507,6 +3507,16 @@ All eight findings are fixed; the 12:56 verification below verified them.
   `DomSink.dispose()`), inside a `try` so a throwing handler cannot break the reset. Or change the
   three texts to say the report comes once the views are disposed and the container emptied,
   before the new page is built.
+- **Fix:** `clear()` keeps the first `dispose` error instead of reporting it. `DomSink` reports it
+  in `end()`'s `finally` (after the `update` loop), in `dispose()` after `Delegation.dispose()`, and
+  at the next `begin` if a call failed before its `end`; `DomApplier.applyBatch` reports it in a
+  `finally` after `applyContents`. Both go through the new `reportSafely` (`shared.ts`), which sends
+  a throwing handler's error to `defaultReport`, so the reset and the unmount succeed. The two
+  existing tests now record the page's button count when the report comes (the new page's), and
+  two new tests (*an onError that throws on a dispose's report ...* in `dom.test.ts` and
+  `session.test.ts`) check that the reset (and the unmount) succeed and the handler's error goes to
+  `console.error`. All four fail without the fix. D11, both options' comments, the README and the
+  `dom-applier` delta (the DOM sink requirement) say the report comes once the new page is built.
 
 ### 🟡 Fixed - RF87 `context.listen` called after `unmount` puts a capture listener back on the container
 

@@ -110,11 +110,14 @@ const applier = new DomApplier(container, {
   when the node is freed or the session resets. A factory may return a bare `Node` instead.
   `update` may dispatch: under `mountSession` the dispatch is flushed after the running flush
   returns, never inside it. A `dispose` that throws during a reset does not stop it: the other
-  views are disposed, the reset finishes, and the first error goes to the options' `onError`
-  (`reportError` or `console.error` by default).
+  views are disposed, the reset builds the new page, and then the first error goes to the
+  options' `onError` (`reportError` or `console.error` by default). An `onError` that throws there
+  does not fail the reset; its error goes to the default report.
 - Once its node is freed or the session resets, a context's `dispatch` returns `false` and sends
-  nothing, and its listened elements send nothing, so a queued click or a timer from an old view
-  never reaches the new session.
+  nothing, its listened elements send nothing, and its `listen` adds nothing, so a queued click or
+  a timer from an old view never reaches the new session. A view freed while the views' `update`s
+  run (by an `update` that unmounts, or a batch applied from one) gets no `update` after its
+  `dispose`.
 - A type with no factory renders as a comment naming the type.
 
 For example, a text input that reports its value:

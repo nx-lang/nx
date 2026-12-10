@@ -704,10 +704,15 @@ function threeButtons(s: Session) {
 test("a dispose that throws during a reset is reported after the reset, and no view is disposed twice", () => {
   const { document, container } = dom();
   const errors: unknown[] = [];
+  // The buttons the page holds when the report comes: the reset has built the new page by then.
+  const shown: number[] = [];
   const disposed: string[] = [];
   let throwOnce = true;
   const applier = new DomApplier(container, {
-    onError: (error) => errors.push(error),
+    onError: (error) => {
+      errors.push(error);
+      shown.push(container.querySelectorAll("button").length);
+    },
     components: {
       Button: (context: ExternalContext) => {
         const label = `${context.fields["label"]}`;
@@ -730,11 +735,41 @@ test("a dispose that throws during a reset is reported after the reset, and no v
   applier.apply(threeButtons(new Session(1)));
   assert.deepEqual(disposed, ["b0", "b1", "b2"]);
   assert.deepEqual(errors.map((error) => (error as Error).message), ["the dispose failed"]);
+  assert.deepEqual(shown, [3]);
   assert.equal(applier.brokenReason, null);
   assert.equal(container.querySelectorAll("button").length, 3);
   applier.apply(threeButtons(new Session(2)));
   assert.deepEqual(disposed, ["b0", "b1", "b2", "b0", "b1", "b2"]);
   assert.equal(errors.length, 1);
+});
+
+test("an onError that throws on a dispose's report does not fail the reset", () => {
+  const { document, container } = dom();
+  const logged: unknown[] = [];
+  const applier = new DomApplier(container, {
+    onError: () => {
+      throw new Error("the handler failed");
+    },
+    components: {
+      Button: () => ({
+        node: document.createElement("button"),
+        dispose: () => {
+          throw new Error("the dispose failed");
+        }
+      })
+    }
+  });
+  applier.apply(threeButtons(new Session()));
+  const real = console.error;
+  console.error = (error: unknown) => logged.push(error);
+  try {
+    applier.apply(threeButtons(new Session(1)));
+  } finally {
+    console.error = real;
+  }
+  assert.equal(applier.brokenReason, null);
+  assert.equal(container.querySelectorAll("button").length, 3);
+  assert.deepEqual(logged.map((error) => (error as Error).message), ["the handler failed"]);
 });
 
 test("a dispatch that fails to encode uses no sequence number", () => {

@@ -39,6 +39,7 @@ import {
   makeSetter,
   NAMESPACES,
   propertyText,
+  reportSafely,
   type AttrValue,
   type DispatchArg,
   type ExternalContext,
@@ -66,8 +67,9 @@ export interface DomApplierOptions {
   /** Receives each dispatch batch the applier encodes. */
   readonly send?: (bytes: Uint8Array) => void;
   /**
-   * Receives the first error a factory view's `dispose` threw during a reset, after every other
-   * view has been disposed and the reset applied. The default is `reportError` where the platform
+   * Receives the first error a factory view's `dispose` threw during a reset, once every other
+   * view has been disposed and the reset's batch applied. A handler that throws does not fail the
+   * reset: what it throws goes to the default. The default is `reportError` where the platform
    * defines it and `console.error` where it does not.
    */
   onError?(error: unknown): void;
@@ -229,8 +231,9 @@ export class DomApplier {
       this.broken = `op ${itemOp}: a DOM host does not take realized-item ops (${name})`;
       throw new StreamError(this.broken);
     }
+    let disposeFailure: { error: unknown } | null = null;
     if (batch.header.reset) {
-      this.clear();
+      disposeFailure = this.clear();
     }
     try {
       this.applyContents(batch);
@@ -239,6 +242,12 @@ export class DomApplier {
       this.pendingSelects = [];
       this.dirty.clear();
       throw error;
+    } finally {
+      // Once the new page is built: a handler that writes into the container would otherwise be
+      // overwritten by the reset.
+      if (disposeFailure !== null) {
+        reportSafely(this.report, disposeFailure.error);
+      }
     }
   }
 
@@ -262,7 +271,8 @@ export class DomApplier {
     }
   }
 
-  private clear(): void {
+  /** Empties the applier and the container, and returns the first error a `dispose` threw. */
+  private clear(): { error: unknown } | null {
     // Every node of the old session is freed, so a context a factory kept cannot dispatch into the
     // new one, where its token and type id would mean something else.
     for (const node of this.nodes.values()) {
@@ -286,9 +296,7 @@ export class DomApplier {
     this.dirty = new Set();
     const disposed = disposeAll([...views].map((node) => node.view));
     this.container.replaceChildren();
-    if (disposed.failed) {
-      this.report(disposed.error);
-    }
+    return disposed.failed ? { error: disposed.error } : null;
   }
 
   private applyContents(batch: Batch): void {
