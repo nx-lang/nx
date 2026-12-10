@@ -2197,7 +2197,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 
 ## New Findings Discovered During 2026-12-10 04:34 Verification
 
-### 🟡 Fixed - RF59 The scripts runner expects a failed flush to leave the caches of the last successful flush, where Rust and the fix leave those of the flush's start
+### ✅ Verified - RF59 The scripts runner expects a failed flush to leave the caches of the last successful flush, where Rust and the fix leave those of the flush's start
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2536,7 +2536,7 @@ object again is not seen to have changed it; the README says to pass a new objec
 
 ## New Findings Discovered During 2026-12-10 07:22 Verification
 
-### 🟡 Fixed - RF65 A host's object held by reference reaches further than the documented case; copying at the boundary is needed for parity
+### ✅ Verified - RF65 A host's object held by reference reaches further than the documented case; copying at the boundary is needed for parity
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2574,7 +2574,7 @@ object again is not seen to have changed it; the README says to pass a new objec
   it fails on the build before the fix. The RF55 test now requires that a live session holds no
   object its host passed. The README's rule is replaced by what the session does.
 
-### 🟡 Fixed - RF66 `Evaluation.nesting`'s comment still says a throw abandons the whole evaluation
+### ✅ Verified - RF66 `Evaluation.nesting`'s comment still says a throw abandons the whole evaluation
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2589,7 +2589,7 @@ object again is not seen to have changed it; the README says to pass a new objec
   catches a failure and goes on with the same evaluation (`guarded` in `session/items.ts`) puts
   back the count it noted. A comment only; no behaviour changed.
 
-### 🟡 Fixed - RF67 The nightly's reproduce command for a failing writing run names a debug build
+### ✅ Verified - RF67 The nightly's reproduce command for a failing writing run names a debug build
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2776,3 +2776,54 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   or reopen the task part as its own unchecked item; add an open question asking the owner which
   measurement D13's gate reads and whether the C1 misses (harness-step ratios, `rows` targets, gate
   3 before C2) are accepted; and correct the two wordings.
+
+### 🔴 Open - RF72 The tier explanation of the in-page create-1k gap is not what a measurement in the page shows: after the five warm-ups the click is near its steady state
+
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** *As built (part C1)* says the click's script is three to five times the probe's
+  because "after the benchmark's five warm-up clicks most of the engine is still in baseline and
+  Maglev code", citing 89 Maglev compilations in one trace and Node's times with tiers turned off,
+  and it draws from this that "less garbage will not do it" and that the count of work per row must
+  be cut. Node's per-tier times reproduce here (`app.nx` `Main`, 1,000 host rows, no-op sink, Node
+  22.23: about 12 to 14 ms with TurboFan, 47 to 53 with `--maglev --no-turbofan`, 47 to 63 with
+  `--no-opt`; the design has 16, 54 and 70), but they show what each tier costs, not which tier the
+  click runs in. Two measurements say the click is mostly past tier-up: the design's own build of a
+  fresh process, builds 6 to 8 (the five warm-ups' position), is 16.8 ms, near TurboFan's 16, and I
+  get 13 to 18 ms; and in the page (the `nx-sink` page the harness builds, Chromium 1243, no
+  tracing, `#run` then `#clear` clicked with 100 ms idle between, three pages), the sixth `#run`
+  click takes 25 to 37 ms, where clicks 20 to 40 take 23 to 27 ms (medians), so the sixth click is
+  within about 1.0 to 1.4 times the steady state. That steady click (about 25 ms, attached
+  document, labels made) is itself well under the 56 to 57 ms of script the traced click is given,
+  and about 9 ms over the probe's build with the spike's sink into a detached container (15.9 ms in
+  my run). So most of the gap is something other than tiering: the traced run's own cost (the
+  `disabled-by-default-devtools.timeline` category instruments every call), the collector work the
+  trace shows (15 ms of scavenges and marking in a 57 ms click), and building into the live
+  document. The conclusion drawn for the remaining work, and the *Findings for Rust* line "allocation
+  cuts do not move a click measured after five warm-ups in a browser; that finding is V8's tiers",
+  rest on the tier reading.
+- **Recommendation:** Measure the click without tracing and with it (the harness can time the
+  click handler with `performance.now()` around a synchronous `click()`, as above, beside the
+  traced row) and split the traced script into the build, the sink's DOM work and the rest; then
+  restate the cause in *As built* and in *Findings for Rust*, or keep the tier explanation with the
+  measurement that shows the sixth click far from its steady state.
+
+### 🔴 Open - RF73 The measurement on which D13's gates are met is not in the repository
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** D13's table in *As built (part C1)* gives two readings of each `renderOnce` /
+  `evaluateFunction` ratio, the harness's isolated steps (`bench/run.mjs`, above the gates for
+  `question-flow` and `components`) and "the two interleaved in one process" (all three gates met),
+  and the README quotes the range. The second comes from no committed script or bench mode, so
+  the reading on which the gates pass cannot be re-run from the repository, and the owner's choice
+  between the two is between a reproducible number and one that is not. Re-measured here with a
+  script of my own (outside the repository; warm 30 pairs, then 150 samples of interleaved
+  batches): `large-catalog` 0.64x, `question-flow` 1.66x, `components` `labels` 3.3x and `root`
+  2.9x; the harness (`--samples 150 --cold 0`): 0.75x, 1.74x, 7.6x and 10.3x
+  (`components` `root` 24.2 / 2.34 µs, where *As built* has 15.9 / 2.36). Both readings agree with
+  the design's in direction; the harness's `components` ratio moves by more than a third between
+  runs.
+- **Recommendation:** Add the interleaved measurement to the harness (a `--interleave` mode of
+  `bench/run.mjs` or a `bench/render-ratio.mjs`), name it in *As built* beside the numbers, and give
+  the `components` ratios with the spread of a few runs.
