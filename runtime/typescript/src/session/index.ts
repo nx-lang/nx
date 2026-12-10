@@ -25,12 +25,18 @@ import type { NxMeterReport } from "./meter.js";
 import { readSessionLimits, type NxSessionOptions, type SessionLimits } from "./options.js";
 import { buildRoot } from "./place.js";
 import { DECLARED_ANY } from "./schema.js";
+import { sessionInternals } from "./session.js";
 
 export {
   NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
   NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions,
 } from "./options.js";
 export type { NxMeterReport, NxMeterSite } from "./meter.js";
+export {
+  startSession, type NxActionDispatch, type NxIrItemFailure, type NxRealizeItemOptions, type NxSession, type NxSessionDispatched,
+  type NxSessionEffect, type NxSessionLimits, type NxSessionStart,
+} from "./session.js";
+export type { NxSink, SinkFrame, SinkValue, StreamTemplateEntry, StreamTypeEntry } from "./sink.js";
 
 declare const METERED: boolean | undefined;
 const metered: boolean = typeof METERED === "undefined" ? true : METERED;
@@ -414,4 +420,10 @@ export const $session = {
   start,
   bodies: irBodies,
   metered,
-};
+  ...(metered ? sessionInternals : {}),
+} as {
+  render(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: RenderOptions, bodies?: HoleBodies): Rendered;
+  start: typeof start;
+  bodies: HoleBodies;
+  metered: boolean;
+} & Partial<typeof sessionInternals>;

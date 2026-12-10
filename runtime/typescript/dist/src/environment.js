@@ -198,7 +198,7 @@ function formulaNodes(image) {
     return found;
 }
 /** The declaration a host names a root value by: a qualified name, or a simple name exactly one environment value has. */
-function environmentByHostName(index, name) {
+export function environmentByHostName(index, name) {
     const qualified = index.qualified.get(name);
     if (qualified !== undefined) {
         return qualified;

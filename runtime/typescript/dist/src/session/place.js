@@ -624,6 +624,10 @@ function create(engine, type, fields, named) {
     }
     return { kind: "data", node, type, fields, named };
 }
+/** Sets the engine's hook that creates a data node. */
+export function attachPlace(engine) {
+    engine.create = (type, fields, named) => create(engine, type, fields, named);
+}
 /**
  * A record that is data: a declared record, case or external component by its type's field
  * indexes, an intrinsic element, or an open record by name. One that is a node, or holds one, is

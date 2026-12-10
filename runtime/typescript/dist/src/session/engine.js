@@ -11,12 +11,12 @@
  * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
  * `place.ts`.</para>
  */
-import { capturedOverrides, enterKept, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches, slotsRead, stampEnvironment, withRunEnvironment, } from "../environment.js";
+import { capturedOverrides, enterKept, environmentByHostName, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches, slotsRead, stampEnvironment, withRunEnvironment, } from "../environment.js";
 import { NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, } from "../evaluate.js";
 import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { CellKind, Live, cellRef, sameScope, scopeAt } from "./live.js";
+import { CellKind, Live, cellRef, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { Journaled } from "./journal.js";
@@ -120,14 +120,49 @@ function streamInfo(linked, schema, ir, template) {
     const nodes = [];
     const childNs = [];
     let addressable = 0;
+    const offsets = [];
     for (const tnode of template.tnodes) {
         nodes.push((ir.nodes[tnode.irTnode] ?? broken()).node);
         const type = schema.get(tnode.type);
         const around = tnode.parent === undefined ? template.ns : (childNs[tnode.parent] ?? broken());
         childNs.push(type.kind !== TypeKind.element ? around : type.ns === Namespace.svg && type.name === "foreignObject" ? Namespace.html : type.ns);
         if (tnode.addressable) {
+            offsets.push(addressable);
             addressable += 1;
         }
+        else {
+            offsets.push(undefined);
+        }
+    }
+    // The entries of each content list, by stream node and field, in position order.
+    const lists = new Map();
+    const listed = (tnode, field) => {
+        const key = `${tnode},${field}`;
+        let found = lists.get(key);
+        if (found === undefined) {
+            found = [];
+            lists.set(key, found);
+        }
+        return found;
+    };
+    template.tnodes.forEach((tnode, index) => {
+        for (const [field, position] of tnode.statics) {
+            if (position !== undefined) {
+                listed(index, field).push([position, undefined]);
+            }
+        }
+        if (tnode.parent !== undefined && tnode.field !== undefined && tnode.position !== undefined) {
+            listed(tnode.parent, tnode.field).push([tnode.position, undefined]);
+        }
+    });
+    template.holes.forEach((hole, index) => {
+        if (hole.position !== undefined) {
+            listed(hole.tnode, hole.field).push([hole.position, index]);
+        }
+    });
+    for (const entries of lists.values()) {
+        // A stable sort, as Rust's.
+        entries.sort((left, right) => left[0] - right[0]);
     }
     const plain = [];
     // The group of each stream node that has a spread, by stream node.
@@ -212,11 +247,20 @@ function streamInfo(linked, schema, ir, template) {
             hint: field.declared,
             wraps: type.kind === TypeKind.element && field.content,
             layout: hole.position !== undefined && hole.kind === StreamHoleKind.items,
+            list: hole.position !== undefined && hole.kind === StreamHoleKind.items ? listOf(lists, hole.tnode, hole.field, hole.position) : undefined,
             field: declared,
             src,
         });
     }
-    return { template, childNs, holes, plain, first: template.holes.map((hole) => firstHole(hole.source, ir)), addressable };
+    const first = template.holes.map((hole) => firstHole(hole.source, ir));
+    // A stable sort, as Rust's.
+    const order = first.map((_, index) => index).sort((left, right) => first[left] - first[right]);
+    return { template, childNs, offsets, holes, plain, order, first, addressable };
+}
+function listOf(lists, tnode, field, position) {
+    const found = lists.get(`${tnode},${field}`);
+    const at = found?.findIndex(([held]) => held === position) ?? -1;
+    return found === undefined || at < 0 ? undefined : { entries: found.map(([, entry]) => entry), at };
 }
 function componentSources(source, out) {
     if (source.kind === "component") {
@@ -825,11 +869,12 @@ export class Engine {
             this.meter.enter(outer);
         }
     }
-    madeHandler(_capturesOverrides) {
+    madeHandler(capturesOverrides) {
         this.flags.madeScoped = true;
-        if (_capturesOverrides) {
+        if (capturesOverrides) {
             this.flags.captured = true;
         }
+        return this.current;
     }
     /**
      * A fragment evaluated as ordinary evaluation evaluates its construction. Markup is evaluated in
@@ -876,6 +921,42 @@ export class Engine {
             }
         }
         return frame;
+    }
+    /** The nodes the call detached, which its batch frees. */
+    frees = [];
+    /** Creates a data node; `place.ts` sets it. */
+    create = () => internal("No data node can be created.");
+    /**
+     * Adds the keys of the environment values `entries` set to `keys`, and returns whether every
+     * entry was understood.
+     */
+    entryKeys(_entries, _keys) {
+        return false;
+    }
+    /**
+     * The keys of the root values that differ between two environments of the host, or `undefined`
+     * when the two are the same as written.
+     */
+    changedRoots(old, now) {
+        const index = environmentIndex(this.program);
+        const keys = new Set();
+        const held = new Map(old.roots);
+        const given = new Map(now.roots);
+        for (const [name, value] of given) {
+            if (!held.has(name) || !sameWritten(held.get(name), value)) {
+                keys.add(environmentByHostName(index, name).key);
+            }
+        }
+        for (const name of held.keys()) {
+            if (!given.has(name)) {
+                keys.add(environmentByHostName(index, name).key);
+            }
+        }
+        return keys.size === 0 ? undefined : keys;
+    }
+    /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
+    recordHolds(_at, _comp) {
+        return false;
     }
     /** Whether the session writes byte batches, and so counts the strings live values hold. */
     bytes = true;

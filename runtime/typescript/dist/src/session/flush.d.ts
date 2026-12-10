@@ -1,0 +1,60 @@
+/**
+ * The flush: what changes the live tree after its first build, as the Rust session's `flush.rs`
+ * does it. A write of a cell marks its readers; the flush visits the marked slots from the root,
+ * parents before children, runs each marked computation again and reconciles what it gives with
+ * what the stream holds, writing the ops that change it.
+ */
+import type { NxCanonicalValue, NxHostRecord } from "../host.js";
+import { type SOp, type Sv } from "./commit.js";
+import { type Engine } from "./engine.js";
+import { type CellRef, type Ctx, type Id, type Placed } from "./live.js";
+/** A change of the items a block's content is, at offsets in that content. */
+export type Change = {
+    readonly k: "set";
+    readonly at: number;
+    readonly value: Sv;
+} | {
+    readonly k: "splice";
+    readonly at: number;
+    readonly remove: number;
+    readonly insert: Sv[];
+} | {
+    readonly k: "move";
+    readonly from: number;
+    readonly to: number;
+};
+/** Sets the engine's hooks a flush answers. */
+export declare function attach(engine: Engine): void;
+/**
+ * Writes a cell. A value the same as the one held, as a host would see them written, changes
+ * nothing; another marks every reader to run. Returns whether the value changed.
+ */
+export declare function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): boolean;
+/** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
+export declare function markEntries(engine: Engine, source: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean): void;
+/** Runs every marked computation of the tree, from the root. */
+export declare function update(engine: Engine): void;
+/** The slots a placed item made, outermost first. */
+export declare function placedSlots(placed: Placed, out: Id[]): void;
+/**
+ * Makes the items of a leaf the items `values` gives, keeping what is the same: an item whose
+ * value is unchanged, and an instance the fragment in its place would make again. Returns whether
+ * the items of the stream changed.
+ */
+export declare function reconcile(engine: Engine, id: Id, ctx: Ctx, given: readonly NxCanonicalValue[], listed: boolean): boolean;
+/**
+ * Drops what was placed for an item: its instances, component instances and their state, their
+ * computations and records, the tokens of its handlers and its nodes. `top` is whether the item
+ * is detached itself, and not held by a node that is.
+ */
+export declare function dropPlaced(engine: Engine, placed: Placed, top: boolean): void;
+export declare function dropSlot(engine: Engine, id: Id, top: boolean): void;
+/**
+ * Writes the whole output again as a first batch would: a reset gave up every id of the session,
+ * so nothing is freed, every node takes a new id and every string is counted again.
+ */
+export declare function reset(engine: Engine): void;
+/** Binds the root's arguments again, writing each cell, and returns whether any changed. */
+export declare function setArguments(engine: Engine, root: string, args: NxHostRecord): boolean;
+/** The ops of a call, with the nodes it freed after them, ascending and each once. */
+export declare function finish(engine: Engine): SOp[];

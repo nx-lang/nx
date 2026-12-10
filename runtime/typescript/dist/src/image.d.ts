@@ -261,6 +261,8 @@ export interface NxIrDiagnostic {
      * does, so a host tells an exhausted budget from runaway recursion without reading the message.
      */
     readonly limit?: NxIrLimit;
+    /** What else the host should know: the inputs a session discarded when a flush failed, by name. */
+    readonly note?: string;
     /**
      * The parameter whose argument the failure is in, by its declared name. It is present when
      * `callFunction` or `evaluateFunction` refuses a value the host passed for one parameter (a

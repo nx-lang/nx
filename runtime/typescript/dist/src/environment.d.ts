@@ -87,6 +87,8 @@ interface EnvironmentIndex {
 }
 /** The program's environment index, built on first use. */
 export declare function environmentIndex(program: NxPreparedProgram): EnvironmentIndex;
+/** The declaration a host names a root value by: a qualified name, or a simple name exactly one environment value has. */
+export declare function environmentByHostName(index: EnvironmentIndex, name: string): EnvironmentDeclaration;
 /**
  * Where a read of a value continues while one of that value's sources is evaluated: the sources
  * after the one being evaluated.

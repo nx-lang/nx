@@ -13,8 +13,8 @@
  */
 
 import {
-  capturedOverrides, enterKept, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches,
-  slotsRead, stampEnvironment, withRunEnvironment, type EnvironmentTrack, type KeptInput,
+  capturedOverrides, enterKept, environmentByHostName, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches,
+  slotsRead, stampEnvironment, withRunEnvironment, type EnvironmentTrack, type KeptInput, type NxEnvironment,
 } from "../environment.js";
 import {
   NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, type EngineHooks,
@@ -896,7 +896,7 @@ export class Engine implements EngineHooks {
 
   constructor(
     readonly program: NxPreparedProgram,
-    readonly limits: SessionLimits,
+    public limits: SessionLimits,
     public evaluation: Evaluation,
     readonly bodies: HoleBodies,
   ) {
@@ -1080,11 +1080,12 @@ export class Engine implements EngineHooks {
     }
   }
 
-  madeHandler(_capturesOverrides: boolean): void {
+  madeHandler(capturesOverrides: boolean): unknown {
     this.flags.madeScoped = true;
-    if (_capturesOverrides) {
+    if (capturesOverrides) {
       this.flags.captured = true;
     }
+    return this.current;
   }
 
   /**
@@ -1149,6 +1150,28 @@ export class Engine implements EngineHooks {
    */
   entryKeys(_entries: readonly NxCanonicalValue[], _keys: Set<string>): boolean {
     return false;
+  }
+
+  /**
+   * The keys of the root values that differ between two environments of the host, or `undefined`
+   * when the two are the same as written.
+   */
+  changedRoots(old: NxEnvironment, now: NxEnvironment): ReadonlySet<string> | undefined {
+    const index = environmentIndex(this.program);
+    const keys = new Set<string>();
+    const held = new Map(old.roots);
+    const given = new Map(now.roots);
+    for (const [name, value] of given) {
+      if (!held.has(name) || !sameWritten(held.get(name), value)) {
+        keys.add(environmentByHostName(index, name).key);
+      }
+    }
+    for (const name of held.keys()) {
+      if (!given.has(name)) {
+        keys.add(environmentByHostName(index, name).key);
+      }
+    }
+    return keys.size === 0 ? undefined : keys;
   }
 
   /** Whether the record of a computation marked to be checked still holds in the environment of its place. */

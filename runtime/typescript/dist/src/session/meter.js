@@ -39,6 +39,37 @@ export class Meter {
         this.#left = maxFuel;
         this.#counts = metered ? new Map() : undefined;
     }
+    /** Starts a call: its whole fuel, under `maxFuel`. The counts by site stay until they are taken. */
+    begin(maxFuel) {
+        this.#limit = maxFuel;
+        this.#left = maxFuel;
+        this.#site = NO_SITE;
+    }
+    /** The counts by site as they are now, for a call that may fail; `undefined` in the guarded build. */
+    saveCounts() {
+        if (!metered) {
+            return undefined;
+        }
+        const saved = new Map();
+        for (const [key, held] of this.#counts) {
+            saved.set(key, { ...held });
+        }
+        return saved;
+    }
+    /** Puts back the counts {@link saveCounts} gave: a call that failed counted nothing. */
+    restoreCounts(saved) {
+        if (metered) {
+            const counts = this.#counts;
+            counts.clear();
+            for (const [key, held] of saved) {
+                counts.set(key, held);
+            }
+        }
+    }
+    /** Forgets the counts by site. */
+    clearCounts() {
+        this.#counts?.clear();
+    }
     /** Makes `at` the site of the computation running, and returns the one it replaces. */
     enter(at) {
         const outer = this.#site;

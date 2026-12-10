@@ -482,6 +482,15 @@ export class Live implements MarkedTree {
     }
   }
 
+  /** What the tree holds, for a test to compare two points. */
+  dump(): unknown {
+    const slots: unknown[] = [];
+    for (const id of this.ids()) {
+      slots.push(dumpSlot(this.#slots.get(id)!, this.generation(id)));
+    }
+    return { slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free] };
+  }
+
   // ------------------------------------------------------------------------------------ writing
 
   /**
@@ -949,3 +958,27 @@ export function aroundOf(live: Live, child: Id, own: boolean): readonly NxCanoni
 }
 
 const EMPTY: readonly NxCanonicalValue[] = [];
+
+function dumpSlot(slot: Slot, generation: number): unknown {
+  const cell = (held: Cell): unknown => [held.value, [...held.readers].sort((left, right) => left - right)];
+  const comp = (held: Comp): unknown => [held.cells, held.inputs.length, held.overridden, held.captured, held.sources, held.around];
+  const made = (held: Made | undefined): unknown =>
+    (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
+  const plain = (held: readonly Plain[]): unknown => held.map((entry) => [comp(entry.comp), entry.values]);
+  const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, generation, watchers: [...slot.watchers].sort((left, right) => left - right) };
+  switch (slot.kind) {
+    case "root":
+      return { ...base, args: slot.args.map(([at, c]) => [at, cell(c)]), child: slot.child ?? null };
+    case "row":
+      return { ...base, item: cell(slot.item), index: cell(slot.index), key: slot.key ?? null, body: slot.body ?? null };
+    case "instance":
+      return { ...base, made: made(slot.made), key: slot.key, base: slot.base, plain: plain(slot.plain), holes: slot.holes };
+    case "component":
+      return {
+        ...base, made: made(slot.made), name: slot.declaration.name, props: slot.props.map(cell), state: slot.state.map(cell),
+        emits: slot.emits.map((emit) => emit !== undefined), plain: plain(slot.plain), carried: slot.carried, body: slot.body ?? null,
+      };
+    case "block":
+      return { ...base, node: slot.node, comp: comp(slot.comp), content: slot.content, len: slot.len, listed: slot.listed };
+  }
+}

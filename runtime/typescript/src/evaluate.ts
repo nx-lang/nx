@@ -280,7 +280,7 @@ export interface EngineHooks {
     passed: number | undefined,
   ): boolean;
   /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
-  madeHandler(capturesOverrides: boolean): void;
+  madeHandler(capturesOverrides: boolean): unknown;
 }
 
 /** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
@@ -1404,9 +1404,9 @@ function evalActionHandler(context: EvalContext, nodeIndex: number, entry: Uint3
     body: entry[9]!,
     captured: capturedSlots(context, nodeIndex),
     environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : undefined,
+    scope: context.evaluation.engine?.madeHandler(entry.length > 10),
   };
   madeHandlers.add(handler);
-  context.evaluation.engine?.madeHandler(entry.length > 10);
   return internal(handler);
 }
 

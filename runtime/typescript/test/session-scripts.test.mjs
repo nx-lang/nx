@@ -1,0 +1,504 @@
+/**
+ * The session conformance (add-typescript-session D14): every session script of
+ * `specs/value-stream/runtime/` run through `startSession` of the metered entry, step by step,
+ * against what the Rust session recorded for it.
+ *
+ * At the start and after every step that wrote a batch: the batch's bytes, the value a mirror
+ * reads, the fuel, the live nodes, the live items and the meter report. For a dispatch its effects
+ * and how many tokens were stale; for a failure its code and limit, and for a failed flush the
+ * inputs it discarded. After every failed step `$session.dump` is compared with the state the
+ * design gives for its kind: the last flushed state with the inbound sequence kept after a failed
+ * flush or reset, and the state before the step otherwise.
+ *
+ * `cut` names the kinds of step this runtime does not run yet; a script is run up to its first
+ * such step, and the run prints which scripts were cut and where.
+ */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { HostMirror, encodeDispatch, splitBatches } from "@nx-lang/value-stream";
+
+import { linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
+import * as meteredEntry from "../dist/src/session/metered.js";
+import * as guardedEntry from "../dist/src/session/index.js";
+
+const testRoot = fileURLToPath(new URL(".", import.meta.url));
+const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
+const scriptsRoot = resolve(testRoot, "../../../specs/value-stream/runtime");
+
+/** The kinds of step a later part of the session runs: a script stops at its first one. */
+const cut = ["realizeItem", "releaseItem", "undoFlush", "reload"];
+
+const only = process.env.NX_SCRIPT_ONLY;
+let failures = 0;
+let passed = 0;
+let steps = 0;
+const cutAt = [];
+
+const programs = new Map();
+function loadProgram(name) {
+  let modules = programs.get(name);
+  if (modules === undefined) {
+    const dir = join(corpusRoot, name, "expected");
+    modules = new Map();
+    for (const file of readdirSync(dir)) {
+      if (file.endsWith(".nxir") && !file.endsWith(".stripped.nxir")) {
+        const module = prepareNxIrModule(new Uint8Array(readFileSync(join(dir, file))));
+        modules.set(module.identity, module);
+      }
+    }
+    programs.set(name, modules);
+  }
+  return modules;
+}
+
+function link(modules, entry) {
+  return linkNxIrProgram(modules.get(entry), { resolve: (identity) => modules.get(identity) });
+}
+
+function firstDifference(found, wanted, path = "") {
+  if (found === wanted) {
+    return undefined;
+  }
+  const plain = (value) => typeof value === "object" && value !== null;
+  if (!plain(found) || !plain(wanted) || Array.isArray(found) !== Array.isArray(wanted)) {
+    return `${path || "/"}: found ${JSON.stringify(found)}, expected ${JSON.stringify(wanted)}`;
+  }
+  if (Array.isArray(found)) {
+    for (let index = 0; index < Math.max(found.length, wanted.length); index += 1) {
+      const inner = firstDifference(found[index], wanted[index], `${path}/${index}`);
+      if (inner !== undefined) {
+        return inner;
+      }
+    }
+    return undefined;
+  }
+  for (const key of [...new Set([...Object.keys(found), ...Object.keys(wanted)])].sort()) {
+    const inner = firstDifference(found[key], wanted[key], `${path}/${key}`);
+    if (inner !== undefined) {
+      return inner;
+    }
+  }
+  return undefined;
+}
+
+function sameJson(found, wanted, what) {
+  const difference = firstDifference(JSON.parse(JSON.stringify(found ?? null)), wanted ?? null);
+  if (difference !== undefined) {
+    throw new Error(`${what} differs at ${difference}`);
+  }
+}
+
+/** A dump as plain data: maps, sets, bigints and functions written so that two dumps compare. */
+function plain(value) {
+  return JSON.stringify(value, (_, held) => {
+    if (typeof held === "bigint") {
+      return `${held}n`;
+    }
+    if (typeof held === "function") {
+      return "<function>";
+    }
+    if (held instanceof Map) {
+      return { $map: [...held] };
+    }
+    if (held instanceof Set) {
+      return { $set: [...held] };
+    }
+    if (typeof held === "number" && !Number.isFinite(held)) {
+      return String(held);
+    }
+    return held;
+  });
+}
+
+function failureOf(error) {
+  const diagnostic = error?.diagnostics?.[0];
+  if (diagnostic === undefined) {
+    throw error;
+  }
+  return diagnostic.limit === undefined ? { code: diagnostic.code } : { code: diagnostic.code, limit: diagnostic.limit.name };
+}
+
+/** The handler tokens of the value a mirror holds, in document order, each once. */
+function handlersOf(mirror) {
+  const tokens = [];
+  const seen = new Set();
+  const walk = (value) => {
+    switch (value.k) {
+      case "node": {
+        const node = mirror.node(value.key);
+        if (node.type === null) {
+          for (const [, inner] of [...node.named.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+            walk(inner);
+          }
+        } else {
+          for (const [, inner] of [...node.fields.entries()].sort((a, b) => a[0] - b[0])) {
+            walk(inner);
+          }
+        }
+        return;
+      }
+      case "list":
+        value.items.forEach(walk);
+        return;
+      case "record":
+        for (const [, inner] of value.fields) {
+          walk(inner);
+        }
+        return;
+      case "open":
+        for (const [, inner] of value.entries) {
+          walk(inner);
+        }
+        return;
+      case "handler":
+        if (!seen.has(value.token)) {
+          seen.add(value.token);
+          tokens.push(value.token);
+        }
+        return;
+      default:
+    }
+  };
+  if (mirror.root !== null) {
+    walk(mirror.root);
+  }
+  return tokens;
+}
+
+/** A script's action, in the tagged form, as the value a dispatch batch carries. */
+function dispatchValue(mirror, json) {
+  if (typeof json.record === "string") {
+    const type = mirror.types.findIndex((held) => held.name === json.record);
+    if (type < 0) {
+      throw new Error(`the mirror holds no type '${json.record}'`);
+    }
+    const fields = Object.entries(json.fields ?? {}).map(([field, value]) => {
+      const index = mirror.types[type].fields.findIndex((declared) => declared.name === field);
+      if (index < 0) {
+        throw new Error(`${json.record} has no field '${field}'`);
+      }
+      return [index, dispatchValue(mirror, value)];
+    });
+    return { kind: "record", type, fields };
+  }
+  const [key, value] = Object.entries(json)[0];
+  switch (key) {
+    case "empty":
+      return { kind: "empty" };
+    case "bool":
+      return { kind: "bool", value };
+    case "int":
+      return { kind: "int", value: BigInt(value) };
+    case "float": {
+      const view = new DataView(new ArrayBuffer(8));
+      view.setBigUint64(0, BigInt(`0x${value}`));
+      return { kind: "float", value: view.getFloat64(0) };
+    }
+    case "string":
+      return { kind: "string", value };
+    case "list":
+      return { kind: "list", items: value.map((item) => dispatchValue(mirror, item)) };
+    case "open":
+      return { kind: "open", entries: Object.entries(value).map(([name, inner]) => [name, dispatchValue(mirror, inner)]) };
+    default:
+      throw new Error(`a script's action holds no '${key}'`);
+  }
+}
+
+/** A script's action as the canonical host value `dispatchActions` takes. */
+function hostValue(json) {
+  if (typeof json.record === "string") {
+    const out = { $type: json.record };
+    for (const [field, value] of Object.entries(json.fields ?? {})) {
+      out[field] = hostValue(value);
+    }
+    return out;
+  }
+  const [key, value] = Object.entries(json)[0];
+  switch (key) {
+    case "empty":
+      return [];
+    case "bool":
+    case "string":
+      return value;
+    case "int":
+      return Number(value);
+    case "float": {
+      const view = new DataView(new ArrayBuffer(8));
+      view.setBigUint64(0, BigInt(`0x${value}`));
+      return view.getFloat64(0);
+    }
+    case "list":
+      return value.map(hostValue);
+    case "open":
+      return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, hostValue(inner)]));
+    default:
+      throw new Error(`a script's action holds no '${key}'`);
+  }
+}
+
+function sameMeter(found, wanted, at) {
+  if (wanted === undefined) {
+    return;
+  }
+  sameJson(found.sites ?? [], wanted.sites ?? [], `${at}: the meter's sites`);
+  sameJson(found.flushes ?? [], wanted.flushes ?? [], `${at}: the meter's flushes`);
+}
+
+function sameBytes(found, wanted, at) {
+  if (wanted === undefined) {
+    throw new Error(`${at}: wrote a batch the recording does not hold`);
+  }
+  for (let offset = 0; offset < Math.max(found.length, wanted.length); offset += 1) {
+    if (found[offset] !== wanted[offset]) {
+      throw new Error(`${at}: the batch differs at byte ${offset} (cell ${Math.floor(offset / 4)}) of ${wanted.length}: found ${found[offset]}, expected ${wanted[offset]}; ${found.length} bytes written`);
+    }
+  }
+}
+
+/**
+ * Runs one script on one entry. `inProcess` sends dispatches with `dispatchActions` in place of
+ * bytes. Returns what a second run is compared with: the batches and the fuel of each call.
+ */
+function runScript(entry, label, script, expected, batches, inProcess) {
+  const { startSession, $session } = entry;
+  const metered = $session.metered;
+  const program = link(loadProgram(script.program), script.module);
+  const trace = [];
+  let session;
+  try {
+    session = startSession(program, {
+      root: script.root,
+      arguments: script.arguments ?? {},
+      environment: script.environment ?? {},
+      limits: script.options ?? {},
+    });
+  } catch (error) {
+    const failure = failureOf(error);
+    sameJson(failure, expected.start.failure, `${label} start: the outcome (${error.diagnostics[0].message})`);
+    return trace;
+  }
+  if (expected.start.failure !== undefined) {
+    throw new Error(`${label} start: found a session, expected ${JSON.stringify(expected.start.failure)}`);
+  }
+  const mirror = { held: new HostMirror() };
+  let next = 0;
+  const wrote = (at, batch, recorded) => {
+    if (recorded.batch !== true) {
+      throw new Error(`${at}: wrote a batch of ${batch.length} bytes, and the recording wrote none`);
+    }
+    sameBytes(batch, batches[next], at);
+    next += 1;
+    mirror.held.apply(batch);
+    trace.push(batch, session.fuelSpent);
+    sameJson(mirror.held.readTagged(), recorded.value, `${at}: the value`);
+    if (session.fuelSpent !== recorded.fuel) {
+      throw new Error(`${at}: the fuel differs: found ${session.fuelSpent}, expected ${recorded.fuel}`);
+    }
+    if (session.liveNodes !== recorded.liveNodes) {
+      throw new Error(`${at}: the live nodes differ: found ${session.liveNodes}, expected ${recorded.liveNodes}`);
+    }
+    if (mirror.held.liveNodes !== session.liveNodes) {
+      throw new Error(`${at}: the mirror holds ${mirror.held.liveNodes} nodes and the session ${session.liveNodes}`);
+    }
+    if (metered && $session.liveItems(session) !== recorded.liveItems) {
+      throw new Error(`${at}: the live items differ: found ${$session.liveItems(session)}, expected ${recorded.liveItems}`);
+    }
+  };
+  const meter = (at, recorded) => {
+    if (metered) {
+      sameMeter($session.takeMeterReport(session), recorded.meter, at);
+    }
+  };
+  wrote(`${label} start`, session.firstBatch, expected.start);
+  meter(`${label} start`, expected.start);
+
+  const dumpOf = () => (metered ? plain($session.dump(session)) : undefined);
+  let flushed = metered ? JSON.parse(dumpOf()) : undefined;
+  for (let index = 0; index < script.steps.length; index += 1) {
+    const step = script.steps[index];
+    const kind = Object.keys(step).find((name) => name !== "epoch");
+    const at = `${label} step ${index} (${kind})`;
+    if (cut.includes(kind) || (process.env.NX_SCRIPT_CUT ?? "").split(",").includes(kind)) {
+      cutAt.push(`${label} at step ${index} of ${script.steps.length} (${kind})`);
+      break;
+    }
+    steps += 1;
+    const recorded = expected.steps[index];
+    const before = dumpOf();
+    const inbound = session.nextDispatchSequence;
+    let failure;
+    let discarded;
+    let taken = false;
+    try {
+      switch (kind) {
+        case "setArguments":
+          session.setArguments(step.setArguments);
+          break;
+        case "setEnvironment":
+          session.setEnvironment(step.setEnvironment);
+          break;
+        case "dispatch": {
+          const handlers = handlersOf(mirror.held);
+          const tokenOf = (dispatch) => {
+            if (dispatch.token !== undefined) {
+              return dispatch.token;
+            }
+            const token = handlers[dispatch.handler];
+            if (token === undefined) {
+              throw new Error(`${at}: the output has no handler ${dispatch.handler}`);
+            }
+            return token;
+          };
+          let outcome;
+          if (inProcess && step.epoch === undefined) {
+            outcome = session.dispatchActions(step.dispatch.map((dispatch) => ({ token: tokenOf(dispatch), action: hostValue(dispatch.action) })));
+          } else {
+            const epoch = step.epoch === "before" ? mirror.held.epoch - 1 : mirror.held.epoch;
+            const bytes = encodeDispatch({
+              epoch,
+              sequence: session.nextDispatchSequence,
+              dispatches: step.dispatch.map((dispatch) => ({ token: tokenOf(dispatch), value: dispatchValue(mirror.held, dispatch.action) })),
+            });
+            outcome = session.dispatch(bytes);
+          }
+          if (recorded.failure !== undefined) {
+            throw new Error(`${at}: the dispatch ran, expected ${JSON.stringify(recorded.failure)}`);
+          }
+          sameJson(outcome.effects, recorded.effects, `${at}: the effects`);
+          if (outcome.stale.length !== recorded.stale) {
+            throw new Error(`${at}: ${outcome.stale.length} stale tokens, expected ${recorded.stale}`);
+          }
+          break;
+        }
+        case "flush": {
+          const batch = session.flush();
+          if (batch === undefined) {
+            if (recorded.batch !== false || recorded.failure !== undefined) {
+              throw new Error(`${at}: wrote nothing, expected ${recorded.failure === undefined ? "a batch" : JSON.stringify(recorded.failure)}`);
+            }
+            if (session.fuelSpent !== (recorded.fuel ?? session.fuelSpent)) {
+              throw new Error(`${at}: the fuel differs: found ${session.fuelSpent}, expected ${recorded.fuel}`);
+            }
+          } else {
+            wrote(at, batch, recorded);
+          }
+          break;
+        }
+        case "reset": {
+          const batch = session.reset();
+          mirror.held = new HostMirror();
+          wrote(at, batch, recorded);
+          break;
+        }
+        default:
+          throw new Error(`${at}: a script has no step '${kind}'`);
+      }
+    } catch (error) {
+      if (error?.diagnostics === undefined) {
+        throw error;
+      }
+      failure = failureOf(error);
+      if (recorded.failure === undefined) {
+        throw new Error(`${at}: failed with ${JSON.stringify(failure)} (${error.diagnostics[0].message}), expected none`);
+      }
+      sameJson(failure, recorded.failure, `${at}: the failure (${error.diagnostics[0].message})`);
+      const note = error.diagnostics[0].note;
+      if (kind === "flush" || kind === "reset") {
+        discarded = (recorded.discarded ?? []).map((input) => (typeof input === "string" ? input : Object.entries(input).map(([name, value]) => `${name} ${value}`)[0]));
+        const said = discarded.length === 0 ? undefined : `Discarded inputs: ${discarded.join(", ")}.`;
+        if ((note ?? "").endsWith(said ?? "") === false || (said === undefined && note !== undefined && note.includes("Discarded inputs"))) {
+          throw new Error(`${at}: the note is ${JSON.stringify(note)}, expected it to end with ${JSON.stringify(said)}`);
+        }
+      }
+      taken = kind === "dispatch" && session.nextDispatchSequence === inbound + 1;
+    }
+    if (failure === undefined && recorded.failure !== undefined) {
+      throw new Error(`${at}: succeeded, expected ${JSON.stringify(recorded.failure)}`);
+    }
+    meter(at, recorded);
+    if (metered) {
+      const after = JSON.parse(dumpOf());
+      if (failure !== undefined) {
+        // What the design's D5 gives for each kind of failed call.
+        let wanted;
+        if (kind === "flush" || kind === "reset") {
+          wanted = { ...flushed, inbound: after.inbound };
+          if (after.inbound !== inbound) {
+            throw new Error(`${at}: a failed ${kind} moved the inbound sequence`);
+          }
+        } else {
+          wanted = JSON.parse(before);
+          if (taken) {
+            wanted.inbound += 1;
+          }
+        }
+        const difference = firstDifference(after, wanted);
+        if (difference !== undefined) {
+          throw new Error(`${at}: the state after the failure differs at ${difference}`);
+        }
+      }
+      if (after.inputs.length === 0) {
+        flushed = after;
+      }
+    }
+  }
+  session.dispose();
+  session.dispose();
+  return trace;
+}
+
+let scripts = 0;
+for (const name of readdirSync(scriptsRoot).sort()) {
+  if (name === "probes") {
+    continue;
+  }
+  const dir = join(scriptsRoot, name);
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith(".json") || file.endsWith(".expected.json")) {
+      continue;
+    }
+    const stem = file.replace(/\.json$/, "");
+    const label = `${name}/${stem}`;
+    if (only !== undefined && !label.includes(only)) {
+      continue;
+    }
+    scripts += 1;
+    try {
+      const script = JSON.parse(readFileSync(join(dir, file), "utf8"));
+      const expected = JSON.parse(readFileSync(join(dir, `${stem}.expected.json`), "utf8"));
+      const path = join(dir, `${stem}.nxcs`);
+      const batches = existsSync(path) ? splitBatches(new Uint8Array(readFileSync(path))) : [];
+      const before = cutAt.length;
+      const metered = runScript(meteredEntry, label, script, expected, batches, false);
+      // The guarded bundle writes the same batches for the same fuel, and so does a run whose
+      // dispatches are sent in process.
+      for (const [what, entry, inProcess] of [["the guarded bundle", guardedEntry, false], ["dispatchActions", meteredEntry, true]]) {
+        cutAt.length = before + (cutAt.length > before ? 1 : 0);
+        const again = runScript(entry, `${label} [${what}]`, script, expected, batches, inProcess);
+        if (again.length !== metered.length) {
+          throw new Error(`${label}: ${what} wrote ${again.length / 2} batches, and the metered bundle ${metered.length / 2}`);
+        }
+      }
+      passed += 1;
+    } catch (error) {
+      failures += 1;
+      const text = process.env.NX_SCRIPT_STACK ? String(error?.stack ?? error) : String(error?.message ?? error);
+      console.log(`not ok - ${label}\n  ${text.split("\n").slice(0, 12).join("\n  ")}`);
+    }
+  }
+}
+
+console.log(`# session scripts: ${passed} of ${scripts} pass, ${steps} steps run on three runs`);
+if (cutAt.length > 0) {
+  console.log(`# ${cutAt.length} scripts cut at a step a later part runs:`);
+  for (const line of cutAt) {
+    console.log(`#   ${line}`);
+  }
+}
+if (failures > 0) {
+  console.log(`# ${failures} session scripts differ`);
+  process.exit(1);
+}

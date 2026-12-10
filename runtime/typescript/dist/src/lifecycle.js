@@ -247,7 +247,7 @@ export function normalizeComponentState(program, name, state, options = {}) {
  * evaluated there, so nothing reads a prop, and a slot that is read anyway fails as unbound
  * rather than yielding a value the props never held.
  */
-function propsFrame(component) {
+export function propsFrame(component) {
     return new Array(component.props.length);
 }
 /**
@@ -573,7 +573,7 @@ function normalizeActionInput(program, action, input, path, evaluation) {
  * dispatches, `live` names that component and its working state, whose slots the body reads
  * instead of what was captured. The result is one record or a non-empty list of them.
  */
-function invokeHandler(program, handler, action, live, evaluation) {
+export function invokeHandler(program, handler, action, live, evaluation) {
     const label = `${handler.componentName}.${handler.emit}`;
     const expected = handler.action.declaration.name;
     if (action.$type !== expected) {
@@ -609,7 +609,7 @@ function invokeHandler(program, handler, action, live, evaluation) {
     return results;
 }
 /** Whether `value` is the update record of the state record with `stateKey`. */
-function isUpdateRecordFor(value, program, stateKey) {
+export function isUpdateRecordFor(value, program, stateKey) {
     if (!isObject(value) || typeof value.$type !== "string") {
         return false;
     }

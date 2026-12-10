@@ -77,6 +77,8 @@ export declare function refsInto(engine: Engine, placed: Placed, out: Sv[]): voi
 export declare function blockRefs(engine: Engine, id: Id, out: Sv[]): void;
 /** The whole value of a block's content: its one item, a list of its items, or `empty`. */
 export declare function compose(engine: Engine, id: Id): Sv;
+/** Sets the engine's hook that creates a data node. */
+export declare function attachPlace(engine: Engine): void;
 /** Takes the node ids of a template instance whose holes hold their content, and writes its `INSTANCE`. */
 export declare function emitInstance(engine: Engine, id: Id): void;
 /** The whole value of a stream hole, as an `INSTANCE` writes it. */

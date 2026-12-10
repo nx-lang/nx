@@ -1,0 +1,919 @@
+/**
+ * A session: one live output of a program that takes inputs and writes what changes, with the
+ * members of `sdk-wasm`'s `NxSession` (add-typescript-session D1), as the Rust session's `mod.rs`
+ * runs it.
+ *
+ * <para>The session holds two points of its live tree: `now`, which every input changes, and
+ * `flushed`, what the last batch left the host holding. Each call works on a fork of `now`
+ * (`live.ts`) and writes the stream tables through their journal; a call that fails drops its fork
+ * and undoes what it wrote, and a failed flush goes back to `flushed` and discards the inputs
+ * since (D5).</para>
+ */
+
+import { decodeDispatch, type Value as Wire } from "@nx-lang/value-stream";
+
+import { NxEnvironment, beginEnvironment, environment as rootEnvironmentOf } from "../environment.js";
+import { evaluate } from "../evaluate.js";
+import { measureRecord, measureValue, readHostValue, requirePlainRecord, type InputMeasure, type NxCanonicalValue, type NxHostRecord } from "../host.js";
+import { NxIrRuntimeError, fail, failLimit, type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
+import { canonicalizeRendered, type ActionHandlerValue } from "../lifecycle.js";
+import { programOf, type NxPreparedProgram } from "../link.js";
+import { irBodies } from "./bodies.js";
+import { commit, type SOp } from "./commit.js";
+import { runHandler, type Produced } from "./dispatch.js";
+import { Engine, statics } from "./engine.js";
+import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
+import { Journaled } from "./journal.js";
+import { Live } from "./live.js";
+import type { NxMeterReport } from "./meter.js";
+import { readSessionLimits, type SessionLimits } from "./options.js";
+import { attachPlace, buildRoot } from "./place.js";
+import { callEntry, probe } from "./probe.js";
+import type { Schema } from "./schema.js";
+import { replay, type NxSink } from "./sink.js";
+
+declare const METERED: boolean | undefined;
+const metered: boolean = typeof METERED === "undefined" ? true : METERED;
+
+/** The limits of a session, with the Rust runtime's names and defaults. */
+export interface NxSessionLimits {
+  /** The fuel of one call: each hole run, instantiation, call, iteration and handler costs one. */
+  maxFuel?: number;
+  /** How deeply template instances may nest. */
+  maxInstanceDepth?: number;
+  /** The most nodes the output may hold, checked each time the count rises. */
+  maxLiveNodes?: number;
+  /** The most rows of for blocks and items of leaves the session may hold, checked as `maxLiveNodes` is. */
+  maxLiveItems?: number;
+  /** The most 32-bit cells one batch may hold. */
+  maxBatchCells?: number;
+  /** How deeply function calls may nest in one computation. */
+  maxCallDepth?: number;
+  /** How deeply component instances may nest. */
+  maxComponentDepth?: number;
+  /** The most integers one range may hold when a loop iterates it. */
+  maxRangeLength?: number;
+  /** Checked as every limit is and then ignored: this runtime has no stack budget. */
+  maxStackBytes?: number;
+  /** The largest input one call may be given, as the IR runtimes measure it. Unlimited when left out. */
+  maxInputSize?: number;
+}
+
+/** What a session starts from. */
+export interface NxSessionStart {
+  /** The root entrypoint of the entry module: a function or a component. */
+  root: string;
+  arguments?: Readonly<Record<string, unknown>>;
+  /** The root values of the environment, by name. */
+  environment?: Readonly<Record<string, unknown>>;
+  limits?: NxSessionLimits;
+  /** Keeps what `undoFlush` needs. Refused with a sink. */
+  keepUndo?: boolean;
+}
+
+/** An action a handler produced that no handler of the session took. */
+export interface NxSessionEffect {
+  /** The component that emitted the action, or `null` for a handler no component owns. */
+  component: string | null;
+  action: unknown;
+}
+
+export interface NxSessionDispatched {
+  effects: readonly NxSessionEffect[];
+  /** The tokens of the batch that name no handler the output holds any more. */
+  stale: readonly number[];
+}
+
+/** One in-process dispatch: the token of a handler value, and the action as a canonical host value with its `$type`. */
+export interface NxActionDispatch {
+  token: number;
+  action: Readonly<Record<string, unknown>>;
+}
+
+export interface NxRealizeItemOptions {
+  node: number;
+  template: string;
+  items: string;
+  index: number;
+  item: string;
+  indexParam?: string;
+}
+
+/** A realized item that failed in a flush, with the runtime's diagnostics. */
+export interface NxIrItemFailure {
+  item: number;
+  diagnostics: readonly NxIrDiagnostic[];
+}
+
+/** A session; see {@link startSession}. `R` is what a call that writes ops returns: the batch, or what the sink's `end` gave. */
+export interface NxSession<R = Uint8Array> {
+  /** What the first build wrote. */
+  readonly firstBatch: R;
+  /** Runs the handlers a dispatch batch names. */
+  dispatch(batch: Uint8Array): NxSessionDispatched;
+  /** Runs handlers by token with no bytes: one dispatch batch that takes the next inbound sequence number. */
+  dispatchActions(actions: readonly NxActionDispatch[]): NxSessionDispatched;
+  /** The sequence number the next dispatch batch must carry. */
+  readonly nextDispatchSequence: number;
+  setArguments(values: Readonly<Record<string, unknown>>): void;
+  setEnvironment(values: Readonly<Record<string, unknown>>): void;
+  realizeItem(options: NxRealizeItemOptions): number;
+  releaseItem(item: number): void;
+  itemFailures(): readonly NxIrItemFailure[];
+  /** Runs what the inputs since the last flush changed, and writes it; `undefined` when nothing is to be said. */
+  flush(): R | undefined;
+  /** Writes the whole output again as a new epoch. */
+  reset(): R;
+  undoFlush(): readonly string[];
+  readonly liveNodes: number;
+  /** The fuel the last call spent. */
+  readonly fuelSpent: number;
+  dispose(): void;
+  [Symbol.dispose](): void;
+}
+
+type Discarded =
+  | { readonly k: "dispatch"; readonly sequence: number }
+  | { readonly k: "arguments" }
+  | { readonly k: "environment" };
+
+function discardedName(input: Discarded): string {
+  switch (input.k) {
+    case "dispatch":
+      return `dispatch ${input.sequence}`;
+    case "arguments":
+      return "setArguments";
+    case "environment":
+      return "setEnvironment";
+  }
+}
+
+interface Written {
+  readonly batch: Uint8Array | undefined;
+  readonly committed: ReturnType<typeof commit>;
+}
+
+/** What a session holds at one point. A point that was taken is never written again. */
+interface Held {
+  readonly arguments: NxHostRecord;
+  readonly environment: NxEnvironment;
+  readonly live: Live;
+}
+
+/** A failed flush's error: the runtime's diagnostics, with the inputs the session discarded named in the first one's note. */
+function withDiscarded(error: unknown, discarded: readonly Discarded[]): unknown {
+  if (!(error instanceof NxIrRuntimeError) || discarded.length === 0 || error.diagnostics.length === 0) {
+    return error;
+  }
+  const [first, ...rest] = error.diagnostics;
+  const said = `Discarded inputs: ${discarded.map(discardedName).join(", ")}.`;
+  const note = first!.note === undefined ? said : `${first!.note} ${said}`;
+  return new NxIrRuntimeError([{ ...first!, note }, ...rest]);
+}
+
+function readLimits(limits: NxSessionLimits | undefined): SessionLimits {
+  const given: unknown = limits ?? {};
+  if (typeof given !== "object" || given === null) {
+    fail("nx-ir-options", "The limits option must be an object.");
+  }
+  const stack: unknown = (given as NxSessionLimits).maxStackBytes;
+  if (stack !== undefined && !(typeof stack === "number" && Number.isSafeInteger(stack) && stack >= 0)) {
+    fail("nx-ir-options", `The maxStackBytes option must be a non-negative safe integer, got ${String(stack)}.`);
+  }
+  return readSessionLimits(given as NxSessionLimits);
+}
+
+/** A dispatch value as the host value it stands for. */
+function dispatchValue(schema: Schema, types: readonly number[], value: Wire, strings: readonly string[]): NxCanonicalValue {
+  const text = (id: number): string => strings[id] ?? unfit(`string ${id} is not in the batch`);
+  const type = (id: number): number => types[id] ?? unfit(`type ${id} was not sent`);
+  switch (value.tag) {
+    case "empty":
+    case "absent":
+      return [];
+    case "bool":
+      return value.value;
+    case "int":
+      return Number(value.value);
+    case "float":
+      return value.value;
+    case "string":
+      return text(value.id);
+    case "case":
+      return schema.get(type(value.type)).cases[value.index] ?? unfit("a case index is out of range");
+    case "list":
+      return value.items.map((item) => dispatchValue(schema, types, item, strings));
+    case "record": {
+      const record = schema.get(type(value.type));
+      const out: Record<string, NxCanonicalValue> = { $type: record.name };
+      for (const [field, held] of value.fields) {
+        const found = record.fields[field] ?? unfit("a field is out of range");
+        out[found.name] = dispatchValue(schema, types, held, strings);
+      }
+      return out;
+    }
+    case "open": {
+      const out: Record<string, NxCanonicalValue> = {};
+      for (const [name, held] of value.entries) {
+        const key = text(name);
+        out[key] = key === "$type" && held.tag === "string" ? text(held.id) : dispatchValue(schema, types, held, strings);
+      }
+      return out;
+    }
+    default:
+      return unfit("a dispatch value holds a node, handler or function");
+  }
+}
+
+class Unfit extends Error {}
+
+function unfit(message: string): never {
+  throw new Unfit(message);
+}
+
+const dispatchError = (message: string): never => fail("nx-ir-dispatch", message);
+
+class Session<R> implements NxSession<R> {
+  readonly #program: NxPreparedProgram;
+  readonly #root: string;
+  #limits: SessionLimits;
+  readonly #keepUndo: boolean;
+  readonly #sink: NxSink<R> | undefined;
+  readonly #engine: Engine;
+  #tables = new Journaled<ActionHandlerValue>();
+  #now: Held;
+  #flushed: Held;
+  #inputs: Discarded[] = [];
+  #epoch = 0;
+  #inbound = 0;
+  #fuel = 0;
+  #disposed = false;
+  /** Whether a sink threw while it was given a call's ops: every call but `reset` and `dispose` is then refused. */
+  #broken = false;
+  #first: R | undefined;
+  /** The ops and cells of each batch written since the report was last taken. */
+  #flushes: { ops: number; cells: number }[] = [];
+
+  constructor(program: NxPreparedProgram | NxPreparedModule | Session<R>, options: NxSessionStart & { sink?: NxSink<R> }) {
+    if (program instanceof Session) {
+      // A copy of a session, for a test: the tables and their journal copied whole, the trees
+      // shared, as two points of one session share them.
+      this.#program = program.#program;
+      this.#root = program.#root;
+      this.#limits = program.#limits;
+      this.#keepUndo = program.#keepUndo;
+      this.#sink = program.#sink;
+      this.#engine = program.#engine;
+      this.#tables = program.#tables.clone();
+      this.#now = program.#now;
+      this.#flushed = program.#flushed;
+      this.#inputs = [...program.#inputs];
+      this.#epoch = program.#epoch;
+      this.#inbound = program.#inbound;
+      this.#fuel = program.#fuel;
+      this.#disposed = program.#disposed;
+      this.#broken = program.#broken;
+      this.#first = program.#first;
+      return;
+    }
+    if (typeof options !== "object" || options === null) {
+      fail("nx-ir-options", "startSession takes an options object.");
+    }
+    this.#limits = readLimits(options.limits);
+    this.#keepUndo = options.keepUndo === true;
+    this.#sink = options.sink;
+    if (this.#keepUndo && this.#sink !== undefined) {
+      fail("nx-ir-options", "The keepUndo option cannot be used with a sink: a sink's output cannot be undone.");
+    }
+    if (typeof options.root !== "string") {
+      fail("nx-ir-options", "The root option must name the root entrypoint.");
+    }
+    this.#root = options.root;
+    const args = (options.arguments ?? {}) as NxHostRecord;
+    const given = rootEnvironmentOf((options.environment ?? {}) as NxHostRecord);
+    const linked = programOf(program);
+    this.#program = linked;
+    // Every image carries a templates section, or the program is refused before anything runs.
+    statics(linked);
+    const live = new Live();
+    let engine: Engine | undefined;
+    const ops = this.#run(given, live, (input) => this.#measure(input, args, given), (evaluation) => {
+      requirePlainRecord(args, "the arguments startSession is given");
+      engine = new Engine(linked, this.#limits, evaluation, irBodies);
+      engine.tables = this.#tables;
+      engine.bytes = this.#sink === undefined;
+      attach(engine);
+      attachPlace(engine);
+      return engine;
+    }, (built) => {
+      buildRoot(built, this.#root, args);
+      return finish(built);
+    });
+    this.#engine = engine!;
+    const written = this.#write(live, ops, false, 0);
+    // A first build has nothing before it to undo to: its journal is dropped, not kept.
+    this.#tables.clear();
+    this.#now = { arguments: args, environment: given, live };
+    this.#flushed = this.#now;
+    this.#first = this.#deliver(written, ops, false, 0, 0);
+  }
+
+  // ------------------------------------------------------------------------------------ calls
+
+  #measure(input: InputMeasure, args: NxHostRecord, given: NxEnvironment): void {
+    measureRecord(input, args);
+    for (const [, value] of given.roots) {
+      measureValue(input, value);
+    }
+  }
+
+  /**
+   * Runs `work` as one call over `live`, in the environment `given`, under the call's own fuel.
+   * What it wrote to the tables is undone when it throws.
+   */
+  #run<T>(
+    given: NxEnvironment,
+    live: Live,
+    input: (measure: InputMeasure) => void,
+    engineOf: ((evaluation: Parameters<Parameters<typeof evaluate>[2]>[0]) => Engine) | undefined,
+    work: (engine: Engine) => T,
+  ): T {
+    const limits = this.#limits;
+    const runtime = {
+      maxCallDepth: limits.maxCallDepth,
+      maxRangeLength: limits.maxRangeLength,
+      ...(limits.maxInputSize === undefined ? {} : { maxInputSize: limits.maxInputSize }),
+      environment: given,
+    };
+    const mark = this.#tables.position;
+    let saved: unknown;
+    let running: Engine | undefined;
+    try {
+      callEntry();
+      return evaluate(runtime, input, (evaluation) => {
+        const engine = engineOf === undefined ? this.#engine : engineOf(evaluation);
+        engine.evaluation = evaluation;
+        engine.tables = this.#tables;
+        engine.limits = this.#limits;
+        engine.live = live;
+        engine.ops = [];
+        engine.frees = [];
+        engine.released = [];
+        engine.meter.begin(this.#limits.maxFuel);
+        saved = engine.meter.saveCounts();
+        running = engine;
+        evaluation.engine = engine;
+        beginEnvironment(this.#program, evaluation);
+        evaluation.env.tracks = [];
+        try {
+          return work(engine);
+        } finally {
+          this.#fuel = engine.meter.spent;
+        }
+      });
+    } catch (error) {
+      this.#tables.undoTo(mark);
+      running?.meter.restoreCounts(saved);
+      throw error;
+    }
+  }
+
+  /**
+   * Commits the ops of a call over `live`: numbers what they use, checks them, and on the byte
+   * path writes the batch and checks its size. The node id runs the call freed are free after.
+   */
+  #write(live: Live, ops: readonly SOp[], reset: boolean, epoch: number): Written {
+    const engine = this.#engine;
+    const committed = commit(engine.schema, this.#tables, ops, { reset, epoch, sequence: live.sequence }, this.#sink === undefined);
+    if (engine.released.length > 0) {
+      const runs = live.writableRuns;
+      for (const [base, length] of engine.released) {
+        runs.release(base, length);
+      }
+      engine.released = [];
+    }
+    const batch = committed.batch;
+    if (batch !== undefined) {
+      const cells = batch.length / 4;
+      const limit = this.#limits.maxBatchCells;
+      if (cells > limit) {
+        failLimit({ name: "maxBatchCells", value: limit }, `The batch holds ${cells} cells, more than the ${limit} maxBatchCells allows.`);
+      }
+    }
+    if (batch !== undefined || (this.#sink !== undefined && (reset || ops.length > 0))) {
+      live.sequence += 1;
+    }
+    return { batch, committed };
+  }
+
+  /** Gives a committed call's output to the host: the batch, or the ops to the sink, which may throw. */
+  #deliver(written: Written, ops: readonly SOp[], reset: boolean, epoch: number, sequence: number): R | undefined {
+    const sink = this.#sink;
+    if (metered) {
+      const wrote = this.#sink === undefined ? written.batch !== undefined : reset || ops.length > 0;
+      this.#flushes.push({ ops: wrote ? ops.length : 0, cells: written.batch === undefined ? 0 : written.batch.length / 4 });
+    }
+    if (sink === undefined) {
+      return written.batch as R | undefined;
+    }
+    if (!reset && ops.length === 0) {
+      return undefined;
+    }
+    try {
+      return replay(sink, this.#tables, written.committed, ops, { epoch, sequence, reset });
+    } catch (error) {
+      this.#broken = true;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new NxIrRuntimeError([{
+        severity: "error", code: "nx-session-sink",
+        message: `The sink threw while it was given the call's ops, so its output is part-applied: ${message}. Call reset() to write the output again.`,
+      }]);
+    }
+  }
+
+  #open(resetting = false): void {
+    if (this.#disposed) {
+      fail("nx-session-disposed", "The session was disposed.");
+    }
+    if (this.#broken && !resetting) {
+      fail("nx-session-sink", "The session's sink threw, so its output is part-applied. Call reset() to write the output again.");
+    }
+  }
+
+  // ----------------------------------------------------------------------------------- inputs
+
+  get firstBatch(): R {
+    if (this.#disposed) {
+      fail("nx-session-disposed", "The session was disposed.");
+    }
+    return this.#first as R;
+  }
+
+  get nextDispatchSequence(): number {
+    this.#open();
+    return this.#inbound;
+  }
+
+  get liveNodes(): number {
+    this.#open();
+    return this.#now.live.liveNodes;
+  }
+
+  /** The rows of for blocks and the items of leaves the session holds. */
+  get liveItems(): number {
+    this.#open();
+    return this.#now.live.liveItems;
+  }
+
+  get fuelSpent(): number {
+    this.#open();
+    return this.#fuel;
+  }
+
+  setArguments(values: Readonly<Record<string, unknown>>): void {
+    this.#open();
+    const args = values as NxHostRecord;
+    const held = this.#now;
+    const live = held.live.fork();
+    const mark = this.#tables.position;
+    const changed = this.#run(held.environment, live, (input) => this.#measure(input, args, held.environment), undefined, (engine) => {
+      requirePlainRecord(args, "the arguments setArguments is given");
+      return setArguments(engine, this.#root, args);
+    });
+    if (changed) {
+      this.#now = { arguments: args, environment: held.environment, live };
+      this.#inputs.push({ k: "arguments" });
+    } else {
+      // The tables keep what the call wrote only when the session takes its tree.
+      this.#tables.undoTo(mark);
+      this.#now = { arguments: args, environment: held.environment, live: held.live };
+    }
+  }
+
+  setEnvironment(values: Readonly<Record<string, unknown>>): void {
+    this.#open();
+    const given = rootEnvironmentOf(values as NxHostRecord);
+    const held = this.#now;
+    const live = held.live.fork();
+    const mark = this.#tables.position;
+    let same = false;
+    try {
+      this.#run(given, live, (input) => this.#measure(input, held.arguments, given), undefined, (engine) => {
+        const keys = engine.changedRoots(held.environment, given);
+        if (keys === undefined) {
+          same = true;
+          return;
+        }
+        this.#tables.markWatchers(live, 0, true, keys, false);
+        // The root's arguments are bound again: a default the host left to the program may read
+        // the environment, and no computation of the live tree stands for it.
+        setArguments(engine, this.#root, held.arguments);
+      });
+    } catch (error) {
+      this.#tables.undoTo(mark);
+      throw error;
+    }
+    if (same) {
+      this.#tables.undoTo(mark);
+      return;
+    }
+    this.#now = { arguments: held.arguments, environment: given, live };
+    this.#inputs.push({ k: "environment" });
+  }
+
+  dispatch(batch: Uint8Array): NxSessionDispatched {
+    this.#open();
+    let decoded: ReturnType<typeof decodeDispatch>;
+    try {
+      decoded = decodeDispatch(batch);
+    } catch (error) {
+      return dispatchError(error instanceof Error ? error.message : String(error));
+    }
+    const stale: number[] = [];
+    if (decoded.header.epoch < this.#epoch) {
+      return { effects: [], stale: decoded.dispatches.map((dispatch) => dispatch.token) };
+    }
+    if (decoded.header.epoch > this.#epoch) {
+      dispatchError(`A dispatch from epoch ${decoded.header.epoch}, after the session's epoch ${this.#epoch}.`);
+    }
+    if (decoded.header.sequence !== this.#inbound) {
+      dispatchError(`Expected dispatch sequence ${this.#inbound}, received ${decoded.header.sequence}.`);
+    }
+    const types = this.#tables.typeKeys;
+    const events: [ActionHandlerValue, NxCanonicalValue][] = [];
+    decoded.dispatches.forEach((dispatch, index) => {
+      const handler = this.#tables.handler(dispatch.token);
+      if (handler === undefined) {
+        stale.push(dispatch.token);
+        return;
+      }
+      let value: NxCanonicalValue;
+      try {
+        value = dispatchValue(this.#engine.schema, types, dispatch.value, decoded.strings.strings);
+      } catch (error) {
+        if (error instanceof Unfit) {
+          return dispatchError(`Dispatch ${index}: ${error.message}.`);
+        }
+        throw error;
+      }
+      this.#fits(index, dispatch.token, handler, value);
+      events.push([handler, value]);
+    });
+    return this.#dispatched(events, stale);
+  }
+
+  dispatchActions(actions: readonly NxActionDispatch[]): NxSessionDispatched {
+    this.#open();
+    if (!Array.isArray(actions)) {
+      dispatchError("dispatchActions takes a list of dispatches.");
+    }
+    const stale: number[] = [];
+    const events: [ActionHandlerValue, NxCanonicalValue][] = [];
+    actions.forEach((entry, index) => {
+      const token: unknown = entry?.token;
+      if (typeof token !== "number" || !Number.isInteger(token) || token < 0) {
+        return dispatchError(`Dispatch ${index}: a token is a non-negative integer.`);
+      }
+      const handler = this.#tables.handler(token);
+      if (handler === undefined) {
+        stale.push(token);
+        return;
+      }
+      let value: NxCanonicalValue;
+      try {
+        value = readHostValue(entry.action, `dispatch ${index}`);
+      } catch (error) {
+        if (error instanceof NxIrRuntimeError) {
+          return dispatchError(`Dispatch ${index}: ${error.message}`);
+        }
+        throw error;
+      }
+      this.#fits(index, token, handler, value);
+      events.push([handler, value]);
+    });
+    return this.#dispatched(events, stale);
+  }
+
+  #fits(index: number, token: number, handler: ActionHandlerValue, value: NxCanonicalValue): void {
+    const name = handler.action.declaration.name;
+    const sent = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>).$type : undefined;
+    if (sent !== name) {
+      dispatchError(`Dispatch ${index}: token ${token} takes a ${name} record.`);
+    }
+  }
+
+  #dispatched(events: readonly (readonly [ActionHandlerValue, NxCanonicalValue])[], stale: number[]): NxSessionDispatched {
+    const held = this.#now;
+    const sequence = this.#inbound;
+    const live = held.live.fork();
+    let effects: NxSessionEffect[];
+    let taken = false;
+    try {
+      effects = this.#run(held.environment, live, (input) => {
+        for (const [, value] of events) {
+          measureValue(input, value);
+        }
+      }, undefined, (engine) => {
+        // The batch is taken once its input is measured: a handler that fails still spends its number.
+        taken = true;
+        const produced: Produced[] = [];
+        for (const [handler, value] of events) {
+          runHandler(engine, handler, value as Record<string, NxCanonicalValue>, 0, produced);
+        }
+        return produced.map(([component, action]) => ({ component: component ?? null, action: canonicalizeRendered(action).value }));
+      });
+    } catch (error) {
+      if (taken) {
+        this.#inbound += 1;
+      }
+      throw error;
+    }
+    this.#inbound += 1;
+    this.#now = { arguments: held.arguments, environment: held.environment, live };
+    this.#inputs.push({ k: "dispatch", sequence });
+    return { effects, stale };
+  }
+
+  realizeItem(_options: NxRealizeItemOptions): number {
+    this.#open();
+    return fail("nx-session-item", "This build of the runtime realizes no items.");
+  }
+
+  releaseItem(_item: number): void {
+    this.#open();
+    fail("nx-session-item", "This build of the runtime realizes no items.");
+  }
+
+  itemFailures(): readonly NxIrItemFailure[] {
+    this.#open();
+    return [];
+  }
+
+  undoFlush(): readonly string[] {
+    this.#open();
+    return fail("nx-session-undo", this.#keepUndo ? "This build of the runtime undoes no flush." : "The session was started without keepUndo.");
+  }
+
+  // ------------------------------------------------------------------------------------ output
+
+  #failFlush(error: unknown): never {
+    this.#now = this.#flushed;
+    this.#tables.undoAll();
+    const discarded = this.#inputs;
+    this.#inputs = [];
+    throw withDiscarded(error, discarded);
+  }
+
+  #settle(live: Live, held: Held): void {
+    this.#tables.settle(false);
+    this.#now = { arguments: held.arguments, environment: held.environment, live };
+    this.#flushed = this.#now;
+    this.#inputs = [];
+  }
+
+  flush(): R | undefined {
+    this.#open();
+    // With no input since the last flush nothing can have changed, so there is nothing to run and
+    // no copy of the tree to make.
+    if (this.#inputs.length === 0) {
+      this.#fuel = 0;
+      if (metered) {
+        this.#flushes.push({ ops: 0, cells: 0 });
+      }
+      return undefined;
+    }
+    const held = this.#now;
+    const live = held.live.fork();
+    const epoch = this.#epoch;
+    const sequence = live.sequence;
+    let ops: SOp[];
+    let written: Written;
+    const counts = this.#engine.meter.saveCounts();
+    try {
+      ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
+        update(engine);
+        return finish(engine);
+      });
+      const mark = this.#tables.position;
+      try {
+        written = this.#write(live, ops, false, epoch);
+      } catch (error) {
+        this.#tables.undoTo(mark);
+        throw error;
+      }
+    } catch (error) {
+      this.#engine.meter.restoreCounts(counts);
+      return this.#failFlush(error);
+    }
+    this.#settle(live, held);
+    return this.#deliver(written, ops, false, epoch, sequence);
+  }
+
+  reset(): R {
+    this.#open(true);
+    const held = this.#now;
+    const live = held.live.fork();
+    const epoch = this.#epoch + 1;
+    let ops: SOp[];
+    let written: Written;
+    const counts = this.#engine.meter.saveCounts();
+    try {
+      ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
+        update(engine);
+        resetOutput(engine);
+        const all = finish(engine);
+        // The runs a reset gave up are free already.
+        engine.released = [];
+        return all;
+      });
+      const mark = this.#tables.position;
+      try {
+        written = this.#write(live, ops, true, epoch);
+      } catch (error) {
+        this.#tables.undoTo(mark);
+        throw error;
+      }
+    } catch (error) {
+      this.#engine.meter.restoreCounts(counts);
+      return this.#failFlush(error);
+    }
+    this.#settle(live, held);
+    this.#epoch = epoch;
+    this.#inbound = 0;
+    this.#broken = false;
+    return this.#deliver(written, ops, true, epoch, 0) as R;
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    this.#first = undefined;
+  }
+
+  [Symbol.dispose](): void {
+    this.dispose();
+  }
+
+  // ------------------------------------------------------------------------- the metered build
+
+  /** @internal The counts by site and the batches written since the report was last taken. */
+  takeMeterReport(): NxMeterReport {
+    this.#open();
+    const engine = this.#engine;
+    const report = engine.meter.report(
+      {
+        identity: (module) => engine.statics.order[module]!.identity,
+        declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
+      },
+      0, 0,
+    ) ?? {};
+    engine.meter.clearCounts();
+    const flushes = this.#flushes;
+    this.#flushes = [];
+    return { ...(report.sites === undefined ? {} : { sites: report.sites }), flushes };
+  }
+
+  /** @internal What the session holds, for a test to compare. */
+  dump(): unknown {
+    const point = (held: Held): unknown => ({
+      arguments: held.arguments,
+      environment: held.environment.roots,
+      live: held.live.dump(),
+    });
+    return this.#plain({
+      now: point(this.#now),
+      flushed: point(this.#flushed),
+      tables: this.#tables.dump(() => null),
+      inputs: this.#inputs.map(discardedName),
+      epoch: this.#epoch,
+      inbound: this.#inbound,
+      broken: this.#broken,
+    });
+  }
+
+  /** The objects of the program, which a dump names and does not write out. */
+  #opaque: Map<object, number> | undefined;
+
+  /**
+   * A value as plain data two dumps compare by: an object of the program by its number, any
+   * other object written once and named by its number where it is held again.
+   */
+  #plain(value: unknown): unknown {
+    let opaque = this.#opaque;
+    if (opaque === undefined) {
+      opaque = new Map();
+      const pending: unknown[] = [this.#program];
+      while (pending.length > 0) {
+        const next = pending.pop();
+        if (typeof next !== "object" || next === null || opaque.has(next)) {
+          continue;
+        }
+        opaque.set(next, opaque.size);
+        if (next instanceof Map) {
+          for (const [key, held] of next) {
+            pending.push(key, held);
+          }
+        } else if (next instanceof Set) {
+          pending.push(...next);
+        } else if (!ArrayBuffer.isView(next)) {
+          pending.push(...Object.values(next));
+        }
+      }
+      this.#opaque = opaque;
+    }
+    const program = opaque;
+    const seen = new Map<object, number>();
+    const write = (held: unknown): unknown => {
+      switch (typeof held) {
+        case "bigint":
+          return `${held}n`;
+        case "function":
+          return "<function>";
+        case "symbol":
+          return String(held);
+        case "number":
+          return Number.isFinite(held) && !Object.is(held, -0) ? held : `<${Object.is(held, -0) ? "-0" : String(held)}>`;
+        case "undefined":
+          return "<undefined>";
+        case "object":
+          break;
+        default:
+          return held;
+      }
+      if (held === null) {
+        return null;
+      }
+      const known = program.get(held as object);
+      if (known !== undefined) {
+        return { $program: known };
+      }
+      const again = seen.get(held as object);
+      if (again !== undefined) {
+        return { $seen: again };
+      }
+      seen.set(held as object, seen.size);
+      if (Array.isArray(held)) {
+        return held.map(write);
+      }
+      if (held instanceof Map) {
+        return { $map: Array.from(held, ([key, inner]) => [write(key), write(inner)]) };
+      }
+      if (held instanceof Set) {
+        return { $set: Array.from(held, write) };
+      }
+      if (ArrayBuffer.isView(held)) {
+        return { $bytes: Array.from(held as Uint8Array) };
+      }
+      const out: Record<string, unknown> = {};
+      for (const [key, inner] of Object.entries(held as object)) {
+        out[key] = write(inner);
+      }
+      return out;
+    };
+    return write(value);
+  }
+
+  /** @internal A copy of the session that shares nothing a call writes. */
+  clone(): Session<R> {
+    return new Session<R>(this, { root: this.#root });
+  }
+
+  /** @internal Sets the limits later calls run under. */
+  setLimits(limits: NxSessionLimits): void {
+    this.#limits = readLimits({ ...(this.#limits as unknown as NxSessionLimits), ...limits });
+  }
+
+  /** @internal The token each handler value of the output answers to, in the order the handlers were placed. */
+  tokens(): (number | undefined)[] {
+    const [handles] = this.#tables.handlerSizes;
+    return Array.from({ length: handles }, (_, handle) => this.#tables.tokenOf(handle));
+  }
+}
+
+/**
+ * Starts a session: builds the root entrypoint `options.root` of `program` with
+ * `options.arguments`, and holds its output live. Without a sink the session writes value-stream
+ * batches, the first of which is `firstBatch`; with one, each call that writes ops gives them to
+ * the sink once the call has succeeded, and returns what the sink's `end` gave.
+ *
+ * <para>A failed call throws `NxIrRuntimeError` and leaves the session as it was before the call,
+ * but for a failed `flush` or `reset`, which discards the inputs since the last flush and names
+ * them in the note of the first diagnostic. A sink that throws breaks the session
+ * (`nx-session-sink`) until `reset`.</para>
+ */
+export function startSession(program: NxPreparedProgram | NxPreparedModule, options: NxSessionStart): NxSession;
+export function startSession<R>(program: NxPreparedProgram | NxPreparedModule, options: NxSessionStart & { sink: NxSink<R> }): NxSession<R>;
+export function startSession<R>(program: NxPreparedProgram | NxPreparedModule, options: NxSessionStart & { sink?: NxSink<R> }): NxSession<R> {
+  return new Session<R>(program, options);
+}
+
+
+/** @internal What the metered entry's `$session` reads of a session. */
+export const sessionInternals = {
+  dump: (session: NxSession<unknown>): unknown => (session as Session<unknown>).dump(),
+  clone: <R>(session: NxSession<R>): NxSession<R> => (session as Session<R>).clone(),
+  setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => (session as Session<unknown>).setLimits(limits),
+  tokens: (session: NxSession<unknown>): (number | undefined)[] => (session as Session<unknown>).tokens(),
+  liveItems: (session: NxSession<unknown>): number => (session as Session<unknown>).liveItems,
+  takeMeterReport: (session: NxSession<unknown>): NxMeterReport => (session as Session<unknown>).takeMeterReport(),
+  probe,
+};

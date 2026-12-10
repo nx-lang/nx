@@ -11,7 +11,7 @@
  * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
  * `place.ts`.</para>
  */
-import { type EnvironmentTrack, type KeptInput } from "../environment.js";
+import { type EnvironmentTrack, type KeptInput, type NxEnvironment } from "../environment.js";
 import { NxFragment, evalNode, type EngineHooks, type EvalContext, type Evaluation } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
 import { type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
@@ -19,7 +19,7 @@ import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { Live, type CellRef, type FieldRef, type Id, type ScopeRef } from "./live.js";
+import { Live, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
@@ -83,6 +83,14 @@ export interface HoleInfo {
     readonly wraps: boolean;
     /** Whether the hole gives the items of a content list. */
     readonly layout: boolean;
+    /**
+     * For an items hole, the entries of its content list in position order, each one item
+     * (`undefined`) or the stream hole that gives its items, and which entry the hole is.
+     */
+    readonly list: {
+        readonly entries: readonly (number | undefined)[];
+        readonly at: number;
+    } | undefined;
     /** The declared field the hole's value is normalized at, for a node that is not an element. */
     readonly field: FieldRef | undefined;
     readonly src: Src;
@@ -128,6 +136,10 @@ export interface StreamInfo {
     /** The lowest IR hole each stream hole's source names. */
     readonly first: number[];
     readonly addressable: number;
+    /** The id each stream node takes, as an offset from the instance's base, for a node that is addressable. */
+    readonly offsets: readonly (number | undefined)[];
+    /** The stream holes in the order of the IR template's hole list, which a flush visits them in. */
+    readonly order: readonly number[];
 }
 /** What a lazy node derives to: a stream template, or an authored component whose body's output goes in its place. */
 export type Stream = StreamInfo | "component";
@@ -209,7 +221,7 @@ interface Flags {
 export declare class Engine implements EngineHooks {
     #private;
     readonly program: NxPreparedProgram;
-    readonly limits: SessionLimits;
+    limits: SessionLimits;
     evaluation: Evaluation;
     readonly bodies: HoleBodies;
     forcing: number;
@@ -255,7 +267,7 @@ export declare class Engine implements EngineHooks {
     leave(outer: unknown): void;
     iteration(_context: EvalContext, _nodeIndex: number): void;
     derived<T>(_context: EvalContext, linked: LinkedModule, declaration: PreparedDeclaration, work: () => T): T;
-    madeHandler(_capturesOverrides: boolean): void;
+    madeHandler(capturesOverrides: boolean): unknown;
     /**
      * A fragment evaluated as ordinary evaluation evaluates its construction. Markup is evaluated in
      * the environment of the operation that forces it, with the overrides stamped on it since
@@ -269,6 +281,22 @@ export declare class Engine implements EngineHooks {
      * the scope's cells as they stand, each a read of the computation running.
      */
     fragmentFrame(fragment: NxFragment): NxCanonicalValue[];
+    /** The nodes the call detached, which its batch frees. */
+    frees: number[];
+    /** Creates a data node; `place.ts` sets it. */
+    create: (type: number | undefined, fields: readonly (readonly [number, Placed])[], named: readonly (readonly [string, Placed])[]) => Placed;
+    /**
+     * Adds the keys of the environment values `entries` set to `keys`, and returns whether every
+     * entry was understood.
+     */
+    entryKeys(_entries: readonly NxCanonicalValue[], _keys: Set<string>): boolean;
+    /**
+     * The keys of the root values that differ between two environments of the host, or `undefined`
+     * when the two are the same as written.
+     */
+    changedRoots(old: NxEnvironment, now: NxEnvironment): ReadonlySet<string> | undefined;
+    /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
+    recordHolds(_at: CompRef, _comp: Comp): boolean;
     /** Whether the session writes byte batches, and so counts the strings live values hold. */
     bytes: boolean;
     /** Writes a cell during a flush; the flush sets it. */

@@ -13,8 +13,11 @@ import { type NxPreparedProgram } from "../link.js";
 import { type HoleBodies } from "./bodies.js";
 import type { FirstBuildSink, FirstBuilt } from "./first-build.js";
 import { type NxSessionOptions } from "./options.js";
+import { sessionInternals } from "./session.js";
 export { NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions, } from "./options.js";
 export type { NxMeterReport, NxMeterSite } from "./meter.js";
+export { startSession, type NxActionDispatch, type NxIrItemFailure, type NxRealizeItemOptions, type NxSession, type NxSessionDispatched, type NxSessionEffect, type NxSessionLimits, type NxSessionStart, } from "./session.js";
+export type { NxSink, SinkFrame, SinkValue, StreamTemplateEntry, StreamTypeEntry } from "./sink.js";
 /** The options a render reads: those of the API, and in the metered build where to report what it ran. */
 type RenderOptions = NxSessionOptions & {
     readonly meter?: unknown;
@@ -60,4 +63,4 @@ export declare const $session: {
     start: typeof start;
     bodies: HoleBodies;
     metered: boolean;
-};
+} & Partial<typeof sessionInternals>;

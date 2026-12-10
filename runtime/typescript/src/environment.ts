@@ -277,7 +277,7 @@ function formulaNodes(image: NxIrImage): Set<number> {
 }
 
 /** The declaration a host names a root value by: a qualified name, or a simple name exactly one environment value has. */
-function environmentByHostName(index: EnvironmentIndex, name: string): EnvironmentDeclaration {
+export function environmentByHostName(index: EnvironmentIndex, name: string): EnvironmentDeclaration {
   const qualified = index.qualified.get(name);
   if (qualified !== undefined) {
     return qualified;

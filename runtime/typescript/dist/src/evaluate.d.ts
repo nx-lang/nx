@@ -210,7 +210,7 @@ export interface EngineHooks {
      */
     endDerived(mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
     /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
-    madeHandler(capturesOverrides: boolean): void;
+    madeHandler(capturesOverrides: boolean): unknown;
 }
 /** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
 export declare function force(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue;

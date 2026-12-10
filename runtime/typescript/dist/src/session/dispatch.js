@@ -1,0 +1,153 @@
+/**
+ * Dispatch: running a handler against the component instance that owns it, and routing what it
+ * returns, as the Rust session's `dispatch.rs` does. An update record of the owner's state patches
+ * the state's cells; an action the owner emits goes to the handler bound to that emit, when one
+ * is; everything else is an effect for the host.
+ */
+import { fail, failLimit } from "../image.js";
+import { declarationKey } from "../link.js";
+import { invokeHandler, isUpdateRecordFor, propsFrame } from "../lifecycle.js";
+import { forcing, normalizeFields, resolveReference } from "../evaluate.js";
+import { internal } from "./engine.js";
+import { write } from "./flush.js";
+import { CellKind, cellRef, environmentOf, scopeAt } from "./live.js";
+import { NO_SITE, SiteKind, site } from "./meter.js";
+const metered = typeof METERED === "undefined" ? true : METERED;
+/** The component instance whose body the computations of `scope` belong to. */
+export function ownerOf(engine, scope) {
+    const live = engine.live;
+    let at = scope;
+    while (at !== undefined) {
+        if (!live.alive(at)) {
+            return undefined;
+        }
+        const slot = live.get(at.id);
+        switch (slot?.kind) {
+            case "component":
+                if (at.body) {
+                    return at.id;
+                }
+                at = slot.made?.creator;
+                break;
+            case "instance":
+                at = slot.made.creator;
+                break;
+            case "row":
+                at = slot.parent === undefined ? undefined : scopeAt(live, slot.parent);
+                break;
+            default:
+                return undefined;
+        }
+    }
+    return undefined;
+}
+/**
+ * Runs `handler` with `action`, and what it returns: a state update patches its owner, an emitted
+ * action runs the handler bound to that emit, and anything else is added to `effects`.
+ */
+export function runHandler(engine, handler, action, depth, effects) {
+    const limit = engine.limits.maxCallDepth;
+    if (depth > limit) {
+        failLimit({ name: "maxCallDepth", value: limit }, `Emits nest more than the ${limit} levels maxCallDepth allows.`);
+    }
+    const live = engine.live;
+    const scope = handler.scope;
+    const owner = scope === undefined ? undefined : ownerOf(engine, scope);
+    const context = {
+        program: engine.program, linked: handler.linked, declaration: handler.declaration, frame: [], evaluation: engine.evaluation, depth: 0,
+    };
+    let owned;
+    if (owner !== undefined) {
+        const component = live.component(owner) ?? internal("A handler's owner is no component instance.");
+        const kind = component.declaration.kind;
+        if (kind.tag !== "component") {
+            return internal("A component instance names no component.");
+        }
+        const state = {};
+        kind.state.forEach((field, index) => {
+            state[field.name] = component.state[index]?.value ?? [];
+        });
+        owned = {
+            id: owner, declaration: component.declaration, state,
+            environment: component.body === undefined ? [] : environmentOf(live, component.body, false),
+        };
+    }
+    const ownerSlot = owned === undefined ? undefined : live.component(owned.id);
+    const at = !metered
+        ? NO_SITE
+        : ownerSlot !== undefined
+            ? site(ownerSlot.module, SiteKind.component, ownerSlot.declaration.index)
+            : site(engine.module(handler.linked), SiteKind.function, handler.declaration.index);
+    engine.meter.handlerRun(at);
+    const outer = engine.meter.enter(at);
+    let results;
+    try {
+        const kind = ownerSlot?.declaration.kind;
+        const key = ownerSlot === undefined ? undefined : `${ownerSlot.linked.module.identity}::${ownerSlot.declaration.name}`;
+        const liveState = owned !== undefined && kind?.tag === "component" && handler.owner === key ? { component: kind, state: owned.state } : undefined;
+        const environment = owned?.environment ?? [];
+        results = engine.outside(() => forcing(engine.evaluation, () => engine.inEnvironment(context, handler.body, environment, [], () => invokeHandler(engine.program, handler, action, liveState, engine.evaluation))));
+    }
+    finally {
+        engine.meter.enter(outer);
+    }
+    for (const result of results) {
+        const record = result;
+        if (owned === undefined || ownerSlot === undefined) {
+            effects.push([undefined, result]);
+            continue;
+        }
+        const name = ownerSlot.declaration.name;
+        const kind = ownerSlot.declaration.kind;
+        if (kind.tag !== "component") {
+            return internal("A component instance names no component.");
+        }
+        const stateKey = kind.stateRecord === undefined ? undefined : declarationKey(ownerSlot.linked, kind.stateRecord);
+        if (stateKey !== undefined && isUpdateRecordFor(result, engine.program, stateKey)) {
+            patch(engine, owned.id, record);
+            continue;
+        }
+        const emitted = kind.emits.findIndex((emit) => {
+            try {
+                return resolveReference(ownerSlot.linked, emit.action.slot, emit.action.name).declaration.name === record.$type;
+            }
+            catch {
+                return false;
+            }
+        });
+        const bound = emitted < 0 ? undefined : live.component(owned.id)?.emits[emitted];
+        if (bound !== undefined) {
+            runHandler(engine, bound, record, depth + 1, effects);
+        }
+        else {
+            effects.push([name, result]);
+        }
+    }
+}
+/** Writes the fields an update record names to the state cells of component instance `id`. */
+function patch(engine, id, update) {
+    const live = engine.live;
+    const component = live.component(id) ?? internal("A patched component instance is gone.");
+    const kind = component.declaration.kind;
+    if (kind.tag !== "component") {
+        return internal("A component instance names no component.");
+    }
+    const name = component.declaration.name;
+    const merged = {};
+    kind.state.forEach((field, index) => {
+        merged[field.name] = component.state[index]?.value ?? [];
+    });
+    const given = Object.keys(update).filter((key) => key !== "$type");
+    for (const key of given) {
+        if (!kind.state.some((field) => field.name === key)) {
+            fail("nx-ir-state-field", `Unknown ${name} state field '${key}'.`);
+        }
+        merged[key] = update[key];
+    }
+    const next = engine.outside(() => normalizeFields(engine.program, component.linked, component.declaration, kind.state, merged, propsFrame(kind), `${name} state`, true, engine.evaluation));
+    kind.state.forEach((field, position) => {
+        if (given.includes(field.name)) {
+            write(engine, cellRef(CellKind.state, id, position), next[field.name] ?? []);
+        }
+    });
+}

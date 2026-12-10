@@ -4705,6 +4705,7 @@ __export(environment_exports, {
   derivedResult: () => derivedResult,
   enterKept: () => enterKept,
   environment: () => environment,
+  environmentByHostName: () => environmentByHostName,
   environmentField: () => environmentField,
   environmentIndex: () => environmentIndex,
   environmentValueOf: () => environmentValueOf,
@@ -4738,10 +4739,13 @@ __export(lifecycle_exports, {
   evaluateComponent: () => evaluateComponent,
   handlerObject: () => handlerObject,
   initializeComponent: () => initializeComponent,
+  invokeHandler: () => invokeHandler,
   isActionHandler: () => isActionHandler,
+  isUpdateRecordFor: () => isUpdateRecordFor,
   lengthCost: () => lengthCost,
   madeHandlers: () => madeHandlers,
   normalizeComponentState: () => normalizeComponentState,
+  propsFrame: () => propsFrame,
   reportedOutput: () => reportedOutput,
   resolveParentHandlersInProps: () => resolveParentHandlersInProps,
   splitHandlerProperties: () => splitHandlerProperties
@@ -7178,10 +7182,10 @@ function evalActionHandler(context, nodeIndex, entry) {
     owner: owner === void 0 ? void 0 : `${owner.linked.module.identity}::${owner.declaration.name}`,
     body: entry[9],
     captured: capturedSlots(context, nodeIndex),
-    environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : void 0
+    environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : void 0,
+    scope: context.evaluation.engine?.madeHandler(entry.length > 10)
   };
   madeHandlers.add(handler);
-  context.evaluation.engine?.madeHandler(entry.length > 10);
   return internal(handler);
 }
 function evalConstant(context, constantIndex, nodeIndex) {

@@ -291,6 +291,8 @@ export declare class Live implements MarkedTree {
     get runs(): NodeRuns;
     /** Every slot id in use, ascending. */
     ids(): IterableIterator<Id>;
+    /** What the tree holds, for a test to compare two points. */
+    dump(): unknown;
     /**
      * The slot `id`, to write: the write barrier. A slot of an older generation is copied first,
      * and its page before it, so the trees this one was forked from keep theirs.

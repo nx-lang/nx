@@ -46,6 +46,8 @@ export interface ActionHandlerValue {
    * it was made, as `$env` entries, outermost first; `undefined` for any other.
    */
   readonly environment: readonly NxCanonicalValue[] | undefined;
+  /** In a session, the scope of the computation that made it. */
+  readonly scope?: unknown;
 }
 
 /**
@@ -431,7 +433,7 @@ export function normalizeComponentState(
  * evaluated there, so nothing reads a prop, and a slot that is read anyway fails as unbound
  * rather than yielding a value the props never held.
  */
-function propsFrame(component: Extract<PreparedDeclarationKind, { tag: "component" }>): NxCanonicalValue[] {
+export function propsFrame(component: Extract<PreparedDeclarationKind, { tag: "component" }>): NxCanonicalValue[] {
   return new Array<NxCanonicalValue>(component.props.length);
 }
 
@@ -829,7 +831,7 @@ function normalizeActionInput(
  * dispatches, `live` names that component and its working state, whose slots the body reads
  * instead of what was captured. The result is one record or a non-empty list of them.
  */
-function invokeHandler(
+export function invokeHandler(
   program: NxPreparedProgram,
   handler: ActionHandlerValue,
   action: Readonly<Record<string, NxCanonicalValue>>,
@@ -877,7 +879,7 @@ function invokeHandler(
 }
 
 /** Whether `value` is the update record of the state record with `stateKey`. */
-function isUpdateRecordFor(value: NxCanonicalValue, program: NxPreparedProgram, stateKey: string): boolean {
+export function isUpdateRecordFor(value: NxCanonicalValue, program: NxPreparedProgram, stateKey: string): boolean {
   if (!isObject(value) || typeof value.$type !== "string") {
     return false;
   }

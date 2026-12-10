@@ -1178,9 +1178,9 @@ function evalActionHandler(context, nodeIndex, entry) {
         body: entry[9],
         captured: capturedSlots(context, nodeIndex),
         environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : undefined,
+        scope: context.evaluation.engine?.madeHandler(entry.length > 10),
     };
     madeHandlers.add(handler);
-    context.evaluation.engine?.madeHandler(entry.length > 10);
     return internal(handler);
 }
 function evalConstant(context, constantIndex, nodeIndex) {
