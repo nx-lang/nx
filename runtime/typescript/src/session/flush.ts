@@ -1,0 +1,1203 @@
+/**
+ * The flush: what changes the live tree after its first build, as the Rust session's `flush.rs`
+ * does it. A write of a cell marks its readers; the flush visits the marked slots from the root,
+ * parents before children, runs each marked computation again and reconciles what it gives with
+ * what the stream holds, writing the ops that change it.
+ */
+
+import type { NxCanonicalValue, NxHostRecord } from "../host.js";
+import { NxFragment } from "../evaluate.js";
+import { fail } from "../image.js";
+import { eachString, type SOp, type Sv } from "./commit.js";
+import { internal, sameWritten, type Engine, type PropHoles, type StreamInfo } from "./engine.js";
+import { Mark, compRef, type CompRef } from "./journal.js";
+import {
+  CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
+  type ScopeRef, type Slot,
+} from "./live.js";
+import {
+  blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt,
+  refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits,
+  setEntry, setProps, signature,
+} from "./place.js";
+
+/** A change of the items a block's content is, at offsets in that content. */
+export type Change =
+  | { readonly k: "set"; readonly at: number; readonly value: Sv }
+  | { readonly k: "splice"; readonly at: number; readonly remove: number; readonly insert: Sv[] }
+  | { readonly k: "move"; readonly from: number; readonly to: number };
+
+/** Where the items of a block go in the stream. */
+type Sink =
+  | { readonly k: "root" }
+  /** The whole value of a hole of an instance; `offset` is where the block's items start in it. */
+  | { readonly k: "value"; readonly instance: Id; readonly hole: number; readonly offset: number }
+  /** Some of the items of a content list. */
+  | { readonly k: "list"; readonly node: number; readonly field: number; readonly offset: number };
+
+/** Sets the engine's hooks a flush answers. */
+export function attach(engine: Engine): void {
+  engine.write = (cell, value) => {
+    write(engine, cell, value);
+  };
+  engine.markEntries = (id, old, now, around) => markEntries(engine, id, old, now, around);
+}
+
+/**
+ * Writes a cell. A value the same as the one held, as a host would see them written, changes
+ * nothing; another marks every reader to run. Returns whether the value changed.
+ */
+export function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): boolean {
+  const live = engine.live;
+  const held = live.cell(cell);
+  if (held === undefined) {
+    return internal("A cell of the live tree is gone.");
+  }
+  if (sameWritten(held.value, value)) {
+    return false;
+  }
+  const readers = [...held.readers].sort((left, right) => left - right);
+  live.setCell(cell, value);
+  for (const reader of readers) {
+    engine.tables.mark(live, reader, Mark.run);
+  }
+  return true;
+}
+
+/** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
+export function markEntries(engine: Engine, source: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean): void {
+  const keys = new Set<string>();
+  const known = engine.entryKeys(old, keys) && engine.entryKeys(now, keys);
+  engine.tables.markWatchers(engine.live, source, true, known ? keys : undefined, around);
+}
+
+function hasWork(engine: Engine, id: Id): boolean {
+  return engine.tables.isMarked(id) || engine.tables.isBelow(id);
+}
+
+/** Runs every marked computation of the tree, from the root. */
+export function update(engine: Engine): void {
+  visit(engine, ROOT);
+  if (hasWork(engine, ROOT)) {
+    return internal("A flush left a computation marked.");
+  }
+}
+
+function visit(engine: Engine, id: Id): void {
+  const tables = engine.tables;
+  if (!hasWork(engine, id) || !engine.live.holds(id)) {
+    return;
+  }
+  if (tables.clearMarked(id)) {
+    engine.live.running = id;
+    try {
+      rerun(engine, id);
+    } finally {
+      engine.live.running = undefined;
+    }
+    if (tables.holdsMark(engine.live, id)) {
+      return internal("A flush left a computation of a slot it ran marked.");
+    }
+  }
+  const under = children(engine, id);
+  for (const child of under) {
+    visit(engine, child);
+  }
+  if (under.some((child) => hasWork(engine, child)) || tables.isMarked(id)) {
+    return internal("A flush marked a computation it had already passed.");
+  }
+  tables.clearBelow(id);
+}
+
+/** The slots a placed item made, outermost first. */
+export function placedSlots(placed: Placed, out: Id[]): void {
+  switch (placed.kind) {
+    case "inline":
+      return;
+    case "instance":
+    case "component":
+      out.push(placed.id);
+      return;
+    case "list":
+      placed.items.forEach((item) => placedSlots(item, out));
+      return;
+    case "data":
+      placed.fields.forEach(([, held]) => placedSlots(held, out));
+      placed.named.forEach(([, held]) => placedSlots(held, out));
+  }
+}
+
+/** The slots under `id`, in the order a flush visits them. */
+function children(engine: Engine, id: Id): Id[] {
+  const slot = engine.live.get(id);
+  if (slot === undefined) {
+    return [];
+  }
+  const one = (child: Id | undefined): Id[] => (child === undefined ? [] : [child]);
+  switch (slot.kind) {
+    case "root":
+      return one(slot.child);
+    case "component":
+    case "row":
+      return one(slot.body);
+    case "instance": {
+      const out: Id[] = [];
+      for (const hole of slot.info.order) {
+        const block = slot.holes[hole];
+        if (block !== undefined) {
+          out.push(block);
+        }
+      }
+      return out;
+    }
+    case "block": {
+      const content = slot.content;
+      switch (content.kind) {
+        case "leaf": {
+          const out: Id[] = [];
+          for (const item of content.items) {
+            placedSlots(item.placed, out);
+          }
+          return out;
+        }
+        case "if":
+        case "provide":
+          return one(content.body);
+        case "for":
+          return content.rows.slice();
+        case "seq":
+          return content.elements.slice();
+      }
+    }
+  }
+}
+
+/**
+ * Takes the mark of a computation, and returns whether it must run: one marked to run does, and
+ * one marked to be checked does unless its record still holds in the environment of its place.
+ */
+function takeMark(engine: Engine, at: CompRef): boolean {
+  const mark = engine.tables.clearMark(at);
+  const comp = engine.live.compOf(at);
+  if (mark !== Mark.check) {
+    return mark === Mark.run && comp !== undefined;
+  }
+  if (comp === undefined || comp.inputs.length === 0) {
+    return false;
+  }
+  return !engine.recordHolds(at, comp);
+}
+
+function rerun(engine: Engine, id: Id): void {
+  const live = engine.live;
+  const slot = live.get(id);
+  switch (slot?.kind) {
+    case "block":
+      rerunBlock(engine, id);
+      return;
+    case "instance": {
+      const count = slot.plain.length;
+      for (let index = 0; index < count; index += 1) {
+        if (takeMark(engine, compRef(id, index))) {
+          rerunPlain(engine, id, slot.info, index);
+        }
+      }
+      return;
+    }
+    case "component": {
+      const count = slot.plain.length;
+      if (count === 0) {
+        return;
+      }
+      const holes = propsAt(engine, id);
+      if (holes === "whole") {
+        if (takeMark(engine, compRef(id, 0))) {
+          setProps(engine, id, runProps(engine, id));
+        }
+        return;
+      }
+      rerunProps(engine, id, holes, count);
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+function defaultOf(holes: PropHoles, prop: number): number | undefined {
+  const parts = holes.props[prop]!.parts;
+  const only = parts.length === 1 ? parts[0]! : undefined;
+  return only !== undefined && "hole" in only && holes.holes[only.hole]?.default === true ? only.hole : undefined;
+}
+
+function rerunProps(engine: Engine, id: Id, holes: PropHoles, count: number): void {
+  const changed = holes.props.map(() => false);
+  let emits = false;
+  for (let index = 0; index < count; index += 1) {
+    const hole = holes.holes[index];
+    if (hole?.default === true || !takeMark(engine, compRef(id, index))) {
+      continue;
+    }
+    runProp(engine, id, holes, index);
+    if (hole === undefined) {
+      holes.props.forEach((parts, prop) => {
+        changed[prop] ||= parts.parts.some((part) => "fixed" in part);
+      });
+    } else if ("prop" in hole.target) {
+      changed[hole.target.prop] = true;
+    } else {
+      emits = true;
+    }
+  }
+  holes.props.forEach((_, prop) => {
+    let now = changed[prop]!;
+    const fallback = defaultOf(holes, prop);
+    if (fallback !== undefined && takeMark(engine, compRef(id, fallback))) {
+      runProp(engine, id, holes, fallback);
+      now = true;
+    }
+    if (now) {
+      write(engine, cellRef(CellKind.prop, id, prop), propValue(engine, id, holes, prop));
+    }
+  });
+  if (emits) {
+    setEmits(engine, id, holes);
+  }
+}
+
+function rerunPlain(engine: Engine, id: Id, info: StreamInfo, index: number): void {
+  const live = engine.live;
+  const values = runPlain(engine, id, info, index);
+  const slot = live.writableInstance(id);
+  const old = slot.plain[index]!.values;
+  slot.plain[index] = { comp: slot.plain[index]!.comp, values };
+  info.holes.forEach((shape, hole) => {
+    const src = shape.src;
+    if (src.kind !== "plain" || src.plain !== index) {
+      return;
+    }
+    const now = values[src.at];
+    const was = old[src.at];
+    if (now === undefined ? was === undefined : was !== undefined && sameWritten(was, now)) {
+      return;
+    }
+    const block = live.instance(id)?.holes[hole];
+    const found = live.block(block);
+    if (block === undefined || found === undefined) {
+      return;
+    }
+    const [items, listed] = now === undefined ? [[], true] as const : itemsOf(engine, found, found.ctx, now, false);
+    const changed = reconcile(engine, block, found.ctx, items, listed);
+    if (!changed && (now === undefined) !== (was === undefined)) {
+      changedAt(engine, block, []);
+    }
+  });
+}
+
+function rerunBlock(engine: Engine, id: Id): void {
+  const live = engine.live;
+  const block = live.block(id);
+  if (block === undefined) {
+    return;
+  }
+  const content = block.content;
+  switch (content.kind) {
+    case "seq":
+      return;
+    case "leaf": {
+      if (!takeMark(engine, compRef(id, 0))) {
+        return;
+      }
+      const value = runLeaf(engine, id);
+      const [values, listed] = itemsOf(engine, live.block(id)!, block.ctx, value, true);
+      reconcile(engine, id, block.ctx, values, listed);
+      return;
+    }
+    case "if": {
+      if (!takeMark(engine, compRef(id, 0))) {
+        return;
+      }
+      const next = runIf(engine, id);
+      if (next === content.taken) {
+        return;
+      }
+      const removed = content.body === undefined ? 0 : (live.block(content.body)?.len ?? 0);
+      buildBranch(engine, id, next);
+      const insert: Sv[] = [];
+      blockRefs(engine, id, insert);
+      adjust(engine, id, insert.length - removed);
+      if (removed > 0 || insert.length > 0) {
+        changedAt(engine, id, [{ k: "splice", at: 0, remove: removed, insert }]);
+      }
+      if (content.body !== undefined) {
+        dropSlot(engine, content.body, true);
+      }
+      return;
+    }
+    case "for":
+      if (takeMark(engine, compRef(id, 0))) {
+        rerunFor(engine, id);
+      }
+      return;
+    case "provide": {
+      const count = content.comps.length;
+      for (let index = 0; index < count; index += 1) {
+        if (!takeMark(engine, compRef(id, index + 1))) {
+          continue;
+        }
+        const entry = runOverride(engine, id, index);
+        const now = live.block(id)!.content;
+        const held = now.kind === "provide" ? now.entries[index]?.[0] : undefined;
+        if (held !== undefined && sameWritten(held, entry)) {
+          continue;
+        }
+        setEntry(engine, id, index, [entry]);
+        markEntries(engine, id, held === undefined ? [] : [held], [entry], true);
+      }
+    }
+  }
+}
+
+function rerunFor(engine: Engine, id: Id): void {
+  const live = engine.live;
+  const looped = runFor(engine, id);
+  const content = live.block(id)!.content;
+  if (content.kind !== "for") {
+    return internal("A for block holds no rows.");
+  }
+  const old = content.rows;
+  let matched: (number | undefined)[] | undefined;
+  if (looped.keys !== undefined) {
+    const byKey = new Map<string, number>();
+    old.forEach((row, position) => {
+      const key = live.row(row)?.key;
+      if (key !== undefined) {
+        byKey.set(signature(engine, key), position);
+      }
+    });
+    matched = looped.keys.map((key) => byKey.get(signature(engine, key)));
+  }
+  const fromOf = (position: number): number | undefined => (matched !== undefined ? matched[position] : position < old.length ? position : undefined);
+  const rows: Id[] = [];
+  const isNew: boolean[] = [];
+  const stays = old.map(() => false);
+  for (let position = 0; position < looped.count; position += 1) {
+    const item = looped.item(position);
+    const key = looped.keys?.[position];
+    const from = fromOf(position);
+    if (from !== undefined) {
+      const row = old[from]!;
+      stays[from] = true;
+      write(engine, cellRef(CellKind.item, row, 0), item);
+      write(engine, cellRef(CellKind.index, row, 0), position);
+      live.writableRow(row).key = key;
+      rows.push(row);
+      isNew.push(false);
+    } else {
+      rows.push(buildRow(engine, id, position, item, key));
+      isNew.push(true);
+    }
+  }
+  const lens = new Map<Id, number>();
+  for (const row of old) {
+    lens.set(row, rowLen(engine, row));
+  }
+  for (const row of rows) {
+    lens.set(row, rowLen(engine, row));
+  }
+  const lenOf = (row: Id): number => lens.get(row) ?? 0;
+  // The rows that are gone leave first, each maximal run of them as one splice.
+  const changes: Change[] = [];
+  const current: Id[] = [];
+  const dropped: Id[] = [];
+  let at = 0;
+  let run = 0;
+  let removedAny = false;
+  old.forEach((row, position) => {
+    if (stays[position] === true) {
+      if (removedAny && run > 0) {
+        changes.push({ k: "splice", at, remove: run, insert: [] });
+      }
+      removedAny = false;
+      run = 0;
+      at += lenOf(row);
+      current.push(row);
+    } else {
+      removedAny = true;
+      run += lenOf(row);
+      dropped.push(row);
+    }
+  });
+  if (removedAny && run > 0) {
+    changes.push({ k: "splice", at, remove: run, insert: [] });
+  }
+  // The rows that stay are moved into their new order: those of a longest run already in order
+  // stay where they are.
+  const kept = rows.filter((_, index) => isNew[index] !== true);
+  const oldRank = new Map<Id, number>();
+  current.forEach((row, rank) => oldRank.set(row, rank));
+  const staying = increasing(kept.map((row) => oldRank.get(row) ?? 0));
+  kept.forEach((row, place) => {
+    if (staying[place] !== false) {
+      return;
+    }
+    const now = current.indexOf(row);
+    if (now < 0) {
+      return;
+    }
+    current.splice(now, 1);
+    let target = 0;
+    if (place > 0) {
+      const found = current.indexOf(kept[place - 1]!);
+      target = found < 0 ? 0 : found + 1;
+    }
+    let from = 0;
+    for (let index = 0; index < now && index < current.length; index += 1) {
+      from += lenOf(current[index]!);
+    }
+    let to = 0;
+    for (let index = 0; index < target && index < current.length; index += 1) {
+      to += lenOf(current[index]!);
+    }
+    const count = lenOf(row);
+    current.splice(Math.min(target, current.length), 0, row);
+    for (let item = 0; item < count; item += 1) {
+      if (to > from) {
+        changes.push({ k: "move", from, to: to + count - 1 });
+      } else if (to < from) {
+        changes.push({ k: "move", from: from + item, to: to + item });
+      }
+    }
+  });
+  // The new rows arrive last, each run of them as one splice.
+  at = 0;
+  let insert: Sv[] = [];
+  let start = 0;
+  rows.forEach((row, index) => {
+    if (isNew[index] === true) {
+      if (insert.length === 0) {
+        start = at;
+      }
+      const body = live.row(row)?.body;
+      if (body !== undefined) {
+        blockRefs(engine, body, insert);
+      }
+    } else if (insert.length > 0) {
+      changes.push({ k: "splice", at: start, remove: 0, insert });
+      insert = [];
+    }
+    at += lenOf(row);
+  });
+  if (insert.length > 0) {
+    changes.push({ k: "splice", at: start, remove: 0, insert });
+  }
+  let before = 0;
+  for (const row of old) {
+    before += lenOf(row);
+  }
+  const block = live.writableBlock(id);
+  block.content = { kind: "for", rows };
+  block.listed = looped.listed;
+  block.len = at;
+  adjust(engine, id, at - before);
+  if (changes.length > 0) {
+    changedAt(engine, id, changes);
+  }
+  for (const row of dropped) {
+    dropSlot(engine, row, true);
+  }
+}
+
+/** Which of `ranks` are in a longest strictly increasing run of them. */
+function increasing(ranks: readonly number[]): boolean[] {
+  const tails: number[] = [];
+  const before: (number | undefined)[] = [];
+  ranks.forEach((rank, index) => {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ranks[tails[middle]!]! < rank) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    before.push(low > 0 ? tails[low - 1] : undefined);
+    tails[low] = index;
+  });
+  const stays = ranks.map(() => false);
+  let next = tails.length > 0 ? tails[tails.length - 1] : undefined;
+  while (next !== undefined) {
+    stays[next] = true;
+    next = before[next];
+  }
+  return stays;
+}
+
+/** The instance or component instance an item placed that the fragment `now` would place again. */
+function keptInstance(engine: Engine, old: Item, now: NxCanonicalValue, ns: number): Id | undefined {
+  const placed = old.placed;
+  if ((placed.kind !== "instance" && placed.kind !== "component") || !(now instanceof NxFragment)) {
+    return undefined;
+  }
+  const made = engine.live.made(placed.id);
+  if (made === undefined) {
+    return undefined;
+  }
+  let captured = 0;
+  now.frame.forEach((value) => {
+    if (value !== undefined) {
+      captured += 1;
+    }
+  });
+  const same = made.linked === now.linked
+    && made.template === now.template
+    && made.tnode === now.tnode
+    && sameScope(made.creator, now.scope as ScopeRef | undefined)
+    && made.through === now.through
+    && made.ns === (now.ns ?? ns)
+    && made.captures.length === captured
+    && made.captures.every(([slot]) => now.frame[slot] !== undefined);
+  return same ? placed.id : undefined;
+}
+
+/** Gives an instance that is kept what the fragment that would place it again captured and was stamped with. */
+function carry(engine: Engine, id: Id, fragment: NxFragment): void {
+  const live = engine.live;
+  const first = live.made(id);
+  if (first === undefined) {
+    return;
+  }
+  first.captures.map(([slot]) => slot).forEach((slot, index) => {
+    const value = fragment.frame[slot];
+    if (value !== undefined) {
+      write(engine, cellRef(CellKind.capture, id, index), value);
+    }
+  });
+  const made = live.made(id)!;
+  const sameStamps = sameWritten(made.stamps, fragment.stamps) && sameWritten(made.environment, fragment.environment);
+  const sameAround = sameWritten(made.around, fragment.around);
+  if (sameStamps && sameAround) {
+    return;
+  }
+  const slot = live.writable(id);
+  if (slot.kind === "instance" || slot.kind === "component") {
+    slot.made = { ...made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
+  }
+  if (!sameStamps) {
+    if (made.isData) {
+      engine.tables.markWatchers(live, id, true, undefined, false);
+    } else {
+      markEntries(engine, id, made.stamps, fragment.stamps, false);
+    }
+  }
+  if (!sameAround) {
+    engine.tables.markWatchers(live, id, false, undefined, true);
+    carryAround(engine, id, fragment.around);
+  }
+}
+
+/** Gives the component instances the component holes of an instance placed the overrides now around it. */
+function carryAround(engine: Engine, id: Id, around: readonly NxCanonicalValue[]): void {
+  const live = engine.live;
+  const instance = live.instance(id);
+  if (instance === undefined) {
+    return;
+  }
+  const uses: [Id, number, Id, NxFragment][] = [];
+  instance.info.holes.forEach((hole, at) => {
+    const block = instance.holes[at];
+    const content = live.block(block)?.content;
+    if (hole.src.kind !== "component" || block === undefined || content?.kind !== "leaf") {
+      return;
+    }
+    content.items.forEach((item, index) => {
+      if (item.value instanceof NxFragment && item.placed.kind === "component") {
+        uses.push([block, index, item.placed.id, item.value]);
+      }
+    });
+  });
+  for (const [block, index, component, fragment] of uses) {
+    const now = new NxFragment(
+      fragment.linked, fragment.declaration, fragment.depth, fragment.node, fragment.template, fragment.tnode, fragment.typeName,
+      fragment.isData, fragment.frame, around, fragment.environment, fragment.stamps, fragment.ns, fragment.deferred, fragment.scope,
+      fragment.through,
+    );
+    carry(engine, component, now);
+    const written = live.writableBlock(block);
+    if (written.content.kind === "leaf") {
+      const items = written.content.items.slice();
+      items[index] = { value: now.value, placed: items[index]!.placed };
+      written.content = { kind: "leaf", items };
+    }
+  }
+}
+
+/**
+ * Makes the items of a leaf the items `values` gives, keeping what is the same: an item whose
+ * value is unchanged, and an instance the fragment in its place would make again. Returns whether
+ * the items of the stream changed.
+ */
+export function reconcile(engine: Engine, id: Id, ctx: Ctx, given: readonly NxCanonicalValue[], listed: boolean): boolean {
+  const live = engine.live;
+  const block = live.writableBlock(id);
+  if (block.content.kind !== "leaf") {
+    return internal("A leaf holds no items.");
+  }
+  const wasListed = block.listed;
+  const oldLen = block.len;
+  let old = block.content.items.slice();
+  let values = given.slice();
+  block.content = { kind: "leaf", items: [] };
+  // The items a value hole keeps at its end are set aside, so a list that grows or shrinks before
+  // them changes by one splice.
+  const tail: Item[] = [];
+  if (sinkOf(engine, id).k === "value") {
+    while (old.length > 0 && values.length > 0) {
+      const was = old[old.length - 1]!;
+      if (was.placed.kind !== "inline" || !sameWritten(was.value, values[values.length - 1]!)) {
+        break;
+      }
+      tail.push(old.pop()!);
+      values.pop();
+    }
+    tail.reverse();
+  }
+  const items: Item[] = [];
+  const changes: Change[] = [];
+  const dropped: Placed[] = [];
+  let offset = 0;
+  const shared = Math.min(old.length, values.length);
+  for (let index = 0; index < shared; index += 1) {
+    const was = old[index]!;
+    const value = values[index]!;
+    const kept = keptInstance(engine, was, value, ctx.ns);
+    if (kept !== undefined) {
+      carry(engine, kept, value as unknown as NxFragment);
+      offset += placedLen(engine, was.placed);
+      items.push({ value, placed: was.placed });
+      continue;
+    }
+    if (sameWritten(was.value, value)) {
+      offset += placedLen(engine, was.placed);
+      items.push(was);
+      continue;
+    }
+    engine.countItems(1);
+    const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+    const removed = placedLen(engine, was.placed);
+    const added = placedLen(engine, placed);
+    if (removed === 1 && added === 1) {
+      changes.push({ k: "set", at: offset, value: refs(engine, placed) });
+    } else {
+      const insert: Sv[] = [];
+      refsInto(engine, placed, insert);
+      changes.push({ k: "splice", at: offset, remove: removed, insert });
+    }
+    offset += added;
+    dropped.push(was.placed);
+    items.push({ value, placed });
+  }
+  old = old.slice(shared);
+  values = values.slice(shared);
+  let removed = 0;
+  for (const was of old) {
+    removed += placedLen(engine, was.placed);
+    dropped.push(was.placed);
+  }
+  const insert: Sv[] = [];
+  for (const value of values) {
+    engine.countItems(1);
+    const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+    refsInto(engine, placed, insert);
+    items.push({ value, placed });
+  }
+  const at = offset;
+  offset += insert.length;
+  if (removed > 0 || insert.length > 0) {
+    changes.push({ k: "splice", at, remove: removed, insert });
+  }
+  offset += tail.length;
+  items.push(...tail);
+  const written = live.writableBlock(id);
+  written.content = { kind: "leaf", items };
+  written.len = offset;
+  written.listed = listed;
+  adjust(engine, id, offset - oldLen);
+  const changed = changes.length > 0;
+  if (changed || wasListed !== listed) {
+    changedAt(engine, id, changes);
+  }
+  live.liveItems = Math.max(0, live.liveItems - dropped.length);
+  for (const placed of dropped) {
+    dropPlaced(engine, placed, true);
+  }
+  return changed;
+}
+
+/** Adds `delta` to the length of every block above `id` up to the hole or the root its items go to. */
+function adjust(engine: Engine, id: Id, delta: number): void {
+  if (delta === 0) {
+    return;
+  }
+  const live = engine.live;
+  let at = live.get(id)?.parent;
+  while (at !== undefined) {
+    const slot: Slot | undefined = live.get(at);
+    if (slot === undefined || slot.kind === "instance" || slot.kind === "root") {
+      break;
+    }
+    if (slot.kind === "block") {
+      const block = live.writableBlock(at);
+      block.len = Math.max(0, block.len + delta);
+    }
+    at = slot.parent;
+  }
+}
+
+/** Where the items of block `id` go, and at what offset. */
+function sinkOf(engine: Engine, id: Id): Sink {
+  const live = engine.live;
+  let offset = 0;
+  let at = id;
+  for (;;) {
+    const parent = live.get(at)?.parent;
+    if (parent === undefined) {
+      return { k: "root" };
+    }
+    const slot = live.get(parent);
+    if (slot === undefined) {
+      return internal("A slot's parent is gone.");
+    }
+    switch (slot.kind) {
+      case "root":
+        return { k: "root" };
+      case "component":
+        break;
+      case "row": {
+        const above = slot.parent;
+        if (above === undefined) {
+          return internal("A row has no for block.");
+        }
+        const content = live.block(above)?.content;
+        if (content?.kind === "for") {
+          for (const row of content.rows) {
+            if (row === parent) {
+              break;
+            }
+            offset += rowLen(engine, row);
+          }
+        }
+        at = above;
+        continue;
+      }
+      case "block": {
+        const content = slot.content;
+        if (content.kind === "seq") {
+          for (const element of content.elements) {
+            if (element === at) {
+              break;
+            }
+            offset += live.block(element)?.len ?? 0;
+          }
+        } else if (content.kind === "leaf") {
+          let found = false;
+          for (const item of content.items) {
+            const placed = item.placed;
+            if ((placed.kind === "instance" || placed.kind === "component") && placed.id === at) {
+              found = true;
+              break;
+            }
+            const inside: Id[] = [];
+            placedSlots(placed, inside);
+            if (inside.includes(at)) {
+              return internal("The content of a component held by data changed.");
+            }
+            offset += placedLen(engine, placed);
+          }
+          if (!found) {
+            return internal("A leaf does not hold the item placed under it.");
+          }
+        }
+        break;
+      }
+      case "instance": {
+        const info = slot.info;
+        const hole = slot.holes.indexOf(at);
+        if (hole < 0) {
+          return internal("A template instance does not hold its hole's block.");
+        }
+        const shape = info.holes[hole];
+        const found = info.template.holes[hole];
+        if (shape === undefined || found === undefined) {
+          return internal("A stream template has no such hole.");
+        }
+        const list = shape.list;
+        if (list === undefined) {
+          return { k: "value", instance: parent, hole, offset };
+        }
+        for (let index = 0; index < list.at; index += 1) {
+          const entry = list.entries[index];
+          offset += entry === undefined ? 1 : (live.block(slot.holes[entry])?.len ?? 0);
+        }
+        const node = info.offsets[found.tnode];
+        if (node === undefined) {
+          return internal("A hole's node has no id.");
+        }
+        return { k: "list", node: slot.base + node, field: found.field, offset };
+      }
+    }
+    at = parent;
+  }
+}
+
+/** Writes the ops that make the stream hold what block `id` holds now, given how its items changed. */
+function changedAt(engine: Engine, id: Id, changes: readonly Change[]): void {
+  const live = engine.live;
+  const sink = sinkOf(engine, id);
+  switch (sink.k) {
+    case "root":
+      if (live.root.child !== undefined) {
+        engine.emit({ op: "root", value: rootValue(engine) });
+      }
+      return;
+    case "value": {
+      const instance = live.instance(sink.instance);
+      if (instance === undefined) {
+        return;
+      }
+      const info = instance.info;
+      const shape = info.template.holes[sink.hole];
+      if (shape === undefined) {
+        return;
+      }
+      const offset = info.offsets[shape.tnode];
+      if (offset === undefined) {
+        return internal("A hole's node has no id.");
+      }
+      const node = instance.base + offset;
+      const len = live.block(instance.holes[sink.hole])?.len ?? 0;
+      let was = len;
+      for (const change of changes) {
+        if (change.k === "splice") {
+          was = was - change.insert.length + change.remove;
+        }
+      }
+      if (changes.length > 0 && len >= 2 && was >= 2) {
+        listOps(engine, node, shape.field, sink.offset, changes);
+      } else {
+        engine.emit({ op: "set", node, field: shape.field, value: holeValue(engine, sink.instance, sink.hole) });
+      }
+      return;
+    }
+    case "list":
+      listOps(engine, sink.node, sink.field, sink.offset, changes);
+  }
+}
+
+function listOps(engine: Engine, node: number, field: number, offset: number, changes: readonly Change[]): void {
+  for (const change of changes) {
+    let op: SOp;
+    switch (change.k) {
+      case "set":
+        op = { op: "listSet", node, field, position: offset + change.at, value: change.value };
+        break;
+      case "splice":
+        op = { op: "listSplice", node, field, position: offset + change.at, remove: change.remove, values: change.insert };
+        break;
+      case "move":
+        op = { op: "listMove", node, field, from: offset + change.from, to: offset + change.to };
+        break;
+    }
+    engine.emit(op);
+  }
+}
+
+// ---------------------------------------------------------------------------------------- dropping
+
+function forget(engine: Engine, at: CompRef, comp: Comp): void {
+  engine.tables.clearMark(at);
+  engine.live.forget(at, comp);
+}
+
+/** Gives up `run` node ids from `node`, which held `nodes` live nodes; a node detached itself is freed by an op. */
+function free(engine: Engine, node: number, run: number, nodes: number, top: boolean): void {
+  if (top) {
+    engine.frees.push(node);
+  }
+  if (run > 0) {
+    engine.released.push([node, run]);
+  }
+  engine.live.liveNodes = Math.max(0, engine.live.liveNodes - nodes);
+}
+
+/** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
+function release(engine: Engine, value: Sv): void {
+  if (engine.bytes) {
+    eachString(value, (text) => engine.tables.releaseString(text));
+  }
+  releaseHandlers(engine, value);
+}
+
+function releaseHandlers(engine: Engine, value: Sv): void {
+  switch (value.tag) {
+    case "handler":
+      engine.tables.release(value.handle);
+      return;
+    case "list":
+      value.items.forEach((item) => releaseHandlers(engine, item));
+      return;
+    case "record":
+      value.fields.forEach(([, held]) => releaseHandlers(engine, held));
+      return;
+    case "open":
+      value.entries.forEach(([, held]) => releaseHandlers(engine, held));
+      return;
+    default:
+      return;
+  }
+}
+
+/**
+ * Drops what was placed for an item: its instances, component instances and their state, their
+ * computations and records, the tokens of its handlers and its nodes. `top` is whether the item
+ * is detached itself, and not held by a node that is.
+ */
+export function dropPlaced(engine: Engine, placed: Placed, top: boolean): void {
+  switch (placed.kind) {
+    case "inline":
+      release(engine, placed.value);
+      return;
+    case "data":
+      free(engine, placed.node, 1, 1, top);
+      for (const [, held] of placed.fields) {
+        dropPlaced(engine, held, false);
+      }
+      for (const [name, held] of placed.named) {
+        if (engine.bytes) {
+          engine.tables.releaseString(name);
+        }
+        dropPlaced(engine, held, false);
+      }
+      return;
+    case "list":
+      for (const item of placed.items) {
+        dropPlaced(engine, item, top);
+      }
+      return;
+    case "instance":
+    case "component":
+      dropSlot(engine, placed.id, top);
+  }
+}
+
+export function dropSlot(engine: Engine, id: Id, top: boolean): void {
+  const live = engine.live;
+  if (!live.holds(id)) {
+    return;
+  }
+  engine.tables.clearSlot(live, id);
+  const slot = live.remove(id);
+  switch (slot?.kind) {
+    case "row":
+      live.liveItems = Math.max(0, live.liveItems - 1);
+      if (slot.body !== undefined) {
+        dropSlot(engine, slot.body, top);
+      }
+      return;
+    case "component":
+      slot.plain.forEach((plain, index) => forget(engine, compRef(id, index), plain.comp));
+      if (slot.body !== undefined) {
+        dropSlot(engine, slot.body, top);
+      }
+      return;
+    case "instance":
+      slot.plain.forEach((plain, index) => forget(engine, compRef(id, index), plain.comp));
+      if (slot.base !== 0xffffffff) {
+        live.own(slot.base, slot.info.addressable, undefined);
+        free(engine, slot.base, slot.info.addressable, slot.info.template.tnodes.length, top);
+      }
+      for (const block of slot.holes) {
+        dropSlot(engine, block, false);
+      }
+      return;
+    case "block": {
+      forget(engine, compRef(id, 0), slot.comp);
+      const content = slot.content;
+      switch (content.kind) {
+        case "leaf":
+          live.liveItems = Math.max(0, live.liveItems - content.items.length);
+          for (const item of content.items) {
+            dropPlaced(engine, item.placed, top);
+          }
+          return;
+        case "if":
+          if (content.body !== undefined) {
+            dropSlot(engine, content.body, top);
+          }
+          return;
+        case "provide":
+          content.comps.forEach((comp, index) => forget(engine, compRef(id, index + 1), comp));
+          if (content.body !== undefined) {
+            dropSlot(engine, content.body, top);
+          }
+          return;
+        case "for":
+          for (const row of content.rows) {
+            dropSlot(engine, row, top);
+          }
+          return;
+        case "seq":
+          for (const element of content.elements) {
+            dropSlot(engine, element, top);
+          }
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+// ------------------------------------------------------------------------------------------ again
+
+/** Writes again the ops that make what was placed for an item, with new node ids, and returns what is placed now. */
+function againPlaced(engine: Engine, placed: Placed): Placed {
+  switch (placed.kind) {
+    case "inline":
+      if (engine.bytes) {
+        holdPlaced(engine, placed);
+      }
+      return placed;
+    case "list":
+      return { kind: "list", items: placed.items.map((item) => againPlaced(engine, item)) };
+    case "data": {
+      const fields = placed.fields.map(([index, held]) => [index, againPlaced(engine, held)] as const);
+      const named = placed.named.map(([name, held]) => {
+        if (engine.bytes) {
+          engine.tables.holdString(name);
+        }
+        return [name, againPlaced(engine, held)] as const;
+      });
+      return engine.create(placed.type, fields, named);
+    }
+    case "instance": {
+      for (const block of engine.live.instance(placed.id)?.holes ?? []) {
+        againBlock(engine, block);
+      }
+      emitInstance(engine, placed.id);
+      return placed;
+    }
+    case "component": {
+      const body = engine.live.component(placed.id)?.body;
+      if (body !== undefined) {
+        againBlock(engine, body);
+      }
+      return placed;
+    }
+  }
+}
+
+function againBlock(engine: Engine, id: Id): void {
+  const live = engine.live;
+  const content = live.block(id)?.content;
+  switch (content?.kind) {
+    case "leaf": {
+      const items = content.items.map((item) => ({ value: item.value, placed: againPlaced(engine, item.placed) }));
+      live.writableBlock(id).content = { kind: "leaf", items };
+      return;
+    }
+    case "if":
+    case "provide":
+      if (content.body !== undefined) {
+        againBlock(engine, content.body);
+      }
+      return;
+    case "seq":
+      content.elements.forEach((element) => againBlock(engine, element));
+      return;
+    case "for":
+      for (const row of content.rows) {
+        const body = live.row(row)?.body;
+        if (body !== undefined) {
+          againBlock(engine, body);
+        }
+      }
+      return;
+    default:
+      return;
+  }
+}
+
+/**
+ * Writes the whole output again as a first batch would: a reset gave up every id of the session,
+ * so nothing is freed, every node takes a new id and every string is counted again.
+ */
+export function reset(engine: Engine): void {
+  const live = engine.live;
+  engine.ops = [];
+  engine.frees = [];
+  engine.released = [];
+  live.writableRuns.clear();
+  live.liveNodes = 0;
+  live.sequence = 0;
+  engine.tables.reset();
+  const child = live.root.child;
+  if (child === undefined) {
+    return internal("The root has no content.");
+  }
+  const component = live.component(child);
+  const body = component !== undefined ? component.body : child;
+  if (body !== undefined) {
+    againBlock(engine, body);
+  }
+  engine.emit({ op: "root", value: rootValue(engine) });
+}
+
+// -------------------------------------------------------------------------------------- arguments
+
+/** Binds the root's arguments again, writing each cell, and returns whether any changed. */
+export function setArguments(engine: Engine, root: string, args: NxHostRecord): boolean {
+  const program = engine.program;
+  const live = engine.live;
+  let changed = false;
+  const found = program.functionEntrypoints.get(root);
+  if (found !== undefined && found.kind.tag === "function") {
+    const cells = rootArguments(engine, found, args);
+    const held = live.root.args;
+    if (held.length !== cells.length || held.some(([slot], index) => slot !== cells[index]![0])) {
+      return internal("The root's parameters do not bind the slots they did.");
+    }
+    cells.forEach(([, cell], position) => {
+      changed = write(engine, cellRef(CellKind.arg, 0, position), cell.value) || changed;
+    });
+    return changed;
+  }
+  const component = program.componentEntrypoints.get(root);
+  if (component === undefined || component.kind.tag !== "component") {
+    fail("nx-ir-missing-entrypoint", `Root entrypoint '${root}' was not found.`);
+  }
+  const child = live.root.child;
+  if (child === undefined) {
+    return internal("The root has no content.");
+  }
+  rootProps(engine, root, component, args).forEach((value, slot) => {
+    changed = write(engine, cellRef(CellKind.prop, child, slot), value) || changed;
+  });
+  return changed;
+}
+
+/** The ops of a call, with the nodes it freed after them, ascending and each once. */
+export function finish(engine: Engine): SOp[] {
+  const ops = engine.ops;
+  const frees = [...new Set(engine.frees)].sort((left, right) => left - right);
+  for (const node of frees) {
+    ops.push({ op: "free", node });
+  }
+  return ops;
+}
+
+void aroundOf;
+void environmentOf;
+void blockKind;

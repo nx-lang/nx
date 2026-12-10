@@ -33,7 +33,9 @@ import {
   type StreamTemplate,
 } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { CellKind, Live, cellRef, sameScope, scopeAt, type Cell, type CellRef, type FieldRef, type Id, type ScopeRef } from "./live.js";
+import {
+  CellKind, Live, cellRef, sameScope, scopeAt, type Cell, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef,
+} from "./live.js";
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder, type Declared } from "./schema.js";
@@ -103,6 +105,11 @@ export interface HoleInfo {
   readonly wraps: boolean;
   /** Whether the hole gives the items of a content list. */
   readonly layout: boolean;
+  /**
+   * For an items hole, the entries of its content list in position order, each one item
+   * (`undefined`) or the stream hole that gives its items, and which entry the hole is.
+   */
+  readonly list: { readonly entries: readonly (number | undefined)[]; readonly at: number } | undefined;
   /** The declared field the hole's value is normalized at, for a node that is not an element. */
   readonly field: FieldRef | undefined;
   readonly src: Src;
@@ -137,6 +144,10 @@ export interface StreamInfo {
   /** The lowest IR hole each stream hole's source names. */
   readonly first: number[];
   readonly addressable: number;
+  /** The id each stream node takes, as an offset from the instance's base, for a node that is addressable. */
+  readonly offsets: readonly (number | undefined)[];
+  /** The stream holes in the order of the IR template's hole list, which a flush visits them in. */
+  readonly order: readonly number[];
 }
 
 /** What a lazy node derives to: a stream template, or an authored component whose body's output goes in its place. */
@@ -253,6 +264,7 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
   const nodes: number[] = [];
   const childNs: number[] = [];
   let addressable = 0;
+  const offsets: (number | undefined)[] = [];
   for (const tnode of template.tnodes) {
     nodes.push((ir.nodes[tnode.irTnode] ?? broken()).node);
     const type = schema.get(tnode.type);
@@ -261,8 +273,41 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
       type.kind !== TypeKind.element ? around : type.ns === Namespace.svg && type.name === "foreignObject" ? Namespace.html : type.ns,
     );
     if (tnode.addressable) {
+      offsets.push(addressable);
       addressable += 1;
+    } else {
+      offsets.push(undefined);
     }
+  }
+  // The entries of each content list, by stream node and field, in position order.
+  const lists = new Map<string, [number, number | undefined][]>();
+  const listed = (tnode: number, field: number): [number, number | undefined][] => {
+    const key = `${tnode},${field}`;
+    let found = lists.get(key);
+    if (found === undefined) {
+      found = [];
+      lists.set(key, found);
+    }
+    return found;
+  };
+  template.tnodes.forEach((tnode, index) => {
+    for (const [field, position] of tnode.statics) {
+      if (position !== undefined) {
+        listed(index, field).push([position, undefined]);
+      }
+    }
+    if (tnode.parent !== undefined && tnode.field !== undefined && tnode.position !== undefined) {
+      listed(tnode.parent, tnode.field).push([tnode.position, undefined]);
+    }
+  });
+  template.holes.forEach((hole, index) => {
+    if (hole.position !== undefined) {
+      listed(hole.tnode, hole.field).push([hole.position, index]);
+    }
+  });
+  for (const entries of lists.values()) {
+    // A stable sort, as Rust's.
+    entries.sort((left, right) => left[0] - right[0]);
   }
   const plain: PlainInfo[] = [];
   // The group of each stream node that has a spread, by stream node.
@@ -341,11 +386,23 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
       hint: field.declared,
       wraps: type.kind === TypeKind.element && field.content,
       layout: hole.position !== undefined && hole.kind === StreamHoleKind.items,
+      list: hole.position !== undefined && hole.kind === StreamHoleKind.items ? listOf(lists, hole.tnode, hole.field, hole.position) : undefined,
       field: declared,
       src,
     });
   }
-  return { template, childNs, holes, plain, first: template.holes.map((hole) => firstHole(hole.source, ir)), addressable };
+  const first = template.holes.map((hole) => firstHole(hole.source, ir));
+  // A stable sort, as Rust's.
+  const order = first.map((_, index) => index).sort((left, right) => first[left]! - first[right]!);
+  return { template, childNs, offsets, holes, plain, order, first, addressable };
+}
+
+function listOf(
+  lists: ReadonlyMap<string, [number, number | undefined][]>, tnode: number, field: number, position: number,
+): { entries: (number | undefined)[]; at: number } | undefined {
+  const found = lists.get(`${tnode},${field}`);
+  const at = found?.findIndex(([held]) => held === position) ?? -1;
+  return found === undefined || at < 0 ? undefined : { entries: found.map(([, entry]) => entry), at };
 }
 
 function componentSources(source: HoleSource, out: number[]): void {
@@ -1077,6 +1134,26 @@ export class Engine implements EngineHooks {
       }
     }
     return frame;
+  }
+
+  /** The nodes the call detached, which its batch frees. */
+  frees: number[] = [];
+  /** Creates a data node; `place.ts` sets it. */
+  create: (
+    type: number | undefined, fields: readonly (readonly [number, Placed])[], named: readonly (readonly [string, Placed])[],
+  ) => Placed = () => internal("No data node can be created.");
+
+  /**
+   * Adds the keys of the environment values `entries` set to `keys`, and returns whether every
+   * entry was understood.
+   */
+  entryKeys(_entries: readonly NxCanonicalValue[], _keys: Set<string>): boolean {
+    return false;
+  }
+
+  /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
+  recordHolds(_at: CompRef, _comp: Comp): boolean {
+    return false;
   }
 
   /** Whether the session writes byte batches, and so counts the strings live values hold. */
