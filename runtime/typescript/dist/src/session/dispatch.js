@@ -6,8 +6,8 @@
  */
 import { fail, failLimit } from "../image.js";
 import { declarationKey } from "../link.js";
-import { invokeHandler, isUpdateRecordFor, propsFrame } from "../lifecycle.js";
-import { forcing, normalizeFields, resolveReference } from "../evaluate.js";
+import { invokeHandler, isActionHandler, isUpdateRecordFor, propsFrame } from "../lifecycle.js";
+import { NxFragment, forcing, isFunctionReference, normalizeFields, resolveReference } from "../evaluate.js";
 import { internal } from "./engine.js";
 import { write } from "./flush.js";
 import { CellKind, cellRef, environmentOf, scopeAt } from "./live.js";
@@ -181,9 +181,68 @@ function patch(engine, id, update) {
         merged[key] = update[key];
     }
     const next = engine.outside(() => normalizeFields(engine.program, component.linked, component.declaration, kind.state, merged, propsFrame(kind), `${name} state`, true, engine.evaluation));
+    // Only a field the patch supplies can have changed.
+    const levels = new Map();
+    for (const key of given) {
+        levelsOf(next[key] ?? [], 1, levels);
+    }
     kind.state.forEach((field, position) => {
         if (given.includes(field.name)) {
             write(engine, cellRef(CellKind.state, id, position), next[field.name] ?? []);
         }
     });
+}
+/** How deeply a value of component state may nest, a handler's capture counting as a level: the Rust runtime's bound. */
+export const MAX_VALUE_NESTING = 256;
+/**
+ * How many levels `value` nests, itself included, having checked that none of them is past
+ * {@link MAX_VALUE_NESTING} when `value` sits at `depth`: the Rust session's `Depths::check`, with
+ * its failure. A handler patches state one level deeper at a time, and nothing else bounds how
+ * deep the state of a long-lived session grows.
+ *
+ * <para>`levels` remembers, for one patch, what each list, record and handler was found to nest,
+ * so a value that holds another twice is walked once and not as the tree it unfolds to. A fragment
+ * is one level, as it is in Rust.</para>
+ */
+function levelsOf(value, depth, levels) {
+    if (depth > MAX_VALUE_NESTING) {
+        failLimit({ name: "maxValueNesting", value: MAX_VALUE_NESTING }, `A value nests more than ${MAX_VALUE_NESTING} levels deep.`);
+    }
+    if (typeof value !== "object" || value === null || value instanceof NxFragment || isFunctionReference(value)) {
+        return 1;
+    }
+    const known = levels.get(value);
+    if (known !== undefined) {
+        if (depth + known - 1 > MAX_VALUE_NESTING) {
+            failLimit({ name: "maxValueNesting", value: MAX_VALUE_NESTING }, `A value nests more than ${MAX_VALUE_NESTING} levels deep.`);
+        }
+        return known;
+    }
+    let below = 0;
+    const under = (part) => {
+        below = Math.max(below, levelsOf(part, depth + 1, levels));
+    };
+    if (Array.isArray(value)) {
+        value.forEach(under);
+    }
+    else if (isActionHandler(value)) {
+        for (const captured of value.captured) {
+            if (captured !== undefined) {
+                under(captured);
+            }
+        }
+        if (value.environment !== undefined) {
+            under(value.environment);
+        }
+    }
+    else {
+        for (const key in value) {
+            // A record's type name is no value of it.
+            if (key !== "$type") {
+                under(value[key]);
+            }
+        }
+    }
+    levels.set(value, below + 1);
+    return below + 1;
 }

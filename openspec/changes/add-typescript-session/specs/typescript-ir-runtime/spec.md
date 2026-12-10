@@ -138,9 +138,13 @@ with the `name` of the limit that was reached and, where the limit is a number, 
 names SHALL be `maxOperations`, `maxInputSize`, `maxCallDepth` and `maxRangeLength` for the limits
 a host sets on any evaluation, `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`,
 `maxLiveItems` and `maxBatchCells` for the limits a host sets on `renderOnce` and on a session,
-`maxExpressionNesting` for the fixed nesting bound, and `engine` for a limit of the JavaScript
-engine, which has no value. A diagnostic with any other code SHALL carry no `limit`. The message
-SHALL continue to state the limit in words.
+`maxExpressionNesting` for the fixed nesting bound, `maxValueNesting` for the fixed bound on the
+nesting of a session's component state, and `engine` for a limit of the JavaScript engine, which
+has no value. A session SHALL refuse a state patch that leaves a field it supplies nested more than
+256 levels deep, a list, a record and a handler's capture each counting as a level: the dispatch
+SHALL fail naming `maxValueNesting` with the value 256, as the Rust session's does, and SHALL patch
+nothing. A diagnostic with any other code SHALL carry no `limit`. The message SHALL continue to
+state the limit in words.
 
 #### Scenario: Runaway recursion names the call-depth limit
 - **WHEN** a program evaluates a function that calls itself without end under the default options
@@ -153,6 +157,11 @@ SHALL continue to state the limit in words.
 #### Scenario: A host tells the limits apart without the message
 - **WHEN** one evaluation fails for an exhausted budget and another for runaway recursion
 - **THEN** the two diagnostics SHALL have the same code and different `limit.name` values
+
+#### Scenario: State nested too deeply names the nesting limit
+- **WHEN** a handler of a session wraps its component's state four levels deeper on each dispatch
+- **THEN** the 64th dispatch SHALL fail with `limit` `{ name: "maxValueNesting", value: 256 }`
+- **AND** the Rust session SHALL fail the same dispatch the same way
 
 #### Scenario: A render that runs out of fuel names the fuel limit
 - **WHEN** `renderOnce` runs out of fuel under `{ maxFuel: 50 }`

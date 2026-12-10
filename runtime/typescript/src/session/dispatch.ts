@@ -9,8 +9,8 @@
 import type { NxCanonicalValue } from "../host.js";
 import { fail, failLimit, type PreparedDeclaration } from "../image.js";
 import { declarationKey } from "../link.js";
-import { invokeHandler, isUpdateRecordFor, propsFrame, type ActionHandlerValue } from "../lifecycle.js";
-import { forcing, normalizeFields, resolveReference, type EvalContext } from "../evaluate.js";
+import { invokeHandler, isActionHandler, isUpdateRecordFor, propsFrame, type ActionHandlerValue } from "../lifecycle.js";
+import { NxFragment, forcing, isFunctionReference, normalizeFields, resolveReference, type EvalContext } from "../evaluate.js";
 import { internal, type Engine } from "./engine.js";
 import { write } from "./flush.js";
 import { CellKind, cellRef, environmentOf, scopeAt, type Id, type ScopeRef } from "./live.js";
@@ -197,11 +197,70 @@ function patch(engine: Engine, id: Id, update: Readonly<Record<string, NxCanonic
       engine.program, component.linked, component.declaration, kind.state, merged, propsFrame(kind), `${name} state`, true,
       engine.evaluation,
     ));
+  // Only a field the patch supplies can have changed.
+  const levels = new Map<object, number>();
+  for (const key of given) {
+    levelsOf(next[key] ?? [], 1, levels);
+  }
   kind.state.forEach((field, position) => {
     if (given.includes(field.name)) {
       write(engine, cellRef(CellKind.state, id, position), next[field.name] ?? []);
     }
   });
+}
+
+/** How deeply a value of component state may nest, a handler's capture counting as a level: the Rust runtime's bound. */
+export const MAX_VALUE_NESTING = 256;
+
+/**
+ * How many levels `value` nests, itself included, having checked that none of them is past
+ * {@link MAX_VALUE_NESTING} when `value` sits at `depth`: the Rust session's `Depths::check`, with
+ * its failure. A handler patches state one level deeper at a time, and nothing else bounds how
+ * deep the state of a long-lived session grows.
+ *
+ * <para>`levels` remembers, for one patch, what each list, record and handler was found to nest,
+ * so a value that holds another twice is walked once and not as the tree it unfolds to. A fragment
+ * is one level, as it is in Rust.</para>
+ */
+function levelsOf(value: unknown, depth: number, levels: Map<object, number>): number {
+  if (depth > MAX_VALUE_NESTING) {
+    failLimit({ name: "maxValueNesting", value: MAX_VALUE_NESTING }, `A value nests more than ${MAX_VALUE_NESTING} levels deep.`);
+  }
+  if (typeof value !== "object" || value === null || value instanceof NxFragment || isFunctionReference(value)) {
+    return 1;
+  }
+  const known = levels.get(value);
+  if (known !== undefined) {
+    if (depth + known - 1 > MAX_VALUE_NESTING) {
+      failLimit({ name: "maxValueNesting", value: MAX_VALUE_NESTING }, `A value nests more than ${MAX_VALUE_NESTING} levels deep.`);
+    }
+    return known;
+  }
+  let below = 0;
+  const under = (part: unknown): void => {
+    below = Math.max(below, levelsOf(part, depth + 1, levels));
+  };
+  if (Array.isArray(value)) {
+    value.forEach(under);
+  } else if (isActionHandler(value)) {
+    for (const captured of value.captured) {
+      if (captured !== undefined) {
+        under(captured);
+      }
+    }
+    if (value.environment !== undefined) {
+      under(value.environment);
+    }
+  } else {
+    for (const key in value) {
+      // A record's type name is no value of it.
+      if (key !== "$type") {
+        under((value as Record<string, unknown>)[key]);
+      }
+    }
+  }
+  levels.set(value, below + 1);
+  return below + 1;
 }
 
 

@@ -1390,6 +1390,30 @@ the members' table, the layout), `docs/nx-ir-format.md` (the session's members a
 `specs/value-stream/README.md` (the cut list, *The stress replay*) and `specs/future.md` (what
 stage 3 adds, under *The TypeScript session has no reload*).
 
+### As built (the 2026-12-10 06:25 review: RF60 to RF64)
+
+The review of parts B2 and B3 asked two questions, and the fixes took these decisions.
+
+**Component state is bounded at 256 levels, as in Rust (RF63).** The TypeScript session checks a
+state patch as Rust's `Depths::check` does (`levelsOf` in `session/dispatch.ts`): a field the patch
+supplies may nest 256 levels, a list, a record and a handler's capture each a level, and the
+dispatch that would pass it fails with `nx-ir-resource-limit` naming `maxValueNesting` with the
+value 256, with Rust's message. The alternative was to make `maxValueNesting` a second expected
+difference of the stress replay; parity was chosen because the bound is cheap, is a number and not
+a property of a build, and keeps the replay's expected differences at the one that cannot be
+closed (the stack). The walk remembers, for one patch, what each object was found to nest, so a
+value held twice is walked once; unlike Rust's it cannot tell an allocation only one thing holds,
+so it walks the supplied fields whole, which `normalizeFields` has just done too. The host boundary
+(arguments, actions, effects) stays unbounded in TypeScript, as `docs/nx-ir-format.md` says.
+
+Which limit Rust reaches first on `hot-reload/Nested` depends on its build: a debug build runs out
+of stack (`maxStackBytes`, where the replay stops the script), a release build reaches 256 levels
+first. *As built (part B3)*'s 429,000 steps were written by a debug build, so the nightly's release
+build was the first to record `maxValueNesting`. Reproduced with the nightly's settings (release,
+`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS` and `_OVERFLOW_CHECKS`, 100 steps, seeds 91234000 to
+91234005, 612 scripts): before the fix 3 scripts failed (`Nested`, seeds 91234000, 91234002 and
+91234004, at steps 122, 117 and 108); after it 612 of 612 pass.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

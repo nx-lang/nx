@@ -40,8 +40,9 @@ pub struct Diagnostic {
 ///
 /// <para>A limit the TypeScript runtime also has carries the name of its option there:
 /// `maxOperations`, `maxInputSize`, `maxCallDepth`, `maxRangeLength` and `maxExpressionNesting`.
-/// The three only this runtime has are `maxStackBytes`, the native stack an evaluation may use,
-/// `maxValueNesting`, how deeply a value may nest at the host boundary or in component state, and
+/// Beside those are `maxStackBytes`, the native stack an evaluation may use, which only this
+/// runtime has, `maxValueNesting`, how deeply a value may nest at the host boundary or in
+/// component state, which the TypeScript runtime has for the state of a session's components, and
 /// `maxComponentDepth`, how deeply a session may nest component instances.</para>
 ///
 /// <para>A session and `render_once` add five: `maxFuel`, the costed events one call may make,

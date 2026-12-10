@@ -2340,7 +2340,7 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   nested past the engine's stack fails alone; or, if a whole-flush failure is intended, say so in
   *The stack* and in the README's *Realized items*.
 
-### 🔴 Open - RF63 The nightly replay fails on a known difference: in a release build Rust stops `hot-reload/Nested` with `maxValueNesting`, which the replay does not treat as expected
+### 🟡 Fixed - RF63 The nightly replay fails on a known difference: in a release build Rust stops `hot-reload/Nested` with `maxValueNesting`, which the replay does not treat as expected
 
 - **Severity:** High
 - **Confidence:** High
@@ -2365,6 +2365,18 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   nesting at 256 in the TypeScript session. Either way extend `docs/nx-ir-format.md` (line 1497),
   which names only the host-boundary case, to component state. Re-run a release-built sample before
   relying on the nightly.
+- **Fix:** Parity, by the owner's decision: the TypeScript session bounds component state at 256
+  levels as Rust's `Depths::check` does (`levelsOf` in `src/session/dispatch.ts`, called from
+  `patch` on the fields the patch supplies), failing with `nx-ir-resource-limit`,
+  `{ name: "maxValueNesting", value: 256 }` and Rust's message, so the replay needs no second
+  expected difference. Reproduced with a release-built emitter at the nightly's settings (seeds
+  91234000 to 91234005, 100 steps, 612 scripts): 3 `Nested` scripts failed before (seeds 91234000,
+  91234002, 91234004), 612 of 612 pass after. New test in `test/session-api.test.mjs` (63 taps of
+  `hot-reload/Nested` pass, the 64th fails naming the limit, is taken, and changes nothing else; in
+  process too). `docs/nx-ir-format.md` (*Input size* and the session paragraph), the README, the
+  `NxIrLimit` and `Limit` doc comments and the `rust-ir-runtime` and `typescript-ir-runtime` deltas
+  say that the bound covers component state in both sessions; the host boundary stays unbounded in
+  TypeScript. Recorded in design.md, *As built (the 2026-12-10 06:25 review)*.
 
 ### 🔴 Open - RF64 The nightly's new half roughly doubles its run with little margin under the new limit, and a Rust failure in the no-reload run is not named by seed
 

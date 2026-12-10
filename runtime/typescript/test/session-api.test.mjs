@@ -814,6 +814,25 @@ check("spec: a dispatch whose handler fails is still taken", () => {
   assert(flushInto(session, mirror) !== undefined, "the next dispatch runs");
 });
 
+check("a patch that nests component state past 256 levels fails naming maxValueNesting, as Rust's does (RF63)", () => {
+  // Each tap wraps the chain four deep: 1 + 4n records after n taps, so the 64th is the first past 256.
+  const { session, mirror } = open("hot-reload", "Nested");
+  for (let taps = 0; taps < 63; taps += 1) {
+    session.dispatch(tap(session, mirror, 0));
+  }
+  assert(flushInto(session, mirror) === undefined, "a chain no body reads writes no batch");
+  const before = $session.dump(session);
+  const found = failure(() => session.dispatch(tap(session, mirror, 0)));
+  equal([found.code, found.limit], ["nx-ir-resource-limit", { name: "maxValueNesting", value: 256 }]);
+  equal(found.message, "A value nests more than 256 levels deep.");
+  const after = $session.dump(session);
+  equal(after.inbound, before.inbound + 1, "the failed dispatch is taken");
+  equal({ ...after, inbound: 0 }, { ...before, inbound: 0 }, "the session after the failed dispatch");
+  // In process too, and the session goes on.
+  equal(failure(() => session.dispatchActions([{ token: handlersOf(mirror)[0], action: TAPPED }])).limit.name, "maxValueNesting");
+  session.flush();
+});
+
 // ----------------------------------------------------------------------------- the write barrier
 
 check("no module outside live.ts writes a slot of the live tree but through the write barrier", () => {

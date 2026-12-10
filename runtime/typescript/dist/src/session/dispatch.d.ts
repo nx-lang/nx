@@ -22,3 +22,5 @@ export declare function itemOf(engine: Engine, scope: ScopeRef): Id | undefined;
  * action runs the handler bound to that emit, and anything else is added to `effects`.
  */
 export declare function runHandler(engine: Engine, handler: ActionHandlerValue, action: Readonly<Record<string, NxCanonicalValue>>, depth: number, effects: Produced[]): void;
+/** How deeply a value of component state may nest, a handler's capture counting as a level: the Rust runtime's bound. */
+export declare const MAX_VALUE_NESTING = 256;

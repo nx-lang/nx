@@ -286,7 +286,10 @@ dispatch whose batch was taken and whose handler then failed still spends its se
 failed `flush` or `reset` goes back to the last successful flush: the inputs since are discarded,
 and the first diagnostic's `note` names them, as `Discarded inputs: setArguments, dispatch 3.`
 The limits are those of a render (*Limits*), given under `limits` by the names diagnostics use, and
-`maxBatchCells` binds each batch.
+`maxBatchCells` binds each batch. One bound is fixed, as it is in the Rust session: a state patch
+may not leave a field it supplies nested more than 256 levels deep (a list, a record and a
+handler's capture each count as a level), and the dispatch that would fails with
+`nx-ir-resource-limit` naming `maxValueNesting` and patches nothing.
 
 ### Realized items
 

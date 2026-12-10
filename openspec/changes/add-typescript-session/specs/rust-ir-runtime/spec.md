@@ -10,9 +10,10 @@ and for evaluating once `maxComponentDepth` for the nesting of component instanc
 `maxLiveNodes` for the nodes live in the stream and `maxLiveItems` for the rows and leaf items a
 session holds; those last five apply to every call of a session as well. `maxBatchCells`, for the
 cells of one batch, SHALL apply to a session's batches only, since evaluating once hands no batch to
-a host. The limits only the Rust runtime has SHALL be named `maxStackBytes` for the native stack an
-evaluation may use and `maxValueNesting` for the nesting of a value at the host boundary or in
-component state. A diagnostic with any other code SHALL carry no limit.
+a host. The limit only the Rust runtime has SHALL be named `maxStackBytes`, for the native stack an
+evaluation may use. The nesting of a value at the host boundary or in component state SHALL be
+named `maxValueNesting`, which the TypeScript runtime's session names too for component state. A
+diagnostic with any other code SHALL carry no limit.
 
 #### Scenario: The operation budget is named
 - **WHEN** an evaluation fails for an exhausted operation budget of five thousand
