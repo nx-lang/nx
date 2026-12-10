@@ -228,7 +228,8 @@
       bitmasks for exact holes; dynamic records for the rest; unit tests hole by hole on the
       corpus programs. *Done in part: exact reads are derived, tested node by node and run without
       a frame or a track; the per-instance bitmask is not built (an exact hole still records its
-      static cells), for the reason and the remaining cost in the design's As built (part C1).*
+      static cells) and is moved to D10's *Later*, for the reason and the remaining cost in the
+      design's As built (part C1); open question 16 asks the owner to accept it.*
 - [x] 11.2 Reference-first equality in the cutoff and in record checks. *Already there
       (`sameWritten` tests `===` first at every site); measured, nothing more to adopt.*
 - [x] 11.3 `value-sink.ts`: `renderOnce` runs the commit's numbering and checks and replays to the
@@ -244,8 +245,10 @@
 - [x] 11.5 Bench workloads: D13's table on the runtime's harness, reported in the PR; whether
       unwrapped scalars in `SinkValue` pay off, measured and recorded. *The table is in As built
       (part C1); on the harness's isolated steps `question-flow` and `components` are above their
-      gates, on the interleaved measurement the stage 1 figures came from they are met; the two
-      tracked `rows` targets are missed. Unwrapped scalars: bounded from the profile at 2.7%, not
+      gates; on the interleaved measurement the stage 1 figures came from (`bench/run.mjs
+      --interleave`) `large-catalog` and `question-flow` are met and `components` `root` is at
+      its 4x gate; the two tracked `rows` targets are missed. Open questions 15 and 16 ask the
+      owner which reading the gates take and whether the misses are accepted. Unwrapped scalars: bounded from the profile at 2.7%, not
       adopted.*
 - [x] 11.6 The design's *Findings for Rust*: each variant that paid off, with numbers; README notes.
 

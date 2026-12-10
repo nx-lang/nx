@@ -2781,7 +2781,7 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   `-value` in `neg` fails neither, because no exact read of the corpus negates a slot (a corpus
   gap, not a test gap: the check would see it on such a read).
 
-### 🔴 Open - RF71 D10 and the task list still say what part C1 did not do, and the gate misses have no open question for the owner
+### 🟡 Fixed - RF71 D10 and the task list still say what part C1 did not do, and the gate misses have no open question for the owner
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2803,8 +2803,18 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   or reopen the task part as its own unchecked item; add an open question asking the owner which
   measurement D13's gate reads and whether the C1 misses (harness-step ratios, `rows` targets, gate
   3 before C2) are accepted; and correct the two wordings.
+- **Fix:** D10's stage 2 item is "Static slot reads" (an exact hole runs without a frame or a read
+  track, its record taken from the image), and the per-instance bitmask is under *Later* with *As
+  built*'s reason and what it would save; task 11.1's note says so. *Open Questions* 15 asks which
+  measurement D13's gates read (recommended: `bench/run.mjs --interleave`, RF73) and 16 lists the
+  C1 misses for the owner's written decision (gate 3 on create 1k, gate 4 on the JS heap now that
+  the bench pages keep a session alive, the D13 readings, the tracked `rows` figures, the bitmask),
+  marked pending the owner's decision on gate 3. The two wordings are corrected: "6,885 of the
+  13,180 nodes in the modules' node tables", and the condition named as the operation budget
+  (`maxOperations`, `remaining`), with `maxFuel` said to be always set. The misses themselves stay
+  open for the owner; nothing here accepts them.
 
-### 🔴 Open - RF72 The tier explanation of the in-page create-1k gap is not what a measurement in the page shows: after the five warm-ups the click is near its steady state
+### 🟡 Fixed - RF72 The tier explanation of the in-page create-1k gap is not what a measurement in the page shows: after the five warm-ups the click is near its steady state
 
 - **Severity:** Medium
 - **Confidence:** Medium
@@ -2834,8 +2844,31 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
   traced row) and split the traced script into the build, the sink's DOM work and the rest; then
   restate the cause in *As built* and in *Findings for Rust*, or keep the tier explanation with the
   measurement that shows the sixth click far from its steady state.
+- **Fix:** Measured, and the cause is neither the tiers alone nor the trace. The benchmark forces
+  a last-resort collection before the timed click; the first-build pages disposed their session
+  as soon as it was built, so at that collection nothing of the engine's was alive and V8 marked
+  74 optimized functions "embedded weak objects cleared" (`--trace-deopt`), and the click then
+  finished 93.5 Maglev and 17 TurboFan compilations (React's: 5 and 1.5). The engine's part of the
+  handler, untraced: 41.3 ms after the last-resort collection, 33.7 after a plain major one, 18.5
+  to 19.8 after a minor one or none, 13.1 after 30 warm-ups and none, 41.6 after 30 warm-ups and
+  the collection. Tracing costs under 3 ms (handler 46.8 untraced, 49.6 traced). The review's
+  point holds in part: with no collection the sixth click is 20 ms of engine to the thirty-first's
+  13. `bench/jfb/nx/sink.js` and `ts.js` now keep the shown session until the next build replaces
+  it, as React, Solid and the sdk-wasm column keep theirs; with it the collection clears no weak
+  objects and the harness's create 1k goes from 1.42x React (107.1 / 75.5 ms, script 54.1 / 16.0)
+  to 1.23x (89.2 / 72.4, script 33.7 / 15.4), four alternating passes of 5 iterations; create 10k
+  1.14x to 0.99x. The memory row now counts the live session: JS heap 6.05 MB against React's
+  4.68, where 4.10 was of a disposed session, so gate 4 is not met either (open question 16).
+  *As built (part C1)* has a new section, *Where the create-1k time goes*, with the evidence, the
+  fairness argument and the remaining click by part (script 34.3 ms to React's 15.7: engine 19.1,
+  sink 8.3, attach 1.2, scavenges 5.3 in 6 against React's 2.8 in 2; layout and paint equal); "less
+  garbage will not do it" is withdrawn (allocation is about 0.4 ms of scavenges a megabyte in this
+  protocol), the three items that might together reach 1.10x are listed with rough effort, and the
+  *Findings for Rust* line is rewritten. Gate 3 is still missed. No further cheap fix was found: a
+  session pinned forever gains nothing over the kept one (26.9 against 28.7 ms). The harness's
+  report and the web README say the pages keep their session.
 
-### 🔴 Open - RF73 The measurement on which D13's gates are met is not in the repository
+### 🟡 Fixed - RF73 The measurement on which D13's gates are met is not in the repository
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2854,6 +2887,18 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
 - **Recommendation:** Add the interleaved measurement to the harness (a `--interleave` mode of
   `bench/run.mjs` or a `bench/render-ratio.mjs`), name it in *As built* beside the numbers, and give
   the `components` ratios with the spread of a few runs.
+- **Fix:** `bench/run.mjs --interleave` (`measureInterleaved` and `renderPairs` in
+  `bench/measure.mjs`, `sampleWarm`'s `together` in `bench/sample.mjs`): for each root with an
+  `evaluate` and a `render` step, the two are warmed in turn and sampled in turn in one isolate, in
+  each of 5 isolates, and the median, least and largest ratio are reported and written to
+  `bench/out/render-ratio.json`. `bench/core.test.mjs` checks the pairing and one measurement.
+  Three runs (150 samples): `large-catalog` 0.76 to 0.80x, `question-flow` 1.52 to 1.67x,
+  `components` `labels` 3.5 to 3.6x and `root` 3.97 to 4.01x (single isolates 3.1 to 6.2x). D13's
+  table, the README and task 11.5 name the mode and carry these numbers; `components` `root` is
+  on its 4x gate, not under it as the uncommitted script's 3.4x had it, which *As built* and open
+  question 15 now say. (Warming each call alone first and only sampling in turn gave 4.9 to 5.2x
+  for `components`: the ratio depends on the engine having seen both before it optimizes either,
+  so the mode warms them together.)
 
 ### Verification of RF59 and RF65 to RF67 (2026-12-10 09:26)
 

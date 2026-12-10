@@ -591,15 +591,16 @@ conformance and stress runs are their test.
 
 In stage 2:
 
-- **Static slot reads, per-instance dirty bitmasks.** At derivation, a hole of a stream template
+- **Static slot reads.** At derivation, a hole of a stream template
   is *exact* when its body, as the templates section gives it, reads only slots of the template's
   scope (props, state, a loop's item and index, and `let` slots of that scope), reads every one of
   them on every path (no `if`, `match`, `&&`, `||` or `??` before a read), calls no function (any
   call disqualifies it in this stage, a pure one included) and reads no environment value. For an
-  exact hole the static read set equals the dynamic record, so a slot change sets bits in the
-  instance's mask instead of walking per-hole subscriber lists, and the hole records no slot
-  reads. Every other hole keeps its dynamic record. The derivation is a pure function of the
-  image, unit-tested hole by hole on the corpus programs.
+  exact hole the static read set equals the dynamic record, so the hole is run without a frame or
+  a read track and its record is taken from the image. Every other hole keeps its dynamic record.
+  The derivation is a pure function of the image, unit-tested hole by hole on the corpus programs.
+  (As first written this item also had per-instance dirty bitmasks in stage 2; part C1 did not
+  build them and they are under *Later*.)
 - **Reference-first equality.** `Object.is` before the structural comparison of the cutoff and of
   record checks; values are immutable, so it is exact. "Update every 10th" then compares 900
   unchanged rows by reference.
@@ -610,6 +611,13 @@ In stage 2:
 
 Later, each in its own change:
 
+- **Per-instance dirty bitmasks for exact holes** (moved here from stage 2 by part C1, RF71; the
+  owner confirms in open question 16). A slot change would set bits in the instance's mask instead
+  of walking per-hole reader sets, and an exact hole would record no slot reads. The mask changes
+  the order in which a flush meets its marked holes, which decides the order of ops in a batch and
+  where the fuel runs out, so it has to be proved equal to Rust's first. What it would save:
+  recording is about 5% of a cold build's samples, and the readers and cell lists about 15% of
+  what a live session of 1,000 rows retains (*As built (part C1)*).
 - **Collection-granular invalidation via update-record paths.** It needs the update record's path
   carried from `State.Update` to the cells, a change to `update-records` semantics in both
   runtimes; measure against the gate first.
@@ -1570,9 +1578,11 @@ closure, and records the cells of the slots the image names, a list of exactly o
 holes. A closure that meets anything it does not handle (a value of another kind, a nesting past
 its bound, any failure) answers `INEXACT` and the hole runs the ordinary way from the start, so
 the failure, its position and the fuel are the ordinary path's. Exact reads are taken only when
-the bodies are the IR's own, no fuel limit is set for the evaluation (`remaining` is infinite; the
-hole's charge is made either way and is the same number) and the nesting bound holds. On the
-corpus 6,885 of 13,180 template nodes derive as exact (2,019 of them read a slot) and 112 of 132
+the bodies are the IR's own, the evaluation has no operation budget (`maxOperations`, which is
+`remaining` and which a session and a render never set; the session's fuel, `maxFuel`, is always
+set, and the hole's charge to it is made either way and is the same number) and the nesting bound
+holds. On the corpus 6,885 of the 13,180 nodes in the modules' node tables derive as exact (every
+node is counted, not only those a template places; 2,019 of the 6,885 read a slot) and 112 of 132
 plain `if`s have an exact condition; `test/session-static-reads.test.mjs` checks the derivation
 node by node against the rule walked by the test itself, checks each read's answer over frames,
 and renders all 516 render-once entry points with exact reads and with them off, comparing value
@@ -1638,9 +1648,9 @@ medians of 150 samples in the middle isolate of 3.
 
 | Workload | Start of part C1 | Now | Gate / target |
 | --- | --- | --- | --- |
-| `renderOnce` / `evaluateFunction`, `large-catalog`, the two interleaved in one process | 1.45 to 1.53x | 0.70x (648 µs / 919 µs) | 1.3x / 1.1x: met |
-| the same, `question-flow` `definition` | 3.30x | 1.51x (367 / 244 µs) | 2.0x / 1.5x: gate met |
-| the same, `components` `labels` and `root` | 5.4 to 7.5x | 3.5x and 3.4x (14.9 / 4.3 µs, 17.6 / 5.2 µs) | 4x / 3x: gate met |
+| `renderOnce` / `evaluateFunction`, `large-catalog`, the two in turn in one isolate (`bench/run.mjs --interleave`) | 1.45 to 1.53x | 0.76 to 0.80x (606 µs / 754 µs) | 1.3x / 1.1x: met |
+| the same, `question-flow` `definition` | 3.30x | 1.52 to 1.67x (269 / 161 µs) | 2.0x / 1.5x: gate met |
+| the same, `components` `labels` and `root` | 5.4 to 7.5x | 3.5 to 3.6x and 4.0x (7.09 / 1.99 µs, 11.6 / 2.93 µs) | 4x / 3x: `labels` under the gate, `root` at it |
 | `large-catalog`, the harness's steps (each alone in its isolate) | 2.24x (2.13 ms / 952 µs) | 0.57x (771 µs / 1.35 ms) | |
 | `question-flow`, the harness's steps | 10.4x (1.36 ms / 131 µs) | 2.41x (386 / 160 µs) | above the 2.0x gate |
 | `components`, the harness's steps | 38x and 31x (124 / 3.25 µs, 148 / 4.82 µs) | 7.9x and 6.7x (15.9 / 2.01 µs, 15.9 / 2.36 µs) | above the 4x gate |
@@ -1653,9 +1663,18 @@ medians of 150 samples in the middle isolate of 3.
 Two readings need saying. The stage 1 ratios in D13's table (2.7x, 5.7 to 6.1x) agree with the
 interleaved measurement at the start of this part and not with the harness's isolated steps,
 where `evaluateFunction` alone in an isolate runs about twice as fast as it does beside the
-session engine; on the measurement the stage 1 figures came from, the three gates are met, and on
-the harness's own steps the two small programs are above their gates. Both are in the table so the
-owner can choose which the gate reads. And a select on `rows` re-runs every row, since each row's
+session engine. The interleaved rows are now a mode of the harness (RF73): `node bench/run.mjs
+--interleave` warms the two calls of a root in turn and samples them in turn in one isolate, in
+each of 5 isolates, and reports the median of the isolates' ratios. The table has the range of
+three such runs (150 samples) and the times of the last; single isolates gave 0.73 to 0.86x,
+1.46 to 1.80x, 3.1 to 4.7x for `labels` and 3.3 to 6.2x for `root`. An earlier text of this table
+had 0.70x, 1.51x, 3.5x and 3.4x from a script that was not committed; the mode reproduces the
+first three and puts `components` `root` at 4.0x (3.97, 3.99 and 4.01 in the three runs), on the
+gate and not under it. On the interleaved reading the `large-catalog` and `question-flow` gates
+are met and `components` is at its gate; on the harness's own steps the two small programs are
+above their gates. Which reading the gate takes is the owner's (open question 15).
+
+A select on `rows` re-runs every row, since each row's
 class reads the selected id; 0.15 ms is the cost of two rows, and reaching it needs the row's
 comparison to be keyed by the selection (a selector, or D10's later collection-granular
 invalidation), not a faster engine. It is a tracked figure and not a gate.
@@ -1700,25 +1719,132 @@ React's own create 1k ranged 57.8 to 93.8 ms in one run, so a ratio here is good
 | End of the part (10 iterations) | 71.0 ms | 129.6 ms | 1.83x | 16.0 / 57.4 ms |
 
 The ratio moves with React's time more than with ours; the script column is the steadier one, and
-it went from 68 ms to between 49 and 57. **Gate 3 (no row above 1.10x) is not met**, and the
-10 ms of script part H asked for was found but 40 ms remain against React's 16. The in-page probe
-shows where it is not: the build of 1,000 `app.nx` rows is 9.5 ms in the page (14.3 at the
-start), 10.3 with its batch, about 19 with the spike's sink. The click's script is three to five
-times the probe's because of what runs it. A trace of the timed click has 89 Maglev compilations
-finishing during it, 7.8 ms of scavenges and 7.2 ms of incremental marking: after the
-benchmark's five warm-up clicks most of the engine is still in baseline and Maglev code, where
-the probe, run dozens of times, measures TurboFan's. Node reproduces it: the same build takes
-about 16 ms with TurboFan, 54 ms with `--maglev --no-turbofan` (77 at the start of the part) and
-70 ms with `--no-opt` (80). So the work of this part, which removed allocation, took half off the
-TurboFan build, 30% off the Maglev one and 12% off the baseline one, and the click runs mostly in
-the last two.
+it went from 68 ms to between 49 and 57 in these runs. The rows above were all measured with the
+first-build pages disposing each session as soon as it was built, which the next section shows
+added about 20 ms to that script; with that corrected the spike's create 1k is about 1.23x
+React's. **Gate 3 (no row above 1.10x) is not met.**
 
-What that says about closing the rest: less garbage will not do it. The engine executes too much
-generic code per row for the lower tiers (a scope walk, a computation, a record and a cutoff for
-each of a row's holes). The variants that cut the count rather than the cost are D10's
-later ones, a typed-array live tree and per-template codegen (stage 5), and a smaller one that
-fits this stage: running a row's exact holes as one computation over one frame. None was started
-here; the gate miss follows D12's rule and is the owner's to decide.
+**Where the create-1k time goes (RF72).** An earlier text of this section said the timed click's
+script was three to five times the probe's because five warm-up clicks leave the engine in
+baseline and Maglev code, and concluded that less garbage would not help. The review measured a
+sixth click without the benchmark's forced collection and found it near its steady state. Both
+were partly right, and the cause is neither: it is the collection the benchmark forces before
+the timed click (`window.gc` with `flavor: 'last-resort'`, as upstream), met by a page that had
+no session alive.
+
+*The evidence.* Chromium 1243, the `nx-sink` page and React's, a fresh page for each number, 8
+pages each unless said; the click's handler timed in the page with `performance.now()` and no
+tracing, and "engine" the part of it from `startSession` to the sink's `begin` (the build and its
+commit), from marks.
+
+| Before the timed click | React, handler | Spike (session disposed at once), handler | of it, engine |
+| --- | --- | --- | --- |
+| 5 warm-ups, the last-resort collection (the harness) | 19.7 ms | 51.5 ms | 41.3 ms |
+| 5 warm-ups, a plain major collection | 11.8 | 44.3 | 33.7 |
+| 5 warm-ups, a minor collection | 11.4 | 30.4 | 18.5 |
+| 5 warm-ups, no collection | 9.0 | 29.6 | 19.8 |
+| 30 warm-ups, no collection | 11.3 | 23.0 | 13.1 |
+| 30 warm-ups, the last-resort collection | 15.8 | 54.0 | 41.6 |
+
+- *It is the collection, not the number of warm-ups.* A major collection doubles the engine's
+  part whether 5 or 30 clicks came before it; a minor one changes nothing.
+- *It is not the trace.* The same click untraced, traced with the harness's categories and traced
+  with `devtools.timeline` alone has a handler of 46.8, 49.6 and 48.4 ms, and the traced script
+  (50.0 ms) is the handler.
+- *What the collection does.* With `--trace-deopt`, the forced collection marks 74 of the engine's
+  optimized functions for deoptimization with the reason "embedded weak objects cleared" (and 27
+  for "allocation site tenuring changed", 8 for "field type changed"). Optimized code holds the
+  hidden classes it was compiled for weakly; the page had disposed its session as soon as it was
+  built, so at the collection no object of the engine's was alive, every such class was cleared,
+  and the code went with it. In the timed click that follows, 93.5 Maglev and 17 TurboFan
+  compilations finish (medians of 4 pages, V8's trace categories), where React's click has 5 and
+  1.5: the engine runs from its first tier again. This is the "89 Maglev compilations" the
+  earlier text saw; they were the collection's doing.
+- *With a session alive* (the page keeps the session of the build it shows until the next build
+  replaces it), the collection marks none for cleared weak objects (33 for allocation-site
+  tenuring), the click has 24.5 Maglev and 9.5 TurboFan compilations, and the engine's part is
+  28.7 ms after the last-resort collection (41.2 disposed, the same run), 21.1 after a plain major
+  one (37.1) and 21.2 after none (19.3). A session of two rows that is never released gives the
+  same within noise (26.9 ms; 25.3 with both), so nothing more is to be had by keeping shapes
+  alive.
+- *The review's reading holds in part too:* with no collection the sixth click's engine part is
+  about 20 ms where the thirty-first's is 13, and 11 TurboFan compilations are still finishing in
+  it. Five warm-ups do not bring the engine to its last tier; React's click is about the same at 5
+  and at 30.
+
+*Is keeping the session fair?* It is what the other columns do and what a page does. React's
+column keeps its root, its fibers and its state between clicks, Solid's its signals, and the
+sdk-wasm column its session; a page that shows a build has the session that made it for as long
+as it shows it, and part C2's column will hold one session for the whole run. The two first-build
+columns (`bench/jfb/nx/sink.js` and `ts.js`) now keep the shown session and dispose it when the
+next build has replaced it; the sdk-wasm column already holds its session and runs no V8 code of
+the engine, and the probe forces no collection, so neither changes. The cost of fairness is on the
+memory row: the JS heap after creating 1,000 rows was 4.10 MB when the page had already disposed
+the session, and is **6.05 MB with the session alive, against React's 4.68 (1.29x)**; the byte
+path's page 7.05 MB. Gate 4 on the JS heap, which read as met for a first build, is not met by a
+live session at this commit (open question 16).
+
+*The harness, before and after.* `bench-jfb.mjs --iterations 5 --memory 1`, four passes of each
+page version in alternation, this container; medians of the 20 iterations, script the median of
+the passes' medians, and in brackets the passes' own ratios.
+
+| Create 1k | React 19 | Spike | Ratio | Script, React / spike | Byte path + `DomApplier` | Ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| Session disposed at once (before) | 75.5 ms | 107.1 ms | 1.42x (1.27 to 1.72) | 16.0 / 54.1 ms | 122.3 ms | 1.62x |
+| Session kept (now) | 72.4 ms | 89.2 ms | 1.23x (1.15 to 1.50) | 15.4 / 33.7 ms | 90.0 ms | 1.24x |
+
+Create 10k went from 1.14x to 0.99x for the spike (script 369 to 344 ms against React's 224 to
+233) and is 1.02x on the byte path. One pass's ratio moves between 1.15 and 1.50 on the same
+code, so this container cannot resolve a 1.10x gate; the quiet machine of open question 5 has to.
+
+*What is left, by part.* The timed click of the harness's protocol, traced with its categories, the
+parts taken from user-timing marks in a copy of the page and the collector's events assigned to
+the part they fall in; medians of 10 pages, ms.
+
+| Part of the click | React 19 | Spike, session kept | Spike, session disposed (before) |
+| --- | --- | --- | --- |
+| Click to the end of the commit | 71.6 | 90.3 | 114.3 |
+| Script | 15.7 | 34.3 | 55.2 |
+| of it: the engine's build and commit, without its scavenges | | 19.1 | 36.3 |
+| of it: the sink building the DOM, detached, without its scavenges | | 8.3 | 8.5 |
+| of it: attaching it to the document | | 1.2 | 1.4 |
+| of it: scavenges (count) | 2.8 (2) | 5.3 (6) | 8.6 (8) |
+| of it: React's render and commit, without its scavenges | 12.9 | | |
+| Style, layout, pre-paint, paint and commit after the script | 55.9 | 57.7 | 62.8 |
+
+The work after the script is the same DOM and the same within noise. The whole gap is script:
+18.6 ms, of which the sink's DOM work alone (9.5 ms) is three quarters of what React spends on
+everything, the engine is 19.1 ms where the probe's steady build is 7 to 8, and the collector 2.5 ms
+more than React's. A build allocates 14.4 MB, and after the forced collection has shrunk the new
+space that is six scavenges where React's click has two, about 0.4 ms for each megabyte allocated:
+so in the benchmark's protocol allocation does count, and the earlier "less garbage will not do
+it" is withdrawn. Rounds 1 and 2 and exact reads did reach the click: its script went from 68 ms
+to 54 with the session disposed.
+
+*What would close it.* 1.10x of React's 71.6 ms is 78.8 ms, so the script has to come down by
+about 11.5 ms, from 34 to about 23. No one part holds that much, and no cheap change that keeps the
+batches was found (keeping more alive gains nothing, as above; the rest is the three items
+below). In order of what each can give:
+
+1. *The engine's CPU per row after a collection, 19 ms against 7 to 8 at its best.* What separates
+   the two is code that is still tiering up (33 functions lose their code at every forced
+   collection because an allocation site's tenuring changed, and five warm-ups do not finish
+   TurboFan), so the amount of distinct generic code a row runs is what counts. The variant that
+   fits this stage is running a row's exact holes as one computation over one frame; D10's later
+   ones are per-template codegen and the typed-array tree. Perhaps 4 to 6 ms for the first, about
+   a week with its proof that op order and fuel are unchanged; the later ones are stage 5.
+2. *The sink, 9.5 ms.* The spike is a first cut; part C2's `DomSink` is to be written anyway.
+   Solid's whole create-1k script was 7.3 ms in part H's run, so 3 to 4 ms is plausible from one
+   clone of a row's template with direct child paths and no per-node bookkeeping the first build
+   does not need.
+   Part of C2, a few days of it.
+3. *Allocation, 14.4 MB a build.* Halving it is worth about 2.5 ms of scavenges and brings the
+   count to React's; the profile's next entries are the per-hole records and the op objects. A
+   few days.
+
+All three together reach about 23 ms on these estimates, with nothing to spare, and the gate's
+ratio on a shared machine moves by more than the margin. That is the state the owner decides on
+(open questions 15 and 16): the miss follows D12's rule.
 
 **Findings for Rust (task 11.6).** Each with what it measured here; none changes Rust in this
 change, and the Rust runtime may already do some.
@@ -1734,12 +1860,17 @@ change, and the Rust runtime may already do some.
   session retained, 15% (with exact-size lists, 5.45 to 3.75 MB).
 - *`renderOnce` with no batch and no mirror.* The value read from the op log with a cached plan
   per template, and a commit that only checks, with the templates found encodable remembered per
-  schema: `renderOnce` over `evaluateFunction` from 1.5x to 0.7x on `large-catalog`, 3.3x to 1.5x
-  on `question-flow`, about 6x to 3.5x on `components`; the least heap of a 4,990-row render from
+  schema: `renderOnce` over `evaluateFunction` from 1.5x to 0.8x on `large-catalog`, 3.3x to 1.5
+  to 1.7x on `question-flow`, about 6x to 3.5 to 4.0x on `components`; the least heap of a 4,990-row render from
   89 MB to 55.
 - *Reference-first equality* was already there in both runtimes' shape and measures nothing more.
-- *What did not pay off as hoped:* allocation cuts do not move a click measured after five
-  warm-ups in a browser; that finding is V8's tiers and does not carry to Rust.
+- *What does not carry:* about half of the in-page script gap was V8's, not the engine's design. A
+  page that disposes its session at once lets a forced collection clear the hidden classes
+  optimized code holds weakly, and the next build runs unoptimized (*Where the create-1k time
+  goes*); Rust has no tiers to lose. What does carry is the smaller finding beside it: allocation
+  is paid again as collector time (six scavenges for a 14.4 MB build against React's two), which
+  for Rust is allocator time, so the frame, list and record savings above are worth measuring
+  there.
 
 ## Risks / Trade-offs
 
@@ -1831,3 +1962,32 @@ review thread and wait for the owner's confirmation.
     `DomApplier` in its column), with the rows' clicks taken by a listener on a factory around the
     table; the factory's `reconcile` stays only in a comparison column, if at all. Part H's app is
     not rewritten before the owner answers. *Owner decision (2026-12-10): no, as recommended.*
+15. **Which measurement do D13's `renderOnce` / `evaluateFunction` gates read (RF71, RF73)?** The
+    harness's table times each call alone in an isolate of its own; `bench/run.mjs --interleave`
+    times the two in turn in one isolate. `evaluateFunction` alone runs about twice as fast as it
+    does in an isolate that has run the session engine, so the two readings differ by that much on
+    small roots: `question-flow` 2.41x alone and 1.52 to 1.67x interleaved (gate 2.0x),
+    `components` 6.7 to 7.9x alone and 3.5 to 4.0x interleaved (gate 4x). **Recommended:** the
+    interleaved mode, the median of 5 isolates: a host that renders has loaded and run both, the
+    stage 1 figures the gates were set from were taken that way, and it is now reproducible from
+    the repository. On it `components` `root` is at 4.0x, on the gate, which question 16 covers.
+16. **Are part C1's misses accepted (RF71, RF72)?** D12's rule keeps the change open until the
+    owner accepts a miss in writing in *As built*. *Pending the owner's decision on gate 3.* The
+    misses, with their numbers in *As built (part C1)*:
+    - *Gate 3 on create 1k:* the spike is about 1.23x React 19 (89.2 ms to 72.4; script 33.7 ms to
+      15.4) once the bench pages keep their session alive, 1.42x before. *Where the create-1k time
+      goes* has the parts and the three items (engine work per row, the sink, allocation) that
+      together might reach 1.10x; none is cheap, and the remaining seven rows are not measurable
+      before part C2.
+    - *Gate 4 on the JS heap:* 6.05 MB with the session of 1,000 rows alive against React's 4.68.
+      The 4.10 MB reported before was of a page that had disposed its session.
+    - *D13:* on the harness's isolated steps `question-flow` (2.41x) and `components` (6.7 to
+      7.9x) are above their gates; interleaved, `components` `root` is at 4.0x. The tracked `rows`
+      figures (a first build in the page at half React's script, a select under 0.15 ms) are
+      missed and are not gates.
+    - *Task 11.1's per-instance bitmask* was not built and is moved to D10's *Later*.
+
+    **Recommended:** accept the D13 reading of question 15 and the move of the bitmask; decide
+    gate 3 and gate 4 after part C2's gate run on the quiet machine, where all nine rows and a
+    session's real memory exist, with the three items of *Where the create-1k time goes* as the
+    work to schedule if they still miss.
