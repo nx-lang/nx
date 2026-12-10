@@ -2,6 +2,10 @@
 // and NX in headless Chromium, on the benchmark's nine rows, with its keyed checks, CPU slowdowns,
 // warm-ups and trace-based timing.
 //
+// The detector script, the row steps and the trace rule below are adapted from js-framework-benchmark
+// (https://github.com/krausest/js-framework-benchmark, Apache-2.0; see
+// bench/jfb/vendor/LICENSE-js-framework-benchmark), changed to run on playwright-core.
+//
 //   node scripts/bench-jfb.mjs [options]
 //
 //   --runs <n>         full runs; a row's value is the median of its runs' medians (default 1)
@@ -11,7 +15,8 @@
 //   --apps <a,b>       the apps to run (react, solid, nx-wasm, nx-ts, nx-sink)
 //   --rows <a,b>       the rows to run, by id (01_run1k ... 09_clear1k_x8)
 //   --check            build and run the keyed checks only
-//   --out <file>       the JSON result (default bench/jfb/results/<date>.json; "-" writes none)
+//   --out <file>       the JSON result (default bench/jfb/results/<date>.json, or <date>-2.json and
+//                      so on when that exists; "-" writes none)
 //   --markdown <file>  also appends the markdown report to this file (a CI job summary)
 //
 // CHROME names the browser (default: playwright-core's Chromium). The NX apps are built first:
@@ -49,7 +54,9 @@ const runs = gate ? 5 : Number(option("--runs", 1));
 const iterations = Number(option("--iterations", 15));
 const memoryIterations = Number(option("--memory", 5));
 const date = new Date().toISOString().slice(0, 10);
-const outFile = option("--out", path.join(jfbDir, "results", `${date}.json`));
+const outFile = option("--out", undefined);
+/** Tries of one iteration (or memory sample, or check) before it is recorded as dropped. */
+const ATTEMPTS = 3;
 const markdownFile = option("--markdown", undefined);
 
 // ------------------------------------------------------------------------------------------------
@@ -69,9 +76,12 @@ const ALL_ROWS = [
 ];
 const CREATE_ROWS = ["01_run1k", "07_create10k"];
 
+// `ariaHidden`: the app writes upstream's `aria-hidden="true"` on the remove glyph, which its keyed
+// check then requires; NX's parser does not yet take a hyphenated attribute name (specs/future.md).
+// `testOnly`: run only when `--apps` names it.
 const APPS = [
-  { key: "react", name: "React 19", path: "/react-hooks/index.html", rows: ALL_ROWS, session: true },
-  { key: "solid", name: "Solid", path: "/solid/index.html", rows: ALL_ROWS, session: true },
+  { key: "react", name: "React 19", path: "/react-hooks/index.html", rows: ALL_ROWS, session: true, ariaHidden: true },
+  { key: "solid", name: "Solid", path: "/solid/index.html", rows: ALL_ROWS, session: true, ariaHidden: true },
   { key: "nx-wasm", name: "NX sdk-wasm + DomApplier", path: "/nx-wasm/index.html", rows: ALL_ROWS, session: true },
   {
     key: "nx-ts",
@@ -86,11 +96,22 @@ const APPS = [
     path: "/nx-sink/index.html",
     rows: CREATE_ROWS,
     session: false
+  },
+  // A page that updates its rows in place, for the test that a non-keyed app is not reported.
+  {
+    key: "nonkeyed",
+    name: "Non-keyed test page",
+    path: "/test/nonkeyed.html",
+    rows: ALL_ROWS,
+    session: true,
+    ariaHidden: true,
+    testOnly: true
   }
 ];
 const appFilter = option("--apps", undefined)?.split(",");
 const rowFilter = option("--rows", undefined)?.split(",");
-const apps = APPS.filter((app) => appFilter === undefined || appFilter.includes(app.key));
+const apps = APPS.filter((app) => (appFilter === undefined ? !app.testOnly : appFilter.includes(app.key)));
+const nxApps = apps.filter((app) => app.key.startsWith("nx-"));
 
 /** js-framework-benchmark's rows: label, warm-ups, CPU slowdown and its init and run steps. */
 const ROWS = {
@@ -360,6 +381,11 @@ async function buildNx() {
   }
   const wasm = fs.readFileSync(path.join(buildDir, "nx.wasm"));
   sizes["nx-wasm"].module = { bytes: wasm.length, gzipped: gzipSize(wasm) };
+  return sizes;
+}
+
+function vendorSizes() {
+  const sizes = {};
   for (const [key, dir] of [
     ["react", "react-hooks"],
     ["solid", "solid"]
@@ -392,16 +418,20 @@ const nxPage = (entry) =>
   '<link href="/css/currentStyle.css" rel="stylesheet"/>\n</head>\n<body>\n<div id="main"></div>\n' +
   `<script type="module" src="/build/${entry}.js"></script>\n</body>\n</html>\n`;
 
+// Cross-origin isolation, which `performance.measureUserAgentSpecificMemory()` needs; every page
+// and resource is served from this origin.
+const ISOLATION = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" };
+
 function serve() {
   const server = http.createServer((req, res) => {
     const name = decodeURIComponent(req.url.split("?")[0]);
     const page = /^\/nx-(wasm|ts|sink|probe)\/index\.html$/.exec(name);
     if (page !== null) {
-      res.writeHead(200, { "content-type": "text/html" });
+      res.writeHead(200, { "content-type": "text/html", ...ISOLATION });
       res.end(nxPage(page[1]));
       return;
     }
-    const root = name.startsWith("/build/") ? jfbDir : vendorDir;
+    const root = name.startsWith("/build/") || name.startsWith("/test/") ? jfbDir : vendorDir;
     const file = path.join(root, path.normalize(name));
     if (!file.startsWith(root)) {
       res.writeHead(403);
@@ -414,7 +444,7 @@ function serve() {
         res.end();
         return;
       }
-      res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+      res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream", ...ISOLATION });
       res.end(data);
     });
   });
@@ -467,7 +497,7 @@ window.nonKeyedDetector_storeTr = function() {
 window.nonKeyedDetector_reset();
 `;
 
-/** The row markup the benchmark checks (`checkTRcorrect`); NX cannot yet write `aria-hidden`. */
+/** The row markup the benchmark checks (`checkTRcorrect`). */
 async function rowMarkup(page) {
   return page.evaluate(() => {
     const tr = document.querySelector("tbody>tr:nth-of-type(1000)");
@@ -490,6 +520,9 @@ async function rowMarkup(page) {
   });
 }
 
+/** Upstream's markup rule, with `aria-hidden` required only of the apps that can write it. */
+const markupHolds = (app, markup) => markup.tags && markup.classes && (!app.ariaHidden || markup.ariaHidden);
+
 async function keyedCheck(browser, base, app) {
   const page = await browser.newPage();
   try {
@@ -507,7 +540,7 @@ async function keyedCheck(browser, base, app) {
       await click(page, "#run");
       await containsText(page, "tbody>tr:nth-of-type(1000)>td:nth-of-type(1)", "2000");
       const fresh = await page.evaluate(() => document.querySelector("tbody>tr") !== window.firstRow);
-      return { keyed: fresh && markup.tags && markup.classes, scope: "create only", run: fresh, markup };
+      return { keyed: fresh && markupHolds(app, markup), scope: "create only", run: fresh, markup };
     }
     await page.evaluate(DETECTOR);
     await page.evaluate("window.nonKeyedDetector_instrument()");
@@ -529,7 +562,7 @@ async function keyedCheck(browser, base, app) {
     await containsText(page, "tbody>tr:nth-of-type(2)>td:nth-of-type(1)", "1003");
     result = await page.evaluate("nonKeyedDetector_result()");
     const remove = result.removedStoredTr;
-    return { keyed: run && swap && remove && markup.tags && markup.classes, scope: "full", run, swap, remove, markup };
+    return { keyed: run && swap && remove && markupHolds(app, markup), scope: "full", run, swap, remove, markup };
   } finally {
     await page.close();
   }
@@ -568,16 +601,23 @@ function traceDuration(trace) {
   const click = { ts: clickEvent.ts, end: clickEvent.ts + clickEvent.dur };
   const main = events.filter((e) => e.pid === pid && e.ph === "X" && typeof e.dur === "number");
   const kinds = new Set(["FireAnimationFrame", "TimerFire", "Layout", "FunctionCall"]);
-  let startFrom = click;
+  let startFrom = { ...click, name: "click" };
   for (const e of main) {
     if (e.ts > click.end && kinds.has(e.name) && e.ts + e.dur > startFrom.end) {
-      startFrom = { ts: e.ts, end: e.ts + e.dur };
+      startFrom = { ts: e.ts, end: e.ts + e.dur, name: e.name };
     }
   }
   const commits = main.filter((e) => e.name === "Commit" && e.ts > click.end).sort((a, b) => a.ts - b.ts);
-  const commit = commits.find((e) => e.ts > startFrom.end) ?? commits.at(-1);
-  if (commit === undefined) {
+  if (commits.length === 0) {
     throw new Error("no commit after the click");
+  }
+  // When no commit follows the last of those events, upstream logs it and takes the last commit
+  // after the click; so does this, and the iteration records it, so each cell counts its fallbacks.
+  let commit = commits.find((e) => e.ts > startFrom.end);
+  let fallback = null;
+  if (commit === undefined) {
+    commit = commits.at(-1);
+    fallback = { lastEvent: startFrom.name, commits: commits.length };
   }
   const end = commit.ts + commit.dur;
   // Script: the union of the JS events' intervals from the click to that commit.
@@ -600,7 +640,7 @@ function traceDuration(trace) {
   if (open !== null) {
     script += open[1] - open[0];
   }
-  return { total: (end - click.ts) / 1000, script: script / 1000 };
+  return { total: (end - click.ts) / 1000, script: script / 1000, fallback };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -622,7 +662,8 @@ async function measureRow(browser, base, app, id) {
     }
     await browser.startTracing(page, { screenshots: false, categories: CATEGORIES });
     await row.run.call(row, page);
-    await sleep(40);
+    // As upstream (`forkedBenchmarkRunnerPuppeteer.ts`), so the paint after the check is traced.
+    await sleep(100);
     const trace = await browser.stopTracing();
     if (row.slowdown !== undefined) {
       await client.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -633,7 +674,13 @@ async function measureRow(browser, base, app, id) {
   }
 }
 
-/** Memory after creating 1k rows: a forced collection, then `JSHeapUsedSize`, in MB. */
+/**
+ * Memory after creating 1k rows, in MB: after a forced collection, the JS heap (`JSHeapUsedSize`,
+ * which leaves out DOM and WebAssembly memory), the page's WebAssembly memory where the app reports
+ * it, and `performance.measureUserAgentSpecificMemory()`, which js-framework-benchmark reads at the
+ * pinned commit (null where the page is not cross-origin isolated or the measure does not settle
+ * within 30 s). Chromium 158's figure for the sdk-wasm page leaves out its WebAssembly memory too.
+ */
 async function measureMemory(browser, base, app) {
   const page = await browser.newPage();
   try {
@@ -658,7 +705,21 @@ async function measureMemory(browser, base, app) {
     const { metrics } = await client.send("Performance.getMetrics");
     const heap = metrics.find((m) => m.name === "JSHeapUsedSize").value / 1024 / 1024;
     const wasm = await page.evaluate(() => window.nx?.memoryBytes?.() ?? null);
-    return { heap, wasm: wasm === null ? null : wasm / 1024 / 1024, ready };
+    const userAgent = await page.evaluate(async () => {
+      if (!window.crossOriginIsolated || performance.measureUserAgentSpecificMemory === undefined) {
+        return null;
+      }
+      window.gc({ type: "major", execution: "sync", flavor: "last-resort" });
+      const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 30000));
+      const measured = await Promise.race([performance.measureUserAgentSpecificMemory(), timeout]);
+      return measured === null ? null : measured.bytes;
+    });
+    return {
+      heap,
+      wasm: wasm === null ? null : wasm / 1024 / 1024,
+      userAgent: userAgent === null ? null : userAgent / 1024 / 1024,
+      ready
+    };
   } finally {
     await page.close();
   }
@@ -710,7 +771,8 @@ function markdown(result) {
   lines.push(`## js-framework-benchmark, keyed (${runCount} full run${runCount === 1 ? "" : "s"})`);
   lines.push("");
   lines.push(
-    `${result.browser}; ${result.machine.cpu}, ${result.machine.cores} cores; commit ${result.commit.slice(0, 10)}; ` +
+    `${result.browser}; ${result.machine.cpu}, ${result.machine.cores} cores; commit ${result.commit.slice(0, 10)}` +
+      `${result.dirty ? " with uncommitted changes" : ""}; ` +
       `js-framework-benchmark ${result.vendor.commit.slice(0, 10)}. Milliseconds from the click to the end of the ` +
       "paint: median (min to max) of each row's iterations" +
       (runCount > 1 ? "; the median of the runs' medians, and the range of every iteration." : ".")
@@ -721,29 +783,36 @@ function markdown(result) {
   for (const id of result.rows) {
     const cells = columns.map((c) => {
       const r = result.apps[c].rows[id];
-      return r === undefined ? "" : `${f(r.value)} (${f(r.min)} to ${f(r.max)})`;
+      return r === undefined
+        ? ""
+        : `${f(r.value)} (${f(r.min)} to ${f(r.max)})${r.fallbacks > 0 ? ` [${r.fallbacks}/${r.iterations.length} fb]` : ""}`;
     });
     lines.push(
       `| ${ROWS[id].label}${ROWS[id].slowdown ? ` (${ROWS[id].slowdown}x slowdown)` : ""} | ${cells.join(" | ")} |`
     );
   }
-  const memoryCells = columns.map((c) => {
-    const m = result.apps[c].memory;
-    if (m === undefined) {
-      return "";
-    }
-    return (
-      `${f(m.heap.median, 2)} MB (${f(m.heap.min, 2)} to ${f(m.heap.max, 2)})` +
-      (m.wasm !== null ? ` + ${f(m.wasm.median, 1)} MB wasm memory` : "")
-    );
-  });
-  lines.push(`| memory after 1k rows (JS heap) | ${memoryCells.join(" | ")} |`);
+  const memoryCell = (c, measure, digits) => {
+    const m = result.apps[c].memory?.[measure];
+    return m === undefined || m === null ? "" : `${f(m.median, digits)} (${f(m.min, digits)} to ${f(m.max, digits)})`;
+  };
+  lines.push(`| memory after 1k rows, JS heap (MB) | ${columns.map((c) => memoryCell(c, "heap", 2)).join(" | ")} |`);
+  lines.push(`| WebAssembly memory (MB) | ${columns.map((c) => memoryCell(c, "wasm", 1)).join(" | ")} |`);
+  lines.push(
+    `| measureUserAgentSpecificMemory (MB) | ${columns.map((c) => memoryCell(c, "userAgent", 2)).join(" | ")} |`
+  );
   const startupCells = columns.map((c) => {
     const ready = result.apps[c].memory?.ready;
     return ready === undefined || ready === null ? "" : `${f(ready.median)} (${f(ready.min)} to ${f(ready.max)})`;
   });
   lines.push(`| startup, ms to the first button | ${startupCells.join(" | ")} |`);
   lines.push("");
+  if (columns.some((c) => Object.values(result.apps[c].rows).some((r) => r.fallbacks > 0))) {
+    lines.push(
+      "`[k/n fb]`: in k of the cell's n iterations no commit followed the trace's last frame, timer, layout or " +
+        "function call, and the time ends at the last commit after the click, as upstream then takes it."
+    );
+    lines.push("");
+  }
   lines.push("Script time within each row's time (the trace's JavaScript events), median:");
   lines.push("");
   lines.push(`| row | ${columns.map((c) => result.apps[c].name).join(" | ")} |`);
@@ -824,10 +893,59 @@ function markdown(result) {
     );
     lines.push("");
   }
+  lines.push(
+    "Memory, after a forced collection: the JS heap is `JSHeapUsedSize`, which leaves out DOM and WebAssembly " +
+      "memory; `measureUserAgentSpecificMemory()` is js-framework-benchmark's measure at the pinned commit " +
+      "(empty where it did not settle), and does not count the WebAssembly memory reported beside it. With " +
+      "several runs each value is the median of the runs' medians."
+  );
+  lines.push("");
+  if (columns.includes("nx-wasm")) {
+    lines.push(
+      "The NX app's table body is the `Rows` factory's: create, replace, append, swap, remove and clear call its " +
+        "`update` once, and the benchmark's own `reconcile` in `bench/jfb/nx/factories.js` (a head and tail scan, " +
+        "a longest-increasing-run move, a clear and a one-fragment create as fast paths) inserts, moves and " +
+        "removes the `tr`s NX built. DomApplier's own list operations do not place the rows; update every 10th " +
+        "and select call no factory."
+    );
+    lines.push("");
+  }
+  if (columns.includes("nx-ts") || columns.includes("nx-sink")) {
+    lines.push(
+      "The two NX TS first-build columns have no session: each create renders `Main` again with the rows " +
+        "passed as finished `RowData` records (the session column builds them in NX from the ids and labels), " +
+        "keeps no session state and rebuilds the top bar, so their create rows are not the same work as the " +
+        "other columns'."
+    );
+    lines.push("");
+  }
   const checks = Object.entries(result.apps).map(
     ([key, app]) => `${key} ${app.keyedCheck.keyed ? "passed" : "FAILED"} (${app.keyedCheck.scope})`
   );
-  lines.push(`Keyed checks: ${checks.join(", ")}.`);
+  const noAria = apps.filter((app) => !app.ariaHidden && result.apps[app.key] !== undefined).map((app) => app.key);
+  lines.push(
+    `Keyed checks: ${checks.join(", ")}.` +
+      (noAria.length > 0
+        ? ` Upstream's \`aria-hidden="true"\` on the remove glyph is not required of ${noAria.join(", ")}: ` +
+          "NX's parser does not yet take a hyphenated attribute name."
+        : "")
+  );
+  if (result.failures.length > 0) {
+    const dropped = result.failures.filter((x) => x.dropped).length;
+    lines.push("");
+    lines.push(`Failed attempts: ${result.failures.length}, of which ${dropped} dropped their iteration:`);
+    lines.push("");
+    for (const x of result.failures) {
+      const where = [x.app, x.row ?? x.step, x.run && `run ${x.run}`, x.iteration && `iteration ${x.iteration}`]
+        .filter(Boolean)
+        .join(", ");
+      lines.push(`- ${where}, attempt ${x.attempt}${x.dropped ? " (dropped)" : ""}: ${x.error}`);
+    }
+  }
+  if (result.fatal !== undefined) {
+    lines.push("");
+    lines.push(`The run stopped early: ${result.fatal.split("\n")[0]}`);
+  }
   return lines.join("\n");
 }
 
@@ -835,7 +953,8 @@ function markdown(result) {
 // Main
 // ------------------------------------------------------------------------------------------------
 
-const sizes = await buildNx();
+// The NX pages are built only when an NX app runs, so the non-keyed test needs no SDK build.
+const sizes = { ...(nxApps.length > 0 ? await buildNx() : {}), ...vendorSizes() };
 const server = await serve();
 const base = `http://127.0.0.1:${server.address().port}`;
 const { chromium } = await import("playwright-core");
@@ -844,16 +963,26 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--window-size=1000,800", "--js-flags=--expose-gc", "--enable-benchmarking"]
 });
 
+const git = (...args) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
 const commit = (() => {
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+    return git("rev-parse", "HEAD");
   } catch {
     return "unknown";
+  }
+})();
+// Whether the working tree differs from the commit, so a result says if it measured that commit.
+const dirty = (() => {
+  try {
+    return git("status", "--porcelain") !== "";
+  } catch {
+    return null;
   }
 })();
 const result = {
   date,
   commit,
+  dirty,
   browser: `headless Chromium ${browser.version()}`,
   machine: {
     cpu: os.cpus()[0]?.model ?? "unknown",
@@ -868,19 +997,43 @@ const result = {
     iterations,
     create10kIterations: Math.max(1, Math.round(iterations / 3)),
     memoryIterations,
+    attempts: ATTEMPTS,
     slowdowns: Object.fromEntries(rows.filter((id) => ROWS[id].slowdown).map((id) => [id, ROWS[id].slowdown])),
     warmups: Object.fromEntries(rows.map((id) => [id, ROWS[id].warmups]))
   },
   rows,
   sizes,
-  apps: {}
+  apps: {},
+  // Every failed attempt: `dropped` when the iteration was given up after `ATTEMPTS` tries.
+  failures: []
 };
 
+/**
+ * Runs one measurement, retrying it up to `ATTEMPTS` times. A failed attempt is recorded in
+ * `result.failures`; the measurement returns undefined when every attempt failed, and the run goes
+ * on without it.
+ */
+async function attempt(where, measure) {
+  for (let k = 1; k <= ATTEMPTS; k++) {
+    try {
+      return await measure();
+    } catch (error) {
+      const dropped = k === ATTEMPTS;
+      const message = String(error?.message ?? error).split("\n")[0];
+      result.failures.push({ ...where, attempt: k, dropped, error: message });
+      console.log(`${JSON.stringify(where)} attempt ${k} failed${dropped ? ", dropped" : ""}: ${message}`);
+    }
+  }
+  return undefined;
+}
+
+let fatal;
 try {
   for (const app of apps) {
-    const check = await keyedCheck(browser, base, app);
-    console.log(`${app.key}: keyed check ${check.keyed ? "passed" : "FAILED"} (${check.scope})`, JSON.stringify(check));
-    result.apps[app.key] = { name: app.name, keyedCheck: check, rows: {} };
+    const check = await attempt({ app: app.key, step: "keyed check" }, () => keyedCheck(browser, base, app));
+    const recorded = check ?? { keyed: false, scope: "not run: the check failed to run" };
+    console.log(`${app.key}: keyed check ${recorded.keyed ? "passed" : "FAILED"} (${recorded.scope})`, JSON.stringify(recorded));
+    result.apps[app.key] = { name: app.name, keyedCheck: recorded, rows: {} };
   }
   if (!checkOnly) {
     // Runs interleave the apps, so drift on a noisy machine spreads over every column.
@@ -894,12 +1047,22 @@ try {
           }
           const times = [];
           for (let i = 0; i < count; i++) {
-            times.push(await measureRow(browser, base, app, id));
+            const time = await attempt({ app: app.key, row: id, run: run + 1, iteration: i + 1 }, () =>
+              measureRow(browser, base, app, id)
+            );
+            if (time !== undefined) {
+              times.push(time);
+            }
           }
-          const entry = ((samples[app.key] ??= {})[id] ??= { runs: [], all: [], script: [] });
+          if (times.length === 0) {
+            console.log(`run ${run + 1} ${app.key} ${id}: every iteration failed`);
+            continue;
+          }
+          const entry = ((samples[app.key] ??= {})[id] ??= { runs: [], all: [], script: [], fallbacks: [] });
           entry.runs.push(median(times.map((t) => t.total)));
           entry.all.push(...times.map((t) => t.total));
           entry.script.push(...times.map((t) => t.script));
+          entry.fallbacks.push(...times.filter((t) => t.fallback !== null).map((t) => t.fallback));
           console.log(`run ${run + 1} ${app.key} ${id}: median ${f(median(times.map((t) => t.total)))} ms`);
         }
       }
@@ -909,22 +1072,43 @@ try {
         }
         const memory = [];
         for (let i = 0; i < memoryIterations; i++) {
-          memory.push(await measureMemory(browser, base, app));
+          const m = await attempt({ app: app.key, step: "memory", run: run + 1, iteration: i + 1 }, () =>
+            measureMemory(browser, base, app)
+          );
+          if (m !== undefined) {
+            memory.push(m);
+          }
         }
-        const entry = ((samples[app.key] ??= {}).memory ??= { heap: [], wasm: [], ready: [] });
-        entry.heap.push(...memory.map((m) => m.heap));
-        entry.wasm.push(...memory.map((m) => m.wasm).filter((m) => m !== null));
-        entry.ready.push(...memory.map((m) => m.ready).filter((m) => m !== null));
+        if (memory.length === 0) {
+          continue;
+        }
+        const entry = ((samples[app.key] ??= {}).memory ??= { heap: [], wasm: [], userAgent: [], ready: [] });
+        // One median per run for each measure, as for the rows: the value is the median of these.
+        for (const measure of ["heap", "wasm", "userAgent", "ready"]) {
+          const values = memory.map((m) => m[measure]).filter((v) => v !== null);
+          if (values.length > 0) {
+            entry[measure].push({ median: median(values), all: values });
+          }
+        }
       }
     }
+    const overRuns = (perRun) =>
+      perRun.length === 0
+        ? null
+        : {
+            ...summary(perRun.flatMap((r) => r.all)),
+            median: median(perRun.map((r) => r.median)),
+            runMedians: perRun.map((r) => r.median)
+          };
     for (const app of apps) {
       const target = result.apps[app.key];
       for (const [id, entry] of Object.entries(samples[app.key] ?? {})) {
         if (id === "memory") {
           target.memory = {
-            heap: summary(entry.heap),
-            wasm: entry.wasm.length === 0 ? null : summary(entry.wasm),
-            ready: entry.ready.length === 0 ? null : summary(entry.ready)
+            heap: overRuns(entry.heap),
+            wasm: overRuns(entry.wasm),
+            userAgent: overRuns(entry.userAgent),
+            ready: overRuns(entry.ready)
           };
           continue;
         }
@@ -935,33 +1119,40 @@ try {
           min: all.min,
           max: all.max,
           iterations: entry.all,
-          script: summary(entry.script)
+          script: summary(entry.script),
+          // Iterations timed to the last commit after the click, no commit following the last event.
+          fallbacks: entry.fallbacks.length,
+          fallbackEvents: [...new Set(entry.fallbacks.map((x) => x.lastEvent))]
         };
       }
     }
     if (result.apps["nx-wasm"]?.keyedCheck.keyed) {
-      result.factoryDom = await factoryDom(
-        browser,
-        base,
-        APPS.find((a) => a.key === "nx-wasm")
+      result.factoryDom = await attempt({ app: "nx-wasm", step: "factory DOM" }, () =>
+        factoryDom(
+          browser,
+          base,
+          APPS.find((a) => a.key === "nx-wasm")
+        )
       );
     }
     if (result.apps["nx-sink"] !== undefined || result.apps["nx-ts"] !== undefined) {
-      const page = await browser.newPage();
-      try {
-        await page.goto(`${base}/nx-probe/index.html`, { waitUntil: "networkidle" });
-        await page.waitForFunction(() => window.nx !== undefined);
-        result.spikeEquivalence = await page.evaluate(() => window.nx.equivalence(1000));
-        const engine = await page.evaluate(() => window.nx.engine(1000, 40));
-        const react = result.apps.react?.rows["01_run1k"];
-        result.engine = { ...engine, reactScript: react?.script.median };
-        result.createParts = {
-          "1k": await page.evaluate(() => window.nx.createParts(1000, 40)),
-          "10k": await page.evaluate(() => window.nx.createParts(10000, 8))
-        };
-      } finally {
-        await page.close();
-      }
+      await attempt({ app: "nx-probe", step: "engine and create parts" }, async () => {
+        const page = await browser.newPage();
+        try {
+          await page.goto(`${base}/nx-probe/index.html`, { waitUntil: "networkidle" });
+          await page.waitForFunction(() => window.nx !== undefined);
+          result.spikeEquivalence = await page.evaluate(() => window.nx.equivalence(1000));
+          const engine = await page.evaluate(() => window.nx.engine(1000, 40));
+          const react = result.apps.react?.rows["01_run1k"];
+          result.engine = { ...engine, reactScript: react?.script.median };
+          result.createParts = {
+            "1k": await page.evaluate(() => window.nx.createParts(1000, 40)),
+            "10k": await page.evaluate(() => window.nx.createParts(10000, 8))
+          };
+        } finally {
+          await page.close();
+        }
+      });
     }
     // The gate of D12, judged on the DomSink column: before part C2 only its create rows exist.
     const sink = result.apps["nx-sink"];
@@ -980,16 +1171,31 @@ try {
           : `not yet (the spike has ${measured.length} of 9 rows)`,
         "3. no row above 1.10 x React 19": perRow.join(", "),
         "4. memory after 1k rows <= React 19's":
-          sink.memory && react.memory
-            ? `${f(sink.memory.heap.median, 2)} MB against ${f(react.memory.heap.median, 2)} MB ` +
+          sink.memory?.heap && react.memory?.heap
+            ? `JS heap ${f(sink.memory.heap.median, 2)} MB against ${f(react.memory.heap.median, 2)} MB ` +
               "(a first build keeps no session state)"
             : "not measured"
       };
     }
   }
+} catch (error) {
+  // Whatever stopped the run, what was measured is still written, with the error.
+  fatal = error;
+  result.fatal = String(error?.stack ?? error);
 } finally {
   await browser.close();
   server.close();
+}
+
+/** The default result file, `<date>.json`, or `<date>-2.json` and on when that exists. */
+function freshResultFile() {
+  const dir = path.join(jfbDir, "results");
+  for (let n = 1; ; n++) {
+    const file = path.join(dir, n === 1 ? `${date}.json` : `${date}-${n}.json`);
+    if (!fs.existsSync(file)) {
+      return file;
+    }
+  }
 }
 
 const report = markdown(result);
@@ -999,11 +1205,16 @@ if (markdownFile !== undefined) {
   fs.appendFileSync(markdownFile, `${report}\n`);
 }
 if (!checkOnly && outFile !== "-") {
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(outFile, `${JSON.stringify(result, null, 2)}\n`);
-  console.log(`\nwrote ${path.relative(process.cwd(), outFile)}`);
+  const file = outFile ?? freshResultFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
+  console.log(`\nwrote ${path.relative(process.cwd(), file)}`);
 }
 const failed = Object.values(result.apps).filter((app) => !app.keyedCheck.keyed);
 if (failed.length > 0) {
   console.log(`\nNot reported, keyed check failed: ${failed.map((a) => a.name).join(", ")}`);
+}
+if (fatal !== undefined) {
+  console.error(fatal);
+  process.exitCode = 1;
 }

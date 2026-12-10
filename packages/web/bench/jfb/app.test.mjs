@@ -1,6 +1,8 @@
 // The benchmark's NX app under jsdom, on `@nx-lang/sdk-wasm`'s session with `DomApplier` (task 3.2
 // of add-typescript-session): which updates call a factory's `update`. It reads the SDK's build
-// from `bindings/wasm/dist`, which `pnpm -r build` writes before the workspace's tests run.
+// from `bindings/wasm/dist`, which `pnpm -r build` writes before the workspace's tests run. The
+// package cannot declare it (`@nx-lang/sdk-wasm` depends on this package), so without that build
+// the two tests that mount the app are skipped with a message, and in CI (`CI` set) the file fails.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,13 +15,23 @@ import { DomApplier } from "../../dist/src/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sdk = path.resolve(here, "..", "..", "..", "..", "bindings", "wasm", "dist", "src", "node.js");
-const { createNxHost, loadNxModule } = await import(pathToFileURL(sdk).href);
+const sdkBuilt = fs.existsSync(sdk);
+const noSdk = sdkBuilt
+  ? false
+  : 'bindings/wasm is not built: run `pnpm --filter "@nx-lang/sdk-wasm..." build` (or `pnpm -r build`)';
+if (!sdkBuilt && process.env.CI) {
+  throw new Error(noSdk);
+}
 const { window } = new JSDOM('<!doctype html><div id="main"></div>');
 globalThis.document = window.document;
 const { commandArgs, factories, reconcile } = await import("./nx/factories.js");
 const { buildLabels } = await import("./nx/labels.js");
 
-const host = createNxHost(await loadNxModule());
+let host;
+if (sdkBuilt) {
+  const { createNxHost, loadNxModule } = await import(pathToFileURL(sdk).href);
+  host = createNxHost(await loadNxModule());
+}
 
 /** The app mounted on a session, with every factory `update` call counted by type. */
 function mount() {
@@ -62,7 +74,7 @@ function mount() {
   return { session, updates, click, rows, container };
 }
 
-test("update every 10th row calls no factory's update", () => {
+test("update every 10th row calls no factory's update", { skip: noSdk }, () => {
   const app = mount();
   app.click("#run");
   assert.equal(app.rows().length, 1000);
@@ -81,7 +93,7 @@ test("update every 10th row calls no factory's update", () => {
   app.session.dispose();
 });
 
-test("select changes no factory field, and the rows' content calls Rows' update once per batch", () => {
+test("select changes no factory field, and the rows' content calls Rows' update once per batch", { skip: noSdk }, () => {
   const app = mount();
   app.click("#run");
   app.updates.Rows = 0;

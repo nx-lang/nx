@@ -28,7 +28,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\" && node --no-warnings --test bench/jfb/app.test.mjs",
+    "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\" && node --no-warnings --test bench/jfb/app.test.mjs bench/jfb/harness.test.mjs",
     "bench": "tsc -p tsconfig.json && node scripts/bench-rows.mjs",
     "prepack": "pnpm run build",
     "verify:package": "node ../../scripts/verify-package.mjs",

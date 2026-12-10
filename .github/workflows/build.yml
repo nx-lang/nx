@@ -445,6 +445,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     continue-on-error: true
+    # The longest job of the workflow: a new push to a pull request cancels this job's run for the
+    # push before it. The group is this job's alone, so no other job is cancelled; on a push to a
+    # branch a running job is left to finish.
+    concurrency:
+      group: dom-performance-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
     - name: Set up Rust and the pnpm workspace
@@ -455,6 +461,11 @@ jobs:
       run: pnpm --filter "@nx-lang/sdk-wasm..." build
     - name: 🌐 Install Chromium
       run: pnpm --filter @nx-lang/web exec playwright-core install --with-deps chromium
+    - name: 🧪 Test that the harness refuses a non-keyed app
+      working-directory: packages/web
+      env:
+        NX_JFB_REQUIRE_BROWSER: 1
+      run: node --test bench/jfb/harness.test.mjs
     - name: ⏱ Run the benchmark
       run: pnpm --filter @nx-lang/web bench:jfb --out "$RUNNER_TEMP/jfb.json" --markdown "$GITHUB_STEP_SUMMARY"
     - name: 📢 Upload the result
