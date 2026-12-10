@@ -62,18 +62,11 @@ function compiled(source) {
 
 /** The heap a finished build of `root` holds, with its live counts. */
 function held(program, root, args) {
+  // The engine holds the live tree (`engine.live`), and each run of a body is handed the engine.
   let engine;
-  // The live tree hangs from the slot under the root, which the engine does not hold: each run's
-  // scope leads up to it.
-  let top;
   const bodies = {
     run(body, context, given) {
       engine = given;
-      let slot = given.current?.slot;
-      while (slot?.parent !== undefined && slot.parent.kind !== "root") {
-        slot = slot.parent;
-      }
-      top = slot ?? top;
       return $session.bodies.run(body, context, given);
     },
   };
@@ -82,9 +75,8 @@ function held(program, root, args) {
   globalThis.gc();
   globalThis.gc();
   const holding = process.memoryUsage().heapUsed;
-  const counts = [engine.liveNodes, engine.liveItems];
+  const counts = [engine.live.liveNodes, engine.live.liveItems];
   engine = undefined;
-  top = undefined;
   globalThis.gc();
   globalThis.gc();
   return { bytes: holding - process.memoryUsage().heapUsed, nodes: counts[0], items: counts[1] };

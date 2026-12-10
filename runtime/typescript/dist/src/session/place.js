@@ -130,8 +130,7 @@ function runExact(engine, block, at, read) {
     if (at !== undefined) {
         engine.meter.holeRun(at);
     }
-    const live = engine.live;
-    return engine.exact(read, scopeAt(live, block.id), environmentOf(live, block.id, false), aroundOf(live, block.id, false));
+    return engine.exact(read, scopeAt(engine.live, block.id), block.id);
 }
 /** Charges a block that evaluates nothing itself, a sequence or a provide scope, at its site. */
 function chargeBlock(engine, block) {

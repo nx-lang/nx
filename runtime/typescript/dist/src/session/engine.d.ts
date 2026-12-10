@@ -399,8 +399,8 @@ export declare class Engine implements EngineHooks {
      * frame.
      */
     /**
-     * Runs an exact read over the cells of `scope`, at the place `environment` and `around` name,
-     * and leaves its reads as {@link run} would: the cells of the slots it reads, known from the
+     * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
+     * its reads as {@link run} would: the cells of the slots it reads, known from the
      * image, and nothing else, since it reads no environment value and makes nothing. Returns
      * {@link INEXACT}, with nothing changed, wherever ordinary evaluation must decide; the caller
      * then runs the node with {@link run}.
@@ -408,7 +408,7 @@ export declare class Engine implements EngineHooks {
      * <para>It builds no frame and no context and holds no track of what is read, which is most of
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
-    exact(read: ExactRead, scope: ScopeRef, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[]): NxCanonicalValue | typeof INEXACT;
+    exact(read: ExactRead, scope: ScopeRef, block: Id): NxCanonicalValue | typeof INEXACT;
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;

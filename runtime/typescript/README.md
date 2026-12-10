@@ -167,7 +167,10 @@ where it stands, with its state at its defaults, and so is every component its b
 piece of markup reads the environment of the place it is put, so content passed into a `provide`
 sees what the `provide` gives. A handler is an `ActionHandler` record whose `token` is a decimal
 string. Nothing is kept after the call: there is no instance, and no dispatch against what was
-rendered. Rendering is the first build of the Rust runtime's session and nothing after it.
+rendered. Rendering is the first build of the Rust runtime's session and nothing after it. The
+value is built from the build's ops directly: no batch is written, applied to a mirror and read
+back, so a render costs about what the evaluation of the same root costs, and less where the root
+is mostly literal markup (see [Performance](#performance)).
 
 Every image of the program must have been compiled with its templates section, which is what the
 compiler SDKs and the CLI emit by default. A program with an image that has none is refused with
@@ -204,8 +207,8 @@ program builds whole as a value before placing it is bounded by `maxRangeLength`
 and by the fuel.
 
 The defaults are a ceiling against runaway programs, not a memory budget: a render's live tree
-holds about 650 bytes for a live node and 250 for a live item (`node --expose-gc
-bench/memory.mjs`), so the defaults allow about 1.6 GB, 650 MB of nodes and 1 GB of items. A host
+holds about 180 bytes for a live node and 130 for a live item on the `rows` page (`node --expose-gc
+bench/memory.mjs`), so the defaults allow about 0.7 GB, 180 MB of nodes and 500 MB of items. A host
 with a small heap, a browser tab or a worker, lowers both. For a 128 MB worker, such as a Durable Object, the profile
 
 ```js
@@ -215,10 +218,10 @@ with a small heap, a browser tab or a worker, lowers both. For a 128 MB worker, 
 fits with room for the host. What a render needs under it depends on the program, since a node's
 or an item's cost does (a row's nested blocks are not counted, and an item's value can be large), so measure your
 own pages. On the `rows` page, which holds about 5,000 rows under the profile, `bench/memory.mjs`
-measures 4,990 rows (24,960 nodes and 34,936 items): the live tree holds about 25 MB once the
-render is built, but a whole `renderOnce`, which also holds its ops, its batch, the mirror and the
-value it returns while it runs, needs a heap of about 41 MB (`--max-old-space-size`), against 7 MB
-for ten rows. A flush needs more than the tree it leaves for the same reason. In the Rust runtime
+measures 4,990 rows (24,960 nodes and 34,936 items): the engine holds about 4.5 MB once the
+render is built, but a whole `renderOnce`, which also holds its ops and the value it returns while
+it runs, needs a heap of about 55 MB (`--max-old-space-size`), against 8 MB for ten rows (89 MB
+before the value was built from the ops, when a render also held its batch and the mirror). A flush needs more than the tree it leaves for the same reason. In the Rust runtime
 the same started session holds about 38 MB and its start needs about 43 MB at its peak.
 
 The package has two builds of the entry. `@nx-lang/ir-runtime/session` is the one a client ships:
@@ -931,7 +934,8 @@ pnpm --filter @nx-lang/ir-runtime bench:compare  # this tree against the revisio
 nothing is compiled: `large-catalog`, a snippet against a library of 45 external components, and
 `question-flow`, a component with state over a library of 31 question kinds, whose script answers
 30 questions. A third workload makes calls that take input, against functions the corpus already
-has.
+has. Two more are the template engine's: `components`, whose two roots are evaluated and rendered,
+and `rows`, a page of 1,000 rows, each an authored component, that a session builds and flushes.
 
 | Phase | The call |
 | --- | --- |
@@ -946,6 +950,8 @@ has.
 | `dispatch` | `dispatchComponentActions` with one answer: the 30 answers in order, reported for one |
 | `input` | `evaluateFunction` given 10,000 records: at `object` as plain data, with one member `undefined` in the last record, and inside 33 objects; and as records of a declared type, plain and with one member `undefined` |
 | `tool call` | `callFunction` by name with arguments, and with a context record |
+| `first build` | `startSession` of the `rows` page with 1,000 rows, disposed at once: on the byte path, reading `firstBatch`, and with a sink that keeps nothing. Beside them, `render` is `renderOnce` of the same page. |
+| `flush` | On one session of that page: a dispatch that selects the next row and the flush that follows, on the byte path; and a flush with nothing marked |
 
 Every phase that evaluates is timed twice: with no limits, and with `maxOperations`,
 `maxInputSize` and `usage` set to values the call does not reach. The difference is what setting
