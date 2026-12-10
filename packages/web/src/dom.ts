@@ -30,7 +30,9 @@ import {
 } from "@nx-lang/value-stream";
 
 import {
+  defaultReport,
   Delegation,
+  disposeAll,
   dispatchValue,
   isProperty,
   listenedArgs,
@@ -63,6 +65,12 @@ export interface DomApplierOptions {
   readonly components?: Readonly<Record<string, ExternalFactory>>;
   /** Receives each dispatch batch the applier encodes. */
   readonly send?: (bytes: Uint8Array) => void;
+  /**
+   * Receives the first error a factory view's `dispose` threw during a reset, after every other
+   * view has been disposed and the reset applied. The default is `reportError` where the platform
+   * defines it and `console.error` where it does not.
+   */
+  onError?(error: unknown): void;
 }
 
 /** Counters that tests and benchmarks read. */
@@ -155,6 +163,7 @@ export class DomApplier {
   private readonly doc: Document;
   private readonly components: Readonly<Record<string, ExternalFactory>>;
   private readonly send: (bytes: Uint8Array) => void;
+  private readonly report: (error: unknown) => void;
   private started = false;
   private broken: string | null = null;
   private epoch = 0;
@@ -181,6 +190,7 @@ export class DomApplier {
     this.doc = container.ownerDocument;
     this.components = options.components ?? {};
     this.send = options.send ?? (() => {});
+    this.report = options.onError ?? defaultReport;
     this.delegation = new Delegation(container);
   }
 
@@ -258,13 +268,14 @@ export class DomApplier {
     for (const node of this.nodes.values()) {
       node.freed = true;
     }
-    for (const node of this.views) {
+    // The tables are emptied before any `dispose` runs, so a `dispose` that throws leaves a
+    // consistent applier and no view is disposed twice.
+    const views = this.views;
+    for (const node of views) {
       node.freed = true;
-      node.view?.dispose?.();
     }
-    this.views.clear();
+    this.views = new Set();
     this.pendingSelects = [];
-    this.container.replaceChildren();
     this.broken = null;
     this.dispatchSequence = 0;
     this.strings = [];
@@ -272,7 +283,12 @@ export class DomApplier {
     this.templates = [];
     this.nodes = new Map();
     this.nextAnonymous = ANONYMOUS_BASE;
-    this.dirty.clear();
+    this.dirty = new Set();
+    const disposed = disposeAll([...views].map((node) => node.view));
+    this.container.replaceChildren();
+    if (disposed.failed) {
+      this.report(disposed.error);
+    }
   }
 
   private applyContents(batch: Batch): void {
@@ -306,10 +322,13 @@ export class DomApplier {
       (el as HTMLSelectElement).value = propertyText(value);
     }
     this.pendingSelects = [];
-    for (const node of this.dirty) {
+    // Taken before the loop: a view's `update` may dispatch, and a batch applied from there must
+    // not update this batch's views again.
+    const dirty = this.dirty;
+    this.dirty = new Set();
+    for (const node of dirty) {
       node.view?.update?.(this.hostFields(node));
     }
-    this.dirty.clear();
   }
 
   private string(id: number): string {

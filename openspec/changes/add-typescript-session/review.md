@@ -3131,7 +3131,7 @@ front, removals, a clear, a refill, label updates after moves (the clone's hole 
 component in every row and an external with content; and a reset in the middle. No DOM difference
 was found. The findings below are what remains.
 
-### 🔴 Open - RF76 A mounted session cannot be taken down: `session.dispose()` leaves the factory views undisposed, the container's content and its capture listeners in place, and every later event an error
+### 🟡 Fixed - RF76 A mounted session cannot be taken down: `session.dispose()` leaves the factory views undisposed, the container's content and its capture listeners in place, and every later event an error
 
 - **Severity:** Medium
 - **Confidence:** High
@@ -3154,6 +3154,7 @@ was found. The findings below are what remains.
   delegated listeners), or the sink is told when its session is disposed. Make a dispatch after
   the teardown send nothing instead of reporting. On a failed start, dispose what the sink built
   before rethrowing. Say in D11 and the README which it is, and test that `dispose` runs.
+- **Fix:** `mountSession` returns an `NxMount` (`{ session, unmount(), [Symbol.dispose] }`), as the owner chose; `unmount` disposes the session, cancels a queued flush, calls `DomSink.dispose()` (every view disposed once, container emptied, `Delegation.dispose()` removes the capture listeners, dispatches disconnected) and is idempotent; a dispatch after it sends and reports nothing. A start that throws disposes the views already made and empties the container before rethrowing. D11, the `dom-applier` delta (two scenarios), *As built (part C2)* and the README say so. The `console.error` test now fails a flush by fuel; new tests: unmount, a remount adding one listener set, a failed start (`test/session.test.ts`).
 
 ### 🔴 Open - RF77 The size table gives `@nx-lang/ir-runtime/session` as 158 KB, which is one file; the entry bundled is 327 KB (106 KB gzipped)
 
@@ -3193,7 +3194,7 @@ was found. The findings below are what remains.
   properties with a `select`, a sole-content hole that changes between text, nothing and an
   element, and two list holes in one parent.
 
-### 🔴 Open - RF79 With `flush: "sync"`, a factory that dispatches from `update` is called again for every nested flush: one field change gave 616 `update` calls, a stack overflow and a broken session
+### 🟡 Fixed - RF79 With `flush: "sync"`, a factory that dispatches from `update` is called again for every nested flush: one field change gave 616 `update` calls, a stack overflow and a broken session
 
 - **Severity:** Medium
 - **Confidence:** High
@@ -3215,6 +3216,7 @@ was found. The findings below are what remains.
   inside a flush: under `"sync"`, when a flush is running, mark that another is wanted and run it
   when the running one returns. Test a dispatch made in `update` under both modes (same final DOM,
   one `update` per change).
+- **Fix:** `DomSink.end()` (and `DomApplier`'s batch end) takes the dirty set before the `update` loop; `mountSession` never flushes inside a flush: under `"sync"` a dispatch during a flush marks another flush, run once when the running one returns. Tested under both modes on `rows` with a row command whose `update` dispatches an append: one `update`, flush depth 1, six rows, no error (fails with both fixes reverted; the depth check fails with the mount guard alone reverted). D11 and the README allow a dispatch from `update` and say how it is flushed.
 
 ### 🔴 Open - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
 
@@ -3250,7 +3252,7 @@ was found. The findings below are what remains.
   consider a development-time warning from `listen`. Add to the README that the delegated dispatch
   and, for a user's event, its flush come before the element's own listeners.
 
-### 🔴 Open - RF81 A factory `dispose` that throws during a reset leaves the old page on screen with every control dead, disposes the other views twice, and repeats on each reset
+### 🟡 Fixed - RF81 A factory `dispose` that throws during a reset leaves the old page on screen with every control dead, disposes the other views twice, and repeats on each reset
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3267,6 +3269,7 @@ was found. The findings below are what remains.
   each `dispose` in its own `try`, rethrowing the first error after all have run (or reporting it),
   so a reset always leaves a consistent sink; and empty the container in `DomSink.clear()` as
   `DomApplier` does, so a failed reset does not leave dead controls on screen. Test it.
+- **Fix:** `clear()` in `DomSink` and `DomApplier` marks the views freed, empties every table, disposes from a copy with each `dispose` in its own `try`, empties the container, finishes the reset, then reports the first error to the new `onError` option (`DomSinkOptions`, set by `mountSession` to its own; `DomApplierOptions`; default `reportError` / `console.error`). Tested in both: the reset succeeds, each view is disposed once, the error is reported once, the new page's controls work, and the next reset disposes each new view once.
 
 ### 🔴 Open - RF82 The gate app finds a row's id by reading the DOM in app code, which js-framework-benchmark marks as manual event delegation; the report does not say so
 

@@ -159,10 +159,16 @@ type Fire = (event: Event) => void;
  * listening element what an event of each type sends. Capture runs before the element's own
  * listeners, so a factory's `stopPropagation` does not stop a delegated dispatch, and events that
  * do not bubble (`focus`, `blur`, `mouseenter`) reach the container too.
+ *
+ * It sees only events that reach the container: a listened element that is not inside the
+ * container when its event fires (a dialog appended to `document.body`) sends nothing. It walks the
+ * event's composed path, so an element inside an open shadow root in the container is found; one
+ * inside a closed shadow root is not, and an event that is not composed does not leave its shadow
+ * tree.
  */
 export class Delegation {
   private readonly types = new Set<string>();
-  private readonly listening = new WeakMap<EventTarget, Map<string, Fire>>();
+  private listening = new WeakMap<EventTarget, Map<string, Fire>>();
 
   constructor(private readonly container: Element) {}
 
@@ -184,24 +190,68 @@ export class Delegation {
     }
   }
 
+  /** Removes the container's listeners and forgets every listened element. */
+  dispose(): void {
+    for (const type of this.types) {
+      this.container.removeEventListener(type, this.handle, true);
+    }
+    this.types.clear();
+    this.listening = new WeakMap();
+  }
+
   private readonly handle = (event: Event): void => {
     const type = event.type;
-    let at = event.target as Node | null;
+    // The composed path holds an open shadow tree's elements, where `target` is retargeted to the
+    // shadow host.
+    const path = event.composedPath();
     if (!event.bubbles) {
       // As a listener on the element would: a wrapper is not told of a descendant's focus.
-      const fire = at === null ? undefined : this.listening.get(at)?.get(type);
+      const target = path[0] ?? event.target;
+      const fire = target === null ? undefined : this.listening.get(target)?.get(type);
       fire?.(event);
       return;
     }
-    while (at !== null && at !== this.container) {
+    for (const at of path) {
+      if (at === this.container) {
+        return;
+      }
       const fire = this.listening.get(at)?.get(type);
       if (fire !== undefined) {
         fire(event);
         return;
       }
-      at = at.parentNode;
     }
   };
+}
+
+/** The default error report: `reportError` where the platform defines it, `console.error` where not (Node 22). */
+export function defaultReport(error: unknown): void {
+  const report = (globalThis as { reportError?: (error: unknown) => void }).reportError;
+  if (typeof report === "function") {
+    report(error);
+  } else {
+    console.error(error);
+  }
+}
+
+/**
+ * Calls `dispose` on each view, going on past one that throws, and returns the first error thrown,
+ * or `undefined` with `failed` false when none threw.
+ */
+export function disposeAll(views: Iterable<ExternalView | undefined>): { failed: boolean; error: unknown } {
+  let failed = false;
+  let error: unknown;
+  for (const view of views) {
+    try {
+      view?.dispose?.();
+    } catch (thrown) {
+      if (!failed) {
+        failed = true;
+        error = thrown;
+      }
+    }
+  }
+  return { failed, error };
 }
 
 /** The fields `args` gives for an event, or `null` when it says to send nothing. */

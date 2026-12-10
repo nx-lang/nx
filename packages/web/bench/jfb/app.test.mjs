@@ -108,13 +108,13 @@ function mount(kind) {
     session = startSession(program, { root: "Main" });
     applierOn(session, container, components);
   } else {
-    session = mountSession(program, { root: "Main" }, container, {
+    ({ session } = mountSession(program, { root: "Main" }, container, {
       components,
       flush: "sync",
       onError: (error) => {
         throw error;
       }
-    });
+    }));
   }
   const click = (selector) =>
     container.querySelector(selector).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));

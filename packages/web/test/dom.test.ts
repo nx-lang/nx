@@ -635,6 +635,67 @@ test("a context kept from before a reset sends nothing", () => {
   assert.equal(decoded.header.sequence, 0);
 });
 
+/** Three `Button`s at the root, each labelled with its index. */
+function threeButtons(s: Session) {
+  const tapped = s.type(0, TypeKind.record, "Tapped", []);
+  const button = s.type(1, TypeKind.externalComponent, "Button", [
+    { name: "label" },
+    { name: "onTapped", kind: ValueKind.handler, action: 0 }
+  ]);
+  return s.batch({
+    reset: true,
+    types: [tapped, button],
+    ops: [
+      ...[0, 1, 2].map((i) => ({
+        op: "create" as const,
+        node: i,
+        type: 1,
+        fields: [
+          [0, s.string(`b${i}`)],
+          [1, { tag: "handler" as const, token: i, side: 0, action: 0 }]
+        ] as [number, Value][]
+      })),
+      { op: "root" as const, value: list(node(0), node(1), node(2)) }
+    ]
+  });
+}
+
+test("a dispose that throws during a reset is reported after the reset, and no view is disposed twice", () => {
+  const { document, container } = dom();
+  const errors: unknown[] = [];
+  const disposed: string[] = [];
+  let throwOnce = true;
+  const applier = new DomApplier(container, {
+    onError: (error) => errors.push(error),
+    components: {
+      Button: (context: ExternalContext) => {
+        const label = `${context.fields["label"]}`;
+        const el = document.createElement("button");
+        el.textContent = label;
+        return {
+          node: el,
+          dispose: () => {
+            disposed.push(label);
+            if (label === "b1" && throwOnce) {
+              throwOnce = false;
+              throw new Error("the dispose failed");
+            }
+          }
+        };
+      }
+    }
+  });
+  applier.apply(threeButtons(new Session()));
+  applier.apply(threeButtons(new Session(1)));
+  assert.deepEqual(disposed, ["b0", "b1", "b2"]);
+  assert.deepEqual(errors.map((error) => (error as Error).message), ["the dispose failed"]);
+  assert.equal(applier.brokenReason, null);
+  assert.equal(container.querySelectorAll("button").length, 3);
+  applier.apply(threeButtons(new Session(2)));
+  assert.deepEqual(disposed, ["b0", "b1", "b2", "b0", "b1", "b2"]);
+  assert.equal(errors.length, 1);
+});
+
 test("a dispatch that fails to encode uses no sequence number", () => {
   const { document, container } = dom();
   const s = new Session();

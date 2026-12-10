@@ -666,7 +666,12 @@ identically under both. It differs in how:
 
   ```ts
   export function mountSession(program: NxPreparedProgram, start: NxSessionStart,
-    container: Element, options?: MountOptions): NxSession<void>;
+    container: Element, options?: MountOptions): NxMount;
+
+  export interface NxMount {
+    readonly session: NxSession<void>;
+    unmount(): void;             // idempotent; also [Symbol.dispose]
+  }
 
   export interface MountOptions {
     components?: Readonly<Record<string, ExternalFactory>>;  // as DomApplierOptions names it
@@ -684,6 +689,37 @@ identically under both. It differs in how:
   its stale tokens, goes to `onDispatched`. A dispatch or flush that throws inside a listener or the
   microtask goes to `onError`; the session goes on as a failed call leaves it, and a broken session
   (D4) waits for the host to call `reset`.
+
+  *Teardown (RF76, the owner's answer).* `mountSession` returns an `NxMount`, the session and its
+  `unmount()`, rather than the session alone: `NxSession.dispose()` (like sdk-wasm's `NxSession`)
+  drops its sink without a call, so a teardown that reaches the sink has to be the mount's, and a
+  separate handle keeps the session's own interface unchanged. `unmount` disposes the session,
+  cancels a queued flush, disposes every factory view (`DomSink.dispose()`), empties the container
+  and removes the delegated listeners; a dispatch after it sends nothing and reports nothing, and a
+  second call does nothing. A start that throws (a factory that throws in the first build)
+  disposes the views it made and empties the container before rethrowing.
+
+  *Dispatch from `update` (RF79, the owner's answer).* A factory's `update` may dispatch; it must
+  never recurse. `DomSink.end()` takes its dirty set before calling the views' `update`s, so a view
+  is updated once per call, and `mountSession` never flushes inside a flush: under `"sync"` a
+  dispatch made while a flush runs is marked, and one more flush runs when the running one
+  returns (under `"microtask"` it queues the next microtask). One field change gives one `update`.
+
+  *A `dispose` that throws (RF81, the owner's answer).* A reset empties the sink's tables before
+  any view's `dispose` runs, calls every `dispose` (each once, going on past one that throws),
+  empties the container, and finishes the reset; the first error then goes to the sink's
+  `onError` (`DomSinkOptions.onError`, which `mountSession` sets to its own; `reportError` or
+  `console.error` by default). `DomApplier.clear()` does the same, with `DomApplierOptions.onError`.
+
+  *Delegation limits (RF80).* Only events that reach the container are delegated: a listened
+  element outside the container (a dialog appended to `document.body`) sends nothing, which the
+  README says. The walk follows `event.composedPath()` up to the container, so an element inside an
+  open shadow root in the container is found; a closed shadow root's element is not (the event is
+  seen at its host), and an event that is not composed does not leave its shadow tree. For an event
+  the user causes, the platform's microtask checkpoint runs as soon as the capture listener returns,
+  so the default flush comes before the element's own listeners; for an event dispatched from
+  script it comes after all of them. "Once the event listener that dispatched returns" above means
+  the container's listener; the README gives both orders.
 - **Imports.** The `session` entry imports the guarded `startSession` from
   `@nx-lang/ir-runtime/session` at run time, so `@nx-lang/ir-runtime` is a peer dependency that
   entry requires. It is marked optional in `peerDependenciesMeta`, because the root entry, which
@@ -2046,6 +2082,23 @@ container's numbers say the create rows are near React's and the flush rows are 
   every step, a superset of "after every flush and reset".
 - Part H's first-build pages and the spike's column are replaced by session pages; the spike is
   kept in the probe page only.
+
+**Fixes of the part C2 review (RF76 to RF83).** The owner's answers to the review's questions are
+in D11 (*Teardown*, *Dispatch from `update`*, *A `dispose` that throws*, *Delegation limits*).
+
+- RF76: `mountSession` returns `NxMount` (`{ session, unmount(), [Symbol.dispose] }`);
+  `DomSink.dispose()` now also removes the delegated listeners (`Delegation.dispose()`) and
+  disconnects the dispatches; a failed start disposes its views. The `console.error` test, which
+  relied on a click after `session.dispose()` failing, now uses a fuel failure; new tests cover
+  `unmount` (each view disposed once, container empty, no dispatch or report after it, a queued
+  flush cancelled, idempotent), one listener set after a remount, and a failed start.
+- RF79: `DomSink.end()` and `DomApplier`'s batch take the dirty set before the `update` loop;
+  `mountSession` flushes again after a flush instead of inside it. Tested under both modes on the
+  `rows` page with a row command whose `update` dispatches an append: one `update`, no nested
+  flush, six rows.
+- RF81: `clear()` in both classes empties its tables first, disposes from a copy past a throwing
+  `dispose`, empties the container, and reports the first error to the new `onError` option.
+  Tested in both (`test/dom.test.ts`, `test/session.test.ts`).
 
 ## Risks / Trade-offs
 

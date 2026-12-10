@@ -605,7 +605,8 @@ function mountedRows(options: Parameters<typeof mountSession>[3] = {}) {
   const container = make();
   const linked = program("rows", "main.nx");
   const buttons: ExternalContext[] = [];
-  const session = mountSession(linked, { root: "Page", arguments: { count: 3 } }, container, {
+  const disposed: string[] = [];
+  const mount = mountSession(linked, { root: "Page", arguments: { count: 3 } }, container, {
     startSession: startSession as never,
     ...options,
     components: {
@@ -614,18 +615,22 @@ function mountedRows(options: Parameters<typeof mountSession>[3] = {}) {
         button.textContent = String(context.fields["label"]);
         buttons.push(context);
         context.listen(button, "click", "onTapped");
-        return { node: button, update: (fields) => (button.textContent = String(fields["label"])) };
+        return {
+          node: button,
+          update: (fields) => (button.textContent = String(fields["label"])),
+          dispose: () => disposed.push(button.textContent ?? "")
+        };
       }
     }
   });
   const button = (label: string) =>
     [...container.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement;
-  return { window, container, session, button, buttons };
+  return { window, container, mount, session: mount.session, button, buttons, disposed };
 }
 
 test("two dispatches in one event share one microtask flush", async () => {
   const dispatched: unknown[] = [];
-  const { container, session, button } = mountedRows({ onDispatched: (d) => dispatched.push(d) });
+  const { container, mount, session, button } = mountedRows({ onDispatched: (d) => dispatched.push(d) });
   let flushes = 0;
   const flush = session.flush.bind(session);
   session.flush = () => {
@@ -642,12 +647,12 @@ test("two dispatches in one event share one microtask flush", async () => {
   assert.equal(flushes, 1);
   assert.equal(container.querySelectorAll("tbody tr").length, 9);
   assert.equal(dispatched.length, 2);
-  session.dispose();
+  mount.unmount();
 });
 
 test("a sync mount flushes after each dispatch, and a freed row's context sends nothing", () => {
   const dispatched: { stale: readonly number[] }[] = [];
-  const { container, session, button, buttons } = mountedRows({ flush: "sync", onDispatched: (d) => dispatched.push(d) });
+  const { container, mount, button, buttons } = mountedRows({ flush: "sync", onDispatched: (d) => dispatched.push(d) });
   button("Append").click();
   assert.equal(container.querySelectorAll("tbody tr").length, 6);
   button("Clear").click();
@@ -657,12 +662,12 @@ test("a sync mount flushes after each dispatch, and a freed row's context sends 
   assert.ok(freed !== undefined);
   assert.equal(freed.dispatch("onTapped"), false);
   assert.equal(dispatched.length, 2);
-  session.dispose();
+  mount.unmount();
 });
 
 test("a failed flush goes to onError, keeps the DOM, and the next click flushes", async () => {
   const errors: unknown[] = [];
-  const { container, session, button } = mountedRows({ onError: (error) => errors.push(error) });
+  const { container, mount, session, button } = mountedRows({ onError: (error) => errors.push(error) });
   const before = container.innerHTML;
   $session.setLimits!(session as never, { maxFuel: 10 });
   button("Append").click();
@@ -676,7 +681,7 @@ test("a failed flush goes to onError, keeps the DOM, and the next click flushes"
   assert.deepEqual(errors.map(failureOf), ["nx-ir-resource-limit"]);
   // The failed flush discarded the first append (D5), so the second makes the only new rows.
   assert.equal(container.querySelectorAll("tbody tr").length, 6);
-  session.dispose();
+  mount.unmount();
 });
 
 test("with no onError and no reportError, a failure goes to console.error", async () => {
@@ -685,15 +690,156 @@ test("with no onError and no reportError, a failure goes to console.error", asyn
   const real = console.error;
   console.error = (error: unknown) => logged.push(error);
   try {
-    const { session, button } = mountedRows();
-    session.dispose();
+    const { mount, session, button } = mountedRows();
+    $session.setLimits!(session as never, { maxFuel: 10 });
     button("Append").click();
     await Promise.resolve();
+    mount.unmount();
   } finally {
     console.error = real;
   }
   assert.equal(logged.length, 1);
-  assert.equal(failureOf(logged[0]), "nx-session-disposed");
+  assert.equal(failureOf(logged[0]), "nx-ir-resource-limit");
+});
+
+for (const flush of ["sync", "microtask"] as const) {
+  test(`a dispatch from a factory's update is flushed after the running flush (${flush})`, async () => {
+    const { document, make } = dom();
+    const container = make();
+    const errors: unknown[] = [];
+    let append: ExternalContext | undefined;
+    let updates = 0;
+    const mount = mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 3 } }, container, {
+      startSession: startSession as never,
+      flush,
+      onError: (error) => errors.push(error),
+      components: {
+        Command(context) {
+          const button = document.createElement("button");
+          button.textContent = String(context.fields["label"]);
+          if (context.fields["label"] === "Append") {
+            append = context;
+          }
+          context.listen(button, "click", "onTapped");
+          return {
+            node: button,
+            update: (fields) => {
+              // A row's command whose label changed asks for an append, as a view reporting its
+              // measured size would dispatch from `update`.
+              updates++;
+              button.textContent = String(fields["label"]);
+              append!.dispatch("onTapped");
+            }
+          };
+        }
+      }
+    });
+    // No flush runs inside another.
+    let depth = 0;
+    let deepest = 0;
+    const run = mount.session.flush.bind(mount.session);
+    mount.session.flush = () => {
+      deepest = Math.max(deepest, ++depth);
+      try {
+        return run();
+      } finally {
+        depth--;
+      }
+    };
+    const update = [...container.querySelectorAll("button")].find((b) => b.textContent === "Update")!;
+    update.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(errors, []);
+    assert.equal(deepest, 1);
+    // One label changed: one `update`, one append, and no update of the appended rows.
+    assert.equal(updates, 1);
+    assert.equal(container.querySelectorAll("tbody tr").length, 6);
+    assert.equal(container.querySelector("tbody tr button")!.textContent, "large blue chair !!!");
+    mount.unmount();
+  });
+}
+
+test("unmount disposes every view, empties the container, removes its listeners, and is idempotent", async () => {
+  const errors: unknown[] = [];
+  const { container, mount, session, button, buttons, disposed } = mountedRows({ onError: (e) => errors.push(e) });
+  const commands = container.querySelectorAll("button").length;
+  assert.ok(commands > 3);
+  const append = button("Append");
+  // A flush queued before the unmount runs nothing after it.
+  append.click();
+  mount.unmount();
+  assert.equal(disposed.length, commands);
+  assert.equal(container.childNodes.length, 0);
+  await Promise.resolve();
+  // A listened element clicked after the unmount, and a kept context, send nothing and report nothing.
+  container.append(append);
+  append.click();
+  assert.equal(buttons[0]!.dispatch("onTapped"), false);
+  await Promise.resolve();
+  assert.deepEqual(errors, []);
+  assert.throws(() => session.flush(), /dispos/);
+  mount.unmount();
+  mount[Symbol.dispose]();
+  assert.equal(disposed.length, commands);
+});
+
+test("unmount removes the container's listeners, so a second mount adds one set", () => {
+  const { window, container, mount } = mountedRows();
+  const added: string[] = [];
+  const removed: string[] = [];
+  const add = window.Element.prototype.addEventListener;
+  const remove = window.Element.prototype.removeEventListener;
+  container.addEventListener = function (this: Element, type: string, ...rest: never[]) {
+    added.push(type);
+    return add.call(this, type, ...(rest as [never, never]));
+  } as typeof container.addEventListener;
+  container.removeEventListener = function (this: Element, type: string, ...rest: never[]) {
+    removed.push(type);
+    return remove.call(this, type, ...(rest as [never, never]));
+  } as typeof container.removeEventListener;
+  mount.unmount();
+  assert.deepEqual(removed, ["click"]);
+  const again = mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 1 } }, container, {
+    startSession: startSession as never,
+    components: {
+      Command(context) {
+        const button = window.document.createElement("button");
+        context.listen(button, "click", "onTapped");
+        return button;
+      }
+    }
+  });
+  assert.deepEqual(added, ["click"]);
+  again.unmount();
+});
+
+test("a start that fails in a factory disposes the views it made and empties the container", () => {
+  const { document, make } = dom();
+  const container = make();
+  const made: string[] = [];
+  const disposed: string[] = [];
+  assert.throws(
+    () =>
+      mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 3 } }, container, {
+        startSession: startSession as never,
+        components: {
+          Command(context) {
+            const label = String(context.fields["label"]);
+            if (made.length === 2) {
+              throw new Error("the factory failed");
+            }
+            made.push(label);
+            const button = document.createElement("button");
+            context.listen(button, "click", "onTapped");
+            return { node: button, dispose: () => disposed.push(label) };
+          }
+        }
+      }),
+    (error: unknown) => failureOf(error) === "nx-session-sink"
+  );
+  assert.deepEqual(disposed.sort(), made.sort());
+  assert.equal(container.childNodes.length, 0);
 });
 
 test("a throwing factory breaks the session until reset", async () => {
@@ -702,7 +848,7 @@ test("a throwing factory breaks the session until reset", async () => {
   const errors: unknown[] = [];
   let throwing = false;
   const linked = program("rows", "main.nx");
-  const session = mountSession(linked, { root: "Page", arguments: { count: 2 } }, container, {
+  const { session, unmount } = mountSession(linked, { root: "Page", arguments: { count: 2 } }, container, {
     startSession: startSession as never,
     onError: (error) => errors.push(error),
     components: {
@@ -733,7 +879,36 @@ test("a throwing factory breaks the session until reset", async () => {
   await Promise.resolve();
   assert.equal(errors.length, 1);
   assert.equal(container.querySelectorAll("tbody tr").length, 6);
-  session.dispose();
+  unmount();
+});
+
+test("a dispose that throws during a reset is reported after the reset, and no view is disposed twice", async () => {
+  const errors: unknown[] = [];
+  let throwOnce = true;
+  const { container, mount, session, button, disposed } = mountedRows({ onError: (error) => errors.push(error) });
+  const labels = [...container.querySelectorAll("button")].map((b) => b.textContent ?? "");
+  const commands = labels.length;
+  const realDispose = disposed.push.bind(disposed);
+  disposed.push = (label: string) => {
+    realDispose(label);
+    if (label === "Swap" && throwOnce) {
+      throwOnce = false;
+      throw new Error("the dispose failed");
+    }
+    return disposed.length;
+  };
+  session.reset();
+  assert.deepEqual([...disposed].sort(), [...labels].sort());
+  assert.deepEqual(errors.map((error) => (error as Error).message), ["the dispose failed"]);
+  // The reset finished: a new page whose controls work.
+  assert.equal(container.querySelectorAll("button").length, commands);
+  button("Append").click();
+  await Promise.resolve();
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  session.reset();
+  assert.equal(disposed.length, 2 * commands + 3);
+  assert.equal(errors.length, 1);
+  mount.unmount();
 });
 
 // ------------------------------------------------------------------------------------------------

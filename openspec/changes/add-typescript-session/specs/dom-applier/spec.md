@@ -93,7 +93,11 @@ again from nothing.
 
 `mountSession(program, start, container, options?)` SHALL start a session on a `DomSink` in the
 container, with the guarded `startSession` of `@nx-lang/ir-runtime/session` unless the options give
-another, and SHALL return it. By default the first dispatch after a flush SHALL queue one microtask
+another, and SHALL return the session with an `unmount` that disposes the session and every factory
+view, empties the container and removes its delegated listeners, after which a dispatch SHALL send
+and report nothing; a second `unmount` SHALL do nothing. A start that throws SHALL dispose the
+views it made before the error reaches the caller. A dispatch made while a flush runs SHALL be
+flushed after that flush returns, never inside it. By default the first dispatch after a flush SHALL queue one microtask
 that flushes once, so the dispatches made before it runs share one flush; with `flush: "sync"` each
 dispatch SHALL be followed by its flush. What each dispatch returns, its effects and stale tokens,
 SHALL go to the options' `onDispatched`, and a dispatch or flush that throws SHALL go to `onError`,
@@ -118,6 +122,15 @@ record of factories SHALL be the options' `components`, as `DomApplierOptions` n
 - **WHEN** a listener's handler leads to two `dispatchActions` calls before it returns, under the
   default flushing
 - **THEN** the session SHALL flush once, after the listener returns
+
+#### Scenario: Unmounting disposes the views
+- **WHEN** a host calls `unmount` on a mounted session whose page has factory views
+- **THEN** every view's `dispose` SHALL run once, the container SHALL be empty, and a later click on
+  a listened element SHALL dispatch nothing and report nothing
+
+#### Scenario: A dispatch from update does not recurse
+- **WHEN** a factory's `update` dispatches under `flush: "sync"` after one field change
+- **THEN** `update` SHALL run once, and the dispatch SHALL be flushed after the running flush returns
 
 #### Scenario: A failed flush reaches the host
 - **WHEN** a click's flush fails for the fuel under `mountSession`

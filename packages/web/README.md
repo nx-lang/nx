@@ -108,6 +108,10 @@ const applier = new DomApplier(container, {
   nothing for that event, and without `args` the action has no fields. See *Delegated events*.
 - `update` is called once at the end of each batch that changed the node's fields, and `dispose`
   when the node is freed or the session resets. A factory may return a bare `Node` instead.
+  `update` may dispatch: under `mountSession` the dispatch is flushed after the running flush
+  returns, never inside it. A `dispose` that throws during a reset does not stop it: the other
+  views are disposed, the reset finishes, and the first error goes to the options' `onError`
+  (`reportError` or `console.error` by default).
 - Once its node is freed or the session resets, a context's `dispatch` returns `false` and sends
   nothing, and its listened elements send nothing, so a queued click or a timer from an old view
   never reaches the new session.
@@ -150,6 +154,18 @@ and type in a `WeakMap`:
 - The container's listener runs in the capture phase, before any listener on the element, so a
   factory's own `stopPropagation` does not stop a delegated dispatch; a factory that needs to
   filter events returns `null` from `args`.
+- For an event the user causes (a real click, a key), the platform runs its microtask checkpoint
+  as soon as the container's capture listener returns, so under `mountSession`'s default flushing
+  the delegated dispatch is flushed, and the DOM updated, before the element's own listeners see
+  the event. A factory's own listener on the same element that also calls `context.dispatch`
+  therefore takes a second flush. An event dispatched from script (`element.click()`) runs every
+  listener before the microtask, so there the two share one flush.
+- Only events that reach the container are delegated. A listened element that is not inside the
+  container when its event fires, such as a dialog or menu a factory appends to `document.body`,
+  sends nothing; give it its own `addEventListener` with `context.dispatch`. The walk follows the
+  event's composed path, so an element inside an open shadow root in the container is found; one
+  inside a closed shadow root is not (the event is seen at its host), and an event that is not
+  composed (`change`, `select`, most custom events) does not leave its shadow tree.
 - `DomApplier` and `DomSink` delegate the same way, so one set of factories runs under both. A
   factory's own `addEventListener` with `context.dispatch` keeps working.
 
@@ -160,22 +176,32 @@ import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
 import { mountSession } from "@nx-lang/web/session";
 
 const program = prepareNxIrProgram(bytes);
-const session = mountSession(program, { root: "Main" }, document.getElementById("app")!, {
+const { session, unmount } = mountSession(program, { root: "Main" }, document.getElementById("app")!, {
   components: { Button, TextInput },
   onDispatched: ({ effects }) => effects.forEach(handleEffect),
   onError: (error) => showError(error)
 });
+// ... later, on a route change or a hot reload:
+unmount();
 ```
 
 `mountSession(program, start, container, options?)` starts a session with the guarded
-`startSession` of `@nx-lang/ir-runtime/session` on a `DomSink` in `container` and returns it.
+`startSession` of `@nx-lang/ir-runtime/session` on a `DomSink` in `container` and returns an
+`NxMount`: the `session`, and `unmount()`, which takes the mount down. `unmount` disposes the
+session, cancels a queued flush, disposes every factory view, empties the container and removes
+its delegated listeners; a dispatch after it sends nothing and reports nothing, and a second call
+does nothing. The mount is also disposable (`using mount = mountSession(...)`). Take a mount down
+with `unmount`, not `session.dispose()`, which leaves the views and the container as they are. A
+start that throws (a factory that throws in the first build) disposes the views it made and
+empties the container before the error reaches the caller.
 A factory's dispatch, from `context.dispatch` or a listened element, goes to the session's
 `dispatchActions`, with the action built from the factory's arguments by the action type's field
 names and no dispatch batch encoded; an int argument is passed as a number.
 
 - `flush: "microtask"` (the default) queues one microtask at the first dispatch after a flush, so
   every dispatch made before it runs, the two of one event listener among them, shares one flush.
-  `flush: "sync"` flushes after each dispatch.
+  `flush: "sync"` flushes after each dispatch. Under either, a dispatch made while a flush runs
+  (from a factory's `update`) is flushed once after that flush returns, never inside it.
 - `onDispatched` receives what each dispatch gave: the effects no handler took, and the stale
   tokens.
 - `onError` receives what a dispatch or a flush threw; neither throws into the event listener.

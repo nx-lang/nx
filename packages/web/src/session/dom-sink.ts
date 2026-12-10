@@ -25,7 +25,9 @@ import type {
 } from "@nx-lang/ir-runtime/session";
 
 import {
+  defaultReport,
   Delegation,
+  disposeAll,
   isProperty,
   listenedArgs,
   makeSetter,
@@ -43,6 +45,12 @@ import {
 export interface DomSinkOptions {
   /** External-component factories by type name, as `DomApplierOptions` names them. */
   readonly components?: Readonly<Record<string, ExternalFactory>>;
+  /**
+   * Receives the first error a factory view's `dispose` threw during a reset or `dispose`, after
+   * every other view has been disposed and the reset finished. The default is `reportError` where
+   * the platform defines it and `console.error` where it does not.
+   */
+  onError?(error: unknown): void;
 }
 
 /** Counters that tests and benchmarks read. */
@@ -199,6 +207,7 @@ export class DomSink implements NxSink<void> {
   readonly stats: DomSinkStats = { templatesBuilt: 0, templateClones: 0, textsInPlace: 0 };
   private readonly doc: Document;
   private readonly components: Readonly<Record<string, ExternalFactory>>;
+  private readonly report: (error: unknown) => void;
   private readonly delegation: Delegation;
   private dispatcher: DomSinkDispatch | null = null;
   private frame: SinkFrame | null = null;
@@ -220,6 +229,7 @@ export class DomSink implements NxSink<void> {
   ) {
     this.doc = container.ownerDocument;
     this.components = options.components ?? {};
+    this.report = options.onError ?? defaultReport;
     this.delegation = new Delegation(container);
   }
 
@@ -238,10 +248,15 @@ export class DomSink implements NxSink<void> {
     return this.nodes[id]?.dom;
   }
 
-  /** Disposes every factory view, as a reset does, and empties the container. */
+  /**
+   * Takes the sink down: disposes every factory view, as a reset does, empties the container,
+   * removes the container's delegated listeners and disconnects the dispatches. Calling it again
+   * does nothing more.
+   */
   dispose(): void {
+    this.dispatcher = null;
     this.clear();
-    this.container.textContent = "";
+    this.delegation.dispose();
   }
 
   // ---------------------------------------------------------------- the sink's calls
@@ -480,10 +495,13 @@ export class DomSink implements NxSink<void> {
       (el as HTMLSelectElement).value = propertyText(value);
     }
     this.pendingSelects = [];
-    for (const rec of this.dirty) {
+    // Taken before the loop: a view's `update` may dispatch, and a flush that runs from there must
+    // not update this call's views again.
+    const dirty = this.dirty;
+    this.dirty = new Set();
+    for (const rec of dirty) {
       rec.view?.update?.(this.hostFields(rec));
     }
-    this.dirty.clear();
     return undefined;
   }
 
@@ -501,18 +519,25 @@ export class DomSink implements NxSink<void> {
         rec.freed = true;
       }
     }
-    for (const rec of this.views) {
+    // The tables are emptied before any `dispose` runs, so a `dispose` that throws leaves a
+    // consistent sink and no view is disposed twice.
+    const views = this.views;
+    for (const rec of views) {
       rec.freed = true;
-      rec.view?.dispose?.();
     }
-    this.views.clear();
-    this.dirty.clear();
+    this.views = new Set();
+    this.dirty = new Set();
     this.pendingSelects = [];
     this.typeEntries = [];
     this.templateEntries = [];
     this.types = [];
     this.templates = [];
     this.nodes = [];
+    const disposed = disposeAll([...views].map((rec) => rec.view));
+    this.container.textContent = "";
+    if (disposed.failed) {
+      this.report(disposed.error);
+    }
   }
 
   private record(type: DType | null, dom: Node, id: number, inst: Instance | null, index: number): DNode {

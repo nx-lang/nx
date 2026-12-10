@@ -4,7 +4,7 @@
  * it requires.
  */
 export { DomSink, type DomSinkDispatch, type DomSinkOptions, type DomSinkStats } from "./dom-sink.js";
-export { mountSession, type MountOptions } from "./mount.js";
+export { mountSession, type MountOptions, type NxMount } from "./mount.js";
 export type {
   DispatchArg,
   ExternalContext,

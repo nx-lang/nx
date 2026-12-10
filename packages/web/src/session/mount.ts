@@ -12,7 +12,7 @@ import {
   type NxSink
 } from "@nx-lang/ir-runtime/session";
 
-import type { ExternalFactory } from "../shared.js";
+import { defaultReport, type ExternalFactory } from "../shared.js";
 import { DomSink } from "./dom-sink.js";
 
 export interface MountOptions {
@@ -40,42 +40,76 @@ type Start = (
   options: NxSessionStart & { sink: NxSink<void> }
 ) => NxSession<void>;
 
-/** The default error report: `reportError` where defined, `console.error` where not (Node 22). */
-function defaultReport(error: unknown): void {
-  const report = (globalThis as { reportError?: (error: unknown) => void }).reportError;
-  if (typeof report === "function") {
-    report(error);
-  } else {
-    console.error(error);
-  }
+/** A mounted session, and how to take it down. */
+export interface NxMount {
+  /** The session the mount started. Take the mount down with `unmount`, not `session.dispose()`. */
+  readonly session: NxSession<void>;
+  /**
+   * Takes the mount down: disposes the session, cancels a queued flush, disposes every factory
+   * view, empties the container and removes its delegated listeners. A dispatch after it sends
+   * nothing and reports nothing. Calling it again does nothing.
+   */
+  unmount(): void;
+  /** Calls `unmount`, for `using`. */
+  [Symbol.dispose](): void;
 }
 
 /**
  * Starts a session of `program` from `start` on a {@link DomSink} that renders into `container`,
- * and returns it. A factory's dispatch, from its context's `dispatch` or a `listen`ed element, goes
- * to the session's `dispatchActions` and is flushed as `options.flush` says; neither a dispatch nor
- * a flush throws into the event listener. A failed flush leaves the container as the last flush
- * left it, and one that broke the session (its sink threw) leaves it broken until the host calls
- * `reset`. The start itself throws as `startSession` does.
+ * and returns it with its `unmount`. A factory's dispatch, from its context's `dispatch` or a
+ * `listen`ed element, goes to the session's `dispatchActions` and is flushed as `options.flush`
+ * says; neither a dispatch nor a flush throws into the event listener. A dispatch made while a flush
+ * runs (from a factory's `update`) is flushed after that flush returns, never inside it. A failed
+ * flush leaves the container as the last flush left it, and one that broke the session (its sink
+ * threw) leaves it broken until the host calls `reset`. The start itself throws as `startSession`
+ * does, after disposing the views its build made and emptying the container.
  */
 export function mountSession(
   program: NxPreparedProgram,
   start: NxSessionStart,
   container: Element,
   options: MountOptions = {}
-): NxSession<void> {
-  const sink = new DomSink(container, options.components === undefined ? {} : { components: options.components });
-  const begin = (options.startSession ?? startSession) as unknown as Start;
-  const session = begin(program, { ...start, sink });
+): NxMount {
   const report = options.onError ?? defaultReport;
+  const sink = new DomSink(
+    container,
+    options.components === undefined ? { onError: report } : { components: options.components, onError: report }
+  );
+  const begin = (options.startSession ?? startSession) as unknown as Start;
+  let session: NxSession<void>;
+  try {
+    session = begin(program, { ...start, sink });
+  } catch (error) {
+    sink.dispose();
+    throw error;
+  }
   const sync = options.flush === "sync";
   let queued = false;
+  let flushing = false;
+  let again = false;
+  let unmounted = false;
   const flush = (): void => {
     queued = false;
+    if (unmounted) {
+      return;
+    }
+    if (flushing) {
+      // A dispatch from a factory's `update` under `"sync"`: flushed once the running flush returns.
+      again = true;
+      return;
+    }
+    flushing = true;
     try {
-      session.flush();
-    } catch (error) {
-      report(error);
+      do {
+        again = false;
+        try {
+          session.flush();
+        } catch (error) {
+          report(error);
+        }
+      } while (again && !unmounted);
+    } finally {
+      flushing = false;
     }
   };
   sink.connect((dispatch) => {
@@ -99,5 +133,13 @@ export function mountSession(
       queueMicrotask(flush);
     }
   });
-  return session;
+  const unmount = (): void => {
+    if (unmounted) {
+      return;
+    }
+    unmounted = true;
+    session.dispose();
+    sink.dispose();
+  };
+  return { session, unmount, [Symbol.dispose]: unmount };
 }
