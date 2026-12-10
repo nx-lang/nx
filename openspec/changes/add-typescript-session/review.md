@@ -1464,7 +1464,7 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   (MIT) and js-framework-benchmark (Apache-2.0) each have their license file beside the vendored
   output, and `bench/` is outside the package's `files`.
 
-### 🔴 Open - RF40 The tbody's keyed child list is reconciled by the benchmark's own `reconcile`, not by `DomApplier`, and the report does not say so
+### 🟡 Fixed - RF40 The tbody's keyed child list is reconciled by the benchmark's own `reconcile`, not by `DomApplier`, and the report does not say so
 
 - **Severity:** Medium
 - **Evidence:** The rows are the content of the external `Rows`, so `DomApplier` hands the factory
@@ -1483,8 +1483,17 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   may use the fast paths, and consider a second NX page whose `tr`s are children of an intrinsic
   `tbody` (clicks taken by a listener on the table's factory parent), so one column measures the
   package's own list ops.
+- **Fix:** (6e07de93, 78babb1c) Stated, not changed (as the owner asked): *As built (part H)* has a
+  paragraph saying the tbody's insert, move, remove and clear on create, replace, append, swap,
+  remove and clear are `Rows.update`'s hand-written `reconcile` (head and tail scan,
+  longest-increasing-run move, clear and one-fragment fast paths) and that `DomApplier`'s list ops
+  never run for the table; the README's NX bullet and the generated report (a paragraph under the
+  tables whenever the `nx-wasm` column runs) say the same. design.md's open question 14 asks the
+  owner whether C2's gate run may keep it and recommends no (an intrinsic `tbody` placed by NX's own
+  list ops via `DomSink`/`DomApplier`, clicks taken by a factory around the table); task 13.1
+  follows the answer. The app is not rewritten.
 
-### 🔴 Open - RF41 D12 calls `JSHeapUsedSize` js-framework-benchmark's memory method; the pinned commit measures something else
+### 🟡 Fixed - RF41 D12 calls `JSHeapUsedSize` js-framework-benchmark's memory method; the pinned commit measures something else
 
 - **Severity:** Medium
 - **Evidence:** At `c821254606`, `forkedBenchmarkRunnerPuppeteer.ts:249-251` runs `window.gc(...)`,
@@ -1498,8 +1507,18 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   cross-origin isolation headers the API needs) and keep `JSHeapUsedSize` as a second figure, or
   keep the method and reword D12, task 3.3 and the README to "the JS heap after a forced
   collection", saying what it leaves out.
+- **Fix:** (78babb1c, 6e07de93) D12's protocol, task 3.3 and the README now call it the JS heap
+  after a forced collection, say that upstream at `c821254606` runs `window.gc()`, waits 40 ms and
+  reads `performance.measureUserAgentSpecificMemory()`, that the values are not comparable with
+  published results, and that the heap leaves out DOM and WebAssembly memory. The harness also
+  records upstream's measure: its server sends COOP/COEP headers on every response, so pages are
+  cross-origin isolated, and `measureMemory` adds `userAgent` (MB, null if not isolated or not
+  settled within 30 s) beside `heap` and `wasm`; the report has a row for each. A one-iteration
+  check read 4.9 / 3.3 / 4.1 / 5.3 / 4.6 MB (React, Solid, sdk-wasm, byte path, spike); Chromium
+  158's figure for the sdk-wasm page does not count its 20.7 MB of WebAssembly memory either, which
+  the comment, report and *As built* say.
 
-### 🔴 Open - RF42 One failed iteration ends the whole run with no report
+### 🟡 Fixed - RF42 One failed iteration ends the whole run with no report
 
 - **Severity:** Medium
 - **Evidence:** `measureRow`, `measureMemory` and the page steps throw on a trace without exactly
@@ -1510,8 +1529,15 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   the last loses all five runs, and in CI the job turns red with an empty summary and no artifact.
 - **Recommendation:** Catch per row and app, retry the iteration a small number of times, record
   the failures in the JSON and the report, and write both whatever happened.
+- **Fix:** (78babb1c) `attempt()` in `bench-jfb.mjs` wraps every keyed check, row iteration, memory
+  sample, the factory-DOM read and the probe: up to 3 tries (`ATTEMPTS`, recorded in
+  `protocol.attempts`), each failed try pushed to the JSON's `failures` (`app`, `row`/`step`, `run`,
+  `iteration`, `attempt`, `dropped`, first line of the error), and the iteration dropped after the
+  third. A cell with no successful iteration is left out. Any other error is caught as
+  `result.fatal`; the JSON and markdown are written either way, with the failures listed, and the
+  exit code is 1 only for a fatal error. Seen working in the smoke run (below, RF43).
 
-### 🔴 Open - RF43 The trace is stopped 40 ms after the row's check where upstream waits 100 ms, and a missing commit falls back silently
+### 🟡 Fixed - RF43 The trace is stopped 40 ms after the row's check where upstream waits 100 ms, and a missing commit falls back silently
 
 - **Severity:** Low
 - **Evidence:** `bench-jfb.mjs:625` sleeps 40 ms before `stopTracing`; upstream waits 100 ms
@@ -1521,8 +1547,17 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   (`bench-jfb.mjs:578`), which would read short; upstream logs it. Nothing in the committed runs
   suggests it happened, but the JSON could not show it.
 - **Recommendation:** Wait 100 ms as upstream does, and count the fallbacks per cell in the JSON.
+- **Fix:** (78babb1c, 6e07de93) The trace now stops 100 ms after the check. The commit fallback was
+  not turned into a failure, against the guidance, because the smoke run (`--iterations 1 --memory
+  1`) showed that would drop React's replace, select, remove and clear in every try: in each, one
+  commit follows the click and a `FunctionCall` comes after it, and upstream in that case logs and
+  takes the last commit. So the fallback stays (now only when there is at least one commit after the
+  click; none still throws), each iteration records it, each cell carries `fallbacks` and
+  `fallbackEvents` in the JSON, and the report marks the cell `[k/n fb]` with a legend. *As built*
+  says React's values on those four rows are timed that way and that the committed run could not
+  show it. The owner may still prefer failing; that is a one-line change in `traceDuration`.
 
-### 🔴 Open - RF44 The NX rows are not the benchmark's markup, the harness's check lets that pass, and the parser gap behind it has no task
+### 🟡 Fixed - RF44 The NX rows are not the benchmark's markup, the harness's check lets that pass, and the parser gap behind it has no task
 
 - **Severity:** Low
 - **Evidence:** Upstream's `checkTRcorrect` requires `aria-hidden="true"` on the remove glyph and
@@ -1536,8 +1571,16 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 - **Recommendation:** Require `ariaHidden` for the apps that can write it and name NX's exception
   in the report's keyed line; add a task (or an issue the design links) for hyphenated attribute
   names before the gate run; bring D12's body in line with what was built.
+- **Fix:** (78babb1c, 6e07de93) Workaround kept. The keyed check now requires `aria-hidden` of the
+  apps marked `ariaHidden` (React, Solid, the test page) and the report's keyed line names the NX
+  apps as the exception and why. D12's body no longer gives each `tr` a `data-id` (it says why and
+  how `Rows` reads the id), the sketch drops `data-id={row.id}`, shows the glyph `span`, and
+  explains the `lbl`/`remove` classes. `specs/future.md` has a new section, *Hyphenated Attribute
+  Names On Elements* (confirmed again with the SDK: `aria-hidden=` and `data-id=` are syntax errors,
+  `ariaHidden=` parses; the grammar's `markup_identifier` admits `-`), and task 13.1 writes both
+  attributes if it has landed.
 
-### 🔴 Open - RF45 The spike's seam ships in the published session entries, typed in the public declarations and untested there
+### 🟡 Fixed - RF45 The spike's seam ships in the published session entries, typed in the public declarations and untested there
 
 - **Severity:** Low
 - **Evidence:** `runtime/typescript/src/session/index.ts:317-401` exports `FirstBuildSink`,
@@ -1551,8 +1594,20 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 - **Recommendation:** Do not export the three interfaces from the entry (a type-only import in the
   spike needs none), add one test that `start` in its three modes gives the ops, fuel and batch of
   `renderOnce`'s build, and add to part B1's tasks that the commit replaces this seam.
+- **Fix:** (cf6c413b) `FirstBuildSink`, `FirstBuildFrame` and `FirstBuilt` moved to
+  `runtime/typescript/src/session/first-build.ts` (marked internal, test-only), which no package
+  entry exports; `session/index.d.ts` imports them only for `start`'s signature.
+  `test/session.test.mjs` adds "$session.start gives the ops, fuel and batch of a render's first
+  build in each mode" (the `rows` `Page` with 50 rows: `"ops"` matches the render's fuel and live
+  nodes, `"batch"` gives the render's batch byte for byte and is not bound by `maxBatchCells`, a
+  recording sink gets one call per op between `begin` and `end`). The README marks
+  `$session`/`$session.start` internal and test-only and says why the declarations are not stripped:
+  `stripInternal` was tried and also strips `$internals`, the `NxEnvironment` constructor and an
+  `environment` re-export from `internals.d.ts`. Task 4.2 says part B1's sink replaces the seam.
+  `start`'s doc comment names the missing `maxBatchCells` check. dist rebuilt
+  (`first-build.{js,d.ts}` added with `-f`); the bundles are unchanged.
 
-### 🔴 Open - RF46 `packages/web`'s tests now need `bindings/wasm` built, by a path the package does not declare
+### 🟡 Fixed - RF46 `packages/web`'s tests now need `bindings/wasm` built, by a path the package does not declare
 
 - **Severity:** Low
 - **Evidence:** `package.json`'s `test` runs `bench/jfb/app.test.mjs`, which imports
@@ -1562,8 +1617,14 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   testing the applier. It passes in CI because the whole workspace is built first.
 - **Recommendation:** Skip the test with a message when the SDK's build is absent, or run it from
   `bindings/wasm`'s tests, which already depend on both packages.
+- **Fix:** (78babb1c) A devDependency is not possible (`@nx-lang/sdk-wasm` depends on
+  `@nx-lang/web`), so `app.test.mjs` checks for the SDK's build: without it, its two SDK tests are
+  skipped with a message naming `pnpm --filter "@nx-lang/sdk-wasm..." build`, and with `CI` set the
+  file fails instead, so CI cannot pass it silently. The `reconcile` test still runs. The README's
+  Development section documents the dependency. Checked by moving `bindings/wasm/dist` away: 1 pass
+  and 2 skipped, and a failure under `CI=1`.
 
-### 🔴 Open - RF47 The first-build columns do less than a create through a session, in one way *As built* does not name
+### 🟡 Fixed - RF47 The first-build columns do less than a create through a session, in one way *As built* does not name
 
 - **Severity:** Low
 - **Evidence:** `nx/ts.js` and `nx/sink.js` pass finished `RowData` records as `Main`'s `rows`
@@ -1575,8 +1636,12 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   other three's.
 - **Recommendation:** Say in *As built* and in the report's column notes that the rows arrive as
   records, or pass `{ first, labels }` to a root that calls `make`.
+- **Fix:** (78babb1c, 6e07de93) *As built* now says the two columns get finished `RowData` records
+  (`buildRows`), so `make(first, labels)` is not in their time, that they keep no session state and
+  rebuild the top bar, and that their "create only" check is one any re-rendering page passes. The
+  report has a paragraph saying the same whenever either column runs.
 
-### 🔴 Open - RF48 The per-row ratios are quoted to two decimals from one run whose spread is wider than their differences
+### 🟡 Fixed - RF48 The per-row ratios are quoted to two decimals from one run whose spread is wider than their differences
 
 - **Severity:** Low
 - **Evidence:** *As built* gives sdk-wasm "1.20 to 2.11 ... select the worst" and a ratio for each
@@ -1587,8 +1652,13 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   draws hold in every pass, but a reader of the ratio list cannot tell which digits mean anything.
 - **Recommendation:** Give the ratios to one decimal or with the range the passes span, and say
   that the first pass put sdk-wasm's create 1k under React's.
+- **Fix:** (6e07de93) *As built* quotes the ratios as rough, to one decimal, with the range the
+  passes span where they differ (select 1.5 to 2.1, update every 10th 1.3 to 1.5, clear 1.4 to 1.5,
+  create 1k 1.0 to 1.2, swap 0.3 to 0.4), says that the first pass put sdk-wasm's create 1k under
+  React's (66.5 to 69.1), and gives the spike's create 1k as about 1.2x in every pass (1.25, 1.18,
+  1.17). The generated report keeps two decimals, which gate 3's 1.10 needs.
 
-### 🔴 Open - RF49 Small points of the harness, CI and attribution
+### 🟡 Fixed - RF49 Small points of the harness, CI and attribution
 
 - **Severity:** Low
 - **Evidence:** (a) `bench-jfb.mjs` carries upstream's detector script, row steps and trace rule
@@ -1608,6 +1678,21 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   that cancels in progress, or run the job on `main` and on request. (d) Record `git status`'s
   state and refuse to overwrite a result. (e), (f) Bring the code or the design's words in line.
   (g) Remove one.
+- **Fix:** (78babb1c, cf6c413b, 6e07de93) (a) The script's header names js-framework-benchmark,
+  Apache-2.0, `vendor/LICENSE-js-framework-benchmark` and that the parts were changed. (b)
+  `bench/jfb/test/nonkeyed.html` (rewrites rows in place, upstream markup) is a test-only app
+  (`--apps nonkeyed`); `bench/jfb/harness.test.mjs` runs the harness on it and asserts the check
+  fails (`run` and `swap` false), no row or memory is timed, and the report says FAILED. Part of
+  `pnpm test`, skipped without Chromium; the `dom-performance` job runs it first with
+  `NX_JFB_REQUIRE_BROWSER=1`. The harness builds the NX pages only when an NX app runs, so the test
+  needs no SDK. (c) `dom-performance` has a job-level `concurrency` group of its own,
+  `dom-performance-${{ github.ref }}`, with `cancel-in-progress` only on `pull_request`, so no other
+  job is affected and branch pushes finish. (d) The JSON has `dirty` (from `git status --porcelain`)
+  and the report says "with uncommitted changes"; without `--out` the file is `<date>.json`, or
+  `<date>-2.json` and on when that exists (checked). (e) Memory is now one median per run per
+  measure and the value the median of those (`runMedians` recorded), as D12 says. (f) D13 says the
+  `rows` `Page` target is timed in the page by the probe at the browser's 0.1 ms steps, not by
+  `runtime/typescript/bench`. (g) The extra blank line in `index.ts` is gone.
 
 ### Questions (part H)
 
@@ -1615,7 +1700,8 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
   (19.2 ms against 7.75); *As built* adds that `app.nx`'s `Main` with host rows takes 6.7 ms and
   meets it. Which program does the owner hold the target to at part C1?
 - RF40: may the gate run's NX app keep a hand-written reconcile with a clear and a replace fast
-  path in the `Rows` factory, or must the list ops be the package's?
+  path in the `Rows` factory, or must the list ops be the package's? (Now design.md's open
+  question 14, recommending the package's list ops.)
 - The spec's scenario asks for a median for each of the nine rows for every app; the two TypeScript
   columns have two until part C2, as D15 plans. Is that recorded anywhere a reader of the CI
   summary sees it, other than the empty cells?
