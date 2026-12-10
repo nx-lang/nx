@@ -2729,3 +2729,50 @@ guarded one is `undefined`); `bench/memory.mjs` uses the guarded entry and does 
 - **Recommendation:** Reach the engine without replacing the bodies (a metered-build hook, or
   `$session.render` returning the engine for tests), or say in the bench and in *As built* that
   its per-node figures are of the ordinary path, and measure the difference once.
+
+### 🔴 Open - RF70 The exact-read tests never compare an exact read with ordinary evaluation on the values where the two could part, skip every read with a number literal, and cannot see whether exact reads ran
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `test/session-static-reads.test.mjs` checks what a read answers against
+  `reference`, the test's own restatement of `static-reads.ts` (the same `INEXACT` rules,
+  `Object.hasOwn`, `typeof` tests and `===`), not against `evalNode` over the same frame, so a rule
+  both get wrong passes; and the frames hold only `7`, `"seven"`, `true`, `2.5`, a list, a `$content`
+  record and `null`: no `NaN`, `-0`, unsafe integer, fragment or handler, the values the focus of
+  this review is about. `reference` returns `undefined` for a `number` node and every caller passes
+  it up, and the loop `continue`s on `undefined`, so a read holding a number literal anywhere
+  (`i + 1`, `x * 2`, `n > 0`) is never checked. The third check renders every entrypoint with and
+  without exact reads and compares outcomes, which is the strong test, but nothing in it (or in any
+  other test; no test file names `Engine.exact`) asserts that an exact read was taken: a change that
+  stopped the engine from taking them (the `engine.bodies === irBodies` guard, a derivation that
+  answers `undefined`) would pass all three checks. My own case-by-case reading found no difference
+  (see above), so this is about guarding it.
+- **Recommendation:** Compare each sampled read with ordinary evaluation of the node over the same
+  frame (the evaluator's `evalNode` with a context whose frame is it, an `INEXACT` answer being
+  allowed only where evaluation fails or gives a value the read does not handle), with `NaN`, `-0`,
+  `2 ** 53 + 2`, strings against numbers and a fragment among the leaves, and evaluate number
+  literals instead of skipping them; and count in the metered build the holes and conditions run
+  exactly, and require the count to be above zero on the corpus.
+
+### 🔴 Open - RF71 D10 and the task list still say what part C1 did not do, and the gate misses have no open question for the owner
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** D10's "In stage 2" list (`design.md:592-603`) still has "Static slot reads,
+  per-instance dirty bitmasks" and "the hole records no slot reads"; *As built (part C1)* says the
+  mask was not built and that an exact hole records its static cells, and tasks 11.1 and 11.5 are
+  ticked `[x]` with "Done in part" and "above their gates" in their notes. D12's rule is that a
+  miss stays open until the owner accepts it in writing in *As built*; *As built (part C1)* records
+  that `question-flow` and `components` are above their gates on the harness's own steps (and met
+  on an interleaved measurement), that both tracked `rows` targets and gate 3 are missed, and "Both
+  are in the table so the owner can choose which the gate reads", but *Open Questions* (which ends
+  at 14) has no entry asking it, so nothing tracks the choice. Smaller points of the same section:
+  "6,885 of 13,180 template nodes derive as exact" counts every node of every module's node table,
+  not template nodes (the test's `counts.nodes`), and of the 6,885 only 2,019 read a slot; "no fuel
+  limit is set for the evaluation (`remaining` is infinite)" names the operation budget
+  (`maxOperations`, which a session and a render never set) as fuel, which in a session is
+  `maxFuel` and is always set.
+- **Recommendation:** Move the bitmask in D10 from stage 2 to *Later* (with *As built*'s reason)
+  or reopen the task part as its own unchecked item; add an open question asking the owner which
+  measurement D13's gate reads and whether the C1 misses (harness-step ratios, `rows` targets, gate
+  3 before C2) are accepted; and correct the two wordings.
