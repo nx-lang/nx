@@ -243,6 +243,14 @@ function unfit(message: string): never {
 
 const dispatchError = (message: string): never => fail("nx-ir-dispatch", message);
 
+/**
+ * What a copy of a session is made from, in the metered build. The module keeps the class to
+ * itself, so nothing a host passes `startSession` is one, and the guarded build holds no copy path.
+ */
+class Copy<R> {
+  constructor(readonly of: Session<R>) {}
+}
+
 class Session<R> implements NxSession<R> {
   readonly #program: NxPreparedProgram;
   readonly #root: string;
@@ -264,28 +272,40 @@ class Session<R> implements NxSession<R> {
   /** The ops and cells of each batch written since the report was last taken. */
   #flushes: { ops: number; cells: number }[] = [];
 
-  constructor(program: NxPreparedProgram | NxPreparedModule | Session<R>, options: NxSessionStart & { sink?: NxSink<R> }) {
-    if (program instanceof Session) {
-      // A copy of a session, for a test: the tables and their journal copied whole, the trees
-      // shared, as two points of one session share them.
-      this.#program = program.#program;
-      this.#root = program.#root;
-      this.#limits = program.#limits;
-      this.#keepUndo = program.#keepUndo;
-      this.#sink = program.#sink;
-      this.#engine = program.#engine;
-      this.#tables = program.#tables.clone();
-      this.#now = program.#now;
-      this.#flushed = program.#flushed;
-      this.#inputs = [...program.#inputs];
-      this.#epoch = program.#epoch;
-      this.#inbound = program.#inbound;
-      this.#fuel = program.#fuel;
-      this.#disposed = program.#disposed;
-      this.#broken = program.#broken;
-      this.#first = program.#first;
+  constructor(program: NxPreparedProgram | NxPreparedModule | Copy<R>, options: NxSessionStart & { sink?: NxSink<R> }) {
+    if (metered && program instanceof Copy) {
+      // A copy of a session, for a test, as Rust's `Clone` makes one: the tables and their journal
+      // copied whole, the trees shared, as two points of one session share them, and an engine of
+      // its own with the caches and the counts of the other's.
+      const from = program.of;
+      this.#program = from.#program;
+      this.#root = from.#root;
+      this.#limits = from.#limits;
+      this.#keepUndo = from.#keepUndo;
+      this.#sink = from.#sink;
+      const engine = new Engine(from.#program, from.#limits, from.#engine.evaluation, irBodies);
+      attach(engine);
+      attachPlace(engine);
+      engine.bytes = from.#engine.bytes;
+      Engine.internals!.copyCaches(engine, from.#engine);
+      this.#engine = engine;
+      this.#tables = from.#tables.clone();
+      this.#now = from.#now;
+      this.#flushed = from.#flushed;
+      this.#inputs = [...from.#inputs];
+      this.#epoch = from.#epoch;
+      this.#inbound = from.#inbound;
+      this.#fuel = from.#fuel;
+      this.#disposed = from.#disposed;
+      this.#broken = from.#broken;
+      this.#first = from.#first;
+      this.#flushes = from.#flushes.map((flush) => ({ ...flush }));
       this.#member();
       return;
+    }
+    const source: unknown = program;
+    if (typeof source !== "object" || source === null || !("entry" in source || "artifact" in source)) {
+      fail("nx-ir-options", "startSession takes a prepared program or a prepared module.");
     }
     if (typeof options !== "object" || options === null) {
       fail("nx-ir-options", "startSession takes an options object.");
@@ -302,7 +322,7 @@ class Session<R> implements NxSession<R> {
     this.#root = options.root;
     const args = (options.arguments ?? {}) as NxHostRecord;
     const given = rootEnvironmentOf((options.environment ?? {}) as NxHostRecord);
-    const linked = programOf(program);
+    const linked = programOf(program as NxPreparedProgram | NxPreparedModule);
     this.#program = linked;
     // Every image carries a templates section, or the program is refused before anything runs.
     statics(linked);
@@ -366,6 +386,9 @@ class Session<R> implements NxSession<R> {
       environment: given,
     };
     const mark = this.#tables.position;
+    // The first build makes its engine, and has no caches before it to go back to.
+    const held = engineOf === undefined ? this.#engine : undefined;
+    const caches = held?.noteCaches();
     let saved: unknown;
     let running: Engine | undefined;
     try {
@@ -399,6 +422,10 @@ class Session<R> implements NxSession<R> {
     } catch (error) {
       this.#tables.undoTo(mark);
       running?.meter.restoreCounts(saved);
+      // A call that fails extended no schema and made no derivation, as Rust's drops its caches.
+      if (caches !== undefined) {
+        held!.restoreCaches(caches);
+      }
       throw error;
     }
   }
@@ -712,6 +739,7 @@ class Session<R> implements NxSession<R> {
     let written: Written;
     const start = this.#tables.position;
     const counts = this.#engine.meter.saveCounts();
+    const caches = this.#engine.noteCaches();
     try {
       ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
         update(engine);
@@ -726,6 +754,8 @@ class Session<R> implements NxSession<R> {
       }
     } catch (error) {
       this.#engine.meter.restoreCounts(counts);
+      // The batch was refused, or the call failed: what the call added to the schema goes with it.
+      this.#engine.restoreCaches(caches);
       if (!(error instanceof NxIrRuntimeError)) {
         // No failure of the program: the session is as it was before the call, its inputs kept.
         this.#tables.undoTo(start);
@@ -746,6 +776,7 @@ class Session<R> implements NxSession<R> {
     let written: Written;
     const start = this.#tables.position;
     const counts = this.#engine.meter.saveCounts();
+    const caches = this.#engine.noteCaches();
     try {
       ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
         update(engine);
@@ -764,6 +795,8 @@ class Session<R> implements NxSession<R> {
       }
     } catch (error) {
       this.#engine.meter.restoreCounts(counts);
+      // The batch was refused, or the call failed: what the call added to the schema goes with it.
+      this.#engine.restoreCaches(caches);
       if (!(error instanceof NxIrRuntimeError)) {
         // No failure of the program: the session is as it was before the call, its inputs kept.
         this.#tables.undoTo(start);
@@ -825,6 +858,7 @@ class Session<R> implements NxSession<R> {
             overrides: handler.environment?.length ?? null,
             written: handler.environment === undefined ? null : writtenOf(handler.environment),
           })),
+          caches: Engine.internals!.dump(session.#engine),
           inputs: session.#inputs.map(discardedName),
           epoch: session.#epoch,
           inbound: session.#inbound,
@@ -832,7 +866,7 @@ class Session<R> implements NxSession<R> {
         });
       },
       clone<R>(session: Session<R>): Session<R> {
-        return new Session<R>(session, { root: session.#root });
+        return new Session<R>(new Copy(session), { root: session.#root });
       },
       setLimits(session: Session<unknown>, limits: NxSessionLimits): void {
         session.#limits = readLimits({ ...(session.#limits as unknown as NxSessionLimits), ...limits });

@@ -117,6 +117,16 @@ function unfit(message) {
     throw new Unfit(message);
 }
 const dispatchError = (message) => fail("nx-ir-dispatch", message);
+/**
+ * What a copy of a session is made from, in the metered build. The module keeps the class to
+ * itself, so nothing a host passes `startSession` is one, and the guarded build holds no copy path.
+ */
+class Copy {
+    of;
+    constructor(of) {
+        this.of = of;
+    }
+}
 class Session {
     #program;
     #root;
@@ -138,27 +148,39 @@ class Session {
     /** The ops and cells of each batch written since the report was last taken. */
     #flushes = [];
     constructor(program, options) {
-        if (program instanceof _a) {
-            // A copy of a session, for a test: the tables and their journal copied whole, the trees
-            // shared, as two points of one session share them.
-            this.#program = program.#program;
-            this.#root = program.#root;
-            this.#limits = program.#limits;
-            this.#keepUndo = program.#keepUndo;
-            this.#sink = program.#sink;
-            this.#engine = program.#engine;
-            this.#tables = program.#tables.clone();
-            this.#now = program.#now;
-            this.#flushed = program.#flushed;
-            this.#inputs = [...program.#inputs];
-            this.#epoch = program.#epoch;
-            this.#inbound = program.#inbound;
-            this.#fuel = program.#fuel;
-            this.#disposed = program.#disposed;
-            this.#broken = program.#broken;
-            this.#first = program.#first;
+        if (metered && program instanceof Copy) {
+            // A copy of a session, for a test, as Rust's `Clone` makes one: the tables and their journal
+            // copied whole, the trees shared, as two points of one session share them, and an engine of
+            // its own with the caches and the counts of the other's.
+            const from = program.of;
+            this.#program = from.#program;
+            this.#root = from.#root;
+            this.#limits = from.#limits;
+            this.#keepUndo = from.#keepUndo;
+            this.#sink = from.#sink;
+            const engine = new Engine(from.#program, from.#limits, from.#engine.evaluation, irBodies);
+            attach(engine);
+            attachPlace(engine);
+            engine.bytes = from.#engine.bytes;
+            Engine.internals.copyCaches(engine, from.#engine);
+            this.#engine = engine;
+            this.#tables = from.#tables.clone();
+            this.#now = from.#now;
+            this.#flushed = from.#flushed;
+            this.#inputs = [...from.#inputs];
+            this.#epoch = from.#epoch;
+            this.#inbound = from.#inbound;
+            this.#fuel = from.#fuel;
+            this.#disposed = from.#disposed;
+            this.#broken = from.#broken;
+            this.#first = from.#first;
+            this.#flushes = from.#flushes.map((flush) => ({ ...flush }));
             this.#member();
             return;
+        }
+        const source = program;
+        if (typeof source !== "object" || source === null || !("entry" in source || "artifact" in source)) {
+            fail("nx-ir-options", "startSession takes a prepared program or a prepared module.");
         }
         if (typeof options !== "object" || options === null) {
             fail("nx-ir-options", "startSession takes an options object.");
@@ -228,6 +250,9 @@ class Session {
             environment: given,
         };
         const mark = this.#tables.position;
+        // The first build makes its engine, and has no caches before it to go back to.
+        const held = engineOf === undefined ? this.#engine : undefined;
+        const caches = held?.noteCaches();
         let saved;
         let running;
         try {
@@ -263,6 +288,10 @@ class Session {
         catch (error) {
             this.#tables.undoTo(mark);
             running?.meter.restoreCounts(saved);
+            // A call that fails extended no schema and made no derivation, as Rust's drops its caches.
+            if (caches !== undefined) {
+                held.restoreCaches(caches);
+            }
             throw error;
         }
     }
@@ -561,6 +590,7 @@ class Session {
         let written;
         const start = this.#tables.position;
         const counts = this.#engine.meter.saveCounts();
+        const caches = this.#engine.noteCaches();
         try {
             ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
                 update(engine);
@@ -577,6 +607,8 @@ class Session {
         }
         catch (error) {
             this.#engine.meter.restoreCounts(counts);
+            // The batch was refused, or the call failed: what the call added to the schema goes with it.
+            this.#engine.restoreCaches(caches);
             if (!(error instanceof NxIrRuntimeError)) {
                 // No failure of the program: the session is as it was before the call, its inputs kept.
                 this.#tables.undoTo(start);
@@ -596,6 +628,7 @@ class Session {
         let written;
         const start = this.#tables.position;
         const counts = this.#engine.meter.saveCounts();
+        const caches = this.#engine.noteCaches();
         try {
             ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
                 update(engine);
@@ -616,6 +649,8 @@ class Session {
         }
         catch (error) {
             this.#engine.meter.restoreCounts(counts);
+            // The batch was refused, or the call failed: what the call added to the schema goes with it.
+            this.#engine.restoreCaches(caches);
             if (!(error instanceof NxIrRuntimeError)) {
                 // No failure of the program: the session is as it was before the call, its inputs kept.
                 this.#tables.undoTo(start);
@@ -670,6 +705,7 @@ class Session {
                         overrides: handler.environment?.length ?? null,
                         written: handler.environment === undefined ? null : writtenOf(handler.environment),
                     })),
+                    caches: Engine.internals.dump(session.#engine),
                     inputs: session.#inputs.map(discardedName),
                     epoch: session.#epoch,
                     inbound: session.#inbound,
@@ -677,7 +713,7 @@ class Session {
                 });
             },
             clone(session) {
-                return new _a(session, { root: session.#root });
+                return new _a(new Copy(session), { root: session.#root });
             },
             setLimits(session, limits) {
                 session.#limits = readLimits({ ...session.#limits, ...limits });

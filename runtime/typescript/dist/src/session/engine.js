@@ -664,6 +664,19 @@ export function nested(image, index) {
     }
 }
 const EMPTY = [];
+/** Drops every entry of `held` after its first `size`, in insertion order. */
+function truncate(held, size) {
+    if (held.size <= size) {
+        return;
+    }
+    let at = 0;
+    for (const key of [...held.keys()]) {
+        if (at >= size) {
+            held.delete(key);
+        }
+        at += 1;
+    }
+}
 /** One render: the evaluator's hooks, and what the build writes. */
 export class Engine {
     program;
@@ -754,6 +767,59 @@ export class Engine {
         }
         return this.#schema;
     }
+    /**
+     * Notes the schema and the derivations in force, for a call that may fail: Rust's session gives
+     * each call a copy of its caches and takes them back only when the call succeeds. The schema is
+     * no longer this engine's to write, so a call that extends it copies it first, and the noted one
+     * stays as it was.
+     */
+    noteCaches() {
+        this.#ownSchema = false;
+        return { schema: this.#schema, streams: this.#streams.size, derived: this.#derived.size };
+    }
+    /** Puts back what {@link noteCaches} noted: a call that failed extended nothing. */
+    restoreCaches(mark) {
+        this.#schema = mark.schema;
+        this.#ownSchema = false;
+        truncate(this.#streams, mark.streams);
+        truncate(this.#derived, mark.derived);
+    }
+    /**
+     * @internal What a dump says of the caches, in the metered build: each type the schema holds
+     * beyond the program's, or with more fields than the program's has, and the derivations made; and
+     * how a copy of a session takes another engine's caches.
+     */
+    static internals = metered
+        ? {
+            /**
+             * Gives `engine` the caches of `other`, for a copy of a session: the schema shared until
+             * either extends it, the derivations copied, and the counts by site.
+             */
+            copyCaches(engine, other) {
+                other.#ownSchema = false;
+                engine.#schema = other.#schema;
+                engine.#ownSchema = false;
+                for (const [key, stream] of other.#streams) {
+                    engine.#streams.set(key, stream);
+                }
+                for (const key of other.#derived) {
+                    engine.#derived.add(key);
+                }
+                engine.meter.restoreCounts(other.meter.saveCounts());
+            },
+            dump(engine) {
+                const program = engine.statics.schema.types;
+                const extended = [];
+                engine.#schema.types.forEach((type, key) => {
+                    const known = program[key];
+                    if (known === undefined || known.fields.length !== type.fields.length) {
+                        extended.push([key, type.ns, type.name, type.fields.map((field) => field.name)]);
+                    }
+                });
+                return { extended, streams: [...engine.#streams.keys()].sort(), derived: [...engine.#derived].sort() };
+            },
+        }
+        : undefined;
     elementType(ns, tag) {
         return this.#schema.findElementType(ns, tag) ?? this.#writable().elementType(ns, tag);
     }

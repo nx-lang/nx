@@ -868,6 +868,67 @@ check("rollback.rs: a_clone_that_fails_a_flush_leaves_both_sessions_whole", () =
   reads(clone, applied);
 });
 
+check("a failed flush takes back the element fields it added to the schema, on both paths (RF52)", () => {
+  // `frame(piece: object)` places a host record as an element: a field its templates never name is
+  // added to the schema when the record is placed. Rust's session drops a failed call's caches.
+  const wide = [{ $type: "b", zzz: 1 }, { $type: "b" }, { $type: "b" }];
+  const run = (failing, sunk) => {
+    const told = [];
+    const sink = recordingSink();
+    sink.type = (_, type) => told.push([type.name, type.fields.map((field) => field.name)]);
+    const session = startSession(program("environment-placed-content"), { root: "frame", arguments: { piece: "x" }, ...(sunk ? { sink } : {}) });
+    const before = dump(session);
+    if (failing !== undefined) {
+      session.setArguments({ piece: wide });
+      $session.setLimits(session, failing === "maxBatchCells" ? { maxBatchCells: 5 } : { maxLiveNodes: session.liveNodes + 1 });
+      equal(failure(() => session.flush()).limit?.name, failing, "the failed flush");
+      $session.setLimits(session, { maxBatchCells: 16_777_216, maxLiveNodes: 2_000_000 });
+      equal(dump(session), before, `${failing}: the session after the failed flush, its schema included`);
+    }
+    session.setArguments({ piece: { $type: "b", yyy: 2 } });
+    const out = session.flush();
+    return { session, out, told };
+  };
+  for (const sunk of [false, true]) {
+    const plain = run(undefined, sunk);
+    for (const failing of sunk ? ["maxLiveNodes"] : ["maxLiveNodes", "maxBatchCells"]) {
+      const failed = run(failing, sunk);
+      if (sunk) {
+        equal(failed.out.ops, plain.out.ops, `${failing}: the sink's ops`);
+        equal(failed.told, plain.told, `${failing}: the types the sink was told`);
+        assert(stable(plain.told).includes("yyy") && !stable(failed.told).includes("zzz"), "the type entry holds the fields of the call that succeeded");
+      } else {
+        equal(hex(failed.out), hex(plain.out), `${failing}: the batch after a failed flush is the batch with no failure`);
+        const fields = decodeBatch(failed.out).types.find((type) => type.fields.length > 0)?.fields.length;
+        equal(fields, decodeBatch(plain.out).types.find((type) => type.fields.length > 0)?.fields.length, "the type entry's fields");
+      }
+      equal(dump(failed.session), dump(plain.session), `${failing}: the two sessions`);
+    }
+  }
+  // A fault that is no diagnostic takes the extension back too, and keeps the inputs.
+  const { session } = run(undefined, false);
+  const held = dump(session);
+  session.setArguments({ piece: { $type: "b", www: 3 } });
+  const pending = dump(session);
+  $session.probe.faultAfterWrites = 1;
+  let fault;
+  try {
+    session.flush();
+  } catch (error) {
+    fault = error;
+  }
+  $session.probe.faultAfterWrites = undefined;
+  assert(fault !== undefined && fault.diagnostics === undefined, "the planted fault is no diagnostic");
+  equal(dump(session), pending, "the session after the fault");
+  assert(pending !== held, "the input is pending");
+  // A copy of a session has its own schema: what it adds is not the original's.
+  const copy = $session.clone(session);
+  const flushedCopy = copy.flush();
+  assert(flushedCopy !== undefined && stable($session.dump(copy).caches).includes("www"), "the copy's schema holds the field");
+  equal(dump(session), pending, "the original after its copy's flush");
+  equal(hex(session.flush()), hex(flushedCopy), "the original's batch");
+});
+
 check("rollback.rs: a_call_that_panics_after_writes_leaves_the_tables_and_the_marks", () => {
   // The dispatch, the flush and the reset of Rust's test; its realized items are a later part's.
   const { session, mirror } = open("session-updates", "Toggle");

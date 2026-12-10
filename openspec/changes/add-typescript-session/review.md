@@ -1895,7 +1895,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 `startSession` as the spec's sink contract says. The guarded bundle holds no `probe`, `setLimits`,
 `takeMeterReport` or meter attribution.
 
-### 🔴 Open - RF52 A failed call leaves the schema extended, and a later batch's type entry carries the extension where Rust's does not
+### 🟡 Fixed - RF52 A failed call leaves the schema extended, and a later batch's type entry carries the extension where Rust's does not
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The engine is shared by every call of a session, and its schema with it:
@@ -1922,6 +1922,18 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   can follow the same rule for symmetry. Add the probe as a package test (byte path and sink
   path), give `clone` its own schema, and correct the *As built* bullet "The schema is not rolled
   back".
+- **Fix:** `Engine.noteCaches` / `restoreCaches` (`engine.ts`) make the schema and the derivation
+  caches part of a call: every call notes them at its start and resets the schema's ownership, so
+  an extension copies the schema first, and a failed call (a diagnostic, a fault that is none, a
+  flush or reset whose batch was refused) puts the noted ones back (`Session.#run`, `flush`,
+  `reset`). A copy of a session gets an engine of its own with the other's caches and counts.
+  `$session.dump` now holds `caches` (the schema's extensions over the program's, and the
+  derivations), so every dump check of the scripts sees a schema that diverged. Test:
+  `session-api`, "a failed flush takes back the element fields it added to the schema, on both
+  paths (RF52)": the reviewer's `frame` probe on the byte path (`maxLiveNodes` and
+  `maxBatchCells`) and on a sink that records the fields it is told, a planted fault, and a copy
+  whose flush leaves the original's dump and next batch unchanged. It fails with the restore
+  taken out. *As built* corrected.
 
 ### 🔴 Open - RF53 A sink's `begin` can be given a lower sequence than the byte path's batch, against the spec, and the test that would catch it leaves the sequence out
 - **Severity:** Medium

@@ -1126,10 +1126,14 @@ its node's index (`ActionHandlerValue.node`), which a path writes a handler by.
   and leaves `now`, the inputs and the inbound sequence as they were, a failed flush or reset
   included, as a panic of the Rust session does. Only a diagnostic makes a flush go back to
   `flushed`.
-- **The schema is not rolled back.** A call that fails after it extended the schema with an
-  element type or a field (an intrinsic the templates did not name) leaves the schema extended.
-  The stream type ids are journaled and are taken back; the schema's keys are not ids, and nothing
-  a host sees depends on them.
+- **The schema is a call's, as Rust's `Caches` are (RF52).** A call notes the schema and the
+  derivations in force when it starts (`Engine.noteCaches`); one that extends the schema with an
+  element type or a field (an intrinsic the templates did not name), or derives a template outside
+  the HTML namespace, works on a copy, and a call that fails, by a diagnostic or not, a flush
+  whose batch was refused included, puts the noted ones back (`restoreCaches`). So a type entry a
+  later batch writes holds no field of a call that failed. A copy of a session (`$session.clone`)
+  has an engine of its own, and `$session.dump` writes the schema's extensions and the
+  derivations under `caches`, so the scripts' dump checks see a difference there.
 - **A sink's sequence.** On the byte path a flush whose only content is string frees writes a
   batch; with a sink there are no strings, so that call writes nothing and takes no sequence
   number. The sequence a sink's `begin` is given can therefore run behind the byte path's from

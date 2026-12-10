@@ -219,6 +219,12 @@ interface Flags {
     madeData: boolean;
     madeScoped: boolean;
 }
+/** What {@link Engine.noteCaches} notes: the schema in force, and how many derivations were made. */
+export interface CachesMark {
+    readonly schema: Schema;
+    readonly streams: number;
+    readonly derived: number;
+}
 /** One render: the evaluator's hooks, and what the build writes. */
 export declare class Engine implements EngineHooks {
     #private;
@@ -261,6 +267,28 @@ export declare class Engine implements EngineHooks {
     countItems(count: number): void;
     /** Adds an op to the batch. */
     emit(op: SOp): void;
+    /**
+     * Notes the schema and the derivations in force, for a call that may fail: Rust's session gives
+     * each call a copy of its caches and takes them back only when the call succeeds. The schema is
+     * no longer this engine's to write, so a call that extends it copies it first, and the noted one
+     * stays as it was.
+     */
+    noteCaches(): CachesMark;
+    /** Puts back what {@link noteCaches} noted: a call that failed extended nothing. */
+    restoreCaches(mark: CachesMark): void;
+    /**
+     * @internal What a dump says of the caches, in the metered build: each type the schema holds
+     * beyond the program's, or with more fields than the program's has, and the derivations made; and
+     * how a copy of a session takes another engine's caches.
+     */
+    static readonly internals: {
+        /**
+         * Gives `engine` the caches of `other`, for a copy of a session: the schema shared until
+         * either extends it, the derivations copied, and the counts by site.
+         */
+        copyCaches(engine: Engine, other: Engine): void;
+        dump(engine: Engine): unknown;
+    } | undefined;
     elementType(ns: number, tag: string): number;
     elementField(key: number, name: string): number;
     module(linked: LinkedModule): number;
