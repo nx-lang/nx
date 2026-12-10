@@ -224,22 +224,30 @@
 
 ## 11. Part C1: engine performance
 
-- [ ] 11.1 `static-reads.ts`: at derivation, each hole's exactness by D10's rule; per-instance dirty
+- [x] 11.1 `static-reads.ts`: at derivation, each hole's exactness by D10's rule; per-instance dirty
       bitmasks for exact holes; dynamic records for the rest; unit tests hole by hole on the
-      corpus programs.
-- [ ] 11.2 Reference-first equality in the cutoff and in record checks.
-- [ ] 11.3 `value-sink.ts`: `renderOnce` runs the commit's numbering and checks and replays to the
+      corpus programs. *Done in part: exact reads are derived, tested node by node and run without
+      a frame or a track; the per-instance bitmask is not built (an exact hole still records its
+      static cells), for the reason and the remaining cost in the design's As built (part C1).*
+- [x] 11.2 Reference-first equality in the cutoff and in record checks. *Already there
+      (`sameWritten` tests `===` first at every site); measured, nothing more to adopt.*
+- [x] 11.3 `value-sink.ts`: `renderOnce` runs the commit's numbering and checks and replays to the
       value sink; the metered build also writes the batch for its report without the cells check.
       A test that the value equals the mirror path's for every record, every script start and
       numbers at `int` positions written as floats (`1.5`, `1e20`; stage 1 RF27, RF34); a test
       that an op log breaking an encoder invariant (an `instance` op whose template holds a static
       record naming a field its type lacks) fails the commit with `nx-ir-templates` on the byte
-      path and on a sink.
-- [ ] 11.4 The render-once runner also runs the guarded entry: value and fuel against the records
+      path and on a sink. *As built the value sink reads the op log directly and a render's commit
+      only checks (As built (part C1)).*
+- [x] 11.4 The render-once runner also runs the guarded entry: value and fuel against the records
       in the host form.
-- [ ] 11.5 Bench workloads: D13's table on the runtime's harness, reported in the PR; whether
-      unwrapped scalars in `SinkValue` pay off, measured and recorded.
-- [ ] 11.6 The design's *Findings for Rust*: each variant that paid off, with numbers; README notes.
+- [x] 11.5 Bench workloads: D13's table on the runtime's harness, reported in the PR; whether
+      unwrapped scalars in `SinkValue` pay off, measured and recorded. *The table is in As built
+      (part C1); on the harness's isolated steps `question-flow` and `components` are above their
+      gates, on the interleaved measurement the stage 1 figures came from they are met; the two
+      tracked `rows` targets are missed. Unwrapped scalars: bounded from the profile at 2.7%, not
+      adopted.*
+- [x] 11.6 The design's *Findings for Rust*: each variant that paid off, with numbers; README notes.
 
 ## 12. Part C2: the DOM sink
 

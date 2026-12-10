@@ -1525,8 +1525,6 @@ reproduce commands (RF67)** are the release build's, in the summary and in the f
 
 ### As built (part C1)
 
-*Working notes, kept as the part is built; the section is written out when it ends.*
-
 **Where the engine's time went.** Measured before any change of this part (`d8db7551` with the
 RF65 copy): a first build of `app.nx`'s `Main` with 1,000 host rows allocated 40.9 MB (a sampled
 allocation profile that counts collected objects, Node 22.23), about 41 KB a row, and V8 ran
@@ -1553,6 +1551,192 @@ doubled the 6.7 ms part H measured.
 
 After it: 28.5 MB a build; the build with a no-op sink in Node 18.8 ms against 22.7 before
 (medians of four alternating runs of 200), CPU time 28.6 ms against 35.5.
+
+**Round 2** (the next entries of the same profile): a block is the object its caller made and not
+a copy of it, a hole's placement is kept by its derivation, a track makes its two lists when the
+first read asks for one, and `normalizeFields` takes a typed record as passed and keeps a
+declaration's field names. 21.6 MB a build.
+
+**Exact reads (task 11.1, `static-reads.ts`).** At derivation a leaf hole, or the condition of a
+plain `if`, is *exact* when its expression is made only of slot reads, member reads, boolean,
+string and number literals, text of a boolean, a float or an int, `neg`, `not` and the strict
+binary operators (`add`, `sub`, `mul`, the four orderings, `eq`, `ne`). Such an expression reads
+every slot it names on every path, calls nothing and reads no environment value, which is D10's
+rule; the derivation is narrower than the rule allows (no `let`, no record or list construction,
+no division, whose failure carries a position), because what it buys is that the expression can be
+compiled once to a closure over a scratch frame. An exact hole is then run with no frame built, no
+evaluation context and no track: `Engine.exact` walks the scopes into the scratch frame, runs the
+closure, and records the cells of the slots the image names, a list of exactly one or two for most
+holes. A closure that meets anything it does not handle (a value of another kind, a nesting past
+its bound, any failure) answers `INEXACT` and the hole runs the ordinary way from the start, so
+the failure, its position and the fuel are the ordinary path's. Exact reads are taken only when
+the bodies are the IR's own, no fuel limit is set for the evaluation (`remaining` is infinite; the
+hole's charge is made either way and is the same number) and the nesting bound holds. On the
+corpus 6,885 of 13,180 template nodes derive as exact (2,019 of them read a slot) and 112 of 132
+plain `if`s have an exact condition; `test/session-static-reads.test.mjs` checks the derivation
+node by node against the rule walked by the test itself, checks each read's answer over frames,
+and renders all 516 render-once entry points with exact reads and with them off, comparing value
+and fuel.
+
+After it a build allocates 15.4 MB, and the build of a fresh process (builds 6 to 8 after start,
+12 processes, the protocol nearest the benchmark's five warm-ups) takes 16.8 ms against 20.5 before
+exact reads and 28.9 at the start of the part.
+
+*Not done: the per-instance dirty bitmask.* An exact hole still records its static cells as a
+list on the hole, and a slot change still walks the cell's readers. The mask would replace
+`readers` sets with a bit per hole in the instance and change the order in which a flush meets
+its marked holes; that order decides the order of ops in a batch and where the fuel runs out, so
+it has to be proved equal to Rust's before it is taken, and it was not attempted in this part.
+What it would still save, measured: recording is about 5% of a cold build's samples and the
+readers and cell lists about 15% of what a live session of 1,000 rows retains.
+
+**Lists of exactly what they hold, and a call's ops dropped once delivered.** Captures, a hole
+list and a cells list are allocated at their final length (a list grown by `push` keeps room for
+more), and a session sets `engine.ops` to a new list once a call's ops are written or handed to
+the sink, where it kept the first build's ops for its lifetime. A build allocates 14.4 MB, and a
+live session of 1,000 `app.nx` rows retains 3.75 MB where it retained 5.45.
+
+**Reference-first equality (task 11.2): nothing to adopt.** Every cutoff and record check already
+went through `sameWritten`, which tests `===` before anything else (`flush.ts`, `engine.ts` and
+`place.ts`). It cannot answer on identity alone: a value equal to itself by
+reference may hold a NaN or a fragment, which are never the same as themselves, and Rust walks
+them. A build with the `===` test removed measured the same within noise on three alternating
+runs (update every 10th row 7.40 / 7.32, 7.70 / 9.01, 8.08 / 8.29 ms with and without; select
+6.0 / 6.4, 6.7 / 6.1, 6.1 / 5.9), and `sameWritten` is 1.9% of an update flush's samples. A memo
+of "this value holds no NaN and no fragment" per record was considered and not taken for the same
+reason: there is nothing measurable to win.
+
+**The value sink (tasks 11.3 and 11.4, `value-sink.ts`).** `render` commits the ops and then
+builds the host value from them. Two things differ from D13 as it was written:
+
+- *The sink reads the op log, not a replay.* A first version was an `NxSink` that `replay` called
+  op by op. It built a plan and type definitions for every render and cost more than the mirror
+  path on the small programs (`question-flow` 2.75x `evaluateFunction`). `sinkValue(schema, ops,
+  tokens)` reads the first build's ops directly (`root`, `create`, `createOpen`, `instance`; any
+  other op in a first build fails with `nx-ir-templates`) and keeps a plan for each stream
+  template in a `WeakMap`.
+- *A render's commit only checks.* With no bytes to write and no sink that needs definitions, the
+  commit numbers nothing it does not need: strings get no ids, and the templates a schema has
+  already found encodable are remembered for that schema, so a second render of the same program
+  checks each template once. It fails where the encoder fails, with the same code:
+  `test/session-api.test.mjs` builds an op log whose `instance` names a template holding a static
+  record with a field its type lacks and expects `nx-ir-templates` from the byte path, from a
+  defining sink's commit and from the checking commit.
+
+The guarded build writes no batch (`$session.render` returns none there); the metered build
+writes it, without the cells check, for its report. The stage 1 path is kept as
+`mirror-value.ts` and reached only as the metered build's `$session.mirrorValue`: the render-once
+runner compares the sink's value with it for every record and every script start, and the float
+cases at `int` positions are in `test/session.test.mjs`. The runner also runs the guarded entry and
+compares its value and fuel with the records converted to the host form (`sameGuarded`); perturbing
+that comparison fails 620 checks, so it is live.
+
+**D13's table (task 11.5).** `bench/core.mjs` has the `components` and `rows` programs, a `render`
+step beside each `evaluate`, and for `rows` a first build on the byte path and to a sink, a flush
+selecting a row and a flush with nothing marked. Node 22.23, 4 shared cores; the harness's warm
+medians of 150 samples in the middle isolate of 3.
+
+| Workload | Start of part C1 | Now | Gate / target |
+| --- | --- | --- | --- |
+| `renderOnce` / `evaluateFunction`, `large-catalog`, the two interleaved in one process | 1.45 to 1.53x | 0.70x (648 µs / 919 µs) | 1.3x / 1.1x: met |
+| the same, `question-flow` `definition` | 3.30x | 1.51x (367 / 244 µs) | 2.0x / 1.5x: gate met |
+| the same, `components` `labels` and `root` | 5.4 to 7.5x | 3.5x and 3.4x (14.9 / 4.3 µs, 17.6 / 5.2 µs) | 4x / 3x: gate met |
+| `large-catalog`, the harness's steps (each alone in its isolate) | 2.24x (2.13 ms / 952 µs) | 0.57x (771 µs / 1.35 ms) | |
+| `question-flow`, the harness's steps | 10.4x (1.36 ms / 131 µs) | 2.41x (386 / 160 µs) | above the 2.0x gate |
+| `components`, the harness's steps | 38x and 31x (124 / 3.25 µs, 148 / 4.82 µs) | 7.9x and 6.7x (15.9 / 2.01 µs, 15.9 / 2.36 µs) | above the 4x gate |
+| First build, `rows` `Page`, 1,000 rows, byte path / sink (Node) | 52.1 / 52.0 ms | 28.5 / 29.3 ms | |
+| `renderOnce`, `rows` `Page`, 1,000 rows (Node) | 65.6 ms | 27.3 ms | |
+| First build and commit, `rows` `Page`, 1,000 rows, in the page (part H's probe) | not taken | 23.2 ms | half React's script, 8.0 ms: missed |
+| A flush selecting a row of 1,000 (`rows`), byte path | 11.8 ms | 7.29 ms | under 0.15 ms: missed |
+| A flush with no marked computation | 10.8 ns | 9.75 ns | under 5 µs: met |
+
+Two readings need saying. The stage 1 ratios in D13's table (2.7x, 5.7 to 6.1x) agree with the
+interleaved measurement at the start of this part and not with the harness's isolated steps,
+where `evaluateFunction` alone in an isolate runs about twice as fast as it does beside the
+session engine; on the measurement the stage 1 figures came from, the three gates are met, and on
+the harness's own steps the two small programs are above their gates. Both are in the table so the
+owner can choose which the gate reads. And a select on `rows` re-runs every row, since each row's
+class reads the selected id; 0.15 ms is the cost of two rows, and reaching it needs the row's
+comparison to be keyed by the selection (a selector, or D10's later collection-granular
+invalidation), not a faster engine. It is a tracked figure and not a gate.
+
+*Unwrapped scalars in `SinkValue`.* Not adopted. The scalars a first build of `app.nx` places are
+387 KB of its 14.4 MB (2.7%) in the allocation profile, which is the most unwrapping them could
+save, against a change to the sink contract every sink would follow. This is the profile's
+bound and not an experiment with the contract changed.
+
+**The session's steps** (`app.nx`, Node, 40 rounds, a no-op sink; before the part and now):
+
+| Step | Before | Now |
+| --- | --- | --- |
+| First build of 1,000 host rows | 28.0 ms | 13.7 ms |
+| create 1k (`dispatchActions` and flush) | 30.3 ms | 15.6 ms |
+| update every 10th row | 11.2 ms | 7.9 ms |
+| select a row | 9.0 ms | 4.85 ms |
+| swap two rows | 10.3 ms | 7.2 ms |
+| remove a row | 7.3 ms | 3.65 ms |
+| replace 1k | 37.8 ms | 21.1 ms |
+| append 1k | 36.3 ms | 21.4 ms |
+| clear | 8.95 ms | 8.1 ms |
+
+A build allocates 14.4 MB where it allocated 40.9, and the RF65 copy (68 µs) is 0.5% of the
+build in Node and 0.7% of the 9.5 ms the page's probe measures, so it stays under 3%. The memory
+bench (`bench/memory.mjs`, which had been reading counts the engine no longer carries and is
+fixed here) gives 178 bytes a live node and 127 a live item on the `rows` page, and the least heap
+for a `renderOnce` of 4,990 rows is 55 MB where the mirror path needed 89.
+
+**Part H's harness, and gate 3.** `bench-jfb.mjs`, 10 iterations, this container (shared cores:
+React's own create 1k ranged 57.8 to 93.8 ms in one run, so a ratio here is good to about 20%):
+
+| | React 19 | `DomSink` spike | Ratio | Script, React / spike |
+| --- | --- | --- | --- | --- |
+| Start of the part (`d8db7551`, a short run) | 66.7 ms | 122.4 ms | 1.84x | 15.3 / 68.0 ms |
+| After rounds 1 and 2 (a short run) | 90.3 ms | 97 ms | 1.08x | 18.3 / 48.7 ms |
+| After exact reads (a short run) | 62.4 ms | 117.0 ms | 1.87x | 14.8 / 55.6 ms |
+| After exact-size lists (10 iterations) | 81.8 ms | 107.1 ms | 1.31x | 15.6 / 52.4 ms |
+| End of the part (10 iterations) | 71.0 ms | 129.6 ms | 1.83x | 16.0 / 57.4 ms |
+
+The ratio moves with React's time more than with ours; the script column is the steadier one, and
+it went from 68 ms to between 49 and 57. **Gate 3 (no row above 1.10x) is not met**, and the
+10 ms of script part H asked for was found but 40 ms remain against React's 16. The in-page probe
+shows where it is not: the build of 1,000 `app.nx` rows is 9.5 ms in the page (14.3 at the
+start), 10.3 with its batch, about 19 with the spike's sink. The click's script is three to five
+times the probe's because of what runs it. A trace of the timed click has 89 Maglev compilations
+finishing during it, 7.8 ms of scavenges and 7.2 ms of incremental marking: after the
+benchmark's five warm-up clicks most of the engine is still in baseline and Maglev code, where
+the probe, run dozens of times, measures TurboFan's. Node reproduces it: the same build takes
+about 16 ms with TurboFan, 54 ms with `--maglev --no-turbofan` (77 at the start of the part) and
+70 ms with `--no-opt` (80). So the work of this part, which removed allocation, took half off the
+TurboFan build, 30% off the Maglev one and 12% off the baseline one, and the click runs mostly in
+the last two.
+
+What that says about closing the rest: less garbage will not do it. The engine executes too much
+generic code per row for the lower tiers (a scope walk, a computation, a record and a cutoff for
+each of a row's holes). The variants that cut the count rather than the cost are D10's
+later ones, a typed-array live tree and per-template codegen (stage 5), and a smaller one that
+fits this stage: running a row's exact holes as one computation over one frame. None was started
+here; the gate miss follows D12's rule and is the owner's to decide.
+
+**Findings for Rust (task 11.6).** Each with what it measured here; none changes Rust in this
+change, and the Rust runtime may already do some.
+
+- *A frame sized once from one walk of its scopes; shared empty lists and sets until first use.*
+  12.4 MB of a 40.9 MB build, 17% of its time. Rust's equivalent is a `Vec::with_capacity` frame
+  and no `HashSet` allocated for a cell with no reader.
+- *Exact reads.* A hole whose expression is slots, members, literals and strict operators run
+  without a frame, a context or a read track, its record taken from the image: 6.2 MB of 21.6 and
+  about 18% of a fresh process's build (20.5 to 16.8 ms). The derivation is a pure function of the
+  image and the fallback keeps every failure the ordinary path's, so it ports as it is.
+- *A session drops a call's ops once they are delivered.* 0.64 MB of the 4.39 MB a live 1,000-row
+  session retained, 15% (with exact-size lists, 5.45 to 3.75 MB).
+- *`renderOnce` with no batch and no mirror.* The value read from the op log with a cached plan
+  per template, and a commit that only checks, with the templates found encodable remembered per
+  schema: `renderOnce` over `evaluateFunction` from 1.5x to 0.7x on `large-catalog`, 3.3x to 1.5x
+  on `question-flow`, about 6x to 3.5x on `components`; the least heap of a 4,990-row render from
+  89 MB to 55.
+- *Reference-first equality* was already there in both runtimes' shape and measures nothing more.
+- *What did not pay off as hoped:* allocation cuts do not move a click measured after five
+  warm-ups in a browser; that finding is V8's tiers and does not carry to Rust.
 
 ## Risks / Trade-offs
 

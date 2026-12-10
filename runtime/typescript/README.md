@@ -169,8 +169,10 @@ sees what the `provide` gives. A handler is an `ActionHandler` record whose `tok
 string. Nothing is kept after the call: there is no instance, and no dispatch against what was
 rendered. Rendering is the first build of the Rust runtime's session and nothing after it. The
 value is built from the build's ops directly: no batch is written, applied to a mirror and read
-back, so a render costs about what the evaluation of the same root costs, and less where the root
-is mostly literal markup (see [Performance](#performance)).
+back. Measured beside `evaluateFunction` of the same root, a render takes about 0.6 to 0.7 times as
+long where the root is mostly literal markup (`large-catalog`), 1.5 to 2.4 times on `question-flow`
+and, for a root of a few microseconds (`components`), 3.4 to 8 times, the range being how the two
+are run: interleaved in one process or each alone (see [Performance](#performance)).
 
 Every image of the program must have been compiled with its templates section, which is what the
 compiler SDKs and the CLI emit by default. A program with an image that has none is refused with
