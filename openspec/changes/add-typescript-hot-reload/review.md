@@ -185,4 +185,4 @@ The file:line references in design.md all check out: `mod.rs:1103`, `session.ts:
   - the persistent TS engine keeps the reload `Build` after the build (RF3).
 - Several decisions rest on claims the code contradicts (RF4, RF5). The runner, the dump and the copy need explicit reload rules (RF7, RF8), and the test plan should port Rust's `reloading.rs` rather than sample it (RF11).
 - The remaining findings are wording, doc and coverage gaps.
-- Final state: RF1-RF21 are ✅ Verified against the current proposal, design, tasks and specs; `openspec validate add-typescript-hot-reload --strict` passes. One new Low wording finding is open (RF22: the singular "new root" left after RF19's fix planned five roots). The three Questions are settled by D11/open question 5 (RF1), D3 step 3 (RF4) and D1 (RF5).
+- Final state: RF1-RF22 are ✅ Verified against the current proposal, design, tasks and specs; `openspec validate add-typescript-hot-reload --strict` passes. RF22 (a wording leftover) was fixed and checked by grep. The three Questions are settled by D11/open question 5 (RF1), D3 step 3 (RF4) and D1 (RF5).
