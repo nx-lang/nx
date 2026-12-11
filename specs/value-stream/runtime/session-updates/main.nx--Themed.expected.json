@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 20,
+    "liveItems": 11,
     "liveNodes": 6,
     "meter": {
       "flushes": [
@@ -192,11 +193,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 3,
+      "liveItems": 11,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -228,6 +231,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -305,11 +309,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 11,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -328,6 +334,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {
@@ -396,11 +403,13 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 2
     },
     {
       "batch": true,
       "fuel": 2,
+      "liveItems": 11,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -419,6 +428,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {
@@ -487,11 +497,13 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 2
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 11,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -510,6 +522,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "fields": {
           "children": {
@@ -587,11 +600,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 3,
+      "liveItems": 11,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -623,6 +638,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "fields": {
           "children": {

@@ -6,7 +6,7 @@
   "entrypoints": [
     {
       "module": "main.nx",
-      "function": "page"
+      "function": "fourRows"
     }
   ],
   "lifecycles": [

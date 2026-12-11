@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 12,
+    "liveItems": 8,
     "liveNodes": 4,
     "meter": {
       "flushes": [
@@ -137,11 +138,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 8,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -160,6 +163,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "element": "column",
         "fields": {
@@ -219,11 +223,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 8,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -242,6 +248,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "element": "column",
         "fields": {
@@ -308,11 +315,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 8,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -331,6 +340,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "element": "column",
         "fields": {
@@ -386,11 +396,13 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 3
     },
     {
       "batch": true,
       "fuel": 0,
+      "liveItems": 8,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -401,6 +413,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 0,
       "value": {
         "element": "column",
         "fields": {
@@ -460,11 +473,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 8,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -483,6 +498,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "element": "column",
         "fields": {

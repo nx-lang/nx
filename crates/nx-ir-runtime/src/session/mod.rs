@@ -20,7 +20,7 @@ pub use meter::{ActiveMeter, GuardMeter, Meter, Site, SiteKind};
 pub use meter::{Event, FlushCount, MeterReport, SiteCount, SiteMeter};
 pub use options::{
     SessionOptions, NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
-    NX_DEFAULT_MAX_LIVE_NODES,
+    NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES,
 };
 pub use reload::{ReloadEntry, ReloadOptions, ReloadReport, Reloaded};
 
@@ -98,17 +98,18 @@ fn call<T>(
     Ok((value, finished))
 }
 
-/// Encodes the ops of a call as one batch, within the batch size the options allow, and gives
-/// back the id runs and the handles the call let go of. Returns no batch when there is nothing
-/// to say. The encoder writes the tables through the call's guard, so a batch that is refused
-/// leaves them as the call found them.
+/// Encodes the ops of a call as one batch, within `max_cells` when it is given (the batch size
+/// the options allow, for a batch a host receives), and gives back the id runs and the handles
+/// the call let go of. Returns no batch when there is nothing to say. The encoder writes the
+/// tables through the call's guard, so a batch that is refused leaves them as the call found
+/// them.
 fn batch(
     finished: &mut Finished,
     guard: &TablesGuard<'_>,
     ops: &[SOp],
     reset: bool,
     epoch: u32,
-    options: &SessionOptions,
+    max_cells: Option<u64>,
 ) -> Result<Option<Vec<u8>>> {
     let live = &mut finished.live;
     let sequence = live.sequence;
@@ -139,16 +140,13 @@ fn batch(
         return Ok(None);
     };
     let cells = (bytes.len() / 4) as u64;
-    if cells > options.max_batch_cells {
+    if let Some(max_cells) = max_cells.filter(|max_cells| cells > *max_cells) {
         return fail_limit(
             Limit {
                 name: MAX_BATCH_CELLS,
-                value: Some(options.max_batch_cells),
+                value: Some(max_cells),
             },
-            format!(
-                "The batch holds {cells} cells, more than the {} {MAX_BATCH_CELLS} allows.",
-                options.max_batch_cells
-            ),
+            format!("The batch holds {cells} cells, more than the {max_cells} {MAX_BATCH_CELLS} allows."),
         );
     }
     live.sequence = live.sequence.saturating_add(1);
@@ -445,7 +443,15 @@ impl Session {
             |engine, machine| engine.root(machine, root, arguments),
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes = batch(&mut finished, &guard, &ops, false, 0, options)?.unwrap_or_default();
+        let bytes = batch(
+            &mut finished,
+            &guard,
+            &ops,
+            false,
+            0,
+            Some(options.max_batch_cells),
+        )?
+        .unwrap_or_default();
         guard.commit();
         // A first build has nothing before it to undo to: its journal is dropped, not kept.
         tables.clear();
@@ -822,8 +828,15 @@ impl Session {
             },
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes =
-            batch(&mut finished, &guard, &ops, false, 0, &self.options)?.unwrap_or_default();
+        let bytes = batch(
+            &mut finished,
+            &guard,
+            &ops,
+            false,
+            0,
+            Some(self.options.max_batch_cells),
+        )?
+        .unwrap_or_default();
         guard.commit();
         tables.clear();
         debug_assert!(tables.marks().is_empty(), "a build left a mark");
@@ -955,7 +968,14 @@ impl Session {
             .run(held, &guard, true, |engine, machine| engine.update(machine))
             .and_then(|((), mut finished)| {
                 let ops = std::mem::take(&mut finished.ops);
-                let bytes = batch(&mut finished, &guard, &ops, false, epoch, &options)?;
+                let bytes = batch(
+                    &mut finished,
+                    &guard,
+                    &ops,
+                    false,
+                    epoch,
+                    Some(options.max_batch_cells),
+                )?;
                 Ok((bytes, ops.len(), finished))
             });
         // The call keeps its writes once its batch is written; a failed one undoes them here.
@@ -1001,7 +1021,14 @@ impl Session {
                 let ops = std::mem::take(&mut finished.ops);
                 // The runs a reset gave up are free already.
                 finished.released.clear();
-                let bytes = batch(&mut finished, &guard, &ops, true, epoch, &options)?;
+                let bytes = batch(
+                    &mut finished,
+                    &guard,
+                    &ops,
+                    true,
+                    epoch,
+                    Some(options.max_batch_cells),
+                )?;
                 Ok((bytes.unwrap_or_default(), ops.len(), finished))
             });
         guard.keep(result.is_ok());
@@ -1131,8 +1158,15 @@ impl Session {
             },
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes =
-            batch(&mut finished, &guard, &ops, true, epoch, &self.options)?.unwrap_or_default();
+        let bytes = batch(
+            &mut finished,
+            &guard,
+            &ops,
+            true,
+            epoch,
+            Some(self.options.max_batch_cells),
+        )?
+        .unwrap_or_default();
         guard.commit();
         tables.clear();
         debug_assert!(tables.marks().is_empty(), "a build left a mark");
@@ -1290,6 +1324,19 @@ impl Session {
         self.now.live.live_nodes
     }
 
+    /// How many rows of for blocks and items of leaves the session holds: what `maxLiveItems`
+    /// bounds.
+    pub fn live_items(&self) -> u64 {
+        self.now.live.live_items
+    }
+
+    /// The rows and leaf items the session's tree holds, counted by walking it: a check of
+    /// [`live_items`](Self::live_items) for tests, which must find the two equal.
+    #[doc(hidden)]
+    pub fn counted_live_items(&self) -> u64 {
+        self.now.live.counted_items()
+    }
+
     /// The lowest node id the session has never given out.
     pub fn next_node(&self) -> u32 {
         self.now.live.runs.next_fresh()
@@ -1380,7 +1427,8 @@ impl Program {
             |engine, machine| engine.root(machine, root, arguments),
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes = batch(&mut finished, &guard, &ops, false, 0, options)?.unwrap_or_default();
+        // Nothing receives the batch, so it is not bound by `max_batch_cells`.
+        let bytes = batch(&mut finished, &guard, &ops, false, 0, None)?.unwrap_or_default();
         // The tables are dropped with the call: committing spares the undoing of every write.
         guard.commit();
         let mut mirror = HostMirror::new();
@@ -1980,6 +2028,7 @@ mod tests {
         assert_eq!(options.max_fuel, 10_000_000);
         assert_eq!(options.max_instance_depth, 500);
         assert_eq!(options.max_live_nodes, 1_000_000);
+        assert_eq!(options.max_live_items, 4_000_000);
         assert_eq!(options.max_batch_cells, 16_777_216);
         assert_eq!(options.max_call_depth, 100);
         assert_eq!(options.max_component_depth, 100);
@@ -1991,14 +2040,126 @@ mod tests {
                 meter::MAX_FUEL,
                 options::MAX_INSTANCE_DEPTH,
                 options::MAX_LIVE_NODES,
+                options::MAX_LIVE_ITEMS,
                 options::MAX_BATCH_CELLS
             ],
             [
                 "maxFuel",
                 "maxInstanceDepth",
                 "maxLiveNodes",
+                "maxLiveItems",
                 "maxBatchCells"
             ]
         );
+    }
+
+    /// Starts a function root of the evaluation-cost program under `options`.
+    fn cost_session(
+        root: &str,
+        arguments: &[(&str, NxValue)],
+        options: &SessionOptions,
+    ) -> Result<Session> {
+        let arguments: BTreeMap<String, NxValue> = arguments
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.clone()))
+            .collect();
+        Session::start(
+            &evaluation_cost(),
+            root,
+            &arguments,
+            Environment::default(),
+            options,
+        )
+        .map(|(session, _)| session)
+    }
+
+    fn limit_of(error: &crate::NxIrRuntimeError) -> Option<&'static str> {
+        error.diagnostics[0].limit.map(|limit| limit.name)
+    }
+
+    /// `content()` is `<list><item /><item />{for i in 0..3 { <item index={i} /> }}</list>`:
+    /// three item instances of one node each are created first, then the list's instance of
+    /// three nodes. Each limit below six fails while creating the node that passes it, and the
+    /// build holds at most the limit and that instance's nodes.
+    #[test]
+    fn a_build_stops_at_the_node_that_passes_the_limit() {
+        let whole = cost_session("content", &[], &SessionOptions::default()).expect("the build");
+        assert_eq!(whole.live_nodes(), 6);
+        for limit in 0..6 {
+            let options = SessionOptions {
+                max_live_nodes: limit,
+                ..SessionOptions::default()
+            };
+            probe::take_peaks();
+            let error = cost_session("content", &[], &options).expect_err("over the limit");
+            let (nodes, _) = probe::take_peaks();
+            assert_eq!(limit_of(&error), Some(options::MAX_LIVE_NODES), "{limit}");
+            // The items' nodes come one at a time, so a limit under three stops at the node
+            // after it; the list's instance adds three at once, taking the count from three to
+            // six, which is at most the limit and those three.
+            let expected = if limit < 3 { limit + 1 } else { 6 };
+            assert_eq!(nodes, expected, "{limit}");
+            assert!(nodes <= limit + 3, "{limit}");
+        }
+        let options = SessionOptions {
+            max_live_nodes: 6,
+            ..SessionOptions::default()
+        };
+        assert!(cost_session("content", &[], &options).is_ok());
+    }
+
+    /// A loop that makes no node stops at the item limit: `repeated(o, n)` holds a row and a leaf
+    /// of one item for each iteration, so it fails creating the row past the limit, before the
+    /// fuel it would take to run on.
+    #[test]
+    fn a_loop_that_makes_no_node_stops_at_the_item_limit() {
+        let repeated = |n: i64, options: &SessionOptions| {
+            cost_session(
+                "repeated",
+                &[("o", NxValue::Int(7)), ("n", NxValue::Int(n))],
+                options,
+            )
+        };
+        let three = repeated(3, &SessionOptions::default()).expect("the build");
+        assert_eq!(three.live_items(), 6);
+        assert_eq!(three.counted_live_items(), 6);
+        assert_eq!(three.live_nodes(), 0);
+        let options = SessionOptions {
+            max_live_items: 6,
+            max_range_length: 1 << 40,
+            ..SessionOptions::default()
+        };
+        assert!(repeated(3, &options).is_ok());
+        probe::take_peaks();
+        let error = repeated(1 << 40, &options).expect_err("the loop does not end");
+        assert_eq!(limit_of(&error), Some(options::MAX_LIVE_ITEMS));
+        assert_eq!(
+            error.diagnostics[0].limit.and_then(|limit| limit.value),
+            Some(6)
+        );
+        // The fourth row passes the limit: it is created and checked before its leaf.
+        assert_eq!(probe::take_peaks().1, 7);
+    }
+
+    /// What `maxLiveItems` counts: a row of a for block, and each item of a leaf, a leaf of a
+    /// list counting its items; a block's own slot, a template instance and a component instance
+    /// are not counted.
+    #[test]
+    fn the_live_items_are_rows_and_leaf_items() {
+        let items = |root: &str| {
+            let session = cost_session(root, &[], &SessionOptions::default()).expect("the build");
+            assert_eq!(session.live_items(), session.counted_live_items(), "{root}");
+            session.live_items()
+        };
+        // A leaf of one value is one item.
+        assert_eq!(items("greet"), 1);
+        // A leaf of a list of six is six: `twice({ 1 2 3 })`.
+        assert_eq!(items("spliced"), 6);
+        // Five rows of one item each: ten.
+        assert_eq!(items("forRange"), 10);
+        // The root's leaf holds the list's instance (one item); the instance's hole holds
+        // three rows, each with a leaf of one `<item index={i} />` instance, whose `index`
+        // hole is a leaf of one item: 1 + 3 * 3. Neither the instances nor the blocks count.
+        assert_eq!(items("content"), 10);
     }
 }

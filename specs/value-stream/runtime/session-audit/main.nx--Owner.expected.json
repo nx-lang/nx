@@ -1,0 +1,1031 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 29,
+    "liveItems": 13,
+    "liveNodes": 11,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 286,
+          "ops": 10
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 188
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 191
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 192
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 193
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 188
+        },
+        {
+          "hole": 1,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 188
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 191
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 192
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 193
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 193
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 193
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 193
+        },
+        {
+          "holeRun": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1124
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1134
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1141
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1147
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Owner"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        },
+        {
+          "derivedRun": 3,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "owned"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "label": {
+                          "string": "b a"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    "title": {
+                      "string": "t a"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "label": {
+                          "string": "b b0"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    "title": {
+                      "string": "t b0"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "label": {
+                          "string": "b light"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    "title": {
+                      "string": "t light"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 38,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 192
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1124
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1141
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "owned"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b a"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b b1"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t b1"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b light"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t light"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 38,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 192
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1124
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1141
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "owned"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b a"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b b2"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t b2"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b light"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t light"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 38,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 192
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1124
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1141
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "owned"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b a"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b b3"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t b3"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b light"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t light"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 3
+    },
+    {
+      "batch": true,
+      "fuel": 6,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 38,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 188
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 193
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1124
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "owned"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b a"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b b3"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t b3"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "b dk"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "t dk"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Kept2",
+            "mode": "a"
+          },
+          "component": "Owner"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Kept2",
+            "mode": "b3"
+          },
+          "component": "Owner"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Kept2",
+            "mode": "dk"
+          },
+          "component": "Owner"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 6,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 6
+    }
+  ]
+}

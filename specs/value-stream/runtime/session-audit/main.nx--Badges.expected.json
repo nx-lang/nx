@@ -1,0 +1,371 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 23,
+    "liveItems": 8,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 184,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 120
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 120
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 749
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 758
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 759
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 764
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 765
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 768
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Badges"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "badge"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        },
+        {
+          "derivedRun": 3,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "suffix"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "badge a!"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "badge b0!"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "badge light!"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Badges"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 8,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 120
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 764
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "suffix"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "badge a!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "badge b1!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "badge light!"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Badges"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 8,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 120
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 764
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "suffix"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "badge a!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "badge b2!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "badge light!"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

@@ -1,0 +1,361 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 17,
+    "liveItems": 7,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 183,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 158
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 158
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 158
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 158
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 158
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 962
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 974
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 975
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 977
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 978
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 985
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "KeptPlain"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "plain"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "plain b0"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "plain fixed"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "n 0"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptPlain"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 7,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 29,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 158
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 974
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "plain b1"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "plain fixed"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 1"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptPlain"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 7,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 27,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 158
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 974
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "plain b2"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "plain fixed"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 2"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

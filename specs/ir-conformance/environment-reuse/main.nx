@@ -73,3 +73,8 @@ let dive(n:int): int = { if n == 0 { env.deep } else { dive(n - 1) } }
 let deepRead(): int+ = { env.deep dive(95) }
 /// The read 95 calls down alone evaluates it there, and fails.
 let deepFresh(): int = { dive(95) }
+
+/// A hole for each of two kept defaults: `tone`'s read `highContrast`, and `color`'s read
+/// `colorMode`. When a session's host sets a root value a default read and the default comes out
+/// as it was, the default is evaluated again and no hole runs.
+let toned() = { <span tone={env.tone} accent={env.color.accent} /> }

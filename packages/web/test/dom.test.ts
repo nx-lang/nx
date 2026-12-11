@@ -437,6 +437,99 @@ test("an external button dispatches its handler", () => {
   assert.equal(sent.length, 2);
 });
 
+test("listen dispatches through one capture listener at the container", () => {
+  const { window, document, container } = dom();
+  const s = new Session();
+  const sent: Uint8Array[] = [];
+  const own: string[] = [];
+  const realAdd = window.Element.prototype.addEventListener;
+  window.Element.prototype.addEventListener = function (this: Element, type: string, ...rest: unknown[]) {
+    own.push(`${this === container ? "container" : this.tagName.toLowerCase()} ${type}`);
+    return (realAdd as (...args: unknown[]) => void).call(this, type, ...rest);
+  } as typeof realAdd;
+  const contexts: ExternalContext[] = [];
+  const applier = new DomApplier(container, {
+    send: (bytes) => sent.push(bytes),
+    components: {
+      Button: (context: ExternalContext) => {
+        contexts.push(context);
+        const wrapper = document.createElement("section");
+        const el = document.createElement("button");
+        const glyph = document.createElement("span");
+        el.append(glyph);
+        wrapper.append(el);
+        context.listen(el, "click", "onTapped");
+        context.listen(wrapper, "focus", "onTapped");
+        context.listen(el, "mouseenter", "onTapped", () => null);
+        return wrapper;
+      }
+    }
+  });
+  applier.apply(buttonPage(s, 5));
+  assert.deepEqual(own, ["container click", "container focus", "container mouseenter"]);
+  assert.deepEqual(applier.listenedTypes, ["click", "focus", "mouseenter"]);
+  // A click on the glyph bubbles to the nearest listening element, the button.
+  (container.querySelector("span") as HTMLElement).click();
+  assert.equal(sent.length, 1);
+  assert.equal(decodeDispatch(sent[0]!).dispatches[0]!.token, 5);
+  // Focus does not bubble: the button's focus is not the wrapper's, which listens for it.
+  container.querySelector("button")!.dispatchEvent(new window.FocusEvent("focus"));
+  assert.equal(sent.length, 1);
+  container.querySelector("section")!.dispatchEvent(new window.FocusEvent("focus"));
+  assert.equal(sent.length, 2);
+  // `args` giving null sends nothing.
+  container.querySelector("button")!.dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(sent.length, 2);
+  // After a reset the old view's elements and context send nothing.
+  const old = container.querySelector("button")!;
+  applier.apply(buttonPage(new Session(1), 9));
+  assert.equal(contexts[0]!.dispatch("onTapped"), false);
+  old.click();
+  assert.equal(sent.length, 2);
+  (container.querySelector("button") as HTMLElement).click();
+  assert.equal(sent.length, 3);
+  assert.equal(decodeDispatch(sent[2]!).dispatches[0]!.token, 9);
+  window.Element.prototype.addEventListener = realAdd;
+});
+
+test("listen finds an element inside an open shadow root, and an element outside the container sends nothing", () => {
+  const { window, document, container } = dom();
+  const s = new Session();
+  const sent: Uint8Array[] = [];
+  const fired: string[] = [];
+  let outside: HTMLElement | undefined;
+  const applier = new DomApplier(container, {
+    send: (bytes) => sent.push(bytes),
+    components: {
+      Button: (context: ExternalContext) => {
+        const wrapper = document.createElement("section");
+        const root = wrapper.attachShadow({ mode: "open" });
+        const inner = document.createElement("button");
+        root.append(inner);
+        context.listen(wrapper, "click", "onTapped", () => (fired.push("wrapper"), {}));
+        context.listen(inner, "click", "onTapped", () => (fired.push("inner"), {}));
+        context.listen(inner, "focus", "onTapped", () => (fired.push("inner focus"), {}));
+        outside = document.createElement("dialog");
+        document.body.append(outside);
+        context.listen(outside, "click", "onTapped", () => (fired.push("outside"), {}));
+        return wrapper;
+      }
+    }
+  });
+  applier.apply(buttonPage(s, 5));
+  const inner = (container.firstChild as Element).shadowRoot!.querySelector("button")!;
+  inner.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+  assert.deepEqual(fired, ["inner"]);
+  inner.dispatchEvent(new window.FocusEvent("focus", { composed: true }));
+  assert.deepEqual(fired, ["inner", "inner focus"]);
+  (container.firstChild as HTMLElement).click();
+  assert.deepEqual(fired, ["inner", "inner focus", "wrapper"]);
+  // Not in the container: its events never reach the container's listener.
+  outside!.click();
+  assert.deepEqual(fired, ["inner", "inner focus", "wrapper"]);
+  assert.equal(sent.length, 3);
+});
+
 test("an external component without a factory is a placeholder naming its type", () => {
   const { container } = dom();
   const applier = new DomApplier(container);
@@ -574,10 +667,109 @@ test("a context kept from before a reset sends nothing", () => {
   // token 0 and type 0 belong to the new session.
   assert.equal(contexts[0]!.dispatch("onTapped"), false);
   assert.equal(sent.length, 0);
+  // Nor does it add a listener to the container.
+  contexts[0]!.listen(document.createElement("input"), "keydown", "onTapped");
+  assert.deepEqual(applier.listenedTypes, []);
   assert.equal(contexts[1]!.dispatch("onTapped"), true);
   const decoded = decodeDispatch(sent[0]!);
   assert.equal(decoded.header.epoch, 1);
   assert.equal(decoded.header.sequence, 0);
+});
+
+/** Three `Button`s at the root, each labelled with its index. */
+function threeButtons(s: Session) {
+  const tapped = s.type(0, TypeKind.record, "Tapped", []);
+  const button = s.type(1, TypeKind.externalComponent, "Button", [
+    { name: "label" },
+    { name: "onTapped", kind: ValueKind.handler, action: 0 }
+  ]);
+  return s.batch({
+    reset: true,
+    types: [tapped, button],
+    ops: [
+      ...[0, 1, 2].map((i) => ({
+        op: "create" as const,
+        node: i,
+        type: 1,
+        fields: [
+          [0, s.string(`b${i}`)],
+          [1, { tag: "handler" as const, token: i, side: 0, action: 0 }]
+        ] as [number, Value][]
+      })),
+      { op: "root" as const, value: list(node(0), node(1), node(2)) }
+    ]
+  });
+}
+
+test("a dispose that throws during a reset is reported after the reset, and no view is disposed twice", () => {
+  const { document, container } = dom();
+  const errors: unknown[] = [];
+  // The buttons the page holds when the report comes: the reset has built the new page by then.
+  const shown: number[] = [];
+  const disposed: string[] = [];
+  let throwOnce = true;
+  const applier = new DomApplier(container, {
+    onError: (error) => {
+      errors.push(error);
+      shown.push(container.querySelectorAll("button").length);
+    },
+    components: {
+      Button: (context: ExternalContext) => {
+        const label = `${context.fields["label"]}`;
+        const el = document.createElement("button");
+        el.textContent = label;
+        return {
+          node: el,
+          dispose: () => {
+            disposed.push(label);
+            if (label === "b1" && throwOnce) {
+              throwOnce = false;
+              throw new Error("the dispose failed");
+            }
+          }
+        };
+      }
+    }
+  });
+  applier.apply(threeButtons(new Session()));
+  applier.apply(threeButtons(new Session(1)));
+  assert.deepEqual(disposed, ["b0", "b1", "b2"]);
+  assert.deepEqual(errors.map((error) => (error as Error).message), ["the dispose failed"]);
+  assert.deepEqual(shown, [3]);
+  assert.equal(applier.brokenReason, null);
+  assert.equal(container.querySelectorAll("button").length, 3);
+  applier.apply(threeButtons(new Session(2)));
+  assert.deepEqual(disposed, ["b0", "b1", "b2", "b0", "b1", "b2"]);
+  assert.equal(errors.length, 1);
+});
+
+test("an onError that throws on a dispose's report does not fail the reset", () => {
+  const { document, container } = dom();
+  const logged: unknown[] = [];
+  const applier = new DomApplier(container, {
+    onError: () => {
+      throw new Error("the handler failed");
+    },
+    components: {
+      Button: () => ({
+        node: document.createElement("button"),
+        dispose: () => {
+          throw new Error("the dispose failed");
+        }
+      })
+    }
+  });
+  applier.apply(threeButtons(new Session()));
+  const real = console.error;
+  console.error = (error: unknown) => logged.push(error);
+  try {
+    applier.apply(threeButtons(new Session(1)));
+  } finally {
+    console.error = real;
+  }
+  assert.equal(applier.brokenReason, null);
+  assert.equal(container.querySelectorAll("button").length, 3);
+  assert.deepEqual(logged.map((error) => (error as Error).message), ["the handler failed"]);
 });
 
 test("a dispatch that fails to encode uses no sequence number", () => {

@@ -1,0 +1,124 @@
+{
+  "main.nx--Holder": [
+    {
+      "instances": [
+        [
+          "Holder#0",
+          [
+            "Item{name=\"first\",}",
+            "Item{name=\"spare\",}",
+            "0"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 9)]": [
+          "Item{name=\"first\",}",
+          "Item{name=\"spare\",}",
+          "0"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Holder#0",
+          [
+            "Item{name=\"first\",}",
+            "Item{name=\"spare\",}",
+            "1"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 9)]": [
+          "Item{name=\"first\",}",
+          "Item{name=\"spare\",}",
+          "1"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Holder#0",
+          [
+            "Item{name=\"spare\",}",
+            "Item{name=\"first\",}",
+            "1"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 9)]": [
+          "Item{name=\"spare\",}",
+          "Item{name=\"first\",}",
+          "1"
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Holder#0",
+          [
+            "Item{name=\"fresh\",}",
+            "Item{name=\"first\",}",
+            "1"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 9)]": [
+          "Item{name=\"fresh\",}",
+          "Item{name=\"first\",}",
+          "1"
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Holder#0",
+          [
+            "Item{name=\"fresh\",}",
+            "Item{name=\"first\",}",
+            "2"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 9)]": [
+          "Item{name=\"fresh\",}",
+          "Item{name=\"first\",}",
+          "2"
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Holder#0",
+          [
+            "Item{name=\"fresh\",}",
+            "Item{name=\"first\",}",
+            "3"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 9)]": [
+          "Item{name=\"fresh\",}",
+          "Item{name=\"first\",}",
+          "3"
+        ]
+      },
+      "step": 7
+    }
+  ]
+}

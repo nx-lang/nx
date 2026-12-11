@@ -13,36 +13,53 @@
  */
 
 import {
-  capturedOverrides, enterKept, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches,
-  slotsRead, stampEnvironment, withRunEnvironment, type EnvironmentTrack, type KeptInput,
+  capturedOverrides, derivedOf, enterKept, environmentByHostName, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches,
+  newTrack, resolvedVariant, slotsRead, stampEnvironment, withRunEnvironment, type DerivedSource, type EnvironmentTrack, type KeptInput, type NxEnvironment,
 } from "../environment.js";
 import {
-  NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, type EngineHooks,
+  NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, sameHandler, type EngineHooks,
   type EvalContext, type Evaluation,
 } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
 import {
-  NX_IR_NONE, NxIrRuntimeError, fail, nodeKinds, type NxIrImage, type NxIrReference, type NxPreparedModule,
+  NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, type NxIrImage, type NxIrReference, type NxPreparedModule,
   type PreparedDeclaration, type PreparedField, type PreparedType,
 } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
+import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import {
   HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, type Derived, type HoleSource, type IrTemplate,
   type StreamTemplate,
 } from "./derive.js";
-import type { SOp } from "./encode.js";
-import { sameScope, type FieldRef, type ScopeRef, type Slot } from "./live.js";
+import type { SOp } from "./commit.js";
+import {
+  CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, type Cell, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef,
+} from "./live.js";
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder, type Declared } from "./schema.js";
-import { NodeRuns, Tables } from "./tables.js";
+import { INEXACT, exactCondition, exactRead, type ExactCondition, type ExactRead } from "./static-reads.js";
+import { Journaled, compSlot, type CompRef } from "./journal.js";
+import type { Placing } from "./identity.js";
+import { computationUser, type Validity, type VariantId } from "./kept.js";
 
 declare const METERED: boolean | undefined;
 const metered: boolean = typeof METERED === "undefined" ? true : METERED;
 
 const TEMPLATES = "nx-ir-templates";
+
+/** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
+export interface Reads {
+  readonly cells: readonly CellRef[];
+  readonly inputs: readonly KeptInput[];
+  readonly overridden: boolean;
+  readonly captured: boolean;
+}
+
+const NO_READS: Reads = { cells: [], inputs: [], overridden: false, captured: false };
+const NO_ORIGINS: readonly (CellRef | undefined)[] = [];
 
 export function internal(message: string): never {
   return fail(TEMPLATES, message);
@@ -92,6 +109,11 @@ export interface HoleInfo {
   readonly wraps: boolean;
   /** Whether the hole gives the items of a content list. */
   readonly layout: boolean;
+  /**
+   * For an items hole, the entries of its content list in position order, each one item
+   * (`undefined`) or the stream hole that gives its items, and which entry the hole is.
+   */
+  readonly list: { readonly entries: readonly (number | undefined)[]; readonly at: number } | undefined;
   /** The declared field the hole's value is normalized at, for a node that is not an element. */
   readonly field: FieldRef | undefined;
   readonly src: Src;
@@ -126,6 +148,10 @@ export interface StreamInfo {
   /** The lowest IR hole each stream hole's source names. */
   readonly first: number[];
   readonly addressable: number;
+  /** The id each stream node takes, as an offset from the instance's base, for a node that is addressable. */
+  readonly offsets: readonly (number | undefined)[];
+  /** The stream holes in the order of the IR template's hole list, which a flush visits them in. */
+  readonly order: readonly number[];
 }
 
 /** What a lazy node derives to: a stream template, or an authored component whose body's output goes in its place. */
@@ -242,6 +268,7 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
   const nodes: number[] = [];
   const childNs: number[] = [];
   let addressable = 0;
+  const offsets: (number | undefined)[] = [];
   for (const tnode of template.tnodes) {
     nodes.push((ir.nodes[tnode.irTnode] ?? broken()).node);
     const type = schema.get(tnode.type);
@@ -250,8 +277,41 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
       type.kind !== TypeKind.element ? around : type.ns === Namespace.svg && type.name === "foreignObject" ? Namespace.html : type.ns,
     );
     if (tnode.addressable) {
+      offsets.push(addressable);
       addressable += 1;
+    } else {
+      offsets.push(undefined);
     }
+  }
+  // The entries of each content list, by stream node and field, in position order.
+  const lists = new Map<string, [number, number | undefined][]>();
+  const listed = (tnode: number, field: number): [number, number | undefined][] => {
+    const key = `${tnode},${field}`;
+    let found = lists.get(key);
+    if (found === undefined) {
+      found = [];
+      lists.set(key, found);
+    }
+    return found;
+  };
+  template.tnodes.forEach((tnode, index) => {
+    for (const [field, position] of tnode.statics) {
+      if (position !== undefined) {
+        listed(index, field).push([position, undefined]);
+      }
+    }
+    if (tnode.parent !== undefined && tnode.field !== undefined && tnode.position !== undefined) {
+      listed(tnode.parent, tnode.field).push([tnode.position, undefined]);
+    }
+  });
+  template.holes.forEach((hole, index) => {
+    if (hole.position !== undefined) {
+      listed(hole.tnode, hole.field).push([hole.position, index]);
+    }
+  });
+  for (const entries of lists.values()) {
+    // A stable sort, as Rust's.
+    entries.sort((left, right) => left[0] - right[0]);
   }
   const plain: PlainInfo[] = [];
   // The group of each stream node that has a spread, by stream node.
@@ -330,11 +390,23 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
       hint: field.declared,
       wraps: type.kind === TypeKind.element && field.content,
       layout: hole.position !== undefined && hole.kind === StreamHoleKind.items,
+      list: hole.position !== undefined && hole.kind === StreamHoleKind.items ? listOf(lists, hole.tnode, hole.field, hole.position) : undefined,
       field: declared,
       src,
     });
   }
-  return { template, childNs, holes, plain, first: template.holes.map((hole) => firstHole(hole.source, ir)), addressable };
+  const first = template.holes.map((hole) => firstHole(hole.source, ir));
+  // A stable sort, as Rust's.
+  const order = first.map((_, index) => index).sort((left, right) => first[left]! - first[right]!);
+  return { template, childNs, offsets, holes, plain, order, first, addressable };
+}
+
+function listOf(
+  lists: ReadonlyMap<string, [number, number | undefined][]>, tnode: number, field: number, position: number,
+): { entries: (number | undefined)[]; at: number } | undefined {
+  const found = lists.get(`${tnode},${field}`);
+  const at = found?.findIndex(([held]) => held === position) ?? -1;
+  return found === undefined || at < 0 ? undefined : { entries: found.map(([, entry]) => entry), at };
 }
 
 function componentSources(source: HoleSource, out: number[]): void {
@@ -534,6 +606,9 @@ export class Statics {
   readonly #shapes: [string, string[]][][] = [];
   /** Whether what each construction node makes can capture the overrides written around it. */
   readonly #captures = new Map<LinkedModule, Map<number, boolean>>();
+  /** The exact read each node is, and the exact condition each `if` node has (`static-reads.ts`). */
+  readonly #exact = new Map<LinkedModule, Map<number, ExactRead | undefined>>();
+  readonly #conditions = new Map<LinkedModule, Map<number, ExactCondition | undefined>>();
   /** The slots each lazy node reads, in ascending order. */
   readonly #slots = new Map<LinkedModule, Map<number, readonly number[]>>();
   /** How each component template node gives its props. */
@@ -626,6 +701,32 @@ export class Statics {
       known.set(node, found);
     }
     return found;
+  }
+
+  /** The exact read node `node` of `linked` is, if it is one: found from the image once. */
+  exact(linked: LinkedModule, node: number): ExactRead | undefined {
+    let known = this.#exact.get(linked);
+    if (known === undefined) {
+      known = new Map();
+      this.#exact.set(linked, known);
+    }
+    if (!known.has(node)) {
+      known.set(node, exactRead(linked, node));
+    }
+    return known.get(node);
+  }
+
+  /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
+  condition(linked: LinkedModule, node: number): ExactCondition | undefined {
+    let known = this.#conditions.get(linked);
+    if (known === undefined) {
+      known = new Map();
+      this.#conditions.set(linked, known);
+    }
+    if (!known.has(node)) {
+      known.set(node, exactCondition(linked, node));
+    }
+    return known.get(node);
   }
 
   slots(linked: LinkedModule, node: number): readonly number[] {
@@ -768,17 +869,6 @@ export function nested(image: NxIrImage, index: number): number[] {
 // One build
 // ------------------------------------------------------------------------------------------------
 
-/** One variant of a result the build keeps from one computation to the next. */
-interface Variant {
-  readonly value: NxCanonicalValue;
-  readonly inputs: readonly KeptInput[];
-  readonly leaves: ReadonlySet<string>;
-  /** The scope whose computation made the value, when the value holds a fragment or a handler made on the way. */
-  readonly scope: ScopeRef | undefined;
-  readonly around: boolean;
-  readonly place: boolean;
-}
-
 interface Flags {
   captured: boolean;
   madeData: boolean;
@@ -786,6 +876,38 @@ interface Flags {
 }
 
 const EMPTY: readonly NxCanonicalValue[] = [];
+/** The cells a computation's fragments captured, of one that captured none: never written. */
+const NO_EXTRA: CellRef[] = [];
+const NO_CELLS: readonly CellRef[] = [];
+const NO_INPUTS: readonly KeptInput[] = [];
+
+/** The memo of a place where no kept variant was checked yet: never written. */
+const NO_MEMO = new Map<VariantId, Validity>();
+
+/** Whether two lists of `$env` entries name one place: one list, or two empty ones. */
+const samePlace = (old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[]): boolean =>
+  old === now || (old.length === 0 && now.length === 0);
+
+/** What {@link Engine.noteCaches} notes: the schema in force, and how many derivations were made. */
+export interface CachesMark {
+  readonly schema: Schema;
+  readonly streams: number;
+  readonly derived: number;
+}
+
+/** Drops every entry of `held` after its first `size`, in insertion order. */
+function truncate(held: Map<string, unknown> | Set<string>, size: number): void {
+  if (held.size <= size) {
+    return;
+  }
+  let at = 0;
+  for (const key of [...held.keys()]) {
+    if (at >= size) {
+      held.delete(key);
+    }
+    at += 1;
+  }
+}
 
 /** One render: the evaluator's hooks, and what the build writes. */
 export class Engine implements EngineHooks {
@@ -802,35 +924,60 @@ export class Engine implements EngineHooks {
   keyNs: number = Namespace.html;
   /** The scope of the computation running. */
   current: ScopeRef | undefined;
+  /** The cells the slots of the running computation's frame came from, and the cells it read besides. */
+  #origins: readonly (CellRef | undefined)[] = [];
+  #extra: CellRef[] = [];
+  /** What the last computation to end read. */
+  reads: Reads = NO_READS;
+  /** The live tree the call works on. */
+  live = new Live();
+  /** The items of leaves being placed, innermost last: an instance made under one is numbered among those the item placed. */
+  placing: Placing[] = [];
+  /** The node id runs the call freed, which the next batch gives back. */
+  released: (readonly [number, number])[] = [];
+  /** The node id runs the call took, in order: each run's base and then its length. */
+  taken: number[] = [];
+  /** The runs taken for content that failed and was put back: no op names them, and they are released when the batch is written. */
+  orphans: (readonly [number, number])[] = [];
+  /** The `ITEM_INDEX` ops of the batch, in visit order, and the realized items it releases, each by its chain of ids. */
+  itemIndex: SOp[] = [];
+  itemRelease: (readonly number[])[] = [];
+  /** The element fields whose value the call changed, by node and field, in the order they were first changed. */
+  touched = new Set<number>();
+  touchedLog: number[] = [];
+  /** The realized items that failed in the flush, in visit order. */
+  itemFailures: (readonly [number, NxIrRuntimeError])[] = [];
   /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */
-  #scope: readonly [readonly NxCanonicalValue[], number] = [EMPTY, 0];
+  #scopePlace: readonly NxCanonicalValue[] = EMPTY;
+  #scopeBefore = 0;
   /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
   readonly flags: Flags = { captured: false, madeData: false, madeScoped: false };
-  readonly runs = new NodeRuns();
-  readonly tables = new Tables();
-  readonly ops: SOp[] = [];
-  liveNodes = 0;
-  /**
-   * Whether the output already holds more nodes than `maxLiveNodes` allows. Nothing a first build
-   * does takes a node away, so the call can only fail from here on: at the event the fuel runs out
-   * at, at an error of the program, or at the end with `maxLiveNodes`. The build goes on as before,
-   * with every evaluation and every charge, so that it fails as the Rust runtime does, and keeps
-   * nothing more of what it builds: what it holds stops growing at the limit, whatever the fuel.
-   */
-  pastLiveNodes = false;
-  /** The results kept from one computation to the next, by derived result. */
-  readonly #kept = new Map<unknown, Variant[]>();
-  /** Which variants hold at the place the build stands at. */
-  #memo = new Map<Variant, boolean>();
+  tables = new Journaled();
+  ops: SOp[] = [];
+  /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
+  keeping = true;
+  /** What the call found of each variant at the place it stands at. */
+  #memo: Map<VariantId, Validity> = NO_MEMO;
+  /** The revision at which the call found each variant valid, which the store takes when the call ends. */
+  #verified = new Map<VariantId, number>();
+  /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
+  links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[] = [];
   #place: readonly NxCanonicalValue[] = EMPTY;
   #around: readonly NxCanonicalValue[] = EMPTY;
   #lastLinked: LinkedModule | undefined;
   #lastTable: ClassTable | undefined;
 
+  /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+  exactReads = 0;
+  /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
+  runDeferred = false;
+  /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
+  owedRuns = false;
+
   constructor(
     readonly program: NxPreparedProgram,
-    readonly limits: SessionLimits,
-    readonly evaluation: Evaluation,
+    public limits: SessionLimits,
+    public evaluation: Evaluation,
     readonly bodies: HoleBodies,
   ) {
     this.statics = statics(program);
@@ -842,20 +989,58 @@ export class Engine implements EngineHooks {
     return this.#schema;
   }
 
-  /** Counts `count` more live nodes. Past `maxLiveNodes` the build keeps no output: see {@link pastLiveNodes}. */
+  /**
+   * Counts `count` more live nodes, created at once: one for a node of data, a template instance's
+   * nodes together. The count is checked each time it rises, so the call fails while creating what
+   * takes it above `maxLiveNodes`, as the Rust runtime's does.
+   */
   count(count: number): void {
-    this.liveNodes += count;
-    if (!this.pastLiveNodes && this.liveNodes > this.limits.maxLiveNodes) {
-      this.pastLiveNodes = true;
-      this.ops.length = 0;
+    this.live.liveNodes += count;
+    if (this.live.liveNodes > this.limits.maxLiveNodes) {
+      pastLimit("maxLiveNodes", this.limits.maxLiveNodes, "live nodes");
     }
   }
 
-  /** Adds an op to the batch, unless the build keeps no output. */
-  emit(op: SOp): void {
-    if (!this.pastLiveNodes) {
-      this.ops.push(op);
+  /** Counts `count` more live items, created at once: a row of a for block, or the items of a leaf. */
+  countItems(count: number): void {
+    this.live.liveItems += count;
+    if (this.live.liveItems > this.limits.maxLiveItems) {
+      pastLimit("maxLiveItems", this.limits.maxLiveItems, "live items");
     }
+  }
+
+  /** Adds an op to the batch. */
+  emit(op: SOp): void {
+    this.ops.push(op);
+  }
+
+  /** Starts the output of a call: no op, nothing freed, taken or released, and no item touched or failed. */
+  beginOutput(): void {
+    this.ops = [];
+    this.frees = [];
+    this.released = [];
+    this.taken = [];
+    this.orphans = [];
+    this.itemIndex = [];
+    this.itemRelease = [];
+    this.touched = new Set();
+    this.touchedLog = [];
+    this.itemFailures = [];
+    this.placing = [];
+  }
+
+  /** Notes that the call changed field `field` of node `node`. */
+  touch(node: number, field: number): void {
+    const key = node * 0x10000 + field;
+    if (!this.touched.has(key)) {
+      this.touched.add(key);
+      this.touchedLog.push(key);
+    }
+  }
+
+  /** Whether the call changed field `field` of node `node`. */
+  isTouched(node: number, field: number): boolean {
+    return this.touched.has(node * 0x10000 + field);
   }
 
   /** The schema as the build may add to it: a copy of the program's, made at the first addition. */
@@ -866,6 +1051,62 @@ export class Engine implements EngineHooks {
     }
     return this.#schema;
   }
+
+  /**
+   * Notes the schema and the derivations in force, for a call that may fail: Rust's session gives
+   * each call a copy of its caches and takes them back only when the call succeeds. The schema is
+   * no longer this engine's to write, so a call that extends it copies it first, and the noted one
+   * stays as it was.
+   */
+  noteCaches(): CachesMark {
+    this.#ownSchema = false;
+    return { schema: this.#schema, streams: this.#streams.size, derived: this.#derived.size };
+  }
+
+  /** Puts back what {@link noteCaches} noted: a call that failed extended nothing. */
+  restoreCaches(mark: CachesMark): void {
+    this.#schema = mark.schema;
+    this.#ownSchema = false;
+    truncate(this.#streams, mark.streams);
+    truncate(this.#derived, mark.derived);
+  }
+
+  /**
+   * @internal What a dump says of the caches, in the metered build: each type the schema holds
+   * beyond the program's, or with more fields than the program's has, and the derivations made; and
+   * how a copy of a session takes another engine's caches.
+   */
+  static readonly internals = metered
+    ? {
+      /**
+       * Gives `engine` the caches of `other`, for a copy of a session: the schema shared until
+       * either extends it, the derivations copied, and the counts by site.
+       */
+      copyCaches(engine: Engine, other: Engine): void {
+        other.#ownSchema = false;
+        engine.#schema = other.#schema;
+        engine.#ownSchema = false;
+        for (const [key, stream] of other.#streams) {
+          engine.#streams.set(key, stream);
+        }
+        for (const key of other.#derived) {
+          engine.#derived.add(key);
+        }
+        engine.meter.restoreCounts(other.meter.saveCounts());
+      },
+      dump(engine: Engine): unknown {
+        const program = engine.statics.schema.types;
+        const extended: unknown[] = [];
+        engine.#schema.types.forEach((type, key) => {
+          const known = program[key];
+          if (known === undefined || known.fields.length !== type.fields.length) {
+            extended.push([key, type.ns, type.name, type.fields.map((field) => field.name)]);
+          }
+        });
+        return { extended, streams: [...engine.#streams.keys()].sort(), derived: [...engine.#derived].sort() };
+      },
+    }
+    : undefined;
 
   elementType(ns: number, tag: string): number {
     return this.#schema.findElementType(ns, tag) ?? this.#writable().elementType(ns, tag);
@@ -929,19 +1170,27 @@ export class Engine implements EngineHooks {
     if (isData) {
       // Data holds the whole environment it was made in, which no input stands for.
       this.flags.madeData = true;
-      const [place, before] = this.#scope;
+      const place = this.#scopePlace;
+      const before = this.#scopeBefore;
       environment = around.length > before ? [...place, ...around.slice(before)] : place;
     }
     const frame: NxCanonicalValue[] = [];
     const held = context.frame;
+    // In the computation's own frame a slot that is a cell of the scope is read from there when a
+    // hole runs, and is no capture.
+    const through = this.current !== undefined && held === context.evaluation.renderFrame;
+    const origins = through ? this.#origins : NO_ORIGINS;
     for (const slot of this.statics.slots(context.linked, index)) {
+      if (origins[slot] !== undefined) {
+        continue;
+      }
       if (slot < held.length && held[slot] !== undefined) {
         frame[slot] = held[slot]!;
       }
     }
     return new NxFragment(
       context.linked, context.declaration, context.depth, index, template, tnode, typeName, isData, frame, around, environment,
-      EMPTY, tnode !== 0 ? this.keyNs : undefined, undefined, this.current,
+      EMPTY, tnode !== 0 ? this.keyNs : undefined, undefined, this.current, through,
     ).value;
   }
 
@@ -997,11 +1246,12 @@ export class Engine implements EngineHooks {
     }
   }
 
-  madeHandler(_capturesOverrides: boolean): void {
+  madeHandler(capturesOverrides: boolean): unknown {
     this.flags.madeScoped = true;
-    if (_capturesOverrides) {
+    if (capturesOverrides) {
       this.flags.captured = true;
     }
+    return this.current;
   }
 
   /**
@@ -1013,7 +1263,7 @@ export class Engine implements EngineHooks {
    */
   forced(context: EvalContext, fragment: NxFragment): NxCanonicalValue {
     const inner: EvalContext = {
-      program: this.program, linked: fragment.linked, declaration: fragment.declaration, frame: [...fragment.frame],
+      program: this.program, linked: fragment.linked, declaration: fragment.declaration, frame: this.fragmentFrame(fragment),
       evaluation: context.evaluation, depth: fragment.depth,
     };
     const result = forcing(context.evaluation, () =>
@@ -1021,6 +1271,123 @@ export class Engine implements EngineHooks {
         ? this.inEnvironment(inner, fragment.node, fragment.environment, fragment.around, () => evalPlain(fragment.node, inner))
         : withRunEnvironment(inner, fragment.node, fragment.stamps, fragment.around, () => evalPlain(fragment.node, inner)));
     return stampEnvironment(inner, fragment.node, result, fragment.stamps, environmentIndex(this.program));
+  }
+
+  /**
+   * The frame a fragment's nodes read: what it captured, and for the slots it left to its scope
+   * the scope's cells as they stand, each a read of the computation running.
+   */
+  fragmentFrame(fragment: NxFragment): NxCanonicalValue[] {
+    const frame = [...fragment.frame];
+    const scope = fragment.scope as ScopeRef | undefined;
+    if (scope === undefined || !fragment.through) {
+      return frame;
+    }
+    if (!this.live.alive(scope)) {
+      return internal("A fragment outlived the scope it was made in.");
+    }
+    const framed = frameOf(this.live, scope);
+    for (const slot of this.statics.slots(fragment.linked, fragment.node)) {
+      if (frame[slot] !== undefined) {
+        continue;
+      }
+      const value = framed.frame[slot];
+      if (value !== undefined) {
+        frame[slot] = value;
+        const cell = framed.origins[slot];
+        if (cell !== undefined && this.current !== undefined) {
+          if (this.#extra === NO_EXTRA) {
+            this.#extra = [];
+          }
+          this.#extra.push(cell);
+        }
+      }
+    }
+    return frame;
+  }
+
+  /** The nodes the call detached, which its batch frees. */
+  frees: number[] = [];
+  /** Creates a data node; `place.ts` sets it. */
+  create: (
+    type: number | undefined, fields: readonly (readonly [number, Placed])[], named: readonly (readonly [string, Placed])[],
+  ) => Placed = () => internal("No data node can be created.");
+
+  /**
+   * Adds the keys of the environment values `entries` set to `keys`, and returns whether every
+   * entry was understood.
+   */
+  entryKeys(_entries: readonly NxCanonicalValue[], _keys: Set<string>): boolean {
+    return false;
+  }
+
+  /**
+   * The keys of the root values that differ between two environments of the host, or `undefined`
+   * when the two are the same as written.
+   */
+  changedRoots(old: NxEnvironment, now: NxEnvironment): ReadonlySet<string> | undefined {
+    const index = environmentIndex(this.program);
+    const keys = new Set<string>();
+    const held = new Map(old.roots);
+    const given = new Map(now.roots);
+    for (const [name, value] of given) {
+      if (!held.has(name) || !sameWritten(held.get(name), value)) {
+        keys.add(environmentByHostName(index, name).key);
+      }
+    }
+    for (const name of held.keys()) {
+      if (!given.has(name)) {
+        keys.add(environmentByHostName(index, name).key);
+      }
+    }
+    return keys.size === 0 ? undefined : keys;
+  }
+
+  /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
+  recordHolds(at: CompRef, comp: Comp): boolean {
+    const live = this.live;
+    const id = compSlot(at);
+    const slot = live.get(id);
+    let found: { linked: LinkedModule; declaration: PreparedDeclaration; node: number; own: boolean } | undefined;
+    if (slot?.kind === "block") {
+      found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
+    } else if (slot?.kind === "instance" || slot?.kind === "component") {
+      const made = slot.made;
+      found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own: true };
+    }
+    if (found === undefined) {
+      return false;
+    }
+    const evaluation = this.evaluation;
+    const context: EvalContext = {
+      program: this.program, linked: found.linked, declaration: found.declaration, frame: [], evaluation, depth: 0,
+    };
+    const environment = environmentOf(live, id, found.own);
+    const around = aroundOf(live, id, found.own);
+    return this.outside(() =>
+      this.inEnvironment(context, found.node, environment, around, () =>
+        comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified) === "valid")));
+  }
+
+  /** Writes a cell during a flush; the flush sets it. */
+  write: (cell: CellRef, value: NxCanonicalValue) => void = () => internal("A cell was written outside a flush.");
+  /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
+  markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void = () => undefined;
+  /** The state a component instance starts from in place of its defaults, when the call rebuilds what it held. */
+  seeded: (id: Id, state: readonly NxCanonicalValue[]) => NxCanonicalValue[] | undefined = () => undefined;
+
+  /** Records what the last computation to end read as the record of `at`, and clears its mark. */
+  record(at: CompRef): void {
+    const reads = this.reads;
+    const old = this.live.compOf(at);
+    if (old === undefined) {
+      return;
+    }
+    if (old.inputs.length > 0 || reads.inputs.length > 0) {
+      this.links.push([at, old.inputs, reads.inputs]);
+    }
+    this.tables.clearMark(at);
+    this.live.record(at, reads.cells, reads.inputs, reads.overridden, reads.captured, this.live.kept.revision);
   }
 
   // ------------------------------------------------------------------------------- kept results
@@ -1031,30 +1398,37 @@ export class Engine implements EngineHooks {
     node: number,
     environment: readonly NxCanonicalValue[],
     around: readonly NxCanonicalValue[],
-    work: () => T,
+    work: (context: EvalContext) => T,
   ): T {
-    const outer = this.#moveTo(environment, around);
+    const outerPlace = this.#place;
+    const outerAround = this.#around;
+    this.#moveTo(environment, around);
     try {
       return inEnvironment(context, node, environment, around, work);
     } finally {
-      this.#moveTo(outer[0], outer[1]);
+      this.#moveTo(outerPlace, outerAround);
     }
   }
 
   /**
    * Moves the build to the place whose `$env` entries are `place` and whose computations capture
-   * `around`, and gives the one it stood at. What it found valid at another place is forgotten.
+   * `around`. What it found valid at another place is forgotten.
    */
-  #moveTo(place: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[]): [readonly NxCanonicalValue[], readonly NxCanonicalValue[]] {
-    const same = (old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[]): boolean =>
-      old === now || (old.length === 0 && now.length === 0);
-    const outer: [readonly NxCanonicalValue[], readonly NxCanonicalValue[]] = [this.#place, this.#around];
-    if (!same(this.#place, place) || !same(this.#around, around)) {
-      this.#memo = new Map();
+  #moveTo(place: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[]): void {
+    if (!samePlace(this.#place, place) || !samePlace(this.#around, around)) {
+      // The memo of a place nothing was checked at is the shared empty one, which is never written.
+      this.#memo = NO_MEMO;
     }
     this.#place = place;
     this.#around = around;
-    return outer;
+  }
+
+  /** Notes what a kept variant was found to be at the place the build stands at. */
+  #remember(id: VariantId, validity: Validity): void {
+    if (this.#memo === NO_MEMO) {
+      this.#memo = new Map();
+    }
+    this.#memo.set(id, validity);
   }
 
   /** Whether the call has pushed a provide of its own around where it stands. */
@@ -1062,88 +1436,318 @@ export class Engine implements EngineHooks {
     return evaluation.env.provided.length > evaluation.env.providedBase;
   }
 
+  /**
+   * The kept variant of `key` this use may take, entered into the call's own reuse, or `undefined`
+   * when the session keeps none valid here or the call keeps nothing.
+   */
   takeKept(evaluation: Evaluation, key: unknown, start: number): { value: NxCanonicalValue } | undefined {
-    const variants = this.#kept.get(key);
-    if (variants === undefined) {
+    if (!this.keeping) {
       return undefined;
     }
     const state = evaluation.env;
-    for (const variant of variants) {
-      if (pushedTouches(state, variant.leaves, start)) {
+    // Validating a variant may keep another of the same result, so the list is read once.
+    for (const id of this.live.kept.variantsOf(key).slice()) {
+      const leaves = this.live.kept.leaves(id);
+      if (pushedTouches(state, leaves, start)) {
         continue;
       }
-      if (variant.scope !== undefined && !sameScope(variant.scope, this.current)) {
+      const found = this.live.kept.variant(id);
+      const scope = found?.scope;
+      if (scope !== undefined && !sameScope(scope, this.current)) {
         // Another scope's: a fragment or a handler in it belongs to that scope.
         continue;
       }
       // A result that holds overrides or a place is valid where a computation of the place stands,
       // and not under a provide the call pushed itself.
-      if ((variant.around || variant.place) && this.#providesItsOwn(evaluation)) {
+      const around = found?.inputs.some((input) => input.kind === "around") === true;
+      const place = found?.inputs.some((input) => input.kind === "place") === true;
+      if ((around || place) && this.#providesItsOwn(evaluation)) {
         continue;
       }
-      if (!this.#validHere(evaluation, variant)) {
+      if (this.#validityHere(evaluation, id) !== "valid") {
+        continue;
+      }
+      const variant = this.live.kept.variant(id);
+      if (variant === undefined) {
         continue;
       }
       // One that is this place's or this scope's alone is not taken by the call's own reuse, which
-      // tells uses apart by what they read.
-      const hold = !(variant.around || variant.place || variant.scope !== undefined);
-      enterKept(evaluation, key, start, variant.value, { leaves: variant.leaves, passed: undefined, inputs: variant.inputs }, hold);
+      // tells uses apart by what they read. What used it holds what it holds.
+      const hold = !(around || place || scope !== undefined);
+      enterKept(evaluation, key, start, variant.value, id, leaves, hold);
       if (!hold) {
-        this.flags.captured ||= variant.around;
-        this.flags.madeData ||= variant.place;
-        this.flags.madeScoped ||= variant.scope !== undefined;
+        this.flags.captured ||= around;
+        this.flags.madeData ||= place;
+        this.flags.madeScoped ||= scope !== undefined;
       }
       return { value: variant.value };
     }
     return undefined;
   }
 
-  /** Whether a variant holds at the place the build stands at: its inputs in the order they were read. */
-  #validHere(evaluation: Evaluation, variant: Variant): boolean {
-    const known = this.#memo.get(variant);
+  /**
+   * Whether variant `id` holds at the place the call stands at: found once per call and place, at
+   * the place itself, with what is under way set aside when the call is in the middle of something.
+   */
+  #validityHere(evaluation: Evaluation, id: VariantId): Validity {
+    const known = this.#memo.get(id);
     if (known !== undefined) {
       return known;
     }
     const state = evaluation.env;
-    let valid = true;
-    for (const input of variant.inputs) {
-      switch (input.kind) {
-        case "root":
-          valid = !placeSets(state, input.key);
-          break;
-        case "override":
-          valid = placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
-          break;
-        case "unchecked":
-          valid = false;
-          break;
-        case "around":
-          valid = input.value === this.#around || sameWritten(input.value, this.#around);
-          break;
-        case "place":
-          valid = input.value === this.#place || sameWritten(input.value, this.#place);
-          break;
-      }
-      if (!valid) {
-        break;
-      }
+    if (state.layers.length === state.base && state.tracks!.length === 0 && state.evaluating.length === 0) {
+      return this.#validate(evaluation, id);
     }
-    this.#memo.set(variant, valid);
-    return valid;
+    return this.#atPlace(evaluation, () => this.#validate(evaluation, id));
   }
 
   /**
-   * Whether what the lookup of `key` gives at the place is the same as `recorded` as a host would
-   * see it written. The lookup is made at the place itself, with nothing of the evaluation under
-   * way around it. A lookup that fails is not the same.
+   * Runs `work` at the place the call stands at, with nothing of the evaluation under way around
+   * it: the layers the call pushed, the derived results it is evaluating, what tracks them, the
+   * provides around it and the call's own reuse are set aside for the length of it, as Rust's
+   * forked machine holds none of them. What `work` spends is the call's.
    */
-  #lookupEquals(evaluation: Evaluation, key: string, recorded: NxCanonicalValue): boolean {
+  #atPlace<T>(evaluation: Evaluation, work: () => T): T {
     const state = evaluation.env;
     const layers = state.layers.splice(state.base);
     const evaluating = state.evaluating.splice(0);
     const tracks = state.tracks!.splice(0);
     const provided = state.provided;
-    state.provided = provided.slice(0, state.providedBase);
+    const providedBase = state.providedBase;
+    const derived = state.derived;
+    const flags: Flags = { ...this.flags };
+    state.provided = [];
+    state.providedBase = 0;
+    state.derived = new Map();
+    this.flags.captured = false;
+    this.flags.madeData = false;
+    this.flags.madeScoped = false;
+    try {
+      return work();
+    } finally {
+      state.layers.length = state.base;
+      state.layers.push(...layers);
+      state.evaluating.length = 0;
+      state.evaluating.push(...evaluating);
+      state.tracks!.length = 0;
+      state.tracks!.push(...tracks);
+      state.provided = provided;
+      state.providedBase = providedBase;
+      state.derived = derived;
+      Object.assign(this.flags, flags);
+    }
+  }
+
+  /**
+   * Validates variant `id` here, at the place: its inputs in the order they were read, each
+   * classified at the place first, stopping at the first that does not hold.
+   */
+  #validate(evaluation: Evaluation, id: VariantId): Validity {
+    const known = this.#memo.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    const variant = this.live.kept.variant(id);
+    if (variant === undefined) {
+      return "other";
+    }
+    const verified = this.#verified.get(id) ?? variant.verified;
+    const inputs = variant.inputs;
+    let validity: Validity = "valid";
+    for (let position = 0; position < inputs.length; position += 1) {
+      validity = this.#inputHolds(evaluation, inputs[position]!, verified);
+      if (validity === "stale") {
+        // Replaceable here only if it is this place's: the reads after the one that changed are
+        // classified too, which costs nothing.
+        if (!inputs.slice(position + 1).every((input) => this.#classifiedAsRecorded(evaluation, input))) {
+          validity = "other";
+        }
+      }
+      if (validity !== "valid") {
+        break;
+      }
+    }
+    if (validity === "valid") {
+      this.#verified.set(id, this.live.kept.revision);
+    }
+    this.#remember(id, validity);
+    return validity;
+  }
+
+  /**
+   * Whether a read is classified at the place as it was recorded: a root read where no layer of
+   * the place sets the value, and an override-supplied read where one does. An edge and a read
+   * beneath the call's own overrides are classified by what they lead to.
+   */
+  #classifiedAsRecorded(evaluation: Evaluation, input: KeptInput): boolean {
+    switch (input.kind) {
+      case "root":
+        return !placeSets(evaluation.env, input.key);
+      case "override":
+        return placeSets(evaluation.env, input.key);
+      default:
+        return true;
+    }
+  }
+
+  /** Whether one input of a record found valid at revision `verified` holds at the place the call stands at. */
+  #inputHolds(evaluation: Evaluation, input: KeptInput, verified: number): Validity {
+    const state = evaluation.env;
+    switch (input.kind) {
+      case "root": {
+        if (placeSets(state, input.key)) {
+          return "other";
+        }
+        if (this.live.kept.rootRevision(input.key) > verified) {
+          return "stale";
+        }
+        for (const edge of input.edges) {
+          const holds = this.#edgeHolds(evaluation, edge, verified);
+          if (holds !== "valid") {
+            return holds;
+          }
+        }
+        return "valid";
+      }
+      case "edge":
+        return this.#edgeHolds(evaluation, input.id, verified);
+      case "override":
+        if (!placeSets(state, input.key)) {
+          return "other";
+        }
+        return this.#lookupEquals(evaluation, input.key, input.value) ? "valid" : "other";
+      case "unchecked":
+        return "stale";
+      case "around":
+        return input.value === this.#around || sameWritten(input.value, this.#around) ? "valid" : "other";
+      case "place":
+        return input.value === this.#place || sameWritten(input.value, this.#place) ? "valid" : "other";
+    }
+  }
+
+  /**
+   * Whether the edge to variant `edge` of a record found valid at revision `verified` holds: the
+   * variant validated first, evaluated again here with the cutoff when it is stale, and then
+   * changed no later than the record was found valid.
+   */
+  #edgeHolds(evaluation: Evaluation, edge: VariantId, verified: number): Validity {
+    const unchanged = (): Validity => {
+      const changed = this.live.kept.variant(edge)?.changed;
+      return changed !== undefined && changed <= verified ? "valid" : "stale";
+    };
+    switch (this.#validate(evaluation, edge)) {
+      case "valid":
+        return unchanged();
+      case "other":
+        return "other";
+      case "stale": {
+        const variant = this.live.kept.variant(edge);
+        if (variant === undefined) {
+          return "other";
+        }
+        if (variant.scope !== undefined) {
+          // What it makes belongs to a scope, and a check runs in none: the computation that used
+          // it evaluates it again, in its own scope.
+          return "stale";
+        }
+        const flags: Flags = { ...this.flags };
+        try {
+          derivedOf(this.program, evaluation, variant.key, variant.source, 0);
+        } catch (error) {
+          // A limit is the call's failure; any other failure is the computation's to meet when it runs.
+          if (!(error instanceof NxIrRuntimeError) || error.diagnostics.some((each) => each.code === "nx-ir-resource-limit")) {
+            throw error;
+          }
+          Object.assign(this.flags, flags);
+          return "stale";
+        }
+        if (resolvedVariant(evaluation.env, variant.key) !== edge) {
+          // Evaluated here, it is another variant than the one the edge names.
+          return "other";
+        }
+        return unchanged();
+      }
+    }
+  }
+
+  /**
+   * Keeps the result of `key` just evaluated, with the direct inputs it read, when the call keeps
+   * results: in place of a stale variant for the same place, with the cutoff, or as a new variant.
+   * Returns the variant.
+   */
+  #keep(key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, inputs: readonly KeptInput[], scope: ScopeRef | undefined): VariantId | undefined {
+    // A formula is evaluated where its layer is read, and is never kept.
+    if (!this.keeping || source === undefined) {
+      return undefined;
+    }
+    const held = this.live.kept;
+    const target = held.variantsOf(key).find((id) => {
+      // A stale variant of another scope is that scope's to replace.
+      const owner = held.variant(id)?.scope;
+      return !(owner !== undefined && !sameScope(owner, scope)) && this.#memo.get(id) === "stale";
+    });
+    let id: VariantId;
+    if (target === undefined) {
+      id = this.live.keptMut().add(key, source, value, inputs, scope);
+    } else {
+      id = target;
+      const old = held.variant(id);
+      const same = old !== undefined && sameWritten(old.value, value);
+      this.live.keptMut().replace(id, value, same, inputs, scope);
+      this.#verified.delete(id);
+    }
+    this.#remember(id, "valid");
+    return id;
+  }
+
+  /** Starts a call: what an earlier call found valid at its places is forgotten. */
+  beginCall(keeping: boolean): void {
+    this.keeping = keeping;
+    this.#memo = NO_MEMO;
+    this.#verified = new Map();
+    this.links = [];
+    this.#place = EMPTY;
+    this.#around = EMPTY;
+  }
+
+  /**
+   * Ends a call that keeps results: the store takes the revisions the call found variants valid at
+   * and the records it wrote or dropped, and drops every variant nothing holds an edge to. A call
+   * that fails does not come here, and its tree, with what it kept, is dropped.
+   */
+  endCall(): void {
+    if (!this.keeping) {
+      return;
+    }
+    if (this.#verified.size === 0 && this.links.length === 0 && this.live.kept.swept) {
+      return;
+    }
+    const store = this.live.keptMut();
+    for (const [id, verified] of this.#verified) {
+      store.verify(id, verified);
+    }
+    for (const [at, old, now] of this.links) {
+      const user = computationUser(at);
+      store.unlink(user, old);
+      store.link(user, now);
+    }
+    this.links = [];
+    this.#verified = new Map();
+    store.sweep();
+  }
+
+  /** A new revision of the environment, in which the root values of `keys` changed. */
+  changeRoots(keys: ReadonlySet<string>): void {
+    this.live.keptMut().changeRoots(keys);
+  }
+
+  /**
+   * Whether what the lookup of `key` gives at the place is the same as `recorded` as a host would
+   * see it written. A check stands at the place itself, so the lookup is the place's. A lookup that
+   * fails is not the same.
+   */
+  #lookupEquals(evaluation: Evaluation, key: string, recorded: NxCanonicalValue): boolean {
+    const flags: Flags = { ...this.flags };
     try {
       const context: EvalContext = {
         program: this.program, linked: this.program.entry, declaration: this.program.entry.module.declarations[0]!, frame: [],
@@ -1152,15 +1756,10 @@ export class Engine implements EngineHooks {
       return sameWritten(environmentValueOf(context, key), recorded);
     } catch (error) {
       if (error instanceof NxIrRuntimeError && !error.diagnostics.some((each) => each.code === "nx-ir-resource-limit")) {
+        Object.assign(this.flags, flags);
         return false;
       }
       throw error;
-    } finally {
-      state.layers.length = state.base;
-      state.layers.push(...layers);
-      state.evaluating.push(...evaluating);
-      state.tracks!.push(...tracks);
-      state.provided = provided;
     }
   }
 
@@ -1176,11 +1775,11 @@ export class Engine implements EngineHooks {
     mark: unknown,
     evaluation: Evaluation,
     key: unknown,
-    _start: number,
+    source: DerivedSource | undefined,
     value: NxCanonicalValue,
     track: EnvironmentTrack,
     passed: number | undefined,
-  ): boolean {
+  ): { readonly variant: VariantId | undefined; readonly reusable: boolean } {
     const outer = mark as Flags;
     const { captured, madeData: data, madeScoped: scoped } = this.flags;
     this.flags.captured ||= outer.captured;
@@ -1191,27 +1790,17 @@ export class Engine implements EngineHooks {
     const scope = scoped ? this.current : undefined;
     // Under a provide the call pushed itself, what was captured is no place's.
     const placed = !((captured || data) && this.#providesItsOwn(evaluation)) && !(scoped && scope === undefined);
+    // What the evaluation made may hold the overrides around the use, or the environment of the
+    // use. No read stands for either, so each is an input of the result's record of its own.
     if (placed && captured) {
       track.inputs.push({ kind: "around", value: capturedOverrides(evaluation.env) });
     }
     if (placed && data) {
       track.inputs.push({ kind: "place", value: this.#place });
     }
-    // A formula is evaluated where its layer is read, and is never kept.
-    const formula = typeof key === "object" && key !== null && "set" in key;
-    if (!formula && placed && passed === undefined && !track.inputs.some((input) => input.kind === "unchecked")) {
-      const variant: Variant = {
-        value, inputs: [...track.inputs], leaves: new Set(track.leaves), scope, around: captured, place: data,
-      };
-      const variants = this.#kept.get(key);
-      if (variants === undefined) {
-        this.#kept.set(key, [variant]);
-      } else {
-        variants.push(variant);
-      }
-      this.#memo.set(variant, true);
-    }
-    return !captured && !data && !scoped;
+    // Nothing the call pushed itself supplied what a kept result read.
+    const variant = passed === undefined && placed ? this.#keep(key, source, value, track.inputs.slice(), scope) : undefined;
+    return { variant, reusable: !captured && !data && !scoped };
   }
 
   // ----------------------------------------------------------------------------- derivations
@@ -1263,6 +1852,76 @@ export class Engine implements EngineHooks {
    * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
    * frame.
    */
+  /**
+   * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
+   * its reads as {@link run} would: the cells of the slots it reads, known from the
+   * image, and nothing else, since it reads no environment value and makes nothing. Returns
+   * {@link INEXACT}, with nothing changed, wherever ordinary evaluation must decide; the caller
+   * then runs the node with {@link run}.
+   *
+   * <para>It builds no frame and no context and holds no track of what is read, which is most of
+   * what a computation costs a first build (the design's *As built (part C1)*).</para>
+   */
+  exact(read: ExactRead, scope: ScopeRef, block: Id): NxCanonicalValue | typeof INEXACT {
+    const evaluation = this.evaluation;
+    // A session has no operation budget, so a node's operation is not counted; one that has is
+    // counted node by node. The nesting limit is tested where each node is evaluated.
+    if (evaluation.remaining !== Infinity || evaluation.nesting + read.depth > MAX_EXPRESSION_NESTING) {
+      return INEXACT;
+    }
+    // The walk ends at the scope that binds the last slot the read names: a nearer cell is the
+    // one a slot is bound from, so the scopes above bind nothing the read sees.
+    const length = read.slots.length === 0 ? 0 : walkScopes(this.live, scope, read.slots);
+    let value: NxCanonicalValue | typeof INEXACT;
+    let cells: CellRef[] | undefined;
+    try {
+      value = read.run(scratchFrame);
+      if (value !== INEXACT) {
+        const slots = read.slots;
+        // A list of exactly the cells where there are one or two: one grown by a push holds room
+        // for sixteen more, and a session holds it for as long as the hole stands.
+        const first = slots.length === 0 ? undefined : scratchOrigins[slots[0]!];
+        if (slots.length === 1) {
+          if (first !== undefined) {
+            cells = [first];
+          }
+        } else if (slots.length === 2 && first !== undefined && scratchOrigins[slots[1]!] !== undefined) {
+          cells = [first, scratchOrigins[slots[1]!]!];
+        } else {
+          for (let index = 0; index < slots.length; index += 1) {
+            const cell = scratchOrigins[slots[index]!];
+            if (cell !== undefined) {
+              if (cells === undefined) {
+                cells = [cell];
+              } else {
+                cells.push(cell);
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      scratchFrame.fill(undefined, 0, length);
+      scratchOrigins.fill(undefined, 0, length);
+    }
+    if (value === INEXACT) {
+      return INEXACT;
+    }
+    // A run moves the build to its place and back, which forgets what was found valid at another.
+    // Where nothing was found valid yet there is nothing to forget, and the place is not looked up.
+    if (
+      this.#memo !== NO_MEMO
+      && (!samePlace(this.#place, environmentOf(this.live, block, false)) || !samePlace(this.#around, aroundOf(this.live, block, false)))
+    ) {
+      this.#memo = NO_MEMO;
+    }
+    this.reads = cells === undefined ? NO_READS : { cells, inputs: NO_INPUTS, overridden: false, captured: false };
+    if (metered) {
+      this.exactReads += 1;
+    }
+    return value;
+  }
+
   run<T>(
     where: { readonly linked: LinkedModule; readonly declaration: PreparedDeclaration; readonly node: number },
     scope: ScopeRef,
@@ -1272,31 +1931,88 @@ export class Engine implements EngineHooks {
     ns: number,
     work: (context: EvalContext) => T,
   ): T {
+    const framed = frameOf(this.live, scope);
+    const evaluation = this.evaluation;
     const context: EvalContext = {
-      program: this.program, linked: where.linked, declaration: where.declaration, frame: frameOf(scope),
-      evaluation: this.evaluation, depth: 0,
+      program: this.program, linked: where.linked, declaration: where.declaration, frame: framed.frame, evaluation, depth: 0,
     };
     const outerCurrent = this.current;
+    const outerOrigins = this.#origins;
+    const outerExtra = this.#extra;
     this.current = scope;
+    this.#origins = framed.origins;
+    this.#extra = NO_EXTRA;
     const outerSite = metered && at !== undefined ? this.meter.enter(at) : undefined;
     const outerNs = this.keyNs;
     this.keyNs = ns;
-    const outerScope = this.#scope;
-    this.#scope = [environment, around.length];
-    const outerFlags: Flags = { ...this.flags };
-    this.flags.captured = false;
-    this.flags.madeData = false;
-    this.flags.madeScoped = false;
+    const outerPlace = this.#scopePlace;
+    const outerBefore = this.#scopeBefore;
+    this.#scopePlace = environment;
+    this.#scopeBefore = around.length;
+    const flags = this.flags;
+    const outerCaptured = flags.captured;
+    const outerMadeData = flags.madeData;
+    const outerMadeScoped = flags.madeScoped;
+    flags.captured = false;
+    flags.madeData = false;
+    flags.madeScoped = false;
+    const outerFrame = evaluation.renderFrame;
+    const outerRead = evaluation.renderRead;
+    const outerState = evaluation.renderState;
+    evaluation.renderFrame = framed.frame;
+    // One allocation of the frame's length: a slot past it, which a body binds, grows it.
+    evaluation.renderRead = new Array<boolean>(framed.frame.length);
+    evaluation.renderState = framed.state;
+    const tracks = evaluation.env.tracks;
+    const track = newTrack("render");
+    tracks?.push(track);
+    const depth = tracks?.length;
     try {
-      return this.inEnvironment(context, where.node, environment, around, () => work(context));
+      const value = this.inEnvironment(context, where.node, environment, around, work);
+      const read = evaluation.renderRead;
+      let cells: CellRef[] | undefined;
+      for (let slot = 0; slot < read.length; slot += 1) {
+        if (read[slot] === true) {
+          const cell = framed.origins[slot];
+          if (cell !== undefined) {
+            if (cells === undefined) {
+              cells = [cell];
+            } else {
+              cells.push(cell);
+            }
+          }
+        }
+      }
+      for (const cell of this.#extra) {
+        if (cells === undefined || !cells.includes(cell)) {
+          (cells ??= []).push(cell);
+        }
+      }
+      // A computation that read nothing holds no list of its own.
+      this.reads = {
+        cells: cells ?? NO_CELLS, inputs: track.hasInputs ? track.inputs : NO_INPUTS,
+        overridden: track.low !== undefined || flags.madeData, captured: flags.captured,
+      };
+      return value;
     } finally {
-      Object.assign(this.flags, outerFlags);
-      this.#scope = outerScope;
+      if (tracks !== undefined && depth !== undefined) {
+        tracks.length = depth - 1;
+      }
+      evaluation.renderFrame = outerFrame;
+      evaluation.renderRead = outerRead;
+      evaluation.renderState = outerState;
+      flags.captured = outerCaptured;
+      flags.madeData = outerMadeData;
+      flags.madeScoped = outerMadeScoped;
+      this.#scopePlace = outerPlace;
+      this.#scopeBefore = outerBefore;
       this.keyNs = outerNs;
       if (outerSite !== undefined) {
         this.meter.enter(outerSite);
       }
       this.current = outerCurrent;
+      this.#origins = outerOrigins;
+      this.#extra = outerExtra;
     }
   }
 
@@ -1312,31 +2028,193 @@ export class Engine implements EngineHooks {
   }
 }
 
-/** The frame of a scope: each slot the scope binds, as a frame a computation may write to. */
-export function frameOf(scope: ScopeRef): NxCanonicalValue[] {
-  const slot: Slot = scope.slot;
-  switch (slot.kind) {
-    case "root":
-      return [...slot.frame];
-    case "row": {
-      let under: Slot = slot.parent;
-      while (under.kind === "block") {
-        under = under.parent;
-      }
-      const frame = frameOf({ slot: under, body: under.kind !== "instance" });
-      frame[slot.itemSlot] = slot.item;
-      if (slot.indexSlot !== undefined) {
-        frame[slot.indexSlot] = slot.index;
-      }
-      return frame;
+/** The frame of a scope, the cell each of its slots came from, and which slots are the owner's state. */
+export interface Framed {
+  readonly frame: NxCanonicalValue[];
+  readonly origins: (CellRef | undefined)[];
+  readonly state: readonly [number, number];
+}
+
+/**
+ * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
+ * nearest first, as a frame a computation may write to.
+ *
+ * <para>The scopes are walked once, into two lists every walk shares, and the frame and its
+ * origins are each one copy of the part bound. A computation runs over a frame of its own, and a
+ * first build runs several for every row, so what this allocates was a large part of what a build
+ * allocates (the design's *As built (part C1)*).</para>
+ */
+export function frameOf(live: Live, scope: ScopeRef): Framed {
+  const length = walkScopes(live, scope);
+  // A slot nothing bound stays a hole of the frame, as in a frame built slot by slot.
+  const frame = new Array<NxCanonicalValue>(length);
+  const origins = new Array<CellRef | undefined>(length);
+  for (let slot = 0; slot < length; slot += 1) {
+    const value = scratchFrame[slot];
+    if (value !== undefined) {
+      frame[slot] = value;
+      scratchFrame[slot] = undefined;
     }
-    case "component":
-      return scope.body ? [...slot.props, ...slot.state] : [...(slot.made?.frame ?? [])];
-    case "instance":
-      return [...slot.made.frame];
-    case "block":
-      return internal("A block is no scope.");
+    const origin = scratchOrigins[slot];
+    if (origin !== undefined) {
+      origins[slot] = origin;
+      scratchOrigins[slot] = undefined;
+    }
   }
+  return { frame, origins, state: walkedState };
+}
+
+const NO_STATE: readonly [number, number] = [0, 0];
+/** The state slots the last {@link walkScopes} found. */
+let walkedState: readonly [number, number] = NO_STATE;
+/**
+ * Where {@link walkScopes} binds the slots: two lists every walk shares, which {@link frameOf}
+ * copies the bound part of and clears. The walk calls nothing that walks.
+ */
+const scratchFrame: (NxCanonicalValue | undefined)[] = [];
+const scratchOrigins: (CellRef | undefined)[] = [];
+
+/**
+ * Walks the scopes `scope` is in, the nearest first, and binds each slot from the first cell that
+ * holds it, in {@link scratchFrame} and {@link scratchOrigins}. Returns the length of the frame,
+ * and leaves the state slots in {@link walkedState}.
+ *
+ * <para>A row's scope goes on under the scope its loop is in. A slot is bound from there only by a
+ * cell that holds a value, as it is from a nearer scope by any cell.</para>
+ */
+function walkScopes(live: Live, scope: ScopeRef, need?: readonly number[]): number {
+  let length = 0;
+  let under = false;
+  let state = NO_STATE;
+  let at: ScopeRef = scope;
+  for (;;) {
+    if (need !== undefined && length > 0) {
+      // With `need`, only those slots are read, and the walk stops once each is bound.
+      let bound = true;
+      for (let index = 0; index < need.length; index += 1) {
+        if (scratchFrame[need[index]!] === undefined) {
+          bound = false;
+          break;
+        }
+      }
+      if (bound) {
+        break;
+      }
+    }
+    const id = at.id;
+    const slot = live.get(id);
+    if (slot === undefined) {
+      scratchFrame.fill(undefined, 0, length);
+      scratchOrigins.fill(undefined, 0, length);
+      return internal("A scope of the live tree is gone.");
+    }
+    if (slot.kind === "root" || slot.kind === "realized") {
+      const kind = slot.kind === "root" ? CellKind.arg : CellKind.param;
+      const args = slot.args;
+      for (let position = 0; position < args.length; position += 1) {
+        const arg = args[position]!;
+        length = bind(arg[0], arg[1], cellRef(kind, slot.kind === "root" ? 0 : id, position), under, length);
+      }
+      break;
+    }
+    if (slot.kind === "row") {
+      length = bind(slot.itemSlot, slot.item, cellRef(CellKind.item, id, 0), under, length);
+      if (slot.indexSlot !== undefined) {
+        length = bind(slot.indexSlot, slot.index, cellRef(CellKind.index, id, 0), under, length);
+      }
+      if (slot.parent === undefined) {
+        break;
+      }
+      at = scopeAt(live, slot.parent);
+      under = true;
+      continue;
+    }
+    if (slot.kind === "component" && at.body) {
+      const props = slot.props;
+      for (let index = 0; index < props.length; index += 1) {
+        length = bind(index, props[index]!, cellRef(CellKind.prop, id, index), under, length);
+      }
+      const first = props.length;
+      const held = slot.state;
+      for (let index = 0; index < held.length; index += 1) {
+        length = bind(first + index, held[index]!, cellRef(CellKind.state, id, index), under, length);
+      }
+      if (state[0] === state[1]) {
+        state = [first, first + held.length];
+      }
+      break;
+    }
+    if (slot.kind === "block") {
+      scratchFrame.fill(undefined, 0, length);
+      scratchOrigins.fill(undefined, 0, length);
+      return internal("A block is no scope.");
+    }
+    const made = slot.made;
+    if (made === undefined) {
+      break;
+    }
+    const captures = made.captures;
+    for (let position = 0; position < captures.length; position += 1) {
+      const capture = captures[position]!;
+      length = bind(capture[0], capture[1], cellRef(CellKind.capture, id, position), under, length);
+    }
+    if (made.creator === undefined || !made.through) {
+      break;
+    }
+    at = made.creator;
+  }
+  walkedState = state;
+  return length;
+}
+
+/** Binds `slot` from `cell` unless a nearer cell bound it, and returns the frame's length with it. */
+function bind(slot: number, cell: Cell, origin: CellRef, under: boolean, length: number): number {
+  const value = cell.value;
+  if (under && value === undefined) {
+    return length;
+  }
+  if (scratchFrame[slot] === undefined) {
+    scratchFrame[slot] = value;
+    scratchOrigins[slot] = origin;
+  }
+  return slot >= length ? slot + 1 : length;
+}
+
+/**
+ * Whether a value compared with itself is the same as written: it is no fragment and holds none,
+ * and holds no NaN. A handler is the same as itself whatever it captured.
+ *
+ * <para>The walk is made on every such comparison, as the Rust session's `same_written` makes it,
+ * and its answer is not remembered by object. The session holds only objects of its own (it
+ * copies what a host passes, `ownHostValue`), so remembering would be sound; it was measured to
+ * save nothing on small records (the design's notes on RF61), and the walk is Rust's cost.</para>
+ */
+function sameAsItself(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) {
+    return value === value;
+  }
+  if (value instanceof NxFragment) {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      const item: unknown = value[index];
+      if (typeof item === "object" ? !sameAsItself(item) : item !== item) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (isFunctionReference(value) || isActionHandler(value)) {
+    return true;
+  }
+  for (const key in value) {
+    const part: unknown = (value as Record<string, unknown>)[key];
+    if (typeof part === "object" ? !sameAsItself(part) : part !== part) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -1345,7 +2223,14 @@ export function frameOf(scope: ScopeRef): NxCanonicalValue[] {
  */
 export function sameWritten(left: unknown, right: unknown): boolean {
   if (left === right) {
-    return typeof left !== "number" || left !== 0 || Object.is(left, right);
+    if (typeof left !== "object" || left === null) {
+      return typeof left !== "number" || left !== 0 || Object.is(left, right);
+    }
+    // One object is the same as itself unless it holds a fragment or a NaN, which are the same as
+    // nothing, themselves included: the walk below finds those.
+    if (sameAsItself(left)) {
+      return true;
+    }
   }
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
@@ -1356,7 +2241,10 @@ export function sameWritten(left: unknown, right: unknown): boolean {
   if (!isObject(left) || !isObject(right) || isFunctionReference(left) || isFunctionReference(right)) {
     return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
   }
-  if (isActionHandler(left) || isActionHandler(right) || left instanceof NxFragment || right instanceof NxFragment) {
+  if (isActionHandler(left) || isActionHandler(right)) {
+    return isActionHandler(left) && isActionHandler(right) && sameHandler(left, right);
+  }
+  if (left instanceof NxFragment || right instanceof NxFragment) {
     return false;
   }
   const keys = Object.keys(left);
@@ -1468,3 +2356,8 @@ function deriveProps(linked: LinkedModule, ir: IrTemplate | undefined, tnode: nu
 }
 
 export { evalNode };
+
+/** Fails a call whose output holds more than a live limit allows. */
+function pastLimit(name: "maxLiveNodes" | "maxLiveItems", value: number, what: string): never {
+  failLimit({ name, value }, `The output holds more than the ${value} ${what} ${name} allows.`);
+}

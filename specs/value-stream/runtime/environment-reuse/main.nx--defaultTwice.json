@@ -1,0 +1,24 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "environment-reuse",
+  "root": "defaultTwice",
+  "steps": [
+    { "setEnvironment": { "colorMode": "light" } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "dark" } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "dark", "locale": "fr-FR" } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "dark", "locale": "fr-FR", "highContrast": true } },
+    { "flush": true },
+    { "setEnvironment": {} },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "light" } },
+    { "setEnvironment": { "colorMode": "dark" } },
+    { "setEnvironment": { "colorMode": "light" } },
+    { "flush": true }
+  ]
+}

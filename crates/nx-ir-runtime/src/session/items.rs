@@ -15,7 +15,7 @@ use super::live::{
     Realized,
 };
 use super::meter::{Meter as _, Site, SiteKind, MAX_FUEL};
-use super::options::{MAX_BATCH_CELLS, MAX_LIVE_NODES};
+use super::options::{MAX_BATCH_CELLS, MAX_LIVE_ITEMS, MAX_LIVE_NODES};
 use super::place::Spec;
 use crate::error::{fail, NxIrRuntimeError, Result};
 use crate::eval::{Caller, Cx, Machine};
@@ -87,7 +87,10 @@ struct Element {
 fn whole_call(error: &NxIrRuntimeError) -> bool {
     error.diagnostics.iter().any(|diagnostic| {
         diagnostic.limit.is_some_and(|limit| {
-            limit.name == MAX_FUEL || limit.name == MAX_LIVE_NODES || limit.name == MAX_BATCH_CELLS
+            limit.name == MAX_FUEL
+                || limit.name == MAX_LIVE_NODES
+                || limit.name == MAX_LIVE_ITEMS
+                || limit.name == MAX_BATCH_CELLS
         })
     })
 }
@@ -836,7 +839,6 @@ impl<'p> Engine<'p> {
         let id = self.realize_in(machine, &element, request, None, true)?;
         match id {
             (item, Some(slot)) => {
-                self.check_live()?;
                 self.mark_slot(slot);
                 Ok((item, true))
             }
@@ -1743,7 +1745,7 @@ impl<'p> Engine<'p> {
                 }
             }
         }
-        self.check_live()
+        Ok(())
     }
 
     /// A realized item with no content and no cells, for one whose build failed.

@@ -88,7 +88,7 @@ export interface SiteNames {
  * The fuel of one call, and in the metered build its counts by site.
  */
 export class Meter {
-  readonly #limit: number;
+  #limit: number;
   #left: number;
   /** The counts by site; `undefined` in the guarded build, which has no such table. */
   readonly #counts: Counts | undefined;
@@ -100,6 +100,41 @@ export class Meter {
     this.#limit = maxFuel;
     this.#left = maxFuel;
     this.#counts = metered ? new Map() : undefined;
+  }
+
+  /** Starts a call: its whole fuel, under `maxFuel`. The counts by site stay until they are taken. */
+  begin(maxFuel: number): void {
+    this.#limit = maxFuel;
+    this.#left = maxFuel;
+    this.#site = NO_SITE;
+  }
+
+  /** The counts by site as they are now, for a call that may fail; `undefined` in the guarded build. */
+  saveCounts(): unknown {
+    if (!metered) {
+      return undefined;
+    }
+    const saved: Counts = new Map();
+    for (const [key, held] of this.#counts!) {
+      saved.set(key, { ...held });
+    }
+    return saved;
+  }
+
+  /** Puts back the counts {@link saveCounts} gave: a call that failed counted nothing. */
+  restoreCounts(saved: unknown): void {
+    if (metered) {
+      const counts = this.#counts!;
+      counts.clear();
+      for (const [key, held] of saved as Counts) {
+        counts.set(key, held);
+      }
+    }
+  }
+
+  /** Forgets the counts by site. */
+  clearCounts(): void {
+    this.#counts?.clear();
   }
 
   /** Makes `at` the site of the computation running, and returns the one it replaces. */

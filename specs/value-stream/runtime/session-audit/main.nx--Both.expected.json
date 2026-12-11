@@ -1,0 +1,235 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 17,
+    "liveItems": 9,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 171,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 175
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 176
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 177
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 178
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 175
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 176
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 177
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1052
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1054
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1057
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "A"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "B"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Both"
+        },
+        {
+          "derivedRun": 2,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "save"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Save"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Save"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "light"
+          },
+          "component": "A"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "A"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.mode"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "light"
+          },
+          "component": "B"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "B"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.mode"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 2
+    }
+  ]
+}

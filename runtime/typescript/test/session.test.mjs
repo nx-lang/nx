@@ -73,7 +73,7 @@ function compile(source) {
   try {
     const path = join(dir, "test.nx");
     writeFileSync(path, source);
-    const result = spawnSync("cargo", ["run", "-q", "-p", "nx-cli", "--", "codegen", path, "--target", "nx-ir", "--output", join(dir, "ir")], {
+    const result = spawnSync("cargo", ["run", "-q", "--locked", "-p", "nx-cli", "--", "codegen", path, "--target", "nx-ir", "--output", join(dir, "ir")], {
       cwd: repoRoot, encoding: "utf8",
     });
     if (result.status !== 0) {
@@ -203,18 +203,58 @@ check("the first batch is the Rust batch", () => {
   equal(Buffer.from(rendered.batch).toString("hex"), Buffer.from(wanted).toString("hex"), "the batch");
 });
 
-check("a loop that does not end stops at the fuel", () => {
+check("a loop that does not end stops at the output limit", () => {
   const program = programOf("let root(n:int) = { for i in 0..n { <i /> } }");
   const meter = {};
   const usage = {};
   const found = failure(() => renderOnce(program, "root", { n: 100_000_000 }, { maxRangeLength: 200_000_000, meter, usage }));
-  equal([found.code, found.limit], ["nx-ir-resource-limit", { name: "maxFuel", value: 10_000_000 }]);
+  equal([found.code, found.limit], ["nx-ir-resource-limit", { name: "maxLiveNodes", value: 1_000_000 }]);
   // A failed render leaves no report.
   equal([meter, usage], [{}, {}], "the reports of a failed render");
   equal(failure(() => renderOnce(program, "root", { n: 50 }, { maxFuel: 20 })).limit, { name: "maxFuel", value: 20 });
+  // It fails while creating the node past the limit: the fuel of five rows is not enough to get
+  // there, and the fuel of six is.
+  const fuelOf = (n) => {
+    const spent = {};
+    renderOnce(program, "root", { n }, { usage: spent });
+    return spent.fuel;
+  };
+  const limitOf = (maxFuel) => failure(() => renderOnce(program, "root", { n: 100_000_000 }, { maxRangeLength: 200_000_000, maxLiveNodes: 5, maxFuel })).limit;
+  equal(limitOf(fuelOf(5)), { name: "maxFuel", value: fuelOf(5) }, "with the fuel of five rows");
+  equal(limitOf(fuelOf(6)), { name: "maxLiveNodes", value: 5 }, "with the fuel of six rows");
 });
 
-check("past maxLiveNodes a build keeps nothing, and fails as it would have", () => {
+check("a loop that makes no node stops at the item limit", () => {
+  // Each iteration holds a row and a leaf of one item, so the render fails creating the row of
+  // iteration 2,000,001, holding 4,000,000 items.
+  const program = programOf("let root(n:int) = { for i in 0..n { i } }");
+  const found = failure(() => renderOnce(program, "root", { n: 100_000_000 }, { maxRangeLength: 200_000_000 }));
+  equal([found.code, found.limit], ["nx-ir-resource-limit", { name: "maxLiveItems", value: 4_000_000 }]);
+  // Three iterations hold six items; a fourth row passes six.
+  equal($session.render(program, "root", { n: 3 }, { maxLiveItems: 6 }).liveItems, 6, "three rows of one item");
+  equal(failure(() => renderOnce(program, "root", { n: 4 }, { maxLiveItems: 6 })).limit, { name: "maxLiveItems", value: 6 });
+  const fuelOf = (n) => {
+    const spent = {};
+    renderOnce(program, "root", { n }, { usage: spent });
+    return spent.fuel;
+  };
+  // The fourth row is counted before its iteration is charged: the fuel of three rows is enough
+  // to reach it.
+  equal(failure(() => renderOnce(program, "root", { n: 100 }, { maxLiveItems: 6, maxFuel: fuelOf(3) })).limit, { name: "maxLiveItems", value: 6 });
+});
+
+check("what maxLiveItems counts", () => {
+  // A leaf of one value is one item, a leaf of a list its items, an empty leaf none; a value hole's
+  // items are its leaf's, counted once; a template instance and a block's slot are not counted.
+  const items = (source, args = {}) => $session.render(programOf(source), "root", args).liveItems;
+  equal(items("let root() = { 3 }"), 1, "one value");
+  equal(items("let root() = { 1 2 3 }"), 3, "a list");
+  equal(items("let root(names?:string+) = <div>{names}</div>", { names: ["ada", "kai", "lin"] }), 1 + 3, "a value hole of three");
+  equal(items("let root(names?:string+) = <div>{names}</div>"), 1, "an empty value hole");
+  equal(items("let root() = <ul>{for i in 0..3 { <li /> }}</ul>"), 1 + 3 * 2, "rows of an instance each");
+});
+
+check("a build fails at the node that passes maxLiveNodes", () => {
   // Rows of data nodes, template instances, a component and a handler, and an error of the program in row 40.
   const source = `
     action Pressed = { at:int }
@@ -239,28 +279,29 @@ check("past maxLiveNodes a build keeps nothing, and fails as it would have", () 
     const found = failure(() => renderOnce(program, "root", args, options));
     return [found.code, found.limit ?? null];
   };
-  // Out of fuel at every event, whether or not the output was past its limit by then.
+  // Out of fuel at every event before the sixth node is created, and past it at the node.
+  let reached;
   for (let maxFuel = 0; maxFuel < whole; maxFuel += 1) {
+    const found = limitOf({ n: 30, stop: 1000 }, { maxFuel, maxLiveNodes: 5 });
+    if (reached === undefined && found[1]?.name === "maxLiveNodes") {
+      reached = maxFuel;
+    }
     equal(
-      limitOf({ n: 30, stop: 1000 }, { maxFuel, maxLiveNodes: 5 }),
-      ["nx-ir-resource-limit", { name: "maxFuel", value: maxFuel }], `the failure with ${maxFuel} fuel`,
+      found,
+      ["nx-ir-resource-limit", reached === undefined ? { name: "maxFuel", value: maxFuel } : { name: "maxLiveNodes", value: 5 }],
+      `the failure with ${maxFuel} fuel`,
     );
   }
-  // With the fuel the whole build takes, the output's limit at the end.
-  equal(
-    limitOf({ n: 30, stop: 1000 }, { maxFuel: whole, maxLiveNodes: 5 }),
-    ["nx-ir-resource-limit", { name: "maxLiveNodes", value: 5 }], "the failure with the whole fuel",
-  );
-  // An error of the program past the limit is the failure, as it is under it.
+  assert(reached !== undefined && reached < whole / 4, `the build reaches the sixth node with ${reached} fuel`);
+  // An error of the program after the limit is passed is not reached.
   const under = failure(() => renderOnce(program, "root", { n: 60, stop: 40 }));
   assert(under.code !== "nx-ir-resource-limit", `the program's error is ${under.code}`);
-  equal(failure(() => renderOnce(program, "root", { n: 60, stop: 40 }, { maxLiveNodes: 5 })), under, "the program's error past the limit");
+  equal(limitOf({ n: 60, stop: 40 }, { maxLiveNodes: 5 }), ["nx-ir-resource-limit", { name: "maxLiveNodes", value: 5 }], "the limit before the program's error");
 });
 
-check("a loop that does not end stops at the fuel in a small heap", () => {
-  // What the build holds is bounded by `maxLiveNodes`, not by the fuel: a host with little memory
-  // lowers it, and a runaway loop then stops at the fuel well inside the heap. The guarded build
-  // is the one a client ships.
+check("a loop that does not end stops at the output limit in a small heap", () => {
+  // What the build holds is bounded by `maxLiveNodes`: a host with little memory lowers it, and a
+  // runaway loop then stops at it well inside the heap. The guarded build is the one a client ships.
   const dir = mkdtempSync(join(tmpdir(), "nx-session-heap-"));
   try {
     writeFileSync(join(dir, "test.nxir"), compile("let root(n:int) = { for i in 0..n { <i /> } }"));
@@ -277,7 +318,7 @@ check("a loop that does not end stops at the fuel in a small heap", () => {
       }
     `;
     const result = spawnSync(process.execPath, ["--max-old-space-size=256", "--input-type=module", "-e", script], { encoding: "utf8" });
-    equal([result.status, result.stdout.trim()], [0, JSON.stringify({ name: "maxFuel", value: 10_000_000 })], `the render in a 256 MB heap${result.status === 0 ? "" : `:\n${result.stderr.slice(0, 2000)}`}`);
+    equal([result.status, result.stdout.trim()], [0, JSON.stringify({ name: "maxLiveNodes", value: 100_000 })], `the render in a 256 MB heap${result.status === 0 ? "" : `:\n${result.stderr.slice(0, 2000)}`}`);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -299,7 +340,7 @@ check("the meter equals the record, and a render reports its fuel", () => {
 });
 
 check("the guards are the options', and a bad one is refused", () => {
-  for (const name of ["maxFuel", "maxInstanceDepth", "maxComponentDepth", "maxLiveNodes", "maxBatchCells", "maxCallDepth", "maxRangeLength", "maxInputSize"]) {
+  for (const name of ["maxFuel", "maxInstanceDepth", "maxComponentDepth", "maxLiveNodes", "maxLiveItems", "maxBatchCells", "maxCallDepth", "maxRangeLength", "maxInputSize"]) {
     for (const value of [-1, 1.5, "7", Number.NaN, 2 ** 53]) {
       const found = failure(() => renderOnce(components, "root", {}, { [name]: value }));
       equal(found.code, "nx-ir-options", `${name}: ${String(value)}`);
@@ -307,7 +348,9 @@ check("the guards are the options', and a bad one is refused", () => {
     }
   }
   equal(failure(() => renderOnce(components, "root", {}, { maxLiveNodes: 2 })).limit, { name: "maxLiveNodes", value: 2 });
-  equal(failure(() => renderOnce(components, "root", {}, { maxBatchCells: 10 })).limit, { name: "maxBatchCells", value: 10 });
+  equal(failure(() => renderOnce(components, "root", {}, { maxLiveItems: 1 })).limit, { name: "maxLiveItems", value: 1 });
+  // A render hands no batch to a host, so the batch size does not bind it.
+  equal(renderOnce(components, "root", {}, { maxBatchCells: 10 }), renderOnce(components, "root"), "a render past maxBatchCells");
   equal(failure(() => renderOnce(components, "root", { extra: "abcdefgh" }, { maxInputSize: 1 })).limit, { name: "maxInputSize", value: 1 });
   equal(failure(() => renderOnce(components, "root", {}, { meter: 5 })).code, "nx-ir-options");
   equal(failure(() => renderOnce(components, "root", {}, { meter: Object.freeze({}) })).code, "nx-ir-options");
@@ -367,6 +410,10 @@ function wholeOf(program, root, args) {
   const mirror = new HostMirror();
   mirror.apply(rendered.batch);
   equal(rendered.value.whole, evaluateFunction(program, root, Object.values(args)).whole, `the value of ${root}`);
+  // The value sink's reading is the stage 1 path's, the batch applied to a mirror and read back, in
+  // each build (D13): a number at an `int` position written as a float is read as that float.
+  assert(Object.is(rendered.value.whole, $session.mirrorValue(rendered.batch).whole), `the value sink's ${root} is not the mirror's`);
+  assert(Object.is(renderGuarded(program, root, args).whole, rendered.value.whole), `the guarded build's ${root} is not the metered build's`);
   return [mirror.readTagged().fields.whole, rendered.value.whole];
 }
 
@@ -382,6 +429,8 @@ check("a whole number beyond 2^53 at an int field is the float it is, and never 
   for (const value of [2 ** 53 + 2, -(2 ** 53) - 2, 2 ** 60, 2 ** 63, 1e20, -1e20, 1e300]) {
     equal(wholeOf(program, "typedFields", { whole: value, real: 3 }), [float(value), value], `the host's ${value}`);
   }
+  // A fraction where the parameter says `int` is written as the float it is too (stage 1 RF27 and RF34).
+  equal(wholeOf(program, "typedFields", { whole: 1.5, real: 3 }), [float(1.5), 1.5], "the host's 1.5");
   equal(wholeOf(program, "typedFields", { whole: 2 ** 53, real: 3 }), [{ int: "9007199254740992" }, 2 ** 53], "2^53");
   equal(wholeOf(program, "typedFields", { whole: -(2 ** 53), real: 3 }), [{ int: "-9007199254740992" }, -(2 ** 53)], "-2^53");
   // What the program computes. Within the safe range it is Rust's int.
@@ -469,6 +518,10 @@ check("every hole run of every corpus render was asked of the hole bodies", () =
     }
   }
   for (const name of readdirSync(scriptsRoot).sort()) {
+    // The limit probes are no scripts.
+    if (name === "probes") {
+      continue;
+    }
     for (const file of readdirSync(join(scriptsRoot, name)).sort()) {
       if (file.endsWith(".json") && !file.endsWith(".expected.json")) {
         const script = JSON.parse(readFileSync(join(scriptsRoot, name, file), "utf8"));

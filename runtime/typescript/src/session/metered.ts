@@ -10,6 +10,7 @@ import type { NxPreparedProgram } from "../link.js";
 import { $session } from "./index.js";
 import type { NxMeterReport } from "./meter.js";
 import type { NxSessionOptions } from "./options.js";
+import type { NxSession } from "./session.js";
 
 export * from "./index.js";
 
@@ -34,4 +35,10 @@ export function renderOnce(
   options: NxMeteredSessionOptions = {},
 ): NxCanonicalValue {
   return $session.render(program, root, args, options).value;
+}
+
+/** A session of the metered build: one of the `session` entry's, which also reports what its calls ran. */
+export interface NxMeteredSession<R = Uint8Array> extends NxSession<R> {
+  /** What the calls since the report was last taken ran by source site, and what each wrote. */
+  takeMeterReport(): NxMeterReport;
 }

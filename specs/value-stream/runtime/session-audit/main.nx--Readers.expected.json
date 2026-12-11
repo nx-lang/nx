@@ -1,0 +1,397 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 19,
+    "liveItems": 10,
+    "liveNodes": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 212,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 139
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 149
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 150
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 154
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 155
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 139
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 149
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 155
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 155
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 892
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 938
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 940
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 949
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 955
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 957
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Body"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Header"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Plain"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Readers"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Tone"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "header a"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "body"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "in the box"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Readers"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 10,
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 149
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 949
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "header a!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "body"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "in the box"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Readers"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 10,
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 149
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 949
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "header a!!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "body"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "in the box"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

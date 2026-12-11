@@ -1,0 +1,5 @@
+{
+  "main.nx::placedFailing#divides": {
+    "code": "nx-ir-division-by-zero"
+  }
+}

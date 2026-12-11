@@ -87,6 +87,8 @@ interface EnvironmentIndex {
 }
 /** The program's environment index, built on first use. */
 export declare function environmentIndex(program: NxPreparedProgram): EnvironmentIndex;
+/** The declaration a host names a root value by: a qualified name, or a simple name exactly one environment value has. */
+export declare function environmentByHostName(index: EnvironmentIndex, name: string): EnvironmentDeclaration;
 /**
  * Where a read of a value continues while one of that value's sources is evaluated: the sources
  * after the one being evaluated.
@@ -156,7 +158,7 @@ export interface EnvironmentState {
      * entry-module provide, `b<index>:<key>` for a bundle provide read for a value, and the layer
      * that holds a formula.
      */
-    readonly derived: Map<unknown, KeptResult>;
+    derived: Map<unknown, KeptResult>;
     /** The derived results being evaluated, outermost first, with what each has read so far. */
     readonly evaluating: DerivedRecording[];
     /**
@@ -177,16 +179,23 @@ export interface EnvironmentState {
 }
 /** One direct input of a kept result: how a value it read was supplied, or what it holds of its place. */
 export type KeptInput = 
-/** A read of a value no layer of the place sets. */
+/** A read of a value no layer of the place sets, and the kept results that supplied it (a provide or the default). */
 {
     readonly kind: "root";
     readonly key: string;
+    readonly edges: readonly number[];
 }
-/** A read a layer of the place sets, with the value found beneath the call's own layers. */
+/** A kept result used directly, by its variant: a top-level value. */
+ | {
+    readonly kind: "edge";
+    readonly id: number;
+}
+/** A read a layer of the place sets, with the value found beneath the call's own layers and the values its lookup read. */
  | {
     readonly kind: "override";
     readonly key: string;
     readonly value: NxCanonicalValue;
+    readonly lookup: readonly string[];
 }
 /** A read a layer of the place sets, a source of which was evaluated under a layer the call pushed itself. */
  | {
@@ -203,21 +212,50 @@ export type KeptInput =
     readonly kind: "place";
     readonly value: readonly NxCanonicalValue[];
 };
-/** What one derived evaluation or one environment read has read so far. */
+/** What a track is for: a computation's own run, a derived evaluation, or one environment read. */
+export type TrackKind = "render" | "derived" | "read";
+/** What one tracked part of a call has read so far. */
 export interface EnvironmentTrack {
+    readonly kind: TrackKind;
     /** The values read at any depth. */
     readonly leaves: Set<string>;
     /** The lowest layer the call pushed itself that a read under it met. */
     low: number | undefined;
+    /**
+     * The direct inputs, in the order they were read. A read's are those of what it evaluated on its
+     * way that no kept result stands for, such as a formula entry of a bundle.
+     */
     readonly inputs: KeptInput[];
+    /** The variants a read used on its way to the value. */
+    readonly edges: number[];
+    /**
+     * A read's direct inputs that came from the sources of layers the call pushed itself, which the
+     * value found beneath those layers does not stand for.
+     */
+    readonly ownInputs: KeptInput[];
+    /** Whether the track holds a direct input, asked without making the list. */
+    readonly hasInputs: boolean;
 }
+/** A new track of kind `kind`, with nothing read. */
+export declare function newTrack(kind: TrackKind): EnvironmentTrack;
 /** What a use of a derived result adds to what encloses it. */
 export interface TrackedUse {
+    /** The engine's variant of the result, when it was kept: the use is an edge to it. */
+    readonly variant: number | undefined;
+    /** The values the evaluation read at any depth, but for those a layer the call pushed supplied wholly. */
     readonly leaves: ReadonlySet<string>;
+    /** The lowest layer the call pushed, below where the evaluation began, that a read in it met. */
     readonly passed: number | undefined;
-    readonly inputs: readonly KeptInput[];
+    /** The direct inputs of a result that was not kept, which its use gives to what encloses it in place of an edge. */
+    readonly inputs: readonly KeptInput[] | undefined;
 }
-/** Adds a use of a derived result to the track that encloses it. */
+/** Adds a direct input to a track, once: an edge by its variant, a read by its key, and what a result holds of its place by its kind. */
+export declare function addInput(track: EnvironmentTrack, input: KeptInput): void;
+/**
+ * Adds a use of a derived result to the track that encloses it: its variant as an edge or, for a
+ * result that was not kept, its direct inputs; the lowest layer the call pushed that it met; and
+ * the values it read.
+ */
 export declare function addUse(state: EnvironmentState, use: TrackedUse | undefined): void;
 /**
  * One level of `EnvironmentState.provided`: the entries it adds, whether they are the whole list,
@@ -265,7 +303,7 @@ export declare function withRunEnvironment<T>(context: EvalContext, nodeIndex: n
  * captures `around`, then the provides `work` evaluates around it, and nothing of `environment`.
  * The template engine runs each computation this way, in the environment of its place.
  */
-export declare function inEnvironment<T>(context: EvalContext, nodeIndex: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+export declare function inEnvironment<T>(context: EvalContext, nodeIndex: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: (context: EvalContext) => T): T;
 /** Whether a layer of the place, below the call's own, sets `key` wholly or at a path. */
 export declare function placeSets(state: EnvironmentState, key: string): boolean;
 /** Whether a layer the call pushed itself, below `start`, sets or caps one of `keys`. */
@@ -275,18 +313,46 @@ export declare function environmentValueOf(context: EvalContext, key: string): N
 /** Pushes `layer`, giving it the next identity of the call. */
 export declare function pushEnvironmentLayer(state: EnvironmentState, layer: EnvironmentLayerContent): void;
 /**
+ * What a derived result the engine may keep is, so that it can be evaluated again where no use of
+ * it is being evaluated: a top-level value, an environment value's default, or an entry-module
+ * provide's value, evaluated for the value `key` names. A formula has none: it is evaluated where
+ * its layer is read.
+ */
+export type DerivedSource = {
+    readonly kind: "value";
+    readonly linked: LinkedModule;
+    readonly declaration: PreparedDeclaration;
+} | {
+    readonly kind: "default";
+    readonly target: EnvironmentDeclaration;
+} | {
+    readonly kind: "provide";
+    readonly position: number;
+    readonly key: string;
+};
+/**
  * `key`'s kept result when every value it read has the same token here, or else `work` evaluated,
  * kept and returned. A reused result's reads are added to every derived evaluation under way, with
  * their tokens computed again over the layers below where each began. A failure ends the call, so
  * it is never kept. This is the rule the Rust runtime follows, so both make the same decisions.
  */
-export declare function derivedResult(evaluation: Evaluation, key: unknown, work: () => NxCanonicalValue): NxCanonicalValue;
+export declare function derivedResult(evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, work: () => NxCanonicalValue): NxCanonicalValue;
 /**
- * Enters a result the engine kept into the call's own reuse, as if it had been evaluated at
- * `start`, with the values it read at any depth, and notes its reads in every derived evaluation
- * under way.
+ * Enters variant `variant` of the engine's kept results into the call's own reuse as the result of
+ * `key`, as if it had been evaluated at the call's start: its reads, `leaves`, with the tokens they
+ * have at a use that begins at `start`, noted in every derived evaluation under way, and the use
+ * added to what tracks it. With `hold` false the call's own reuse does not keep it.
  */
-export declare function enterKept(evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, use: TrackedUse, hold: boolean): void;
+export declare function enterKept(evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, variant: number, leaves: ReadonlySet<string>, hold: boolean): void;
+/** The engine's variant the call's last result of `key` is, when it is one. */
+export declare function resolvedVariant(state: EnvironmentState, key: unknown): number | undefined;
+/**
+ * Derived result `key`, which `source` describes, where the evaluation stands and at call depth
+ * `depth`: reused, taken from the engine's kept results, or evaluated afresh. A top-level value or
+ * a default is checked against its type; an entry-module provide's value, or a bundle provide's
+ * bundle, is evaluated under the cap of the value it is evaluated for.
+ */
+export declare function derivedOf(program: NxPreparedProgram, evaluation: Evaluation, key: unknown, source: DerivedSource, depth: number): NxCanonicalValue;
 /** An evaluated override: the declaration it sets, the field path inside the value, and what it sets. */
 export interface EvaluatedOverride {
     readonly target: EnvironmentDeclaration;

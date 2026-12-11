@@ -1,0 +1,142 @@
+{
+  "counts": {
+    "main.nx::Badges": {
+      "batches": [],
+      "initial": 70
+    },
+    "main.nx::Bodies": {
+      "batches": [],
+      "initial": 79
+    },
+    "main.nx::Both": {
+      "batches": [],
+      "initial": 11
+    },
+    "main.nx::Called": {
+      "batches": [],
+      "initial": 44
+    },
+    "main.nx::Carded": {
+      "batches": [],
+      "initial": 51
+    },
+    "main.nx::Cards": {
+      "batches": [],
+      "initial": 87
+    },
+    "main.nx::Defaulted": {
+      "batches": [],
+      "initial": 35
+    },
+    "main.nx::FromEnvironment": {
+      "batches": [],
+      "initial": 33
+    },
+    "main.nx::Gated": {
+      "batches": [],
+      "initial": 20
+    },
+    "main.nx::Kept": {
+      "batches": [],
+      "initial": 38
+    },
+    "main.nx::KeptPlain": {
+      "batches": [],
+      "initial": 56
+    },
+    "main.nx::Linked": {
+      "batches": [],
+      "initial": 7
+    },
+    "main.nx::Owed": {
+      "batches": [],
+      "initial": 128
+    },
+    "main.nx::Owner": {
+      "batches": [],
+      "initial": 107
+    },
+    "main.nx::PairRows": {
+      "batches": [],
+      "initial": 328
+    },
+    "main.nx::PlacedPage": {
+      "batches": [],
+      "initial": 60
+    },
+    "main.nx::Props": {
+      "batches": [],
+      "initial": 104
+    },
+    "main.nx::Readers": {
+      "batches": [],
+      "initial": 59
+    },
+    "main.nx::Records": {
+      "batches": [],
+      "initial": 88
+    },
+    "main.nx::Root": {
+      "batches": [],
+      "initial": 11
+    },
+    "main.nx::Rows": {
+      "batches": [],
+      "initial": 224
+    },
+    "main.nx::Saving": {
+      "batches": [],
+      "initial": 49
+    },
+    "main.nx::Shapes": {
+      "batches": [],
+      "initial": 808
+    },
+    "main.nx::Written": {
+      "batches": [],
+      "initial": 52
+    },
+    "main.nx::boxedChoice": 23,
+    "main.nx::boxedMarkup": 30,
+    "main.nx::boxedPieces": 64,
+    "main.nx::boxedText": 33,
+    "main.nx::diffAlike": 45,
+    "main.nx::diffDeferred": 21,
+    "main.nx::diffForced": 31,
+    "main.nx::diffOther": 31,
+    "main.nx::diffUnlike": 45,
+    "main.nx::dropped": 9,
+    "main.nx::fuelDerived": 17,
+    "main.nx::fuelFormula": 28,
+    "main.nx::fuelGated": 5,
+    "main.nx::fuelInBlock": 9,
+    "main.nx::fuelInExpression": 13,
+    "main.nx::fuelNested#one": 24,
+    "main.nx::fuelNested#two": 39,
+    "main.nx::fuelNested#zero": 9,
+    "main.nx::fuelPlain": 2,
+    "main.nx::fuelProvided": 10,
+    "main.nx::fuelUpdated": 14,
+    "main.nx::greeted": 19,
+    "main.nx::hosted#defaulted": 6,
+    "main.nx::hosted#outOfOrder": 8,
+    "main.nx::hosted#titled": 7,
+    "main.nx::keyInFunction": 40,
+    "main.nx::labelMixed": 24,
+    "main.nx::labelTwice": 25,
+    "main.nx::madeAlike#n": 19,
+    "main.nx::memberRead#n": 14,
+    "main.nx::namespaced": 12,
+    "main.nx::otherList": 24,
+    "main.nx::otherRecord": 31,
+    "main.nx::patternOverMarkup": 30,
+    "main.nx::ranged": 32,
+    "main.nx::recordOfMarkup": 32,
+    "main.nx::sameList": 24,
+    "main.nx::sameRecord": 31,
+    "main.nx::threeRows": 80,
+    "main.nx::throughBodies": 26,
+    "main.nx::viaApply": 49,
+    "main.nx::viaMember": 36
+  }
+}

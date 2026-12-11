@@ -1,0 +1,280 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 10,
+    "liveItems": 2,
+    "liveNodes": 0,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 23,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 69
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sized"
+        },
+        {
+          "derivedRun": 3,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "$provides"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.color"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.colorMode"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.scale"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "blue"
+        },
+        {
+          "string": "white"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.color"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 2,
+      "liveNodes": 0,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 29,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.color"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "list": [
+          {
+            "string": "navy"
+          },
+          {
+            "string": "black"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 2,
+      "liveNodes": 0,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 29,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "sized"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "$provides"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.color"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.colorMode"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "list": [
+          {
+            "string": "blue"
+          },
+          {
+            "string": "white"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.color"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0
+    }
+  ]
+}

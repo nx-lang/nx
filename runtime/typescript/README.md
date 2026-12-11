@@ -167,7 +167,13 @@ where it stands, with its state at its defaults, and so is every component its b
 piece of markup reads the environment of the place it is put, so content passed into a `provide`
 sees what the `provide` gives. A handler is an `ActionHandler` record whose `token` is a decimal
 string. Nothing is kept after the call: there is no instance, and no dispatch against what was
-rendered. Rendering is the first build of the Rust runtime's session and nothing after it.
+rendered. Rendering is the first build of the Rust runtime's session and nothing after it. The
+value is built from the build's ops directly: no batch is written, applied to a mirror and read
+back. Measured beside `evaluateFunction` of the same root, a render takes about 0.6 to 0.8 times as
+long where the root is mostly literal markup (`large-catalog`), 1.5 to 2.4 times on `question-flow`
+and, for a root of a few microseconds (`components`), 3.5 to 8 times, the range being how the two
+are run: in one isolate in turn (`bench/run.mjs --interleave`) or each alone (see
+[Performance](#performance)).
 
 Every image of the program must have been compiled with its templates section, which is what the
 compiler SDKs and the CLI emit by default. A program with an image that has none is refused with
@@ -181,7 +187,8 @@ A render runs under fuel and guards that are always on, each with the Rust runti
 | `maxInstanceDepth` | `500` | How deeply template instances nest. |
 | `maxComponentDepth` | `100` | How deeply component instances nest. |
 | `maxLiveNodes` | `1_000_000` | The nodes of the rendered tree. |
-| `maxBatchCells` | `16_777_216` | The size of the batch the render writes, in 4-byte cells. |
+| `maxLiveItems` | `4_000_000` | The rows of loops and the items of values the render holds: one for each row of a `for` block and one for each item of a leaf (a value hole's items among them). |
+| `maxBatchCells` | `16_777_216` | The size of a batch a session hands to a host, in 4-byte cells. A render hands none, so it is not bound by it. |
 | `maxCallDepth`, `maxRangeLength`, `maxInputSize` | As in *Limits* | As in *Limits*. |
 
 One that is reached fails the call with `nx-ir-resource-limit`, and the diagnostic's `limit` names
@@ -190,17 +197,35 @@ evaluation. With `usage`, a render that returns sets `usage.fuel`, the fuel it s
 that throws leaves the object empty. `environment` is the root environment, as for the other
 APIs.
 
-`maxLiveNodes` is also what bounds the memory of a render. The limit is checked when the build
-ends, as the Rust runtime checks it, so a loop that does not end fails with `maxFuel`; but once
-the output is past `maxLiveNodes` the call can only fail, and the build keeps nothing more of what
-it makes while it runs on to the failure. What a render holds therefore grows with the nodes up to
-the limit and not with the fuel: about a gigabyte for a million one-element instances, which is
-the default. A host with little memory, a browser tab or a worker, lowers `maxLiveNodes` to what
-it can hold: at `100_000` a runaway loop placed straight into the output spends its ten million
-units of fuel inside a 256 MB heap. This bounds only what is placed. A loop that makes no nodes, or
-whose result is a value built whole before it is placed (`<div>{rows(n)}</div>` where `rows` is a
-function holding the loop), holds its items until the fuel stops it, so such a host lowers
-`maxFuel` too.
+`maxLiveNodes` and `maxLiveItems` are what bound the memory of a render. Each is checked every
+time its count rises, as the Rust runtime checks it, so a render fails while creating the node,
+template instance or row that takes a count above its limit, at the same event as the Rust
+runtime, and holds at most the limit and what it was creating. A template instance's nodes are
+counted together, after its holes; a new leaf's items together, before they are placed; a row
+when it is created, before its iteration is charged. A loop that does not end therefore stops at
+an output limit: `for i in 0..n { <i /> }` fails with `maxLiveNodes` while creating the
+1,000,001st `<i />`, and `for i in 0..n { i }`, which holds a row and a leaf of one item an
+iteration, fails with `maxLiveItems` while creating the row of iteration 2,000,001. A list a
+program builds whole as a value before placing it is bounded by `maxRangeLength` for each loop
+and by the fuel.
+
+The defaults are a ceiling against runaway programs, not a memory budget: a render's live tree
+holds about 180 bytes for a live node and 130 for a live item on the `rows` page (`node --expose-gc
+bench/memory.mjs`), so the defaults allow about 0.7 GB, 180 MB of nodes and 500 MB of items. A host
+with a small heap, a browser tab or a worker, lowers both. For a 128 MB worker, such as a Durable Object, the profile
+
+```js
+{ maxLiveNodes: 25_000, maxLiveItems: 50_000 }
+```
+
+fits with room for the host. What a render needs under it depends on the program, since a node's
+or an item's cost does (a row's nested blocks are not counted, and an item's value can be large), so measure your
+own pages. On the `rows` page, which holds about 5,000 rows under the profile, `bench/memory.mjs`
+measures 4,990 rows (24,960 nodes and 34,936 items): the engine holds about 4.5 MB once the
+render is built, but a whole `renderOnce`, which also holds its ops and the value it returns while
+it runs, needs a heap of about 55 MB (`--max-old-space-size`), against 8 MB for ten rows (89 MB
+before the value was built from the ops, when a render also held its batch and the mirror). A flush needs more than the tree it leaves for the same reason. In the Rust runtime
+the same started session holds about 38 MB and its start needs about 43 MB at its peak.
 
 The package has two builds of the entry. `@nx-lang/ir-runtime/session` is the one a client ships:
 it counts fuel and nothing else. `@nx-lang/ir-runtime/session/metered` is the same engine with its
@@ -216,6 +241,177 @@ runtime's `render_once`, and the batch behind the value is byte for byte the fir
 no stack bound of its own, so a render nested deeper than the JavaScript engine allows fails with
 the limit `engine`; and a loop whose keys hold both an `int` and a float of the same value reports
 a duplicate key, because a JavaScript number does not say which it was.
+
+## A live session
+
+`startSession`, of the `session` entry, renders a root and keeps it: the session of the Rust
+runtime, run in JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession`. Its first batch
+builds the output, inputs change what the session holds and write nothing, and `flush` writes one
+batch that brings the host's tree up to date.
+
+```ts
+import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
+import { startSession } from "@nx-lang/ir-runtime/session";
+import { HostMirror, encodeDispatch } from "@nx-lang/value-stream";
+
+const session = startSession(prepareNxIrProgram(bytes), {
+  root: "Page",
+  arguments: { count: 3 },
+  environment: { locale: "en" },
+  limits: { maxFuel: 1_000_000 },
+});
+const mirror = new HostMirror();
+mirror.apply(session.firstBatch);
+
+// A click: run the handler the host's tree holds a token for, then write what changed.
+session.dispatchActions([{ token, action: { $type: "Button.Tapped" } }]);
+const batch = session.flush(); // undefined when nothing is to be said
+if (batch !== undefined) {
+  mirror.apply(batch);
+}
+session.dispose();
+```
+
+| Member | What it does |
+| --- | --- |
+| `firstBatch` | What the first build wrote: apply it first. |
+| `dispatch(batch)` | Runs the handlers a dispatch batch names (`encodeDispatch` of `@nx-lang/value-stream`), and answers with `effects`, the actions no handler took, each with the `component` that emitted it, and `stale`, the tokens the output no longer holds. The batch must carry the session's epoch and `nextDispatchSequence`. |
+| `dispatchActions(actions)` | The same with no bytes: each entry a handler `token` and its `action` as a canonical host value with its `$type`. It is one dispatch batch and takes the next sequence number, so a host may mix the two. An action that is not the handler's action type is refused with `nx-ir-dispatch`. |
+| `nextDispatchSequence` | The sequence number the next dispatch batch must carry. |
+| `setArguments(values)`, `setEnvironment(values)` | Give the root new arguments, or the program new root environment values, by name. Values the same as the ones held change nothing. |
+| `flush()` | Runs what the inputs since the last flush changed and writes it, or returns `undefined`. |
+| `reset()` | Flushes with no batch for it and writes the whole output again, in the next epoch, for a host that lost its tree. |
+| `realizeItem(options)`, `releaseItem(item)`, `itemFailures()` | Build one item of a templated list at the host's request, let it go, and read which items the last flush emptied (*Realized items*). |
+| `undoFlush()` | Takes back the last successful flush or reset of a session started with `keepUndo` (*Undoing a flush*). |
+| `liveNodes`, `fuelSpent` | The nodes the output holds, and the fuel the last call spent. |
+| `dispose()` | Releases what the session holds: its trees, its tables, its engine, the arguments and environment it was given, its sink and its program, so a host that keeps the disposed object keeps none of them. It may be called again; any other member then throws with `nx-session-disposed`. |
+
+A session holds copies of the values it is given, as the Rust session does: the arguments, the
+environment values and the actions of `dispatchActions` are copied, every array and plain object
+of them, once the call's input is measured and before anything reads it. A host may change or
+reuse an object after passing it; the session sees a change only when the value is passed again,
+and then compares it with the copy it holds. The copy costs about 70 µs for 1,000 small records.
+
+A call that fails throws `NxIrRuntimeError` and leaves the session as it was before the call, the
+stream tables and the schema later type entries are written from included. A
+dispatch whose batch was taken and whose handler then failed still spends its sequence number. A
+failed `flush` or `reset` goes back to the last successful flush: the inputs since are discarded,
+and the first diagnostic's `note` names them, as `Discarded inputs: setArguments, dispatch 3.`
+The limits are those of a render (*Limits*), given under `limits` by the names diagnostics use, and
+`maxBatchCells` binds each batch. One bound is fixed, as it is in the Rust session: a state patch
+may not leave a field it supplies nested more than 256 levels deep (a list, a record and a
+handler's capture each count as a level), and the dispatch that would fails with
+`nx-ir-resource-limit` naming `maxValueNesting` and patches nothing.
+
+### Realized items
+
+A host that shows a few items of a long list realizes them one at a time, as a virtualized list
+renders its visible rows. The list is an external component with an items field and a field that
+holds a template function:
+
+```nx
+external component <List TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+```
+
+```js
+const item = session.realizeItem({
+  node, // the list's node id in the value stream
+  template: "ItemTemplate",
+  items: "ItemsSource",
+  index: 12,
+  item: "Item",
+  indexParam: "Index", // left out for a template that takes only the item
+});
+mirror.apply(session.flush()); // ITEM_REALIZE carries the item's content
+session.releaseItem(item);
+```
+
+`realizeItem` calls the template with the item, and its index when `indexParam` names a parameter,
+at the place of the list: the content reads the environment overrides around the list, and its
+handlers dispatch as any other. The call returns the item's id, and the next flush's batch holds
+the content in `ITEM_REALIZE`. The session works as the Rust one does:
+
+- **The host decides what is realized.** The session builds content only for the items the host
+  asked for, and releases one by itself only when its key left the list or its element was removed.
+- **Items are matched by the key of their record type.** When the list changes, a realized item
+  follows the item with the same key (its position, for a type without a key), and the batch says
+  its new index in `ITEM_INDEX`. Realizing an item the session already holds returns the id it has
+  and builds nothing.
+- **State lasts until release.** A component in an item's content keeps its state while the item
+  is realized. `releaseItem` drops the content, and the next flush says `ITEM_RELEASE`; an id the
+  session does not hold is ignored.
+- **A failed item fails alone.** A `realizeItem` that fails (a parameter the template's type does
+  not have, an item the parameter does not admit, a template that divides by zero) throws and
+  changes nothing. An item whose content fails in a later flush is emptied and stays realized
+  while the rest of the flush goes through, and `itemFailures()` lists the items the last flush
+  emptied, each with its diagnostics. A failed item loses the state of its components. It is
+  built again when its item, its template or an environment value of its position changes, or
+  when the host releases it and realizes it again. A failure that names `maxFuel`,
+  `maxLiveNodes`, `maxLiveItems` or `maxBatchCells` is the whole call's: it fails the flush, as
+  with no realized item. An item whose content runs past the JavaScript engine's stack (the limit
+  `engine`) fails alone, as one that meets `maxStackBytes` does in the Rust session.
+- **The content counts.** An item's nodes and rows count against `maxLiveNodes` and
+  `maxLiveItems` as they are made, with the rest of the output.
+
+A `reset` releases every realized item: the host realizes again what it still shows. With a sink,
+the session realizes items only when the sink's `takesItems` is `true`; otherwise `realizeItem`
+fails with `nx-session-item` and changes nothing.
+
+### Undoing a flush
+
+A host that cannot apply a batch (its tree is too deep to draw, say) drops the batch and calls
+`session.undoFlush()`. The session then holds what it held after the flush before, which is what
+the host still shows: its tree, its realized items and their failures, its stream tables and the
+number its next batch takes. The call answers with the inputs that are gone, those the undone call
+flushed and then those taken since, by the names a failed flush gives them, such as
+`["dispatch 3", "realizeItem 2"]`. The sequence numbers of the dispatches stay spent. An undone
+`reset` also gives back the epoch and the dispatch sequence it changed.
+
+It undoes the last successful `flush` or `reset`, once: a second call, a call before the first
+flush, and a call on a session started without `keepUndo: true` fail with `nx-session-undo` and
+change nothing. A flush with no input is not a flush to undo and leaves the one before it to be
+undone, and so does a flush or reset that failed. `keepUndo` costs one more reference to the tree
+the session held before its last flush and that flush's records in the tables' journal; undoing
+copies nothing.
+
+### Sinks
+
+With `sink`, a session writes no bytes. Each call that writes ops (the start, a flush, a reset)
+first numbers and checks them as the byte path does, and once the call has succeeded gives them to
+the sink: `begin` with the epoch, the sequence and whether it is a reset, then one call for each op
+in order (`root`, `create`, `createOpen`, `instance`, `set`, `listSplice`, `listSet`, `listMove`,
+`free`, and the realized-item ops), each stream type and template told once through `type` and
+`template` before the op that first uses it, then `end`, whose result the session's call returns.
+Node ids, type and template ids, handler tokens, the epoch and the sequence are the byte path's: a
+call takes a sequence number exactly when its batch would, so a `begin` carries the sequence that
+batch would carry, and the numbers a sink sees may skip one where a batch would hold nothing but
+freed strings. A value's `type` is a
+schema key, which the frame's `typeId` maps to the stream type's id, and a handler value carries a
+handle, which the frame's `token` maps to its token.
+
+A call that fails gives the sink nothing. A session with a sink counts the strings its values hold
+as the byte path does, for the sequence, and is told none of them; it is not bound by
+`maxBatchCells`, and `keepUndo` with a sink is refused with `nx-ir-options`, since a
+sink's output cannot be taken back.
+
+A sink that throws has applied part of a call's ops, so the session is *broken*: the call throws
+with `nx-session-sink`, its `note` the sink's message, and every later call but `reset` and
+`dispose` throws with `nx-session-sink` too. The session itself took the call, so `reset` writes
+the whole output to the sink again in a new epoch, and mends it.
+
+### Against `@nx-lang/sdk-wasm`
+
+A session started without a sink is assignable to `sdk-wasm`'s `NxSession` without `reload` and
+`itemFailures`, and the options of one start the other. Three things differ:
+
+- **The error class.** A failed call throws `NxIrRuntimeError`, where `sdk-wasm` throws
+  `NxEvaluationError`. The diagnostics carry the same codes, limits and notes.
+- **Item failures.** `itemFailures` gives each item's `NxIrDiagnostic`s, the runtime's own.
+- **`maxStackBytes`.** It is checked as every limit is and then ignored: this runtime has no stack
+  budget, and a call nested deeper than the JavaScript engine allows fails with the limit `engine`.
+
+It has no `reload` yet. The metered entry's sessions also have `takeMeterReport()`, which gives what
+the calls since the last report ran by source site and what each wrote.
 
 ## Environment values
 
@@ -572,6 +768,10 @@ an exhausted budget from runaway recursion without reading the message:
 No other diagnostic carries `limit`. Runtime options the runtime cannot use are refused with
 `nx-ir-options` before anything is evaluated.
 
+A diagnostic may carry `note`, more context for the failure. A session's failed `flush` or `reset`
+names the inputs it discarded there, and a sink's failure carries the sink's message
+(*A live session*).
+
 A diagnostic for a failure in an argument of the function a host called, through `callFunction`
 or `evaluateFunction`, carries `argument`: the declared name of the parameter the value was passed
 for, whether the arguments were passed by name or by position.
@@ -638,12 +838,23 @@ The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
 | Export | What it does |
 | --- | --- |
 | `renderOnce` | Render a root once through the template engine, with arguments by name (*Rendering a root once*). The metered build's also fills `options.meter`. |
-| `NxSessionOptions` | The options of a render: the runtime options and `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes` and `maxBatchCells`. |
-| `NxMeteredSessionOptions`, `NxMeterReport`, `NxMeterSite` | The metered build's options, with `meter`, and the types of the report and of each of its sites. |
-| `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
+| `startSession` | Start a live session over a root (*A live session*). |
+| `NxSession`, `NxSessionStart`, `NxSessionLimits` | The session, the options it starts from, and its limits by the names diagnostics use. |
+| `NxSessionDispatched`, `NxSessionEffect`, `NxActionDispatch` | What a dispatch answers with, one of its effects, and one entry of `dispatchActions`. |
+| `NxRealizeItemOptions`, `NxIrItemFailure` | The request of `realizeItem`, and one entry of `itemFailures`. |
+| `NxSink`, `SinkFrame`, `SinkValue`, `StreamTypeEntry`, `StreamTemplateEntry` | The sink contract (*Sinks*): the sink, what it reads of a call, a value of an op, and a stream type and template as a sink is told of them. |
+| `NxSessionOptions` | The options of a render: the runtime options and `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxLiveItems` and `maxBatchCells`. |
+| `NxMeteredSessionOptions`, `NxMeteredSession`, `NxMeterReport`, `NxMeterSite` | The metered build's options, with `meter`, its session, with `takeMeterReport`, and the types of the report and of each of its sites. |
+| `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_LIVE_ITEMS`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
 
 The root entry's `$internals` and the session entries' `$session` are how the package's own
-entries and tests reach one another. They are not an API and change without notice.
+entries and tests reach one another. In the metered entry `$session` also holds what the tests
+read of a session: `dump`, `clone`, `setLimits`, `identity` and `probe`, the counts of the session's own
+mechanism and the faults a test plants; the guarded bundle holds none of them. They are internal
+and test-only: not an API, and they change without notice. The declarations keep `$internals` and
+`$session` (marked `@internal`) rather than strip
+them with `stripInternal`, which would also strip the internal members of public types and the
+`$internals` the session entries are built against.
 
 The opened image (`NxIrImage`), the prepared types (`NxPreparedModule`, `NxPreparedProgram`,
 `PreparedDeclaration`) and the instance (`NxComponentInstance`) are exported so a host can read the
@@ -720,13 +931,15 @@ is not part of the published package; run it from a checkout.
 ```bash
 pnpm --filter @nx-lang/ir-runtime bench          # every call, cold and warm, as a table and as JSON
 pnpm --filter @nx-lang/ir-runtime bench:compare  # this tree against the revision it is based on
+node bench/run.mjs --interleave                  # renderOnce over evaluateFunction, the two in one isolate
 ```
 
 **What is timed.** Two programs of the conformance corpus, read from their committed images, so
 nothing is compiled: `large-catalog`, a snippet against a library of 45 external components, and
 `question-flow`, a component with state over a library of 31 question kinds, whose script answers
 30 questions. A third workload makes calls that take input, against functions the corpus already
-has.
+has. Two more are the template engine's: `components`, whose two roots are evaluated and rendered,
+and `rows`, a page of 1,000 rows, each an authored component, that a session builds and flushes.
 
 | Phase | The call |
 | --- | --- |
@@ -741,6 +954,8 @@ has.
 | `dispatch` | `dispatchComponentActions` with one answer: the 30 answers in order, reported for one |
 | `input` | `evaluateFunction` given 10,000 records: at `object` as plain data, with one member `undefined` in the last record, and inside 33 objects; and as records of a declared type, plain and with one member `undefined` |
 | `tool call` | `callFunction` by name with arguments, and with a context record |
+| `first build` | `startSession` of the `rows` page with 1,000 rows, disposed at once: on the byte path, reading `firstBatch`, and with a sink that keeps nothing. Beside them, `render` is `renderOnce` of the same page. |
+| `flush` | On one session of that page: a dispatch that selects the next row and the flush that follows, on the byte path; and a flush with nothing marked |
 
 Every phase that evaluates is timed twice: with no limits, and with `maxOperations`,
 `maxInputSize` and `usage` set to values the call does not reach. The difference is what setting
@@ -759,6 +974,18 @@ runtime module was loaded there, over 15 isolates: it includes the engine compil
 code for that call. It approximates the first request an isolate serves and is not another
 engine's cold start. `ns/op` is the warm time with no limits divided by the operations, which is
 the number to compare across phases.
+
+**`renderOnce` over `evaluateFunction`.** The table's `render` and `evaluate` rows are each timed
+alone, and `evaluateFunction` alone in an isolate runs up to twice as fast as it does in an isolate
+that has also run the session engine, which is every host that renders. `node bench/run.mjs
+--interleave` (after a build) measures the ratio where both run: for each root with both rows it
+warms the two in turn and samples them in turn in one isolate, in each of 5 isolates
+(`--isolates`), and reports the median of the isolates' ratios with the least and the largest. Over
+14 runs on a shared 4-core container, Node 22.23: `large-catalog` 0.76 to 0.84x, `question-flow` 1.52
+to 1.67x, `components` `labels` 3.5 to 4.55x and `root` 3.97 to 5.37x (single isolates from 2.8x to
+13.4x). A root of a few microseconds moves by more than a gate's margin on a shared machine:
+`components` straddles its 4x gate, and `root` was above it in 11 of the 14 runs. The JSON goes to
+`bench/out/render-ratio.json`.
 
 **Comparing two revisions.** `bench:compare` answers whether a change made a call slower. It
 reads the base revision's committed build (`dist/src`) and its corpus images from Git, the merge
@@ -855,14 +1082,20 @@ reports for the request.
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
 | `src/internals.ts` | What the session entries take from the root entry, exported from it as `$internals` |
-| `src/session/` | The template engine's first build, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, the `session` entry) and `metered.ts` (the `session/metered` entry), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, fuel), `place.ts` (instantiation, placement, components, keys), `live.ts` (the live tree), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `tables.ts` (node ids, strings, types, templates and handler tokens in order of first use), `encode.ts` (symbolic ops written as a batch through `@nx-lang/value-stream`), `options.ts` (the render limits) and `meter.ts` (fuel and the meter report) |
+| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, undo, failure and dispose), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `dispatch.ts` (running a handler and what it produced), `items.ts` (realized items: realizing and releasing one, matching by key, and an item that fails alone), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
 | `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing, then the two session bundles, `dist/src/session/index.js` and `dist/src/session/metered.js`, minified, which import the root entry and `@nx-lang/value-stream` |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
 | `test/session-meter.test.mjs` | The session limits' defaults and refusals, the fuel each event costs and the meter report's form |
-| `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
-| `test/session-bundles.test.mjs` | The guarded bundle holds no meter code, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
+| `test/session-static-reads.test.mjs` | Static slot reads: each corpus node's exactness against the rule, what an exact read answers over a frame, and every render-once entrypoint rendered the same with exact reads and without |
+| `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's; and replays the limit probes of `specs/value-stream/runtime/probes`, comparing the start's outcome at every value where it changes. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
+| `test/session-scripts.test.mjs` | Runs every session script of `specs/value-stream/runtime` step by step and compares each batch, fuel and failure with the Rust session's, dumps the session around every failed step, and compares the identity paths and reload paths with Rust's |
+| `test/session-stress.test.mjs` | The differential stress replay: every run the Rust stress test wrote as a script under `NX_SESSION_STRESS_DIR` (`NX_SESSION_STRESS_EMIT` with `NX_SESSION_STRESS_NO_RELOAD` on the Rust side), run as the session scripts are, three times each; with no directory named it has nothing to replay and says so |
+| `test/session-api.test.mjs` | The session's API, its sink path, its rollback, its realized items and its undo: a recording sink against the byte path over every script (ops, ids, sequence, string table, fuel), the options and a disposed session, what a failed call takes back (tables, marks, schema), the write barrier's lint, and the Rust session's own tests this runtime ports |
+| `test/session-journal.test.mjs` | The journaled stream tables and the node id allocator as units: the Rust `tables.rs`' own test, ported, and the allocator's |
+| `test/session-bundles.test.mjs` | The guarded bundle holds no meter code and no dump writer or copy path of a session, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
 | `test/session.test.mjs` | `renderOnce` over programs it compiles through the CLI: the scenarios of the specification, the limits, the host form, and that every hole the meter reports was asked of the hole bodies |
+| `test/session-audit.test.mjs` | The `nx-api` session tests no corpus program can hold, over programs it compiles through the CLI: roots the session renders and ordinary evaluation fails, the session against ordinary evaluation over every shape of markup, a repeated key's diagnostic for each kind of key, and what a key costs, and that ordinary evaluation compares markup formulas alike with and without an operation budget |
 | `test/runtime.test.ts` | Preparation, linking and boundary tests over images written by the test |
 | `test/corpus.test.mjs` | Evaluates every image of `specs/ir-conformance` against the Rust IR runtime's results, drives every lifecycle it names, and refuses every truncation and cell overwrite of them |
 | `test/emitted-ir.test.mjs` | Compiles NX through the CLI and runs the emitted IR, comparing with the native evaluator |
@@ -870,6 +1103,11 @@ reports for the request.
 | `bench/core.mjs` | The steps the performance harness times; runs in any JavaScript engine |
 | `bench/run.mjs`, `bench/compare.mjs` | The Node drivers behind `bench` and `bench:compare`, with `measure.mjs`, `sample.mjs`, `worker.mjs`, `corpus.mjs`, `report.mjs` and `verdict.mjs`, the rule a step is named by |
 | `bench/core.test.mjs` | Runs every step once against the committed build and checks the counts the corpus records, that the corpus's generated catalog is what its script writes, and the rule a step is named by |
+
+`pnpm test` needs a Rust toolchain as well as Node: `session.test.mjs`, `session-audit.test.mjs`,
+`emitted-ir.test.mjs`, `math.test.mjs` and `graphics.test.mjs` compile NX source by building and
+running the compiler with `cargo run -p nx-cli` from the repository root, so the first run builds
+`nx-cli`. The session tests pass `--locked`, so they fail rather than rewrite `Cargo.lock`.
 
 `declarationAtOrigin(program, origin)` resolves a reported construction span to its nominal
 declaration in the linked program, when debug metadata is present. It follows the constructor's

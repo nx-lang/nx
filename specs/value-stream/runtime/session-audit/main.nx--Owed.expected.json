@@ -1,0 +1,347 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 25,
+    "liveItems": 2,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 298,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 10,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 11,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 12,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 13,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 14,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 15,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 16,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 17,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 18,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 19,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 20,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "hole": 21,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 270
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1610
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Owed"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Grow"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "element": "section",
+              "fields": {
+                "content": {
+                  "element": "b",
+                  "fields": {
+                    "content": {
+                      "element": "u",
+                      "fields": {},
+                      "ns": 0
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Owed"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "discarded": [
+        {
+          "dispatch": 0
+        }
+      ],
+      "failure": {
+        "code": "nx-ir-duplicate-key"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "liveItems": 2,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 298,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Grow"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "element": "section",
+                "fields": {
+                  "content": {
+                    "element": "b",
+                    "fields": {
+                      "content": {
+                        "element": "u",
+                        "fields": {},
+                        "ns": 0
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    }
+  ]
+}

@@ -31,10 +31,16 @@
  */
 
 /** The corpus programs the steps run. `corpus` holds each by name. */
-export const PROGRAMS = ["large-catalog", "question-flow", "host-values", "agent-tool-context"];
+export const PROGRAMS = ["large-catalog", "question-flow", "host-values", "agent-tool-context", "components", "rows"];
 
 /** The programs whose every phase is timed; the others only lend a function to a call that takes input. */
 const TIMED_PROGRAMS = ["large-catalog", "question-flow"];
+
+/** The programs whose entrypoints are evaluated and rendered and nothing else: the pairs of the session design's D13. */
+const RENDERED_PROGRAMS = ["components"];
+
+/** How many rows the session steps' page holds. */
+export const SESSION_ROWS = 1000;
 
 /** How many batches of a lifecycle have been dispatched when its state is the one a host stored. */
 export const STORED_AFTER = 15;
@@ -350,6 +356,144 @@ function callSteps(runtime, corpus) {
 }
 
 /**
+ * The evaluation and the render of each entrypoint of a program that takes no arguments: what
+ * `renderOnce` costs over `evaluateFunction` on the program is the two rows' ratio.
+ */
+function renderedSteps(runtime, name, program) {
+  const modules = lazy(() => prepareAll(runtime, program));
+  const linked = lazy(() => link(runtime, program, modules()));
+  const about = { workload: name, programs: [name], divisor: 1, variant: "unlimited", ready: linked };
+  const evaluates = ["prepareNxIrModule", "linkNxIrProgram"];
+  return program.manifest.entrypoints
+    .filter((entrypoint) => entrypoint.module === program.manifest.entry && entrypoint.arguments === undefined)
+    .flatMap((entrypoint) => [
+      {
+        ...about,
+        phase: "evaluate",
+        subject: entrypoint.function,
+        requires: [...evaluates, "evaluateFunction"],
+        run: () => (linked(), runtime.evaluateFunction(linked(), entrypoint.function, []), {}),
+      },
+      {
+        ...about,
+        phase: "render",
+        subject: entrypoint.function,
+        requires: [...evaluates, "renderOnce"],
+        run: () => (linked(), runtime.renderOnce(linked(), entrypoint.function), {}),
+      },
+    ]);
+}
+
+/** A sink that takes every op and keeps nothing, but for `instance`, which `taken` is given. */
+function quietSink(taken = () => {}) {
+  const nothing = () => {};
+  let frame;
+  return {
+    takesItems: false,
+    begin: (given) => {
+      frame = given;
+    },
+    type: nothing, template: nothing, root: nothing, create: nothing, createOpen: nothing,
+    instance: (base, template, values) => taken(frame, template, values),
+    set: nothing, listSplice: nothing, listSet: nothing, listMove: nothing, itemRealize: nothing, itemIndex: nothing, itemRelease: nothing,
+    free: nothing, end: nothing,
+  };
+}
+
+/**
+ * The session steps, over the `rows` program's `Page` with {@link SESSION_ROWS} rows: its first
+ * build on the byte path, to a sink that keeps nothing and through `renderOnce`; a flush that
+ * selects a row, on the byte path; and a flush with nothing marked. They are the workloads of the
+ * session design's D13 that a session runs.
+ *
+ * The flush steps share one session. A row is selected through its own `Command`: the handler
+ * tokens of the row template's instances are read from a first build given to a sink, which
+ * numbers them as the byte path does, and each call selects the next row.
+ */
+function sessionSteps(runtime, corpus) {
+  const program = corpus.rows;
+  if (program === undefined) {
+    return [];
+  }
+  const modules = lazy(() => prepareAll(runtime, program));
+  const linked = lazy(() => link(runtime, program, modules()));
+  const count = SESSION_ROWS.toLocaleString("en-US");
+  const about = { workload: "rows", programs: ["rows"], divisor: 1, variant: "unlimited", ready: linked };
+  const starts = ["prepareNxIrModule", "linkNxIrProgram", "startSession"];
+  const start = (sink) => runtime.startSession(linked(), { root: "Page", arguments: { count: SESSION_ROWS }, ...(sink === undefined ? {} : { sink }) });
+  const held = lazy(() => {
+    // The row template is the one instantiated most; each of its instances holds its row's handler.
+    const byTemplate = new Map();
+    start(quietSink((frame, template, values) => {
+      for (const value of values) {
+        if (value.tag === "handler") {
+          byTemplate.set(template, [...(byTemplate.get(template) ?? []), frame.token(value.handle)]);
+        }
+      }
+    })).dispose();
+    const tokens = [...byTemplate.values()].sort((left, right) => right.length - left.length)[0] ?? [];
+    if (tokens.length !== SESSION_ROWS) {
+      throw new Error(`the rows page gave ${tokens.length} row handlers, not ${SESSION_ROWS}`);
+    }
+    return { session: start(), tokens, next: 0 };
+  });
+  return [
+    {
+      ...about,
+      phase: "first build",
+      subject: `Page, ${count} rows, byte path`,
+      requires: starts,
+      run: () => {
+        const session = start();
+        if (session.firstBatch === undefined) {
+          throw new Error("the session wrote no first batch");
+        }
+        session.dispose();
+        return {};
+      },
+    },
+    {
+      ...about,
+      phase: "first build",
+      subject: `Page, ${count} rows, sink`,
+      requires: starts,
+      run: () => (start(quietSink()).dispose(), {}),
+    },
+    {
+      ...about,
+      phase: "render",
+      subject: `Page, ${count} rows`,
+      requires: ["prepareNxIrModule", "linkNxIrProgram", "renderOnce"],
+      run: () => (runtime.renderOnce(linked(), "Page", { count: SESSION_ROWS }), {}),
+    },
+    {
+      ...about,
+      phase: "flush",
+      subject: `select a row of ${count}, byte path`,
+      requires: starts,
+      ready: held,
+      run: () => {
+        const { session, tokens } = held();
+        const taken = session.dispatchActions([{ token: tokens[held().next], action: { $type: "Command.Tapped" } }]);
+        held().next = (held().next + 1) % tokens.length;
+        if (taken.stale.length > 0 || session.flush() === undefined) {
+          throw new Error("the selection was not taken, or its flush wrote nothing");
+        }
+        return {};
+      },
+    },
+    {
+      ...about,
+      phase: "flush",
+      subject: "nothing marked",
+      requires: starts,
+      ready: held,
+      run: () => (held().session.flush(), {}),
+    },
+  ];
+}
+
+/**
  * The steps, in report order. `runtime` is the runtime module, every export of it. `corpus` holds
  * each program of {@link PROGRAMS} by name as `{ manifest, images, operations }`: its
  * `program.json`, its images by module identity as `Uint8Array`, and, optionally, its
@@ -362,6 +506,8 @@ export function buildSteps(runtime, corpus, stored) {
   return [
     ...TIMED_PROGRAMS.flatMap((name) => (corpus[name] === undefined ? [] : programSteps(runtime, name, corpus[name], stored))),
     ...callSteps(runtime, corpus),
+    ...RENDERED_PROGRAMS.flatMap((name) => (corpus[name] === undefined ? [] : renderedSteps(runtime, name, corpus[name]))),
+    ...sessionSteps(runtime, corpus),
   ];
 }
 

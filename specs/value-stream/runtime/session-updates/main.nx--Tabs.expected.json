@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 39,
+    "liveItems": 23,
     "liveNodes": 16,
     "meter": {
       "flushes": [
@@ -325,6 +326,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -349,6 +351,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
@@ -373,6 +376,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
@@ -397,11 +401,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 4,
+      "liveItems": 23,
       "liveNodes": 16,
       "meter": {
         "flushes": [
@@ -420,6 +426,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "value": {
         "fields": {
           "children": {
@@ -599,11 +606,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 13,
+      "liveItems": 23,
       "liveNodes": 16,
       "meter": {
         "flushes": [
@@ -694,6 +703,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "value": {
         "fields": {
           "children": {

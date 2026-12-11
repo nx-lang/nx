@@ -538,6 +538,27 @@ If this is revisited in the future:
 - Note that this closes the second half of "Findings not fixed" in the `resolve-editor-positions`
   review; the first half, literal spans, was fixed in that change.
 
+## Hyphenated Attribute Names On Elements
+
+**Observed.** An element cannot take an attribute whose name has a hyphen: `<span aria-hidden="true" />`
+and `<tr data-id={1} />` are syntax errors ("Invalid element syntax" in the editor), while
+`<span ariaHidden="true" />` parses. The grammar's `markup_identifier`
+(`crates/nx-syntax/grammar.js`) admits `-`, so the gap is in how an element's attribute name is
+lexed or chosen there, not in the identifier rule itself. Any real web page needs these names:
+`aria-*` for accessibility and `data-*` for the hooks scripts and tests read.
+
+**Where it showed.** The js-framework-benchmark app of `add-typescript-session` (part H,
+`packages/web/bench/jfb/app.nx`) cannot write upstream's `aria-hidden="true"` on the remove glyph or
+a `data-id` on each row: its `Rows` factory reads the id from the row's first cell, and the
+harness's keyed check excuses the NX apps from the `aria-hidden` rule it requires of React and
+Solid. Task 13.1 of that change writes both once this lands, before its gate run if it can.
+
+If this is taken up:
+- Decide what a hyphenated name lowers to: the DOM attribute as written, or a property name
+  (`ariaHidden`), and whether a declared component may declare one.
+- Check the value stream and `DomApplier` set such a name as an attribute (`setAttribute`), not as
+  a DOM property.
+
 ## String Literal Quotes And Escapes: The Semantics Are Unconfirmed
 
 **Observed.** A string literal is one opaque token. The grammar accepts a backslash before any
@@ -1051,30 +1072,47 @@ block and derived result is a tracked computation with a record of what it read,
 the computations that read it, and a result that comes back the same stops the change there. What
 follows is still open.
 
-### The TypeScript runtime has no session
+### The TypeScript session has no reload
 
-`@nx-lang/ir-runtime` evaluates and runs the bare lifecycle, and a host that wants a session in
-JavaScript runs the Rust one through `@nx-lang/sdk-wasm`. The port is phase 4 of the template
-runtime, in stages (`add-typescript-render-once` is the first). The session scripts and meter
-reports of `specs/value-stream/runtime/` and the records of `specs/value-stream/render-once/` are
-what it must match byte for byte: they name no token, node id or string id.
+`@nx-lang/ir-runtime` has the session of the Rust runtime but for hot reload. The port is phase 4
+of the template runtime, in stages. The session scripts and meter reports of
+`specs/value-stream/runtime/` and the records of `specs/value-stream/render-once/` are what it
+must match byte for byte: they name no token, node id or string id.
 
-What the TypeScript runtime has: stage 1, `renderOnce` of the `session` and `session/metered`
-entries. It reads and validates the templates section, runs the link checks, and builds what
-`Session::start` builds: the live tree, fragments, placement, components rendered in place, the
-environment of each position, keys, handlers and the results kept for the call, behind an internal
-hole-body interface. Its first batch, value, fuel and meter report match every render-once record
-and the start of every session script. The value it returns is all a host gets: no instance is
-kept and no handler can be dispatched.
+What the TypeScript runtime has:
 
-Stage 2 (`add-typescript-session`) adds everything after the first build: a session object that
-lives across calls, cells and revisions, blocks that update, `set`, `dispatch` and `flush`, the
-emit table that routes a child's event to its parent's handler, string frees, rollback of a failed
-flush, `reset`, the steps of the session scripts and the stress run. The engine keeps what the
-first build needs and no more, so stage 2 also adds the dependency records of a kept result, which
-`renderOnce` does not track because nothing can change during one call. Two differences from the
-Rust runtime are open until then (`docs/nx-ir-format.md`, *TypeScript runtime*): no stack bound of
-its own, and number keys that do not tell an `int` from a float.
+- **Stage 1** (`add-typescript-render-once`): `renderOnce` of the `session` and `session/metered`
+  entries. It reads and validates the templates section, runs the link checks, and builds what
+  `Session::start` builds.
+- **Stage 2** (`add-typescript-session`): `startSession`, a session that lives across calls, with
+  the members of `@nx-lang/sdk-wasm`'s `NxSession` but `reload`: `dispatch`, `setArguments`,
+  `setEnvironment`, `flush`, `reset`, `realizeItem`, `releaseItem`, `itemFailures` and
+  `undoFlush`, the rollback of a failed call, and a sink in place of bytes. Every session script
+  runs up to its first `reload` step, and the Rust stress test's runs, written without reloads,
+  are replayed in the pull request build and each night
+  (`specs/value-stream/README.md`, *The stress replay*).
+
+What stage 3 (`add-typescript-hot-reload`) adds:
+
+- **`reload(program, options)`**, Rust's `reload.rs`: a new program swapped into the session, each
+  component instance keeping its state where the new program has the same component at the same
+  reload path with an unchanged state declaration, the reset batch, and the report of the
+  instances that changed, are below one that did, or have no place. The session already holds its
+  program behind one field and computes the reload path of every instance
+  (`session/identity.ts`, compared with Rust's in `specs/value-stream/identity/`), so the pass is
+  added and nothing is restructured.
+- **Undo of a reload.** `undoFlush` takes back a flush or a reset today; Rust's also takes back a
+  reload, giving back the program the session had.
+- **The scripts and tests that wait for it.** The 19 scripts of `hot-reload` that the runner cuts
+  at their `reload` step, the 24 tests of Rust's `session/reloading.rs`, the reload cases of
+  `undo.rs`, and the stress replay with reloads: the nightly run writes its scripts with
+  `NX_SESSION_STRESS_NO_RELOAD`, and stage 3 drops that.
+- **`@nx-lang/sdk-wasm` parity.** A session without a sink is then assignable to `NxSession`
+  whole.
+
+Two differences from the Rust runtime stay open (`docs/nx-ir-format.md`, *TypeScript runtime*): no
+stack bound of its own, and number keys that do not tell an `int` from a float. The first is the
+one difference the stress replay expects.
 
 ### Hosts still to move
 

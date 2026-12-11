@@ -41,7 +41,9 @@ default under a new override of a value it read, of a value it did not read and 
 to the value it had, a default that read a value only on a branch it did not take, a field override
 applied to a reused default, an entry-module bundle that reads a value it sets read for both
 values, a formula read twice and again under a new override of what it reads, and a default reused
-at a call depth where evaluating it fails, with the case that evaluates it there. Each result is
+at a call depth where evaluating it fails, with the case that evaluates it there, and `toned`, an
+element with a hole for each of two defaults, which a session's scripts drive to pin what a kept
+default costs when a root value it read changes. Each result is
 what evaluating every source afresh gives, and each count shows what was evaluated once.
 `environment-handlers` dispatches a `Page` whose handlers read the environment where they are
 written: inside a `provide` block, on an element with `env.` attributes, through a function call,
@@ -63,6 +65,27 @@ computed from state (`Themed`), records that hold a component, written inline an
 values (`Tabs`), an emit a parent binds (`Tally`), intrinsic content between static children
 (`Mixed`), a root function with arguments (`sized`), and one whose default reads the environment
 (`localized`). Its session scripts and the session stress test drive it.
+
+`session-audit` holds the programs of the `nx-api` session tests that no other program holds, so
+that a render-once record or a session script pins each for every runtime. Its function roots
+render once: markup that reads its place however it was written, records and lists that hold
+markup, `apply` and `diff` over deferred markup, equality and patterns over markup, a host
+descriptor, and one root for each rule of what fuel counts. Its components are driven by scripts:
+keyed rows that are appended to, swapped, rotated, reversed and given a repeated key (`Rows`,
+`PairRows`), markup and handlers placed under overrides computed from state (`PlacedPage`,
+`Written`, `Carded`, `Saving`, `Called`, `Readers`), top-level values that hold markup or a
+handler and are kept across flushes (`Badges`, `KeptPlain`, `Kept`, `Both`, `Bodies`, `Cards`,
+`Owner`), handlers a default makes (`Defaulted`, `FromEnvironment`), props that run hole by hole
+(`Props`), records built from values and written inline (`Records`), roots whose defaults read
+the environment (`greeted`, `Root`), a body that is an `if` (`Gated`), handlers under
+elements, components, branches and loops below an override that follows state (`Shapes`), state
+that a tap nests one level deeper, a record with a scalar field at every level, whose script
+(`Linked.nesting`, with `maxStackBytes` raised so that the stack is not what ends it) taps until
+`maxValueNesting` refuses the tap, and twenty branches that read one state field, visited by a
+flush before a branch that fails with a repeated key (`Owed`): its `fuel-<n>` scripts pin, each
+side of both edges, the `maxFuel` under which the flush fails for the fuel those branches' runs
+cost and the one from which it reaches the repeated key.
+`openspec/changes/archive/2026-12-11-add-typescript-session/session-test-audit.md` maps each test to what covers it.
 
 `hot-reload` and `hot-reload.v2` are one program before and after an edit, for a session's reload:
 each root holds one kind of edit. A label changes beside a counter (`Labeled`); a state field is
@@ -133,7 +156,7 @@ are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
 the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`,
+the test names the programs it leaves out: the two large ones, `session-updates`, `session-audit`, `realized-items`,
 `hot-reload` and `hot-reload.v2`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and

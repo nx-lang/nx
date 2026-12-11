@@ -49,4 +49,4 @@ component <Page count:int = 3 /> = {
   </div>
 }
 
-let page() = <Page count=4 />
+let fourRows() = <Page count=4 />

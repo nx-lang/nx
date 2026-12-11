@@ -64,18 +64,25 @@ function runsPerSample(step) {
  * `{ median, p95, samples, runsPerSample }`, in milliseconds for one call. Steps given together
  * are sampled in turn, one sample of each, so that whatever drifts while they run (the engine's
  * tiers, the machine's load) falls on all of them alike: it is how the two variants of one call
- * are compared.
+ * are compared. Each step is warmed alone, one after another, unless `together` is set: then the
+ * warm-up takes its windows in turn too, one of each step, until none of them improves, so the
+ * engine optimizes each step having seen the others run, as it does in a host that makes them all.
  */
-export function sampleWarm(steps, samples) {
-  for (const step of steps) {
-    step.ready();
-    const runs = runsPerSample(step);
+export function sampleWarm(steps, samples, together = false) {
+  for (const group of together ? [steps] : steps.map((step) => [step])) {
+    const warming = group.map((step) => {
+      step.ready();
+      return { step, runs: runsPerSample(step), best: Infinity, flat: 0, windows: 0 };
+    });
     const started = performance.now();
-    let best = Infinity;
-    for (let window = 0, flat = 0; performance.now() - started < SHORTEST_WARM_UP || (window < MOST_WINDOWS && flat < FLAT_WINDOWS); window += 1) {
-      const now = median(Array.from({ length: WINDOW }, () => time(step, runs)));
-      flat = now < best * IMPROVEMENT ? 0 : flat + 1;
-      best = Math.min(best, now);
+    const unsettled = (one) => one.windows < MOST_WINDOWS && one.flat < FLAT_WINDOWS;
+    while (performance.now() - started < SHORTEST_WARM_UP * group.length || warming.some(unsettled)) {
+      for (const one of warming) {
+        const now = median(Array.from({ length: WINDOW }, () => time(one.step, one.runs)));
+        one.flat = now < one.best * IMPROVEMENT ? 0 : one.flat + 1;
+        one.best = Math.min(one.best, now);
+        one.windows += 1;
+      }
     }
   }
   // A warm step is faster than the one the first count was taken from.
@@ -94,7 +101,8 @@ export function sampleWarm(steps, samples) {
  *
  * - `{ kind: "cold", index }`: the first call of the step at `index`. Resolves to
  *   `{ load, first }`, the time to load the runtime module and the time of that call.
- * - `{ kind: "warm", indices, samples }`: the steps at `indices`, warmed and sampled together.
+ * - `{ kind: "warm", indices, samples, together }`: the steps at `indices`, sampled together, and
+ *   warmed together too where `together` is set (see {@link sampleWarm}).
  *   Resolves to `{ load, first, timings, usages }`: the time to load the runtime module, the time
  *   of the first call of the first step, made before anything was warm, and, each in the order
  *   of `indices`, what {@link sampleWarm} returned and what one more run of each step reported.

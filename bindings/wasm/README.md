@@ -457,7 +457,9 @@ applier.apply(session.firstBatch);
 copy. A session holds what it needs of the program, so the artifact may be disposed first. Values
 cross as canonical JSON, the form `@nx-lang/ir-runtime` uses. The limits are those of
 `SessionOptions` in [`crates/nx-ir-runtime`](../../crates/nx-ir-runtime/README.md), under the names
-its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest).
+its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxLiveItems`, `maxStackBytes` and the rest).
+`maxLiveNodes` and `maxLiveItems` are checked as the output grows, so a loop that does not end
+fails at a bounded size; `maxBatchCells` bounds each batch the session hands to the page.
 
 ### Hot reload
 

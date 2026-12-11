@@ -21,8 +21,8 @@ import {
   measureValue, measureValues, readHostValue, requireHostList, requirePlainRecord,
 } from "./host.js";
 import {
-  EnvironmentLayerContent, EnvironmentState, EnvironmentTrack, EvaluatedOverride, NxEnvironment, beginEnvironment, bundleEntriesOf,
-  capturedOverrides, derivedResult, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide,
+  DerivedSource, EnvironmentLayerContent, EnvironmentState, EnvironmentTrack, EvaluatedOverride, NxEnvironment, beginEnvironment, bundleEntriesOf,
+  capturedOverrides, derivedOf, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide,
   evalEnvironmentRead, newEnvironmentState, nodeChildren, pushEnvironmentLayer, rootEnvironment, slotsRead,
   stampEnvironment,
 } from "./environment.js";
@@ -146,8 +146,9 @@ export interface Evaluation {
   /** The operations left: `Infinity` when the host set no budget, which subtraction leaves alone. */
   remaining: number;
   /**
-   * How many `evalNode` calls are in progress. A throw abandons the whole evaluation, so a failed
-   * call needs no unwinding.
+   * How many `evalNode` calls are in progress. A throw out of `evalNode` leaves the count raised:
+   * nothing unwinds it. A caller that catches a failure and goes on with the same evaluation
+   * (`guarded` in `session/items.ts`, for an item that fails alone) puts back the count it noted.
    */
   nesting: number;
   /**
@@ -168,12 +169,32 @@ export interface Evaluation {
   /** The entries of the call's report, once its value has been written for the host. */
   readonly entries: NxOriginEntry[];
   readonly callSites: RecordOrigin[] | undefined;
-  /** The environment the host gave the call. */
-  readonly environment: NxEnvironment;
+  /**
+   * The environment the host gave the call. A session puts its own copy here once the call's
+   * input is measured and before anything reads it.
+   */
+  environment: NxEnvironment;
   /** The environment state of the call: its layers of overrides and its root values. */
   readonly env: EnvironmentState;
   /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */
   engine: EngineHooks | undefined;
+  /** The frame of the engine's computation that is running, whose slot reads are noted; `undefined` for none. */
+  renderFrame: readonly NxCanonicalValue[] | undefined;
+  /** The slots of {@link renderFrame} the computation read. */
+  renderRead: boolean[];
+  /** The slots of the frame that are the owner's state, as a first slot and an end. */
+  renderState: readonly [number, number];
+}
+
+/**
+ * Notes that the engine's computation read slot `slot` of its own frame. For a handler the body
+ * bound, only a prop slot is a read: the handler reads the state live when it runs.
+ */
+export function noteRenderSlot(evaluation: Evaluation, slot: number, propsOnly: boolean): void {
+  if (propsOnly && slot >= evaluation.renderState[0] && slot < evaluation.renderState[1]) {
+    return;
+  }
+  evaluation.renderRead[slot] = true;
 }
 
 /**
@@ -209,6 +230,8 @@ export class NxFragment {
     readonly deferred: number | undefined,
     /** The scope of the computation that made it. */
     readonly scope: unknown,
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    readonly through: boolean = false,
   ) {}
 
   /** The fragment as a value the evaluator carries. */
@@ -221,7 +244,7 @@ export class NxFragment {
     return new NxFragment(
       this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData,
       change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns,
-      change.deferred ?? this.deferred, this.scope,
+      change.deferred ?? this.deferred, this.scope, this.through,
     );
   }
 }
@@ -252,16 +275,16 @@ export interface EngineHooks {
   /** Before a derived result is evaluated. Returns what {@link endDerived} takes. */
   beginDerived(): unknown;
   /**
-   * After a derived result was evaluated at a use that began at `start`: keeps it when it is a
-   * place's, adding to `track` what it holds of the place, and returns whether the call's own
-   * reuse may hold it.
+   * After a derived result was evaluated: keeps it when it is a place's, adding to `track` what it
+   * holds of the place, and returns its variant when it was kept and whether the call's own reuse
+   * may hold it.
    */
   endDerived(
-    mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack,
+    mark: unknown, evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, track: EnvironmentTrack,
     passed: number | undefined,
-  ): boolean;
+  ): { readonly variant: number | undefined; readonly reusable: boolean };
   /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
-  madeHandler(capturesOverrides: boolean): void;
+  madeHandler(capturesOverrides: boolean): unknown;
 }
 
 /** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
@@ -376,6 +399,21 @@ export function carryOrigin<T extends object>(record: T, from: object, evaluatio
 }
 
 /**
+ * The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the
+ * JavaScript engine is reported as.
+ */
+export function engineLimit(error: RangeError): NxIrRuntimeError {
+  return new NxIrRuntimeError([
+    {
+      severity: "error",
+      code: "nx-ir-resource-limit",
+      message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
+      limit: { name: "engine" },
+    },
+  ]);
+}
+
+/**
  * Runs one call of an exported evaluation function under the limits `options` sets, with the whole
  * budget. An option that is not what it must be is refused before anything runs. Then the host's
  * input is measured, when it set a limit on it: `input` adds each value the call was passed to the
@@ -426,6 +464,9 @@ export function evaluate<T>(options: NxRuntimeOptions, input: (measure: InputMea
     environment: options.environment ?? rootEnvironment,
     env: newEnvironmentState(),
     engine: undefined,
+    renderFrame: undefined,
+    renderRead: [],
+    renderState: [0, 0],
   };
   if (!(evaluation.environment instanceof NxEnvironment)) {
     fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -452,14 +493,7 @@ export function evaluate<T>(options: NxRuntimeOptions, input: (measure: InputMea
     return result;
   } catch (error) {
     if (error instanceof RangeError) {
-      throw new NxIrRuntimeError([
-        {
-          severity: "error",
-          code: "nx-ir-resource-limit",
-          message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
-          limit: { name: "engine" },
-        },
-      ]);
+      throw engineLimit(error);
     }
     throw error;
   } finally {
@@ -1102,6 +1136,9 @@ function evalNodeKind(index: number, context: EvalContext): NxCanonicalValue {
       return evalConstant(context, entry[1]!, index);
     case nodeKinds.slot: {
       const slot = entry[1]!;
+      if (context.frame === context.evaluation.renderFrame) {
+        context.evaluation.renderRead[slot] = true;
+      }
       if (slot >= context.frame.length || context.frame[slot] === undefined) {
         fail("nx-ir-slot", `Local slot '${image.string(entry[2]!)}' was not bound.`, context, index);
       }
@@ -1341,7 +1378,11 @@ function handlerSlots(linked: LinkedModule, nodeIndex: number): readonly number[
 function capturedSlots(context: EvalContext, nodeIndex: number): NxCanonicalValue[] {
   const slots = handlerSlots(context.linked, nodeIndex);
   const captured: NxCanonicalValue[] = new Array(slots.length === 0 ? 0 : slots[slots.length - 1]! + 1);
+  const rendering = context.frame === context.evaluation.renderFrame;
   for (const slot of slots) {
+    if (rendering) {
+      noteRenderSlot(context.evaluation, slot, true);
+    }
     if (slot < context.frame.length) {
       captured[slot] = context.frame[slot]!;
     }
@@ -1372,12 +1413,13 @@ function evalActionHandler(context: EvalContext, nodeIndex: number, entry: Uint3
     action,
     actionSlot: entry[6]!,
     owner: owner === undefined ? undefined : `${owner.linked.module.identity}::${owner.declaration.name}`,
+    node: nodeIndex,
     body: entry[9]!,
     captured: capturedSlots(context, nodeIndex),
     environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : undefined,
+    scope: context.evaluation.engine?.madeHandler(entry.length > 10),
   };
   madeHandlers.add(handler);
-  context.evaluation.engine?.madeHandler(entry.length > 10);
   return internal(handler);
 }
 
@@ -1413,17 +1455,8 @@ function evalReference(context: EvalContext, slot: number, name: string, nodeInd
     return internal(new FunctionReferenceValue(linked, declaration));
   }
   if (declaration.kind.tag === "value") {
-    const kind = declaration.kind;
     // The value reads no local, so it is reused while what it read is unchanged.
-    return derivedResult(context.evaluation, declaration, () => {
-      const valueContext = { ...context, linked, declaration, frame: [] };
-      const run = (): NxCanonicalValue => {
-        const value = evalNode(kind.value, valueContext);
-        return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
-      };
-      const engine = context.evaluation.engine;
-      return engine === undefined ? run() : engine.derived(valueContext, linked, declaration, run);
-    });
+    return derivedOf(context.program, context.evaluation, declaration, { kind: "value", linked, declaration }, context.depth);
   }
   fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
 }
@@ -1572,8 +1605,14 @@ function evalRecord(context: EvalContext, nodeIndex: number, entry: Uint32Array)
   const normalized =
     record.updateTarget !== undefined
       ? normalizePatchFields({ ...context, linked, declaration, frame: [] }, record.fields, properties, name)
-      : normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation);
-  return originated({ $type: name, ...normalized }, context, nodeIndex);
+      : undefined;
+  if (normalized !== undefined) {
+    return originated({ $type: name, ...normalized }, context, nodeIndex);
+  }
+  // The record is made with its `$type` first, as the spread above makes it, and is the object
+  // the normalization returns, so what it found settled it finds settled again.
+  const made = normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation, name, true);
+  return originated(made as Record<string, NxCanonicalValue> & { $type: string }, context, nodeIndex);
 }
 
 function evalUnionCase(context: EvalContext, nodeIndex: number, entry: Uint32Array): NxCanonicalValue {
@@ -1736,10 +1775,11 @@ function comparedLocals(context: EvalContext, formula: Readonly<Record<string, N
 function formulasEqual(
   left: Readonly<Record<string, NxCanonicalValue>>,
   right: Readonly<Record<string, NxCanonicalValue>>,
-  context: EvalContext,
+  context: EvalContext | undefined,
   nodeIndex: number | undefined,
+  known: EvalContext,
 ): boolean | undefined {
-  const names = comparedLocals(context, left);
+  const names = comparedLocals(known, left);
   if (names === undefined) {
     return undefined;
   }
@@ -1754,17 +1794,51 @@ function formulasEqual(
     if (!has(leftLocals) && !has(rightLocals)) {
       continue;
     }
-    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name]!, rightLocals[name]!, context, nodeIndex)) {
+    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name]!, rightLocals[name]!, context, nodeIndex, known)) {
       return false;
     }
   }
   for (const field of ["$env", "around"]) {
     const list = (formula: Readonly<Record<string, NxCanonicalValue>>) => (Array.isArray(formula[field]) ? formula[field] : []);
-    if (!valuesEqual(list(left), list(right), context, nodeIndex)) {
+    if (!valuesEqual(list(left), list(right), context, nodeIndex, known)) {
       return false;
     }
   }
   return true;
+}
+
+/**
+ * The markup formula ordinary evaluation captures where the engine made `fragment`: the same
+ * identity, the locals its markup reads as the fragment captured them, the overrides stamped on it
+ * and those written around it. `undefined` for a fragment no `envContent` node yielded. It is built
+ * to be compared and is never run.
+ */
+function formulaOf(fragment: NxFragment): Record<string, NxCanonicalValue> | undefined {
+  if (fragment.deferred === undefined) {
+    return undefined;
+  }
+  const locals: Record<string, NxCanonicalValue> = {};
+  for (const [slot, name] of contentSlots(fragment.linked, fragment.node)) {
+    const bound = slot < fragment.frame.length ? fragment.frame[slot] : undefined;
+    if (bound !== undefined && !Object.prototype.hasOwnProperty.call(locals, name)) {
+      locals[name] = bound;
+    }
+  }
+  const formula: Record<string, NxCanonicalValue> = {
+    $type: contentTypeName,
+    module: fragment.linked.module.identity,
+    declaration: fragment.declaration.name,
+    node: fragment.deferred,
+    fingerprint: fragment.linked.module.fingerprint,
+    locals,
+  };
+  if (fragment.around.length > 0) {
+    formula.around = [...fragment.around];
+  }
+  if (fragment.stamps.length > 0) {
+    formula.$env = [...fragment.stamps];
+  }
+  return formula;
 }
 
 /**
@@ -1774,7 +1848,12 @@ function formulasEqual(
 export function captureContent(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue {
   charge(context, nodeIndex, 1);
   const locals: Record<string, NxCanonicalValue> = {};
+  const rendering = context.frame === context.evaluation.renderFrame;
+  const handlerOnly = rendering ? handlerOnlySlots(context.linked, body) : undefined;
   for (const [slot, name] of contentSlots(context.linked, body)) {
+    if (handlerOnly !== undefined) {
+      noteRenderSlot(context.evaluation, slot, handlerOnly.has(slot));
+    }
     const bound = slot < context.frame.length ? context.frame[slot] : undefined;
     if (bound !== undefined && !Object.prototype.hasOwnProperty.call(locals, name)) {
       locals[name] = bound;
@@ -2187,7 +2266,7 @@ function diffRecordValues(before: NxRecordObject, after: NxRecordObject, context
       continue;
     }
     const next = fieldOrEmpty(after, key);
-    if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex)) {
+    if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex, context)) {
       output[key] = next;
     }
   }
@@ -2220,9 +2299,13 @@ function fieldOrEmpty(record: Readonly<Record<string, NxCanonicalValue>>, key: s
  *
  * <para>`context` is `undefined` when nobody pays: for a helper a host calls, and for an
  * evaluation with no budget (see `budgeted`). The walk then stops at the first difference between
- * two records as well, which cannot change the result.</para>
+ * two records as well, which cannot change the result. `known` is the evaluation the walk belongs
+ * to, paid for or not: with it two markup formulas of its program compare by computation, and
+ * without it, for a helper a host calls, as the records they are.</para>
  */
-function valuesEqual(left: NxCanonicalValue, right: NxCanonicalValue, context?: EvalContext, nodeIndex?: number): boolean {
+function valuesEqual(
+  left: NxCanonicalValue, right: NxCanonicalValue, context?: EvalContext, nodeIndex?: number, known: EvalContext | undefined = context,
+): boolean {
   if (context !== undefined) {
     charge(context, nodeIndex, 1);
   }
@@ -2230,7 +2313,7 @@ function valuesEqual(left: NxCanonicalValue, right: NxCanonicalValue, context?: 
     let equal = left.length === right.length;
     if (equal) {
       for (let index = 0; index < left.length; index += 1) {
-        if (!valuesEqual(left[index]!, right[index]!, context, nodeIndex)) {
+        if (!valuesEqual(left[index]!, right[index]!, context, nodeIndex, known)) {
           equal = false;
           break;
         }
@@ -2239,10 +2322,10 @@ function valuesEqual(left: NxCanonicalValue, right: NxCanonicalValue, context?: 
     return equal;
   }
   if (Array.isArray(left)) {
-    return left.length === 1 && valuesEqual(left[0]!, right, context, nodeIndex);
+    return left.length === 1 && valuesEqual(left[0]!, right, context, nodeIndex, known);
   }
   if (Array.isArray(right)) {
-    return right.length === 1 && valuesEqual(left, right[0]!, context, nodeIndex);
+    return right.length === 1 && valuesEqual(left, right[0]!, context, nodeIndex, known);
   }
   if (isFunctionReference(left) || isFunctionReference(right)) {
     return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
@@ -2250,17 +2333,29 @@ function valuesEqual(left: NxCanonicalValue, right: NxCanonicalValue, context?: 
   if (isActionHandler(left) || isActionHandler(right)) {
     return isActionHandler(left) && isActionHandler(right) && handlersEqual(left, right, context, nodeIndex);
   }
+  // A fragment that stands for a markup formula compares as that formula, with another such
+  // fragment and with a formula alike. Nothing of it is run. Any other fragment is forced before
+  // it is compared, so a pair with one is unequal.
+  if (left instanceof NxFragment || right instanceof NxFragment) {
+    const formula = (value: NxCanonicalValue): NxCanonicalValue | undefined =>
+      value instanceof NxFragment ? formulaOf(value) : isObject(value) ? value : undefined;
+    const [leftFormula, rightFormula] = [formula(left), formula(right)];
+    if (leftFormula === undefined || rightFormula === undefined) {
+      return false;
+    }
+    return valuesEqual(leftFormula, rightFormula, context, nodeIndex, known);
+  }
   if (isObject(left) || isObject(right)) {
     if (!isObject(left) || !isObject(right)) {
       return false;
     }
-    if (context !== undefined && isContent(left) && isContent(right)) {
-      const equal = formulasEqual(left, right, context, nodeIndex);
+    if (known !== undefined && isContent(left) && isContent(right)) {
+      const equal = formulasEqual(left, right, context, nodeIndex, known);
       if (equal !== undefined) {
         return equal;
       }
     }
-    return recordsEqual(left, right, context, nodeIndex);
+    return recordsEqual(left, right, context, nodeIndex, known);
   }
   if (context !== undefined && typeof left === "string" && typeof right === "string") {
     charge(context, nodeIndex, lengthCost(left.length < right.length ? left : right));
@@ -2283,6 +2378,7 @@ function recordsEqual(
   right: Readonly<Record<string, NxCanonicalValue>>,
   context?: EvalContext,
   nodeIndex?: number,
+  known: EvalContext | undefined = context,
 ): boolean {
   const [leftType, rightType] = [left.$type, right.$type];
   if (context !== undefined && typeof leftType === "string" && typeof rightType === "string") {
@@ -2298,7 +2394,7 @@ function recordsEqual(
   const rightKeys = Object.keys(right).filter(isField);
   let equal = leftKeys.length === rightKeys.length;
   if (context === undefined) {
-    return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key]!, right[key]!));
+    return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key]!, right[key]!, undefined, undefined, known));
   }
   for (const key of leftKeys) {
     charge(context, nodeIndex, lengthCost(key));
@@ -2310,7 +2406,7 @@ function recordsEqual(
   for (const key of leftKeys) {
     if (Object.prototype.hasOwnProperty.call(right, key)) {
       held += 1;
-      if (!valuesEqual(left[key]!, right[key]!, context, nodeIndex)) {
+      if (!valuesEqual(left[key]!, right[key]!, context, nodeIndex, known)) {
         equal = false;
       }
     } else {
@@ -2350,6 +2446,14 @@ function handlersEqual(left: ActionHandlerValue, right: ActionHandlerValue, cont
     equal = mine === undefined || theirs === undefined ? mine === theirs : valuesEqual(mine as NxCanonicalValue, theirs as NxCanonicalValue, context, nodeIndex);
   }
   return equal;
+}
+
+/**
+ * Whether two handlers are one handler as a session's flush compares them: the same node with the
+ * same capture, and nobody pays for the walk.
+ */
+export function sameHandler(left: ActionHandlerValue, right: ActionHandlerValue): boolean {
+  return left === right || handlersEqual(left, right);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2417,10 +2521,20 @@ export function normalizeFields(
   path: string,
   requireExplicit: boolean,
   evaluation: Evaluation,
+  typed?: string,
+  untyped = false,
 ): Record<string, NxCanonicalValue> {
-  const known = new Set(fields.map((field) => field.name));
-  for (const key of Object.keys(input)) {
-    if (!known.has(key)) {
+  // With `typed`, `input` is a record as it was passed, its `$type` still in it, and the result
+  // starts with `$type: typed`: no copy of the input without it, and none of the result with it.
+  // With `untyped` too, `input` is a list of properties that holds no `$type`.
+  const isTyped = typed !== undefined && !untyped;
+  let known = fieldNames.get(fields);
+  if (known === undefined) {
+    known = new Set(fields.map((field) => field.name));
+    fieldNames.set(fields, known);
+  }
+  for (const key in input) {
+    if (!known.has(key) && !(isTyped && key === "$type") && Object.prototype.hasOwnProperty.call(input, key)) {
       fail("nx-ir-boundary-field", `Unknown ${path} field '${key}'.`);
     }
   }
@@ -2429,10 +2543,15 @@ export function normalizeFields(
   // it everywhere.
   const context: EvalContext = { program, linked, declaration, frame, evaluation, depth: 0 };
   const firstSlot = frame.length;
-  const output: Record<string, NxCanonicalValue> = {};
-  fields.forEach((field, offset) => {
+  const output: Record<string, NxCanonicalValue> = typed !== undefined ? { $type: typed } : {};
+  // Whether normalizing the output again, as a value of the record it is, would give it back and
+  // evaluate nothing ({@link settledAs}).
+  let settles = typed === declaration.name && declaration.kind.tag === "record" && declaration.kind.fields === fields
+    && declaration.kind.updateTarget === undefined && !declaration.kind.isAbstract;
+  for (let offset = 0; offset < fields.length; offset += 1) {
+    const field = fields[offset]!;
     let value: NxCanonicalValue;
-    if (Object.prototype.hasOwnProperty.call(input, field.name)) {
+    if (Object.prototype.hasOwnProperty.call(input, field.name) && !(isTyped && field.name === "$type")) {
       value = normalizeValue(context, field.ty, input[field.name]!, `${path}.${field.name}`);
     } else if (!requireExplicit && field.default >= 0) {
       try {
@@ -2448,11 +2567,55 @@ export function normalizeFields(
     }
     if (!(admitsEmpty(field.ty) && isEmptyValue(value))) {
       output[field.name] = value;
+      settles &&= isSettled(value);
+    } else {
+      // A field left out is read again as one not written, which runs its default.
+      settles &&= field.default < 0;
     }
     frame[firstSlot + offset] = value;
-  });
+  }
+  if (settles) {
+    settledAs.set(output, declaration);
+  }
   return output;
 }
+
+/**
+ * The records and lists normalization made that it would give back unchanged, and evaluate
+ * nothing for, were they normalized again at the same type: a record by its declaration, and a
+ * list by the declaration of the record its items are or by the name of their primitive type.
+ *
+ * <para>A handler that rebuilds a list of a thousand records from the state it read passes every
+ * record it kept through normalization again: as an argument, as a field of the record it builds
+ * and as the state it patches. Each pass copied the record. With no operation budget to count the
+ * pass against (a session and a render set none), a settled value is returned as it is, which also
+ * keeps it the same object, so the comparison of a cell's old value with its new one ends at the
+ * reference (the design's *As built (part C3)* of add-typescript-session).</para>
+ *
+ * <para>A record is settled when every field it holds is a primitive, an empty list or a settled
+ * value, and every field it leaves out has no default: a default would be evaluated again. A
+ * value of a union, a component, a function or the `object` type is not, nor is a fragment.</para>
+ */
+const settledAs = new WeakMap<object, unknown>();
+
+function isSettled(value: NxCanonicalValue): boolean {
+  return typeof value !== "object" || (value !== null && ((Array.isArray(value) && value.length === 0) || settledAs.has(value)));
+}
+
+/** What a list of settled items of type `ty` is settled as, or `undefined` for a type whose lists are not remembered. */
+function listKey(context: EvalContext, ty: PreparedType): unknown {
+  if (ty.kind === "primitive") {
+    return ty.name === "object" ? undefined : ty.name;
+  }
+  if (ty.kind !== "nominal") {
+    return undefined;
+  }
+  const declaration = resolveReference(context.linked, ty.slot, ty.name).declaration;
+  return declaration.kind.tag === "record" && declaration.kind.updateTarget === undefined ? declaration : undefined;
+}
+
+/** The names of a declaration's fields, kept by the field list: a record is normalized against them each time one is made. */
+const fieldNames = new WeakMap<readonly PreparedField[], Set<string>>();
 
 /**
  * Normalizes the fields of an update record: only the fields supplied, each checked against its
@@ -2519,7 +2682,29 @@ export function normalizeValue(context: EvalContext, ty: PreparedType, value: Nx
     if (!ty.mayBeMany && items.length > 1) {
       fail("nx-ir-boundary-type", `Expected ${path} to hold at most one value, got a sequence of ${items.length}.`);
     }
-    const normalized = items.map((item, index) => normalizeValue(context, ty.item, item, `${path}[${index}]`));
+    // A list found settled at this item type is what normalizing its items gives, and with no
+    // operation budget nothing counts the items.
+    const unbudgeted = context.evaluation.remaining === Infinity;
+    let key: unknown;
+    if (ty.mayBeMany && unbudgeted && items === value) {
+      key = listKey(context, ty.item);
+      if (key !== undefined && settledAs.get(items) === key) {
+        return items;
+      }
+    }
+    const normalized = new Array<NxCanonicalValue>(items.length);
+    let settles = key !== undefined;
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]!;
+      const fitted = settles && typeof item === "object" && item !== null && settledAs.get(item) === key
+        ? item
+        : normalizeValue(context, ty.item, item, `${path}[${index}]`);
+      normalized[index] = fitted;
+      settles &&= isSettled(fitted);
+    }
+    if (settles) {
+      settledAs.set(normalized, key);
+    }
     return ty.mayBeMany ? normalized : normalized[0]!;
   }
   if (Array.isArray(value) && !isObjectType(ty)) {
@@ -2682,7 +2867,6 @@ function normalizeNominalValue(
   const { linked, declaration } = resolveReference(context.linked, ty.slot, ty.name);
   const display = declaration.name;
   const kind = declaration.kind;
-  const key = `${linked.module.identity}::${declaration.name}`;
   if (kind.tag === "record" && kind.updateTarget !== undefined) {
     // An update record has no subtypes, so a discriminator must name it exactly.
     const object = requireObject(value, path);
@@ -2702,6 +2886,7 @@ function normalizeNominalValue(
     // wherever `Base` is, and it is normalized against its own schema.
     const discriminator = object.$type;
     if (discriminator !== undefined && discriminator !== display) {
+      const key = `${linked.module.identity}::${declaration.name}`;
       const subtype = resolveSubtype(context.program, String(discriminator), key, display, path);
       const { $type: _derived, ...derived } = object;
       return carryOrigin(
@@ -2723,6 +2908,10 @@ function normalizeNominalValue(
         context.evaluation,
       );
     }
+    // A record settled as this type is what normalizing it gives (`settledAs`).
+    if (context.evaluation.remaining === Infinity && settledAs.get(object) === declaration) {
+      return object;
+    }
     // Nothing is an instance of an abstract record.
     if (kind.isAbstract) {
       fail(
@@ -2732,12 +2921,8 @@ function normalizeNominalValue(
           : `Expected ${path} to be a concrete type extending ${display}, got abstract '${display}'.`,
       );
     }
-    const { $type: _discard, ...rest } = object;
     return carryOrigin(
-      {
-        $type: display,
-        ...normalizeFields(context.program, linked, declaration, kind.fields, rest, [], path, false, context.evaluation),
-      },
+      normalizeFields(context.program, linked, declaration, kind.fields, object, [], path, false, context.evaluation, display),
       object,
       context.evaluation,
     );
@@ -2783,12 +2968,8 @@ function normalizeNominalValue(
     if (unionCase === undefined) {
       fail("nx-ir-boundary-type", `Invalid union case '${typeName}' for ${path}.`);
     }
-    const { $type: _discard, ...rest } = object;
     return carryOrigin(
-      {
-        $type: typeName,
-        ...normalizeFields(context.program, linked, declaration, unionCase.fields, rest, [], path, false, context.evaluation),
-      },
+      normalizeFields(context.program, linked, declaration, unionCase.fields, object, [], path, false, context.evaluation, typeName),
       object,
       context.evaluation,
     );
@@ -2902,7 +3083,7 @@ function evalBinary(
       const [left, right] = forcing(context.evaluation, () => [
         placeOutput(context, forceHeld(context, lhs, true)), placeOutput(context, forceHeld(context, rhs, true)),
       ]);
-      return valuesEqual(left!, right!, budgeted(context), nodeIndex) === (operator === "eq");
+      return valuesEqual(left!, right!, budgeted(context), nodeIndex, context) === (operator === "eq");
     }
     case "lt":
       return number(lhs) < number(rhs);
@@ -3003,7 +3184,7 @@ function patternMatches(value: NxCanonicalValue, pattern: NxCanonicalValue, cont
   if (isObject(value) && isObject(pattern) && typeof pattern.$type === "string") {
     return value.$type === pattern.$type;
   }
-  return valuesEqual(value, pattern, budgeted(context), nodeIndex);
+  return valuesEqual(value, pattern, budgeted(context), nodeIndex, context);
 }
 
 export function isFunctionReference(value: unknown): value is FunctionReferenceValue {

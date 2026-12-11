@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 12,
+    "liveItems": 8,
     "liveNodes": 6,
     "meter": {
       "flushes": [
@@ -172,11 +173,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 8,
+      "liveItems": 12,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -236,6 +239,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "element": "ul",
         "fields": {
@@ -338,11 +342,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 7,
+      "liveItems": 14,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -396,6 +402,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 2,
       "value": {
         "element": "ul",
         "fields": {
@@ -498,11 +505,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 5,
+      "liveItems": 12,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -548,6 +557,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 3,
       "value": {
         "element": "ul",
         "fields": {
@@ -650,6 +660,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 4,
       "stale": 0
     },
     {
@@ -666,11 +677,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 4,
+      "liveItems": 6,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -710,6 +723,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 5,
       "value": {
         "element": "ul",
         "fields": {
@@ -794,6 +808,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 6,
       "stale": 0
     },
     {
@@ -806,7 +821,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 6
     }
   ]
 }

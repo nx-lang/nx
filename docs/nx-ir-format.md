@@ -1494,7 +1494,18 @@ costs the same number of operations under any limit its input fits, and a host t
 has nothing measured. One difference between the runtimes remains. The Rust runtime bounds the
 nesting of a host value at 256, and it applies the input limit first: input over the limit is
 reported for its size, and input within the limit that nests more deeply is refused for its
-nesting, naming `maxValueNesting`, which the TypeScript runtime does not bound.
+nesting, naming `maxValueNesting`, which the TypeScript runtime does not bound at the host
+boundary.
+
+`maxValueNesting` also bounds component state, in both runtimes' sessions: a state patch a
+handler returns may not leave a field it supplies nested more than 256 levels deep, a list, a
+record and a handler's capture each counting as a level. A handler can wrap its state one level
+deeper on every dispatch, and nothing else bounds how deep the state of a long-lived session
+grows. The dispatch that would pass the bound fails with `nx-ir-resource-limit` naming
+`maxValueNesting` with the value 256 and patches nothing, in the Rust session and in the
+TypeScript session alike. Outside a session, the Rust runtime's `dispatch_component_actions` and
+`apply_component_state_patch` check a patch the same way; the TypeScript runtime's
+`dispatchComponentActions` and `applyComponentStatePatch` do not.
 
 Worked sizes, which both runtimes' tests pin, with these declarations:
 
@@ -2057,15 +2068,53 @@ piece of markup reading the environment where it is placed. It builds what the R
 `Session::start` builds, writes the same first batch, reads it back through
 `@nx-lang/value-stream`'s mirror and returns the mirror's value in the host form: a handler is an
 `ActionHandler` record whose `token` is the stream's token as a string. Nothing is kept after the
-call, and nothing after the first build is ported: no flush, dispatch, cell or reset. Every image
+call. Every image
 of the program must carry a templates section; a program with one that has none is refused with
 `nx-ir-templates`, naming the module, and still evaluates.
 
+The same entry exposes `startSession`, the session of the Rust runtime (*Rust runtime* below) in
+JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession` but `reload`: `firstBatch`,
+`dispatch`, `setArguments`, `setEnvironment`, `flush`, `reset`, `realizeItem`, `releaseItem`,
+`itemFailures`, `undoFlush` and `dispose`, and beside them
+`dispatchActions`, which runs handlers by token with no bytes as one dispatch batch,
+`nextDispatchSequence`, `liveNodes` and `fuelSpent`. For the same images and inputs every batch,
+the fuel of every call and the meter report are the Rust session's, which
+`test/session-scripts.test.mjs` checks over every script of `specs/value-stream/runtime/`. A failed
+call throws `NxIrRuntimeError` with the diagnostic the Rust session reports and leaves the session
+as it was, the element types and fields it added to the stream schema included; a failed `flush`
+or `reset` goes back to the last successful flush. A session started with a sink takes a sequence
+number for a call exactly when the byte path's batch would. Three things are
+this runtime's own:
+
+- **`note`.** A diagnostic may carry `note`, a string with more context. A failed `flush` or
+  `reset` that discarded inputs names them in the note of its first diagnostic, as
+  `Discarded inputs: dispatch 3, setArguments.`, after the diagnostic's own note and a space when
+  it has one.
+- **`nx-session-disposed`.** Any member but `dispose` called on a disposed session.
+- **`nx-session-sink`.** A session may be started with a *sink*, which receives each call's ops
+  once the call has succeeded, in place of a batch. A sink that throws has applied part of them, so
+  the call fails with `nx-session-sink`, its note the sink's message, and so does every later call
+  but `reset` and `dispose`, until a `reset` writes the whole output again.
+
+Realized items and `undoFlush` are the Rust session's, with its codes: `nx-session-item` for an
+item or a list the session cannot realize, and `nx-session-undo` where no flush is kept to undo. A
+session started with a sink that takes no realized items refuses `realizeItem` with
+`nx-session-item`, and `keepUndo` with a sink is refused with `nx-ir-options`. This runtime has no
+`reload`.
+`maxStackBytes` is checked and ignored, which is the one difference the differential stress
+replay (`specs/value-stream/README.md`, *The stress replay*) expects: a call the Rust session
+failed naming `maxStackBytes` may succeed here (*The stack* below). Component state is bounded at
+the Rust session's 256 levels, with its `maxValueNesting` failure (*Input size* above).
+
 A render counts fuel, as a session of the Rust runtime does (*Rust runtime* below), with the same
 events and the same defaults: `maxFuel` (ten million), `maxInstanceDepth` (500),
-`maxComponentDepth` (100), `maxLiveNodes` (one million) and `maxBatchCells` (16,777,216), beside
-`maxCallDepth`, `maxRangeLength` and `maxInputSize`. The guards are always on. A limit that is
-reached fails the call with `nx-ir-resource-limit` and `limit` naming it. `maxOperations` and
+`maxComponentDepth` (100), `maxLiveNodes` (one million), `maxLiveItems` (four million) and
+`maxBatchCells` (16,777,216), beside `maxCallDepth`, `maxRangeLength` and `maxInputSize`. The
+guards are always on. A limit that is reached fails the call with `nx-ir-resource-limit` and
+`limit` naming it. `maxLiveNodes` and `maxLiveItems` are checked each time their count rises, so a
+render fails while creating the node, instance or row that passes one, at the event where the Rust
+runtime fails. `maxBatchCells` binds a batch a session hands to a host, so a render, which hands
+none, is not bound by it. `maxOperations` and
 `origins` are ignored, and `usage.fuel` is the fuel of a call that returned. The
 `session/metered` entry is the same engine built with its meter: its `renderOnce` also fills
 `options.meter` with the report the render-once records hold. For the same images and arguments
@@ -2079,7 +2128,11 @@ reaches:
 - **The stack.** The Rust runtime bounds its stack in bytes (`maxStackBytes`) and this one has
   no such bound: a render that nests deeper than the JavaScript engine's stack allows, inside
   every other limit, fails with `nx-ir-resource-limit` and the limit `engine`, where the Rust
-  runtime may succeed or name `maxStackBytes`.
+  runtime may succeed or name `maxStackBytes`. In a session's flush, a realized item whose
+  content nests deeper than the engine's stack allows fails alone, as an item that meets
+  `maxStackBytes` does in the Rust session: it is emptied and listed in `itemFailures` with the
+  limit `engine`, and the flush goes through. Any other call that runs out of the engine's stack
+  fails as a whole.
 - **Keys that are numbers.** A JavaScript number does not say whether it was an `int` or a
   float, so a for block whose keys, at a position that names no number type, hold both the int
   `1` and the float `1.0` fails with `nx-ir-duplicate-key` here and has two rows in the Rust
@@ -2152,8 +2205,9 @@ runtime measures it, so the same input is refused under the same limit; `Runtime
 reports what a call used; `RuntimeOptions::origins` reports where the records of a call's value
 came from, with the same entries as the TypeScript runtime; and `input_size` and `record_input_size` measure a value and a map of
 named values as the limit does. A resource-limit diagnostic's `limit` uses the TypeScript
-runtime's names for the limits the two share, and adds `maxStackBytes`, `maxValueNesting` and
-`maxComponentDepth` for the three only this runtime has. A diagnostic's `argument` is the TypeScript runtime's: for the same
+runtime's names for the limits the two share, and adds `maxStackBytes`, which only this runtime
+has, and `maxValueNesting`, which the TypeScript runtime has only for the state of a session's
+components. A diagnostic's `argument` is the TypeScript runtime's: for the same
 image and the same arguments the two name the same parameter, or both name none. The crate's
 `README.md` has the API, the limits and the diagnostic codes.
 

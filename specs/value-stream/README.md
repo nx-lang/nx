@@ -13,6 +13,7 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind, namespaces, and realized items (realized, replaced, re-indexed, released, an id reused, and a reset with items realized). |
 | `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
 | `runtime/<program>/` | Session scripts over conformance corpus programs, with the batches the Rust runtime's session writes for each and what a mirror reads after each step. See [Session scripts](#session-scripts). |
+| `identity/` | One `<program>.json` for each program with session scripts: the identity paths and the reload paths of the session's component instances, with their state, after each script's start and after each step that changed them. See [Identity records](#identity-records). |
 | `render-once/` | One `<program>.json` for each conformance corpus program: the rendered value, the fuel and the meter report of `render_once` for every function entrypoint. A lifecycle's start is in its session script, not here. See [Meter reports](#meter-reports). |
 | `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, the realized-item refusals (an element that is not live or not an element, a field out of range, an id realized elsewhere, an index or release of an id not realized, a `FREE` of an element with realized items or of an ancestor of one, leaked content, an item op in a reset batch), and dispatch batches the producer refuses. |
 
@@ -96,7 +97,7 @@ A script is one JSON object:
 | `root` | A function or component entrypoint of that module. |
 | `arguments` | The root's arguments by name, as canonical NX values. |
 | `environment` | The root environment values by name, as canonical NX values. |
-| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
 | `steps` | What the host does after the start, in order. |
 
 A step is an object with one member:
@@ -120,8 +121,8 @@ in the epoch before the session's, as a host that has not applied a reload batch
 `<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
 whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
 value a mirror reads once that batch is applied. It also records `liveNodes`, the nodes the output
-holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
-computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
+holds, `liveItems`, the rows and leaf items it holds, and `fuel`, the costed events of the call:
+the build for `start`, and for a flush the computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
 is `false` wrote nothing:
 
 | Step | What its entry records |
@@ -134,6 +135,13 @@ is `false` wrote nothing:
 | `releaseItem` | Nothing more. |
 | `reload` | As a reset, with `report`, the reload report: `all`, and `changed`, `below` and `unmatched`, each entry a `component`, its `module` and its written `path`. Or `failure`, which changes nothing. |
 | `undoFlush` | `discarded`, the inputs that are gone with the undone call, in the form a failed flush records them. Or `failure` when the session has nothing to undo. |
+
+Every entry of `steps` also records `nextDispatchSequence`, the sequence number the session's
+next dispatch batch must carry once the step is over. A dispatch that was taken spends one whether
+its handlers ran or failed, a failed flush and an undone flush give none back, and an undone reset
+gives back the number the session had before the reset. A suite compares it after every step: a
+runner that sends each dispatch with the number its own session asks for would otherwise agree
+with itself.
 
 An `undoFlush` step that undid a batch also marks the entry of the step that wrote it with
 `"undone": true`. The batch stays in the `.nxcs` file, and the entry's `value` is what a mirror
@@ -157,11 +165,44 @@ the corpus is regenerated: a lifecycle's batches name the handlers of one compon
 and a session's the handlers of the whole output, so they do not convert. The scripts of
 `session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,
 dropped and moved by key and by position, an override computed from state, data that holds a
-component, a bound emit, new arguments and environment values, a refused argument, a reset). The
+component, a bound emit, new arguments and environment values, a refused argument, a reset);
+`rows` `Page.deferred-fuel` updates rows whose ids read the same after it and fails flushes under
+`maxFuel`, which pins the fuel of a run a runtime may charge without making. The
 scripts of `realized-items` realize and release items of templated lists. The scripts of
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
-flush, a reset and a reload. The others tap each
-handler of their output once, then one twice before a flush.
+flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values
+under kept derived results: one a kept default read, to a value that leaves the default as it
+was, which evaluates the default again and runs no hole that used it (`toned`), one it read on
+no branch, and one it reads beneath a provide of the root's own. The 25 scripts of
+`session-audit` are the programs of the `nx-api` session tests that no other program held: keyed
+rows that are appended to, swapped, rotated, reversed and given a repeated key, a flush that
+reaches a limit, a token the session never gave, markup and handlers placed under overrides
+computed from state, top-level values that hold markup or a handler, and root values set under
+them. The others tap each handler of their output once, then one twice before a flush.
+
+The output limits `maxLiveNodes` and `maxLiveItems` are checked as the engine counts, and a script
+records only which limit a failed step reached, not where. Two kinds of file pin where:
+
+- **Peak pairs.** `session-updates/main.nx--Toggle.peak-live-nodes.json` flips `Toggle`'s branch,
+  a flush that builds the new side's counter before it drops the old one's, under the
+  `maxLiveNodes` the runner measured as that flush's peak, and succeeds;
+  `main.nx--Toggle.below-peak-live-nodes.json` runs it at the peak less one and fails at the
+  flush. `peak-live-items` and `below-peak-live-items` are the same pair for `maxLiveItems`. The
+  runner writes these scripts, with their options, when it regenerates.
+- **Limit probes.** `probes/<program>.json`, for `rows`, `session-updates` and `realized-items`,
+  names one script of the program and, for each of `maxFuel`, `maxLiveNodes` and `maxLiveItems`,
+  sweeps every value from `0` up to the least under which every call gives what it gives under
+  the defaults. It lists each value at which an outcome changes, with the outcome of every call,
+  the start first: `ok`, or the failure's code with `:` and the limit's name. A value not listed
+  gives what the listed value below it gives. `crossed` holds the same kind of sweep with other
+  limits fixed (`fixed`, the limit swept in `swept`, its changes in `changes`), which pins where
+  a count rises among the fuel's charges and against the other count: `maxFuel` under each value
+  of a live limit under which the start fails, and under both live limits at one below the least
+  the start passes; and `maxLiveItems` under each value of `maxLiveNodes` below the least under
+  which every call gives what it gives under the defaults. `the_limit_probes_are_recorded` in
+  `tests/session_scripts.rs` writes them with `NX_UPDATE_CORPUS=1` and compares them otherwise;
+  every runtime that implements a session replays them, the TypeScript one through every
+  step it runs (see below).
 
 After every flush and reset the runner also checks the session against its rebuild model: a mirror
 of `Session::rebuild`, the first batch of a session started from the same arguments, environment
@@ -187,11 +228,99 @@ The TypeScript runtime runs both. `runtime/typescript/test/render-once.test.mjs`
 entry of `render-once/` with `renderOnce` of `@nx-lang/ir-runtime/session/metered` and compares the
 value, the fuel and the meter report, or the failure, with the record; and for every script here it
 applies the script's options, arguments and environment and compares the first batch's bytes, the
-mirror's value, the fuel, the live nodes and the meter report with the script's `start`. It runs
-nothing after the start: the steps wait for the TypeScript session. A difference fails the test,
+mirror's value, the fuel, the live nodes, the live items and the meter report with the script's
+`start`. A difference fails the test,
 naming the program, the entry or script, and the first differing byte, site or path, so a record
 or script regenerated for a change to the Rust engine fails there until the TypeScript engine
 makes the same change. The runner writes no golden.
+
+`runtime/typescript/test/session-scripts.test.mjs` then runs the steps, through `startSession` of
+the metered entry: after every step it compares what the script records for it, the batch's bytes,
+the mirror's value, the fuel, the live nodes, the live items and the meter report, a dispatch's
+effects and stale tokens, or the failure and the inputs a failed flush discarded. After every
+failed step it also compares the session's state with what a failed call must leave: the state
+after the last flush, with the inbound sequence kept, after a failed flush or reset; the state
+before the step otherwise, with the inbound sequence one higher after a dispatch whose handler
+failed. It runs every script three times, on the metered bundle, on the guarded bundle, and with
+its dispatches sent in process through `dispatchActions`, and replays every sweep of the limit
+probes through the steps. After every undo it compares the session's state with the state it
+held before the undone call. The TypeScript session does not reload, so a script is run up to its
+first `reload` step: the *cut list*, which the test prints with the step each script was cut at.
+Today that is 19 of the 21 scripts of `hot-reload`; every other script runs whole, the 13 of
+`realized-items` and the undo steps of `hot-reload` before a reload among them.
+
+### The stress replay
+
+The scripts above are written by hand. The Rust stress test
+(`crates/nx-ir-runtime/tests/session_stress.rs`) drives every script's root through random taps,
+flushes, resets, argument and environment changes, realized and released items, tight limits and
+undone flushes, and can write each run as one more script:
+
+```sh
+NX_SESSION_STRESS_EMIT=/tmp/stress NX_SESSION_STRESS_NO_RELOAD=1 \
+  cargo test -p nx-ir-runtime --features metered --test session_stress
+NX_SESSION_STRESS_DIR=/tmp/stress node runtime/typescript/test/session-stress.test.mjs
+```
+
+`NX_SESSION_STRESS_EMIT=<dir>` writes every run under `<dir>/<program>/` as
+`<module>--<root>.seed-<seed>.json`, with the `.nxcs` file and the `.expected.json` file the script
+runner records for it; the `metered` build records the meter reports too. A tap names its token,
+since the run picked it from the mirror it held; an item names its element among the mirror's; and
+a call the run tried and the session refused is a step that fails. The script's session must end
+holding what the run's session holds, or the Rust test fails. `NX_SESSION_STRESS_NO_RELOAD` leaves
+the reloads out of the runs, so a runtime without `reload` replays each script whole;
+`NX_SESSION_STRESS_SEEDS`, `NX_SESSION_STRESS_ITERATIONS`, `NX_SESSION_STRESS_BASE_SEED` and
+`NX_SESSION_STRESS_SEED` choose the runs as they do without it. The files are written to be
+replayed and thrown away: none is committed.
+
+`runtime/typescript/test/session-stress.test.mjs` replays the directory `NX_SESSION_STRESS_DIR`
+names, each script as `session-scripts.test.mjs` runs one: three times, every batch byte for byte,
+with the state the session holds after every failed step and after every undo. With no directory
+named it has nothing to replay and says so; a directory with no script fails. `NX_SCRIPT_ONLY`
+keeps the scripts whose name holds it, and `NX_SESSION_STRESS_SHARD=<i>/<n>` every `n`-th script
+from the `i`-th. One difference is expected: the Rust runtime bounds its stack in bytes and the
+TypeScript one does not (`docs/nx-ir-format.md`, *The stack*), so a script is replayed up to the
+first step the Rust session failed naming `maxStackBytes`, and the run says how many were.
+
+The pull request build writes the default four seeds of 40 steps for every root and replays them
+(the `rust` job of `.github/workflows/build.yml`), and the nightly run writes and replays the
+seeds it ran (`.github/workflows/thorough.yml`), fifty seeds at a time, writing one fifty while it
+replays the one before.
+
+## Identity records
+
+A session tells its component instances apart two ways, and `identity/<program>.json` records
+both for every script of the program, so that two runtimes tell them apart alike. An *identity
+path* says where an instance stands in the session's tree, in terms a second build of the same
+output gives the same instance: a build that starts over carries state from one tree to the next
+by it. A *reload path* says where an instance stands among the instances of its component, in
+terms that hold across two programs: `Page#0/TodoList["a"]#0` is the first `TodoList` under the
+keyed row `"a"` of the first `Page`.
+
+A file is one object with a member for each script, by the script's file name without `.json`.
+A script's value is a list of entries, the first for the session after its start (`"step": null`)
+and one more for each step after which anything differs from the entry before, with the step's
+number. An entry holds until the next one:
+
+| Member | Meaning |
+| --- | --- |
+| `step` | `null` for the start, or the number of the step the entry is the state after. |
+| `states` | For each component instance, its identity path written out, with its state values. The members are in the order of the paths' texts. |
+| `instances` | Each component instance outside realized items, in tree order: its reload path written out, and its state values. |
+
+An identity path is written as Rust's `{:?}` writes its steps, from the root down:
+`Component(module, declaration)`, `Instance(module, template, node)`, `Hole(index)`,
+`Node(module, node)` for a block, `Row(index)` or `Keyed(key)` for a row,
+`Item { index, data, ordinal, creator }` for an item of a value hole, and
+`Realized(node, field, key)` for a realized item. A state value and a key are written as a path
+tells data apart: a string in quotes with Rust's escapes, an int in decimal, a float as `f` and
+the hex digits of its bits, a list as its items each followed by `,` in brackets, and a record as
+its type name and its fields, each `name=value,`, in braces.
+
+`the_identity_paths_are_recorded` in `tests/session_scripts.rs` writes the files with
+`NX_UPDATE_CORPUS=1` and compares them otherwise. The TypeScript session computes both paths over
+its own tree (`session/identity.ts`), and `test/session-scripts.test.mjs` compares them with the
+entry in force after the start and after every step it runs.
 
 ## Meter reports
 

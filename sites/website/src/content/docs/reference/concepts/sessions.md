@@ -74,8 +74,10 @@ nx_free_buffer(out);
 ```
 
 The start options are the session's limits, by the names diagnostics give them (`maxFuel`,
-`maxLiveNodes`, `maxBatchCells`, `maxStackBytes` and the rest), and `keepUndo`, described
-[below](#undoing-a-flush).
+`maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxStackBytes` and the rest), and `keepUndo`,
+described [below](#undoing-a-flush). `maxLiveNodes` bounds the nodes of the output and
+`maxLiveItems` the rows of loops and the items of values; both are checked as the output grows, so
+a loop that does not end fails at a bounded size, and the call fails as any other does.
 
 `reset` flushes and returns a _reset batch_: one that builds the whole output again from nothing,
 in the next _epoch_. A host that lost its tree applies it to an empty one. Handler tokens belong to

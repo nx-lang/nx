@@ -11,19 +11,29 @@
  * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
  * `place.ts`.</para>
  */
-import { type EnvironmentTrack } from "../environment.js";
+import { type DerivedSource, type EnvironmentTrack, type KeptInput, type NxEnvironment } from "../environment.js";
 import { NxFragment, evalNode, type EngineHooks, type EvalContext, type Evaluation } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
-import { type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
+import { NxIrRuntimeError, type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
-import type { SOp } from "./encode.js";
-import { type FieldRef, type ScopeRef } from "./live.js";
+import type { SOp } from "./commit.js";
+import { Live, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
-import { NodeRuns, Tables } from "./tables.js";
+import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js";
+import { Journaled, type CompRef } from "./journal.js";
+import type { Placing } from "./identity.js";
+import { type VariantId } from "./kept.js";
+/** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
+export interface Reads {
+    readonly cells: readonly CellRef[];
+    readonly inputs: readonly KeptInput[];
+    readonly overridden: boolean;
+    readonly captured: boolean;
+}
 export declare function internal(message: string): never;
 /** What the engine does with a node when the evaluator reaches it. */
 export declare const Class: {
@@ -76,6 +86,14 @@ export interface HoleInfo {
     readonly wraps: boolean;
     /** Whether the hole gives the items of a content list. */
     readonly layout: boolean;
+    /**
+     * For an items hole, the entries of its content list in position order, each one item
+     * (`undefined`) or the stream hole that gives its items, and which entry the hole is.
+     */
+    readonly list: {
+        readonly entries: readonly (number | undefined)[];
+        readonly at: number;
+    } | undefined;
     /** The declared field the hole's value is normalized at, for a node that is not an element. */
     readonly field: FieldRef | undefined;
     readonly src: Src;
@@ -121,6 +139,10 @@ export interface StreamInfo {
     /** The lowest IR hole each stream hole's source names. */
     readonly first: number[];
     readonly addressable: number;
+    /** The id each stream node takes, as an offset from the instance's base, for a node that is addressable. */
+    readonly offsets: readonly (number | undefined)[];
+    /** The stream holes in the order of the IR template's hole list, which a flush visits them in. */
+    readonly order: readonly number[];
 }
 /** What a lazy node derives to: a stream template, or an authored component whose body's output goes in its place. */
 export type Stream = StreamInfo | "component";
@@ -187,6 +209,10 @@ export declare class Statics {
     template(module: number, template: number): IrTemplate | undefined;
     shapes(module: number): [string, string[]][];
     captures(linked: LinkedModule, node: number): boolean;
+    /** The exact read node `node` of `linked` is, if it is one: found from the image once. */
+    exact(linked: LinkedModule, node: number): ExactRead | undefined;
+    /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
+    condition(linked: LinkedModule, node: number): ExactCondition | undefined;
     slots(linked: LinkedModule, node: number): readonly number[];
 }
 /** The statics of a program, built on its first render. A program with an image that has no templates section is refused. */
@@ -198,12 +224,18 @@ interface Flags {
     madeData: boolean;
     madeScoped: boolean;
 }
+/** What {@link Engine.noteCaches} notes: the schema in force, and how many derivations were made. */
+export interface CachesMark {
+    readonly schema: Schema;
+    readonly streams: number;
+    readonly derived: number;
+}
 /** One render: the evaluator's hooks, and what the build writes. */
 export declare class Engine implements EngineHooks {
     #private;
     readonly program: NxPreparedProgram;
-    readonly limits: SessionLimits;
-    readonly evaluation: Evaluation;
+    limits: SessionLimits;
+    evaluation: Evaluation;
     readonly bodies: HoleBodies;
     forcing: number;
     readonly statics: Statics;
@@ -212,26 +244,80 @@ export declare class Engine implements EngineHooks {
     keyNs: number;
     /** The scope of the computation running. */
     current: ScopeRef | undefined;
+    /** What the last computation to end read. */
+    reads: Reads;
+    /** The live tree the call works on. */
+    live: Live;
+    /** The items of leaves being placed, innermost last: an instance made under one is numbered among those the item placed. */
+    placing: Placing[];
+    /** The node id runs the call freed, which the next batch gives back. */
+    released: (readonly [number, number])[];
+    /** The node id runs the call took, in order: each run's base and then its length. */
+    taken: number[];
+    /** The runs taken for content that failed and was put back: no op names them, and they are released when the batch is written. */
+    orphans: (readonly [number, number])[];
+    /** The `ITEM_INDEX` ops of the batch, in visit order, and the realized items it releases, each by its chain of ids. */
+    itemIndex: SOp[];
+    itemRelease: (readonly number[])[];
+    /** The element fields whose value the call changed, by node and field, in the order they were first changed. */
+    touched: Set<number>;
+    touchedLog: number[];
+    /** The realized items that failed in the flush, in visit order. */
+    itemFailures: (readonly [number, NxIrRuntimeError])[];
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
     readonly flags: Flags;
-    readonly runs: NodeRuns;
-    readonly tables: Tables<unknown>;
-    readonly ops: SOp[];
-    liveNodes: number;
-    /**
-     * Whether the output already holds more nodes than `maxLiveNodes` allows. Nothing a first build
-     * does takes a node away, so the call can only fail from here on: at the event the fuel runs out
-     * at, at an error of the program, or at the end with `maxLiveNodes`. The build goes on as before,
-     * with every evaluation and every charge, so that it fails as the Rust runtime does, and keeps
-     * nothing more of what it builds: what it holds stops growing at the limit, whatever the fuel.
-     */
-    pastLiveNodes: boolean;
+    tables: Journaled<unknown>;
+    ops: SOp[];
+    /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
+    keeping: boolean;
+    /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
+    links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[];
+    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    exactReads: number;
+    /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
+    runDeferred: boolean;
+    /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
+    owedRuns: boolean;
     constructor(program: NxPreparedProgram, limits: SessionLimits, evaluation: Evaluation, bodies: HoleBodies);
     get schema(): Schema;
-    /** Counts `count` more live nodes. Past `maxLiveNodes` the build keeps no output: see {@link pastLiveNodes}. */
+    /**
+     * Counts `count` more live nodes, created at once: one for a node of data, a template instance's
+     * nodes together. The count is checked each time it rises, so the call fails while creating what
+     * takes it above `maxLiveNodes`, as the Rust runtime's does.
+     */
     count(count: number): void;
-    /** Adds an op to the batch, unless the build keeps no output. */
+    /** Counts `count` more live items, created at once: a row of a for block, or the items of a leaf. */
+    countItems(count: number): void;
+    /** Adds an op to the batch. */
     emit(op: SOp): void;
+    /** Starts the output of a call: no op, nothing freed, taken or released, and no item touched or failed. */
+    beginOutput(): void;
+    /** Notes that the call changed field `field` of node `node`. */
+    touch(node: number, field: number): void;
+    /** Whether the call changed field `field` of node `node`. */
+    isTouched(node: number, field: number): boolean;
+    /**
+     * Notes the schema and the derivations in force, for a call that may fail: Rust's session gives
+     * each call a copy of its caches and takes them back only when the call succeeds. The schema is
+     * no longer this engine's to write, so a call that extends it copies it first, and the noted one
+     * stays as it was.
+     */
+    noteCaches(): CachesMark;
+    /** Puts back what {@link noteCaches} noted: a call that failed extended nothing. */
+    restoreCaches(mark: CachesMark): void;
+    /**
+     * @internal What a dump says of the caches, in the metered build: each type the schema holds
+     * beyond the program's, or with more fields than the program's has, and the derivations made; and
+     * how a copy of a session takes another engine's caches.
+     */
+    static readonly internals: {
+        /**
+         * Gives `engine` the caches of `other`, for a copy of a session: the schema shared until
+         * either extends it, the derivations copied, and the counts by site.
+         */
+        copyCaches(engine: Engine, other: Engine): void;
+        dump(engine: Engine): unknown;
+    } | undefined;
     elementType(ns: number, tag: string): number;
     elementField(key: number, name: string): number;
     module(linked: LinkedModule): number;
@@ -246,7 +332,7 @@ export declare class Engine implements EngineHooks {
     leave(outer: unknown): void;
     iteration(_context: EvalContext, _nodeIndex: number): void;
     derived<T>(_context: EvalContext, linked: LinkedModule, declaration: PreparedDeclaration, work: () => T): T;
-    madeHandler(_capturesOverrides: boolean): void;
+    madeHandler(capturesOverrides: boolean): unknown;
     /**
      * A fragment evaluated as ordinary evaluation evaluates its construction. Markup is evaluated in
      * the environment of the operation that forces it, with the overrides stamped on it since
@@ -255,13 +341,59 @@ export declare class Engine implements EngineHooks {
      * the fragment was made under.
      */
     forced(context: EvalContext, fragment: NxFragment): NxCanonicalValue;
+    /**
+     * The frame a fragment's nodes read: what it captured, and for the slots it left to its scope
+     * the scope's cells as they stand, each a read of the computation running.
+     */
+    fragmentFrame(fragment: NxFragment): NxCanonicalValue[];
+    /** The nodes the call detached, which its batch frees. */
+    frees: number[];
+    /** Creates a data node; `place.ts` sets it. */
+    create: (type: number | undefined, fields: readonly (readonly [number, Placed])[], named: readonly (readonly [string, Placed])[]) => Placed;
+    /**
+     * Adds the keys of the environment values `entries` set to `keys`, and returns whether every
+     * entry was understood.
+     */
+    entryKeys(_entries: readonly NxCanonicalValue[], _keys: Set<string>): boolean;
+    /**
+     * The keys of the root values that differ between two environments of the host, or `undefined`
+     * when the two are the same as written.
+     */
+    changedRoots(old: NxEnvironment, now: NxEnvironment): ReadonlySet<string> | undefined;
+    /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
+    recordHolds(at: CompRef, comp: Comp): boolean;
+    /** Writes a cell during a flush; the flush sets it. */
+    write: (cell: CellRef, value: NxCanonicalValue) => void;
+    /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
+    markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
+    /** The state a component instance starts from in place of its defaults, when the call rebuilds what it held. */
+    seeded: (id: Id, state: readonly NxCanonicalValue[]) => NxCanonicalValue[] | undefined;
+    /** Records what the last computation to end read as the record of `at`, and clears its mark. */
+    record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
-    inEnvironment<T>(context: EvalContext, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+    inEnvironment<T>(context: EvalContext, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: (context: EvalContext) => T): T;
+    /**
+     * The kept variant of `key` this use may take, entered into the call's own reuse, or `undefined`
+     * when the session keeps none valid here or the call keeps nothing.
+     */
     takeKept(evaluation: Evaluation, key: unknown, start: number): {
         value: NxCanonicalValue;
     } | undefined;
+    /** Starts a call: what an earlier call found valid at its places is forgotten. */
+    beginCall(keeping: boolean): void;
+    /**
+     * Ends a call that keeps results: the store takes the revisions the call found variants valid at
+     * and the records it wrote or dropped, and drops every variant nothing holds an edge to. A call
+     * that fails does not come here, and its tree, with what it kept, is dropped.
+     */
+    endCall(): void;
+    /** A new revision of the environment, in which the root values of `keys` changed. */
+    changeRoots(keys: ReadonlySet<string>): void;
     beginDerived(): unknown;
-    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, _start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
+    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): {
+        readonly variant: VariantId | undefined;
+        readonly reusable: boolean;
+    };
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     stream(module: number, template: number, tnode: number, ns: number): Stream;
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
@@ -272,6 +404,17 @@ export declare class Engine implements EngineHooks {
      * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
      * frame.
      */
+    /**
+     * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
+     * its reads as {@link run} would: the cells of the slots it reads, known from the
+     * image, and nothing else, since it reads no environment value and makes nothing. Returns
+     * {@link INEXACT}, with nothing changed, wherever ordinary evaluation must decide; the caller
+     * then runs the node with {@link run}.
+     *
+     * <para>It builds no frame and no context and holds no track of what is read, which is most of
+     * what a computation costs a first build (the design's *As built (part C1)*).</para>
+     */
+    exact(read: ExactRead, scope: ScopeRef, block: Id): NxCanonicalValue | typeof INEXACT;
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;
@@ -280,8 +423,22 @@ export declare class Engine implements EngineHooks {
     /** Runs `work` as no computation: what it makes belongs to no scope. */
     outside<T>(work: () => T): T;
 }
-/** The frame of a scope: each slot the scope binds, as a frame a computation may write to. */
-export declare function frameOf(scope: ScopeRef): NxCanonicalValue[];
+/** The frame of a scope, the cell each of its slots came from, and which slots are the owner's state. */
+export interface Framed {
+    readonly frame: NxCanonicalValue[];
+    readonly origins: (CellRef | undefined)[];
+    readonly state: readonly [number, number];
+}
+/**
+ * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
+ * nearest first, as a frame a computation may write to.
+ *
+ * <para>The scopes are walked once, into two lists every walk shares, and the frame and its
+ * origins are each one copy of the part bound. A computation runs over a frame of its own, and a
+ * first build runs several for every row, so what this allocates was a large part of what a build
+ * allocates (the design's *As built (part C1)*).</para>
+ */
+export declare function frameOf(live: Live, scope: ScopeRef): Framed;
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
  * NaN the same as nothing.

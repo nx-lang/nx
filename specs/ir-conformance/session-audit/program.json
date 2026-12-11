@@ -1,0 +1,346 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [
+    {
+      "module": "main.nx",
+      "function": "dropped"
+    },
+    {
+      "module": "main.nx",
+      "function": "placedFailing",
+      "case": "divides",
+      "arguments": [],
+      "fails": true
+    },
+    {
+      "module": "main.nx",
+      "function": "memberRead",
+      "case": "n",
+      "arguments": [
+        "n"
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "madeAlike",
+      "case": "n",
+      "arguments": [
+        "n"
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "threeRows"
+    },
+    {
+      "module": "main.nx",
+      "function": "boxedMarkup"
+    },
+    {
+      "module": "main.nx",
+      "function": "boxedPieces"
+    },
+    {
+      "module": "main.nx",
+      "function": "boxedText"
+    },
+    {
+      "module": "main.nx",
+      "function": "boxedChoice"
+    },
+    {
+      "module": "main.nx",
+      "function": "throughBodies"
+    },
+    {
+      "module": "main.nx",
+      "function": "recordOfMarkup"
+    },
+    {
+      "module": "main.nx",
+      "function": "viaMember"
+    },
+    {
+      "module": "main.nx",
+      "function": "viaApply"
+    },
+    {
+      "module": "main.nx",
+      "function": "diffAlike"
+    },
+    {
+      "module": "main.nx",
+      "function": "diffUnlike"
+    },
+    {
+      "module": "main.nx",
+      "function": "diffForced"
+    },
+    {
+      "module": "main.nx",
+      "function": "diffDeferred"
+    },
+    {
+      "module": "main.nx",
+      "function": "diffOther"
+    },
+    {
+      "module": "main.nx",
+      "function": "patternOverMarkup"
+    },
+    {
+      "module": "main.nx",
+      "function": "labelTwice"
+    },
+    {
+      "module": "main.nx",
+      "function": "labelMixed"
+    },
+    {
+      "module": "main.nx",
+      "function": "sameList"
+    },
+    {
+      "module": "main.nx",
+      "function": "otherList"
+    },
+    {
+      "module": "main.nx",
+      "function": "sameRecord"
+    },
+    {
+      "module": "main.nx",
+      "function": "otherRecord"
+    },
+    {
+      "module": "main.nx",
+      "function": "namespaced"
+    },
+    {
+      "module": "main.nx",
+      "function": "ranged"
+    },
+    {
+      "module": "main.nx",
+      "function": "keyInFunction"
+    },
+    {
+      "module": "main.nx",
+      "function": "hosted",
+      "case": "defaulted",
+      "arguments": [
+        {
+          "$type": "Card"
+        }
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "hosted",
+      "case": "titled",
+      "arguments": [
+        {
+          "$type": "Card",
+          "title": "Hi"
+        }
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "hosted",
+      "case": "outOfOrder",
+      "arguments": [
+        {
+          "$type": "Entry",
+          "name": "seven",
+          "id": 7
+        }
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelPlain"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelDerived"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelGated"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelProvided"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelInBlock"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelInExpression"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelFormula"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelUpdated"
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelNested",
+      "case": "zero",
+      "arguments": [
+        0
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelNested",
+      "case": "one",
+      "arguments": [
+        1
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "fuelNested",
+      "case": "two",
+      "arguments": [
+        2
+      ]
+    },
+    {
+      "module": "main.nx",
+      "function": "greeted"
+    }
+  ],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Root",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Gated",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Rows",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "PairRows",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "PlacedPage",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Written",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Badges",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Carded",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Props",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Saving",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Called",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Readers",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "KeptPlain",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Kept",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Defaulted",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "FromEnvironment",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Both",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Bodies",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Cards",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Owner",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Records",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Shapes",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Linked",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Owed",
+      "batches": []
+    }
+  ]
+}

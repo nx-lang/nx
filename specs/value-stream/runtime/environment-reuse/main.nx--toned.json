@@ -1,0 +1,26 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "environment-reuse",
+  "root": "toned",
+  "steps": [
+    { "setEnvironment": { "colorMode": "light" } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "light", "highContrast": false } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "dark", "highContrast": false } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "dark", "highContrast": true } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "dark", "highContrast": true, "locale": "fr-FR" } },
+    { "flush": true },
+    { "setEnvironment": { "colorMode": "light", "highContrast": true } },
+    { "flush": true },
+    { "setEnvironment": { "highContrast": true } },
+    { "flush": true },
+    { "setEnvironment": {} },
+    { "flush": true }
+  ]
+}

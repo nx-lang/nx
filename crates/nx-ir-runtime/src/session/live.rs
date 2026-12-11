@@ -487,6 +487,9 @@ pub(crate) struct Live {
     /// The kept derived results, their revisions and their reverse indexes.
     pub kept: Arc<crate::kept::Store>,
     pub live_nodes: u64,
+    /// The rows of for blocks and the items of leaves the tree holds: what `maxLiveItems`
+    /// bounds.
+    pub live_items: u64,
     /// The slot of each realized item, by item id: `NO_SLOT` for an id that is not realized.
     items: Pages<Id>,
     /// The item ids below the length of `items` that are not realized.
@@ -527,6 +530,7 @@ impl Default for Live {
             runs: Arc::new(NodeRuns::new()),
             kept: Arc::new(crate::kept::Store::default()),
             live_nodes: 0,
+            live_items: 0,
             items: Pages::default(),
             items_free: Arc::new(BTreeSet::new()),
             sequence: 0,
@@ -538,6 +542,23 @@ impl Default for Live {
 impl Live {
     pub(crate) fn get(&self, id: Id) -> Option<&Slot> {
         self.slots.get(id as usize)?.as_deref()
+    }
+
+    /// The rows and leaf items the tree holds, counted by walking every slot: what
+    /// `live_items` must equal.
+    pub(crate) fn counted_items(&self) -> u64 {
+        self.slots
+            .iter()
+            .flatten()
+            .map(|slot| match &slot.kind {
+                Kind::Row(_) => 1,
+                Kind::Block(block) => match &block.kind {
+                    BlockKind::Leaf { items } => items.len() as u64,
+                    _ => 0,
+                },
+                _ => 0,
+            })
+            .sum()
     }
 
     // ------------------------------------------------------------------------ realized items

@@ -14,6 +14,8 @@ export const NX_DEFAULT_MAX_INSTANCE_DEPTH = 500;
 export const NX_DEFAULT_MAX_COMPONENT_DEPTH = 100;
 /** The default of {@link NxSessionOptions.maxLiveNodes}: one million nodes. */
 export const NX_DEFAULT_MAX_LIVE_NODES = 1_000_000;
+/** The default of {@link NxSessionOptions.maxLiveItems}: four million rows and leaf items. */
+export const NX_DEFAULT_MAX_LIVE_ITEMS = 4_000_000;
 /** The default of {@link NxSessionOptions.maxBatchCells}: 16,777,216 cells. */
 export const NX_DEFAULT_MAX_BATCH_CELLS = 1 << 24;
 
@@ -32,13 +34,21 @@ export interface NxSessionOptions extends NxRuntimeOptions {
   /** How deeply component instances may nest, counting an instance and every one above it. */
   readonly maxComponentDepth?: number;
   /**
-   * The most nodes that may be live in the stream after the batch. It is checked when the build
-   * ends, and it bounds what the build holds of its placed output: past it the build keeps nothing
-   * more of that output while it runs on to the failure, at the fuel, at an error of the program or
-   * at this limit. A value the program builds whole before placing it is bounded only by the fuel.
+   * The most nodes that may be live in the stream. The count is checked each time it rises, by
+   * what is created at once (a node of data, or a template instance's nodes together), so the call
+   * fails while creating what takes it above the limit, holding at most the limit and those nodes.
    */
   readonly maxLiveNodes?: number;
-  /** The most cells the batch may hold. */
+  /**
+   * The most rows of for blocks and items of leaves (a value hole's items among them) the render
+   * may hold, checked as `maxLiveNodes` is: it bounds a loop that makes no node. A value the
+   * program builds whole before placing it is bounded by `maxRangeLength` and the fuel.
+   */
+  readonly maxLiveItems?: number;
+  /**
+   * The most cells a batch a session hands to a host may hold. `renderOnce`, which hands no batch
+   * to a host, is not bound by it.
+   */
   readonly maxBatchCells?: number;
 }
 
@@ -48,6 +58,7 @@ export interface SessionLimits {
   readonly maxInstanceDepth: number;
   readonly maxComponentDepth: number;
   readonly maxLiveNodes: number;
+  readonly maxLiveItems: number;
   readonly maxBatchCells: number;
   readonly maxCallDepth: number;
   readonly maxRangeLength: number;
@@ -60,6 +71,7 @@ const defaults = {
   maxInstanceDepth: NX_DEFAULT_MAX_INSTANCE_DEPTH,
   maxComponentDepth: NX_DEFAULT_MAX_COMPONENT_DEPTH,
   maxLiveNodes: NX_DEFAULT_MAX_LIVE_NODES,
+  maxLiveItems: NX_DEFAULT_MAX_LIVE_ITEMS,
   maxBatchCells: NX_DEFAULT_MAX_BATCH_CELLS,
   maxCallDepth: NX_DEFAULT_MAX_CALL_DEPTH,
   maxRangeLength: NX_DEFAULT_MAX_RANGE_LENGTH,
@@ -82,6 +94,7 @@ export function readSessionLimits(options: NxSessionOptions): SessionLimits {
     maxInstanceDepth: read("maxInstanceDepth") ?? defaults.maxInstanceDepth,
     maxComponentDepth: read("maxComponentDepth") ?? defaults.maxComponentDepth,
     maxLiveNodes: read("maxLiveNodes") ?? defaults.maxLiveNodes,
+    maxLiveItems: read("maxLiveItems") ?? defaults.maxLiveItems,
     maxBatchCells: read("maxBatchCells") ?? defaults.maxBatchCells,
     maxCallDepth: read("maxCallDepth") ?? defaults.maxCallDepth,
     maxRangeLength: read("maxRangeLength") ?? defaults.maxRangeLength,

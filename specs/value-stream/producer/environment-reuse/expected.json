@@ -170,6 +170,23 @@
       }
     ]
   },
+  "main.nx::toned": {
+    "source": "environment-reuse/main.nx::toned",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "accent": {
+            "string": "blue"
+          },
+          "tone": {
+            "string": "soft"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
   "main.nx::unrelatedOverride": {
     "source": "environment-reuse/main.nx::unrelatedOverride",
     "values": [

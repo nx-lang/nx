@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 21,
+    "liveItems": 11,
     "liveNodes": 5,
     "meter": {
       "flushes": [
@@ -163,11 +164,13 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 11,
       "liveNodes": 5,
       "meter": {
         "flushes": [
@@ -186,6 +189,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -252,6 +256,7 @@
     {
       "batch": true,
       "fuel": 21,
+      "liveItems": 11,
       "liveNodes": 5,
       "meter": {
         "flushes": [
@@ -335,6 +340,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "report": {
         "all": false,
         "below": [],

@@ -29,61 +29,50 @@ import {
   type Value
 } from "@nx-lang/value-stream";
 
-const NAMESPACES = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
-const FORM_TAGS = new Set(["input", "select", "textarea", "option"]);
-const PROPERTY_FIELDS = new Set(["value", "checked", "selected"]);
+import {
+  defaultReport,
+  Delegation,
+  disposeAll,
+  dispatchValue,
+  isProperty,
+  listenedArgs,
+  makeSetter,
+  NAMESPACES,
+  propertyText,
+  reportSafely,
+  type AttrValue,
+  type DispatchArg,
+  type ExternalContext,
+  type ExternalFactory,
+  type ExternalView,
+  type HostField,
+  type Setter
+} from "./shared.js";
+
+export type {
+  DispatchArg,
+  ExternalContext,
+  ExternalFactory,
+  ExternalView,
+  Handler,
+  HostField,
+  ListenArgs
+} from "./shared.js";
+
 const ANONYMOUS_BASE = 2 ** 32;
-
-/** A field value as an external-component factory sees it. */
-export type HostField =
-  | null
-  | boolean
-  | bigint
-  | number
-  | string
-  | Node
-  | Handler
-  | readonly HostField[]
-  | { readonly [name: string]: HostField };
-
-/** A handler field's value: the token to dispatch and the name of its action type. */
-export interface Handler {
-  readonly token: number;
-  readonly action: string;
-}
-
-/** An action field's value as a factory passes it to `dispatch`. */
-export type DispatchArg = boolean | bigint | number | string | readonly DispatchArg[] | DispatchValue;
-
-/** What a factory receives. `fields` is always current. */
-export interface ExternalContext {
-  /** The external component's type name. */
-  readonly type: string;
-  /** The node's fields by name: nodes as their DOM nodes, cases as their names, `empty` as `[]`. */
-  readonly fields: Readonly<Record<string, HostField>>;
-  /**
-   * Sends a dispatch for the handler in field `field`, with an action value built from `args` by
-   * the action type's field names. Returns `false`, sending nothing, when the field holds no handler.
-   */
-  dispatch(field: string, args?: Readonly<Record<string, DispatchArg>>): boolean;
-}
-
-/** What a factory returns: its DOM node, and how it follows field changes. */
-export interface ExternalView {
-  readonly node: Node;
-  /** Called once at the end of a batch that changed the node's fields. */
-  update?(fields: Readonly<Record<string, HostField>>): void;
-  /** Called when the node is freed or the session resets. */
-  dispose?(): void;
-}
-
-export type ExternalFactory = (context: ExternalContext) => ExternalView | Node;
 
 export interface DomApplierOptions {
   /** External-component factories by type name. */
   readonly components?: Readonly<Record<string, ExternalFactory>>;
   /** Receives each dispatch batch the applier encodes. */
   readonly send?: (bytes: Uint8Array) => void;
+  /**
+   * Receives the first error a factory view's `dispose` threw during a reset, once every other
+   * view has been disposed and the reset's batch applied. A handler that throws does not fail the
+   * reset: what it throws goes to the default. The default is `reportError` where the platform
+   * defines it and `console.error` where it does not.
+   */
+  onError?(error: unknown): void;
 }
 
 /** Counters that tests and benchmarks read. */
@@ -91,8 +80,6 @@ export interface DomApplierStats {
   templatesBuilt: number;
   templateClones: number;
 }
-
-type Setter = (el: Element, value: MValue | null) => void;
 
 interface DType {
   readonly kind: number;
@@ -178,6 +165,7 @@ export class DomApplier {
   private readonly doc: Document;
   private readonly components: Readonly<Record<string, ExternalFactory>>;
   private readonly send: (bytes: Uint8Array) => void;
+  private readonly report: (error: unknown) => void;
   private started = false;
   private broken: string | null = null;
   private epoch = 0;
@@ -188,7 +176,11 @@ export class DomApplier {
   private templates: DTemplate[] = [];
   private nodes = new Map<number, DNode>();
   private nextAnonymous = ANONYMOUS_BASE;
-  private pendingSelects: [Element, MValue | null][] = [];
+  private pendingSelects: [Element, AttrValue][] = [];
+  private readonly deferSelect = (el: Element, value: AttrValue): void => {
+    this.pendingSelects.push([el, value]);
+  };
+  private readonly delegation: Delegation;
   private dirty = new Set<DNode>();
   /** Every node rendered by a factory, so a reset can dispose it even when it has no id. */
   private views = new Set<DNode>();
@@ -200,6 +192,13 @@ export class DomApplier {
     this.doc = container.ownerDocument;
     this.components = options.components ?? {};
     this.send = options.send ?? (() => {});
+    this.report = options.onError ?? defaultReport;
+    this.delegation = new Delegation(container);
+  }
+
+  /** The event types the container has a delegated listener for, one listener each. */
+  get listenedTypes(): readonly string[] {
+    return this.delegation.listenedTypes;
   }
 
   /** Why the session is broken, or `null`. A broken session takes only a reset batch. */
@@ -232,8 +231,9 @@ export class DomApplier {
       this.broken = `op ${itemOp}: a DOM host does not take realized-item ops (${name})`;
       throw new StreamError(this.broken);
     }
+    let disposeFailure: { error: unknown } | null = null;
     if (batch.header.reset) {
-      this.clear();
+      disposeFailure = this.clear();
     }
     try {
       this.applyContents(batch);
@@ -242,6 +242,12 @@ export class DomApplier {
       this.pendingSelects = [];
       this.dirty.clear();
       throw error;
+    } finally {
+      // Once the new page is built: a handler that writes into the container would otherwise be
+      // overwritten by the reset.
+      if (disposeFailure !== null) {
+        reportSafely(this.report, disposeFailure.error);
+      }
     }
   }
 
@@ -265,19 +271,21 @@ export class DomApplier {
     }
   }
 
-  private clear(): void {
+  /** Empties the applier and the container, and returns the first error a `dispose` threw. */
+  private clear(): { error: unknown } | null {
     // Every node of the old session is freed, so a context a factory kept cannot dispatch into the
     // new one, where its token and type id would mean something else.
     for (const node of this.nodes.values()) {
       node.freed = true;
     }
-    for (const node of this.views) {
+    // The tables are emptied before any `dispose` runs, so a `dispose` that throws leaves a
+    // consistent applier and no view is disposed twice.
+    const views = this.views;
+    for (const node of views) {
       node.freed = true;
-      node.view?.dispose?.();
     }
-    this.views.clear();
+    this.views = new Set();
     this.pendingSelects = [];
-    this.container.replaceChildren();
     this.broken = null;
     this.dispatchSequence = 0;
     this.strings = [];
@@ -285,7 +293,10 @@ export class DomApplier {
     this.templates = [];
     this.nodes = new Map();
     this.nextAnonymous = ANONYMOUS_BASE;
-    this.dirty.clear();
+    this.dirty = new Set();
+    const disposed = disposeAll([...views].map((node) => node.view));
+    this.container.replaceChildren();
+    return disposed.failed ? { error: disposed.error } : null;
   }
 
   private applyContents(batch: Batch): void {
@@ -316,13 +327,20 @@ export class DomApplier {
       this.strings.fill(null, first, first + count);
     }
     for (const [el, value] of this.pendingSelects) {
-      (el as HTMLSelectElement).value = propertyText(value, this.types);
+      (el as HTMLSelectElement).value = propertyText(value);
     }
     this.pendingSelects = [];
-    for (const node of this.dirty) {
+    // Taken before the loop: a view's `update` may dispatch, and a batch applied from there must
+    // not update this batch's views again. A view the nested batch freed is skipped, so no `update`
+    // comes after a `dispose`.
+    const dirty = this.dirty;
+    this.dirty = new Set();
+    for (const node of dirty) {
+      if (node.freed === true) {
+        continue;
+      }
       node.view?.update?.(this.hostFields(node));
     }
-    this.dirty.clear();
   }
 
   private string(id: number): string {
@@ -352,7 +370,7 @@ export class DomApplier {
       if ((field.flags & FIELD_FLAG_CONTENT) !== 0) {
         return "content" as const;
       }
-      return this.makeSetter(entry.ns === 0 ? name : "", field.name, field.valueKind);
+      return makeSetter(entry.ns === 0 ? name : "", field.name, field.valueKind, this.deferSelect);
     });
     this.types[entry.id] = {
       kind: entry.kind,
@@ -365,67 +383,25 @@ export class DomApplier {
     };
   }
 
-  /** One field's setter, following the spec's setter table. */
-  private makeSetter(htmlTag: string, name: string, valueKind: number): Setter | null {
-    if (
-      valueKind === ValueKind.node ||
-      valueKind === ValueKind.record ||
-      valueKind === ValueKind.handler ||
-      valueKind === ValueKind.function
-    ) {
+  /** A value as the setter table reads it. */
+  private attrOf(value: MValue | null): AttrValue {
+    if (value === null) {
       return null;
     }
-    const types = this.types;
-    if (PROPERTY_FIELDS.has(name) && FORM_TAGS.has(htmlTag)) {
-      if (name === "value") {
-        if (htmlTag === "select") {
-          return (el, value) => {
-            this.pendingSelects.push([el, value]);
-          };
-        }
-        return (el, value) => {
-          (el as HTMLInputElement).value = propertyText(value, types);
-        };
-      }
-      return (el, value) => {
-        (el as unknown as Record<string, boolean>)[name] = value !== null && value.k === "bool" && value.v;
-      };
+    switch (value.k) {
+      case "bool":
+        return value.v;
+      case "int":
+        return value.v.toString();
+      case "float":
+        return String(value.v);
+      case "case":
+        return this.types[value.type]!.cases[value.index]!;
+      case "string":
+        return value.v;
+      default:
+        return null;
     }
-    return (el, value) => {
-      if (value === null) {
-        el.removeAttribute(name);
-        return;
-      }
-      switch (value.k) {
-        case "empty":
-          el.removeAttribute(name);
-          return;
-        case "bool":
-          if (value.v) {
-            el.setAttribute(name, "");
-          } else {
-            el.removeAttribute(name);
-          }
-          return;
-        case "int":
-          el.setAttribute(name, value.v.toString());
-          return;
-        case "float":
-          el.setAttribute(name, String(value.v));
-          return;
-        case "case":
-          el.setAttribute(name, types[value.type]!.cases[value.index]!);
-          return;
-        case "string":
-          el.setAttribute(name, value.v);
-          return;
-        default:
-          // A value the table does not map (a list, a record, a node) removes the attribute, so the
-          // attribute never shows a value the field no longer holds.
-          el.removeAttribute(name);
-          return;
-      }
-    };
   }
 
   private resolve(value: Value): MValue {
@@ -546,7 +522,19 @@ export class DomApplier {
       get fields() {
         return applier.hostFields(node);
       },
-      dispatch: (field, args) => this.dispatchFrom(node, field, args ?? {})
+      dispatch: (field, args) => this.dispatchFrom(node, field, args ?? {}),
+      listen: (element, type, field, args) => {
+        // A context kept past its node's free or a reset adds no listener back.
+        if (node.freed === true) {
+          return;
+        }
+        this.delegation.listen(element, type, (event) => {
+          const fields = listenedArgs(args, event);
+          if (fields !== null) {
+            this.dispatchFrom(node, field, fields);
+          }
+        });
+      }
     };
     const made = factory(context);
     const view: ExternalView = "nodeType" in made ? { node: made } : made;
@@ -625,7 +613,7 @@ export class DomApplier {
       if (setter === "content") {
         this.replaceItems(node.dom as Element, value);
       } else if (setter !== null && setter !== undefined) {
-        setter(node.dom as Element, value);
+        setter(node.dom as Element, this.attrOf(value));
       }
     } else if (node.view !== undefined) {
       this.dirty.add(node);
@@ -659,7 +647,7 @@ export class DomApplier {
         // An attribute or property field takes the new list through its setter, as a SET would.
         const setter = type.setters[field];
         if (setter !== null && setter !== undefined && setter !== "content") {
-          setter(node.dom as Element, value);
+          setter(node.dom as Element, this.attrOf(value));
         }
         return;
       }
@@ -885,10 +873,10 @@ export class DomApplier {
         } else if (setter !== null && setter !== undefined) {
           for (const e of plan.entries) {
             if (e.e === "static") {
-              if (PROPERTY_FIELDS.has(type.fields[plan.field]!.name) && FORM_TAGS.has(type.tag)) {
+              if (isProperty(type.tag, type.fields[plan.field]!.name)) {
                 properties.push([index, plan.field, e.value]);
               } else {
-                setter(el, e.value);
+                setter(el, this.attrOf(e.value));
               }
             }
           }
@@ -964,13 +952,13 @@ export class DomApplier {
           el.insertBefore(dom, before);
         }
       } else if (setter !== null && setter !== undefined) {
-        setter(el, value);
+        setter(el, this.attrOf(value));
       }
     }
     for (const [tnode, field, value] of tpl.properties) {
       const setter = this.types[tpl.types[tnode]!]!.setters[field];
       if (typeof setter === "function") {
-        setter(nodes[tnode]!.dom as Element, value);
+        setter(nodes[tnode]!.dom as Element, this.attrOf(value));
       }
     }
     // Only the addressable tnodes are registered now; the others when their parent's fields are built.
@@ -1066,39 +1054,4 @@ export class DomApplier {
     this.send(batch);
     return true;
   }
-}
-
-function propertyText(value: MValue | null, types: readonly DType[]): string {
-  if (value === null) {
-    return "";
-  }
-  switch (value.k) {
-    case "string":
-      return value.v;
-    case "int":
-      return value.v.toString();
-    case "float":
-      return String(value.v);
-    case "case":
-      return types[value.type]!.cases[value.index]!;
-    default:
-      return "";
-  }
-}
-
-function dispatchValue(arg: DispatchArg): DispatchValue {
-  switch (typeof arg) {
-    case "boolean":
-      return { kind: "bool", value: arg };
-    case "bigint":
-      return { kind: "int", value: arg };
-    case "number":
-      return { kind: "float", value: arg };
-    case "string":
-      return { kind: "string", value: arg };
-  }
-  if (Array.isArray(arg)) {
-    return arg.length === 0 ? { kind: "empty" } : { kind: "list", items: arg.map(dispatchValue) };
-  }
-  return arg as DispatchValue;
 }

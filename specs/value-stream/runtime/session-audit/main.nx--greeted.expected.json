@@ -1,0 +1,200 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 5,
+    "liveItems": 2,
+    "liveNodes": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 59,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 409
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.locale"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "greeting"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "text": {
+          "string": "en hello en"
+        }
+      },
+      "record": "Label"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 2,
+      "liveNodes": 1,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 83
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "fields": {
+          "text": {
+            "string": "fr hello fr"
+          }
+        },
+        "record": "Label"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 2,
+      "liveNodes": 1,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 24,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 83
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "fields": {
+          "text": {
+            "string": "mine hello fr"
+          }
+        },
+        "record": "Label"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 2,
+      "liveNodes": 1,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 24,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 83
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "fields": {
+          "text": {
+            "string": "mine hello de"
+          }
+        },
+        "record": "Label"
+      }
+    }
+  ]
+}

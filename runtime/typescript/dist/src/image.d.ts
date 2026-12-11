@@ -261,6 +261,8 @@ export interface NxIrDiagnostic {
      * does, so a host tells an exhausted budget from runaway recursion without reading the message.
      */
     readonly limit?: NxIrLimit;
+    /** What else the host should know: the inputs a session discarded when a flush failed, by name. */
+    readonly note?: string;
     /**
      * The parameter whose argument the failure is in, by its declared name. It is present when
      * `callFunction` or `evaluateFunction` refuses a value the host passed for one parameter (a
@@ -397,6 +399,8 @@ export type PreparedDeclarationKind = {
     readonly bases: readonly NxIrReference[];
     readonly isAbstract: boolean;
     readonly updateTarget: NxIrReference | undefined;
+    /** The indexes of the fields of the type's key clause, its own or inherited, in written order; empty without one. */
+    readonly keyFields: readonly number[];
 } | {
     readonly tag: "component";
     readonly props: readonly PreparedField[];

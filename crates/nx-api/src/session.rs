@@ -52,6 +52,7 @@ struct OptionsRequest {
     max_fuel: Option<u64>,
     max_instance_depth: Option<u32>,
     max_live_nodes: Option<u64>,
+    max_live_items: Option<u64>,
     max_batch_cells: Option<u64>,
     max_call_depth: Option<u32>,
     max_component_depth: Option<u32>,
@@ -72,6 +73,9 @@ impl OptionsRequest {
         }
         if let Some(value) = self.max_live_nodes {
             options.max_live_nodes = value;
+        }
+        if let Some(value) = self.max_live_items {
+            options.max_live_items = value;
         }
         if let Some(value) = self.max_batch_cells {
             options.max_batch_cells = value;

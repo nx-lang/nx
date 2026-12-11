@@ -109,8 +109,8 @@ fn a_failed_flush_undoes_its_table_writes() {
 }
 
 fn a_failed_flush_undoes_its_table_writes_case(keep_undo: bool) {
-    // `maxLiveNodes` is checked when the engine has written everything, before the batch is
-    // encoded; `maxBatchCells` after the encoder has written its ids.
+    // `maxLiveNodes` is checked as the flush creates nodes, before the batch is encoded;
+    // `maxBatchCells` after the encoder has written its ids.
     for limit in ["maxLiveNodes", "maxBatchCells"] {
         let (mut session, mirror, mut twin) = toggled(keep_undo);
         assert!(

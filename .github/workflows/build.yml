@@ -255,6 +255,17 @@ jobs:
         cargo clippy --locked -p nx-ir-runtime -p nx-api --all-targets --features nx-ir-runtime/metered,nx-api/metered -- -D warnings
         cargo test --locked -p nx-ir-runtime --features metered
         cargo test --locked -p nx-api --features metered --test codegen_parity ir_session
+    # The differential stress (`specs/value-stream/README.md`): the stress test runs its four
+    # seeds of every scripted root once more without reloads, which the TypeScript session does
+    # not have, and writes each run as a session script with its batches and what it expects. The
+    # TypeScript runtime's tests below replay them (`test/session-stress.test.mjs`), so a batch,
+    # a count or a restored state that differs between the two runtimes fails this job. The
+    # `metered` build records the meter reports the replay compares.
+    - name: 🎲 Write the session stress runs for the TypeScript replay
+      run: cargo test --locked -p nx-ir-runtime --features metered --test session_stress
+      env:
+        NX_SESSION_STRESS_EMIT: ${{ runner.temp }}/session-stress
+        NX_SESSION_STRESS_NO_RELOAD: '1'
     # The session harness asserts what its workloads do (the fuel of a one-cell flush, that an
     # idle flush writes nothing, that every corpus root the goldens record as starting starts).
     # A short run here fails the build on a crash or a failed assertion; its timings are not
@@ -295,8 +306,12 @@ jobs:
           echo "$changed"
           exit 1
         fi
+    # `NX_SESSION_STRESS_DIR` names the stress runs written above; without it the TypeScript
+    # runtime's stress replay has nothing to run and says so.
     - name: 🧪 Test the pnpm workspace
       run: pnpm -r test
+      env:
+        NX_SESSION_STRESS_DIR: ${{ runner.temp }}/session-stress
     # The workspace's npm packages are packed at this build's version and verified the way a
     # consumer installs them, so a manifest that cannot publish fails here rather than on a release
     # tag. The version comes from the same script as the NuGet and editor-assets versions.
@@ -434,3 +449,44 @@ jobs:
       run: |
         cargo run --release --locked -p nx-api --example session_bench | tee report.txt
         { echo '## Session performance'; echo; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # The keyed js-framework-benchmark rows in headless Chromium: React 19 and Solid, vendored at a
+  # pinned upstream commit, against the NX app on sdk-wasm with DomApplier, on the TypeScript
+  # session's byte path with DomApplier and on DomSink (packages/web/bench/jfb, design D12 of
+  # add-typescript-session). One full
+  # run, its table in the job summary and its JSON uploaded. A shared runner is too noisy to hold
+  # a threshold, so the job never fails the workflow; the gate run is made on a quiet machine.
+  dom-performance:
+    name: ⏱ DOM performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    # The longest job of the workflow: a new push to a pull request cancels this job's run for the
+    # push before it. The group is this job's alone, so no other job is cancelled. A push to a
+    # branch gets a group of its own run, so its job is never cancelled or held back.
+    concurrency:
+      group: dom-performance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    # The SDK's build brings the packages the NX pages bundle: the WebAssembly module, the
+    # TypeScript runtime, the value stream and the DOM applier.
+    - name: 🛠 Build the SDK and the packages it uses
+      run: pnpm --filter "@nx-lang/sdk-wasm..." build
+    - name: 🌐 Install Chromium
+      run: pnpm --filter @nx-lang/web exec playwright-core install --with-deps chromium
+    - name: 🧪 Test that the harness refuses a non-keyed app, and the delegated flush's order
+      working-directory: packages/web
+      env:
+        NX_JFB_REQUIRE_BROWSER: 1
+      run: node --test bench/jfb/harness.test.mjs test/browser/delegation-order.test.mjs
+    - name: ⏱ Run the benchmark
+      run: pnpm --filter @nx-lang/web bench:jfb --out "$RUNNER_TEMP/jfb.json" --markdown "$GITHUB_STEP_SUMMARY"
+    - name: 📢 Upload the result
+      if: cancelled() == false
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: dom-performance
+        path: ${{ runner.temp }}/jfb.json

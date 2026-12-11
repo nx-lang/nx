@@ -72,6 +72,10 @@
     },
     {
       "module": "main.nx",
+      "function": "toned"
+    },
+    {
+      "module": "main.nx",
       "function": "deepFresh",
       "case": "atDepth",
       "arguments": [],

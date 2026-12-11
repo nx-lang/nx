@@ -1,0 +1,931 @@
+{
+  "date": "2026-12-10",
+  "commit": "546641028064e3391ceb3c2b4e372cae5dc37567",
+  "browser": "headless Chromium 158.0.8127.88",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memoryGB": 16,
+    "platform": "linux 6.18.44-fc-v1422",
+    "node": "v22.23.5"
+  },
+  "vendor": {
+    "repository": "https://github.com/krausest/js-framework-benchmark.git",
+    "commit": "c821254606a2450de0d90f5c95042ab4ab862e0b",
+    "apps": {
+      "react-hooks": {
+        "directory": "frameworks/keyed/react-hooks",
+        "license": "Apache-2.0",
+        "versions": {
+          "react": "19.2.0",
+          "react-dom": "19.2.0",
+          "scheduler": "0.27.0"
+        }
+      },
+      "solid": {
+        "directory": "frameworks/keyed/solid",
+        "license": "Apache-2.0",
+        "versions": {
+          "solid-js": "1.9.3",
+          "babel-preset-solid": "1.9.3",
+          "rollup": "4.24.3"
+        }
+      }
+    }
+  },
+  "protocol": {
+    "runs": 1,
+    "iterations": 3,
+    "create10kIterations": 1,
+    "memoryIterations": 2,
+    "slowdowns": {
+      "03_update10th1k_x16": 4,
+      "04_select1k": 4,
+      "05_swap1k": 4,
+      "06_remove-one-1k": 2,
+      "09_clear1k_x8": 4
+    },
+    "warmups": {
+      "01_run1k": 5,
+      "02_replace1k": 5,
+      "03_update10th1k_x16": 3,
+      "04_select1k": 5,
+      "05_swap1k": 5,
+      "06_remove-one-1k": 5,
+      "07_create10k": 5,
+      "08_create1k-after1k_x2": 5,
+      "09_clear1k_x8": 5
+    }
+  },
+  "rows": [
+    "01_run1k",
+    "02_replace1k",
+    "03_update10th1k_x16",
+    "04_select1k",
+    "05_swap1k",
+    "06_remove-one-1k",
+    "07_create10k",
+    "08_create1k-after1k_x2",
+    "09_clear1k_x8"
+  ],
+  "sizes": {
+    "nx-wasm": {
+      "minified": 69148,
+      "gzipped": 20522,
+      "module": {
+        "bytes": 6592545,
+        "gzipped": 2237314
+      }
+    },
+    "nx-ts": {
+      "minified": 273954,
+      "gzipped": 89525
+    },
+    "nx-sink": {
+      "minified": 264587,
+      "gzipped": 86934
+    },
+    "react": {
+      "minified": 194643,
+      "gzipped": 61195
+    },
+    "solid": {
+      "minified": 11563,
+      "gzipped": 4812
+    }
+  },
+  "apps": {
+    "react": {
+      "name": "React 19",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": true
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 69.127,
+          "runMedians": [
+            69.127
+          ],
+          "min": 62.669,
+          "max": 81.124,
+          "iterations": [
+            62.669,
+            69.127,
+            81.124
+          ],
+          "script": {
+            "median": 18.376,
+            "min": 15.451,
+            "max": 21.018,
+            "n": 3
+          }
+        },
+        "02_replace1k": {
+          "value": 87.133,
+          "runMedians": [
+            87.133
+          ],
+          "min": 75.445,
+          "max": 89.133,
+          "iterations": [
+            89.133,
+            75.445,
+            87.133
+          ],
+          "script": {
+            "median": 26.551,
+            "min": 21.81,
+            "max": 34.216,
+            "n": 3
+          }
+        },
+        "03_update10th1k_x16": {
+          "value": 52.787,
+          "runMedians": [
+            52.787
+          ],
+          "min": 35.099,
+          "max": 61.639,
+          "iterations": [
+            35.099,
+            61.639,
+            52.787
+          ],
+          "script": {
+            "median": 7.719,
+            "min": 4.784,
+            "max": 23.595,
+            "n": 3
+          }
+        },
+        "04_select1k": {
+          "value": 14.279,
+          "runMedians": [
+            14.279
+          ],
+          "min": 11.401,
+          "max": 14.351,
+          "iterations": [
+            11.401,
+            14.279,
+            14.351
+          ],
+          "script": {
+            "median": 4.252,
+            "min": 2.979,
+            "max": 5.522,
+            "n": 3
+          }
+        },
+        "05_swap1k": {
+          "value": 282.666,
+          "runMedians": [
+            282.666
+          ],
+          "min": 267.273,
+          "max": 299.059,
+          "iterations": [
+            299.059,
+            267.273,
+            282.666
+          ],
+          "script": {
+            "median": 45.913,
+            "min": 42.906,
+            "max": 50.98,
+            "n": 3
+          }
+        },
+        "06_remove-one-1k": {
+          "value": 35.497,
+          "runMedians": [
+            35.497
+          ],
+          "min": 33.966,
+          "max": 37.719,
+          "iterations": [
+            35.497,
+            33.966,
+            37.719
+          ],
+          "script": {
+            "median": 3.035,
+            "min": 3.004,
+            "max": 3.295,
+            "n": 3
+          }
+        },
+        "07_create10k": {
+          "value": 952.598,
+          "runMedians": [
+            952.598
+          ],
+          "min": 952.598,
+          "max": 952.598,
+          "iterations": [
+            952.598
+          ],
+          "script": {
+            "median": 358.607,
+            "min": 358.607,
+            "max": 358.607,
+            "n": 1
+          }
+        },
+        "08_create1k-after1k_x2": {
+          "value": 79.284,
+          "runMedians": [
+            79.284
+          ],
+          "min": 72.643,
+          "max": 100.279,
+          "iterations": [
+            100.279,
+            72.643,
+            79.284
+          ],
+          "script": {
+            "median": 17.67,
+            "min": 16.912,
+            "max": 19.465,
+            "n": 3
+          }
+        },
+        "09_clear1k_x8": {
+          "value": 49.254,
+          "runMedians": [
+            49.254
+          ],
+          "min": 47.738,
+          "max": 50.741,
+          "iterations": [
+            49.254,
+            50.741,
+            47.738
+          ],
+          "script": {
+            "median": 43.446,
+            "min": 42.994,
+            "max": 43.807,
+            "n": 3
+          }
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 4.680427551269531,
+          "min": 4.6796417236328125,
+          "max": 4.68121337890625,
+          "n": 2
+        },
+        "wasm": null,
+        "ready": {
+          "median": 47.60000000055879,
+          "min": 46.5,
+          "max": 48.70000000111759,
+          "n": 2
+        }
+      }
+    },
+    "solid": {
+      "name": "Solid",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": true
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 62.833,
+          "runMedians": [
+            62.833
+          ],
+          "min": 62.689,
+          "max": 71.609,
+          "iterations": [
+            62.689,
+            62.833,
+            71.609
+          ],
+          "script": {
+            "median": 8.748,
+            "min": 8.375,
+            "max": 10.162,
+            "n": 3
+          }
+        },
+        "02_replace1k": {
+          "value": 67.774,
+          "runMedians": [
+            67.774
+          ],
+          "min": 56.052,
+          "max": 69.079,
+          "iterations": [
+            67.774,
+            56.052,
+            69.079
+          ],
+          "script": {
+            "median": 13.359,
+            "min": 10.946,
+            "max": 13.753,
+            "n": 3
+          }
+        },
+        "03_update10th1k_x16": {
+          "value": 52.892,
+          "runMedians": [
+            52.892
+          ],
+          "min": 41.749,
+          "max": 54.67,
+          "iterations": [
+            41.749,
+            54.67,
+            52.892
+          ],
+          "script": {
+            "median": 3.68,
+            "min": 2.843,
+            "max": 3.865,
+            "n": 3
+          }
+        },
+        "04_select1k": {
+          "value": 10.597,
+          "runMedians": [
+            10.597
+          ],
+          "min": 8.703,
+          "max": 12.745,
+          "iterations": [
+            10.597,
+            12.745,
+            8.703
+          ],
+          "script": {
+            "median": 1.467,
+            "min": 1.466,
+            "max": 1.519,
+            "n": 3
+          }
+        },
+        "05_swap1k": {
+          "value": 44.118,
+          "runMedians": [
+            44.118
+          ],
+          "min": 37.112,
+          "max": 51.09,
+          "iterations": [
+            37.112,
+            51.09,
+            44.118
+          ],
+          "script": {
+            "median": 2.367,
+            "min": 0.496,
+            "max": 9.401,
+            "n": 3
+          }
+        },
+        "06_remove-one-1k": {
+          "value": 33.873,
+          "runMedians": [
+            33.873
+          ],
+          "min": 30.362,
+          "max": 37.021,
+          "iterations": [
+            30.362,
+            33.873,
+            37.021
+          ],
+          "script": {
+            "median": 0.776,
+            "min": 0.763,
+            "max": 1.077,
+            "n": 3
+          }
+        },
+        "07_create10k": {
+          "value": 573.424,
+          "runMedians": [
+            573.424
+          ],
+          "min": 573.424,
+          "max": 573.424,
+          "iterations": [
+            573.424
+          ],
+          "script": {
+            "median": 54.828,
+            "min": 54.828,
+            "max": 54.828,
+            "n": 1
+          }
+        },
+        "08_create1k-after1k_x2": {
+          "value": 65.61,
+          "runMedians": [
+            65.61
+          ],
+          "min": 61.949,
+          "max": 74.996,
+          "iterations": [
+            74.996,
+            65.61,
+            61.949
+          ],
+          "script": {
+            "median": 7.44,
+            "min": 6.144,
+            "max": 9.263,
+            "n": 3
+          }
+        },
+        "09_clear1k_x8": {
+          "value": 24.953,
+          "runMedians": [
+            24.953
+          ],
+          "min": 17.926,
+          "max": 27.98,
+          "iterations": [
+            27.98,
+            24.953,
+            17.926
+          ],
+          "script": {
+            "median": 20.698,
+            "min": 14.273,
+            "max": 21.919,
+            "n": 3
+          }
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 3.040884017944336,
+          "min": 3.040729522705078,
+          "max": 3.0410385131835938,
+          "n": 2
+        },
+        "wasm": null,
+        "ready": {
+          "median": 26.950000000186265,
+          "min": 21.09999999962747,
+          "max": 32.80000000074506,
+          "n": 2
+        }
+      }
+    },
+    "nx-wasm": {
+      "name": "NX sdk-wasm + DomApplier",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 66.453,
+          "runMedians": [
+            66.453
+          ],
+          "min": 66.013,
+          "max": 83.342,
+          "iterations": [
+            66.453,
+            83.342,
+            66.013
+          ],
+          "script": {
+            "median": 21.058,
+            "min": 20.735,
+            "max": 27.705,
+            "n": 3
+          }
+        },
+        "02_replace1k": {
+          "value": 99.075,
+          "runMedians": [
+            99.075
+          ],
+          "min": 86.182,
+          "max": 101.013,
+          "iterations": [
+            99.075,
+            101.013,
+            86.182
+          ],
+          "script": {
+            "median": 44.164,
+            "min": 38.937,
+            "max": 46.53,
+            "n": 3
+          }
+        },
+        "03_update10th1k_x16": {
+          "value": 74.244,
+          "runMedians": [
+            74.244
+          ],
+          "min": 56.07,
+          "max": 79.372,
+          "iterations": [
+            56.07,
+            74.244,
+            79.372
+          ],
+          "script": {
+            "median": 26.079,
+            "min": 23.48,
+            "max": 27.364,
+            "n": 3
+          }
+        },
+        "04_select1k": {
+          "value": 33.207,
+          "runMedians": [
+            33.207
+          ],
+          "min": 26.454,
+          "max": 33.41,
+          "iterations": [
+            33.207,
+            26.454,
+            33.41
+          ],
+          "script": {
+            "median": 22.57,
+            "min": 18.222,
+            "max": 24.278,
+            "n": 3
+          }
+        },
+        "05_swap1k": {
+          "value": 65.554,
+          "runMedians": [
+            65.554
+          ],
+          "min": 63.719,
+          "max": 73.878,
+          "iterations": [
+            73.878,
+            65.554,
+            63.719
+          ],
+          "script": {
+            "median": 21.912,
+            "min": 21.905,
+            "max": 23.741,
+            "n": 3
+          }
+        },
+        "06_remove-one-1k": {
+          "value": 44.685,
+          "runMedians": [
+            44.685
+          ],
+          "min": 34.379,
+          "max": 47.806,
+          "iterations": [
+            44.685,
+            34.379,
+            47.806
+          ],
+          "script": {
+            "median": 10.014,
+            "min": 7.798,
+            "max": 10.384,
+            "n": 3
+          }
+        },
+        "07_create10k": {
+          "value": 773.821,
+          "runMedians": [
+            773.821
+          ],
+          "min": 773.821,
+          "max": 773.821,
+          "iterations": [
+            773.821
+          ],
+          "script": {
+            "median": 244.557,
+            "min": 244.557,
+            "max": 244.557,
+            "n": 1
+          }
+        },
+        "08_create1k-after1k_x2": {
+          "value": 98.617,
+          "runMedians": [
+            98.617
+          ],
+          "min": 80.139,
+          "max": 100.373,
+          "iterations": [
+            80.139,
+            98.617,
+            100.373
+          ],
+          "script": {
+            "median": 31.809,
+            "min": 26.928,
+            "max": 35.687,
+            "n": 3
+          }
+        },
+        "09_clear1k_x8": {
+          "value": 65.292,
+          "runMedians": [
+            65.292
+          ],
+          "min": 44.469,
+          "max": 65.997,
+          "iterations": [
+            65.292,
+            44.469,
+            65.997
+          ],
+          "script": {
+            "median": 59.834,
+            "min": 39.348,
+            "max": 59.971,
+            "n": 3
+          }
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 3.919187545776367,
+          "min": 3.8136329650878906,
+          "max": 4.024742126464844,
+          "n": 2
+        },
+        "wasm": {
+          "median": 20.6875,
+          "min": 20.6875,
+          "max": 20.6875,
+          "n": 2
+        },
+        "ready": {
+          "median": 203.8500000005588,
+          "min": 173.40000000037253,
+          "max": 234.30000000074506,
+          "n": 2
+        }
+      }
+    },
+    "nx-ts": {
+      "name": "NX TS first build, byte path + DomApplier",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "create only",
+        "run": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 102.507,
+          "runMedians": [
+            102.507
+          ],
+          "min": 95.447,
+          "max": 113.068,
+          "iterations": [
+            113.068,
+            95.447,
+            102.507
+          ],
+          "script": {
+            "median": 45.383,
+            "min": 43.959,
+            "max": 46.165,
+            "n": 3
+          }
+        },
+        "07_create10k": {
+          "value": 871.34,
+          "runMedians": [
+            871.34
+          ],
+          "min": 871.34,
+          "max": 871.34,
+          "iterations": [
+            871.34
+          ],
+          "script": {
+            "median": 302.29,
+            "min": 302.29,
+            "max": 302.29,
+            "n": 1
+          }
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 4.766633987426758,
+          "min": 4.764533996582031,
+          "max": 4.768733978271484,
+          "n": 2
+        },
+        "wasm": null,
+        "ready": {
+          "median": 55.90000000130385,
+          "min": 50.600000001490116,
+          "max": 61.20000000111759,
+          "n": 2
+        }
+      }
+    },
+    "nx-sink": {
+      "name": "NX TS first build, DomSink spike",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "create only",
+        "run": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 81.878,
+          "runMedians": [
+            81.878
+          ],
+          "min": 81.521,
+          "max": 85.324,
+          "iterations": [
+            81.878,
+            85.324,
+            81.521
+          ],
+          "script": {
+            "median": 28.814,
+            "min": 28.389,
+            "max": 31.77,
+            "n": 3
+          }
+        },
+        "07_create10k": {
+          "value": 716.201,
+          "runMedians": [
+            716.201
+          ],
+          "min": 716.201,
+          "max": 716.201,
+          "iterations": [
+            716.201
+          ],
+          "script": {
+            "median": 222.474,
+            "min": 222.474,
+            "max": 222.474,
+            "n": 1
+          }
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 4.201038360595703,
+          "min": 4.200416564941406,
+          "max": 4.20166015625,
+          "n": 2
+        },
+        "wasm": null,
+        "ready": {
+          "median": 66.34999999962747,
+          "min": 65.19999999925494,
+          "max": 67.5,
+          "n": 2
+        }
+      }
+    }
+  },
+  "factoryDom": {
+    "factories": [
+      "Command: <button#run>",
+      "Command: <button#runlots>",
+      "Command: <button#add>",
+      "Command: <button#update>",
+      "Command: <button#clear>",
+      "Command: <button#swaprows>",
+      "Rows: <tbody>"
+    ],
+    "nx": 8015,
+    "rowElements": 8000
+  },
+  "spikeEquivalence": {
+    "same": true,
+    "length": 232924
+  },
+  "engine": {
+    "ops": {
+      "median": 18.200000001117587,
+      "min": 12.099999999627471,
+      "max": 33,
+      "runs": 40
+    },
+    "batch": {
+      "median": 18.549999999813735,
+      "min": 13.199999999254942,
+      "max": 40.90000000037253,
+      "runs": 40
+    },
+    "reactScript": 18.376
+  },
+  "createParts": {
+    "1k": {
+      "build": {
+        "median": 6.400000000372529,
+        "min": 4.899999998509884,
+        "max": 17,
+        "runs": 40
+      },
+      "batch": {
+        "median": 6.75,
+        "min": 5.5,
+        "max": 17,
+        "runs": 40
+      },
+      "applier": {
+        "median": 16.550000000745058,
+        "min": 12,
+        "max": 26.5,
+        "runs": 40
+      },
+      "sink": {
+        "median": 15.349999999627471,
+        "min": 10.799999998882413,
+        "max": 32.30000000074506,
+        "runs": 40
+      }
+    },
+    "10k": {
+      "build": {
+        "median": 84.09999999962747,
+        "min": 71.90000000037253,
+        "max": 148.5,
+        "runs": 8
+      },
+      "batch": {
+        "median": 90.6000000005588,
+        "min": 74.5,
+        "max": 108.59999999962747,
+        "runs": 8
+      },
+      "applier": {
+        "median": 176.5,
+        "min": 127.69999999925494,
+        "max": 221.5,
+        "runs": 8
+      },
+      "sink": {
+        "median": 164.04999999981374,
+        "min": 138,
+        "max": 207.30000000074506,
+        "runs": 8
+      }
+    }
+  },
+  "gate": {
+    "1. geometric mean / Solid <= 1.35": "not yet (the spike has 2 of 9 rows)",
+    "2. geometric mean / React 19 <= 1.0": "not yet (the spike has 2 of 9 rows)",
+    "3. no row above 1.10 x React 19": "create 1k rows 1.18x, create 10k rows 0.75x",
+    "4. memory after 1k rows <= React 19's": "4.20 MB against 4.68 MB (a first build keeps no session state)"
+  }
+}

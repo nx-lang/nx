@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 6,
+    "liveItems": 6,
     "liveNodes": 3,
     "meter": {
       "flushes": [
@@ -151,7 +152,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
@@ -172,6 +174,7 @@
           "item": 0
         }
       ],
+      "liveItems": 8,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -182,6 +185,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "children": {
@@ -261,6 +265,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "stale": 0
     },
     {
@@ -282,6 +287,7 @@
           "item": 0
         }
       ],
+      "liveItems": 9,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -313,6 +319,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -400,7 +407,8 @@
           }
         ]
       },
-      "new": false
+      "new": false,
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -435,7 +443,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 1
     },
     {
       "batch": true,
@@ -470,6 +479,7 @@
           "item": 1
         }
       ],
+      "liveItems": 11,
       "liveNodes": 5,
       "meter": {
         "flushes": [
@@ -480,6 +490,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {
@@ -586,14 +597,16 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -635,7 +648,8 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 1
     },
     {
       "batch": false,
@@ -670,7 +684,8 @@
           }
         ]
       },
-      "new": true
+      "new": true,
+      "nextDispatchSequence": 1
     },
     {
       "batch": true,
@@ -719,6 +734,7 @@
           "item": 2
         }
       ],
+      "liveItems": 13,
       "liveNodes": 6,
       "meter": {
         "flushes": [
@@ -729,6 +745,7 @@
         ],
         "sites": []
       },
+      "nextDispatchSequence": 1,
       "value": {
         "fields": {
           "children": {

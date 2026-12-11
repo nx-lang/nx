@@ -3,10 +3,10 @@
  * patches and handlers.
  */
 import { NxOriginEntry, NxRuntimeOptions } from "./limits.js";
-import { NxPreparedModule, PreparedDeclaration } from "./image.js";
+import { NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind } from "./image.js";
 import { LinkedModule, NxPreparedProgram } from "./link.js";
 import { NxCanonicalValue, NxHostRecord, NxHostValue } from "./host.js";
-import { EvalContext, RecordOrigins } from "./evaluate.js";
+import { EvalContext, Evaluation, RecordOrigins } from "./evaluate.js";
 /**
  * A handler as the runtime holds it between the render that created it and the dispatch that
  * runs it. Opaque to hosts: it reaches them only as an `ActionHandler` record in canonical output,
@@ -30,6 +30,8 @@ export interface ActionHandlerValue {
     readonly actionSlot: number;
     /** The declaration key of the component whose body bound the handler, or `undefined` at the root. */
     readonly owner: string | undefined;
+    /** The handler node's index in that module's node table. */
+    readonly node: number;
     readonly body: number;
     /** The frame as it stood when the handler was created: the by-value capture. */
     readonly captured: readonly NxCanonicalValue[];
@@ -38,6 +40,8 @@ export interface ActionHandlerValue {
      * it was made, as `$env` entries, outermost first; `undefined` for any other.
      */
     readonly environment: readonly NxCanonicalValue[] | undefined;
+    /** In a session, the scope of the computation that made it. */
+    readonly scope?: unknown;
 }
 /**
  * A component instance: what dispatch needs to run a batch against a component that initialization
@@ -104,6 +108,14 @@ export declare function evaluateComponent(program: NxPreparedProgram | NxPrepare
 export declare function dispatchComponentActions(program: NxPreparedProgram | NxPreparedModule, instance: NxComponentInstance, batch: readonly NxHostValue[], options?: NxRuntimeOptions): ComponentDispatchResult;
 export declare function normalizeComponentState(program: NxPreparedProgram | NxPreparedModule, name: string, state: NxHostRecord, options?: NxRuntimeOptions): Record<string, NxCanonicalValue>;
 /**
+ * A frame with the prop slots left unbound, for validating state on its own: no default is
+ * evaluated there, so nothing reads a prop, and a slot that is read anyway fails as unbound
+ * rather than yielding a value the props never held.
+ */
+export declare function propsFrame(component: Extract<PreparedDeclarationKind, {
+    tag: "component";
+}>): NxCanonicalValue[];
+/**
  * Applies a patch to host-owned component state and returns the validated next state.
  *
  * The patch is either a plain partial state object or the update record of the component's state,
@@ -162,6 +174,20 @@ export declare function lengthCost(text: string): number;
  * nothing reads its count, so the walk skips the charges and whatever only a count needs.
  */
 export declare function budgeted(context: EvalContext | undefined): EvalContext | undefined;
+/**
+ * Runs a handler: the action is constructed against the record the handler accepts, the body runs
+ * over the captured frame with `action` in its slot, and, for a handler its own component
+ * dispatches, `live` names that component and its working state, whose slots the body reads
+ * instead of what was captured. The result is one record or a non-empty list of them.
+ */
+export declare function invokeHandler(program: NxPreparedProgram, handler: ActionHandlerValue, action: Readonly<Record<string, NxCanonicalValue>>, live: {
+    readonly component: Extract<PreparedDeclarationKind, {
+        tag: "component";
+    }>;
+    readonly state: Readonly<Record<string, NxCanonicalValue>>;
+} | undefined, evaluation: Evaluation): NxCanonicalValue[];
+/** Whether `value` is the update record of the state record with `stateKey`. */
+export declare function isUpdateRecordFor(value: NxCanonicalValue, program: NxPreparedProgram, stateKey: string): boolean;
 /**
  * The handlers this runtime made. A value the host passes can carry the tag a handler has, so the
  * tag does not make one: such a value is a record, entered and paid for like any other.

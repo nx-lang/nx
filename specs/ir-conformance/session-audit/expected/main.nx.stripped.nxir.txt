@@ -1,0 +1,2969 @@
+module main.nx fingerprint 6563886007579087352
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires conditional-properties-v1 update-records-v1 update-intrinsics-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v2 environment-v3 environment-v4 record-keys-v1
+entrypoints functions [dropped placedFailing pick memberRead made madeAlike row threeRows helper slot boxedMarkup boxedPieces boxedText boxedChoice throughBodies tab inBox recordOfMarkup piece otherPiece pieceTab renamed inner viaMember viaApply failing failingTab diffAlike diffUnlike diffForced diffDeferred diffOther literal patternOverMarkup labelTwice labelMixed pair otherPair boxed sameList otherList sameRecord otherRecord namespaced ranged keyedPair ids keyInFunction hosted fuelPlain fuelDerived fuelGated fuelProvided same fuelInBlock fuelInExpression fuelFormula fuelUpdated fuelNested greeted entry entries at swapped rest reversed saver built inline makes order short] components [Node Label Button Panel Frame Leaf Box Inner Outer Card Gate Root Gated Counter Rows PairRows DarkBox PlacedPage FixedBox Written Badges ToneBox Carded PropCard Props Plain Saving Called Header Body Readers KeptPlain Kept Saver Defaulted FromEnvironment A B Both TabView Bodies Cards Owner Count Records Host Nest Keep Wrap Shapes Linked Owed]
+
+component Node abstract external
+
+component Label external
+  props
+    text: string required
+
+component Button external
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+component Panel external
+  props
+    content children: object*
+
+component Frame external
+  props
+    content children: object+ required
+
+environment mode: string =
+  "light"
+
+environment tone: string =
+  "plain"
+
+environment accent: string =
+  "plain"
+
+environment other: string =
+  "o"
+
+environment locale: string =
+  "en"
+
+record Seen
+  mode: string required
+
+value zero =
+  0
+
+function dropped() =
+  <ul>
+    if false then
+      <li value=(1 idiv zero) />
+    <li value=2 />
+  </ul>
+
+function placedFailing() =
+  <ul>
+    <li value=(1 idiv zero) />
+  </ul>
+
+record Item
+  label: string required
+
+function pick(item: Item) =
+  item
+
+function memberRead(name: string) =
+  <p>
+    pick(<Item label=name />).label
+  </p>
+
+function made(name: string) =
+  <b>
+    name
+  </b>
+
+function madeAlike(name: string) =
+  (made(name) eq made(name))
+
+function row(n: int, on: boolean) =
+  <tr
+    class=if on then
+      "danger"
+    else
+      ""
+  >
+    <td>
+      n
+    </td>
+  </tr>
+
+function threeRows() =
+  <table>
+    for n in <@nx/prelude.nx:Range start=1 end=3 endInclusive=true /> yield
+      row(n, (n eq 2))
+  </table>
+
+record Slot
+  body: object required
+
+component Leaf
+  body =
+    <i>
+      env.mode
+    </i>
+
+component Box
+  props
+    content body: object+ required
+  body =
+    <div>
+      provide env.mode="box" {
+        body
+      }
+    </div>
+
+value named =
+  content {
+    <u>
+      env.mode
+    </u>
+  }
+
+function helper() =
+  content {
+    <s>
+      env.mode
+    </s>
+  }
+
+function slot() =
+  <Slot
+    body=content {
+      <em>
+        env.mode
+      </em>
+    }
+  >
+  </Slot>
+
+function boxedMarkup() =
+  provide env.mode="page" {
+    <Box>
+      content {
+        <b>
+          env.mode
+        </b>
+      }
+      <Leaf />
+    </Box>
+  }
+
+function boxedPieces() =
+  provide env.mode="page" {
+    <Box>
+      named
+      helper()
+      slot().body
+    </Box>
+  }
+
+function boxedText() =
+  provide env.mode="page" {
+    content {
+      <Box>
+        env.mode
+        content {
+          <b>
+            env.mode
+          </b>
+        }
+      </Box>
+    }
+  }
+
+function boxedChoice() =
+  provide env.mode="page" {
+    content {
+      <Box>
+        if (env.mode eq "page") then
+          <b />
+        else
+          <i />
+      </Box>
+    }
+  }
+
+component Inner
+  props
+    content body: object+ required
+  body =
+    <p>
+      provide env.mode="inner" {
+        body
+      }
+    </p>
+
+component Outer
+  props
+    content body: object+ required
+  body =
+    provide env with <env.Update
+      env.mode="outer"
+      env.tone="outer"
+    /> {
+      <Inner>
+        body
+      </Inner>
+    }
+
+function throughBodies() =
+  provide env.mode="page" {
+    <Outer>
+      content {
+        <b class=env.tone>
+          env.mode
+        </b>
+      }
+    </Outer>
+  }
+
+record Tab
+  title: string required
+  body: object required
+
+function tab() =
+  <Tab title=env.mode
+    body=content {
+      <b>
+        env.mode
+      </b>
+    }
+  >
+  </Tab>
+
+function inBox(tab: Tab) =
+  provide env.mode="box" {
+    <Frame>
+      tab
+    </Frame>
+  }
+
+function recordOfMarkup() =
+  provide env.mode="page" {
+    inBox(tab())
+  }
+
+record Holder
+  body: object required
+
+function piece(): object =
+  content {
+    <b>
+      env.mode
+    </b>
+  }
+
+function otherPiece(): object =
+  content {
+    <b class="x">
+      env.mode
+    </b>
+  }
+
+function pieceTab(): Tab =
+  <Tab title="t" body=piece() />
+
+function renamed(t: Tab): Tab =
+  apply(t, <Tab.Update title="u" />)
+
+function inner(piece: object) =
+  <i>
+    provide env.mode="inner" {
+      piece
+    }
+  </i>
+
+function viaMember() =
+  <p>
+    provide env.mode="outer" {
+      inner(pieceTab().body)
+    }
+  </p>
+
+function viaApply() =
+  <p>
+    provide env.mode="outer" {
+      inner(renamed(pieceTab()).body)
+    }
+  </p>
+
+function failing(n: int): object =
+  content {
+    <b class=env.mode size=(10 idiv n) />
+  }
+
+function failingTab(n: int): Tab =
+  <Tab title="t" body=failing(n) />
+
+function diffAlike() =
+  <p>
+    changed(diff(failingTab(0), failingTab(0))) ordering title, body
+  </p>
+
+function diffUnlike() =
+  <p>
+    changed(diff(failingTab(0), failingTab(1))) ordering title, body
+  </p>
+
+function diffForced() =
+  <p>
+    changed(diff(<Holder body=pieceTab().body />, <Holder body=piece() />)) ordering body
+  </p>
+
+function diffDeferred() =
+  <p>
+    changed(diff(<Holder body=piece() />, <Holder body=piece() />)) ordering body
+  </p>
+
+function diffOther() =
+  <p>
+    changed(diff(<Holder body=pieceTab().body />, <Holder body=otherPiece() />)) ordering body
+  </p>
+
+function literal(items: object+) =
+  if items is
+    "a" =>
+      "a"
+    else =>
+      "other"
+
+function patternOverMarkup() =
+  <p>
+    literal([failing(0), failing(1)])
+  </p>
+
+value modeLabel =
+  content {
+    <span>
+      env.mode
+    </span>
+  }
+
+function labelTwice() =
+  <div>
+    provide env.mode="a" {
+      modeLabel
+    }
+    provide env.mode="b" {
+      modeLabel
+    }
+  </div>
+
+function labelMixed() =
+  <div>
+    modeLabel
+    provide env.mode="b" {
+      modeLabel
+    }
+  </div>
+
+record Boxed
+  item: object required
+  label: string required
+
+function pair() =
+  [<b />, <i />]
+
+function otherPair() =
+  [<b />, <u />]
+
+function boxed(label: string) =
+  <Boxed item=<b class=label /> label="x" />
+
+function sameList() =
+  content {
+    <p>
+      (pair() eq pair())
+    </p>
+  }
+
+function otherList() =
+  content {
+    <p>
+      (pair() eq otherPair())
+    </p>
+  }
+
+function sameRecord() =
+  content {
+    <p>
+      (boxed("a") eq boxed("a"))
+    </p>
+  }
+
+function otherRecord() =
+  content {
+    <p>
+      (boxed("a") ne boxed("b"))
+    </p>
+  }
+
+function namespaced() =
+  <div>
+    <svg>
+      <a />
+    </svg>
+    <a />
+  </div>
+
+function ranged() =
+  <p>
+    for i in <@nx/prelude.nx:Range start=2 end=4 endInclusive=true /> yield
+      <b>
+        i
+      </b>
+  </p>
+
+record Keyed key [0]
+  id: int required
+
+function keyedPair(): Keyed+ =
+  [<Keyed id=7 />, <Keyed id=7 />]
+
+function ids(entries?: Keyed+): int* =
+  for e in entries key e.id yield
+    e.id
+
+function keyInFunction() =
+  content {
+    <p>
+      ids(keyedPair())
+    </p>
+  }
+
+component Card
+  props
+    title: string = "dflt"
+  body =
+    <div>
+      title
+    </div>
+
+function hosted(x: object) =
+  <section>
+    x
+  </section>
+
+value items =
+  [1, 2, 3]
+
+component Gate
+  props
+    open: boolean required
+  body =
+    if open then
+      <b>
+        env.mode
+      </b>
+
+function fuelPlain() =
+  <p />
+
+function fuelDerived() =
+  <p>
+    items
+  </p>
+
+function fuelGated() =
+  <Gate open=true />
+
+function fuelProvided() =
+  provide env.mode="dark" {
+    content {
+      <p>
+        env.mode
+      </p>
+    }
+  }
+
+function same(s: string) =
+  s
+
+function fuelInBlock() =
+  content {
+    <p>
+      provide env.mode="dark" {
+        env.mode
+      }
+    </p>
+  }
+
+function fuelInExpression() =
+  content {
+    <p>
+      same(
+        provide env.mode="dark" {
+          env.mode
+        }
+      )
+    </p>
+  }
+
+function fuelFormula() =
+  provide env.accent:=(env.mode concat "!") {
+    content {
+      <p>
+        env.accent
+        content {
+          <b>
+            env.accent
+          </b>
+        }
+      </p>
+    }
+  }
+
+function fuelUpdated() =
+  content {
+    <p>
+      same(
+        provide env with <env.Update
+          env.mode="dark"
+        /> {
+          env.mode
+        }
+      )
+    </p>
+  }
+
+function fuelNested(n: int) =
+  provide env.mode="d" {
+    <div>
+      if (n gt 0) then
+        fuelNested((n sub 1))
+    </div>
+  }
+
+value greeting: string =
+  ("hello " concat env.locale)
+
+function greeted(label: string = env.locale, note: string = greeting) =
+  <Label text=((label concat " ") concat note) />
+
+component Root
+  props
+    label: string = env.locale
+  body =
+    <Label text=("root " concat label) />
+
+component Gated state Gated.State
+  state
+    open: boolean = false
+  body =
+    <div>
+      <Button label="Open"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Gated =>
+          <Gated.State.Update open=(open eq false) />
+      >
+      </Button>
+      <Gate open=open />
+    </div>
+
+record Entry key [0]
+  id: int required
+  name: string required
+
+record Model
+  entries: Entry*
+
+function entry(i: int): Entry =
+  <Entry id=i name=("entry " concat text<int>(i)) />
+
+function entries(first: int, count: int): Entry* =
+  for i in <@nx/prelude.nx:Range start=first end=(first add count) endInclusive=false /> yield
+    entry(i)
+
+function at(position: int, entries?: Entry+): Entry* =
+  for e, i in entries key e.id yield
+    if (i eq position) then
+      e
+
+function swapped(a: int, b: int, entries?: Entry+): Entry* =
+  for e, i in entries key e.id yield
+    if (i eq a) then
+      at(b, entries)
+    else
+      if (i eq b) then
+        at(a, entries)
+      else
+        [e]
+
+function rest(entries?: Entry+): Entry* =
+  for e, i in entries key e.id yield
+    if (i gt 0) then
+      e
+
+function reversed(n: int, entries?: Entry+): Entry* =
+  for i in <@nx/prelude.nx:Range start=0 end=n endInclusive=false /> yield
+    at(((n sub 1) sub i), entries)
+
+component Counter state Counter.State
+  props
+    start: int = 0
+  state
+    count: int = start
+  body =
+    <Button label=((("row " concat text<int>(start)) concat " count ") concat text<int>(count))
+      onTapped=handler Button.Tapped action@2:Button.Tapped owner Counter =>
+        <Counter.State.Update count=(count add 1) />
+    >
+    </Button>
+
+component Rows state Rows.State
+  props
+    count: int = 4
+  state
+    model: Model = <Model entries=entries(1, count) />
+    total: int = count
+  body =
+    <Panel>
+      <Button label="Append"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Rows =>
+          <Rows.State.Update model=<Model entries=[model.entries, entries((total add 1), count)] /> total=(total add count) />
+      >
+      </Button>
+      <Button label="Swap"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Rows =>
+          <Rows.State.Update model=<Model entries=swapped(1, (total sub 2), model.entries) /> />
+      >
+      </Button>
+      <Button label="Rotate"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner Rows =>
+          <Rows.State.Update model=<Model entries=[rest(model.entries), at(0, model.entries)] /> />
+      >
+      </Button>
+      <Button label="Reverse"
+        onTapped=handler Button.Tapped action@6:Button.Tapped owner Rows =>
+          <Rows.State.Update model=<Model entries=reversed(total, model.entries) /> />
+      >
+      </Button>
+      <Button label="Repeat"
+        onTapped=handler Button.Tapped action@7:Button.Tapped owner Rows =>
+          <Rows.State.Update model=<Model entries=[model.entries, at(0, model.entries)] /> total=(total add 1) />
+      >
+      </Button>
+      for e in model.entries key e.id yield
+        <Counter start=e.id />
+    </Panel>
+
+component PairRows state PairRows.State
+  props
+    count: int = 4
+  state
+    model: Model = <Model entries=entries(1, count) />
+    total: int = count
+  body =
+    <Panel>
+      <Button label="Swap"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner PairRows =>
+          <PairRows.State.Update model=<Model entries=swapped(1, (total sub 2), model.entries) /> />
+      >
+      </Button>
+      <Button label="Rotate"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner PairRows =>
+          <PairRows.State.Update model=<Model entries=[rest(model.entries), at(0, model.entries)] /> />
+      >
+      </Button>
+      <Button label="Reverse"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner PairRows =>
+          <PairRows.State.Update model=<Model entries=reversed(total, model.entries) /> />
+      >
+      </Button>
+      for e in model.entries key e.id yield
+        [<Label text=e.name />, <Label text="-" />]
+      for e, i in model.entries key i yield
+        <Counter start=e.id />
+      for e in model.entries key [e.name, e.id] yield
+        <Label text=e.name />
+    </Panel>
+
+component DarkBox state DarkBox.State
+  props
+    content body: object+ required
+  state
+    dark: boolean = false
+  body =
+    <Panel>
+      <Button label="Dark"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner DarkBox =>
+          <DarkBox.State.Update dark=(dark eq false) />
+      >
+      </Button>
+      provide env.mode=if dark then
+        "dark"
+      else
+        "box" {
+        body
+      }
+    </Panel>
+
+component PlacedPage state PlacedPage.State
+  state
+    saved: string = "none"
+    taps: int = 0
+  body =
+    <Panel>
+      provide env.mode="page" {
+        <DarkBox>
+          content {
+            <Label text=("reads " concat env.mode) />
+          }
+          <Button label="Save"
+            onTapped=handler Button.Tapped action@2:Button.Tapped owner PlacedPage reads env =>
+              <PlacedPage.State.Update saved=env.mode taps=(taps add 1) />
+          >
+          </Button>
+        </DarkBox>
+      }
+      <Label text=((("saved " concat saved) concat " ") concat text<int>(taps)) />
+    </Panel>
+
+component FixedBox
+  props
+    content body: object+ required
+  body =
+    <Panel>
+      provide env.mode="box" {
+        body
+      }
+    </Panel>
+
+component Written state Written.State
+  state
+    tone: string = "page"
+  body =
+    <Panel>
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Written =>
+          <Written.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <FixedBox>
+          content {
+            <Label text=("reads " concat env.mode) />
+          }
+        </FixedBox>
+      }
+      <Label text=("tone " concat tone) />
+    </Panel>
+
+value suffix: string =
+  (env.mode concat "!")
+
+value badge =
+  content {
+    <Label text=("badge " concat suffix) />
+  }
+
+component Badges state Badges.State
+  state
+    n: int = 0
+  body =
+    <Panel>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Badges =>
+          <Badges.State.Update n=(n add 1) />
+      >
+      </Button>
+      provide env.mode="a" {
+        badge
+      }
+      provide env.mode=("b" concat text<int>(n)) {
+        badge
+      }
+      badge
+    </Panel>
+
+record Titled
+  title: string required
+  body: object required
+
+component ToneBox state ToneBox.State
+  props
+    content body: object+ required
+  state
+    tone: string = "box"
+  body =
+    <Panel>
+      <Button label="Box"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner ToneBox =>
+          <ToneBox.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        body
+      }
+    </Panel>
+
+component Carded state Carded.State
+  state
+    tone: string = "page"
+  body =
+    <Panel>
+      <Button label="Page"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Carded =>
+          <Carded.State.Update tone=(tone concat "?") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <ToneBox>
+          <Titled title=("title " concat env.mode)
+            body=content {
+              <Label text=("body " concat env.mode) />
+            }
+          >
+          </Titled>
+        </ToneBox>
+      }
+    </Panel>
+
+record Reset
+
+component PropCard
+  props
+    title: string required
+    count: int = 0
+    note: string = (title concat "!")
+    tone: string = "plain"
+    content body: object*
+  emits
+    Reset = Reset
+  body =
+    <Panel>
+      <Label text=((((((title concat " ") concat text<int>(count)) concat " ") concat note) concat " ") concat tone) />
+      <Button label="reset"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner PropCard =>
+          <Reset />
+      >
+      </Button>
+      body
+    </Panel>
+
+component Props state Props.State
+  state
+    a: int = 0
+    b: int = 0
+    on: boolean = false
+  body =
+    <Panel>
+      <Button label="a"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Props =>
+          <Props.State.Update a=(a add 1) />
+      >
+      </Button>
+      <Button label="b"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Props =>
+          <Props.State.Update b=(b add 1) />
+      >
+      </Button>
+      <Button label="on"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner Props =>
+          <Props.State.Update on=not on />
+      >
+      </Button>
+      <PropCard title=("t" concat text<int>(a)) count=b
+        onReset=handler PropCard.Reset action@6:Reset owner Props =>
+          <Props.State.Update a=0 b=0 />
+      >
+        <Label text="fixed" />
+        if on then
+          <Label text=("a is " concat text<int>(a)) />
+        for i in <@nx/prelude.nx:Range start=0 end=b endInclusive=false /> yield
+          <Label text=("item " concat text<int>(i)) />
+      </PropCard>
+      <PropCard title=("s" concat text<int>(a))
+        ...=if on then
+          <$bindings tone="warm" />
+        else
+          <$bindings />
+      >
+      </PropCard>
+    </Panel>
+
+component Plain
+  props
+    content body: object+ required
+  body =
+    <Panel>
+      body
+    </Panel>
+
+component Saving state Saving.State
+  state
+    tone: string = "a"
+    saved: string = "none"
+  body =
+    <Panel>
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Saving =>
+          <Saving.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <Plain>
+          <Button label="Save"
+            onTapped=handler Button.Tapped action@3:Button.Tapped owner Saving reads env =>
+              <Saving.State.Update saved=env.mode />
+          >
+          </Button>
+        </Plain>
+      }
+      <Label text=("saved " concat saved) />
+    </Panel>
+
+function saver() =
+  <Button label="Save"
+    onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+      <Seen mode=env.mode />
+  >
+  </Button>
+
+component Called state Called.State
+  state
+    tone: string = "a"
+  body =
+    <Panel>
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Called =>
+          <Called.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <Plain>
+          <Panel>
+            saver()
+          </Panel>
+        </Plain>
+      }
+    </Panel>
+
+component Header
+  body =
+    <Label text=("header " concat env.mode) />
+
+component Body
+  body =
+    <Label text="body" />
+
+component Readers state Readers.State
+  state
+    tone: string = "a"
+  body =
+    <Panel>
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Readers =>
+          <Readers.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        [
+          <Header />
+          <Body />
+          <Plain>
+            <Label text="in the box" />
+          </Plain>
+        ]
+      }
+    </Panel>
+
+value plain =
+  content {
+    <Label text=("plain " concat env.mode) />
+  }
+
+component KeptPlain state KeptPlain.State
+  state
+    n: int = 0
+  body =
+    <Panel>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner KeptPlain =>
+          <KeptPlain.State.Update n=(n add 1) />
+      >
+      </Button>
+      provide env.mode=("b" concat text<int>(n)) {
+        plain
+      }
+      provide env.mode="fixed" {
+        plain
+      }
+      <Label text=("n " concat text<int>(n)) />
+    </Panel>
+
+value reader =
+  <Button label="Read"
+    onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+      <Seen mode=env.mode />
+  >
+  </Button>
+
+component Kept state Kept.State
+  state
+    n: int = 0
+  body =
+    <Panel>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Kept =>
+          <Kept.State.Update n=(n add 1) />
+      >
+      </Button>
+      provide env.mode=("b" concat text<int>(n)) {
+        reader
+      }
+      provide env.mode="fixed" {
+        reader
+      }
+    </Panel>
+
+environment saver: object =
+  <Button label="Env"
+    onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+      <Seen mode=env.mode />
+  >
+  </Button>
+
+component Saver
+  props
+    body: object =
+      <Button label="Default"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Saver reads env =>
+          <Saver.Saved mode=env.mode />
+      >
+      </Button>
+  emits
+    Saved = Saver.Saved
+  body =
+    <Panel>
+      body
+    </Panel>
+
+record Saver.Saved
+  mode: string required
+
+component Defaulted state Defaulted.State
+  state
+    tone: string = "a"
+  body =
+    <Panel>
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Defaulted =>
+          <Defaulted.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <Saver />
+      }
+    </Panel>
+
+component FromEnvironment state FromEnvironment.State
+  state
+    tone: string = "a"
+  body =
+    <Panel>
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner FromEnvironment =>
+          <FromEnvironment.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <Panel>
+          env.saver
+        </Panel>
+      }
+    </Panel>
+
+value save =
+  <Button label="Save"
+    onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+      <Seen mode=env.mode />
+  >
+  </Button>
+
+component A
+  body =
+    <Panel>
+      save
+    </Panel>
+
+component B
+  body =
+    <Panel>
+      save
+    </Panel>
+
+component Both
+  body =
+    <Panel>
+      <A />
+      <B />
+    </Panel>
+
+component TabView external
+  props
+    tab: Tab required
+
+value card =
+  <Tab title=env.mode
+    body=<Button label="Card"
+      onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+        <Seen mode=env.mode />
+    >
+    </Button>
+  >
+  </Tab>
+
+component Bodies state Bodies.State
+  state
+    n: int = 0
+  body =
+    <Panel>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Bodies =>
+          <Bodies.State.Update n=(n add 1) />
+      >
+      </Button>
+      provide env.mode="a" {
+        card.body
+      }
+      provide env.mode=("b" concat text<int>(n)) {
+        card.body
+      }
+      card.body
+      <Label text=("n " concat text<int>(n)) />
+    </Panel>
+
+component Cards state Cards.State
+  state
+    n: int = 0
+  body =
+    <Panel>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Cards =>
+          <Cards.State.Update n=(n add 1) />
+      >
+      </Button>
+      provide env.mode="a" {
+        <TabView tab=card />
+      }
+      provide env.mode=("b" concat text<int>(n)) {
+        <TabView tab=card />
+      }
+      <TabView tab=card />
+    </Panel>
+
+record Kept2
+  mode: string required
+
+value owned =
+  <Tab title=("t " concat env.mode)
+    body=content {
+      <Button label=("b " concat env.mode)
+        onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+          <Kept2 mode=env.mode />
+      >
+      </Button>
+    }
+  >
+  </Tab>
+
+component Owner state Owner.State
+  state
+    n: int = 0
+  emits
+    Kept2 = Owner.Kept2
+  body =
+    <Panel>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Owner =>
+          <Owner.State.Update n=(n add 1) />
+      >
+      </Button>
+      provide env.mode="a" {
+        <TabView tab=owned />
+      }
+      provide env.mode=("b" concat text<int>(n)) {
+        <TabView tab=owned />
+      }
+      <TabView tab=owned />
+    </Panel>
+
+record Owner.Kept2
+  mode: string required
+
+component Count state Count.State
+  props
+    start: int = 0
+  state
+    count: int = start
+  body =
+    <Button label=("count " concat text<int>(count))
+      onTapped=handler Button.Tapped action@2:Button.Tapped owner Count =>
+        <Count.State.Update count=(count add 1) />
+    >
+    </Button>
+
+function built(title: string, body: object): Tab =
+  <Tab title=title body=body />
+
+function inline(title: string, start: int): Tab =
+  <Tab title=title body=<Count start=start /> />
+
+component Records state Records.State
+  state
+    heading: string = "h"
+    name: string = "t"
+  body =
+    <Panel>
+      <Button label="Heading"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Records =>
+          <Records.State.Update heading=(heading concat "!") />
+      >
+      </Button>
+      <Button label="Name"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Records =>
+          <Records.State.Update name=(name concat "?") />
+      >
+      </Button>
+      <Label text=heading />
+      <TabView tab=built(name, <Count start=5 />) />
+      <TabView tab=inline(name, 50) />
+    </Panel>
+
+value stored =
+  content {
+    <Button label=env.mode
+      onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
+        <Seen mode=env.mode />
+    >
+    </Button>
+  }
+
+function makes(x: int) =
+  <Button label="s"
+    onTapped=handler Button.Tapped action@1:Button.Tapped reads env =>
+      <Seen mode=(env.mode concat env.other) />
+  >
+  </Button>
+
+component Host
+  props
+    content body: object*
+  body =
+    <Panel>
+      body
+    </Panel>
+
+component Nest
+  props
+    content body: object*
+  body =
+    <Panel>
+      <Host>
+        body
+      </Host>
+    </Panel>
+
+component Keep state Keep.State
+  props
+    content body: object*
+  state
+    c: int = 0
+  body =
+    <Panel>
+      <Button label=("c" concat text<int>(c))
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Keep =>
+          <Keep.State.Update c=(c add 1) />
+      >
+      </Button>
+      body
+    </Panel>
+
+function order(rev: boolean): int* =
+  if rev then
+    [3, 1, 2]
+  else
+    [1, 2, 3]
+
+function short(rev: boolean): int* =
+  if rev then
+    [3, 1]
+  else
+    [1, 2, 3]
+
+component Wrap
+  emits
+    Saved = Wrap.Saved
+  body =
+    <Panel>
+      <Panel>
+        <Host>
+          <Button label="w"
+            onTapped=handler Button.Tapped action@0:Button.Tapped owner Wrap reads env =>
+              <Wrap.Saved mode=(env.mode concat env.other) />
+          >
+          </Button>
+        </Host>
+      </Panel>
+    </Panel>
+
+record Wrap.Saved
+  mode: string required
+
+component Shapes state Shapes.State
+  state
+    tone: string = "a"
+    rev: boolean = false
+    flag: boolean = true
+    other: string = "b"
+  emits
+    Saved = Shapes.Saved
+  body =
+    <Panel>
+      <Button label="tone"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Shapes =>
+          <Shapes.State.Update tone=(tone concat "?") />
+      >
+      </Button>
+      <Button label="rev"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner Shapes =>
+          <Shapes.State.Update rev=(rev eq false) />
+      >
+      </Button>
+      <Button label="flag"
+        onTapped=handler Button.Tapped action@6:Button.Tapped owner Shapes =>
+          <Shapes.State.Update flag=(flag eq false) />
+      >
+      </Button>
+      <Button label="other"
+        onTapped=handler Button.Tapped action@7:Button.Tapped owner Shapes =>
+          <Shapes.State.Update other=(other concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <Panel>
+          <Host>
+            stored
+          </Host>
+          <Host>
+            makes(1)
+          </Host>
+          <Host body=stored />
+          stored
+          <Nest>
+            <Button label="s"
+              onTapped=handler Button.Tapped action@8:Button.Tapped owner Shapes reads env =>
+                <Shapes.Saved mode=env.mode />
+            >
+            </Button>
+          </Nest>
+          <Host>
+            <Host>
+              content {
+                <Button label=env.mode
+                  onTapped=handler Button.Tapped action@9:Button.Tapped owner Shapes reads env =>
+                    <Shapes.Saved mode=env.mode />
+                >
+                </Button>
+              }
+            </Host>
+          </Host>
+          if flag then
+            <Panel>
+              <Host>
+                <Button label="s"
+                  onTapped=handler Button.Tapped action@10:Button.Tapped owner Shapes reads env =>
+                    <Shapes.Saved mode=env.mode />
+                >
+                </Button>
+              </Host>
+            </Panel>
+          for i in <@nx/prelude.nx:Range start=0 end=2 endInclusive=false /> yield
+            <Panel>
+              <Host>
+                <Button label="s"
+                  onTapped=handler Button.Tapped action@12:Button.Tapped owner Shapes reads env =>
+                    <Shapes.Saved mode=env.mode />
+                >
+                </Button>
+              </Host>
+            </Panel>
+          provide env.other=other {
+            <Panel>
+              <Keep>
+                <Panel>
+                  <Host>
+                    <Button label="s"
+                      onTapped=handler Button.Tapped action@13:Button.Tapped owner Shapes reads env =>
+                        <Shapes.Saved mode=(env.mode concat env.other) />
+                    >
+                    </Button>
+                  </Host>
+                </Panel>
+              </Keep>
+            </Panel>
+          }
+          for x in order(rev) key x yield
+            <Panel>
+              <Keep>
+                <Panel>
+                  <Host>
+                    <Button label=("r" concat text<int>(x))
+                      onTapped=handler Button.Tapped action@15:Button.Tapped owner Shapes reads env =>
+                        <Shapes.Saved mode=(env.mode concat text<int>(x)) />
+                    >
+                    </Button>
+                  </Host>
+                </Panel>
+              </Keep>
+            </Panel>
+          for x in short(rev) yield
+            <Keep>
+              <Host>
+                <Button label="s"
+                  onTapped=handler Button.Tapped action@17:Button.Tapped owner Shapes reads env =>
+                    <Shapes.Saved mode=(env.mode concat env.other) />
+                >
+                </Button>
+              </Host>
+            </Keep>
+          if flag then
+            <Panel>
+              <Keep>
+                <Host>
+                  <Button label="s"
+                    onTapped=handler Button.Tapped action@18:Button.Tapped owner Shapes reads env =>
+                      <Shapes.Saved mode=(env.mode concat env.other) />
+                  >
+                  </Button>
+                </Host>
+              </Keep>
+            </Panel>
+          else
+            <Panel>
+              <Host>
+                <Keep>
+                  <Button label="s"
+                    onTapped=handler Button.Tapped action@19:Button.Tapped owner Shapes reads env =>
+                      <Shapes.Saved mode=(env.mode concat env.other) />
+                  >
+                  </Button>
+                </Keep>
+              </Host>
+            </Panel>
+          <Wrap />
+          for x in order(rev) key x yield
+            <Keep>
+              <Panel>
+                <Host>
+                  <Button label="s"
+                    onTapped=handler Button.Tapped action@21:Button.Tapped owner Shapes reads env =>
+                      <Shapes.Saved mode=(env.mode concat env.other) />
+                  >
+                  </Button>
+                </Host>
+              </Panel>
+            </Keep>
+          <Panel>
+            <Panel>
+              <Keep>
+                <Panel>
+                  <Panel>
+                    <Host>
+                      <Panel>
+                        <Host>
+                          <Panel>
+                            <Button label="s"
+                              onTapped=handler Button.Tapped action@22:Button.Tapped owner Shapes reads env =>
+                                <Shapes.Saved mode=(env.mode concat env.other) />
+                            >
+                            </Button>
+                          </Panel>
+                        </Host>
+                      </Panel>
+                    </Host>
+                  </Panel>
+                </Panel>
+              </Keep>
+            </Panel>
+          </Panel>
+          <Keep>
+            <Panel>
+              provide env.other=other {
+                <Panel>
+                  <Host>
+                    <Button label="s"
+                      onTapped=handler Button.Tapped action@23:Button.Tapped owner Shapes reads env =>
+                        <Shapes.Saved mode=(env.mode concat env.other) />
+                    >
+                    </Button>
+                  </Host>
+                </Panel>
+              }
+            </Panel>
+          </Keep>
+        </Panel>
+      }
+    </Panel>
+
+record Shapes.Saved
+  mode: string required
+
+record Link
+  v: int required
+  next: Link?
+
+component Linked state Linked.State
+  state
+    head: Link?
+  body =
+    <Button label="Push"
+      onTapped=handler Button.Tapped action@1:Button.Tapped owner Linked =>
+        <Linked.State.Update head=<Link v=1 next=head /> />
+    >
+    </Button>
+
+component Owed state Owed.State
+  state
+    sel: int = 0
+    big: boolean = false
+  body =
+    <div>
+      <Button label="Grow"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Owed =>
+          <Owed.State.Update sel=200 big=true />
+      >
+      </Button>
+      if (sel eq 1) then
+        <i>
+          "1"
+        </i>
+      if (sel eq 2) then
+        <i>
+          "2"
+        </i>
+      if (sel eq 3) then
+        <i>
+          "3"
+        </i>
+      if (sel eq 4) then
+        <i>
+          "4"
+        </i>
+      if (sel eq 5) then
+        <i>
+          "5"
+        </i>
+      if (sel eq 6) then
+        <i>
+          "6"
+        </i>
+      if (sel eq 7) then
+        <i>
+          "7"
+        </i>
+      if (sel eq 8) then
+        <i>
+          "8"
+        </i>
+      if (sel eq 9) then
+        <i>
+          "9"
+        </i>
+      if (sel eq 10) then
+        <i>
+          "10"
+        </i>
+      if (sel eq 11) then
+        <i>
+          "11"
+        </i>
+      if (sel eq 12) then
+        <i>
+          "12"
+        </i>
+      if (sel eq 13) then
+        <i>
+          "13"
+        </i>
+      if (sel eq 14) then
+        <i>
+          "14"
+        </i>
+      if (sel eq 15) then
+        <i>
+          "15"
+        </i>
+      if (sel eq 16) then
+        <i>
+          "16"
+        </i>
+      if (sel eq 17) then
+        <i>
+          "17"
+        </i>
+      if (sel eq 18) then
+        <i>
+          "18"
+        </i>
+      if (sel eq 19) then
+        <i>
+          "19"
+        </i>
+      if (sel eq 20) then
+        <i>
+          "20"
+        </i>
+      <section>
+        <b>
+          <u>
+            if big then
+              [
+                <ol>
+                  for i in <@nx/prelude.nx:Range start=0 end=30 endInclusive=false /> yield
+                    <li>
+                      i
+                    </li>
+                </ol>
+                <ul>
+                  for i in <@nx/prelude.nx:Range start=0 end=3 endInclusive=false /> key (i sub i) yield
+                    <li>
+                      i
+                    </li>
+                </ul>
+              ]
+          </u>
+        </b>
+      </section>
+    </div>
+
+record Tab.Update update of Tab
+  title: string
+  body: object
+
+record Gated.State
+  open: boolean required
+
+record Gated.State.Update update of Gated.State
+  open: boolean
+
+record Counter.State
+  count: int required
+
+record Counter.State.Update update of Counter.State
+  count: int
+
+record Rows.State
+  model: Model required
+  total: int required
+
+record Rows.State.Update update of Rows.State
+  model: Model
+  total: int
+
+record PairRows.State
+  model: Model required
+  total: int required
+
+record PairRows.State.Update update of PairRows.State
+  model: Model
+  total: int
+
+record DarkBox.State
+  dark: boolean required
+
+record DarkBox.State.Update update of DarkBox.State
+  dark: boolean
+
+record PlacedPage.State
+  saved: string required
+  taps: int required
+
+record PlacedPage.State.Update update of PlacedPage.State
+  saved: string
+  taps: int
+
+record Written.State
+  tone: string required
+
+record Written.State.Update update of Written.State
+  tone: string
+
+record Badges.State
+  n: int required
+
+record Badges.State.Update update of Badges.State
+  n: int
+
+record ToneBox.State
+  tone: string required
+
+record ToneBox.State.Update update of ToneBox.State
+  tone: string
+
+record Carded.State
+  tone: string required
+
+record Carded.State.Update update of Carded.State
+  tone: string
+
+record Props.State
+  a: int required
+  b: int required
+  on: boolean required
+
+record Props.State.Update update of Props.State
+  a: int
+  b: int
+  on: boolean
+
+record Saving.State
+  tone: string required
+  saved: string required
+
+record Saving.State.Update update of Saving.State
+  tone: string
+  saved: string
+
+record Called.State
+  tone: string required
+
+record Called.State.Update update of Called.State
+  tone: string
+
+record Readers.State
+  tone: string required
+
+record Readers.State.Update update of Readers.State
+  tone: string
+
+record KeptPlain.State
+  n: int required
+
+record KeptPlain.State.Update update of KeptPlain.State
+  n: int
+
+record Kept.State
+  n: int required
+
+record Kept.State.Update update of Kept.State
+  n: int
+
+record Defaulted.State
+  tone: string required
+
+record Defaulted.State.Update update of Defaulted.State
+  tone: string
+
+record FromEnvironment.State
+  tone: string required
+
+record FromEnvironment.State.Update update of FromEnvironment.State
+  tone: string
+
+record Bodies.State
+  n: int required
+
+record Bodies.State.Update update of Bodies.State
+  n: int
+
+record Cards.State
+  n: int required
+
+record Cards.State.Update update of Cards.State
+  n: int
+
+record Owner.State
+  n: int required
+
+record Owner.State.Update update of Owner.State
+  n: int
+
+record Count.State
+  count: int required
+
+record Count.State.Update update of Count.State
+  count: int
+
+record Records.State
+  heading: string required
+  name: string required
+
+record Records.State.Update update of Records.State
+  heading: string
+  name: string
+
+record Keep.State
+  c: int required
+
+record Keep.State.Update update of Keep.State
+  c: int
+
+record Shapes.State
+  tone: string required
+  rev: boolean required
+  flag: boolean required
+  other: string required
+
+record Shapes.State.Update update of Shapes.State
+  tone: string
+  rev: boolean
+  flag: boolean
+  other: string
+
+record Linked.State
+  head: Link?
+
+record Linked.State.Update update of Linked.State
+  head: Link?
+
+record Owed.State
+  sel: int required
+  big: boolean required
+
+record Owed.State.Update update of Owed.State
+  sel: int
+  big: boolean
+
+templates
+  template @10 in dropped
+    <li> @10
+      value={hole 0: value @9}
+  template @14 in dropped
+    <ul> @14
+      content[0]={hole 0: items @11}
+      content[1]=<li> @13
+        value=2
+  template @19 in placedFailing
+    <ul> @19
+      content[0]=<li> @18
+        value={hole 0: value @17}
+  template @23 in memberRead
+    <Item> @23
+      label={hole 0: value @22}
+  template @26 in memberRead
+    <p> @26
+      content[0]={hole 0: items @25}
+  template @28 in made
+    <b> @28
+      content[0]={hole 0: items @27}
+  template @42 in row
+    <tr> @42
+      class={hole 0: value @39}
+      content[0]=<td> @41
+        content[0]={hole 1: items @40}
+  template @46 in threeRows
+    <@nx/prelude.nx:Range> @46
+      #0=1
+      #1=3
+      #2=true
+  template @54 in threeRows
+    <table> @54
+      content[0]={hole 0: items @53}
+  template @56 in Leaf
+    <i> @56
+      content[0]={hole 0: items @55}
+  template @60 in Box
+    <div> @60
+      content[0]={hole 0: items @59}
+  template @62 in named
+    <u> @62
+      content[0]={hole 0: items @61}
+  template @65 in helper
+    <s> @65
+      content[0]={hole 0: items @64}
+  template @68 in slot
+    <em> @68
+      content[0]={hole 0: items @67}
+  template @70 in slot
+    <Slot> @70
+      body={hole 0: value @69}
+  template @73 in boxedMarkup
+    <b> @73
+      content[0]={hole 0: items @72}
+  template @76 in boxedMarkup
+    <Box> @76
+      body[0]={hole 0: items @74}
+      body[1]=<Leaf> @75
+  template @85 in boxedPieces
+    <Box> @85
+      body[0]={hole 0: items @79}
+      body[1]={hole 1: items @81}
+      body[2]={hole 2: items @84}
+  template @90 in boxedText
+    <b> @90
+      content[0]={hole 0: items @89}
+  template @92 in boxedText
+    <Box> @92
+      body[0]={hole 0: items @88}
+      body[1]={hole 1: items @91}
+  template @99 in boxedChoice
+    <b> @99
+  template @100 in boxedChoice
+    <i> @100
+  template @102 in boxedChoice
+    <Box> @102
+      body[0]={hole 0: items @101}
+  template @108 in Inner
+    <p> @108
+      content[0]={hole 0: items @107}
+  template @113 in Outer
+    <Inner> @113
+      body[0]={hole 0: items @112}
+  template @118 in throughBodies
+    <b> @118
+      class={hole 0: value @116}
+      content[0]={hole 1: items @117}
+  template @120 in throughBodies
+    <Outer> @120
+      body[0]={hole 0: items @119}
+  template @124 in tab
+    <b> @124
+      content[0]={hole 0: items @123}
+  template @126 in tab
+    <Tab> @126
+      title={hole 0: value @122}
+      body={hole 1: value @125}
+  template @129 in inBox
+    <Frame> @129
+      children[0]={hole 0: items @128}
+  template @138 in piece
+    <b> @138
+      content[0]={hole 0: items @137}
+  template @142 in otherPiece
+    <b> @142
+      class="x"
+      content[0]={hole 0: items @141}
+  template @147 in pieceTab
+    <Tab> @147
+      title="t"
+      body={hole 0: value @146}
+  template @150 in renamed
+    <Tab.Update> @150
+      title={hole 0: value @149}
+  template @155 in inner
+    <i> @155
+      content[0]={hole 0: items @154}
+  template @163 in viaMember
+    <p> @163
+      content[0]={hole 0: items @162}
+  template @173 in viaApply
+    <p> @173
+      content[0]={hole 0: items @172}
+  template @178 in failing
+    <b> @178
+      class={hole 0: value @174}
+      size={hole 1: value @177}
+  template @184 in failingTab
+    <Tab> @184
+      title="t"
+      body={hole 0: value @183}
+  template @193 in diffAlike
+    <p> @193
+      content[0]={hole 0: items @192}
+  template @202 in diffUnlike
+    <p> @202
+      content[0]={hole 0: items @201}
+  template @206 in diffForced
+    <Holder> @206
+      body={hole 0: value @205}
+  template @209 in diffForced
+    <Holder> @209
+      body={hole 0: value @208}
+  template @212 in diffForced
+    <p> @212
+      content[0]={hole 0: items @211}
+  template @215 in diffDeferred
+    <Holder> @215
+      body={hole 0: value @214}
+  template @218 in diffDeferred
+    <Holder> @218
+      body={hole 0: value @217}
+  template @221 in diffDeferred
+    <p> @221
+      content[0]={hole 0: items @220}
+  template @225 in diffOther
+    <Holder> @225
+      body={hole 0: value @224}
+  template @228 in diffOther
+    <Holder> @228
+      body={hole 0: value @227}
+  template @231 in diffOther
+    <p> @231
+      content[0]={hole 0: items @230}
+  template @246 in patternOverMarkup
+    <p> @246
+      content[0]={hole 0: items @245}
+  template @248 in modeLabel
+    <span> @248
+      content[0]={hole 0: items @247}
+  template @256 in labelTwice
+    <div> @256
+      content[0]={hole 0: items @252}
+      content[1]={hole 1: items @255}
+  template @261 in labelMixed
+    <div> @261
+      content[0]={hole 0: items @257}
+      content[1]={hole 1: items @260}
+  template @262 in pair
+    <b> @262
+  template @263 in pair
+    <i> @263
+  template @265 in otherPair
+    <b> @265
+  template @266 in otherPair
+    <u> @266
+  template @271 in boxed
+    <Boxed> @271
+      item=<b> @269
+        class={hole 0: value @268}
+      label="x"
+  template @277 in sameList
+    <p> @277
+      content[0]={hole 0: items @276}
+  template @284 in otherList
+    <p> @284
+      content[0]={hole 0: items @283}
+  template @293 in sameRecord
+    <p> @293
+      content[0]={hole 0: items @292}
+  template @302 in otherRecord
+    <p> @302
+      content[0]={hole 0: items @301}
+  template @307 in namespaced
+    <div> @307
+      content[0]=<svg> @305
+        content[0]=<a> @304
+      content[1]=<a> @306
+  template @311 in ranged
+    <@nx/prelude.nx:Range> @311
+      #0=2
+      #1=4
+      #2=true
+  template @313 in ranged
+    <b> @313
+      content[0]={hole 0: items @312}
+  template @315 in ranged
+    <p> @315
+      content[0]={hole 0: items @314}
+  template @317 in keyedPair
+    <Keyed> @317
+      id=7
+  template @319 in keyedPair
+    <Keyed> @319
+      id=7
+  template @331 in keyInFunction
+    <p> @331
+      content[0]={hole 0: items @330}
+  template @335 in Card
+    <div> @335
+      content[0]={hole 0: items @334}
+  template @337 in hosted
+    <section> @337
+      content[0]={hole 0: items @336}
+  template @344 in Gate
+    <b> @344
+      content[0]={hole 0: items @343}
+  template @346 in fuelPlain
+    <p> @346
+  template @348 in fuelDerived
+    <p> @348
+      content[0]={hole 0: items @347}
+  template @350 in fuelGated
+    <Gate> @350
+      open=true
+  template @353 in fuelProvided
+    <p> @353
+      content[0]={hole 0: items @352}
+  template @360 in fuelInBlock
+    <p> @360
+      content[0]={hole 0: items @359}
+  template @367 in fuelInExpression
+    <p> @367
+      content[0]={hole 0: items @366}
+  template @374 in fuelFormula
+    <b> @374
+      content[0]={hole 0: items @373}
+  template @376 in fuelFormula
+    <p> @376
+      content[0]={hole 0: items @372}
+      content[1]={hole 1: items @375}
+  template @385 in fuelUpdated
+    <p> @385
+      content[0]={hole 0: items @384}
+  template @397 in fuelNested
+    <div> @397
+      content[0]={hole 0: items @396}
+  template @409 in greeted
+    <Label> @409
+      text={hole 0: value @408}
+  template @414 in Root
+    <Label> @414
+      text={hole 0: value @413}
+  template @420 in Gated handler @421
+    <Gated.State.Update> @420
+      open={hole 0: value @419}
+  template @425 in Gated
+    <div> @425
+      content[0]=<Button> @422
+        label="Open"
+        onTapped={hole 0: value @421}
+      content[1]=<Gate> @424
+        open={hole 1: value @423}
+  template @431 in entry
+    <Entry> @431
+      id={hole 0: value @426}
+      name={hole 1: value @430}
+  template @437 in entries
+    <@nx/prelude.nx:Range> @437
+      #0={hole 0: value @432}
+      #1={hole 1: value @435}
+      #2=false
+  template @485 in reversed
+    <@nx/prelude.nx:Range> @485
+      #0=0
+      #1={hole 0: value @483}
+      #2=false
+  template @509 in Counter handler @510
+    <Counter.State.Update> @509
+      count={hole 0: value @508}
+  template @511 in Counter
+    <Button> @511
+      label={hole 0: value @505}
+      onTapped={hole 1: value @510}
+  template @517 in Rows
+    <Model> @517
+      entries={hole 0: value @516}
+  template @533 in Rows handler @534
+    <Rows.State.Update> @533
+      model=<Model> @529
+        entries={hole 1: value @528}
+      total={hole 0: value @532}
+  template @546 in Rows handler @547
+    <Rows.State.Update> @546
+      model=<Model> @545
+        entries={hole 0: value @544}
+  template @561 in Rows handler @562
+    <Rows.State.Update> @561
+      model=<Model> @560
+        entries={hole 0: value @559}
+  template @571 in Rows handler @572
+    <Rows.State.Update> @571
+      model=<Model> @570
+        entries={hole 0: value @569}
+  template @587 in Rows handler @588
+    <Rows.State.Update> @587
+      model=<Model> @583
+        entries={hole 1: value @582}
+      total={hole 0: value @586}
+  template @594 in Rows
+    <Counter> @594
+      start={hole 0: value @593}
+  template @598 in Rows
+    <Panel> @598
+      children[0]=<Button> @535
+        label="Append"
+        onTapped={hole 1: value @534}
+      children[1]=<Button> @548
+        label="Swap"
+        onTapped={hole 2: value @547}
+      children[2]=<Button> @563
+        label="Rotate"
+        onTapped={hole 3: value @562}
+      children[3]=<Button> @573
+        label="Reverse"
+        onTapped={hole 4: value @572}
+      children[4]=<Button> @589
+        label="Repeat"
+        onTapped={hole 5: value @588}
+      children[5]={hole 0: items @597}
+  template @604 in PairRows
+    <Model> @604
+      entries={hole 0: value @603}
+  template @616 in PairRows handler @617
+    <PairRows.State.Update> @616
+      model=<Model> @615
+        entries={hole 0: value @614}
+  template @631 in PairRows handler @632
+    <PairRows.State.Update> @631
+      model=<Model> @630
+        entries={hole 0: value @629}
+  template @641 in PairRows handler @642
+    <PairRows.State.Update> @641
+      model=<Model> @640
+        entries={hole 0: value @639}
+  template @648 in PairRows
+    <Label> @648
+      text={hole 0: value @647}
+  template @650 in PairRows
+    <Label> @650
+      text="-"
+  template @659 in PairRows
+    <Counter> @659
+      start={hole 0: value @658}
+  template @666 in PairRows
+    <Label> @666
+      text={hole 0: value @665}
+  template @673 in PairRows
+    <Panel> @673
+      children[0]=<Button> @618
+        label="Swap"
+        onTapped={hole 3: value @617}
+      children[1]=<Button> @633
+        label="Rotate"
+        onTapped={hole 4: value @632}
+      children[2]=<Button> @643
+        label="Reverse"
+        onTapped={hole 5: value @642}
+      children[3]={hole 0: items @654}
+      children[4]={hole 1: items @661}
+      children[5]={hole 2: items @672}
+  template @679 in DarkBox handler @680
+    <DarkBox.State.Update> @679
+      dark={hole 0: value @678}
+  template @688 in DarkBox
+    <Panel> @688
+      children[0]=<Button> @681
+        label="Dark"
+        onTapped={hole 1: value @680}
+      children[1]={hole 0: items @687}
+  template @695 in PlacedPage
+    <Label> @695
+      text={hole 0: value @694}
+  template @702 in PlacedPage handler @703
+    <PlacedPage.State.Update> @702
+      saved={hole 0: value @698}
+      taps={hole 1: value @701}
+  template @705 in PlacedPage
+    <DarkBox> @705
+      body[0]={hole 0: items @696}
+      body[1]=<Button> @704
+        label="Save"
+        onTapped={hole 1: value @703}
+  template @716 in PlacedPage
+    <Panel> @716
+      children[0]={hole 0: items @706}
+      children[1]=<Label> @715
+        text={hole 1: value @714}
+  template @720 in FixedBox
+    <Panel> @720
+      children[0]={hole 0: items @719}
+  template @726 in Written handler @727
+    <Written.State.Update> @726
+      tone={hole 0: value @725}
+  template @733 in Written
+    <Label> @733
+      text={hole 0: value @732}
+  template @735 in Written
+    <FixedBox> @735
+      body[0]={hole 0: items @734}
+  template @741 in Written
+    <Panel> @741
+      children[0]=<Button> @728
+        label="Tone"
+        onTapped={hole 1: value @727}
+      children[1]={hole 0: items @736}
+      children[2]=<Label> @740
+        text={hole 2: value @739}
+  template @748 in badge
+    <Label> @748
+      text={hole 0: value @747}
+  template @755 in Badges handler @756
+    <Badges.State.Update> @755
+      n={hole 0: value @754}
+  template @768 in Badges
+    <Panel> @768
+      children[0]=<Button> @757
+        label="More"
+        onTapped={hole 3: value @756}
+      children[1]={hole 0: items @760}
+      children[2]={hole 1: items @766}
+      children[3]={hole 2: items @767}
+  template @774 in ToneBox handler @775
+    <ToneBox.State.Update> @774
+      tone={hole 0: value @773}
+  template @780 in ToneBox
+    <Panel> @780
+      children[0]=<Button> @776
+        label="Box"
+        onTapped={hole 1: value @775}
+      children[1]={hole 0: items @779}
+  template @786 in Carded handler @787
+    <Carded.State.Update> @786
+      tone={hole 0: value @785}
+  template @796 in Carded
+    <Label> @796
+      text={hole 0: value @795}
+  template @799 in Carded
+    <ToneBox> @799
+      body[0]=<Titled> @798
+        title={hole 0: value @792}
+        body={hole 1: value @797}
+  template @801 in Carded
+    <Panel> @801
+      children[0]=<Button> @788
+        label="Page"
+        onTapped={hole 1: value @787}
+      children[1]={hole 0: items @800}
+  template @823 in PropCard handler @824
+    <Reset> @823
+  template @827 in PropCard
+    <Panel> @827
+      children[0]=<Label> @821
+        text={hole 1: value @820}
+      children[1]=<Button> @825
+        label="reset"
+        onTapped={hole 2: value @824}
+      children[2]={hole 0: items @826}
+  template @835 in Props handler @836
+    <Props.State.Update> @835
+      a={hole 0: value @834}
+  template @842 in Props handler @843
+    <Props.State.Update> @842
+      b={hole 0: value @841}
+  template @848 in Props handler @849
+    <Props.State.Update> @848
+      on={hole 0: value @847}
+  template @858 in Props handler @859
+    <Props.State.Update> @858
+      a={hole 0: value @856}
+      b={hole 1: value @857}
+  template @867 in Props
+    <Label> @867
+      text={hole 0: value @866}
+  template @872 in Props
+    <@nx/prelude.nx:Range> @872
+      #0=0
+      #1={hole 0: value @870}
+      #2=false
+  template @877 in Props
+    <Label> @877
+      text={hole 0: value @876}
+  template @890 in Props
+    <Panel> @890
+      children[0]=<Button> @837
+        label="a"
+        onTapped={hole 0: value @836}
+      children[1]=<Button> @844
+        label="b"
+        onTapped={hole 1: value @843}
+      children[2]=<Button> @850
+        label="on"
+        onTapped={hole 2: value @849}
+      children[3]=<PropCard> @879
+        title={hole 3: value @854}
+        count={hole 4: value @855}
+        onReset={hole 5: value @859}
+        body[0]=<Label> @861
+          text="fixed"
+        body[1]={hole 6: items @868}
+        body[2]={hole 7: items @878}
+        note={hole 8: default @805}
+        tone="plain"
+      children[4]=<PropCard> @889
+        title={hole 9: value @883}
+        ...={hole 10: spread @888} sets tone
+        count=0
+        note={hole 11: default @805}
+        tone={hole 12: default @806 conditional}
+  template @892 in Plain
+    <Panel> @892
+      children[0]={hole 0: items @891}
+  template @899 in Saving handler @900
+    <Saving.State.Update> @899
+      tone={hole 0: value @898}
+  template @905 in Saving handler @906
+    <Saving.State.Update> @905
+      saved={hole 0: value @904}
+  template @908 in Saving
+    <Plain> @908
+      body[0]=<Button> @907
+        label="Save"
+        onTapped={hole 0: value @906}
+  template @914 in Saving
+    <Panel> @914
+      children[0]=<Button> @901
+        label="Tone"
+        onTapped={hole 1: value @900}
+      children[1]={hole 0: items @909}
+      children[2]=<Label> @913
+        text={hole 2: value @912}
+  template @917 in saver handler @918
+    <Seen> @917
+      mode={hole 0: value @916}
+  template @919 in saver
+    <Button> @919
+      label="Save"
+      onTapped={hole 0: value @918}
+  template @925 in Called handler @926
+    <Called.State.Update> @925
+      tone={hole 0: value @924}
+  template @932 in Called
+    <Plain> @932
+      body[0]=<Panel> @931
+        children[0]={hole 0: items @930}
+  template @934 in Called
+    <Panel> @934
+      children[0]=<Button> @927
+        label="Tone"
+        onTapped={hole 1: value @926}
+      children[1]={hole 0: items @933}
+  template @938 in Header
+    <Label> @938
+      text={hole 0: value @937}
+  template @940 in Body
+    <Label> @940
+      text="body"
+  template @946 in Readers handler @947
+    <Readers.State.Update> @946
+      tone={hole 0: value @945}
+  template @950 in Readers
+    <Header> @950
+  template @951 in Readers
+    <Body> @951
+  template @954 in Readers
+    <Plain> @954
+      body[0]=<Label> @953
+        text="in the box"
+  template @957 in Readers
+    <Panel> @957
+      children[0]=<Button> @948
+        label="Tone"
+        onTapped={hole 1: value @947}
+      children[1]={hole 0: items @956}
+  template @961 in plain
+    <Label> @961
+      text={hole 0: value @960}
+  template @968 in KeptPlain handler @969
+    <KeptPlain.State.Update> @968
+      n={hole 0: value @967}
+  template @985 in KeptPlain
+    <Panel> @985
+      children[0]=<Button> @970
+        label="More"
+        onTapped={hole 2: value @969}
+      children[1]={hole 0: items @976}
+      children[2]={hole 1: items @979}
+      children[3]=<Label> @984
+        text={hole 3: value @983}
+  template @988 in reader handler @989
+    <Seen> @988
+      mode={hole 0: value @987}
+  template @990 in reader
+    <Button> @990
+      label="Read"
+      onTapped={hole 0: value @989}
+  template @996 in Kept handler @997
+    <Kept.State.Update> @996
+      n={hole 0: value @995}
+  template @1008 in Kept
+    <Panel> @1008
+      children[0]=<Button> @998
+        label="More"
+        onTapped={hole 2: value @997}
+      children[1]={hole 0: items @1004}
+      children[2]={hole 1: items @1007}
+  template @1011 in env.saver handler @1012
+    <Seen> @1011
+      mode={hole 0: value @1010}
+  template @1013 in env.saver
+    <Button> @1013
+      label="Env"
+      onTapped={hole 0: value @1012}
+  template @1016 in Saver handler @1017
+    <Saver.Saved> @1016
+      mode={hole 0: value @1015}
+  template @1018 in Saver
+    <Button> @1018
+      label="Default"
+      onTapped={hole 0: value @1017}
+  template @1020 in Saver
+    <Panel> @1020
+      children[0]={hole 0: items @1019}
+  template @1026 in Defaulted handler @1027
+    <Defaulted.State.Update> @1026
+      tone={hole 0: value @1025}
+  template @1030 in Defaulted
+    <Saver> @1030
+      body={hole 0: default @1018}
+  template @1032 in Defaulted
+    <Panel> @1032
+      children[0]=<Button> @1028
+        label="Tone"
+        onTapped={hole 1: value @1027}
+      children[1]={hole 0: items @1031}
+  template @1038 in FromEnvironment handler @1039
+    <FromEnvironment.State.Update> @1038
+      tone={hole 0: value @1037}
+  template @1043 in FromEnvironment
+    <Panel> @1043
+      children[0]={hole 0: items @1042}
+  template @1045 in FromEnvironment
+    <Panel> @1045
+      children[0]=<Button> @1040
+        label="Tone"
+        onTapped={hole 1: value @1039}
+      children[1]={hole 0: items @1044}
+  template @1048 in save handler @1049
+    <Seen> @1048
+      mode={hole 0: value @1047}
+  template @1050 in save
+    <Button> @1050
+      label="Save"
+      onTapped={hole 0: value @1049}
+  template @1052 in A
+    <Panel> @1052
+      children[0]={hole 0: items @1051}
+  template @1054 in B
+    <Panel> @1054
+      children[0]={hole 0: items @1053}
+  template @1057 in Both
+    <Panel> @1057
+      children[0]=<A> @1055
+      children[1]=<B> @1056
+  template @1061 in card handler @1062
+    <Seen> @1061
+      mode={hole 0: value @1060}
+  template @1064 in card
+    <Tab> @1064
+      title={hole 0: value @1058}
+      body=<Button> @1063
+        label="Card"
+        onTapped={hole 1: value @1062}
+  template @1070 in Bodies handler @1071
+    <Bodies.State.Update> @1070
+      n={hole 0: value @1069}
+  template @1091 in Bodies
+    <Panel> @1091
+      children[0]=<Button> @1072
+        label="More"
+        onTapped={hole 3: value @1071}
+      children[1]={hole 0: items @1076}
+      children[2]={hole 1: items @1083}
+      children[3]={hole 2: items @1085}
+      children[4]=<Label> @1090
+        text={hole 4: value @1089}
+  template @1097 in Cards handler @1098
+    <Cards.State.Update> @1097
+      n={hole 0: value @1096}
+  template @1102 in Cards
+    <TabView> @1102
+      tab={hole 0: value @1101}
+  template @1109 in Cards
+    <TabView> @1109
+      tab={hole 0: value @1108}
+  template @1113 in Cards
+    <Panel> @1113
+      children[0]=<Button> @1099
+        label="More"
+        onTapped={hole 2: value @1098}
+      children[1]={hole 0: items @1103}
+      children[2]={hole 1: items @1110}
+      children[3]=<TabView> @1112
+        tab={hole 3: value @1111}
+  template @1121 in owned handler @1122
+    <Kept2> @1121
+      mode={hole 0: value @1120}
+  template @1123 in owned
+    <Button> @1123
+      label={hole 0: value @1119}
+      onTapped={hole 1: value @1122}
+  template @1125 in owned
+    <Tab> @1125
+      title={hole 0: value @1116}
+      body={hole 1: value @1124}
+  template @1131 in Owner handler @1132
+    <Owner.State.Update> @1131
+      n={hole 0: value @1130}
+  template @1136 in Owner
+    <TabView> @1136
+      tab={hole 0: value @1135}
+  template @1143 in Owner
+    <TabView> @1143
+      tab={hole 0: value @1142}
+  template @1147 in Owner
+    <Panel> @1147
+      children[0]=<Button> @1133
+        label="More"
+        onTapped={hole 2: value @1132}
+      children[1]={hole 0: items @1137}
+      children[2]={hole 1: items @1144}
+      children[3]=<TabView> @1146
+        tab={hole 3: value @1145}
+  template @1157 in Count handler @1158
+    <Count.State.Update> @1157
+      count={hole 0: value @1156}
+  template @1159 in Count
+    <Button> @1159
+      label={hole 0: value @1153}
+      onTapped={hole 1: value @1158}
+  template @1162 in built
+    <Tab> @1162
+      title={hole 0: value @1160}
+      body={hole 1: value @1161}
+  template @1166 in inline
+    <Tab> @1166
+      title={hole 0: value @1163}
+      body=<Count> @1165
+        start={hole 1: value @1164}
+  template @1173 in Records handler @1174
+    <Records.State.Update> @1173
+      heading={hole 0: value @1172}
+  template @1180 in Records handler @1181
+    <Records.State.Update> @1180
+      name={hole 0: value @1179}
+  template @1188 in Records
+    <Count> @1188
+      start=5
+  template @1196 in Records
+    <Panel> @1196
+      children[0]=<Button> @1175
+        label="Heading"
+        onTapped={hole 0: value @1174}
+      children[1]=<Button> @1182
+        label="Name"
+        onTapped={hole 1: value @1181}
+      children[2]=<Label> @1184
+        text={hole 2: value @1183}
+      children[3]=<TabView> @1190
+        tab={hole 3: value @1189}
+      children[4]=<TabView> @1195
+        tab={hole 4: value @1194}
+  template @1199 in stored handler @1200
+    <Seen> @1199
+      mode={hole 0: value @1198}
+  template @1201 in stored
+    <Button> @1201
+      label={hole 0: value @1197}
+      onTapped={hole 1: value @1200}
+  template @1207 in makes handler @1208
+    <Seen> @1207
+      mode={hole 0: value @1206}
+  template @1209 in makes
+    <Button> @1209
+      label="s"
+      onTapped={hole 0: value @1208}
+  template @1211 in Host
+    <Panel> @1211
+      children[0]={hole 0: items @1210}
+  template @1214 in Nest
+    <Panel> @1214
+      children[0]=<Host> @1213
+        body[0]={hole 0: items @1212}
+  template @1223 in Keep handler @1224
+    <Keep.State.Update> @1223
+      c={hole 0: value @1222}
+  template @1227 in Keep
+    <Panel> @1227
+      children[0]=<Button> @1225
+        label={hole 1: value @1219}
+        onTapped={hole 2: value @1224}
+      children[1]={hole 0: items @1226}
+  template @1251 in Wrap handler @1252
+    <Wrap.Saved> @1251
+      mode={hole 0: value @1250}
+  template @1256 in Wrap
+    <Panel> @1256
+      children[0]=<Panel> @1255
+        children[0]=<Host> @1254
+          body[0]=<Button> @1253
+            label="w"
+            onTapped={hole 0: value @1252}
+  template @1265 in Shapes handler @1266
+    <Shapes.State.Update> @1265
+      tone={hole 0: value @1264}
+  template @1272 in Shapes handler @1273
+    <Shapes.State.Update> @1272
+      rev={hole 0: value @1271}
+  template @1279 in Shapes handler @1280
+    <Shapes.State.Update> @1279
+      flag={hole 0: value @1278}
+  template @1286 in Shapes handler @1287
+    <Shapes.State.Update> @1286
+      other={hole 0: value @1285}
+  template @1301 in Shapes handler @1302
+    <Shapes.Saved> @1301
+      mode={hole 0: value @1300}
+  template @1307 in Shapes handler @1308
+    <Shapes.Saved> @1307
+      mode={hole 0: value @1306}
+  template @1309 in Shapes
+    <Button> @1309
+      label={hole 0: value @1305}
+      onTapped={hole 1: value @1308}
+  template @1316 in Shapes handler @1317
+    <Shapes.Saved> @1316
+      mode={hole 0: value @1315}
+  template @1320 in Shapes
+    <Panel> @1320
+      children[0]=<Host> @1319
+        body[0]=<Button> @1318
+          label="s"
+          onTapped={hole 0: value @1317}
+  template @1325 in Shapes
+    <@nx/prelude.nx:Range> @1325
+      #0=0
+      #1=2
+      #2=false
+  template @1328 in Shapes handler @1329
+    <Shapes.Saved> @1328
+      mode={hole 0: value @1327}
+  template @1332 in Shapes
+    <Panel> @1332
+      children[0]=<Host> @1331
+        body[0]=<Button> @1330
+          label="s"
+          onTapped={hole 0: value @1329}
+  template @1339 in Shapes handler @1340
+    <Shapes.Saved> @1339
+      mode={hole 0: value @1338}
+  template @1345 in Shapes
+    <Panel> @1345
+      children[0]=<Keep> @1344
+        body[0]=<Panel> @1343
+          children[0]=<Host> @1342
+            body[0]=<Button> @1341
+              label="s"
+              onTapped={hole 0: value @1340}
+  template @1358 in Shapes handler @1359
+    <Shapes.Saved> @1358
+      mode={hole 0: value @1357}
+  template @1364 in Shapes
+    <Panel> @1364
+      children[0]=<Keep> @1363
+        body[0]=<Panel> @1362
+          children[0]=<Host> @1361
+            body[0]=<Button> @1360
+              label={hole 0: value @1353}
+              onTapped={hole 1: value @1359}
+  template @1374 in Shapes handler @1375
+    <Shapes.Saved> @1374
+      mode={hole 0: value @1373}
+  template @1378 in Shapes
+    <Keep> @1378
+      body[0]=<Host> @1377
+        body[0]=<Button> @1376
+          label="s"
+          onTapped={hole 0: value @1375}
+  template @1385 in Shapes handler @1386
+    <Shapes.Saved> @1385
+      mode={hole 0: value @1384}
+  template @1390 in Shapes
+    <Panel> @1390
+      children[0]=<Keep> @1389
+        body[0]=<Host> @1388
+          body[0]=<Button> @1387
+            label="s"
+            onTapped={hole 0: value @1386}
+  template @1395 in Shapes handler @1396
+    <Shapes.Saved> @1395
+      mode={hole 0: value @1394}
+  template @1400 in Shapes
+    <Panel> @1400
+      children[0]=<Host> @1399
+        body[0]=<Keep> @1398
+          body[0]=<Button> @1397
+            label="s"
+            onTapped={hole 0: value @1396}
+  template @1410 in Shapes handler @1411
+    <Shapes.Saved> @1410
+      mode={hole 0: value @1409}
+  template @1415 in Shapes
+    <Keep> @1415
+      body[0]=<Panel> @1414
+        children[0]=<Host> @1413
+          body[0]=<Button> @1412
+            label="s"
+            onTapped={hole 0: value @1411}
+  template @1422 in Shapes handler @1423
+    <Shapes.Saved> @1422
+      mode={hole 0: value @1421}
+  template @1439 in Shapes handler @1440
+    <Shapes.Saved> @1439
+      mode={hole 0: value @1438}
+  template @1443 in Shapes
+    <Panel> @1443
+      children[0]=<Host> @1442
+        body[0]=<Button> @1441
+          label="s"
+          onTapped={hole 0: value @1440}
+  template @1447 in Shapes
+    <Panel> @1447
+      children[0]=<Host> @1291
+        body[0]={hole 8: items @1290}
+      children[1]=<Host> @1295
+        body[0]={hole 9: items @1294}
+      children[2]=<Host> @1297
+        body={hole 10: value @1296}
+      children[3]={hole 0: items @1298}
+      children[4]=<Nest> @1304
+        body[0]=<Button> @1303
+          label="s"
+          onTapped={hole 11: value @1302}
+      children[5]=<Host> @1312
+        body[0]=<Host> @1311
+          body[0]={hole 12: items @1310}
+      children[6]={hole 1: items @1321}
+      children[7]={hole 2: items @1333}
+      children[8]={hole 3: items @1346}
+      children[9]={hole 4: items @1366}
+      children[10]={hole 5: items @1379}
+      children[11]={hole 6: items @1401}
+      children[12]=<Wrap> @1402
+      children[13]={hole 7: items @1417}
+      children[14]=<Panel> @1433
+        children[0]=<Panel> @1432
+          children[0]=<Keep> @1431
+            body[0]=<Panel> @1430
+              children[0]=<Panel> @1429
+                children[0]=<Host> @1428
+                  body[0]=<Panel> @1427
+                    children[0]=<Host> @1426
+                      body[0]=<Panel> @1425
+                        children[0]=<Button> @1424
+                          label="s"
+                          onTapped={hole 13: value @1423}
+      children[15]=<Keep> @1446
+        body[0]=<Panel> @1445
+          children[0]={hole 14: items @1444}
+  template @1449 in Shapes
+    <Panel> @1449
+      children[0]=<Button> @1267
+        label="tone"
+        onTapped={hole 1: value @1266}
+      children[1]=<Button> @1274
+        label="rev"
+        onTapped={hole 2: value @1273}
+      children[2]=<Button> @1281
+        label="flag"
+        onTapped={hole 3: value @1280}
+      children[3]=<Button> @1288
+        label="other"
+        onTapped={hole 4: value @1287}
+      children[4]={hole 0: items @1448}
+  template @1454 in Linked handler @1455
+    <Linked.State.Update> @1454
+      head=<Link> @1453
+        v=1
+        next={hole 0: value @1452}
+  template @1456 in Linked
+    <Button> @1456
+      label="Push"
+      onTapped={hole 0: value @1455}
+  template @1462 in Owed handler @1463
+    <Owed.State.Update> @1462
+      sel={hole 0: value @1460}
+      big={hole 1: value @1461}
+  template @1469 in Owed
+    <i> @1469
+      content[0]="1"
+  template @1475 in Owed
+    <i> @1475
+      content[0]="2"
+  template @1481 in Owed
+    <i> @1481
+      content[0]="3"
+  template @1487 in Owed
+    <i> @1487
+      content[0]="4"
+  template @1493 in Owed
+    <i> @1493
+      content[0]="5"
+  template @1499 in Owed
+    <i> @1499
+      content[0]="6"
+  template @1505 in Owed
+    <i> @1505
+      content[0]="7"
+  template @1511 in Owed
+    <i> @1511
+      content[0]="8"
+  template @1517 in Owed
+    <i> @1517
+      content[0]="9"
+  template @1523 in Owed
+    <i> @1523
+      content[0]="10"
+  template @1529 in Owed
+    <i> @1529
+      content[0]="11"
+  template @1535 in Owed
+    <i> @1535
+      content[0]="12"
+  template @1541 in Owed
+    <i> @1541
+      content[0]="13"
+  template @1547 in Owed
+    <i> @1547
+      content[0]="14"
+  template @1553 in Owed
+    <i> @1553
+      content[0]="15"
+  template @1559 in Owed
+    <i> @1559
+      content[0]="16"
+  template @1565 in Owed
+    <i> @1565
+      content[0]="17"
+  template @1571 in Owed
+    <i> @1571
+      content[0]="18"
+  template @1577 in Owed
+    <i> @1577
+      content[0]="19"
+  template @1583 in Owed
+    <i> @1583
+      content[0]="20"
+  template @1589 in Owed
+    <@nx/prelude.nx:Range> @1589
+      #0=0
+      #1=30
+      #2=false
+  template @1591 in Owed
+    <li> @1591
+      content[0]={hole 0: items @1590}
+  template @1593 in Owed
+    <ol> @1593
+      content[0]={hole 0: items @1592}
+  template @1597 in Owed
+    <@nx/prelude.nx:Range> @1597
+      #0=0
+      #1=3
+      #2=false
+  template @1599 in Owed
+    <li> @1599
+      content[0]={hole 0: items @1598}
+  template @1604 in Owed
+    <ul> @1604
+      content[0]={hole 0: items @1603}
+  template @1610 in Owed
+    <div> @1610
+      content[0]=<Button> @1464
+        label="Grow"
+        onTapped={hole 20: value @1463}
+      content[1]={hole 0: items @1470}
+      content[2]={hole 1: items @1476}
+      content[3]={hole 2: items @1482}
+      content[4]={hole 3: items @1488}
+      content[5]={hole 4: items @1494}
+      content[6]={hole 5: items @1500}
+      content[7]={hole 6: items @1506}
+      content[8]={hole 7: items @1512}
+      content[9]={hole 8: items @1518}
+      content[10]={hole 9: items @1524}
+      content[11]={hole 10: items @1530}
+      content[12]={hole 11: items @1536}
+      content[13]={hole 12: items @1542}
+      content[14]={hole 13: items @1548}
+      content[15]={hole 14: items @1554}
+      content[16]={hole 15: items @1560}
+      content[17]={hole 16: items @1566}
+      content[18]={hole 17: items @1572}
+      content[19]={hole 18: items @1578}
+      content[20]={hole 19: items @1584}
+      content[21]=<section> @1609
+        content[0]=<b> @1608
+          content[0]=<u> @1607
+            content[0]={hole 21: items @1606}

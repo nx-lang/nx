@@ -23,8 +23,10 @@
 //! few samples of small pages, for a check that the harness still runs; `--rows <n>` sets the
 //! rows page's size, and `--realized <items> <realized>` runs the realized-items workload alone
 //! on a list of that length; `--tables <rows> [taps]`, `--marks <labels> <realized> [sets]` and
-//! `--undo <rows> [taps]` run the large-tables, many-marks and undo workloads alone, the count at the end being how many times the
-//! measured calls run, for a profiler. Times are the median of the samples, on the machine it runs on: compare
+//! `--undo <rows> [taps]` run the large-tables, many-marks and undo workloads alone, the count at
+//! the end being how many times the measured calls run, for a profiler. `--memory` gives the bytes a session holds for a live
+//! node and for a live item, and what a whole start and `render_once` need at their peak on the
+//! `rows` page at the worker profile, alone. Times are the median of the samples, on the machine it runs on: compare
 //! runs of one machine only.</para>
 
 use nx_api::codegen::{emit_nx_ir, NxIrEmitOptions};
@@ -40,17 +42,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// The system allocator, counting the bytes that are live: what the undo workload reads to
-/// say how much a session holds.
+/// The system allocator, counting the bytes that are live and the most that were: what the undo
+/// workload reads to say how much a session holds, and `--memory` to say what a whole call needs.
 struct Counting;
 
 static LIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
+static PEAK_BYTES: AtomicUsize = AtomicUsize::new(0);
 
 // SAFETY: every call goes to the system allocator with the layout it was given; the count
 // beside it is not memory.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        LIVE_BYTES.fetch_add(layout.size(), Ordering::Relaxed);
+        let live = LIVE_BYTES.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
+        PEAK_BYTES.fetch_max(live, Ordering::Relaxed);
         // SAFETY: the caller's contract for `alloc` is the system allocator's.
         unsafe { System.alloc(layout) }
     }
@@ -62,7 +66,8 @@ unsafe impl GlobalAlloc for Counting {
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        LIVE_BYTES.fetch_add(size, Ordering::Relaxed);
+        let live = LIVE_BYTES.fetch_add(size, Ordering::Relaxed) + size;
+        PEAK_BYTES.fetch_max(live, Ordering::Relaxed);
         LIVE_BYTES.fetch_sub(layout.size(), Ordering::Relaxed);
         // SAFETY: `pointer` came from `alloc` or `realloc` here, with this layout.
         unsafe { System.realloc(pointer, layout, size) }
@@ -74,6 +79,17 @@ static ALLOCATOR: Counting = Counting;
 
 fn live_bytes() -> usize {
     LIVE_BYTES.load(Ordering::Relaxed)
+}
+
+/// The most bytes that were live while `run` ran, above what was live before it, with its result.
+fn peak_above<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    let before = live_bytes();
+    PEAK_BYTES.store(before, Ordering::Relaxed);
+    let result = run();
+    (
+        result,
+        PEAK_BYTES.load(Ordering::Relaxed).saturating_sub(before),
+    )
 }
 
 fn specs() -> PathBuf {
@@ -242,6 +258,7 @@ fn rows(count: i64, samples: usize) {
     let program = corpus_program("rows", "main.nx");
     let options = SessionOptions {
         max_live_nodes: u64::MAX,
+        max_live_items: u64::MAX,
         max_batch_cells: u64::MAX,
         max_fuel: u64::MAX,
         ..SessionOptions::default()
@@ -311,7 +328,8 @@ fn corpus_build(samples: usize) {
     for program in std::fs::read_dir(&runtime)
         .expect("the runtime goldens")
         .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.path().is_dir())
+        // The limit probes are no scripts.
+        .filter(|entry| entry.path().is_dir() && entry.file_name() != "probes")
     {
         for file in std::fs::read_dir(program.path())
             .expect("a program's scripts")
@@ -397,6 +415,7 @@ let page(title: string, count: int) = {
 fn one_cell(program: &Program, count: i64, samples: usize) -> (f64, f64, f64) {
     let options = SessionOptions {
         max_live_nodes: u64::MAX,
+        max_live_items: u64::MAX,
         max_batch_cells: u64::MAX,
         ..SessionOptions::default()
     };
@@ -479,6 +498,7 @@ let page(count:int, edited:int, lead:int) =
 fn realized_items(count: i64, realized: u32, samples: usize) {
     let options = SessionOptions {
         max_live_nodes: u64::MAX,
+        max_live_items: u64::MAX,
         max_batch_cells: u64::MAX,
         ..SessionOptions::default()
     };
@@ -580,6 +600,7 @@ fn large_tables_source(kinds: usize) -> String {
 fn large_tables(rows: i64, taps: usize) {
     let options = SessionOptions {
         max_live_nodes: u64::MAX,
+        max_live_items: u64::MAX,
         max_batch_cells: u64::MAX,
         ..SessionOptions::default()
     };
@@ -639,6 +660,7 @@ let page(count:int, labels:int) =
 fn many_marks(labels: i64, realized: u32, sets: usize) {
     let options = SessionOptions {
         max_live_nodes: u64::MAX,
+        max_live_items: u64::MAX,
         max_batch_cells: u64::MAX,
         ..SessionOptions::default()
     };
@@ -718,6 +740,7 @@ fn kept_results_source(values: usize) -> String {
 fn undo_page(label: &str, program: &Program, props: &BTreeMap<String, NxValue>, taps: usize) {
     let options = |keep_undo: bool| SessionOptions {
         max_live_nodes: u64::MAX,
+        max_live_items: u64::MAX,
         max_batch_cells: u64::MAX,
         keep_undo,
         ..SessionOptions::default()
@@ -791,6 +814,98 @@ fn undo(rows: i64, taps: usize) {
     println!();
 }
 
+/// What a session holds for each live node and each live item: the bytes the session holds
+/// after `start` on the rows page at two sizes, and on a loop whose rows make no node, so the
+/// cost of a row of items and the cost of a node are told apart. The worker profile of the
+/// README is computed from these.
+fn memory() {
+    println!("memory: the bytes a started session holds");
+    let held = |program: &Program, root: &str, arguments: &BTreeMap<String, NxValue>| {
+        let options = SessionOptions {
+            max_live_nodes: u64::MAX,
+            max_live_items: u64::MAX,
+            max_range_length: u64::MAX,
+            ..SessionOptions::default()
+        };
+        let before = live_bytes();
+        let (session, batch) =
+            Session::start(program, root, arguments, Environment::default(), &options)
+                .expect("the session starts");
+        drop(batch);
+        let bytes = live_bytes().saturating_sub(before);
+        let counts = (session.live_nodes(), session.live_items());
+        drop(session);
+        (bytes as f64, counts)
+    };
+    let items = compiled("let page(n: int) = <ul>{for i in 0..n { i }}</ul>");
+    let measure = |label: &str, program: &Program, root: &str, name: &str, sizes: [i64; 2]| {
+        let [small, large] =
+            sizes.map(|size| held(program, root, &arguments(&[(name, NxValue::Int(size))])));
+        let (nodes, items) = (
+            large.1 .0.saturating_sub(small.1 .0) as f64,
+            large.1 .1.saturating_sub(small.1 .1) as f64,
+        );
+        let bytes = large.0 - small.0;
+        println!(
+            "  {label}, {} to {}: {:.0} bytes held, {:.0} nodes and {:.0} items more: {:.0} bytes a node, {:.0} bytes an item",
+            sizes[0],
+            sizes[1],
+            bytes,
+            nodes,
+            items,
+            if nodes > 0.0 { bytes / nodes } else { 0.0 },
+            if items > 0.0 { bytes / items } else { 0.0 },
+        );
+        (bytes, nodes, items)
+    };
+    let (item_bytes, _, item_count) =
+        measure("rows of one item", &items, "page", "n", [10_000, 100_000]);
+    let per_item = item_bytes / item_count;
+    let rows = corpus_program("rows", "main.nx");
+    let (row_bytes, row_nodes, row_items) =
+        measure("rows page", &rows, "Page", "count", [1_000, 10_000]);
+    println!(
+        "  a live item: {per_item:.0} bytes; a live node, with the items of the rows page taken out: {:.0} bytes",
+        (row_bytes - row_items * per_item) / row_nodes
+    );
+    // A whole call at the worker profile of the README: what the session holds after the start
+    // is the live tree; while it runs, the call also holds its ops, the batch and the values it
+    // builds.
+    let profile = SessionOptions {
+        max_live_nodes: 25_000,
+        max_live_items: 50_000,
+        ..SessionOptions::default()
+    };
+    let near_limits = arguments(&[("count", NxValue::Int(4_990))]);
+    let ((started, held), peak) = peak_above(|| {
+        let before = live_bytes();
+        let (session, batch) = Session::start(
+            &rows,
+            "Page",
+            &near_limits,
+            Environment::default(),
+            &profile,
+        )
+        .expect("the session starts within the profile");
+        drop(batch);
+        let held = live_bytes().saturating_sub(before);
+        ((session.live_nodes(), session.live_items()), held)
+    });
+    let (_, once) = peak_above(|| {
+        rows.render_once("Page", &near_limits, Environment::default(), &profile)
+            .expect("render_once runs within the profile")
+    });
+    println!(
+        "  rows page of 4,990 rows at the worker profile ({} nodes, {} items): the started session holds {:.1} MB, the start needs {:.1} MB at its peak, render_once {:.1} MB",
+        started.0,
+        started.1,
+        held as f64 / 1e6,
+        peak as f64 / 1e6,
+        once as f64 / 1e6,
+    );
+    println!();
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quick = args.iter().any(|argument| argument == "--quick");
@@ -817,6 +932,10 @@ fn main() {
             .or(default)
             .expect("a number")
     };
+    if args.iter().any(|argument| argument == "--memory") {
+        memory();
+        return;
+    }
     if let Some(index) = args.iter().position(|argument| argument == "--tables") {
         large_tables(number(index, 1, None) as i64, number(index, 2, Some(1_001)));
         return;

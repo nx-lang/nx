@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 4,
+    "liveItems": 2,
     "liveNodes": 1,
     "meter": {
       "flushes": [
@@ -53,11 +54,13 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 2,
       "liveNodes": 1,
       "meter": {
         "flushes": [
@@ -76,6 +79,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "text": {
@@ -90,11 +94,13 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 2,
       "liveNodes": 1,
       "meter": {
         "flushes": [
@@ -113,6 +119,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "text": {
@@ -127,7 +134,8 @@
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
@@ -139,18 +147,21 @@
           }
         ],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": false,
       "meter": {
         "flushes": [],
         "sites": []
-      }
+      },
+      "nextDispatchSequence": 0
     },
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 2,
       "liveNodes": 1,
       "meter": {
         "flushes": [
@@ -169,6 +180,7 @@
           }
         ]
       },
+      "nextDispatchSequence": 0,
       "value": {
         "fields": {
           "text": {

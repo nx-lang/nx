@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Non-keyed test page</title>
+<link href="/css/currentStyle.css" rel="stylesheet"/>
+</head>
+<body>
+<!--
+  A test page for scripts/bench-jfb.mjs (bench/jfb/harness.test.mjs): it has the benchmark's markup
+  but keeps its row nodes and rewrites their text, so the keyed check must fail it.
+-->
+<div id="main">
+  <button id="run" type="button">Create 1,000 rows</button>
+  <button id="runlots" type="button">Create 10,000 rows</button>
+  <button id="add" type="button">Append 1,000 rows</button>
+  <button id="update" type="button">Update every 10th row</button>
+  <button id="clear" type="button">Clear</button>
+  <button id="swaprows" type="button">Swap rows</button>
+  <table class="table table-hover table-striped test-data"><tbody id="tbody"></tbody></table>
+</div>
+<script>
+  let data = [];
+  let nextId = 1;
+  const tbody = document.getElementById("tbody");
+  const make = (count) => Array.from({ length: count }, () => ({ id: nextId++, label: "row" }));
+
+  // Non-keyed: the first rows' nodes are reused for whatever data is at their position.
+  function render() {
+    while (tbody.rows.length > data.length) {
+      tbody.lastChild.remove();
+    }
+    while (tbody.rows.length < data.length) {
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        '<td class="col-md-1"></td><td class="col-md-4"><a></a></td>' +
+        '<td class="col-md-1"><a><span class="glyphicon glyphicon-remove" aria-hidden="true"></span></a></td>' +
+        '<td class="col-md-6"></td>';
+      tbody.appendChild(tr);
+    }
+    data.forEach((row, i) => {
+      const tr = tbody.rows[i];
+      tr.cells[0].textContent = String(row.id);
+      tr.cells[1].firstChild.textContent = row.label;
+    });
+  }
+
+  const on = (id, handler) =>
+    document.getElementById(id).addEventListener("click", () => {
+      handler();
+      render();
+    });
+  on("run", () => (data = make(1000)));
+  on("runlots", () => (data = make(10000)));
+  on("add", () => (data = data.concat(make(1000))));
+  on("update", () => data.forEach((row, i) => i % 10 === 0 && (row.label += " !!!")));
+  on("clear", () => (data = []));
+  on("swaprows", () => ([data[1], data[998]] = [data[998], data[1]]));
+  tbody.addEventListener("click", (event) => {
+    const span = event.target.closest("span");
+    if (span !== null) {
+      const index = Array.prototype.indexOf.call(tbody.rows, span.closest("tr"));
+      data.splice(index, 1);
+      render();
+    }
+  });
+</script>
+</body>
+</html>

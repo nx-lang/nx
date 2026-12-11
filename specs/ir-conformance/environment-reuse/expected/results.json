@@ -45,6 +45,11 @@
     "blue",
     "navy"
   ],
+  "main.nx::toned": {
+    "$type": "span",
+    "accent": "blue",
+    "tone": "soft"
+  },
   "main.nx::unrelatedOverride": [
     "blue",
     "blue"

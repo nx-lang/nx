@@ -7,7 +7,9 @@ import { NxEnvironment } from "./environment.js";
  * A limit an evaluation reached. `name` is `maxOperations`, `maxInputSize`, `maxCallDepth` or
  * `maxRangeLength` for the limits a host sets, `maxExpressionNesting` for the fixed bound on
  * nesting, or `engine` for a limit of the JavaScript engine, which has no value and depends on
- * where the runtime runs. The Rust runtime reports the same names for the limits the two share.
+ * where the runtime runs. A session adds its guards' names and `maxValueNesting`, the fixed bound
+ * of 256 levels on the state of a component after a patch. The Rust runtime reports the same names
+ * for the limits the two share.
  */
 export interface NxIrLimit {
     readonly name: string;

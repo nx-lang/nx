@@ -3,10 +3,10 @@
  * operators.
  */
 import { NxOriginEntry, NxRuntimeOptions } from "./limits.js";
-import { NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedDeclaredParam, PreparedField, PreparedType } from "./image.js";
+import { NxIrRuntimeError, NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedDeclaredParam, PreparedField, PreparedType } from "./image.js";
 import { LinkedModule, NxPreparedProgram } from "./link.js";
 import { InputMeasure, NxCanonicalValue, NxHostRecord, NxHostValue } from "./host.js";
-import { EnvironmentState, EnvironmentTrack, NxEnvironment } from "./environment.js";
+import { DerivedSource, EnvironmentState, EnvironmentTrack, NxEnvironment } from "./environment.js";
 import { ActionHandlerValue, NxComponentInstance } from "./lifecycle.js";
 /** The `$type` of a rendered handler, and of the batch entry that invokes one by token. */
 export declare const actionHandlerTypeName = "ActionHandler";
@@ -70,8 +70,9 @@ export interface Evaluation {
     /** The operations left: `Infinity` when the host set no budget, which subtraction leaves alone. */
     remaining: number;
     /**
-     * How many `evalNode` calls are in progress. A throw abandons the whole evaluation, so a failed
-     * call needs no unwinding.
+     * How many `evalNode` calls are in progress. A throw out of `evalNode` leaves the count raised:
+     * nothing unwinds it. A caller that catches a failure and goes on with the same evaluation
+     * (`guarded` in `session/items.ts`, for an item that fails alone) puts back the count it noted.
      */
     nesting: number;
     /**
@@ -92,13 +93,27 @@ export interface Evaluation {
     /** The entries of the call's report, once its value has been written for the host. */
     readonly entries: NxOriginEntry[];
     readonly callSites: RecordOrigin[] | undefined;
-    /** The environment the host gave the call. */
-    readonly environment: NxEnvironment;
+    /**
+     * The environment the host gave the call. A session puts its own copy here once the call's
+     * input is measured and before anything reads it.
+     */
+    environment: NxEnvironment;
     /** The environment state of the call: its layers of overrides and its root values. */
     readonly env: EnvironmentState;
     /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */
     engine: EngineHooks | undefined;
+    /** The frame of the engine's computation that is running, whose slot reads are noted; `undefined` for none. */
+    renderFrame: readonly NxCanonicalValue[] | undefined;
+    /** The slots of {@link renderFrame} the computation read. */
+    renderRead: boolean[];
+    /** The slots of the frame that are the owner's state, as a first slot and an end. */
+    renderState: readonly [number, number];
 }
+/**
+ * Notes that the engine's computation read slot `slot` of its own frame. For a handler the body
+ * bound, only a prop slot is a read: the handler reads the state live when it runs.
+ */
+export declare function noteRenderSlot(evaluation: Evaluation, slot: number, propsOnly: boolean): void;
 /**
  * A construction the template engine left unevaluated: what it constructs, where, and what its
  * nodes read. Only a call the engine makes holds one. Placing it instantiates its template; an
@@ -131,6 +146,8 @@ export declare class NxFragment {
     readonly deferred: number | undefined;
     /** The scope of the computation that made it. */
     readonly scope: unknown;
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    readonly through: boolean;
     constructor(linked: LinkedModule, declaration: PreparedDeclaration, depth: number, 
     /** The construction node, and the template node it is the root of. */
     node: number, template: number, tnode: number, 
@@ -151,7 +168,9 @@ export declare class NxFragment {
     /** The `envContent` node that yielded it, when one did. */
     deferred: number | undefined, 
     /** The scope of the computation that made it. */
-    scope: unknown);
+    scope: unknown, 
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    through?: boolean);
     /** The fragment as a value the evaluator carries. */
     get value(): NxCanonicalValue;
     /** The fragment with other stamps or another `deferred`. */
@@ -189,13 +208,16 @@ export interface EngineHooks {
     /** Before a derived result is evaluated. Returns what {@link endDerived} takes. */
     beginDerived(): unknown;
     /**
-     * After a derived result was evaluated at a use that began at `start`: keeps it when it is a
-     * place's, adding to `track` what it holds of the place, and returns whether the call's own
-     * reuse may hold it.
+     * After a derived result was evaluated: keeps it when it is a place's, adding to `track` what it
+     * holds of the place, and returns its variant when it was kept and whether the call's own reuse
+     * may hold it.
      */
-    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
+    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): {
+        readonly variant: number | undefined;
+        readonly reusable: boolean;
+    };
     /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
-    madeHandler(capturesOverrides: boolean): void;
+    madeHandler(capturesOverrides: boolean): unknown;
 }
 /** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
 export declare function force(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue;
@@ -233,6 +255,11 @@ export declare const instanceOrigins: WeakMap<NxComponentInstance, RecordOrigins
 export declare function originated<T extends object>(record: T, context: EvalContext, nodeIndex: number): T;
 /** Gives `record`, rebuilt from `from`, the origin `from` has, in a call that keeps track of origins. */
 export declare function carryOrigin<T extends object>(record: T, from: object, evaluation: Evaluation): T;
+/**
+ * The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the
+ * JavaScript engine is reported as.
+ */
+export declare function engineLimit(error: RangeError): NxIrRuntimeError;
 /**
  * Runs one call of an exported evaluation function under the limits `options` sets, with the whole
  * budget. An option that is not what it must be is refused before anything runs. Then the host's
@@ -388,6 +415,11 @@ export declare function changedFields(update: NxRecordObject, program: NxPrepare
  */
 export declare function applyRecordUpdate(record: NxRecordObject, update: NxRecordObject): NxRecordObject;
 /**
+ * Whether two handlers are one handler as a session's flush compares them: the same node with the
+ * same capture, and nobody pays for the walk.
+ */
+export declare function sameHandler(left: ActionHandlerValue, right: ActionHandlerValue): boolean;
+/**
  * Binds an element's body to its content property.
  *
  * `hasBody` is whether a body was written, which is not the same as whether it produced anything.
@@ -417,7 +449,7 @@ export declare function applyContentBinding(input: Record<string, NxCanonicalVal
  * module, and a nominal type resolves through that module's table. `evaluation` is the caller's
  * own, so a default is evaluated under the host's limits and charged to the call's budget.
  */
-export declare function normalizeFields(program: NxPreparedProgram, linked: LinkedModule, declaration: PreparedDeclaration, fields: readonly PreparedField[], input: Record<string, NxCanonicalValue>, frame: NxCanonicalValue[], path: string, requireExplicit: boolean, evaluation: Evaluation): Record<string, NxCanonicalValue>;
+export declare function normalizeFields(program: NxPreparedProgram, linked: LinkedModule, declaration: PreparedDeclaration, fields: readonly PreparedField[], input: Record<string, NxCanonicalValue>, frame: NxCanonicalValue[], path: string, requireExplicit: boolean, evaluation: Evaluation, typed?: string, untyped?: boolean): Record<string, NxCanonicalValue>;
 /**
  * Normalizes a value to a declared type, which is where a value takes its site's occurrence.
  *

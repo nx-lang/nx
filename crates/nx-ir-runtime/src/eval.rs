@@ -1928,15 +1928,15 @@ impl<'p> Machine<'p> {
     }
 
     /// The items a loop runs its body over, for the value its iterable gave, and whether the
-    /// loop's value is a list: a range's integers, a list's items, or the one item an optional
-    /// holds, whose body's value is the loop's value unchanged.
+    /// loop's value is a list: a range's integers, read by position, a list's items, or the one
+    /// item an optional holds, whose body's value is the loop's value unchanged.
     pub(crate) fn loop_items(
         &self,
         cx: Cx,
         node: u32,
         for_node: &ForNode,
         iterable: Value,
-    ) -> Result<(Vec<Value>, bool)> {
+    ) -> Result<(LoopItems, bool)> {
         if for_node.is_range {
             let Some((start, count)) = integer_range(&iterable) else {
                 return self.fail(
@@ -1960,16 +1960,18 @@ impl<'p> Machine<'p> {
                     ),
                 );
             }
+            // The range is read by position: no list of its integers is made.
             return Ok((
-                (0..count as i64)
-                    .map(|position| Value::Int(start.wrapping_add(position)))
-                    .collect(),
+                LoopItems::Range {
+                    start,
+                    count: usize::try_from(count).unwrap_or(usize::MAX),
+                },
                 true,
             ));
         }
         Ok(match iterable {
-            Value::Seq(items) => (items.to_vec(), true),
-            item => (vec![item], false),
+            Value::Seq(items) => (LoopItems::List(items.to_vec()), true),
+            item => (LoopItems::List(vec![item]), false),
         })
     }
 
@@ -2592,6 +2594,91 @@ pub(crate) fn bind_content(
     };
     input.push((Arc::clone(&field.name), value));
     Ok(())
+}
+
+/// The items a loop of the template engine runs over: a list of values, or a range of integers
+/// read by position, so that iterating a range allocates nothing for the integers it holds.
+#[derive(Debug)]
+pub(crate) enum LoopItems {
+    List(Vec<Value>),
+    /// `count` integers from `start`, within `maxRangeLength`.
+    Range {
+        start: i64,
+        count: usize,
+    },
+}
+
+impl LoopItems {
+    /// How many items there are.
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            LoopItems::List(items) => items.len(),
+            LoopItems::Range { count, .. } => *count,
+        }
+    }
+
+    /// The item at `position`.
+    pub(crate) fn get(&self, position: usize) -> Option<Value> {
+        match self {
+            LoopItems::List(items) => items.get(position).cloned(),
+            LoopItems::Range { start, count } => {
+                (position < *count).then(|| Value::Int(start.wrapping_add(position as i64)))
+            }
+        }
+    }
+
+    /// A capacity for a list that will hold one entry for each item: the length of a list, and
+    /// at most a small one for a range, whose list grows with the iterations that run.
+    pub(crate) fn capacity(&self) -> usize {
+        match self {
+            LoopItems::List(items) => items.len(),
+            LoopItems::Range { count, .. } => (*count).min(1024),
+        }
+    }
+}
+
+impl IntoIterator for LoopItems {
+    type Item = Value;
+    type IntoIter = LoopIter;
+
+    fn into_iter(self) -> LoopIter {
+        match self {
+            LoopItems::List(items) => LoopIter::List(items.into_iter()),
+            LoopItems::Range { start, count } => LoopIter::Range {
+                start,
+                next: 0,
+                count,
+            },
+        }
+    }
+}
+
+/// The items of [`LoopItems`] in order, a range's made one at a time.
+pub(crate) enum LoopIter {
+    List(std::vec::IntoIter<Value>),
+    Range {
+        start: i64,
+        next: usize,
+        count: usize,
+    },
+}
+
+impl Iterator for LoopIter {
+    type Item = Value;
+
+    fn next(&mut self) -> Option<Value> {
+        match self {
+            LoopIter::List(items) => items.next(),
+            LoopIter::Range { start, next, count } => {
+                if *next >= *count {
+                    return None;
+                }
+                let value = Value::Int(start.wrapping_add(*next as i64));
+                *next = next.saturating_add(1);
+                Some(value)
+            }
+        }
+    }
 }
 
 /// The start and the number of integers of a `Range` record, or `None` when the value is not

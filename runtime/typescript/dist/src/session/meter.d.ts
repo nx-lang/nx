@@ -83,6 +83,14 @@ export interface SiteNames {
 export declare class Meter {
     #private;
     constructor(maxFuel: number);
+    /** Starts a call: its whole fuel, under `maxFuel`. The counts by site stay until they are taken. */
+    begin(maxFuel: number): void;
+    /** The counts by site as they are now, for a call that may fail; `undefined` in the guarded build. */
+    saveCounts(): unknown;
+    /** Puts back the counts {@link saveCounts} gave: a call that failed counted nothing. */
+    restoreCounts(saved: unknown): void;
+    /** Forgets the counts by site. */
+    clearCounts(): void;
     /** Makes `at` the site of the computation running, and returns the one it replaces. */
     enter(at: Site): Site;
     get site(): Site;

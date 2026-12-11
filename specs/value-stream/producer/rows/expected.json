@@ -1,6 +1,6 @@
 {
-  "main.nx::page": {
-    "source": "rows/main.nx::page",
+  "main.nx::fourRows": {
+    "source": "rows/main.nx::fourRows",
     "values": [
       {
         "fields": {

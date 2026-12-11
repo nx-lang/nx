@@ -19,6 +19,10 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
+    },
+    "./session": {
+      "types": "./dist/src/session/index.d.ts",
+      "import": "./dist/src/session/index.js"
     }
   },
   "types": "./dist/src/index.d.ts",
@@ -28,17 +32,28 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\"",
+    "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\" && node --no-warnings --test bench/jfb/app.test.mjs bench/jfb/harness.test.mjs test/browser/delegation-order.test.mjs",
     "bench": "tsc -p tsconfig.json && node scripts/bench-rows.mjs",
     "prepack": "pnpm run build",
-    "verify:package": "node ../../scripts/verify-package.mjs"
+    "verify:package": "node ../../scripts/verify-package.mjs",
+    "bench:jfb": "tsc -p tsconfig.json && node scripts/bench-jfb.mjs"
   },
   "dependencies": {
     "@nx-lang/value-stream": "workspace:*"
   },
+  "peerDependencies": {
+    "@nx-lang/ir-runtime": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@nx-lang/ir-runtime": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@nx-lang/ir-runtime": "workspace:*",
     "@types/jsdom": "^21.1.7",
     "@types/node": "^22.20.0",
+    "esbuild": "0.28.2",
     "jsdom": "^26.1.0",
     "playwright-core": "^1.64.1",
     "typescript": "^5.9.3"

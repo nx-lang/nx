@@ -3014,6 +3014,8 @@ var NxIrImage = class _NxIrImage {
   #stringBytes;
   #strings;
   #tables;
+  /** The views {@link entry} made, by table and index. */
+  #views = {};
   #declarationSpans;
   #nodeSpans;
   #sourceBytes;
@@ -3166,8 +3168,12 @@ var NxIrImage = class _NxIrImage {
   }
   /** Entry `index` of `table`, kind cell first, as a view over the pool. The index must be inside the table. */
   entry(table, index) {
-    const { offsets, pool } = this.#tables[table];
-    return pool.subarray(offsets[index], offsets[index + 1]);
+    const { offsets, pool, count } = this.#tables[table];
+    if (!(index >= 0 && index < count)) {
+      return pool.subarray(offsets[index], offsets[index + 1]);
+    }
+    const views = this.#views[table] ??= new Array(count);
+    return views[index] ??= pool.subarray(offsets[index], offsets[index + 1]);
   }
   /**
    * The offsets and the pool of `table`, for the runtime's own readers of it: entry `index` is the
@@ -4290,7 +4296,8 @@ var TableReader = class {
         const bases = this.#list(cursor, () => this.#ref(cursor));
         const isAbstract = cursor.next() !== 0;
         const updateTarget = this.#optRef(cursor);
-        prepared = { tag: "record", fields, bases, isAbstract, updateTarget };
+        const keyFields = cursor.finished ? [] : this.#list(cursor, () => cursor.next());
+        prepared = { tag: "record", fields, bases, isAbstract, updateTarget, keyFields };
         break;
       }
       case declarationKinds.component: {
@@ -4638,6 +4645,7 @@ __export(host_exports, {
   measureRecord: () => measureRecord,
   measureValue: () => measureValue,
   measureValues: () => measureValues,
+  ownHostValue: () => ownHostValue,
   readHostRecord: () => readHostRecord,
   readHostValue: () => readHostValue,
   readHostValues: () => readHostValues,
@@ -4663,6 +4671,7 @@ __export(evaluate_exports, {
   declarationContext: () => declarationContext,
   describeValue: () => describeValue,
   diffRecords: () => diffRecords,
+  engineLimit: () => engineLimit,
   evalNode: () => evalNode,
   evalPlain: () => evalPlain,
   evaluate: () => evaluate,
@@ -4682,12 +4691,14 @@ __export(evaluate_exports, {
   mergeUpdates: () => mergeUpdates,
   normalizeFields: () => normalizeFields,
   normalizeValue: () => normalizeValue,
+  noteRenderSlot: () => noteRenderSlot,
   openContent: () => openContent,
   originated: () => originated,
   placeOutput: () => placeOutput,
   readNamedHostArguments: () => readNamedHostArguments,
   requireObject: () => requireObject,
   resolveReference: () => resolveReference,
+  sameHandler: () => sameHandler,
   settleState: () => settleState,
   settleValue: () => settleValue,
   takenBranch: () => takenBranch
@@ -4697,13 +4708,16 @@ __export(evaluate_exports, {
 var environment_exports = {};
 __export(environment_exports, {
   NxEnvironment: () => NxEnvironment,
+  addInput: () => addInput,
   addUse: () => addUse,
   beginEnvironment: () => beginEnvironment,
   bundleEntriesOf: () => bundleEntriesOf,
   capturedOverrides: () => capturedOverrides,
+  derivedOf: () => derivedOf,
   derivedResult: () => derivedResult,
   enterKept: () => enterKept,
   environment: () => environment,
+  environmentByHostName: () => environmentByHostName,
   environmentField: () => environmentField,
   environmentIndex: () => environmentIndex,
   environmentValueOf: () => environmentValueOf,
@@ -4712,12 +4726,14 @@ __export(environment_exports, {
   evalEnvironmentRead: () => evalEnvironmentRead,
   inEnvironment: () => inEnvironment,
   newEnvironmentState: () => newEnvironmentState,
+  newTrack: () => newTrack,
   nodeChildren: () => nodeChildren,
   overrideEntry: () => overrideEntry,
   placeSets: () => placeSets,
   provideCells: () => provideCells,
   pushEnvironmentLayer: () => pushEnvironmentLayer,
   pushedTouches: () => pushedTouches,
+  resolvedVariant: () => resolvedVariant,
   rootEnvironment: () => rootEnvironment,
   slotsRead: () => slotsRead,
   stampEnvironment: () => stampEnvironment,
@@ -4737,10 +4753,13 @@ __export(lifecycle_exports, {
   evaluateComponent: () => evaluateComponent,
   handlerObject: () => handlerObject,
   initializeComponent: () => initializeComponent,
+  invokeHandler: () => invokeHandler,
   isActionHandler: () => isActionHandler,
+  isUpdateRecordFor: () => isUpdateRecordFor,
   lengthCost: () => lengthCost,
   madeHandlers: () => madeHandlers,
   normalizeComponentState: () => normalizeComponentState,
+  propsFrame: () => propsFrame,
   reportedOutput: () => reportedOutput,
   resolveParentHandlersInProps: () => resolveParentHandlersInProps,
   splitHandlerProperties: () => splitHandlerProperties
@@ -5425,12 +5444,55 @@ function environmentByHostName(index, name) {
   }
   fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
+var Track = class {
+  kind;
+  low = void 0;
+  heldLeaves = void 0;
+  heldInputs = void 0;
+  heldEdges = void 0;
+  heldOwn = void 0;
+  constructor(kind) {
+    this.kind = kind;
+  }
+  get leaves() {
+    return this.heldLeaves ??= /* @__PURE__ */ new Set();
+  }
+  get inputs() {
+    return this.heldInputs ??= [];
+  }
+  get edges() {
+    return this.heldEdges ??= [];
+  }
+  get ownInputs() {
+    return this.heldOwn ??= [];
+  }
+  get hasInputs() {
+    return this.heldInputs !== void 0 && this.heldInputs.length > 0;
+  }
+};
+function newTrack(kind) {
+  return new Track(kind);
+}
 function addInput(track, input) {
   const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
-  const known2 = track.inputs.some((held) => keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind);
+  const known2 = track.inputs.some((held) => {
+    if (held.kind === "edge" || input.kind === "edge") {
+      return held.kind === "edge" && input.kind === "edge" && held.id === input.id;
+    }
+    return keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind;
+  });
   if (!known2) {
     track.inputs.push(input);
   }
+}
+function addEdge(track, variant) {
+  if (track.kind === "read") {
+    if (!track.edges.includes(variant)) {
+      track.edges.push(variant);
+    }
+    return;
+  }
+  addInput(track, { kind: "edge", id: variant });
 }
 function lowest(left, right) {
   return left === void 0 ? right : right === void 0 ? left : Math.min(left, right);
@@ -5444,8 +5506,31 @@ function addUse(state, use) {
     top.leaves.add(leaf);
   }
   top.low = lowest(top.low, use.passed);
-  for (const input of use.inputs) {
+  if (use.variant !== void 0) {
+    addEdge(top, use.variant);
+    return;
+  }
+  for (const input of use.inputs ?? []) {
     addInput(top, input);
+  }
+}
+function inputsMark(state) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  return top === void 0 ? void 0 : [top.inputs.length, top.edges.length];
+}
+function takeOwnInputs(state, mark) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  if (mark === void 0 || top === void 0) {
+    return;
+  }
+  const [inputs, edges] = mark;
+  if (inputs < top.inputs.length) {
+    top.ownInputs.push(...top.inputs.splice(inputs));
+  }
+  if (edges < top.edges.length) {
+    for (const id of top.edges.splice(edges)) {
+      top.ownInputs.push({ kind: "edge", id });
+    }
   }
 }
 function endRead(state, key, info) {
@@ -5463,18 +5548,31 @@ function endRead(state, key, info) {
   }
   const nested = track.low;
   parent.low = lowest(parent.low, lowest(nested, info.low));
+  let forwardEdges = true;
   if (!info.ownWhole && !info.capped) {
     if (info.host) {
       if (nested === void 0) {
         if (info.beneath !== void 0) {
-          addInput(parent, { kind: "override", key, value: info.beneath });
+          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [...track.leaves] });
+        }
+        for (const input of track.ownInputs) {
+          addInput(parent, input);
         }
         return;
       }
       addInput(parent, { kind: "unchecked", key });
     } else {
-      addInput(parent, { kind: "root", key });
+      addInput(parent, { kind: "root", key, edges: [...track.edges] });
+      forwardEdges = false;
     }
+  }
+  if (forwardEdges) {
+    for (const edge of track.edges) {
+      addEdge(parent, edge);
+    }
+  }
+  for (const input of track.ownInputs) {
+    addInput(parent, input);
   }
   for (const input of track.inputs) {
     addInput(parent, input);
@@ -5564,21 +5662,39 @@ function withRunEnvironment(context, nodeIndex, stamps, around, work) {
 function inEnvironment(context, nodeIndex, environment2, around, work) {
   const state = context.evaluation.env;
   const base = Math.min(state.base, state.layers.length);
-  const layers = state.layers.splice(base);
+  const layers = state.layers.length > base ? state.layers.splice(base) : void 0;
   const provided = state.provided;
   const providedBase = state.providedBase;
   state.provided = [];
   try {
-    return withRunEnvironment(context, nodeIndex, environment2, around, () => {
-      state.base = state.layers.length;
-      state.providedBase = state.provided.length;
-      return work();
-    });
+    if (environment2.length > 0) {
+      const index = environmentIndex(context.program);
+      const pushed = [];
+      for (const item of environment2) {
+        const bundle = isObject(item) && item.bundle !== void 0;
+        const entries = [];
+        bundleEntriesOf(context, nodeIndex, [item], index, entries);
+        for (const { target, path, source } of entries) {
+          pushed.push({ set: true, key: target.key, path, source, bundle });
+        }
+      }
+      state.provided.push({ own: around, whole: true });
+      for (const layer of pushed) {
+        pushEnvironmentLayer(state, layer);
+      }
+    } else {
+      state.provided.push({ own: around, whole: true });
+    }
+    state.base = state.layers.length;
+    state.providedBase = state.provided.length;
+    return work(context);
   } finally {
     state.base = base;
     state.providedBase = providedBase;
     state.layers.length = base;
-    state.layers.push(...layers);
+    if (layers !== void 0) {
+      state.layers.push(...layers);
+    }
     state.provided = provided;
   }
 }
@@ -5627,7 +5743,7 @@ function noteEnvironmentRead(state, key) {
     }
   }
 }
-function derivedResult(evaluation, key, work) {
+function derivedResult(evaluation, key, source, work) {
   const state = evaluation.env;
   const start = state.layers.length;
   const kept = state.derived.get(key);
@@ -5660,9 +5776,9 @@ function derivedResult(evaluation, key, work) {
     state.derived.set(key, { value, reads: recording.reads, tracked: void 0 });
     return value;
   }
-  return derivedForEngine(evaluation, engine, key, start, work);
+  return derivedForEngine(evaluation, engine, key, source, start, work);
 }
-function derivedForEngine(evaluation, engine, key, start, work) {
+function derivedForEngine(evaluation, engine, key, source, start, work) {
   const state = evaluation.env;
   const taken = engine.takeKept(evaluation, key, start);
   if (taken !== void 0) {
@@ -5672,7 +5788,7 @@ function derivedForEngine(evaluation, engine, key, start, work) {
   state.evaluating.push(recording);
   const tracks = state.tracks;
   const depth = tracks.length;
-  const track = { leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [] };
+  const track = newTrack("derived");
   tracks.push(track);
   const mark = engine.beginDerived();
   let value;
@@ -5683,25 +5799,69 @@ function derivedForEngine(evaluation, engine, key, start, work) {
     tracks.length = depth;
   }
   const passed = track.low !== void 0 && track.low < start ? track.low : void 0;
-  const reusable = engine.endDerived(mark, evaluation, key, start, value, track, passed);
-  const tracked = { leaves: track.leaves, passed, inputs: track.inputs };
+  const ended = engine.endDerived(mark, evaluation, key, source, value, track, passed);
+  const tracked = {
+    variant: ended.variant,
+    passed,
+    leaves: track.leaves,
+    inputs: ended.variant === void 0 ? track.inputs : void 0
+  };
   addUse(state, tracked);
-  if (reusable && !holdsFragment(value)) {
+  if (ended.reusable && !holdsFragment(value)) {
     state.derived.set(key, { value, reads: recording.reads, tracked });
   }
   return value;
 }
-function enterKept(evaluation, key, start, value, use, hold) {
+function enterKept(evaluation, key, start, value, variant, leaves, hold) {
   const state = evaluation.env;
   const reads = /* @__PURE__ */ new Map();
-  for (const leaf of use.leaves) {
+  for (const leaf of leaves) {
     reads.set(leaf, environmentToken(state, leaf, start));
     noteEnvironmentRead(state, leaf);
   }
+  const use = { variant, passed: void 0, leaves, inputs: void 0 };
   addUse(state, use);
   if (hold) {
     state.derived.set(key, { value, reads, tracked: use });
   }
+}
+function resolvedVariant(state, key) {
+  return state.derived.get(key)?.tracked?.variant;
+}
+function derivedOf(program, evaluation, key, source, depth) {
+  return derivedResult(evaluation, key, source, () => {
+    switch (source.kind) {
+      case "value": {
+        const { linked, declaration } = source;
+        if (declaration.kind.tag !== "value") {
+          fail("nx-ir-reference", "A kept value names a declaration that is not a value.");
+        }
+        const kind = declaration.kind;
+        const declared = { ...declarationContext(program, linked, declaration, evaluation), depth };
+        return derivedRun(declared, () => {
+          const value = evalNode(kind.value, declared);
+          return kind.ty === void 0 ? value : normalizeValue(declared, kind.ty, value, `value '${declaration.name}'`);
+        });
+      }
+      case "default": {
+        const target = source.target;
+        const declared = { ...declarationContext(program, target.linked, target.declaration, evaluation), depth };
+        return derivedRun(declared, () => {
+          const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
+          return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
+        });
+      }
+      case "provide": {
+        const provides = environmentIndex(program).provides;
+        const provide = provides?.list[source.position];
+        if (provides === void 0 || provide === void 0) {
+          fail("nx-ir-reference", "A kept provide names no provide of the entry module.");
+        }
+        const providesContext = { ...declarationContext(program, provides.linked, provides.declaration, evaluation), depth };
+        return derivedRun(providesContext, () => cappedEnvironment(evaluation, source.key, { provide: source.position }, () => evalNode(provide.value, providesContext)));
+      }
+    }
+  });
 }
 function beginEnvironment(program, evaluation) {
   const given = evaluation.environment;
@@ -5791,7 +5951,7 @@ function environmentValue(context, nodeIndex, target) {
     return readEnvironment(context, nodeIndex, target, void 0);
   }
   const depth = tracks.length;
-  tracks.push({ leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [] });
+  tracks.push(newTrack("read"));
   const info = { ownWhole: false, low: void 0, host: false, capped: false, beneath: void 0 };
   let value;
   try {
@@ -5844,7 +6004,9 @@ function readEnvironment(context, nodeIndex, target, info) {
         info.host = true;
       }
     }
+    const mark = isOwn && info !== void 0 ? inputsMark(state) : void 0;
     const value2 = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
+    takeOwnInputs(state, mark);
     const patch = layer.bundle && isUpdateRecordValue(value2);
     if (layer.path.length === 0 && !patch) {
       if (isOwn) {
@@ -5900,7 +6062,7 @@ function environmentSourceValue(context, nodeIndex, target, below, source, layer
     return source.value;
   }
   const evaluate2 = () => cappedEnvironment(context.evaluation, target.key, below, () => evalEnvironmentFormula(context, nodeIndex, source.formula));
-  return layer === void 0 ? evaluate2() : derivedResult(context.evaluation, layer, evaluate2);
+  return layer === void 0 ? evaluate2() : derivedResult(context.evaluation, layer, void 0, evaluate2);
 }
 function evalEnvironmentFormula(context, nodeIndex, formula) {
   if (formula.refused !== void 0 || formula.linked === void 0 || formula.declaration === void 0) {
@@ -5992,7 +6154,11 @@ function slotsRead(linked, root) {
 function captureEnvironmentFormula(context, nodeIndex, value) {
   charge(context, nodeIndex, 1);
   const locals = [];
+  const rendering = context.frame === context.evaluation.renderFrame;
   for (const [slot, name] of slotsRead(context.linked, value)) {
+    if (rendering) {
+      context.evaluation.renderRead[slot] = true;
+    }
     const bound = slot < context.frame.length ? context.frame[slot] : void 0;
     if (bound !== void 0 && locals.every(([known2]) => known2 !== name)) {
       locals.push([name, bound]);
@@ -6093,13 +6259,13 @@ function providedOrDefault(context, nodeIndex, target, below) {
         if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
           continue;
         }
-        const value2 = derivedResult(evaluation, `p${position}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
+        const value2 = derivedOf(context.program, evaluation, `p${position}`, { kind: "provide", position, key: target.key }, context.depth);
         if (provide.path.length === 0) {
           return applyPendingOverrides(context, nodeIndex, value2, pending);
         }
         pending.push({ path: provide.path, value: value2, patch: false });
       } else {
-        const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
+        const bundle = derivedOf(context.program, evaluation, `b${position}:${target.key}`, { kind: "provide", position, key: target.key }, context.depth);
         const entries = bundleEntries(providesContext, provide.value, bundle, index);
         for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
           const { target: set, path, source } = entries[entry];
@@ -6116,14 +6282,7 @@ function providedOrDefault(context, nodeIndex, target, below) {
       }
     }
   }
-  const declared = {
-    ...declarationContext(context.program, target.linked, target.declaration, evaluation),
-    depth: context.depth
-  };
-  const value = derivedResult(evaluation, target, () => derivedRun(declared, () => {
-    const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
-    return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
-  }));
+  const value = derivedOf(context.program, evaluation, target, { kind: "default", target }, context.depth);
   return applyPendingOverrides(context, nodeIndex, value, pending);
 }
 function derivedRun(declared, work) {
@@ -6344,6 +6503,12 @@ function evaluateFunction(program, name, args = [], options = {}) {
     return entryResult(declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation), result);
   });
 }
+function noteRenderSlot(evaluation, slot, propsOnly) {
+  if (propsOnly && slot >= evaluation.renderState[0] && slot < evaluation.renderState[1]) {
+    return;
+  }
+  evaluation.renderRead[slot] = true;
+}
 var NxFragment = class _NxFragment {
   linked;
   declaration;
@@ -6360,7 +6525,8 @@ var NxFragment = class _NxFragment {
   ns;
   deferred;
   scope;
-  constructor(linked, declaration, depth, node, template, tnode, typeName, isData, frame, around, environment2, stamps, ns, deferred, scope) {
+  through;
+  constructor(linked, declaration, depth, node, template, tnode, typeName, isData, frame, around, environment2, stamps, ns, deferred, scope, through = false) {
     this.linked = linked;
     this.declaration = declaration;
     this.depth = depth;
@@ -6376,6 +6542,7 @@ var NxFragment = class _NxFragment {
     this.ns = ns;
     this.deferred = deferred;
     this.scope = scope;
+    this.through = through;
   }
   /** The fragment as a value the evaluator carries. */
   get value() {
@@ -6383,7 +6550,7 @@ var NxFragment = class _NxFragment {
   }
   /** The fragment with other stamps or another `deferred`. */
   with(change) {
-    return new _NxFragment(this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData, change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns, change.deferred ?? this.deferred, this.scope);
+    return new _NxFragment(this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData, change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns, change.deferred ?? this.deferred, this.scope, this.through);
   }
 };
 function force(context, value) {
@@ -6458,6 +6625,16 @@ function carryOrigin(record, from, evaluation) {
   }
   return record;
 }
+function engineLimit(error) {
+  return new NxIrRuntimeError([
+    {
+      severity: "error",
+      code: "nx-ir-resource-limit",
+      message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
+      limit: { name: "engine" }
+    }
+  ]);
+}
 function evaluate(options, input, run) {
   let refusal;
   const cleared = (clear) => {
@@ -6494,7 +6671,10 @@ function evaluate(options, input, run) {
     callSites: origins?.includeCallSites === true ? [] : void 0,
     environment: options.environment ?? rootEnvironment,
     env: newEnvironmentState(),
-    engine: void 0
+    engine: void 0,
+    renderFrame: void 0,
+    renderRead: [],
+    renderState: [0, 0]
   };
   if (!(evaluation.environment instanceof NxEnvironment)) {
     fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -6519,14 +6699,7 @@ function evaluate(options, input, run) {
     return result;
   } catch (error) {
     if (error instanceof RangeError) {
-      throw new NxIrRuntimeError([
-        {
-          severity: "error",
-          code: "nx-ir-resource-limit",
-          message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
-          limit: { name: "engine" }
-        }
-      ]);
+      throw engineLimit(error);
     }
     throw error;
   } finally {
@@ -6933,6 +7106,9 @@ function evalNodeKind(index, context) {
       return evalConstant(context, entry[1], index);
     case nodeKinds.slot: {
       const slot = entry[1];
+      if (context.frame === context.evaluation.renderFrame) {
+        context.evaluation.renderRead[slot] = true;
+      }
       if (slot >= context.frame.length || context.frame[slot] === void 0) {
         fail("nx-ir-slot", `Local slot '${image.string(entry[2])}' was not bound.`, context, index);
       }
@@ -7130,7 +7306,11 @@ function handlerSlots(linked, nodeIndex) {
 function capturedSlots(context, nodeIndex) {
   const slots = handlerSlots(context.linked, nodeIndex);
   const captured = new Array(slots.length === 0 ? 0 : slots[slots.length - 1] + 1);
+  const rendering = context.frame === context.evaluation.renderFrame;
   for (const slot of slots) {
+    if (rendering) {
+      noteRenderSlot(context.evaluation, slot, true);
+    }
     if (slot < context.frame.length) {
       captured[slot] = context.frame[slot];
     }
@@ -7153,12 +7333,13 @@ function evalActionHandler(context, nodeIndex, entry) {
     action,
     actionSlot: entry[6],
     owner: owner === void 0 ? void 0 : `${owner.linked.module.identity}::${owner.declaration.name}`,
+    node: nodeIndex,
     body: entry[9],
     captured: capturedSlots(context, nodeIndex),
-    environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : void 0
+    environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : void 0,
+    scope: context.evaluation.engine?.madeHandler(entry.length > 10)
   };
   madeHandlers.add(handler);
-  context.evaluation.engine?.madeHandler(entry.length > 10);
   return internal(handler);
 }
 function evalConstant(context, constantIndex, nodeIndex) {
@@ -7183,16 +7364,7 @@ function evalReference(context, slot, name, nodeIndex) {
     return internal(new FunctionReferenceValue(linked, declaration));
   }
   if (declaration.kind.tag === "value") {
-    const kind = declaration.kind;
-    return derivedResult(context.evaluation, declaration, () => {
-      const valueContext = { ...context, linked, declaration, frame: [] };
-      const run = () => {
-        const value = evalNode(kind.value, valueContext);
-        return kind.ty === void 0 ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
-      };
-      const engine = context.evaluation.engine;
-      return engine === void 0 ? run() : engine.derived(valueContext, linked, declaration, run);
-    });
+    return derivedOf(context.program, context.evaluation, declaration, { kind: "value", linked, declaration }, context.depth);
   }
   fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
 }
@@ -7303,8 +7475,12 @@ function evalRecord(context, nodeIndex, entry) {
   const content = contentAt(context, nodeIndex, entry, next);
   const contentField = record.fields.find((field) => field.isContent)?.name;
   applyContentBinding(properties, contentField, record.fields, content, name, hasBodyAt(entry, next));
-  const normalized = record.updateTarget !== void 0 ? normalizePatchFields({ ...context, linked, declaration, frame: [] }, record.fields, properties, name) : normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation);
-  return originated({ $type: name, ...normalized }, context, nodeIndex);
+  const normalized = record.updateTarget !== void 0 ? normalizePatchFields({ ...context, linked, declaration, frame: [] }, record.fields, properties, name) : void 0;
+  if (normalized !== void 0) {
+    return originated({ $type: name, ...normalized }, context, nodeIndex);
+  }
+  const made = normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation, name, true);
+  return originated(made, context, nodeIndex);
 }
 function evalUnionCase(context, nodeIndex, entry) {
   const image = context.linked.module.artifact;
@@ -7434,8 +7610,8 @@ function comparedLocals(context, formula) {
   }
   return names;
 }
-function formulasEqual(left, right, context, nodeIndex) {
-  const names = comparedLocals(context, left);
+function formulasEqual(left, right, context, nodeIndex, known2) {
+  const names = comparedLocals(known2, left);
   if (names === void 0) {
     return void 0;
   }
@@ -7449,22 +7625,54 @@ function formulasEqual(left, right, context, nodeIndex) {
     if (!has(leftLocals) && !has(rightLocals)) {
       continue;
     }
-    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex)) {
+    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex, known2)) {
       return false;
     }
   }
   for (const field of ["$env", "around"]) {
     const list = (formula) => Array.isArray(formula[field]) ? formula[field] : [];
-    if (!valuesEqual(list(left), list(right), context, nodeIndex)) {
+    if (!valuesEqual(list(left), list(right), context, nodeIndex, known2)) {
       return false;
     }
   }
   return true;
 }
+function formulaOf(fragment) {
+  if (fragment.deferred === void 0) {
+    return void 0;
+  }
+  const locals = {};
+  for (const [slot, name] of contentSlots(fragment.linked, fragment.node)) {
+    const bound = slot < fragment.frame.length ? fragment.frame[slot] : void 0;
+    if (bound !== void 0 && !Object.prototype.hasOwnProperty.call(locals, name)) {
+      locals[name] = bound;
+    }
+  }
+  const formula = {
+    $type: contentTypeName,
+    module: fragment.linked.module.identity,
+    declaration: fragment.declaration.name,
+    node: fragment.deferred,
+    fingerprint: fragment.linked.module.fingerprint,
+    locals
+  };
+  if (fragment.around.length > 0) {
+    formula.around = [...fragment.around];
+  }
+  if (fragment.stamps.length > 0) {
+    formula.$env = [...fragment.stamps];
+  }
+  return formula;
+}
 function captureContent(context, nodeIndex, body) {
   charge(context, nodeIndex, 1);
   const locals = {};
+  const rendering = context.frame === context.evaluation.renderFrame;
+  const handlerOnly = rendering ? handlerOnlySlots(context.linked, body) : void 0;
   for (const [slot, name] of contentSlots(context.linked, body)) {
+    if (handlerOnly !== void 0) {
+      noteRenderSlot(context.evaluation, slot, handlerOnly.has(slot));
+    }
     const bound = slot < context.frame.length ? context.frame[slot] : void 0;
     if (bound !== void 0 && !Object.prototype.hasOwnProperty.call(locals, name)) {
       locals[name] = bound;
@@ -7762,7 +7970,7 @@ function diffRecordValues(before, after, context, nodeIndex) {
       continue;
     }
     const next = fieldOrEmpty(after, key);
-    if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex)) {
+    if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex, context)) {
       output[key] = next;
     }
   }
@@ -7771,7 +7979,7 @@ function diffRecordValues(before, after, context, nodeIndex) {
 function fieldOrEmpty(record, key) {
   return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : [];
 }
-function valuesEqual(left, right, context, nodeIndex) {
+function valuesEqual(left, right, context, nodeIndex, known2 = context) {
   if (context !== void 0) {
     charge(context, nodeIndex, 1);
   }
@@ -7779,7 +7987,7 @@ function valuesEqual(left, right, context, nodeIndex) {
     let equal = left.length === right.length;
     if (equal) {
       for (let index = 0; index < left.length; index += 1) {
-        if (!valuesEqual(left[index], right[index], context, nodeIndex)) {
+        if (!valuesEqual(left[index], right[index], context, nodeIndex, known2)) {
           equal = false;
           break;
         }
@@ -7788,10 +7996,10 @@ function valuesEqual(left, right, context, nodeIndex) {
     return equal;
   }
   if (Array.isArray(left)) {
-    return left.length === 1 && valuesEqual(left[0], right, context, nodeIndex);
+    return left.length === 1 && valuesEqual(left[0], right, context, nodeIndex, known2);
   }
   if (Array.isArray(right)) {
-    return right.length === 1 && valuesEqual(left, right[0], context, nodeIndex);
+    return right.length === 1 && valuesEqual(left, right[0], context, nodeIndex, known2);
   }
   if (isFunctionReference(left) || isFunctionReference(right)) {
     return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
@@ -7799,24 +8007,32 @@ function valuesEqual(left, right, context, nodeIndex) {
   if (isActionHandler(left) || isActionHandler(right)) {
     return isActionHandler(left) && isActionHandler(right) && handlersEqual(left, right, context, nodeIndex);
   }
+  if (left instanceof NxFragment || right instanceof NxFragment) {
+    const formula = (value) => value instanceof NxFragment ? formulaOf(value) : isObject(value) ? value : void 0;
+    const [leftFormula, rightFormula] = [formula(left), formula(right)];
+    if (leftFormula === void 0 || rightFormula === void 0) {
+      return false;
+    }
+    return valuesEqual(leftFormula, rightFormula, context, nodeIndex, known2);
+  }
   if (isObject(left) || isObject(right)) {
     if (!isObject(left) || !isObject(right)) {
       return false;
     }
-    if (context !== void 0 && isContent(left) && isContent(right)) {
-      const equal = formulasEqual(left, right, context, nodeIndex);
+    if (known2 !== void 0 && isContent(left) && isContent(right)) {
+      const equal = formulasEqual(left, right, context, nodeIndex, known2);
       if (equal !== void 0) {
         return equal;
       }
     }
-    return recordsEqual(left, right, context, nodeIndex);
+    return recordsEqual(left, right, context, nodeIndex, known2);
   }
   if (context !== void 0 && typeof left === "string" && typeof right === "string") {
     charge(context, nodeIndex, lengthCost(left.length < right.length ? left : right));
   }
   return left === right;
 }
-function recordsEqual(left, right, context, nodeIndex) {
+function recordsEqual(left, right, context, nodeIndex, known2 = context) {
   const [leftType, rightType] = [left.$type, right.$type];
   if (context !== void 0 && typeof leftType === "string" && typeof rightType === "string") {
     charge(context, nodeIndex, lengthCost(leftType.length < rightType.length ? leftType : rightType));
@@ -7829,7 +8045,7 @@ function recordsEqual(left, right, context, nodeIndex) {
   const rightKeys = Object.keys(right).filter(isField);
   let equal = leftKeys.length === rightKeys.length;
   if (context === void 0) {
-    return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key], right[key]));
+    return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key], right[key], void 0, void 0, known2));
   }
   for (const key of leftKeys) {
     charge(context, nodeIndex, lengthCost(key));
@@ -7841,7 +8057,7 @@ function recordsEqual(left, right, context, nodeIndex) {
   for (const key of leftKeys) {
     if (Object.prototype.hasOwnProperty.call(right, key)) {
       held += 1;
-      if (!valuesEqual(left[key], right[key], context, nodeIndex)) {
+      if (!valuesEqual(left[key], right[key], context, nodeIndex, known2)) {
         equal = false;
       }
     } else {
@@ -7870,6 +8086,9 @@ function handlersEqual(left, right, context, nodeIndex) {
   }
   return equal;
 }
+function sameHandler(left, right) {
+  return left === right || handlersEqual(left, right);
+}
 function applyContentBinding(input, contentField, fields, content, path, hasBody) {
   if (content.length === 0 && !hasBody) {
     return;
@@ -7884,19 +8103,26 @@ function applyContentBinding(input, contentField, fields, content, path, hasBody
   const bindsList = declared !== void 0 && admitsMany(declared);
   input[contentField] = bindsList || content.length !== 1 ? [...content] : content[0];
 }
-function normalizeFields(program, linked, declaration, fields, input, frame, path, requireExplicit, evaluation) {
-  const known2 = new Set(fields.map((field) => field.name));
-  for (const key of Object.keys(input)) {
-    if (!known2.has(key)) {
+function normalizeFields(program, linked, declaration, fields, input, frame, path, requireExplicit, evaluation, typed, untyped = false) {
+  const isTyped = typed !== void 0 && !untyped;
+  let known2 = fieldNames.get(fields);
+  if (known2 === void 0) {
+    known2 = new Set(fields.map((field) => field.name));
+    fieldNames.set(fields, known2);
+  }
+  for (const key in input) {
+    if (!known2.has(key) && !(isTyped && key === "$type") && Object.prototype.hasOwnProperty.call(input, key)) {
       fail("nx-ir-boundary-field", `Unknown ${path} field '${key}'.`);
     }
   }
   const context = { program, linked, declaration, frame, evaluation, depth: 0 };
   const firstSlot = frame.length;
-  const output = {};
-  fields.forEach((field, offset) => {
+  const output = typed !== void 0 ? { $type: typed } : {};
+  let settles = typed === declaration.name && declaration.kind.tag === "record" && declaration.kind.fields === fields && declaration.kind.updateTarget === void 0 && !declaration.kind.isAbstract;
+  for (let offset = 0; offset < fields.length; offset += 1) {
+    const field = fields[offset];
     let value;
-    if (Object.prototype.hasOwnProperty.call(input, field.name)) {
+    if (Object.prototype.hasOwnProperty.call(input, field.name) && !(isTyped && field.name === "$type")) {
       value = normalizeValue(context, field.ty, input[field.name], `${path}.${field.name}`);
     } else if (!requireExplicit && field.default >= 0) {
       try {
@@ -7912,11 +8138,32 @@ function normalizeFields(program, linked, declaration, fields, input, frame, pat
     }
     if (!(admitsEmpty(field.ty) && isEmptyValue(value))) {
       output[field.name] = value;
+      settles &&= isSettled(value);
+    } else {
+      settles &&= field.default < 0;
     }
     frame[firstSlot + offset] = value;
-  });
+  }
+  if (settles) {
+    settledAs.set(output, declaration);
+  }
   return output;
 }
+var settledAs = /* @__PURE__ */ new WeakMap();
+function isSettled(value) {
+  return typeof value !== "object" || value !== null && (Array.isArray(value) && value.length === 0 || settledAs.has(value));
+}
+function listKey(context, ty) {
+  if (ty.kind === "primitive") {
+    return ty.name === "object" ? void 0 : ty.name;
+  }
+  if (ty.kind !== "nominal") {
+    return void 0;
+  }
+  const declaration = resolveReference(context.linked, ty.slot, ty.name).declaration;
+  return declaration.kind.tag === "record" && declaration.kind.updateTarget === void 0 ? declaration : void 0;
+}
+var fieldNames = /* @__PURE__ */ new WeakMap();
 function normalizePatchFields(context, fields, input, path) {
   const byName = new Map(fields.map((field) => [field.name, field]));
   for (const key of Object.keys(input)) {
@@ -7949,7 +8196,25 @@ function normalizeValue(context, ty, value, path) {
     if (!ty.mayBeMany && items.length > 1) {
       fail("nx-ir-boundary-type", `Expected ${path} to hold at most one value, got a sequence of ${items.length}.`);
     }
-    const normalized = items.map((item, index) => normalizeValue(context, ty.item, item, `${path}[${index}]`));
+    const unbudgeted = context.evaluation.remaining === Infinity;
+    let key;
+    if (ty.mayBeMany && unbudgeted && items === value) {
+      key = listKey(context, ty.item);
+      if (key !== void 0 && settledAs.get(items) === key) {
+        return items;
+      }
+    }
+    const normalized = new Array(items.length);
+    let settles = key !== void 0;
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
+      const fitted = settles && typeof item === "object" && item !== null && settledAs.get(item) === key ? item : normalizeValue(context, ty.item, item, `${path}[${index}]`);
+      normalized[index] = fitted;
+      settles &&= isSettled(fitted);
+    }
+    if (settles) {
+      settledAs.set(normalized, key);
+    }
     return ty.mayBeMany ? normalized : normalized[0];
   }
   if (Array.isArray(value) && !isObjectType(ty)) {
@@ -8083,7 +8348,6 @@ function normalizeNominalValue(context, ty, value, path) {
   const { linked, declaration } = resolveReference(context.linked, ty.slot, ty.name);
   const display = declaration.name;
   const kind = declaration.kind;
-  const key = `${linked.module.identity}::${declaration.name}`;
   if (kind.tag === "record" && kind.updateTarget !== void 0) {
     const object = requireObject(value, path);
     const { $type: discriminator, ...rest } = object;
@@ -8097,6 +8361,7 @@ function normalizeNominalValue(context, ty, value, path) {
     const object = requireObject(value, path);
     const discriminator = object.$type;
     if (discriminator !== void 0 && discriminator !== display) {
+      const key = `${linked.module.identity}::${declaration.name}`;
       const subtype = resolveSubtype(context.program, String(discriminator), key, display, path);
       const { $type: _derived, ...derived } = object;
       return carryOrigin({
@@ -8104,14 +8369,13 @@ function normalizeNominalValue(context, ty, value, path) {
         ...normalizeFields(context.program, subtype.linked, subtype.linked.module.declarationsByName.get(subtype.discriminator) ?? declaration, subtype.fields, derived, [], path, false, context.evaluation)
       }, object, context.evaluation);
     }
+    if (context.evaluation.remaining === Infinity && settledAs.get(object) === declaration) {
+      return object;
+    }
     if (kind.isAbstract) {
       fail("nx-ir-boundary-type", discriminator === void 0 ? `Expected ${path} to be a concrete type extending ${display}, got an object with no '$type' discriminator naming one.` : `Expected ${path} to be a concrete type extending ${display}, got abstract '${display}'.`);
     }
-    const { $type: _discard, ...rest } = object;
-    return carryOrigin({
-      $type: display,
-      ...normalizeFields(context.program, linked, declaration, kind.fields, rest, [], path, false, context.evaluation)
-    }, object, context.evaluation);
+    return carryOrigin(normalizeFields(context.program, linked, declaration, kind.fields, object, [], path, false, context.evaluation, display), object, context.evaluation);
   }
   if (kind.tag === "component") {
     const object = requireObject(value, path);
@@ -8149,11 +8413,7 @@ function normalizeNominalValue(context, ty, value, path) {
     if (unionCase === void 0) {
       fail("nx-ir-boundary-type", `Invalid union case '${typeName}' for ${path}.`);
     }
-    const { $type: _discard, ...rest } = object;
-    return carryOrigin({
-      $type: typeName,
-      ...normalizeFields(context.program, linked, declaration, unionCase.fields, rest, [], path, false, context.evaluation)
-    }, object, context.evaluation);
+    return carryOrigin(normalizeFields(context.program, linked, declaration, unionCase.fields, object, [], path, false, context.evaluation, typeName), object, context.evaluation);
   }
   return value;
 }
@@ -8238,7 +8498,7 @@ function evalBinary(context, nodeIndex, operator, lhs, rhs) {
         placeOutput(context, forceHeld(context, lhs, true)),
         placeOutput(context, forceHeld(context, rhs, true))
       ]);
-      return valuesEqual(left, right, budgeted(context), nodeIndex) === (operator === "eq");
+      return valuesEqual(left, right, budgeted(context), nodeIndex, context) === (operator === "eq");
     }
     case "lt":
       return number(lhs) < number(rhs);
@@ -8309,7 +8569,7 @@ function patternMatches(value, pattern, context, nodeIndex) {
   if (isObject(value) && isObject(pattern) && typeof pattern.$type === "string") {
     return value.$type === pattern.$type;
   }
-  return valuesEqual(value, pattern, budgeted(context), nodeIndex);
+  return valuesEqual(value, pattern, budgeted(context), nodeIndex, context);
 }
 function isFunctionReference(value) {
   return value instanceof FunctionReferenceValue;
@@ -8505,6 +8765,48 @@ function readHostValue(value, path, fresh = false) {
       }
     }
   }
+}
+function ownHostValue(value) {
+  if (isReadAsPassed(value, 0)) {
+    return copyAsPassed(value);
+  }
+  try {
+    return readHostValue(value, "", true);
+  } catch (error) {
+    if (error instanceof NxIrRuntimeError) {
+      return value;
+    }
+    throw error;
+  }
+}
+function copyAsPassed(value) {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items = new Array(value.length);
+    for (let index = 0; index < value.length; index += 1) {
+      const item = value[index];
+      items[index] = typeof item === "object" ? copyAsPassed(item) : item;
+    }
+    return items;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null || madeHandlers.has(value)) {
+    return value;
+  }
+  const copy = {};
+  const object = value;
+  for (const key in object) {
+    const held = object[key];
+    const own = typeof held === "object" ? copyAsPassed(held) : held;
+    if (key === "__proto__") {
+      Object.defineProperty(copy, key, { value: own, writable: true, enumerable: true, configurable: true });
+    } else {
+      copy[key] = own;
+    }
+  }
+  return copy;
 }
 var READ_AS_PASSED_DEPTH = 32;
 function isReadAsPassed(value, depth) {

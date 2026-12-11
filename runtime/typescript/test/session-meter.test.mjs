@@ -40,14 +40,14 @@ function diagnosticOf(run) {
 
 check("the limits default as the Rust session options do", () => {
   equal(readSessionLimits({}), {
-    maxFuel: 10_000_000, maxInstanceDepth: 500, maxComponentDepth: 100, maxLiveNodes: 1_000_000, maxBatchCells: 16_777_216,
-    maxCallDepth: 100, maxRangeLength: 1_000_000,
+    maxFuel: 10_000_000, maxInstanceDepth: 500, maxComponentDepth: 100, maxLiveNodes: 1_000_000, maxLiveItems: 4_000_000,
+    maxBatchCells: 16_777_216, maxCallDepth: 100, maxRangeLength: 1_000_000,
   }, "the defaults");
   equal(readSessionLimits({ maxFuel: 50, maxInputSize: 0, maxOperations: 3, origins: {} }).maxFuel, 50, "a limit the host set");
   equal(readSessionLimits({ maxInputSize: 7 }).maxInputSize, 7, "the input limit");
 });
 
-for (const name of ["maxFuel", "maxInstanceDepth", "maxComponentDepth", "maxLiveNodes", "maxBatchCells", "maxCallDepth", "maxRangeLength", "maxInputSize"]) {
+for (const name of ["maxFuel", "maxInstanceDepth", "maxComponentDepth", "maxLiveNodes", "maxLiveItems", "maxBatchCells", "maxCallDepth", "maxRangeLength", "maxInputSize"]) {
   check(`${name} that is not a non-negative safe integer is refused with nx-ir-options`, () => {
     for (const value of [-1, 1.5, NaN, Infinity, 2 ** 53, "5", null]) {
       const diagnostic = diagnosticOf(() => readSessionLimits({ [name]: value }));
