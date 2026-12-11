@@ -2151,6 +2151,37 @@ in D11 (*Teardown*, *Dispatch from `update`*, *A `dispose` that throws*, *Delega
   say that `DataTable`'s `args` reads the row id from the first cell and the kind of click from
   the link's class in app code, upstream's manual-event-delegation note.
 
+### As built (gate run, task 13.2)
+
+The gate ran on the owner's Mac (Apple M6, 12 cores, 24 GB; macOS 27.0; headless Chromium
+156.0.8078.4; Node 22.24.0) on AC power, five full runs, 2026-12-10 23:52 to 2026-12-11 01:26
+ET, at 0b8de718: `packages/web/bench/jfb/results/2026-12-11.json` (its `dirty` flag comes from
+untracked `.fseventsd/` and `.pnpm-store/` folders at the clone's root; no tracked file differed).
+Median ms from click to paint, the median of the five runs:
+
+| Row | React 19 | Solid | `DomSink` | / React | / Solid |
+| --- | --- | --- | --- | --- | --- |
+| create 1k rows | 19.9 | 17.8 | 23.4 | 1.17 | 1.31 |
+| replace all 1k rows | 22.2 | 17.9 | 25.8 | 1.16 | 1.44 |
+| update every 10th (4x) | 12.4 | 23.3 | 24.6 | 1.98 | 1.06 |
+| select a row (4x) | 9.1 | 9.0 | 12.8 | 1.40 | 1.42 |
+| swap rows (4x) | 70.5 | 21.5 | 25.2 | 0.36 | 1.17 |
+| remove a row (2x) | 14.9 | 14.4 | 14.0 | 0.94 | 0.97 |
+| create 10k rows | 267.8 | 176.7 | 231.5 | 0.86 | 1.31 |
+| append 1k to 1k | 22.1 | 20.1 | 26.5 | 1.20 | 1.32 |
+| clear 1k rows (4x) | 12.8 | 9.0 | 14.6 | 1.14 | 1.62 |
+| JS heap after 1k rows (MB) | 4.65 | 3.02 | 6.59 | | |
+
+Gates, on `DomSink`: gate 1 (geometric mean at most 1.35x Solid) passes at 1.28x; gate 2 (at
+most 1.0x React) misses at 1.05x; gate 3 (no row above 1.10x React) misses on create 1k,
+replace, update every 10th, select, append and clear; gate 4 (memory at most React's) misses at
+6.59 MB against 4.65. The other columns are in the JSON: `DomApplier` over `sdk-wasm` is the
+fastest NX column on update every 10th (1.40x React) and select (0.99x), which places the
+misses there in the TypeScript engine's flush rather than in the sink. The engine-only figure
+of D13 (the `rows` page of 1,000 rows built in the page) is 7.9 ms against React's 4.8 ms of
+script, so its half-of-React target (2.4 ms) is missed; it is a tracked figure, not a gate.
+Question 16 holds the owner's decision on the misses.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string
@@ -2253,7 +2284,8 @@ review thread and wait for the owner's confirmation.
     5.37x and above 4x in 11 of 14 runs, `labels` 3.5 to 4.55x (RF74), which question 16 covers.
     Choosing this reading does not by itself meet the `components` gate.
 16. **Are part C1's misses accepted (RF71, RF72)?** D12's rule keeps the change open until the
-    owner accepts a miss in writing in *As built*. *Pending the owner's decision on gate 3.* The
+    owner accepts a miss in writing in *As built*. *Pending the owner's decision; the gate run's
+    numbers are in As built (gate run, task 13.2): gates 2, 3 and 4 miss there.* The
     misses, with their numbers in *As built (part C1)*:
     - *Gate 3 on create 1k:* the spike is about 1.23x React 19 (89.2 ms to 72.4; script 33.7 ms to
       15.4) once the bench pages keep their session alive, 1.42x before. *Where the create-1k time

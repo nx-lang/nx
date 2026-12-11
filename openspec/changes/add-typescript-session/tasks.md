@@ -285,8 +285,8 @@
       (the owner's answer to question 14); a `DataTable` factory makes the `table` and takes the
       rows' clicks with one `listen`; hyphenated attributes have not landed, so the id is still
       read from the first cell and the glyph has no `aria-hidden`.*
-- [ ] 13.2 *(Not in part C2: waits for the owner's quiet machine; indicative passes of this
-      container are in As built (part C2).)* Run the gate on the machine the owner names, commit the JSON under
+- [x] 13.2 *(Run 2026-12-11 on the owner's Mac; result in As built (gate run, task 13.2); the
+      misses wait on open question 16.)* Run the gate on the machine the owner names, commit the JSON under
       `packages/web/bench/jfb/results/`, and record the result in the PR and in *As built*; a miss
       follows D12's rule.
 - [x] 13.3 Sizes (minified, gzipped) of the root entry, both `session` bundles and
