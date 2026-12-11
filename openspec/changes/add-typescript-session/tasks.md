@@ -320,7 +320,8 @@
       for each item (Node engine steps and an indicative harness pass) in *As built (part C3)*.
 - [x] 14.8 *(Run 2026-12-11 at 765e9297; result in As built (gate re-run after part C3, task
       14.8): gates 1 and 2 pass, gate 3 misses on five rows and gate 4 on memory; the owner
-      accepted the misses, open question 16. Remove's slower total is explained there, RF94.)*
+      accepted the misses, open question 16. Remove's slower total has a likely cause there, not
+      yet confirmed, RF94.)*
       Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D16's stop
       rule).
 

@@ -2455,25 +2455,25 @@ against the head of part C3, each in its own tree and build:
   setting React (1.5 ms of script, 3.0 ms with no task) measures 14.7 to 15.0 ms, `DomSink` at
   0b8de718 14.6 ms (script 9.6, none idle) and at the head 11.6 ms (script 4.8, 1.6 idle): the
   ratio to React there says where each page's click ended against the tick.
-- *The Mac's figures fit that shape.* In the 13.2 run the byte path and `sdk-wasm` columns fall
-  in groups about 4 to 6 ms apart, and the other columns have a few iterations at that distance:
-  `DomSink` at 14 ms with 4 of 75 iterations at 18 to 21, the byte path at 14 with 11 at 19 to 21, `sdk-wasm` at 16 to 17 with 9 at 12 to 13 and 7 at 19, React at 14 to 15 with 3 at 11 to
-  12 and 4 at 18 to 20. In the re-run `DomSink` is at 16 to 17 with one iteration at 11.8 and the
-  byte path with one at 12.6. Total less script is 13.3 to 14.2 ms in every column of both runs but
-  two, the TypeScript columns of the 13.2 run, where it is 8.3 and 8.6 ms: at 5.7 ms of script
-  they finished in an earlier slot than a page with 0.3 to 3 ms of
-  script did, and at 3.0 ms they no longer do.
+- *The Mac's figures fit that shape.* In the 13.2 run the byte path and `sdk-wasm` columns fall in
+  groups about 4 to 6 ms apart, and the other columns have a few iterations at that distance:
+  `DomSink` at 14 ms with 4 of 75 iterations at 18 to 21, the byte path at 14 with 11 at 19 to 21,
+  `sdk-wasm` at 16 to 17 with 9 at 12 to 13 and 7 at 19, React at 14 to 15 with 3 at 11 to 12 and 4
+  at 18 to 20. In the re-run `DomSink` is at 16 to 17 with one iteration at 11.8 and the byte path
+  with one at 12.6. Total less script is 13.3 to 14.2 ms in every column of both runs but two, the
+  TypeScript columns of the 13.2 run, where it is 8.3 and 8.6 ms: at 5.7 ms of script they finished
+  in an earlier slot than a page with 0.3 to 3 ms of script did, and at 3.0 ms they no longer do.
 
-So the likely cause, not reproduced on the Mac, is in the measure as upstream takes it (click to
-the end of the commit) rather than in the engine or the sink; it is to be confirmed on the Mac
-with `parts`. Nothing in part C3 is to be undone for it. What is not shown is the Mac's own trace, so which tick or
-deadline the 13.2 run's TypeScript columns met is inferred from its totals and from the container,
-not seen. To settle it the harness now records each row's `parts` (style, layout, pre-paint, paint,
-collections, and `idle`, the time from click to commit in which the main thread ran no task) and
-keeps traces with `--traces <dir>`. The expected reading on the Mac: remove's `parts` equal in
-both builds but for `idle`, or the frame starting later after the same work. If that reading
-holds, the 1.15x is a figure of this harness on this machine at this script time, and the row's script (3.0
-ms against React's 0.9) is the part of it the engine owns.
+So the likely cause, not reproduced on the Mac, is in the measure as upstream takes it (click to the
+end of the commit) rather than in the engine or the sink; it is to be confirmed on the Mac with
+`parts`. Nothing in part C3 is to be undone for it. What is not shown is the Mac's own trace, so
+which tick or deadline the 13.2 run's TypeScript columns met is inferred from its totals and from
+the container, not seen. To settle it the harness now records each row's `parts` (style, layout,
+pre-paint, paint, collections, and `idle`, the time from click to commit in which the main thread
+ran no task) and keeps traces with `--traces <dir>`. The expected reading on the Mac: remove's
+`parts` equal in both builds but for `idle`, or the frame starting later after the same work. If
+that reading holds, the 1.15x is a figure of this harness on this machine at this script time, and
+the row's script (3.0 ms against React's 0.9) is the part of it the engine owns.
 
 ## Risks / Trade-offs
 

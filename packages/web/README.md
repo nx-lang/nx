@@ -292,21 +292,21 @@ beside `DomSink`), and checks that both sinks build what `DomApplier` builds.
 production mode), runs the benchmark's keyed checks on every app and reports none that fails them,
 then times each row in headless Chromium as the benchmark does: a fresh page per iteration, its
 warm-ups and CPU slowdown, and the time from the click's event to the end of the following paint,
-read from a Chrome trace. One full run takes 15 iterations of each row (5 of create 10,000);
-`--runs <n>` makes several and reports the median of their medians, and `--gate` makes the five of
-the gate run. The JSON also gives each row's script time and, under `parts`, the trace's style,
-layout, pre-paint, paint and collection time and `idle`, the time between the click and its commit
-in which the main thread ran no task: on a machine where the click's work ends before the next
-frame tick the frame waits there, and the row's time then follows the tick rather than the
-script. `--traces <dir>` keeps every measured iteration's trace. It also reports memory after
-creating 1,000 rows: the JS heap after a forced collection (`JSHeapUsedSize`), which leaves out
-DOM and WebAssembly memory, and beside it
-js-framework-benchmark's own measure at the pinned commit, `performance.measureUserAgentSpecificMemory()`
-(the server sends the cross-origin isolation headers it needs); the bundle sizes, which DOM the
-factories built, and the TypeScript engine's first build alone. A failed iteration is retried up
-to three times and then dropped; every failed attempt is listed in the JSON and the report, which
-are written whatever happens. It writes the table to the console and the JSON to
-`bench/jfb/results/<date>.json` (`<date>-2.json` and on when that exists), with whether the working
-tree differed from the commit; `CHROME` names the browser, and the options are listed at the top
-of the script. CI's `dom-performance` job makes one full run and writes the table to its summary;
-a shared runner is too noisy to hold a threshold, so it never fails the workflow.
+read from a Chrome trace. One full run takes 15 iterations of each row (5 of create 10,000); `--runs
+<n>` makes several and reports the median of their medians, and `--gate` makes the five of the gate
+run. The JSON also gives each row's script time and, under `parts`, the trace's style, layout,
+pre-paint, paint and collection time and `idle`, the time between the click and its commit in which
+the main thread ran no task: on a machine where the click's work ends before the next frame tick the
+frame waits there, and the row's time then follows the tick rather than the script. `--traces <dir>`
+keeps every measured iteration's trace. It also reports memory after creating 1,000 rows: the JS
+heap after a forced collection (`JSHeapUsedSize`), which leaves out DOM and WebAssembly memory, and
+beside it js-framework-benchmark's own measure at the pinned commit,
+`performance.measureUserAgentSpecificMemory()` (the server sends the cross-origin isolation headers
+it needs); the bundle sizes, which DOM the factories built, and the TypeScript engine's first build
+alone. A failed iteration is retried up to three times and then dropped; every failed attempt is
+listed in the JSON and the report, which are written whatever happens. It writes the table to the
+console and the JSON to `bench/jfb/results/<date>.json` (`<date>-2.json` and on when that exists),
+with whether the working tree differed from the commit; `CHROME` names the browser, and the options
+are listed at the top of the script. CI's `dom-performance` job makes one full run and writes the
+table to its summary; a shared runner is too noisy to hold a threshold, so it never fails the
+workflow.
