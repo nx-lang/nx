@@ -59,7 +59,7 @@ export interface MarkedTree {
   parentOf(id: number): number | undefined;
   compOf(at: CompRef): MarkedComp | undefined;
   computations(id: number): number;
-  watchersOf(id: number): ReadonlySet<CompRef> | undefined;
+  watchersOf(id: number): readonly CompRef[] | ReadonlySet<CompRef> | undefined;
 }
 
 /** A string the stream may hold: its id once sent, how many live values hold it, and whether a type or a template does. */
@@ -610,7 +610,7 @@ export class Journaled<T = unknown> {
    */
   markWatchers(live: MarkedTree, source: number, environment: boolean, keys: ReadonlySet<string> | undefined, around: boolean): void {
     const watchers = live.watchersOf(source);
-    if (watchers === undefined || watchers.size === 0) {
+    if (watchers === undefined || (Array.isArray(watchers) ? watchers.length : (watchers as ReadonlySet<CompRef>).size) === 0) {
       return;
     }
     // The marks are set in ascending order, though no order of the flush follows from it.

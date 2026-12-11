@@ -486,6 +486,10 @@ export function itemsOf(engine, block, ctx, value, normalize) {
         }
     }
     const listed = Array.isArray(fitted) || fitted === null;
+    if (!listed && !isFormula(fitted)) {
+        // One item that is no list and no formula is the leaf's only item: a list of exactly that.
+        return [[fitted], false];
+    }
     const items = [];
     splice(engine, block, fitted, items);
     return [items, listed];
@@ -574,11 +578,26 @@ function number(engine, id, owner) {
 /** Counts every string occurrence in the values of an item a live node now holds. */
 export function holdPlaced(engine, placed) {
     const tables = engine.tables;
-    const hold = (text) => tables.holdString(text);
     switch (placed.kind) {
-        case "inline":
-            eachString(placed.value, hold);
-            return;
+        case "inline": {
+            // Most inline values are one scalar: a text is counted, and any other holds no string.
+            const value = placed.value;
+            switch (value.tag) {
+                case "string":
+                    tables.holdString(value.value);
+                    return;
+                case "int":
+                case "float":
+                case "bool":
+                case "empty":
+                case "absent":
+                case "node":
+                    return;
+                default:
+                    eachString(value, (text) => tables.holdString(text));
+                    return;
+            }
+        }
         case "data":
             for (const [, held] of placed.fields) {
                 holdPlaced(engine, held);

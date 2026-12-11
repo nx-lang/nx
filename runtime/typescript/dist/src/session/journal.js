@@ -478,7 +478,7 @@ export class Journaled {
      */
     markWatchers(live, source, environment, keys, around) {
         const watchers = live.watchersOf(source);
-        if (watchers === undefined || watchers.size === 0) {
+        if (watchers === undefined || (Array.isArray(watchers) ? watchers.length : watchers.size) === 0) {
             return;
         }
         // The marks are set in ascending order, though no order of the flush follows from it.

@@ -94,15 +94,53 @@ const cellKind = (cell: CellRef): number => cell % 8;
 const cellId = (cell: CellRef): Id => Math.floor(cell / 0x80000);
 const cellIndex = (cell: CellRef): number => Math.floor(cell / 8) % 0x10000;
 
+/**
+ * The computations that read a cell, or that watch a slot: a list of exactly them while they are
+ * few, and a set past {@link FEW}. Most cells have one to three readers (a row's item is read by
+ * the holes of its row), and a set for each was most of what a row's cells held (the design's
+ * *As built (part C3)* of add-typescript-session); a cell every row reads keeps a set.
+ */
+export type Refs = readonly CompRef[] | ReadonlySet<CompRef>;
+type RefsW = CompRef[] | Set<CompRef>;
+
+/** How many computations a list of them holds before it becomes a set. */
+const FEW = 8;
+
+export function refsCount(refs: Refs): number {
+  return Array.isArray(refs) ? refs.length : (refs as ReadonlySet<CompRef>).size;
+}
+
+/** The computations of `refs`, ascending. */
+export function refsSorted(refs: Refs): CompRef[] {
+  const list = Array.isArray(refs) ? (refs as readonly CompRef[]).slice() : Array.from(refs as ReadonlySet<CompRef>);
+  return list.length < 2 ? list : list.sort((left, right) => left - right);
+}
+
+function refsHave(refs: Refs, at: CompRef): boolean {
+  return Array.isArray(refs) ? refs.includes(at) : (refs as ReadonlySet<CompRef>).has(at);
+}
+
+/** Takes `at` out of `refs`, which its holder may write. */
+function refsLeave(refs: RefsW, at: CompRef): void {
+  if (Array.isArray(refs)) {
+    const found = refs.indexOf(at);
+    if (found >= 0) {
+      refs.splice(found, 1);
+    }
+  } else {
+    refs.delete(at);
+  }
+}
+
 /** A source value, and the computations that read it. */
 export interface Cell {
   readonly value: NxCanonicalValue;
-  readonly readers: ReadonlySet<CompRef>;
+  readonly readers: Refs;
 }
 
 interface CellW {
   value: NxCanonicalValue;
-  readers: Set<CompRef>;
+  readers: RefsW;
 }
 
 /**
@@ -110,21 +148,39 @@ interface CellW {
  * that is never written. A cell or a slot gets a set of its own at its first reader ({@link joined}),
  * so the many that have none (a row's index, a block that supplies no environment) hold no set.
  */
-const NO_REFS: Set<CompRef> = new Set();
-/** The watchers of a new slot: the shared empty set. */
-export const NO_WATCHERS: Set<CompRef> = NO_REFS;
+const NO_REFS: CompRef[] = [];
+/** The watchers of a new slot: the shared empty list. */
+export const NO_WATCHERS: CompRef[] = NO_REFS;
 /** The content of a block before it is filled: a leaf of no item, never written. */
 export const EMPTY_LEAF: BlockContent = { kind: "leaf", items: [] };
 
 /** `refs` with `at` in it: a set of the holder's own when it held the shared empty one. */
-function joined(refs: Set<CompRef>, at: CompRef): Set<CompRef> {
-  const own = refs === NO_REFS ? new Set<CompRef>() : refs;
-  own.add(at);
+function joined(refs: RefsW, at: CompRef): RefsW {
+  if (!Array.isArray(refs)) {
+    refs.add(at);
+    return refs;
+  }
+  if (refs.includes(at)) {
+    return refs;
+  }
+  const count = refs.length;
+  if (count >= FEW) {
+    const set = new Set(refs);
+    set.add(at);
+    return set;
+  }
+  // A list of exactly its computations: one grown by a push holds room for sixteen more.
+  const own = new Array<CompRef>(count + 1);
+  for (let index = 0; index < count; index += 1) {
+    own[index] = refs[index]!;
+  }
+  own[count] = at;
   return own;
 }
 
 /** A copy of `refs` that a copy of its holder may write. */
-const copyRefs = (refs: ReadonlySet<CompRef>): Set<CompRef> => (refs.size === 0 ? NO_REFS : new Set(refs));
+const copyRefs = (refs: Refs): RefsW =>
+  (Array.isArray(refs) ? (refs.length === 0 ? NO_REFS : (refs as readonly CompRef[]).slice()) : new Set(refs as ReadonlySet<CompRef>));
 
 export function newCell(value: NxCanonicalValue): Cell {
   return { value, readers: NO_REFS };
@@ -217,7 +273,7 @@ interface SlotBase {
   /** The slot's number among the instances the item that placed it made. */
   ordinal: number;
   /** The computations that read the environment this slot supplies. */
-  watchers: Set<CompRef>;
+  watchers: RefsW;
 }
 
 interface RootW extends SlotBase {
@@ -349,7 +405,9 @@ interface ComponentW extends SlotBase {
   body: Id | undefined;
 }
 
-type View<T> = { readonly [K in keyof T]: T[K] extends Set<infer U> ? ReadonlySet<U> : T[K] extends (infer U)[] ? readonly U[] : T[K] };
+type View<T> = {
+  readonly [K in keyof T]: RefsW extends T[K] ? Refs : T[K] extends Set<infer U> ? ReadonlySet<U> : T[K] extends (infer U)[] ? readonly U[] : T[K];
+};
 
 export type RootSlot = View<RootW>;
 export type BlockSlot = View<BlockW>;
@@ -590,7 +648,7 @@ export class Live implements MarkedTree {
     return this.#slots.get(id)?.parent;
   }
 
-  watchersOf(id: Id): ReadonlySet<CompRef> | undefined {
+  watchersOf(id: Id): Refs | undefined {
     return this.#slots.get(id)?.watchers;
   }
 
@@ -1037,7 +1095,10 @@ export class Live implements MarkedTree {
     }
     for (const cell of old.cells) {
       if (!cells.includes(cell)) {
-        this.#cellW(cell)?.readers.delete(at);
+        const held = this.#cellW(cell);
+        if (held !== undefined) {
+          refsLeave(held.readers, at);
+        }
       }
     }
     for (const cell of cells) {
@@ -1056,8 +1117,9 @@ export class Live implements MarkedTree {
     const watched = old.sources;
     if (sources.length !== watched.length || sources.some((source, index) => source !== watched[index])) {
       for (const source of watched) {
-        if (this.#slots.get(source)?.watchers.has(at)) {
-          this.writable(source).watchers.delete(at);
+        const watching = this.#slots.get(source);
+        if (watching !== undefined && refsHave(watching.watchers, at)) {
+          refsLeave(this.writable(source).watchers, at);
         }
       }
       for (const source of sources) {
@@ -1084,13 +1146,15 @@ export class Live implements MarkedTree {
   /** Takes a computation that is gone, whose record was `comp`, out of what it read. */
   forget(at: CompRef, comp: Comp): void {
     for (const cell of comp.cells) {
-      if (this.cell(cell)?.readers.has(at)) {
-        this.#cellW(cell)!.readers.delete(at);
+      const held = this.cell(cell);
+      if (held !== undefined && refsHave(held.readers, at)) {
+        refsLeave(this.#cellW(cell)!.readers, at);
       }
     }
     for (const source of comp.sources) {
-      if (this.#slots.get(source)?.watchers.has(at)) {
-        this.writable(source).watchers.delete(at);
+      const watching = this.#slots.get(source);
+      if (watching !== undefined && refsHave(watching.watchers, at)) {
+        refsLeave(this.writable(source).watchers, at);
       }
     }
   }
@@ -1272,13 +1336,13 @@ export function aroundOf(live: Live, child: Id, own: boolean): readonly NxCanoni
 const EMPTY: readonly NxCanonicalValue[] = [];
 
 function dumpSlot(slot: Slot, generation: number): unknown {
-  const cell = (held: Cell): unknown => [held.value, [...held.readers].sort((left, right) => left - right)];
+  const cell = (held: Cell): unknown => [held.value, refsSorted(held.readers)];
   const comp = (held: Comp): unknown =>
     [held.cells, held.inputs.map(dumpInput), held.verified, held.overridden, held.captured, held.sources, held.around];
   const made = (held: Made | undefined): unknown =>
     (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
   const plain = (held: readonly Plain[]): unknown => held.map((entry) => [comp(entry.comp), entry.values]);
-  const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, ordinal: slot.ordinal, generation, watchers: [...slot.watchers].sort((left, right) => left - right) };
+  const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, ordinal: slot.ordinal, generation, watchers: refsSorted(slot.watchers) };
   switch (slot.kind) {
     case "root":
       return { ...base, args: slot.args.map(([at, c]) => [at, cell(c)]), child: slot.child ?? null };

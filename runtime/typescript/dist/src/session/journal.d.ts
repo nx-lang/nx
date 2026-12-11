@@ -43,7 +43,7 @@ export interface MarkedTree {
     parentOf(id: number): number | undefined;
     compOf(at: CompRef): MarkedComp | undefined;
     computations(id: number): number;
-    watchersOf(id: number): ReadonlySet<CompRef> | undefined;
+    watchersOf(id: number): readonly CompRef[] | ReadonlySet<CompRef> | undefined;
 }
 /** A string the stream may hold: its id once sent, how many live values hold it, and whether a type or a template does. */
 export interface SentString {

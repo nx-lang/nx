@@ -84,13 +84,24 @@ export interface ItemKey {
     readonly sort: string;
 }
 export declare function cellRef(kind: number, id: Id, index: number): CellRef;
+/**
+ * The computations that read a cell, or that watch a slot: a list of exactly them while they are
+ * few, and a set past {@link FEW}. Most cells have one to three readers (a row's item is read by
+ * the holes of its row), and a set for each was most of what a row's cells held (the design's
+ * *As built (part C3)* of add-typescript-session); a cell every row reads keeps a set.
+ */
+export type Refs = readonly CompRef[] | ReadonlySet<CompRef>;
+type RefsW = CompRef[] | Set<CompRef>;
+export declare function refsCount(refs: Refs): number;
+/** The computations of `refs`, ascending. */
+export declare function refsSorted(refs: Refs): CompRef[];
 /** A source value, and the computations that read it. */
 export interface Cell {
     readonly value: NxCanonicalValue;
-    readonly readers: ReadonlySet<CompRef>;
+    readonly readers: Refs;
 }
-/** The watchers of a new slot: the shared empty set. */
-export declare const NO_WATCHERS: Set<CompRef>;
+/** The watchers of a new slot: the shared empty list. */
+export declare const NO_WATCHERS: CompRef[];
 /** The content of a block before it is filled: a leaf of no item, never written. */
 export declare const EMPTY_LEAF: BlockContent;
 export declare function newCell(value: NxCanonicalValue): Cell;
@@ -194,7 +205,7 @@ interface SlotBase {
     /** The slot's number among the instances the item that placed it made. */
     ordinal: number;
     /** The computations that read the environment this slot supplies. */
-    watchers: Set<CompRef>;
+    watchers: RefsW;
 }
 interface RootW extends SlotBase {
     readonly kind: "root";
@@ -320,7 +331,7 @@ interface ComponentW extends SlotBase {
     body: Id | undefined;
 }
 type View<T> = {
-    readonly [K in keyof T]: T[K] extends Set<infer U> ? ReadonlySet<U> : T[K] extends (infer U)[] ? readonly U[] : T[K];
+    readonly [K in keyof T]: RefsW extends T[K] ? Refs : T[K] extends Set<infer U> ? ReadonlySet<U> : T[K] extends (infer U)[] ? readonly U[] : T[K];
 };
 export type RootSlot = View<RootW>;
 export type BlockSlot = View<BlockW>;
@@ -378,7 +389,7 @@ export declare class Live implements MarkedTree {
     get(id: Id): Slot | undefined;
     holds(id: Id): boolean;
     parentOf(id: Id): Id | undefined;
-    watchersOf(id: Id): ReadonlySet<CompRef> | undefined;
+    watchersOf(id: Id): Refs | undefined;
     /** How many slot ids the tree has given. */
     get size(): number;
     block(id: Id | undefined): BlockSlot | undefined;

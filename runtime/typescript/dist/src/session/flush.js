@@ -12,7 +12,7 @@ import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot } from "./journal.js";
 import { INEXACT } from "./static-reads.js";
-import { CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, } from "./live.js";
+import { CellKind, ROOT, aroundOf, cellRef, environmentOf, refsCount, refsSorted, sameScope, } from "./live.js";
 import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, plainKey, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** Sets the engine's hooks a flush answers. */
@@ -36,12 +36,11 @@ export function write(engine, cell, value) {
         return false;
     }
     const old = held.value;
-    const count = held.readers.size;
-    if (count === 0) {
+    if (refsCount(held.readers) === 0) {
         live.setCell(cell, value);
         return true;
     }
-    const readers = count === 1 ? [...held.readers] : [...held.readers].sort((left, right) => left - right);
+    const readers = refsSorted(held.readers);
     live.setCell(cell, value);
     const tables = engine.tables;
     // An exact read is run again only where the write changes what it gives (`runsToSame`).
@@ -1116,8 +1115,22 @@ function free(engine, node, run, nodes, top) {
 }
 /** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
 function release(engine, value) {
-    eachString(value, (text) => engine.tables.releaseString(text));
-    releaseHandlers(engine, value);
+    // Most inline values are one scalar: a text is counted out, and any other holds no string and no handler.
+    switch (value.tag) {
+        case "string":
+            engine.tables.releaseString(value.value);
+            return;
+        case "int":
+        case "float":
+        case "bool":
+        case "empty":
+        case "absent":
+        case "node":
+            return;
+        default:
+            eachString(value, (text) => engine.tables.releaseString(text));
+            releaseHandlers(engine, value);
+    }
 }
 function releaseHandlers(engine, value) {
     switch (value.tag) {

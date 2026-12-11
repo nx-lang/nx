@@ -22,24 +22,66 @@ export function cellRef(kind, id, index) {
 const cellKind = (cell) => cell % 8;
 const cellId = (cell) => Math.floor(cell / 0x80000);
 const cellIndex = (cell) => Math.floor(cell / 8) % 0x10000;
+/** How many computations a list of them holds before it becomes a set. */
+const FEW = 8;
+export function refsCount(refs) {
+    return Array.isArray(refs) ? refs.length : refs.size;
+}
+/** The computations of `refs`, ascending. */
+export function refsSorted(refs) {
+    const list = Array.isArray(refs) ? refs.slice() : Array.from(refs);
+    return list.length < 2 ? list : list.sort((left, right) => left - right);
+}
+function refsHave(refs, at) {
+    return Array.isArray(refs) ? refs.includes(at) : refs.has(at);
+}
+/** Takes `at` out of `refs`, which its holder may write. */
+function refsLeave(refs, at) {
+    if (Array.isArray(refs)) {
+        const found = refs.indexOf(at);
+        if (found >= 0) {
+            refs.splice(found, 1);
+        }
+    }
+    else {
+        refs.delete(at);
+    }
+}
 /**
  * The readers of a cell nothing reads, and the watchers of a slot nothing watches: one empty set
  * that is never written. A cell or a slot gets a set of its own at its first reader ({@link joined}),
  * so the many that have none (a row's index, a block that supplies no environment) hold no set.
  */
-const NO_REFS = new Set();
-/** The watchers of a new slot: the shared empty set. */
+const NO_REFS = [];
+/** The watchers of a new slot: the shared empty list. */
 export const NO_WATCHERS = NO_REFS;
 /** The content of a block before it is filled: a leaf of no item, never written. */
 export const EMPTY_LEAF = { kind: "leaf", items: [] };
 /** `refs` with `at` in it: a set of the holder's own when it held the shared empty one. */
 function joined(refs, at) {
-    const own = refs === NO_REFS ? new Set() : refs;
-    own.add(at);
+    if (!Array.isArray(refs)) {
+        refs.add(at);
+        return refs;
+    }
+    if (refs.includes(at)) {
+        return refs;
+    }
+    const count = refs.length;
+    if (count >= FEW) {
+        const set = new Set(refs);
+        set.add(at);
+        return set;
+    }
+    // A list of exactly its computations: one grown by a push holds room for sixteen more.
+    const own = new Array(count + 1);
+    for (let index = 0; index < count; index += 1) {
+        own[index] = refs[index];
+    }
+    own[count] = at;
     return own;
 }
 /** A copy of `refs` that a copy of its holder may write. */
-const copyRefs = (refs) => (refs.size === 0 ? NO_REFS : new Set(refs));
+const copyRefs = (refs) => (Array.isArray(refs) ? (refs.length === 0 ? NO_REFS : refs.slice()) : new Set(refs));
 export function newCell(value) {
     return { value, readers: NO_REFS };
 }
@@ -654,7 +696,10 @@ export class Live {
         }
         for (const cell of old.cells) {
             if (!cells.includes(cell)) {
-                this.#cellW(cell)?.readers.delete(at);
+                const held = this.#cellW(cell);
+                if (held !== undefined) {
+                    refsLeave(held.readers, at);
+                }
             }
         }
         for (const cell of cells) {
@@ -673,8 +718,9 @@ export class Live {
         const watched = old.sources;
         if (sources.length !== watched.length || sources.some((source, index) => source !== watched[index])) {
             for (const source of watched) {
-                if (this.#slots.get(source)?.watchers.has(at)) {
-                    this.writable(source).watchers.delete(at);
+                const watching = this.#slots.get(source);
+                if (watching !== undefined && refsHave(watching.watchers, at)) {
+                    refsLeave(this.writable(source).watchers, at);
                 }
             }
             for (const source of sources) {
@@ -699,13 +745,15 @@ export class Live {
     /** Takes a computation that is gone, whose record was `comp`, out of what it read. */
     forget(at, comp) {
         for (const cell of comp.cells) {
-            if (this.cell(cell)?.readers.has(at)) {
-                this.#cellW(cell).readers.delete(at);
+            const held = this.cell(cell);
+            if (held !== undefined && refsHave(held.readers, at)) {
+                refsLeave(this.#cellW(cell).readers, at);
             }
         }
         for (const source of comp.sources) {
-            if (this.#slots.get(source)?.watchers.has(at)) {
-                this.writable(source).watchers.delete(at);
+            const watching = this.#slots.get(source);
+            if (watching !== undefined && refsHave(watching.watchers, at)) {
+                refsLeave(this.writable(source).watchers, at);
             }
         }
     }
@@ -881,11 +929,11 @@ export function aroundOf(live, child, own) {
 }
 const EMPTY = [];
 function dumpSlot(slot, generation) {
-    const cell = (held) => [held.value, [...held.readers].sort((left, right) => left - right)];
+    const cell = (held) => [held.value, refsSorted(held.readers)];
     const comp = (held) => [held.cells, held.inputs.map(dumpInput), held.verified, held.overridden, held.captured, held.sources, held.around];
     const made = (held) => (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
     const plain = (held) => held.map((entry) => [comp(entry.comp), entry.values]);
-    const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, ordinal: slot.ordinal, generation, watchers: [...slot.watchers].sort((left, right) => left - right) };
+    const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, ordinal: slot.ordinal, generation, watchers: refsSorted(slot.watchers) };
     switch (slot.kind) {
         case "root":
             return { ...base, args: slot.args.map(([at, c]) => [at, cell(c)]), child: slot.child ?? null };

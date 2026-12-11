@@ -15,7 +15,7 @@ import { irBodies, type Looped } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, type CompRef } from "./journal.js";
 import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js";
 import {
-  CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
+  CellKind, ROOT, aroundOf, cellRef, environmentOf, refsCount, refsSorted, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
   type ScopeRef, type Slot,
 } from "./live.js";
 import {
@@ -65,12 +65,11 @@ export function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): b
     return false;
   }
   const old = held.value;
-  const count = held.readers.size;
-  if (count === 0) {
+  if (refsCount(held.readers) === 0) {
     live.setCell(cell, value);
     return true;
   }
-  const readers = count === 1 ? [...held.readers] : [...held.readers].sort((left, right) => left - right);
+  const readers = refsSorted(held.readers);
   live.setCell(cell, value);
   const tables = engine.tables;
   // An exact read is run again only where the write changes what it gives (`runsToSame`).
@@ -1164,8 +1163,22 @@ function free(engine: Engine, node: number, run: number, nodes: number, top: boo
 
 /** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
 function release(engine: Engine, value: Sv): void {
-  eachString(value, (text) => engine.tables.releaseString(text));
-  releaseHandlers(engine, value);
+  // Most inline values are one scalar: a text is counted out, and any other holds no string and no handler.
+  switch (value.tag) {
+    case "string":
+      engine.tables.releaseString(value.value);
+      return;
+    case "int":
+    case "float":
+    case "bool":
+    case "empty":
+    case "absent":
+    case "node":
+      return;
+    default:
+      eachString(value, (text) => engine.tables.releaseString(text));
+      releaseHandlers(engine, value);
+  }
 }
 
 function releaseHandlers(engine: Engine, value: Sv): void {

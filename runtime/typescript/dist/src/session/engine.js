@@ -1600,7 +1600,9 @@ export class Engine {
         if (evaluation.remaining !== Infinity || evaluation.nesting + read.depth > MAX_EXPRESSION_NESTING) {
             return INEXACT;
         }
-        const length = walkScopes(this.live, scope);
+        // The walk ends at the scope that binds the last slot the read names: a nearer cell is the
+        // one a slot is bound from, so the scopes above bind nothing the read sees.
+        const length = read.slots.length === 0 ? 0 : walkScopes(this.live, scope, read.slots);
         let value;
         let cells;
         try {
@@ -1796,12 +1798,25 @@ const scratchOrigins = [];
  * <para>A row's scope goes on under the scope its loop is in. A slot is bound from there only by a
  * cell that holds a value, as it is from a nearer scope by any cell.</para>
  */
-function walkScopes(live, scope) {
+function walkScopes(live, scope, need) {
     let length = 0;
     let under = false;
     let state = NO_STATE;
     let at = scope;
     for (;;) {
+        if (need !== undefined && length > 0) {
+            // With `need`, only those slots are read, and the walk stops once each is bound.
+            let bound = true;
+            for (let index = 0; index < need.length; index += 1) {
+                if (scratchFrame[need[index]] === undefined) {
+                    bound = false;
+                    break;
+                }
+            }
+            if (bound) {
+                break;
+            }
+        }
         const id = at.id;
         const slot = live.get(id);
         if (slot === undefined) {
@@ -1813,8 +1828,8 @@ function walkScopes(live, scope) {
             const kind = slot.kind === "root" ? CellKind.arg : CellKind.param;
             const args = slot.args;
             for (let position = 0; position < args.length; position += 1) {
-                const [index, cell] = args[position];
-                length = bind(index, cell, cellRef(kind, slot.kind === "root" ? 0 : id, position), under, length);
+                const arg = args[position];
+                length = bind(arg[0], arg[1], cellRef(kind, slot.kind === "root" ? 0 : id, position), under, length);
             }
             break;
         }
@@ -1856,8 +1871,8 @@ function walkScopes(live, scope) {
         }
         const captures = made.captures;
         for (let position = 0; position < captures.length; position += 1) {
-            const [index, cell] = captures[position];
-            length = bind(index, cell, cellRef(CellKind.capture, id, position), under, length);
+            const capture = captures[position];
+            length = bind(capture[0], capture[1], cellRef(CellKind.capture, id, position), under, length);
         }
         if (made.creator === undefined || !made.through) {
             break;
