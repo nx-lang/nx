@@ -2447,14 +2447,14 @@ against the head of part C3, each in its own tree and build:
   starts at once: the total is script plus a constant. That is the 11.6 ms gained above.
 - *Where the frame waits, the total is set by the frame's slot, not by the script.* With the rows
   past the 100th hidden and no slowdown, so that the click's work ends before the next frame tick
-  (as the Mac's totals of 14 to 17 ms suggest it does there), the frame starts at the tick that follows Playwright's last
-  `requestAnimationFrame` before the click (about 16.7 ms after it) or, in some iterations, about
-  6 ms later still. On React's page with a busy loop added to the click: with 0 ms added the row
-  takes 11.9 ms (7 to 18, in two groups), with 2 ms added 10.0 ms (9 to 12), and from 4 ms added
-  it is script plus 5.6 ms. More script gave a shorter total. In that setting React (1.5 ms of
-  script, 3.0 ms with no task) measures 14.7 to 15.0 ms, `DomSink` at 0b8de718 14.6 ms (script
-  9.6, none idle) and at the head 11.6 ms (script 4.8, 1.6 idle): the ratio to React there says
-  where each page's click ended against the tick.
+  (as the Mac's totals of 14 to 17 ms suggest it does there), the frame starts at the tick that
+  follows Playwright's last `requestAnimationFrame` before the click (about 16.7 ms after it) or,
+  in some iterations, about 6 ms later still. On React's page with a busy loop added to the click:
+  with 0 ms added the row takes 11.9 ms (7 to 18, in two groups), with 2 ms added 10.0 ms (9 to
+  12), and from 4 ms added it is script plus 5.6 ms. More script gave a shorter total. In that
+  setting React (1.5 ms of script, 3.0 ms with no task) measures 14.7 to 15.0 ms, `DomSink` at
+  0b8de718 14.6 ms (script 9.6, none idle) and at the head 11.6 ms (script 4.8, 1.6 idle): the
+  ratio to React there says where each page's click ended against the tick.
 - *The Mac's figures have that shape.* Every column of the 13.2 run is in groups about 4 to 6 ms
   apart: `DomSink` at 14 ms with 4 of 75 iterations at 18 to 21, the byte path at 14 with 11 at 19
   to 21, `sdk-wasm` at 16 to 17 with 9 at 12 to 13 and 7 at 19, React at 14 to 15 with 3 at 11 to
