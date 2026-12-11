@@ -18,6 +18,7 @@
 //   --out <file>       the JSON result (default bench/jfb/results/<date>.json, or <date>-2.json and
 //                      so on when that exists; "-" writes none)
 //   --markdown <file>  also appends the markdown report to this file (a CI job summary)
+//   --traces <dir>     keeps each measured iteration's trace there, as <app>-<row>-<n>.json
 //
 // CHROME names the browser (default: playwright-core's Chromium). The NX apps are built first:
 // `app.nx` and the `rows` corpus program compiled with `@nx-lang/sdk-wasm`, and the pages bundled
@@ -58,6 +59,8 @@ const outFile = option("--out", undefined);
 /** Tries of one iteration (or memory sample, or check) before it is recorded as dropped. */
 const ATTEMPTS = 3;
 const markdownFile = option("--markdown", undefined);
+/** Where each measured iteration's trace is kept, as `<app>-<row>-<n>.json`; none are kept without it. */
+const tracesDir = option("--traces", undefined);
 
 // ------------------------------------------------------------------------------------------------
 // The apps and the rows
@@ -616,7 +619,43 @@ function traceDuration(trace) {
   if (open !== null) {
     script += open[1] - open[0];
   }
-  return { total: (end - click.ts) / 1000, script: script / 1000, fallback };
+  return { total: (end - click.ts) / 1000, script: script / 1000, parts: traceParts(main, clickEvent, end), fallback };
+}
+
+/** The union of the events' intervals clipped to `[from, to]`, in microseconds. */
+function covered(events, from, to) {
+  const intervals = events
+    .filter((e) => e.ts + e.dur > from && e.ts < to)
+    .map((e) => [Math.max(e.ts, from), Math.min(e.ts + e.dur, to)])
+    .sort((a, b) => a[0] - b[0]);
+  let sum = 0;
+  let last = from;
+  for (const [start, stop] of intervals) {
+    if (stop > last) {
+      sum += stop - Math.max(start, last);
+      last = stop;
+    }
+  }
+  return sum;
+}
+
+/**
+ * Where a measured time went, in milliseconds, from the click to the end of its commit on the
+ * click's thread: the rendering phases, collections, and `idle`, the time in which that thread ran
+ * no task (a frame that waits for the next frame tick shows here). The phases overlap the script
+ * time where script forces them.
+ */
+function traceParts(main, clickEvent, end) {
+  const thread = main.filter((e) => e.tid === clickEvent.tid);
+  const of = (...names) => covered(thread.filter((e) => names.includes(e.name)), clickEvent.ts, end) / 1000;
+  return {
+    style: of("UpdateLayoutTree"),
+    layout: of("Layout"),
+    prePaint: of("PrePaint"),
+    paint: of("Paint", "Layerize", "Commit"),
+    gc: of("MinorGC", "MajorGC"),
+    idle: (end - clickEvent.ts - covered(thread.filter((e) => e.name === "RunTask"), clickEvent.ts, end)) / 1000
+  };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -643,6 +682,11 @@ async function measureRow(browser, base, app, id) {
     const trace = await browser.stopTracing();
     if (row.slowdown !== undefined) {
       await client.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    }
+    if (tracesDir !== undefined) {
+      fs.mkdirSync(tracesDir, { recursive: true });
+      const n = fs.readdirSync(tracesDir).filter((f) => f.startsWith(`${app.key}-${id}-`)).length;
+      fs.writeFileSync(path.join(tracesDir, `${app.key}-${id}-${n + 1}.json`), trace);
     }
     return traceDuration(trace.toString("utf8"));
   } finally {
@@ -1052,10 +1096,11 @@ try {
             console.log(`run ${run + 1} ${app.key} ${id}: every iteration failed`);
             continue;
           }
-          const entry = ((samples[app.key] ??= {})[id] ??= { runs: [], all: [], script: [], fallbacks: [] });
+          const entry = ((samples[app.key] ??= {})[id] ??= { runs: [], all: [], script: [], parts: [], fallbacks: [] });
           entry.runs.push(median(times.map((t) => t.total)));
           entry.all.push(...times.map((t) => t.total));
           entry.script.push(...times.map((t) => t.script));
+          entry.parts.push(...times.map((t) => t.parts));
           entry.fallbacks.push(...times.filter((t) => t.fallback !== null).map((t) => t.fallback));
           console.log(`run ${run + 1} ${app.key} ${id}: median ${f(median(times.map((t) => t.total)))} ms`);
         }
@@ -1114,6 +1159,8 @@ try {
           max: all.max,
           iterations: entry.all,
           script: summary(entry.script),
+          // The median of each part over the iterations (`traceParts`).
+          parts: Object.fromEntries(Object.keys(entry.parts[0]).map((k) => [k, median(entry.parts.map((x) => x[k]))])),
           // Iterations timed to the last commit after the click, no commit following the last event.
           fallbacks: entry.fallbacks.length,
           fallbackEvents: [...new Set(entry.fallbacks.map((x) => x.lastEvent))]

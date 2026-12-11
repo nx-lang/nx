@@ -4000,7 +4000,7 @@ the 2.4 target) and the commits (`0b8de718`, `765e9297`) match the JSON. Questio
 at 1.11 to 1.26x" and "6.53 MB against 4.65" match, and nothing contradicts *As built (part C3)*
 except as RF96 and RF97 say.
 
-### 🔴 Open - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
+### 🟡 Fixed - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
 
 - **Severity:** Medium
 - **Confidence:** High (from the two results files)
@@ -4021,8 +4021,21 @@ except as RF96 and RF97 say.
   (a frame boundary crossed by work that moved out of the measured script, such as a later
   microtask or a longer layout, is the first thing to rule out). Tell the owner, since the
   acceptance read it as noise.
+- **Fix:** *As built (gate re-run after part C3, task 14.8)* now gives the run medians and a
+  paragraph on the cause. Measured in the development container, 0b8de718 against the head, each
+  in its own tree: `DomSink` 65.4 to 53.8 ms (script 21.1 to 10.4) with style, layout, pre-paint
+  and paint the same in both builds, no idle time and no timer, microtask, call or collection
+  between the click and the commit, so the engine and the sink moved nothing out of the script.
+  The slowdown does not reproduce where the frame does not wait. Where it does wait (rows past the
+  100th hidden, no slowdown) the total follows the frame's slot: on React's page 2 ms of added
+  script took the row from 11.9 to 10.0 ms, and the Mac's iterations are in groups 4 to 6 ms apart
+  in every column. So the cause is the measure (click to commit against the frame tick), and
+  nothing was changed in the engine or the sink. Not shown: a trace from the Mac, so which slot
+  the 13.2 run's TypeScript columns met is inferred. For that the harness now writes each row's
+  `parts` (style, layout, pre-paint, paint, collections, idle) and keeps traces with `--traces
+  <dir>`. Question 16 says the acceptance read the row as noise and points to the section.
 
-### 🔴 Open - RF95 `no_spec_paths_differ_only_by_case` does not see directories that differ only by case, and cannot fail where the clash matters
+### 🟡 Fixed - RF95 `no_spec_paths_differ_only_by_case` does not see directories that differ only by case, and cannot fail where the clash matters
 
 - **Severity:** Low
 - **Confidence:** High (read from the test; not run on a case-insensitive volume)
@@ -4046,8 +4059,14 @@ except as RF96 and RF97 say.
   (`git ls-files | sort -f | uniq -di` plus the directory prefixes). Optionally make the script
   writer refuse a root whose name matches another root of the module but for case, so the error
   names the cause.
+- **Fix:** The test takes the paths git tracks in the whole repository (`git ls-files -z`), so
+  it can fail on macOS and Windows, and walks `specs/` only where git is not available.
+  `case_clashes` records every directory prefix as well as every file, so `runtime/Rows/a.json`
+  beside `runtime/rows/b.json` is named; `case_clashes_cover_files_and_directories` tests it.
+  Not done: the Unicode folding of APFS and NTFS (no name reaches it) and a check in the script
+  writer.
 
-### 🔴 Open - RF96 `design.md` has two decisions named D14
+### 🟡 Fixed - RF96 `design.md` has two decisions named D14
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4059,8 +4078,11 @@ except as RF96 and RF97 say.
   to the wrong section for a reader who takes the first heading.
 - **Recommendation:** Rename the part C3 decision D16 and update its references (tasks section 14
   and 14.8, *As built (part C3)* item 3, *As built (gate re-run)* and question 16).
+- **Fix:** The part C3 decision is D16, and so are its citations: tasks section 14 and 14.8,
+  *As built (part C3)* item 3, *As built (gate re-run)* and question 16. The conformance D14 and
+  its citations are as they were.
 
-### 🔴 Open - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
+### 🟡 Fixed - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4079,8 +4101,13 @@ except as RF96 and RF97 say.
 - **Recommendation:** Add the lean session to D10's *Later* (what it removes, the expected gain,
   the gate), write "compiled handler bodies (stage 5)" in *As built (part C3)* too, and say in
   the gate re-run paragraph and question 16 that gate 4 needs the code size as well as the tree.
+- **Fix:** D10's *Later* has the lean session (what it removes, that the gain is not measured,
+  gates 3 and 4, and that it is a specification change in both runtimes because fuel changes) and
+  compiled handler bodies (stage 5); its typed-array item says gate 4 also needs less engine code.
+  *As built (part C3)* says "Compiled handler bodies (stage 5)"; the gate re-run paragraph and
+  question 16 say gate 4 needs both.
 
-### 🔴 Open - RF98 Small inaccuracies in the two gate-run sections and their tasks
+### 🟡 Fixed - RF98 Small inaccuracies in the two gate-run sections and their tasks
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4105,6 +4132,11 @@ except as RF96 and RF97 say.
   the columns for it; update the 13.2 note and add one to 14.8 ("result in As built (gate re-run
   after part C3, task 14.8); the owner accepted the misses, question 16"). Consider recording
   the run's start and end time in the JSON.
+- **Fix:** The re-run section says the same machine, browser and Node on a newer OS build, and
+  that absolute ms are not comparable across the runs; the 13.2 section gives the kernel release
+  as the JSON has it and says the window and the cause of `dirty` are not in the JSON. The heap
+  row's ratio cells are empty and the text gives 6.59 before. Task 13.2's note is updated and 14.8
+  has one. Not done: the run's start and end time in the JSON.
 
 ## Verification 2026-12-11 20:11 (RF88)
 

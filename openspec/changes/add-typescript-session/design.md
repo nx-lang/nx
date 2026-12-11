@@ -623,7 +623,24 @@ Later, each in its own change:
   runtimes; measure against the gate first.
 - **A typed-array live tree.** The arena is already index-addressed; a struct-of-arrays layout is
   an internal refactor to take when profiles show object overhead, easier after codegen (stage 5).
-  If part H's spike shows the create rows miss, this is the first variant to reconsider.
+  If part H's spike shows the create rows miss, this is the first variant to reconsider. It is a
+  follow-up of open question 16 for gate 4, which it does not meet alone: about two thirds of
+  the heap gap is slot records and one third is the engine's compiled code (*As built (part
+  C3)*), so the page also has to hold less engine code (stage 5 moves the interpreter and the
+  validators out of it).
+- **A lean session: stateless components keep no instance** (a follow-up of open question 16).
+  A component with no state, no lifecycle handler and no environment override would be expanded
+  where it is placed, and its holes owned by the nearest stateful component or loop row. It
+  removes the instance record, its scope and prop slots and their reader lists for each such
+  component, which is where per-row build time and retained memory go (*As built (part C3)*:
+  slot construction in the build, and slot records as two thirds of the heap gap); the size of the
+  gain is not measured yet. It is for gate 3's create, replace and append rows and for gate 4. The
+  holes then run in another order and with another count, so fuel and meter counts change: it is
+  a change to the session's specification in both runtimes, with the goldens written again, not
+  a variant under this section's rule.
+- **Compiled handler bodies** (stage 5, with the generated hole bodies; a follow-up of open
+  question 16). What is left of update every 10th is the interpreter running the handler's loop
+  (*As built (part C3)*).
 - **Resumable SSR.** It needs a serialized live tree and a hydration path in the DOM sink; with
   stage 4 or after.
 - **A worker engine.** Already possible with the byte path in a worker and `DomApplier` on the main
@@ -2153,10 +2170,12 @@ in D11 (*Teardown*, *Dispatch from `update`*, *A `dispose` that throws*, *Delega
 
 ### As built (gate run, task 13.2)
 
-The gate ran on the owner's Mac (Apple M6, 12 cores, 24 GB; macOS 27.0; headless Chromium
-156.0.8078.4; Node 22.24.0) on AC power, five full runs, 2026-12-10 23:52 to 2026-12-11 01:26
-ET, at 0b8de718: `packages/web/bench/jfb/results/2026-12-11.json` (its `dirty` flag comes from
-untracked `.fseventsd/` and `.pnpm-store/` folders at the clone's root; no tracked file differed).
+The gate ran on the owner's Mac (Apple M6, 12 cores, 24 GB; kernel release `darwin 27.0.0`, as
+the JSON's `machine.platform` gives it; headless Chromium 156.0.8078.4; Node 22.24.0) on AC
+power, five full runs, 2026-12-10 23:52 to 2026-12-11 01:26 ET, at 0b8de718:
+`packages/web/bench/jfb/results/2026-12-11.json` (its `dirty` flag comes from untracked
+`.fseventsd/` and `.pnpm-store/` folders at the clone's root; no tracked file differed). The
+window and the cause of the flag were noted at the run and are not in the JSON.
 Median ms from click to paint, the median of the five runs:
 
 | Row | React 19 | Solid | `DomSink` | / React | / Solid |
@@ -2182,7 +2201,7 @@ of D13 (the `rows` page of 1,000 rows built in the page) is 7.9 ms against React
 script, so its half-of-React target (2.4 ms) is missed; it is a tracked figure, not a gate.
 Question 16 holds the owner's decision on the misses.
 
-### D14. Part C3: the speed work the gate run asked for
+### D16. Part C3: the speed work the gate run asked for
 
 The owner chose (2026-12-11, open question 16) to close the gate's misses in this change rather
 than accept them. The gate run (*As built (gate run, task 13.2)*) puts the script time inside
@@ -2263,7 +2282,7 @@ nothing, and CPU profiles and heap snapshots of the page itself:
    old and the new value. If both give what the block holds, the computation is not marked: it
    is noted as owed a run, and the flush charges one `holeRun` at its site after the visit. Fuel,
    meter counts and the batch are exactly those of the mark. This is the selector-like variant of
-   D14: a selection change marks the two rows that change, and the other 998 cost one closure
+   D16: a selection change marks the two rows that change, and the other 998 cost one closure
    call each at the write and one fuel unit at the flush.
 4. *Readers are short lists* (`live.ts`). A cell's readers and a slot's watchers are an
    exact-size array up to eight entries and a set beyond, which removes a `Set` and its boxed
@@ -2364,8 +2383,8 @@ Not done, with the reason:
   validators are in the page) and a packed row representation (D10's typed-array tree), which is
   a redesign of `live.ts` and of the rollback that reads it, not a variant.
 - *Update every 10th.* The remaining script time is mostly the stage-1 interpreter running the
-  handler's 1,000-iteration loop and the loop's keys in a cold tier. Stage-2 compilation of
-  handler bodies would address it and is outside this change.
+  handler's 1,000-iteration loop and the loop's keys in a cold tier. Compiled handler bodies
+  (stage 5) would address it and are outside this change.
 - *D10's dirty bitmask* was not needed for select once deferral was in, and was not built.
 - *The sink* was left as it is: resolving a template's node wrappers lazily was considered and
   rejected, because a wrapper made late would need the positions of siblings that list ops may
@@ -2373,9 +2392,12 @@ Not done, with the reason:
 
 ### As built (gate re-run after part C3, task 14.8)
 
-Run on the owner's Mac (the same machine and browser as task 13.2) at 765e9297, five full runs,
-2026-12-11: `packages/web/bench/jfb/results/2026-12-11-2.json`. Median ms from click to paint;
-script ms in brackets:
+Run on the owner's Mac at 765e9297, five full runs, 2026-12-11:
+`packages/web/bench/jfb/results/2026-12-11-2.json`. The machine, browser and Node are those of task
+13.2, on a newer OS build (the JSON's `machine.platform`, the kernel release, is `darwin 27.2.0`
+against `darwin 27.0.0`). React's and Solid's own times moved by up to 6% between the two runs, so
+the ratios of each run stand and absolute ms are not comparable across the runs. Median ms from
+click to paint; script ms in brackets:
 
 | Row | React 19 | Solid | `DomSink` | / React (13.2) | / React (now) |
 | --- | --- | --- | --- | --- | --- |
@@ -2388,15 +2410,70 @@ script ms in brackets:
 | create 10k rows | 256.2 [106.3] | 167.5 | 207.8 [57.8] | 0.86 | 0.81 |
 | append 1k to 1k | 21.2 [4.9] | 19.7 | 23.9 [7.8] | 1.20 | 1.13 |
 | clear 1k rows (4x) | 12.3 [10.7] | 9.1 | 12.4 [11.3] | 1.14 | 1.00 |
-| JS heap after 1k rows (MB) | 4.65 | 3.02 | 6.53 | 6.59 | 6.53 |
+| JS heap after 1k rows (MB) | 4.65 | 3.02 | 6.53 | | |
 
 Gate 1 passes at 1.09x Solid (1.28 before part C3) and gate 2 at 0.92x React (1.05). Gate 3 misses
-on five rows, from 1.11x (create 1k) to 1.26x (update every 10th); remove went from 0.94 to 1.15x,
-within its run-to-run range (11.8 to 17.0 ms) but its script is 3.0 ms against React's 0.9. Gate 4
-misses at 6.53 MB against 4.65. The remaining gaps are script time in the engine; for memory,
-*As built (part C3)* names a packed live tree (D10's typed-array live tree) as the fix. D13's
-engine-only build of the `rows` page is 6.0 ms against the 2.4 ms target. By D14's stop rule these
+on five rows, from 1.11x (create 1k) to 1.26x (update every 10th). Gate 4 misses at 6.53 MB against
+4.65 (6.59 before part C3). On four of the five rows the gap is script time in the engine; remove
+is the exception (below). For memory, *As built (part C3)* names two things, and gate 4 needs
+both: less engine code in the page and a packed live tree (D10's typed-array live tree). D13's
+engine-only build of the `rows` page is 6.0 ms against the 2.4 ms target. By D16's stop rule these
 misses went to the owner, who accepted them (open question 16).
+
+**Remove a row got slower in total with less script (RF94).** This section first called remove's
+move from 0.94 to 1.15x run-to-run noise and quoted 11.8 to 17.0 ms, which are the least and
+greatest of the 75 iterations. It is not noise. The five run medians of `DomSink` are 15.60, 14.01,
+13.91, 14.03 and 13.96 ms in the 13.2 run and 16.45, 16.34, 16.40, 16.37 and 16.23 in the re-run;
+React's are 16.16, 14.59, 14.71, 15.00 and 14.94, then 14.17, 14.06, 14.24, 14.27 and 14.06. So
+`DomSink`'s total rose by 2.4 ms while its script fell by 2.7 ms (5.7 to 3.0), and the TypeScript
+byte path moved the same way (14.1 to 16.7 ms, script 5.6 to 2.8); `sdk-wasm` did not (16.7 to
+16.1).
+
+What was found, in the development container (headless Chromium 158.0.8127.88, 4 cores), 0b8de718
+against the head of part C3, each in its own tree and build:
+
+- *The engine and the sink do less and move nothing.* Three runs of 15 iterations of the row:
+  `DomSink` 65.4 to 53.8 ms (script 21.1 to 10.4), the byte path 65.8 to 54.0 (21.4 to 9.9), React
+  46.0 and 45.7; 1.42x React before and 1.18x after. The trace's parts are the same in both
+  builds: style 4.7 and 4.7 ms, layout 11.0 and 10.9, pre-paint 17.0 and 16.6, paint and commit
+  7.5 and 7.1, collections 2.4 and 1.2 (all inside the click), and no time without a task. In
+  neither build does a timer, a microtask, a function call or a collection run between the end of
+  the click and the commit: the click's task ends with a style, layout and pre-paint pass that
+  Chromium forces (the row under the pointer is gone), and the next task is the frame. The batches
+  are byte-identical by the conformance runs and `packages/web` did not change, so the DOM work
+  is the same work.
+- *Where the frame does not wait, less script is less total.* In the container the work after the
+  click outlasts the frame interval, the frame is already owed when the click's task ends, and it
+  starts at once: the total is script plus a constant. That is the 11.6 ms gained above.
+- *Where the frame waits, the total is set by the frame's slot, not by the script.* With the rows
+  past the 100th hidden and no slowdown, so that the click's work ends before the next frame tick
+  (as the Mac's totals of 14 to 17 ms suggest it does there), the frame starts at the tick that follows Playwright's last
+  `requestAnimationFrame` before the click (about 16.7 ms after it) or, in some iterations, about
+  6 ms later still. On React's page with a busy loop added to the click: with 0 ms added the row
+  takes 11.9 ms (7 to 18, in two groups), with 2 ms added 10.0 ms (9 to 12), and from 4 ms added
+  it is script plus 5.6 ms. More script gave a shorter total. In that setting React (1.5 ms of
+  script, 3.0 ms with no task) measures 14.7 to 15.0 ms, `DomSink` at 0b8de718 14.6 ms (script
+  9.6, none idle) and at the head 11.6 ms (script 4.8, 1.6 idle): the ratio to React there says
+  where each page's click ended against the tick.
+- *The Mac's figures have that shape.* Every column of the 13.2 run is in groups about 4 to 6 ms
+  apart: `DomSink` at 14 ms with 4 of 75 iterations at 18 to 21, the byte path at 14 with 11 at 19
+  to 21, `sdk-wasm` at 16 to 17 with 9 at 12 to 13 and 7 at 19, React at 14 to 15 with 3 at 11 to
+  12 and 4 at 18 to 20. In the re-run `DomSink` is at 16 to 17 with one iteration at 11.8 and the
+  byte path with one at 12.6. Total less script is 13.3 to 14.2 ms in every column of both runs but
+  two, the TypeScript columns of the 13.2 run, where it is 8.3 and 8.6 ms: at 5.7 ms of script
+  they finished in an earlier slot than a page with 0.3 to 3 ms of
+  script did, and at 3.0 ms they no longer do.
+
+So the cause is in the measure, as upstream takes it (click to the end of the commit), not in the
+engine or the sink: nothing in part C3 is to be undone, and no change to them would bring the
+0.94 back except running longer. What is not shown is the Mac's own trace, so which tick or
+deadline the 13.2 run's TypeScript columns met is inferred from its totals and from the container,
+not seen. To settle it the harness now records each row's `parts` (style, layout, pre-paint, paint,
+collections, and `idle`, the time from click to commit in which the main thread ran no task) and
+keeps traces with `--traces <dir>`. The expected reading on the Mac: remove's `parts` equal in
+both builds but for `idle`, or the frame starting later after the same work. The 1.15x is
+therefore a figure of this harness on this machine at this script time, and the row's script (3.0
+ms against React's 0.9) is the part of it the engine owns.
 
 ## Risks / Trade-offs
 
@@ -2501,11 +2578,15 @@ review thread and wait for the owner's confirmation.
     Choosing this reading does not by itself meet the `components` gate.
 16. **Are part C1's misses accepted (RF71, RF72)?** D12's rule keeps the change open until the
     owner accepts a miss in writing in *As built*. *Owner decisions (2026-12-11): first not accepted,
-    and part C3 (D14) worked on gates 2, 3 and 4; after the re-run (As built (gate re-run after part
+    and part C3 (D16) worked on gates 2, 3 and 4; after the re-run (As built (gate re-run after part
     C3, task 14.8)) the owner accepted the remaining misses in writing: gate 3 (five rows at 1.11 to
     1.26x React), gate 4 (6.53 MB against 4.65) and D13's tracked figures, read as question 15
-    recommends. The follow-ups are a lean session in which stateless components keep no instance,
-    D10's packed live tree, and compiled handler bodies (stage 5).* The
+    recommends. The follow-ups, each under D10's *Later*: a lean session in which stateless
+    components keep no instance (a specification change in both runtimes, because fuel changes);
+    for gate 4, D10's packed live tree together with less engine code in the page, since the tree
+    alone does not meet it; and compiled handler bodies (stage 5). The acceptance read remove's
+    1.15x as run-to-run noise, which it is not: As built (gate re-run after part C3, task 14.8)
+    now gives the cause (RF94), for the owner to read.* The
     misses, with their numbers in *As built (part C1)*:
     - *Gate 3 on create 1k:* the spike is about 1.23x React 19 (89.2 ms to 72.4; script 33.7 ms to
       15.4) once the bench pages keep their session alive, 1.42x before. *Where the create-1k time

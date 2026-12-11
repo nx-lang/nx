@@ -286,13 +286,15 @@
       rows' clicks with one `listen`; hyphenated attributes have not landed, so the id is still
       read from the first cell and the glyph has no `aria-hidden`.*
 - [x] 13.2 *(Run 2026-12-11 on the owner's Mac; result in As built (gate run, task 13.2); the
-      misses wait on open question 16.)* Run the gate on the machine the owner names, commit the JSON under
+      owner did not accept the misses, part C3 followed, and the misses left after its re-run
+      (task 14.8) are accepted: open question 16.)* Run the gate on the machine the owner names,
+      commit the JSON under
       `packages/web/bench/jfb/results/`, and record the result in the PR and in *As built*; a miss
       follows D12's rule.
 - [x] 13.3 Sizes (minified, gzipped) of the root entry, both `session` bundles and
       `@nx-lang/web/session`, before and after, in the PR.
 
-## 14. Part C3: speed (D14)
+## 14. Part C3: speed (D16)
 
 - [x] 14.1 *(Findings in As built (part C3), Profile first.)* Profile before coding: CPU profiles
       of update every 10th, select, create 1k, replace, append and clear under the harness's
@@ -316,7 +318,10 @@
       regenerated and the reason recorded.
 - [x] 14.7 *(Tables in As built (part C3), from the development container.)* Before/after numbers
       for each item (Node engine steps and an indicative harness pass) in *As built (part C3)*.
-- [x] 14.8 Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D14's stop
+- [x] 14.8 *(Run 2026-12-11 at 765e9297; result in As built (gate re-run after part C3, task
+      14.8): gates 1 and 2 pass, gate 3 misses on five rows and gate 4 on memory; the owner
+      accepted the misses, open question 16. Remove's slower total is explained there, RF94.)*
+      Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D16's stop
       rule).
 
 ## 15. Every part
