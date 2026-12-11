@@ -11,7 +11,7 @@ import { fail } from "../image.js";
 import { eachString, type SOp, type Sv } from "./commit.js";
 import { internal, sameWritten, type Engine, type PropHoles, type StreamInfo } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
-import { irBodies } from "./bodies.js";
+import { irBodies, type Looped } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, type CompRef } from "./journal.js";
 import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js";
 import {
@@ -20,7 +20,7 @@ import {
 } from "./live.js";
 import {
   blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt,
-  leafSite, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps,
+  leafSite, plainKey, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps,
   setEmits, setEntry, setProps, signature,
 } from "./place.js";
 
@@ -534,16 +534,35 @@ function rerunFor(engine: Engine, id: Id): void {
     return internal("A for block holds no rows.");
   }
   const old = content.rows;
+  if (sameRows(engine, old, looped)) {
+    // The rows are the ones held, in their order: each takes its item, and nothing moves.
+    for (let position = 0; position < old.length; position += 1) {
+      const row = old[position]!;
+      // Its index is the one it has.
+      write(engine, cellRef(CellKind.item, row, 0), looped.item(position));
+    }
+    if (live.block(id)!.listed !== looped.listed) {
+      live.writableBlock(id).listed = looped.listed;
+    }
+    return;
+  }
   let matched: (number | undefined)[] | undefined;
   if (looped.keys !== undefined) {
+    // A plain key is looked up as it is, and any other by its signature (`plainKey`).
+    const byPlain = new Map<NxCanonicalValue, number>();
     const byKey = new Map<string, number>();
     old.forEach((row, position) => {
       const key = live.row(row)?.key;
-      if (key !== undefined) {
+      if (key === undefined) {
+        return;
+      }
+      if (plainKey(key)) {
+        byPlain.set(key, position);
+      } else {
         byKey.set(signature(engine, key), position);
       }
     });
-    matched = looped.keys.map((key) => byKey.get(signature(engine, key)));
+    matched = looped.keys.map((key) => (plainKey(key) ? byPlain.get(key) : byKey.get(signature(engine, key))));
   }
   const fromOf = (position: number): number | undefined => (matched !== undefined ? matched[position] : position < old.length ? position : undefined);
   const rows: Id[] = [];
@@ -558,7 +577,9 @@ function rerunFor(engine: Engine, id: Id): void {
       stays[from] = true;
       write(engine, cellRef(CellKind.item, row, 0), item);
       write(engine, cellRef(CellKind.index, row, 0), position);
-      live.writableRow(row).key = key;
+      if (!sameKey(live.row(row)?.key, key)) {
+        live.writableRow(row).key = key;
+      }
       rows.push(row);
       isNew.push(false);
     } else {
@@ -674,6 +695,33 @@ function rerunFor(engine: Engine, id: Id): void {
   for (const row of dropped) {
     dropSlot(engine, row, true);
   }
+}
+
+/** Whether a row holds `key` already, told without a walk: one text, boolean or number, or no key at all. */
+function sameKey(held: NxCanonicalValue | undefined, key: NxCanonicalValue | undefined): boolean {
+  return held === key && (typeof key !== "object" || key === null) && (typeof key !== "number" || key !== 0 || Object.is(held, key));
+}
+
+/**
+ * Whether a loop that ran again gives the rows the block holds, each where it is: as many items,
+ * and with keys the key each row holds, compared as {@link sameKey} compares them. A loop over a
+ * list of which some items changed and none moved is the common case, and it needs no table of
+ * keys and no plan of moves.
+ */
+function sameRows(engine: Engine, old: readonly Id[], looped: Looped): boolean {
+  if (looped.count !== old.length) {
+    return false;
+  }
+  const keys = looped.keys;
+  const live = engine.live;
+  for (let position = 0; position < old.length; position += 1) {
+    const held = live.row(old[position])?.key;
+    // A loop with no keys holds rows with none.
+    if (keys === undefined ? held !== undefined : keys[position] === undefined || !sameKey(held, keys[position])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Which of `ranks` are in a longest strictly increasing run of them. */

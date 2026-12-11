@@ -214,6 +214,20 @@ function levelsOf(value, depth, levels) {
     if (typeof value !== "object" || value === null || value instanceof NxFragment || isFunctionReference(value)) {
         return 1;
     }
+    // A record of primitives is one level, and is the item of most lists: it is not remembered.
+    if (!Array.isArray(value) && !isActionHandler(value)) {
+        let flat = true;
+        for (const key in value) {
+            const part = value[key];
+            if (typeof part === "object" && part !== null) {
+                flat = false;
+                break;
+            }
+        }
+        if (flat) {
+            return 1;
+        }
+    }
     const known = levels.get(value);
     if (known !== undefined) {
         if (depth + known - 1 > MAX_VALUE_NESTING) {

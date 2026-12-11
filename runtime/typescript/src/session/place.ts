@@ -395,15 +395,44 @@ export function setEntry(engine: Engine, id: Id, index: number, entry: readonly 
 /** Charges one `key` event for each item's key and refuses a key an earlier item of the run has. */
 export function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys: readonly NxCanonicalValue[]): void {
   const at = block.site ?? (metered ? engine.meter.site : NO_SITE);
+  // A plain key is told apart as it is, and any other by its signature ({@link plainKey}).
+  const plain = new Set<NxCanonicalValue>();
   const seen = new Set<string>();
-  keys.forEach((key, index) => {
-    const text = signature(engine, key);
-    if (seen.has(text)) {
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]!;
+    let repeated: boolean;
+    if (plainKey(key)) {
+      repeated = plain.has(key);
+      plain.add(key);
+    } else {
+      const text = signature(engine, key);
+      repeated = seen.has(text);
+      seen.add(text);
+    }
+    if (repeated) {
       fail("nx-ir-duplicate-key", duplicateKey(block, looped.item(index), key), contextAt(engine, block.linked, block.declaration), block.node);
     }
-    seen.add(text);
     engine.meter.key(at, keyCost(key));
-  });
+  }
+}
+
+/**
+ * Whether a key is told from every other key by the value itself, as a `Set` or a `Map` compares
+ * values: a text, a boolean, or a number that is neither `-0`, which a `Set` takes for `0` and a
+ * signature does not, nor a NaN. Two such keys have one {@link signature} exactly when they are
+ * the same value, and none has the signature of a list, a record, a fragment or a handler, so a
+ * table of plain keys beside a table of signatures finds what one table of signatures finds.
+ */
+export function plainKey(value: NxCanonicalValue): boolean {
+  switch (typeof value) {
+    case "string":
+    case "boolean":
+      return true;
+    case "number":
+      return value === value && (value !== 0 || !Object.is(value, -0));
+    default:
+      return false;
+  }
 }
 
 /** What matching one key costs: one, and more for long text and for what a list or a record holds. */

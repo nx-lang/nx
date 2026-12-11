@@ -55,6 +55,14 @@ export declare function fill(engine: Engine, id: Id): void;
 export declare function setEntry(engine: Engine, id: Id, index: number, entry: readonly NxCanonicalValue[]): void;
 /** Charges one `key` event for each item's key and refuses a key an earlier item of the run has. */
 export declare function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys: readonly NxCanonicalValue[]): void;
+/**
+ * Whether a key is told from every other key by the value itself, as a `Set` or a `Map` compares
+ * values: a text, a boolean, or a number that is neither `-0`, which a `Set` takes for `0` and a
+ * signature does not, nor a NaN. Two such keys have one {@link signature} exactly when they are
+ * the same value, and none has the signature of a list, a record, a fragment or a handler, so a
+ * table of plain keys beside a table of signatures finds what one table of signatures finds.
+ */
+export declare function plainKey(value: NxCanonicalValue): boolean;
 /** What matching one key costs: one, and more for long text and for what a list or a record holds. */
 export declare function keyCost(value: NxCanonicalValue): number;
 /** A value as a key tells data apart: what a host would see written, with a fragment by the template node it constructs and its captures. */
