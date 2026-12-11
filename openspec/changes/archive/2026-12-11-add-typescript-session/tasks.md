@@ -327,4 +327,4 @@
 
 ## 15. Every part
 
-- [ ] 15.1 `openspec validate add-typescript-session --strict`.
+- [x] 15.1 `openspec validate add-typescript-session --strict`.
