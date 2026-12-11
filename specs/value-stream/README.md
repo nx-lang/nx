@@ -165,7 +165,9 @@ the corpus is regenerated: a lifecycle's batches name the handlers of one compon
 and a session's the handlers of the whole output, so they do not convert. The scripts of
 `session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,
 dropped and moved by key and by position, an override computed from state, data that holds a
-component, a bound emit, new arguments and environment values, a refused argument, a reset). The
+component, a bound emit, new arguments and environment values, a refused argument, a reset);
+`rows` `Page.deferred-fuel` updates rows whose ids read the same after it and fails flushes under
+`maxFuel`, which pins the fuel of a run a runtime may charge without making. The
 scripts of `realized-items` realize and release items of templated lists. The scripts of
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
 flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values

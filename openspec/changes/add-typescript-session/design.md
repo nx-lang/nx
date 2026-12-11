@@ -2214,6 +2214,147 @@ skipped hole) or changes Rust in the same part, with the goldens regenerated and
 **Stop rule.** After part C3 the gate is run again on the owner's Mac. A gate that still misses is
 put to the owner to accept in writing in *As built*; there is no part C4.
 
+### As built (part C3)
+
+Part C3 changed the TypeScript engine only. The Rust runtime, the op format, the fuel rules and
+every committed golden are as they were; one session script was added (below). Commits 7c582e09
+to 2b465658 on the part's branch. All figures here are from the development container (x86-64
+Linux, Node 22, headless Chromium), which is slower and noisier than the gate machine: they rank
+the changes and do not stand in for the gate run of task 14.8.
+
+**Profile first (14.1).** Engine steps in Node over the benchmark app with a sink that does
+nothing, and CPU profiles and heap snapshots of the page itself:
+
+- *The page runs near baseline-tier speed.* A benchmark row runs each code path a few times, so
+  little of the engine is optimized when it is measured. Node with `--no-opt --no-maglev` gives
+  the page's proportions (create 1k about 44 ms there against 9 ms warm), and both are reported.
+- *Update every 10th* spent about half in the dispatch and half in the flush. The dispatch
+  normalized the 1,000 rows three times (the handler's result, the update's field, the state
+  cell), each pass making new records, so every later comparison was structural. The flush's
+  loop built three signature strings per row, cloned every row to write its key, and filled two
+  maps, before the three reruns of each changed row.
+- *Select* wrote one state cell with 1,000 readers: a sorted copy of the reader set, about six
+  journal records per reader, then a visit of about five slots per row and 1,000 reruns of
+  `row.id == selected`, of which two change.
+- *Create, replace and append* have no single hot spot: per-row slot records, reader sets, the
+  scope walk of every exact read and the sink's node construction. *Clear* in the page is 46%
+  the sink's `listSplice` (the DOM removal itself), which the engine cannot reduce.
+- *Heap.* With 1,000 rows the page holds about 6.6 MB against React's 4.7. About 1.3 MB of the
+  gap is compiled code (2.09 MB against 0.81: 582 functions' code, none dominant) and is there
+  with no rows at all (3.3 MB against 2.3 empty). The rows cost about 3.5 KB each against
+  React's 2.3 to 2.5: five block slots (about 410 B), their arrays (about 780 B), three sink
+  node records, three computation records, leaf contents, the fragment, the instance, the row,
+  and reader sets.
+
+**What changed.**
+
+1. *Settled values are not normalized again* (`evaluate.ts`). A record or list that
+   normalization produced for a declaration is noted in a weak map and returned as it is when it
+   is normalized for the same declaration again. Unchanged rows keep their identity through a
+   dispatch, so the flush compares them by reference. Applies only with no operation budget
+   (`remaining === Infinity`), where normalization charges nothing.
+2. *A loop that keeps its rows writes only the items that changed* (`flush.ts`, `rerunFor`).
+   When the new list has the same keys in the same order, the loop writes each item cell and
+   nothing else: no signature strings, no key maps, no row clone. Other shapes use maps keyed by
+   the plain key value where the keys are scalars.
+3. *A run that gives what it holds is charged, not made* (14.3; `flush.ts` `runsToSame`,
+   `chargeDeferred`; `journal.ts` `defer`). When a write reaches a clean computation that is the
+   exact read of an `if` or of a one-item inline leaf, the engine evaluates that read over the
+   old and the new value. If both give what the block holds, the computation is not marked: it
+   is noted as owed a run, and the flush charges one `holeRun` at its site after the visit. Fuel,
+   meter counts and the batch are exactly those of the mark. This is the selector-like variant of
+   D14: a selection change marks the two rows that change, and the other 998 cost one closure
+   call each at the write and one fuel unit at the flush.
+4. *Readers are short lists* (`live.ts`). A cell's readers and a slot's watchers are an
+   exact-size array up to eight entries and a set beyond, which removes a `Set` and its boxed
+   numbers from almost every cell.
+5. *Smaller per-row work*: an exact read binds only the slots it names and stops walking scopes
+   once they are bound; one-item leaves and scalar holds skip the general paths; a flat record's
+   dispatch levels need no map; a loop key that only reads the loop's item (`row.id`) runs as an
+   exact read rather than through the interpreter.
+
+**Why Rust did not change (14.6).** Deferral is the one change that touches what D10 pins, and it
+keeps the counts rather than changing them: the charge is made at the same site, and the run it
+replaces would have written nothing. Two cases need care, and both fall back to making the runs:
+
+- *Failure order.* Rust spends a deferred run's fuel where the tree reaches it; the TypeScript
+  flush spends it at the end. A flush that succeeds cannot tell. One that fails may fail
+  elsewhere, so a flush or reset that deferred any run (before it or while it ran) and failed
+  with a program failure is run once more over a new fork with every owed run marked and no
+  deferral, and that result is the call's (`session.ts`, `#updated`).
+- *Realized items.* An item's content fails by itself with the fuel spent when it is reached, so
+  a flush over a session that holds a realized item defers nothing.
+
+The first version missed deferrals made by the flush's own writes (a loop writing a row it
+keeps): it did not retry such a flush, and the retry still deferred. No test told the two apart;
+2b465658 fixes it. Checks, all passing at the last commit: `cargo test -p nx-ir-runtime --test
+session_scripts` in both builds; `cargo test -p nx-codegen --test cost_differential`;
+`cargo test -p nx-value-stream`; the runtime's `pnpm test` (session scripts, render-once
+records, limit probes, session API and audit); the stress replay of 408 Rust-emitted scripts
+(58,806 steps; three stop at the expected `maxStackBytes` difference); and `packages/web`'s
+tests. The committed scripts and the stress replay both take the retry path (17 and 18 retries
+over the three runs each test makes of a script). The new
+script `rows/main.nx--Page.deferred-fuel` (goldens written by the Rust runtime) updates rows
+whose ids are deferred reads and fails two flushes under `maxFuel`. Known limit of the coverage:
+no committed script has a flush whose first attempt and retry would give different results,
+because that needs a deferred run ahead, in tree order, of work that reaches a second limit.
+
+**Numbers (14.7).** Engine steps in Node, ms, the least of 100 rounds warm and of 30 rounds with
+`--no-opt --no-maglev`, 3501f5e3 (before) against 2b465658:
+
+| Step | Warm before | Warm after | Cold-tier before | Cold-tier after |
+| --- | --- | --- | --- | --- |
+| create 1k | 8.7 | 5.8 | 43.7 | 40.6 |
+| replace 1k | 11.1 | 8.8 | 57.1 | 64.5 |
+| update every 10th | 3.3 | 1.6 | 16.6 | 6.7 |
+| select | 2.95 | 0.55 | 14.0 | 1.75 |
+| swap | 3.3 | 1.6 | 19.9 | 12.9 |
+| remove | 2.3 | 1.25 | 12.4 | 5.7 |
+| append 1k | 10.7 | 8.7 | 57.0 | 47.3 |
+| clear | 1.9 | 1.9 | 9.9 | 10.4 |
+| create 10k | 129 | 108 | 622 | 483 |
+
+The cold-tier replace and clear figures are within the run-to-run spread of this machine (about
+10%). An indicative harness pass (`bench-jfb.mjs`, React 19 and `DomSink`, median ms; before: 6
+iterations at 3501f5e3; after: 10 iterations at 2b465658; the machine ran about a third slower
+during the second pass, as React's own columns show, so the ratios are the comparison):
+
+| Row | Total before (React / sink / ratio) | Total after | Script before | Script after |
+| --- | --- | --- | --- | --- |
+| create 1k | 72.0 / 78.6 / 1.09 | 98.4 / 111.2 / 1.13 | 15.9 / 26.8 | 22.0 / 34.4 |
+| replace 1k | 86.8 / 100.9 / 1.16 | 110.6 / 118.5 / 1.07 | 27.6 / 40.8 | 36.8 / 46.9 |
+| update every 10th | 61.3 / 106.8 / 1.74 | 71.8 / 92.6 / 1.29 | 12.4 / 62.5 | 15.2 / 33.0 |
+| select | 19.0 / 56.5 / 2.97 | 18.6 / 23.0 / 1.24 | 8.1 / 43.7 | 7.8 / 12.3 |
+| swap | 307.1 / 107.9 / 0.35 | 336.2 / 83.1 / 0.25 | 50.1 / 51.4 | 54.8 / 25.4 |
+| remove | 45.1 / 62.3 / 1.38 | 45.5 / 50.4 / 1.11 | 3.9 / 22.5 | 3.9 / 10.6 |
+| create 10k | 861.3 / 901.6 / 1.05 | 856.3 / 855.4 / 1.00 | 224.6 / 253.4 | 237.8 / 236.3 |
+| append 1k | 95.0 / 105.2 / 1.11 | 89.4 / 103.8 / 1.16 | 22.9 / 37.0 | 18.7 / 32.3 |
+| clear | 51.6 / 58.6 / 1.14 | 52.8 / 56.2 / 1.06 | 45.7 / 51.9 | 46.2 / 50.4 |
+
+JS heap after 1,000 rows: 6.63 MB before, 6.57 after, React 4.68.
+
+**What this leaves for the gate run (14.8).** On this machine the geometric mean of the nine
+ratios falls from about 1.17 to about 0.95, so gate 2 is likely met. Gate 3 is likely still
+missed on update every 10th and select, and create 1k, append and remove sit at or just above
+1.10 here. Gate 4 is missed by about the same margin as before: the per-row saving from reader
+lists is small against a gap that is one third compiled code and two thirds slot records.
+
+Not done, with the reason:
+
+- *Per-row build (14.4).* The warm figures improved by a fifth to a third, the cold-tier ones
+  that the page runs at by under a tenth. What remains is spread over slot construction, the
+  journal and the sink; no change tried moved it further without a different live-tree layout.
+- *Memory (14.5).* Meeting React needs both fewer bytes of code (the engine's interpreter and
+  validators are in the page) and a packed row representation (D10's typed-array tree), which is
+  a redesign of `live.ts` and of the rollback that reads it, not a variant.
+- *Update every 10th.* The remaining script time is mostly the stage-1 interpreter running the
+  handler's 1,000-iteration loop and the loop's keys in a cold tier. Stage-2 compilation of
+  handler bodies would address it and is outside this change.
+- *D10's dirty bitmask* was not needed for select once deferral was in, and was not built.
+- *The sink* was left as it is: resolving a template's node wrappers lazily was considered and
+  rejected, because a wrapper made late would need the positions of siblings that list ops may
+  have moved.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

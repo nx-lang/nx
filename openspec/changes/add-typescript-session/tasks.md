@@ -294,16 +294,22 @@
 
 ## 14. Part C3: speed (D14)
 
-- [ ] 14.1 Profile before coding: CPU profiles of update every 10th, select, create 1k, replace,
+- [x] 14.1 *(Findings in As built (part C3), Profile first.)* Profile before coding: CPU profiles of update every 10th, select, create 1k, replace,
       append and clear under the harness's slowdowns, and a heap snapshot of the live session of
       1,000 rows; write the findings in *As built (part C3)*.
-- [ ] 14.2 Flush cost per changed row (update every 10th, clear).
-- [ ] 14.3 Select costs the two rows that change (selector-like variant or per-instance bitmask).
-- [ ] 14.4 Per-row build and teardown cost (create, replace, append).
-- [ ] 14.5 Retained memory per row, aimed at the heap snapshot's retainers.
-- [ ] 14.6 Conformance: session scripts, stress replay and render-once records unchanged, or Rust
+- [x] 14.2 *(Settled values keep their identity through a dispatch and a loop that keeps its rows
+      writes only changed items; update's script time about halves. Clear is the DOM removal and
+      did not move.)* Flush cost per changed row (update every 10th, clear).
+- [x] 14.3 *(A run that gives what it holds is charged and not made; fuel and meter counts kept, so
+      Rust is unchanged.)* Select costs the two rows that change (selector-like variant or per-instance bitmask).
+- [x] 14.4 *(Readers as short lists, shorter scope walks, one-item fast paths: a fifth to a third
+      warm, under a tenth at the tier the page runs; the rest needs another tree layout.)* Per-row build and teardown cost (create, replace, append).
+- [x] 14.5 *(Reader sets became arrays; the heap moved 6.63 to 6.57 MB against React's 4.68. Gate 4
+      is not met: see As built (part C3).)* Retained memory per row, aimed at the heap snapshot's retainers.
+- [x] 14.6 *(Rust and every golden unchanged; one rows script added, written by Rust; a failed flush
+      that deferred a run is retried with every run made.)* Conformance: session scripts, stress replay and render-once records unchanged, or Rust
       changed in the same commit with the goldens regenerated and the reason recorded.
-- [ ] 14.7 Before/after numbers for each item (Node engine steps and an indicative harness pass)
+- [x] 14.7 *(Tables in As built (part C3), from the development container.)* Before/after numbers for each item (Node engine steps and an indicative harness pass)
       in *As built (part C3)*.
 - [ ] 14.8 Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D14's stop
       rule).
