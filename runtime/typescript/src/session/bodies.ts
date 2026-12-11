@@ -20,7 +20,9 @@ import {
 } from "../image.js";
 import { splitHandlerProperties } from "../lifecycle.js";
 import type { LinkedModule } from "../link.js";
+import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import { internal, onlyHole, type Engine, type PlainInfo, type PropHoles } from "./engine.js";
+import { INEXACT } from "./static-reads.js";
 import type { FieldRef } from "./live.js";
 import { NO_SITE, holeSite, type Site } from "./meter.js";
 
@@ -209,12 +211,32 @@ export const irBodies: HoleBodies = {
           keys = [];
           const itemSlot = entry[1]!;
           const indexSlot = entry[3]!;
-          for (let position = 0; position < looped.count; position += 1) {
-            context.frame[itemSlot] = looped.item(position);
-            if (indexSlot !== NX_IR_NONE) {
-              context.frame[indexSlot] = position;
+          const keyNode = entry[7]!;
+          const frame = context.frame;
+          // A key that is an exact read of the item and its index (`static-reads.ts`), as `row.id`
+          // is, is read from the frame without a walk of its nodes. It charges nothing a session
+          // counts, and the slots it reads are noted as the nodes would note them; where it
+          // answers `INEXACT` the nodes are evaluated, and give the value or the failure.
+          const evaluation = context.evaluation;
+          let read = engine.bodies === irBodies && evaluation.remaining === Infinity ? engine.statics.exact(context.linked, keyNode) : undefined;
+          if (
+            read !== undefined
+            && (evaluation.nesting + read.depth > MAX_EXPRESSION_NESTING || !read.slots.every((slot) => slot === itemSlot || slot === indexSlot))
+          ) {
+            read = undefined;
+          }
+          if (read !== undefined && looped.count > 0 && frame === evaluation.renderFrame) {
+            for (const slot of read.slots) {
+              evaluation.renderRead[slot] = true;
             }
-            keys.push(force(context, evalNode(entry[7]!, context)));
+          }
+          for (let position = 0; position < looped.count; position += 1) {
+            frame[itemSlot] = looped.item(position);
+            if (indexSlot !== NX_IR_NONE) {
+              frame[indexSlot] = position;
+            }
+            const found = read === undefined ? INEXACT : read.run(frame);
+            keys.push(force(context, found === INEXACT ? evalNode(keyNode, context) : found));
           }
         }
         return { ...looped, keys } satisfies Looped;
