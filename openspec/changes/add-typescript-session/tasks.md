@@ -292,6 +292,22 @@
 - [x] 13.3 Sizes (minified, gzipped) of the root entry, both `session` bundles and
       `@nx-lang/web/session`, before and after, in the PR.
 
-## 14. Every part
+## 14. Part C3: speed (D14)
 
-- [ ] 14.1 `openspec validate add-typescript-session --strict`.
+- [ ] 14.1 Profile before coding: CPU profiles of update every 10th, select, create 1k, replace,
+      append and clear under the harness's slowdowns, and a heap snapshot of the live session of
+      1,000 rows; write the findings in *As built (part C3)*.
+- [ ] 14.2 Flush cost per changed row (update every 10th, clear).
+- [ ] 14.3 Select costs the two rows that change (selector-like variant or per-instance bitmask).
+- [ ] 14.4 Per-row build and teardown cost (create, replace, append).
+- [ ] 14.5 Retained memory per row, aimed at the heap snapshot's retainers.
+- [ ] 14.6 Conformance: session scripts, stress replay and render-once records unchanged, or Rust
+      changed in the same commit with the goldens regenerated and the reason recorded.
+- [ ] 14.7 Before/after numbers for each item (Node engine steps and an indicative harness pass)
+      in *As built (part C3)*.
+- [ ] 14.8 Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D14's stop
+      rule).
+
+## 15. Every part
+
+- [ ] 15.1 `openspec validate add-typescript-session --strict`.

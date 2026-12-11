@@ -2182,6 +2182,38 @@ of D13 (the `rows` page of 1,000 rows built in the page) is 7.9 ms against React
 script, so its half-of-React target (2.4 ms) is missed; it is a tracked figure, not a gate.
 Question 16 holds the owner's decision on the misses.
 
+### D14. Part C3: the speed work the gate run asked for
+
+The owner chose (2026-12-11, open question 16) to close the gate's misses in this change rather
+than accept them. The gate run (*As built (gate run, task 13.2)*) puts the script time inside
+each row, `DomSink` against React 19, at: update every 10th 15.3 against 2.9 ms, select 10.5
+against 1.6, create 1k 7.9 against 4.8, replace 11.0 against 7.6, append 9.8 against 5.0 and
+clear 13.3 against 11.2; the JS heap after 1,000 rows is 6.59 MB against 4.65. Rust's engine on
+`sdk-wasm` already runs update every 10th at 1.40x and select at 0.99x React, so the flush gap is
+in the TypeScript engine, not in the design.
+
+Part C3 has four items, profiled before any code is written (a CPU profile of each missing row
+under the harness's slowdowns and a heap snapshot of the live session of 1,000 rows), in this
+order:
+
+1. **Flush cost per changed row** (update every 10th, clear): find and remove the work the
+   TypeScript flush does that Rust's does not.
+2. **Select touches only what changes:** a selection change should cost two rows, not 1,000, by
+   a selector-like variant or D10's per-instance dirty bitmask.
+3. **Per-row build and teardown** (create, replace, append, clear): engine work and allocation
+   per row; needed for gate 3, which allows no row above 1.10x React.
+4. **Retained memory per row**, aimed at the retainers the heap snapshot names (gate 4).
+
+**Conformance.** D10's rule holds: batches, fuel, meter counts and failures stay what Rust
+writes, and the conformance, script and stress-replay runs are the test. A variant that would
+change them (a selector that skips holes changes fuel; a bitmask can change the order of a
+batch's ops) either keeps the observable counts exactly (for example by charging the fuel of a
+skipped hole) or changes Rust in the same part, with the goldens regenerated and the reason in
+*As built (part C3)*; the two runtimes never disagree at a commit.
+
+**Stop rule.** After part C3 the gate is run again on the owner's Mac. A gate that still misses is
+put to the owner to accept in writing in *As built*; there is no part C4.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string
@@ -2284,8 +2316,9 @@ review thread and wait for the owner's confirmation.
     5.37x and above 4x in 11 of 14 runs, `labels` 3.5 to 4.55x (RF74), which question 16 covers.
     Choosing this reading does not by itself meet the `components` gate.
 16. **Are part C1's misses accepted (RF71, RF72)?** D12's rule keeps the change open until the
-    owner accepts a miss in writing in *As built*. *Pending the owner's decision; the gate run's
-    numbers are in As built (gate run, task 13.2): gates 2, 3 and 4 miss there.* The
+    owner accepts a miss in writing in *As built*. *Owner decision (2026-12-11): not accepted; part
+    C3 (D14) works on gates 2, 3 and 4, and the gate is run again after it; the gate run's numbers
+    are in As built (gate run, task 13.2).* The
     misses, with their numbers in *As built (part C1)*:
     - *Gate 3 on create 1k:* the spike is about 1.23x React 19 (89.2 ms to 72.4; script 33.7 ms to
       15.4) once the bench pages keep their session alive, 1.42x before. *Where the create-1k time
