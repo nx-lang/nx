@@ -87,6 +87,8 @@ const APPS = [
   { key: "nx-wasm", name: "NX sdk-wasm + DomApplier", path: "/nx-wasm/index.html", rows: ALL_ROWS },
   { key: "nx-ts", name: "NX TS byte path + DomApplier", path: "/nx-ts/index.html", rows: ALL_ROWS },
   { key: "nx-sink", name: "NX TS DomSink", path: "/nx-sink/index.html", rows: ALL_ROWS },
+  // Spike: DomSink over app-rowview.nx (the row as a stateless authored component).
+  { key: "nx-sink-rowview", name: "NX TS DomSink, RowView component", path: "/nx-sink-rowview/index.html", rows: ALL_ROWS },
   // A page that updates its rows in place, for the test that a non-keyed app is not reported.
   {
     key: "nonkeyed",
@@ -334,6 +336,7 @@ async function buildNx() {
   };
   fs.copyFileSync(path.join(jfbDir, "app.nx"), path.join(buildDir, "app.nx"));
   fs.writeFileSync(path.join(buildDir, "app.nxir"), compile(path.join(jfbDir, "app.nx"), "app.nx"));
+  fs.writeFileSync(path.join(buildDir, "app-rowview.nxir"), compile(path.join(jfbDir, "app-rowview.nx"), "app.nx"));
   fs.writeFileSync(
     path.join(buildDir, "rows.nxir"),
     compile(path.join(repoDir, "specs", "ir-conformance", "rows", "main.nx"), "main.nx")
@@ -349,7 +352,7 @@ async function buildNx() {
     "@nx-lang/web": path.join(packageDir, "dist", "src", "index.js")
   };
   const sizes = {};
-  for (const entry of ["wasm", "ts", "sink", "probe"]) {
+  for (const entry of ["wasm", "ts", "sink", "sink-rowview", "probe"]) {
     const outfile = path.join(buildDir, `${entry}.js`);
     await build({
       entryPoints: [path.join(jfbDir, "nx", `${entry}.js`)],
@@ -415,7 +418,7 @@ const ISOLATION = { "cross-origin-opener-policy": "same-origin", "cross-origin-e
 function serve() {
   const server = http.createServer((req, res) => {
     const name = decodeURIComponent(req.url.split("?")[0]);
-    const page = /^\/nx-(wasm|ts|sink|probe)\/index\.html$/.exec(name);
+    const page = /^\/nx-(wasm|ts|sink-rowview|sink|probe)\/index\.html$/.exec(name);
     if (page !== null) {
       res.writeHead(200, { "content-type": "text/html", ...ISOLATION });
       res.end(nxPage(page[1]));
