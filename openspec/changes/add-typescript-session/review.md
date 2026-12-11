@@ -4000,7 +4000,7 @@ the 2.4 target) and the commits (`0b8de718`, `765e9297`) match the JSON. Questio
 at 1.11 to 1.26x" and "6.53 MB against 4.65" match, and nothing contradicts *As built (part C3)*
 except as RF96 and RF97 say.
 
-### 🔴 Open - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
+### 🟡 Fixed - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
 
 - **Severity:** Medium
 - **Confidence:** High (from the two results files)
@@ -4120,7 +4120,7 @@ except as RF96 and RF97 say.
   *As built (part C3)* item 3, *As built (gate re-run)* and question 16. The conformance D14 and
   its citations are as they were.
 
-### 🔴 Open - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
+### 🟡 Fixed - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4224,7 +4224,7 @@ status` was clean afterwards.
 
 ## New Findings Discovered During 2026-12-11 21:06 Verification
 
-### 🔴 Open - RF99 The case-clash test no longer sees golden files that are not yet tracked
+### 🟡 Fixed - RF99 The case-clash test no longer sees golden files that are not yet tracked
 
 - **Severity:** Low
 - **Confidence:** High (run)
@@ -4263,3 +4263,17 @@ At `5a578d19`. The planted directories were removed and `git status` was clean a
 | ID | Severity | Confidence | Summary |
 | --- | --- | --- | --- |
 | RF99 | Low | High | The case-clash test reads tracked files only, so a clash just written by `NX_UPDATE_CORPUS=1` passes until it is staged |
+
+## Fixes 2026-12-11 (RF94, RF97, RF99)
+
+- **RF94:** *As built (gate re-run after part C3, task 14.8)* now calls frame-slot quantization a
+  likely cause, not reproduced on the Mac, to be confirmed there with `parts`; the groups sentence
+  names the byte path and `sdk-wasm` columns and calls the others' late iterations a few; "except
+  running longer" is gone, and question 16 says "a likely cause". The README line RF94 added is
+  wrapped at 100 characters.
+- **RF97:** D10's *Later* (typed-array live tree), the lean-session bullet and the part C3
+  reading now give the heap gap as about two thirds compiled code (1.3 of 1.9 MB) and one third
+  slot records.
+- **RF99:** `tracked_paths` takes `git ls-files -z --cached --others --exclude-standard`. Run:
+  with `specs/ir-conformance/zzTest/a.txt` and `ZZtest/b.txt` untracked the test fails; removed,
+  `cargo test -p nx-ir-runtime --test session_scripts` passes (6).

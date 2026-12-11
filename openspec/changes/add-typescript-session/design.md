@@ -625,7 +625,7 @@ Later, each in its own change:
   an internal refactor to take when profiles show object overhead, easier after codegen (stage 5).
   If part H's spike shows the create rows miss, this is the first variant to reconsider. It is a
   follow-up of open question 16 for gate 4, which it does not meet alone: about two thirds of
-  the heap gap is slot records and one third is the engine's compiled code (*As built (part
+  the heap gap is the engine's compiled code and one third is slot records (*As built (part
   C3)*), so the page also has to hold less engine code (stage 5 moves the interpreter and the
   validators out of it).
 - **A lean session: stateless components keep no instance** (a follow-up of open question 16).
@@ -633,7 +633,7 @@ Later, each in its own change:
   where it is placed, and its holes owned by the nearest stateful component or loop row. It
   removes the instance record, its scope and prop slots and their reader lists for each such
   component, which is where per-row build time and retained memory go (*As built (part C3)*:
-  slot construction in the build, and slot records as two thirds of the heap gap); the size of the
+  slot construction in the build, and slot records as one third of the heap gap); the size of the
   gain is not measured yet. It is for gate 3's create, replace and append rows and for gate 4. The
   holes then run in another order and with another count, so fuel and meter counts change: it is
   a change to the session's specification in both runtimes, with the goldens written again, not
@@ -2372,7 +2372,7 @@ JS heap after 1,000 rows: 6.63 MB before, 6.57 after, React 4.68.
 ratios falls from about 1.17 to about 0.95, so gate 2 is likely met. Gate 3 is likely still
 missed on update every 10th and select, and create 1k, append and remove sit at or just above
 1.10 here. Gate 4 is missed by about the same margin as before: the per-row saving from reader
-lists is small against a gap that is one third compiled code and two thirds slot records.
+lists is small against a gap that is two thirds compiled code and one third slot records.
 
 Not done, with the reason:
 
@@ -2455,24 +2455,24 @@ against the head of part C3, each in its own tree and build:
   setting React (1.5 ms of script, 3.0 ms with no task) measures 14.7 to 15.0 ms, `DomSink` at
   0b8de718 14.6 ms (script 9.6, none idle) and at the head 11.6 ms (script 4.8, 1.6 idle): the
   ratio to React there says where each page's click ended against the tick.
-- *The Mac's figures have that shape.* Every column of the 13.2 run is in groups about 4 to 6 ms
-  apart: `DomSink` at 14 ms with 4 of 75 iterations at 18 to 21, the byte path at 14 with 11 at 19
-  to 21, `sdk-wasm` at 16 to 17 with 9 at 12 to 13 and 7 at 19, React at 14 to 15 with 3 at 11 to
+- *The Mac's figures fit that shape.* In the 13.2 run the byte path and `sdk-wasm` columns fall
+  in groups about 4 to 6 ms apart, and the other columns have a few iterations at that distance:
+  `DomSink` at 14 ms with 4 of 75 iterations at 18 to 21, the byte path at 14 with 11 at 19 to 21, `sdk-wasm` at 16 to 17 with 9 at 12 to 13 and 7 at 19, React at 14 to 15 with 3 at 11 to
   12 and 4 at 18 to 20. In the re-run `DomSink` is at 16 to 17 with one iteration at 11.8 and the
   byte path with one at 12.6. Total less script is 13.3 to 14.2 ms in every column of both runs but
   two, the TypeScript columns of the 13.2 run, where it is 8.3 and 8.6 ms: at 5.7 ms of script
   they finished in an earlier slot than a page with 0.3 to 3 ms of
   script did, and at 3.0 ms they no longer do.
 
-So the cause is in the measure, as upstream takes it (click to the end of the commit), not in the
-engine or the sink: nothing in part C3 is to be undone, and no change to them would bring the
-0.94 back except running longer. What is not shown is the Mac's own trace, so which tick or
+So the likely cause, not reproduced on the Mac, is in the measure as upstream takes it (click to
+the end of the commit) rather than in the engine or the sink; it is to be confirmed on the Mac
+with `parts`. Nothing in part C3 is to be undone for it. What is not shown is the Mac's own trace, so which tick or
 deadline the 13.2 run's TypeScript columns met is inferred from its totals and from the container,
 not seen. To settle it the harness now records each row's `parts` (style, layout, pre-paint, paint,
 collections, and `idle`, the time from click to commit in which the main thread ran no task) and
 keeps traces with `--traces <dir>`. The expected reading on the Mac: remove's `parts` equal in
-both builds but for `idle`, or the frame starting later after the same work. The 1.15x is
-therefore a figure of this harness on this machine at this script time, and the row's script (3.0
+both builds but for `idle`, or the frame starting later after the same work. If that reading
+holds, the 1.15x is a figure of this harness on this machine at this script time, and the row's script (3.0
 ms against React's 0.9) is the part of it the engine owns.
 
 ## Risks / Trade-offs
@@ -2586,7 +2586,7 @@ review thread and wait for the owner's confirmation.
     for gate 4, D10's packed live tree together with less engine code in the page, since the tree
     alone does not meet it; and compiled handler bodies (stage 5). The acceptance read remove's
     1.15x as run-to-run noise, which it is not: As built (gate re-run after part C3, task 14.8)
-    now gives the cause (RF94), for the owner to read.* The
+    now gives a likely cause (RF94), not yet confirmed on the Mac, for the owner to read.* The
     misses, with their numbers in *As built (part C1)*:
     - *Gate 3 on create 1k:* the spike is about 1.23x React 19 (89.2 ms to 72.4; script 33.7 ms to
       15.4) once the bench pages keep their session alive, 1.42x before. *Where the create-1k time

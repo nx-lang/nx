@@ -552,14 +552,20 @@ fn walked_paths(root: &Path, dir: &Path, found: &mut Vec<String>) {
     }
 }
 
-/// The paths git tracks in the repository, or `None` where git or its index is not available (a
-/// source archive). The index keeps both spellings of a clash even on a volume that can hold only
-/// one of them, which the disk does not.
+/// The paths git tracks or would track (untracked files that are not ignored), or `None` where git
+/// or its index is not available (a source archive). The index keeps both spellings of a clash
+/// even on a volume that can hold only one of them, which the disk does not.
 fn tracked_paths(repository: &Path) -> Option<Vec<String>> {
     let output = Command::new("git")
         .arg("-C")
         .arg(repository)
-        .args(["ls-files", "-z"])
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ])
         .output()
         .ok()?;
     if !output.status.success() {

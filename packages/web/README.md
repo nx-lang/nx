@@ -298,8 +298,9 @@ the gate run. The JSON also gives each row's script time and, under `parts`, the
 layout, pre-paint, paint and collection time and `idle`, the time between the click and its commit
 in which the main thread ran no task: on a machine where the click's work ends before the next
 frame tick the frame waits there, and the row's time then follows the tick rather than the
-script. `--traces <dir>` keeps every measured iteration's trace. It also reports memory after creating 1,000 rows: the JS heap after a forced
-collection (`JSHeapUsedSize`), which leaves out DOM and WebAssembly memory, and beside it
+script. `--traces <dir>` keeps every measured iteration's trace. It also reports memory after
+creating 1,000 rows: the JS heap after a forced collection (`JSHeapUsedSize`), which leaves out
+DOM and WebAssembly memory, and beside it
 js-framework-benchmark's own measure at the pinned commit, `performance.measureUserAgentSpecificMemory()`
 (the server sends the cross-origin isolation headers it needs); the bundle sizes, which DOM the
 factories built, and the TypeScript engine's first build alone. A failed iteration is retried up
