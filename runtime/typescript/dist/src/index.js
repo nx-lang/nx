@@ -7475,8 +7475,12 @@ function evalRecord(context, nodeIndex, entry) {
   const content = contentAt(context, nodeIndex, entry, next);
   const contentField = record.fields.find((field) => field.isContent)?.name;
   applyContentBinding(properties, contentField, record.fields, content, name, hasBodyAt(entry, next));
-  const normalized = record.updateTarget !== void 0 ? normalizePatchFields({ ...context, linked, declaration, frame: [] }, record.fields, properties, name) : normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation);
-  return originated({ $type: name, ...normalized }, context, nodeIndex);
+  const normalized = record.updateTarget !== void 0 ? normalizePatchFields({ ...context, linked, declaration, frame: [] }, record.fields, properties, name) : void 0;
+  if (normalized !== void 0) {
+    return originated({ $type: name, ...normalized }, context, nodeIndex);
+  }
+  const made = normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation, name, true);
+  return originated(made, context, nodeIndex);
 }
 function evalUnionCase(context, nodeIndex, entry) {
   const image = context.linked.module.artifact;
@@ -8099,8 +8103,8 @@ function applyContentBinding(input, contentField, fields, content, path, hasBody
   const bindsList = declared !== void 0 && admitsMany(declared);
   input[contentField] = bindsList || content.length !== 1 ? [...content] : content[0];
 }
-function normalizeFields(program, linked, declaration, fields, input, frame, path, requireExplicit, evaluation, typed) {
-  const isTyped = typed !== void 0;
+function normalizeFields(program, linked, declaration, fields, input, frame, path, requireExplicit, evaluation, typed, untyped = false) {
+  const isTyped = typed !== void 0 && !untyped;
   let known2 = fieldNames.get(fields);
   if (known2 === void 0) {
     known2 = new Set(fields.map((field) => field.name));
@@ -8113,7 +8117,8 @@ function normalizeFields(program, linked, declaration, fields, input, frame, pat
   }
   const context = { program, linked, declaration, frame, evaluation, depth: 0 };
   const firstSlot = frame.length;
-  const output = isTyped ? { $type: typed } : {};
+  const output = typed !== void 0 ? { $type: typed } : {};
+  let settles = typed === declaration.name && declaration.kind.tag === "record" && declaration.kind.fields === fields && declaration.kind.updateTarget === void 0 && !declaration.kind.isAbstract;
   for (let offset = 0; offset < fields.length; offset += 1) {
     const field = fields[offset];
     let value;
@@ -8133,10 +8138,30 @@ function normalizeFields(program, linked, declaration, fields, input, frame, pat
     }
     if (!(admitsEmpty(field.ty) && isEmptyValue(value))) {
       output[field.name] = value;
+      settles &&= isSettled(value);
+    } else {
+      settles &&= field.default < 0;
     }
     frame[firstSlot + offset] = value;
   }
+  if (settles) {
+    settledAs.set(output, declaration);
+  }
   return output;
+}
+var settledAs = /* @__PURE__ */ new WeakMap();
+function isSettled(value) {
+  return typeof value !== "object" || value !== null && (Array.isArray(value) && value.length === 0 || settledAs.has(value));
+}
+function listKey(context, ty) {
+  if (ty.kind === "primitive") {
+    return ty.name === "object" ? void 0 : ty.name;
+  }
+  if (ty.kind !== "nominal") {
+    return void 0;
+  }
+  const declaration = resolveReference(context.linked, ty.slot, ty.name).declaration;
+  return declaration.kind.tag === "record" && declaration.kind.updateTarget === void 0 ? declaration : void 0;
 }
 var fieldNames = /* @__PURE__ */ new WeakMap();
 function normalizePatchFields(context, fields, input, path) {
@@ -8171,7 +8196,25 @@ function normalizeValue(context, ty, value, path) {
     if (!ty.mayBeMany && items.length > 1) {
       fail("nx-ir-boundary-type", `Expected ${path} to hold at most one value, got a sequence of ${items.length}.`);
     }
-    const normalized = items.map((item, index) => normalizeValue(context, ty.item, item, `${path}[${index}]`));
+    const unbudgeted = context.evaluation.remaining === Infinity;
+    let key;
+    if (ty.mayBeMany && unbudgeted && items === value) {
+      key = listKey(context, ty.item);
+      if (key !== void 0 && settledAs.get(items) === key) {
+        return items;
+      }
+    }
+    const normalized = new Array(items.length);
+    let settles = key !== void 0;
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
+      const fitted = settles && typeof item === "object" && item !== null && settledAs.get(item) === key ? item : normalizeValue(context, ty.item, item, `${path}[${index}]`);
+      normalized[index] = fitted;
+      settles &&= isSettled(fitted);
+    }
+    if (settles) {
+      settledAs.set(normalized, key);
+    }
     return ty.mayBeMany ? normalized : normalized[0];
   }
   if (Array.isArray(value) && !isObjectType(ty)) {
@@ -8325,6 +8368,9 @@ function normalizeNominalValue(context, ty, value, path) {
         $type: subtype.discriminator,
         ...normalizeFields(context.program, subtype.linked, subtype.linked.module.declarationsByName.get(subtype.discriminator) ?? declaration, subtype.fields, derived, [], path, false, context.evaluation)
       }, object, context.evaluation);
+    }
+    if (context.evaluation.remaining === Infinity && settledAs.get(object) === declaration) {
+      return object;
     }
     if (kind.isAbstract) {
       fail("nx-ir-boundary-type", discriminator === void 0 ? `Expected ${path} to be a concrete type extending ${display}, got an object with no '$type' discriminator naming one.` : `Expected ${path} to be a concrete type extending ${display}, got abstract '${display}'.`);

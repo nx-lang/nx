@@ -1605,8 +1605,14 @@ function evalRecord(context: EvalContext, nodeIndex: number, entry: Uint32Array)
   const normalized =
     record.updateTarget !== undefined
       ? normalizePatchFields({ ...context, linked, declaration, frame: [] }, record.fields, properties, name)
-      : normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation);
-  return originated({ $type: name, ...normalized }, context, nodeIndex);
+      : undefined;
+  if (normalized !== undefined) {
+    return originated({ $type: name, ...normalized }, context, nodeIndex);
+  }
+  // The record is made with its `$type` first, as the spread above makes it, and is the object
+  // the normalization returns, so what it found settled it finds settled again.
+  const made = normalizeFields(context.program, linked, declaration, record.fields, properties, [], name, false, context.evaluation, name, true);
+  return originated(made as Record<string, NxCanonicalValue> & { $type: string }, context, nodeIndex);
 }
 
 function evalUnionCase(context: EvalContext, nodeIndex: number, entry: Uint32Array): NxCanonicalValue {
@@ -2516,10 +2522,12 @@ export function normalizeFields(
   requireExplicit: boolean,
   evaluation: Evaluation,
   typed?: string,
+  untyped = false,
 ): Record<string, NxCanonicalValue> {
   // With `typed`, `input` is a record as it was passed, its `$type` still in it, and the result
   // starts with `$type: typed`: no copy of the input without it, and none of the result with it.
-  const isTyped = typed !== undefined;
+  // With `untyped` too, `input` is a list of properties that holds no `$type`.
+  const isTyped = typed !== undefined && !untyped;
   let known = fieldNames.get(fields);
   if (known === undefined) {
     known = new Set(fields.map((field) => field.name));
@@ -2535,7 +2543,11 @@ export function normalizeFields(
   // it everywhere.
   const context: EvalContext = { program, linked, declaration, frame, evaluation, depth: 0 };
   const firstSlot = frame.length;
-  const output: Record<string, NxCanonicalValue> = isTyped ? { $type: typed } : {};
+  const output: Record<string, NxCanonicalValue> = typed !== undefined ? { $type: typed } : {};
+  // Whether normalizing the output again, as a value of the record it is, would give it back and
+  // evaluate nothing ({@link settledAs}).
+  let settles = typed === declaration.name && declaration.kind.tag === "record" && declaration.kind.fields === fields
+    && declaration.kind.updateTarget === undefined && !declaration.kind.isAbstract;
   for (let offset = 0; offset < fields.length; offset += 1) {
     const field = fields[offset]!;
     let value: NxCanonicalValue;
@@ -2555,10 +2567,51 @@ export function normalizeFields(
     }
     if (!(admitsEmpty(field.ty) && isEmptyValue(value))) {
       output[field.name] = value;
+      settles &&= isSettled(value);
+    } else {
+      // A field left out is read again as one not written, which runs its default.
+      settles &&= field.default < 0;
     }
     frame[firstSlot + offset] = value;
   }
+  if (settles) {
+    settledAs.set(output, declaration);
+  }
   return output;
+}
+
+/**
+ * The records and lists normalization made that it would give back unchanged, and evaluate
+ * nothing for, were they normalized again at the same type: a record by its declaration, and a
+ * list by the declaration of the record its items are or by the name of their primitive type.
+ *
+ * <para>A handler that rebuilds a list of a thousand records from the state it read passes every
+ * record it kept through normalization again: as an argument, as a field of the record it builds
+ * and as the state it patches. Each pass copied the record. With no operation budget to count the
+ * pass against (a session and a render set none), a settled value is returned as it is, which also
+ * keeps it the same object, so the comparison of a cell's old value with its new one ends at the
+ * reference (the design's *As built (part C3)* of add-typescript-session).</para>
+ *
+ * <para>A record is settled when every field it holds is a primitive, an empty list or a settled
+ * value, and every field it leaves out has no default: a default would be evaluated again. A
+ * value of a union, a component, a function or the `object` type is not, nor is a fragment.</para>
+ */
+const settledAs = new WeakMap<object, unknown>();
+
+function isSettled(value: NxCanonicalValue): boolean {
+  return typeof value !== "object" || (value !== null && ((Array.isArray(value) && value.length === 0) || settledAs.has(value)));
+}
+
+/** What a list of settled items of type `ty` is settled as, or `undefined` for a type whose lists are not remembered. */
+function listKey(context: EvalContext, ty: PreparedType): unknown {
+  if (ty.kind === "primitive") {
+    return ty.name === "object" ? undefined : ty.name;
+  }
+  if (ty.kind !== "nominal") {
+    return undefined;
+  }
+  const declaration = resolveReference(context.linked, ty.slot, ty.name).declaration;
+  return declaration.kind.tag === "record" && declaration.kind.updateTarget === undefined ? declaration : undefined;
 }
 
 /** The names of a declaration's fields, kept by the field list: a record is normalized against them each time one is made. */
@@ -2629,7 +2682,29 @@ export function normalizeValue(context: EvalContext, ty: PreparedType, value: Nx
     if (!ty.mayBeMany && items.length > 1) {
       fail("nx-ir-boundary-type", `Expected ${path} to hold at most one value, got a sequence of ${items.length}.`);
     }
-    const normalized = items.map((item, index) => normalizeValue(context, ty.item, item, `${path}[${index}]`));
+    // A list found settled at this item type is what normalizing its items gives, and with no
+    // operation budget nothing counts the items.
+    const unbudgeted = context.evaluation.remaining === Infinity;
+    let key: unknown;
+    if (ty.mayBeMany && unbudgeted && items === value) {
+      key = listKey(context, ty.item);
+      if (key !== undefined && settledAs.get(items) === key) {
+        return items;
+      }
+    }
+    const normalized = new Array<NxCanonicalValue>(items.length);
+    let settles = key !== undefined;
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]!;
+      const fitted = settles && typeof item === "object" && item !== null && settledAs.get(item) === key
+        ? item
+        : normalizeValue(context, ty.item, item, `${path}[${index}]`);
+      normalized[index] = fitted;
+      settles &&= isSettled(fitted);
+    }
+    if (settles) {
+      settledAs.set(normalized, key);
+    }
     return ty.mayBeMany ? normalized : normalized[0]!;
   }
   if (Array.isArray(value) && !isObjectType(ty)) {
@@ -2832,6 +2907,10 @@ function normalizeNominalValue(
         object,
         context.evaluation,
       );
+    }
+    // A record settled as this type is what normalizing it gives (`settledAs`).
+    if (context.evaluation.remaining === Infinity && settledAs.get(object) === declaration) {
+      return object;
     }
     // Nothing is an instance of an abstract record.
     if (kind.isAbstract) {
