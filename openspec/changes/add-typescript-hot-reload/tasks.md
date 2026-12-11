@@ -2,9 +2,11 @@
 
 - [ ] 0.1 `crates/nx-ir-runtime/src/session/reload.rs`: `Compare::value` takes a `Value::Case` as it
       takes a string; the comment says why. A unit test in `reloading.rs`.
-- [ ] 0.2 A new root in `specs/ir-conformance/hot-reload` and `hot-reload.v2`: an `object` state field
-      holding a case of a union that `.v2` edits, with a script that reloads it; regenerate with
-      `NX_UPDATE_CORPUS=1` and review every changed file (only the new root's expected).
+- [ ] 0.2 New roots in `specs/ir-conformance/hot-reload` and `hot-reload.v2` (D11): an `object` state
+      field holding a case whose union `.v2` gains a case in, loses the held case from, or removes;
+      a case in a sequence of `object`; a case in an open record. Each script reloads, then
+      dispatches and flushes so later batches use the kept case; regenerate with
+      `NX_UPDATE_CORPUS=1` and review every changed file (only the new roots' expected).
 
 ## 1. The reload rule (`session/reload.ts`)
 
@@ -60,7 +62,7 @@
       mirror, the report compared, `"epoch": "before"` dispatches, and the bookkeeping of D8
       (`settled`, `undoable` and `lastWrote` after a reload; the dump and `fuelSpent` after a failed
       one; an undone reload compared with the step's `before`, no empty-journal assertion). All 19
-      `hot-reload` scripts with reload steps (and the new root's) pass whole, and every other script
+      `hot-reload` scripts with reload steps (and the new roots') pass whole, and every other script
       still does.
 - [ ] 3.2 `test/session-api.test.mjs`: `cutSteps` keeps only `undoFlush`, and the recording-sink run
       replaces its mirror at a reload's frame; port `session/reloading.rs` and the reload cases of
@@ -69,7 +71,7 @@
       division, a refused argument, `maxFuel`, `maxLiveNodes`, `maxBatchCells`; the deep-chain
       stack overflow naming the `engine` limit; a changed child under a changed parent; a limit in a
       child's normalization; no seeding after a reload; an undone reload then an old token's
-      dispatch; a broken sink mended; options; a disposed session).
+      dispatch; a broken sink mended; options read as `sdk-wasm` reads them; a disposed session).
 - [ ] 3.3 `test/session-stress.test.mjs`: replay scripts with reload steps; remove the
       `NX_SESSION_STRESS_NO_RELOAD` note. `.github/workflows/build.yml` and `thorough.yml`: drop
       `NX_SESSION_STRESS_NO_RELOAD` from the steps, the comments, the local repro command and the
@@ -78,7 +80,8 @@
       replay locally over the CI seeds and over 200 more.
 - [ ] 3.4 `packages/web/test/session.test.ts`: the DOM-equivalence run takes reload steps (cut only
       realized items and undo); a test of a reload on `mountSession` with a factory view (D7).
-- [ ] 3.4a `packages/web/src/session/mount.ts:62-65`: the comments say "a flush, reset or reload".
+- [ ] 3.4a `packages/web/src/session/mount.ts:62-65` and `:133`: the comments say "a flush, reset or
+      reload".
 - [ ] 3.5 Any behavior of Rust's reload the port finds unspecified or wrong: fix in Rust first, with
       its goldens and requirement, on this pull request (D10), and record it under *As built*.
 
@@ -95,7 +98,7 @@
 
 - [ ] 5.1 `runtime/typescript/README.md`: `reload` and its options, the report, a failed reload, undo
       of a reload, a reload on a sink and on a broken session, the "no `reload` yet" sentences
-      removed (`README.md:404,413,1093`), the file table (`reload.ts`), and keying repeated stateful
+      removed (`README.md:413,1093`; the assignability sentence at `:404` stays), the file table (`reload.ts`), and keying repeated stateful
       components so their state follows them across inserts (D7).
 - [ ] 5.2 `packages/web/README.md`: reloading a mounted session, that the container is rebuilt, and
       the keying advice.

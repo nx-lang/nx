@@ -86,9 +86,10 @@ export interface NxSession<R = Uint8Array> {
   anything runs). The root keeps its name; an entry module that lacks it fails the reload.
 - **The batch** is a reset batch on the byte path. With a sink it is what the sink's `end` returned
   for the reload's frame (D7).
-- **Options** are read as `sdk-wasm` reads them: `resetAll === true` resets all, and a key the
-  session does not know is ignored, as `startSession` ignores one. An `options` that is given and is
-  not an object fails with `nx-ir-options`.
+- **Options** are read as `sdk-wasm` reads them (`bindings/wasm/src/host.ts:1074-1080`): only
+  `resetAll === true` resets all, a key the session does not know is ignored, as `startSession`
+  ignores one, and an `options` that is not an object is read as no options. Nothing about the
+  options is refused.
 - **Assignability.** A byte-path session stays assignable to `sdk-wasm`'s `NxSession` without
   `reload` and `itemFailures`, as stage 2 requires, since the two `reload`s take different program
   types; the `type-tests/` gain a check that the result and option types are assignable both ways
@@ -308,8 +309,8 @@ so their state follows them across inserts and moves.
   - after a reload, a dispatch that places a new instance at the path of an untaken seed starts it
     from its defaults (the slot is gone, D2);
   - an undone reload then a dispatch of an old token runs; a reload mends a broken sink session; an
-    options value that is not an object is refused and an unknown key ignored; a disposed session
-    refuses.
+    unknown option key and an options value that is not an object are read as no options; a
+    disposed session refuses.
 - **The DOM paths.** The DOM-equivalence test (`packages/web/test/session.test.ts:98`) runs reload
   steps (still no realized item or undo):
   after a reload the `DomSink`'s container equals a `DomApplier`'s fed the reload batch on an empty
@@ -349,9 +350,13 @@ a sequence of `object`, an open record. There, Rust resets the instance and Type
 string, so a case held where no type names its union is data in both runtimes. Its kept value is
 then normalized against the new field's type as any value is, so a case whose new type refuses it
 still resets the instance. `reactive-runtime`'s value-check sentence changes from "every record and
-union case the value holds" to "every record the value holds" (MODIFIED in this change). A new root
-in the `hot-reload` pair pins it: an `object` state field holding a case of a union that `.v2` edits,
-kept in both runtimes. No existing golden is expected to change, since no script holds a case under
+union case the value holds" to "every record the value holds" (MODIFIED in this change). New roots
+in the `hot-reload` pair pin it, one for each way the held case can meet the edit, since
+Rust still holds a `Value::Case` where TypeScript holds a string and the two take different paths
+after the check (placement, kept-result comparison, the identity signature): the union gains a case;
+the held case is removed from its union; the union is removed; a case held in a sequence of
+`object`; a case held in an open record. Each is kept in both runtimes, and its later flushes show
+both runtimes render and compare it alike. No existing golden is expected to change, since no script holds a case under
 `object`; the regeneration on this pull request shows it.
 
 *The other way:* give the TypeScript check the declared type at each position, so it treats a string

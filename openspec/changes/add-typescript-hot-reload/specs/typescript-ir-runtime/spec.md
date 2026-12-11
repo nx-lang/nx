@@ -119,8 +119,8 @@ MAY be called again, and any other member called after it SHALL throw with `nx-s
 
 #### Scenario: Reload options are read as the wasm SDK reads them
 - **WHEN** a host calls `reload(program, { keepState: true })`, and then `reload(program, 5)`
-- **THEN** the first call SHALL ignore `keepState` and keep state as a reload with no options does,
-  and the second SHALL fail with `nx-ir-options` and change nothing
+- **THEN** both calls SHALL keep state as a reload with no options does, `keepState` ignored and
+  `5` read as no options
 
 #### Scenario: A disposed session refuses calls
 - **WHEN** a host disposes a session twice and then calls `flush`

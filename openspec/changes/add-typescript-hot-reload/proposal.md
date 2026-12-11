@@ -26,7 +26,7 @@ for review; no code is written until the owner accepts it.
   its union (an `object` state field, an open record) is checked as data, as a string is. The
   TypeScript runtime holds a case as its bare string and cannot tell it from one there; where a
   declared type names the union, the state declaration's comparison still covers it in both
-  runtimes. A new corpus root pins it, and `reactive-runtime`'s value-check sentence changes. The
+  runtimes. Five new corpus roots pin it, and `reactive-runtime`'s value-check sentence changes. The
   report's `unmatched` is reworded to say what Rust does: old instances whose component declares
   state in the old program.
 - **Types with `sdk-wasm`'s names:** `NxReloadOptions`, `NxReloadEntry`, `NxReloadReport` and
@@ -85,8 +85,8 @@ None.
   `session-stress.test.mjs`, `type-tests/`; `packages/web` DOM-equivalence test.
 - **CI:** `.github/workflows/build.yml` and `thorough.yml` drop `NX_SESSION_STRESS_NO_RELOAD`.
 - **Rust:** `crates/nx-ir-runtime/src/session/reload.rs` (`Compare::value` takes a case as a string)
-  and a new root in the `hot-reload`/`hot-reload.v2` corpus pair with its scripts and goldens; the
-  goldens are regenerated and every changed file reviewed (only the new root's are expected). Any
+  and five new roots in the `hot-reload`/`hot-reload.v2` corpus pair with its scripts and goldens; the
+  goldens are regenerated and every changed file reviewed (only the new roots' are expected). Any
   other TypeScript difference is fixed in TypeScript, unless it shows a Rust bug, which is then fixed
   in Rust with its goldens.
 - **Docs:** `runtime/typescript/README.md`, `packages/web/README.md`,
