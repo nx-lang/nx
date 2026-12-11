@@ -477,3 +477,45 @@ component <Shapes emits { Saved { mode:string } } /> = {
     }}
   </Panel>
 }
+
+// State one level deeper at each tap, a record with a scalar field at every level: the tap that
+// would put a scalar past the deepest level a value may nest to is refused, and state is kept.
+type Link = { v:int next?:Link }
+component <Linked /> = {
+  state { head?:Link }
+  <Button label="Push" onTapped=<State.Update head=<Link v={1} next={head} /> /> />
+}
+
+// Twenty branches that read `sel`, which a flush visits before a branch that fails: a loop of
+// thirty rows and then one whose rows share a key. Each of the twenty costs a run when `sel`
+// changes, so where the fuel runs out before the repeated key is met, the flush fails for the fuel.
+component <Owed /> = {
+  state { sel:int = 0 big:boolean = false }
+  <div>
+    <Button label="Grow" onTapped=<State.Update sel={200} big={true} /> />
+    {if sel == 1 { <i>1</i> }}
+    {if sel == 2 { <i>2</i> }}
+    {if sel == 3 { <i>3</i> }}
+    {if sel == 4 { <i>4</i> }}
+    {if sel == 5 { <i>5</i> }}
+    {if sel == 6 { <i>6</i> }}
+    {if sel == 7 { <i>7</i> }}
+    {if sel == 8 { <i>8</i> }}
+    {if sel == 9 { <i>9</i> }}
+    {if sel == 10 { <i>10</i> }}
+    {if sel == 11 { <i>11</i> }}
+    {if sel == 12 { <i>12</i> }}
+    {if sel == 13 { <i>13</i> }}
+    {if sel == 14 { <i>14</i> }}
+    {if sel == 15 { <i>15</i> }}
+    {if sel == 16 { <i>16</i> }}
+    {if sel == 17 { <i>17</i> }}
+    {if sel == 18 { <i>18</i> }}
+    {if sel == 19 { <i>19</i> }}
+    {if sel == 20 { <i>20</i> }}
+    <section><b><u>{if big {
+      <ol>{for i in 0..30 { <li>{i}</li> }}</ol>
+      <ul>{for i in 0..3 key (i - i) { <li>{i}</li> }}</ul>
+    }}</u></b></section>
+  </div>
+}

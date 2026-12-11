@@ -40,6 +40,24 @@ export function compIndex(at: CompRef): number {
   return at % INDEX;
 }
 
+/**
+ * The computations that read a cell, or that watch a slot: a list of exactly them while they are
+ * few, and a set past a few (`live.ts`). Most cells have one to three readers (a row's item is read by
+ * the holes of its row), and a set for each was most of what a row's cells held (the design's
+ * *As built (part C3)* of add-typescript-session); a cell every row reads keeps a set.
+ */
+export type Refs = readonly CompRef[] | ReadonlySet<CompRef>;
+
+export function refsCount(refs: Refs): number {
+  return Array.isArray(refs) ? refs.length : (refs as ReadonlySet<CompRef>).size;
+}
+
+/** The computations of `refs`, ascending. */
+export function refsSorted(refs: Refs): CompRef[] {
+  const list = Array.isArray(refs) ? (refs as readonly CompRef[]).slice() : Array.from(refs as ReadonlySet<CompRef>);
+  return list.length < 2 ? list : list.sort((left, right) => left - right);
+}
+
 /** What the marks read of a computation's record. */
 export interface MarkedComp {
   readonly inputs: readonly KeptInput[];
@@ -59,7 +77,7 @@ export interface MarkedTree {
   parentOf(id: number): number | undefined;
   compOf(at: CompRef): MarkedComp | undefined;
   computations(id: number): number;
-  watchersOf(id: number): readonly CompRef[] | ReadonlySet<CompRef> | undefined;
+  watchersOf(id: number): Refs | undefined;
 }
 
 /** A string the stream may hold: its id once sent, how many live values hold it, and whether a type or a template does. */
@@ -106,7 +124,7 @@ type Entry<T> =
   | { readonly k: "comp"; readonly at: CompRef; readonly old: number | undefined }
   | { readonly k: "deferred"; readonly ats: readonly CompRef[] }
   | { readonly k: "undeferred"; readonly at: CompRef }
-  | { readonly k: "charged"; readonly old: Set<CompRef> };
+  | { readonly k: "charged"; readonly old: ReadonlySet<CompRef> };
 
 /** Whether a record's inputs may depend on one of `keys`; with no keys, on anything of the environment. */
 export function readsAny(inputs: readonly KeptInput[], keys: ReadonlySet<string> | undefined): boolean {
@@ -610,11 +628,11 @@ export class Journaled<T = unknown> {
    */
   markWatchers(live: MarkedTree, source: number, environment: boolean, keys: ReadonlySet<string> | undefined, around: boolean): void {
     const watchers = live.watchersOf(source);
-    if (watchers === undefined || (Array.isArray(watchers) ? watchers.length : (watchers as ReadonlySet<CompRef>).size) === 0) {
+    if (watchers === undefined || refsCount(watchers) === 0) {
       return;
     }
     // The marks are set in ascending order, though no order of the flush follows from it.
-    for (const watcher of [...watchers].sort((left, right) => left - right)) {
+    for (const watcher of refsSorted(watchers)) {
       const comp = live.compOf(watcher);
       if (comp === undefined) {
         continue;
@@ -684,7 +702,8 @@ export class Journaled<T = unknown> {
         this.#deferred.add(record.at);
         return;
       case "charged":
-        this.#deferred = record.old;
+        // A copy: the record may be held by a copy of the session too (`internals.clone`).
+        this.#deferred = new Set(record.old);
         return;
       case "string":
         if (record.old === undefined) {

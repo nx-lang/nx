@@ -109,6 +109,22 @@
       {"path": "/children/3", "module": "main.nx", "start": 15295, "end": 15320}
     ]
   },
+  "main.nx::Linked": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 22844, "end": 22925}
+    ]
+  },
+  "main.nx::Owed": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 23288, "end": 24182},
+      {"path": "/content/0", "module": "main.nx", "start": 23298, "end": 23368},
+      {"path": "/content/1", "module": "main.nx", "start": 24015, "end": 24173},
+      {"path": "/content/1/content", "module": "main.nx", "start": 24024, "end": 24163},
+      {"path": "/content/1/content/content", "module": "main.nx", "start": 24027, "end": 24159}
+    ]
+  },
   "main.nx::Owner": {
     "batches": [],
     "initial": [

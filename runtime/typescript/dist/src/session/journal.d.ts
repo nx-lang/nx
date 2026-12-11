@@ -25,6 +25,16 @@ export type CompRef = number;
 export declare function compRef(slot: number, index: number): CompRef;
 export declare function compSlot(at: CompRef): number;
 export declare function compIndex(at: CompRef): number;
+/**
+ * The computations that read a cell, or that watch a slot: a list of exactly them while they are
+ * few, and a set past a few (`live.ts`). Most cells have one to three readers (a row's item is read by
+ * the holes of its row), and a set for each was most of what a row's cells held (the design's
+ * *As built (part C3)* of add-typescript-session); a cell every row reads keeps a set.
+ */
+export type Refs = readonly CompRef[] | ReadonlySet<CompRef>;
+export declare function refsCount(refs: Refs): number;
+/** The computations of `refs`, ascending. */
+export declare function refsSorted(refs: Refs): CompRef[];
 /** What the marks read of a computation's record. */
 export interface MarkedComp {
     readonly inputs: readonly KeptInput[];
@@ -43,7 +53,7 @@ export interface MarkedTree {
     parentOf(id: number): number | undefined;
     compOf(at: CompRef): MarkedComp | undefined;
     computations(id: number): number;
-    watchersOf(id: number): readonly CompRef[] | ReadonlySet<CompRef> | undefined;
+    watchersOf(id: number): Refs | undefined;
 }
 /** A string the stream may hold: its id once sent, how many live values hold it, and whether a type or a template does. */
 export interface SentString {

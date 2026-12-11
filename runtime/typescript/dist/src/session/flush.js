@@ -10,9 +10,9 @@ import { eachString } from "./commit.js";
 import { internal, sameWritten } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies } from "./bodies.js";
-import { Mark, compIndex, compRef, compSlot } from "./journal.js";
+import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted } from "./journal.js";
 import { INEXACT } from "./static-reads.js";
-import { CellKind, ROOT, aroundOf, cellRef, environmentOf, refsCount, refsSorted, sameScope, } from "./live.js";
+import { CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, } from "./live.js";
 import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, plainKey, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** Sets the engine's hooks a flush answers. */

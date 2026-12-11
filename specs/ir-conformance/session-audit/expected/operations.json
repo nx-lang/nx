@@ -44,6 +44,14 @@
       "batches": [],
       "initial": 56
     },
+    "main.nx::Linked": {
+      "batches": [],
+      "initial": 7
+    },
+    "main.nx::Owed": {
+      "batches": [],
+      "initial": 128
+    },
     "main.nx::Owner": {
       "batches": [],
       "initial": 107

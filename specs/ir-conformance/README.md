@@ -77,8 +77,14 @@ keyed rows that are appended to, swapped, rotated, reversed and given a repeated
 handler and are kept across flushes (`Badges`, `KeptPlain`, `Kept`, `Both`, `Bodies`, `Cards`,
 `Owner`), handlers a default makes (`Defaulted`, `FromEnvironment`), props that run hole by hole
 (`Props`), records built from values and written inline (`Records`), roots whose defaults read
-the environment (`greeted`, `Root`), a body that is an `if` (`Gated`), and handlers under
-elements, components, branches and loops below an override that follows state (`Shapes`).
+the environment (`greeted`, `Root`), a body that is an `if` (`Gated`), handlers under
+elements, components, branches and loops below an override that follows state (`Shapes`), state
+that a tap nests one level deeper, a record with a scalar field at every level, whose script
+(`Linked.nesting`, with `maxStackBytes` raised so that the stack is not what ends it) taps until
+`maxValueNesting` refuses the tap, and twenty branches that read one state field, visited by a
+flush before a branch that fails with a repeated key (`Owed`): its `fuel-<n>` scripts pin, each
+side of both edges, the `maxFuel` under which the flush fails for the fuel those branches' runs
+cost and the one from which it reaches the repeated key.
 `openspec/changes/add-typescript-session/session-test-audit.md` maps each test to what covers it.
 
 `hot-reload` and `hot-reload.v2` are one program before and after an edit, for a session's reload:

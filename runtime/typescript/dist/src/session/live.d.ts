@@ -15,7 +15,7 @@ import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
 import { KeptStore, type KeptView } from "./kept.js";
 import type { SOp, Sv } from "./commit.js";
-import { type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
+import { type CompRef, type MarkedComp, type MarkedTree, type Refs } from "./journal.js";
 import { NodeRuns } from "./tables.js";
 import type { Site } from "./meter.js";
 import type { Declared } from "./schema.js";
@@ -84,17 +84,8 @@ export interface ItemKey {
     readonly sort: string;
 }
 export declare function cellRef(kind: number, id: Id, index: number): CellRef;
-/**
- * The computations that read a cell, or that watch a slot: a list of exactly them while they are
- * few, and a set past {@link FEW}. Most cells have one to three readers (a row's item is read by
- * the holes of its row), and a set for each was most of what a row's cells held (the design's
- * *As built (part C3)* of add-typescript-session); a cell every row reads keeps a set.
- */
-export type Refs = readonly CompRef[] | ReadonlySet<CompRef>;
+/** {@link Refs} as the tree that holds them writes them. */
 type RefsW = CompRef[] | Set<CompRef>;
-export declare function refsCount(refs: Refs): number;
-/** The computations of `refs`, ascending. */
-export declare function refsSorted(refs: Refs): CompRef[];
 /** A source value, and the computations that read it. */
 export interface Cell {
     readonly value: NxCanonicalValue;

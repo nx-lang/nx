@@ -2295,9 +2295,25 @@ records, limit probes, session API and audit); the stress replay of 408 Rust-emi
 tests. The committed scripts and the stress replay both take the retry path (17 and 18 retries
 over the three runs each test makes of a script). The new
 script `rows/main.nx--Page.deferred-fuel` (goldens written by the Rust runtime) updates rows
-whose ids are deferred reads and fails two flushes under `maxFuel`. Known limit of the coverage:
-no committed script has a flush whose first attempt and retry would give different results,
-because that needs a deferred run ahead, in tree order, of work that reaches a second limit.
+whose ids are deferred reads and fails two flushes under `maxFuel`. A flush whose first attempt
+and retry give different results needs a deferred run that the flush visits before a failure of
+any kind, and the order that matters is the order a flush visits an instance's holes, the
+template's hole order, which is not source order. `session-audit/main.nx--Owed` is that case
+(RF90): twenty `if sel == n` holes are visited before a branch that fails with
+`nx-ir-duplicate-key`. Rust fails the flush with `maxFuel` up to 116 and with the repeated key
+from 117; the first attempt of the TypeScript flush meets the repeated key from 97, with twenty
+runs owed. The scripts `Owed.fuel-96`, `fuel-97`, `fuel-116` and `fuel-117` are one each side of
+both edges, and with the retry removed `fuel-97` and `fuel-116` fail.
+
+*After the review of part C3.* `levelsOf` gave a record of scalars one level without looking at
+the depth of its fields, so a dispatch Rust refuses with `maxValueNesting` was taken (RF89). The
+shortcut now answers what the walk answers, two levels and the check one level down, or one level
+for a record with no field, and `session-audit/main.nx--Linked.nesting` pins the boundary: 255
+taps are taken and the 256th is refused. Its script raises `maxStackBytes`, and
+`tests/session_scripts.rs` runs the scripts on a thread with a 64 MiB stack, since the Rust
+dispatch of a 255-level value needs more than the default budget and a test thread give. Undoing
+a `charged` journal record now copies its set, so a copy of a session shares no set of owed runs
+with the session (RF91).
 
 **Numbers (14.7).** Engine steps in Node, ms, the least of 100 rounds warm and of 30 rounds with
 `--no-opt --no-maglev`, 3501f5e3 (before) against 2b465658:

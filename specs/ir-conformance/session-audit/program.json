@@ -331,6 +331,16 @@
       "module": "main.nx",
       "component": "Shapes",
       "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Linked",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Owed",
+      "batches": []
     }
   ]
 }

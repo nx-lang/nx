@@ -249,8 +249,8 @@
       --interleave`) `large-catalog` and `question-flow` are met and `components` straddles its
       4x gate on a shared machine (`root` 3.97 to 5.37x, above 4x in 11 of 14 runs; RF74); the
       two tracked `rows` targets are missed. Open questions 15 and 16 ask the
-      owner which reading the gates take and whether the misses are accepted. Unwrapped scalars: bounded from the profile at 2.7%, not
-      adopted.*
+      owner which reading the gates take and whether the misses are accepted. Unwrapped scalars:
+      bounded from the profile at 2.7%, not adopted.*
 - [x] 11.6 The design's *Findings for Rust*: each variant that paid off, with numbers; README notes.
 
 ## 12. Part C2: the DOM sink
@@ -294,23 +294,28 @@
 
 ## 14. Part C3: speed (D14)
 
-- [x] 14.1 *(Findings in As built (part C3), Profile first.)* Profile before coding: CPU profiles of update every 10th, select, create 1k, replace,
-      append and clear under the harness's slowdowns, and a heap snapshot of the live session of
-      1,000 rows; write the findings in *As built (part C3)*.
+- [x] 14.1 *(Findings in As built (part C3), Profile first.)* Profile before coding: CPU profiles
+      of update every 10th, select, create 1k, replace, append and clear under the harness's
+      slowdowns, and a heap snapshot of the live session of 1,000 rows; write the findings in
+      *As built (part C3)*.
 - [x] 14.2 *(Settled values keep their identity through a dispatch and a loop that keeps its rows
       writes only changed items; update's script time about halves. Clear is the DOM removal and
       did not move.)* Flush cost per changed row (update every 10th, clear).
 - [x] 14.3 *(A run that gives what it holds is charged and not made; fuel and meter counts kept, so
-      Rust is unchanged.)* Select costs the two rows that change (selector-like variant or per-instance bitmask).
+      Rust is unchanged.)* Select costs the two rows that change (selector-like variant or
+      per-instance bitmask).
 - [x] 14.4 *(Readers as short lists, shorter scope walks, one-item fast paths: a fifth to a third
-      warm, under a tenth at the tier the page runs; the rest needs another tree layout.)* Per-row build and teardown cost (create, replace, append).
+      warm, under a tenth at the tier the page runs; the rest needs another tree layout.)* Per-row
+      build and teardown cost (create, replace, append).
 - [x] 14.5 *(Reader sets became arrays; the heap moved 6.63 to 6.57 MB against React's 4.68. Gate 4
-      is not met: see As built (part C3).)* Retained memory per row, aimed at the heap snapshot's retainers.
+      is not met: see As built (part C3).)* Retained memory per row, aimed at the heap snapshot's
+      retainers.
 - [x] 14.6 *(Rust and every golden unchanged; one rows script added, written by Rust; a failed flush
-      that deferred a run is retried with every run made.)* Conformance: session scripts, stress replay and render-once records unchanged, or Rust
-      changed in the same commit with the goldens regenerated and the reason recorded.
-- [x] 14.7 *(Tables in As built (part C3), from the development container.)* Before/after numbers for each item (Node engine steps and an indicative harness pass)
-      in *As built (part C3)*.
+      that deferred a run is retried with every run made.)* Conformance: session scripts, stress
+      replay and render-once records unchanged, or Rust changed in the same commit with the goldens
+      regenerated and the reason recorded.
+- [x] 14.7 *(Tables in As built (part C3), from the development container.)* Before/after numbers
+      for each item (Node engine steps and an indicative harness pass) in *As built (part C3)*.
 - [ ] 14.8 Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D14's stop
       rule).
 

@@ -214,18 +214,29 @@ function levelsOf(value, depth, levels) {
     if (typeof value !== "object" || value === null || value instanceof NxFragment || isFunctionReference(value)) {
         return 1;
     }
-    // A record of primitives is one level, and is the item of most lists: it is not remembered.
+    // A record of primitives is the item of most lists. It is not remembered: what walking its fields
+    // gives is known without the walk, two levels and a field one level below it, or one level when
+    // it has no field.
     if (!Array.isArray(value) && !isActionHandler(value)) {
         let flat = true;
+        let fields = false;
         for (const key in value) {
             const part = value[key];
             if (typeof part === "object" && part !== null) {
                 flat = false;
                 break;
             }
+            // A record's type name is no value of it.
+            fields ||= key !== "$type";
         }
         if (flat) {
-            return 1;
+            if (!fields) {
+                return 1;
+            }
+            if (depth + 1 > MAX_VALUE_NESTING) {
+                failLimit({ name: "maxValueNesting", value: MAX_VALUE_NESTING }, `A value nests more than ${MAX_VALUE_NESTING} levels deep.`);
+            }
+            return 2;
         }
     }
     const known = levels.get(value);

@@ -12,10 +12,10 @@ import { eachString, type SOp, type Sv } from "./commit.js";
 import { internal, sameWritten, type Engine, type PropHoles, type StreamInfo } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies, type Looped } from "./bodies.js";
-import { Mark, compIndex, compRef, compSlot, type CompRef } from "./journal.js";
+import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted, type CompRef } from "./journal.js";
 import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js";
 import {
-  CellKind, ROOT, aroundOf, cellRef, environmentOf, refsCount, refsSorted, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
+  CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
   type ScopeRef, type Slot,
 } from "./live.js";
 import {

@@ -169,7 +169,7 @@
                   }
                 ],
                 "declaration": "Carded",
-                "fingerprint": "12508714149606635125",
+                "fingerprint": "17055523536207049915",
                 "locals": {},
                 "module": "main.nx",
                 "node": 797
@@ -398,6 +398,44 @@
       ]
     }
   },
+  "main.nx::Linked": {
+    "batches": [],
+    "initial": {
+      "$type": "Button",
+      "label": "Push",
+      "onTapped": {
+        "$type": "ActionHandler",
+        "action": "Button.Tapped",
+        "token": "h1-1"
+      }
+    }
+  },
+  "main.nx::Owed": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Button",
+          "label": "Grow",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "section",
+          "content": {
+            "$type": "b",
+            "content": {
+              "$type": "u"
+            }
+          }
+        }
+      ]
+    }
+  },
   "main.nx::Owner": {
     "batches": [],
     "initial": {
@@ -587,7 +625,7 @@
                 }
               ],
               "declaration": "PlacedPage",
-              "fingerprint": "12508714149606635125",
+              "fingerprint": "17055523536207049915",
               "locals": {},
               "module": "main.nx",
               "node": 696
@@ -957,7 +995,7 @@
                     }
                   ],
                   "declaration": "stored",
-                  "fingerprint": "12508714149606635125",
+                  "fingerprint": "17055523536207049915",
                   "locals": {},
                   "module": "main.nx",
                   "node": 1202
@@ -1005,7 +1043,7 @@
                     }
                   ],
                   "declaration": "stored",
-                  "fingerprint": "12508714149606635125",
+                  "fingerprint": "17055523536207049915",
                   "locals": {},
                   "module": "main.nx",
                   "node": 1202
@@ -1065,7 +1103,7 @@
                         }
                       ],
                       "declaration": "Shapes",
-                      "fingerprint": "12508714149606635125",
+                      "fingerprint": "17055523536207049915",
                       "locals": {},
                       "module": "main.nx",
                       "node": 1310
@@ -1656,7 +1694,7 @@
                 }
               ],
               "declaration": "Written",
-              "fingerprint": "12508714149606635125",
+              "fingerprint": "17055523536207049915",
               "locals": {},
               "module": "main.nx",
               "node": 734
@@ -1705,7 +1743,7 @@
           }
         ],
         "declaration": "boxedMarkup",
-        "fingerprint": "12508714149606635125",
+        "fingerprint": "17055523536207049915",
         "locals": {},
         "module": "main.nx",
         "node": 74
@@ -1735,7 +1773,7 @@
           }
         ],
         "declaration": "named",
-        "fingerprint": "12508714149606635125",
+        "fingerprint": "17055523536207049915",
         "locals": {},
         "module": "main.nx",
         "node": 63
@@ -1750,7 +1788,7 @@
           }
         ],
         "declaration": "helper",
-        "fingerprint": "12508714149606635125",
+        "fingerprint": "17055523536207049915",
         "locals": {},
         "module": "main.nx",
         "node": 66
@@ -1765,7 +1803,7 @@
           }
         ],
         "declaration": "slot",
-        "fingerprint": "12508714149606635125",
+        "fingerprint": "17055523536207049915",
         "locals": {},
         "module": "main.nx",
         "node": 69
@@ -1793,7 +1831,7 @@
           }
         ],
         "declaration": "boxedText",
-        "fingerprint": "12508714149606635125",
+        "fingerprint": "17055523536207049915",
         "locals": {},
         "module": "main.nx",
         "node": 91
@@ -2059,7 +2097,7 @@
           }
         ],
         "declaration": "throughBodies",
-        "fingerprint": "12508714149606635125",
+        "fingerprint": "17055523536207049915",
         "locals": {},
         "module": "main.nx",
         "node": 119

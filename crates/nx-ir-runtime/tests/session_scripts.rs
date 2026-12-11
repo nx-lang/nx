@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::scripts::{pretty, run, run_watched, without_meter, PROBING};
+use common::scripts::{on_a_deep_stack, pretty, run, run_watched, without_meter, PROBING};
 use common::{corpus_root, load_corpus, CorpusProgram};
 use serde_json::{json, Value as Json};
 use std::collections::BTreeMap;
@@ -336,6 +336,10 @@ fn beside(script: &Path, extension: &str) -> PathBuf {
 
 #[test]
 fn every_session_script_writes_its_recorded_batches() {
+    on_a_deep_stack(run_every_session_script);
+}
+
+fn run_every_session_script() {
     let corpus: BTreeMap<String, CorpusProgram> = load_corpus()
         .into_iter()
         .map(|program| (program.name.clone(), program))
@@ -478,6 +482,10 @@ fn identity(session: &nx_ir_runtime::Session) -> Json {
 /// `NX_UPDATE_CORPUS=1` the test writes them.
 #[test]
 fn the_identity_paths_are_recorded() {
+    on_a_deep_stack(record_the_identity_paths);
+}
+
+fn record_the_identity_paths() {
     let corpus: BTreeMap<String, CorpusProgram> = load_corpus()
         .into_iter()
         .map(|program| (program.name.clone(), program))

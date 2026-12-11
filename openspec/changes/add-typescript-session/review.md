@@ -3720,7 +3720,7 @@ select 3.2/3.2 to 0.8/0.9, swap 3.4/3.3 to 1.7/1.7, remove 3.0/3.1 to 2.0/1.8, a
 rounds) select 12.2 to 2.3, and replace 57.5/62.6 to 50.8/59.4, so the cold-tier replace rise in
 the table is noise, as the design says. No row regressed.
 
-### 🔴 Open - RF89 A dispatch the Rust runtime refuses with `maxValueNesting` is taken: `levelsOf` counts a record of primitives as one level and does not check its fields' depth
+### 🟡 Fixed - RF89 A dispatch the Rust runtime refuses with `maxValueNesting` is taken: `levelsOf` counts a record of primitives as one level and does not check its fields' depth
 
 - **Severity:** Medium
 - **Confidence:** High (reproduced on both runtimes; passes at `3501f5e3`, fails at `d2d6c0cd`)
@@ -3743,8 +3743,18 @@ the table is noise, as the design says. No row regressed.
   MAX_VALUE_NESTING` and the record has such a field, exactly as walking its fields would. Add the
   probe as a session script (the 256-step chain, or a shorter one under a `MAX_VALUE_NESTING`
   boundary already in the corpus), so the boundary is pinned for both runtimes.
+- **Fix:** The shortcut answers what the walk of the record's fields answers: one level for a
+  record with no field besides `$type`, otherwise two levels after failing with `maxValueNesting`
+  when `depth + 1` is past the limit; the record is still not remembered. Pinned by a committed
+  script at the full depth: `session-audit` gains `Linked` (`type Link = { v:int next?:Link }`),
+  and `main.nx--Linked.nesting` taps 255 times, flushes, and has the 256th and a 257th tap
+  refused with `maxValueNesting`, goldens written by Rust. The script sets `maxStackBytes` to 16
+  MiB, and `tests/session_scripts.rs` runs the scripts and the identity records on a thread with
+  a 64 MiB stack (`on_a_deep_stack`), since Rust's dispatch of that value needs more stack than
+  the default budget and a test thread give. With the old `levelsOf` the script fails at step 256
+  ("the dispatch ran, expected ... maxValueNesting"); with the fix it passes.
 
-### 🔴 Open - RF90 The retry of a failed flush that owed runs is not covered: removing it passes every committed test, and a reproducer is easy to write
+### 🟡 Fixed - RF90 The retry of a failed flush that owed runs is not covered: removing it passes every committed test, and a reproducer is easy to write
 
 - **Severity:** Low
 - **Confidence:** High (mutation and reproducer run)
@@ -3768,8 +3778,18 @@ the table is noise, as the design says. No row regressed.
   side of it) so that the retry is pinned, and correct the coverage note in *As built*: the case
   needs a deferred run that the flush visits before a failure of any kind, and the visit order is
   the template's hole order.
+- **Fix:** `session-audit` gains `Owed`: twenty `if sel == n` holes that are direct children of
+  the `div`, and under `<section><b><u>` a branch with a 30-row loop and a loop whose rows share
+  a key. Rust fails its flush with `maxFuel` up to 116 and with `nx-ir-duplicate-key` from 117.
+  Committed: `main.nx--Owed` (no limit) and `Owed.fuel-96`, `fuel-97`, `fuel-116` and `fuel-117`,
+  one each side of both edges of the window, each with a second flush, a reset and a flush after
+  the failure. With the `catch` of `#updated` made to rethrow always, the scripts for 97 to 116
+  of a sweep of 30 to 130 fail (the first attempt gives the repeated key where Rust gives
+  `maxFuel`), so `fuel-97` and `fuel-116` fail; with the retry all pass. *As built (part C3)* now
+  says what the case needs (a deferred run visited before a failure of any kind, in the
+  template's hole order) and names the scripts.
 
-### 🔴 Open - RF91 The `charged` journal record keeps the live deferred set, so a session copy made by `$session.clone` can owe the other session's runs after an `undoFlush`
+### 🟡 Fixed - RF91 The `charged` journal record keeps the live deferred set, so a session copy made by `$session.clone` can owe the other session's runs after an `undoFlush`
 
 - **Severity:** Low
 - **Confidence:** High (reproduced; affects the metered test copy only)
@@ -3786,8 +3806,14 @@ the table is noise, as the design says. No row regressed.
 - **Recommendation:** Journal a copy (`{ k: "charged", old: new Set(old) }`), or copy `charged`
   records in `clone` as `release` records are; add the clone-and-undo case to the clone test of
   `session-api.test.mjs`.
+- **Fix:** Undoing a `charged` record makes a copy of its set the live one, so the record's set
+  is never written again and no two sessions share a live set; the record's type is now a
+  `ReadonlySet`. The copy is made at the undo and not in `takeDeferred`, which every flush that
+  owed a run calls. `session-api.test.mjs` gains "a copy of a session owes no run of the
+  session's after each undoes a flush (RF91)" on the `rows` page: it fails without the fix (the
+  copy's dump holds a run the session's later flush owed) and passes with it.
 
-### 🔴 Open - RF92 Task 14's notes break the file's line length, and two small duplications came with the reader lists
+### 🟡 Fixed - RF92 Task 14's notes break the file's line length, and two small duplications came with the reader lists
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3798,6 +3824,10 @@ the table is noise, as the design says. No row regressed.
   spells the `Refs` type out again.
 - **Recommendation:** Rewrap the four task lines; use `refsCount` and the `Refs` type in
   `journal.ts`.
+- **Fix:** The four task lines, and the one before part C3 (`tasks.md:252`), are rewrapped: no
+  line of `tasks.md` is over 120 characters. `Refs`, `refsCount` and `refsSorted` moved from
+  `live.ts` to `journal.ts`, beside `CompRef`, because `live.ts` imports `journal.ts` and not the
+  other way; `markWatchers` uses the two functions and `MarkedTree.watchersOf` the type.
 
 ## Questions (part C3)
 

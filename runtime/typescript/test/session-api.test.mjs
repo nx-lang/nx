@@ -1983,6 +1983,31 @@ check("undo.rs: a_panic_in_an_undo_changes_nothing", () => {
   reads(session, mirror);
 });
 
+check("a copy of a session owes no run of the session's after each undoes a flush (RF91)", () => {
+  // An update leaves the id of each row it relabels owed a run, which the flush charges.
+  const { session, mirror } = open("rows", "Page", { count: 12 }, { keepUndo: true });
+  const before = $session.clone(session);
+  const first = copyMirror(mirror);
+  session.dispatch(tap(session, mirror, 2));
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  const copy = $session.clone(session);
+  session.undoFlush();
+  assertUndone(session, before, "the session");
+  // The session goes on: with twelve more rows its update owes a run the copy's did not.
+  session.dispatch(tap(session, mirror, 1));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  session.dispatch(tap(session, mirror, 2));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  copy.undoFlush();
+  assertUndone(copy, before, "the copy");
+  // The copy's next flush is the one a session that never was copied makes.
+  for (const held of [copy, before]) {
+    held.dispatch(tap(held, first, 2));
+  }
+  equal(hex(copy.flush()), hex(before.flush()), "the copy's flush");
+  equal([copy.fuelSpent, tables(copy)], [before.fuelSpent, tables(before)], "the fuel and the tables");
+});
+
 check("undo.rs: a_session_keeps_no_undo_by_default", () => {
   const { session, mirror } = open("session-updates", "Counter");
   for (let round = 0; round < 2; round += 1) {

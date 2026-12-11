@@ -1,7 +1,7 @@
-module main.nx fingerprint 12508714149606635125
+module main.nx fingerprint 17055523536207049915
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires conditional-properties-v1 update-records-v1 update-intrinsics-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v2 environment-v3 environment-v4 record-keys-v1
-entrypoints functions [dropped placedFailing pick memberRead made madeAlike row threeRows helper slot boxedMarkup boxedPieces boxedText boxedChoice throughBodies tab inBox recordOfMarkup piece otherPiece pieceTab renamed inner viaMember viaApply failing failingTab diffAlike diffUnlike diffForced diffDeferred diffOther literal patternOverMarkup labelTwice labelMixed pair otherPair boxed sameList otherList sameRecord otherRecord namespaced ranged keyedPair ids keyInFunction hosted fuelPlain fuelDerived fuelGated fuelProvided same fuelInBlock fuelInExpression fuelFormula fuelUpdated fuelNested greeted entry entries at swapped rest reversed saver built inline makes order short] components [Node Label Button Panel Frame Leaf Box Inner Outer Card Gate Root Gated Counter Rows PairRows DarkBox PlacedPage FixedBox Written Badges ToneBox Carded PropCard Props Plain Saving Called Header Body Readers KeptPlain Kept Saver Defaulted FromEnvironment A B Both TabView Bodies Cards Owner Count Records Host Nest Keep Wrap Shapes]
+entrypoints functions [dropped placedFailing pick memberRead made madeAlike row threeRows helper slot boxedMarkup boxedPieces boxedText boxedChoice throughBodies tab inBox recordOfMarkup piece otherPiece pieceTab renamed inner viaMember viaApply failing failingTab diffAlike diffUnlike diffForced diffDeferred diffOther literal patternOverMarkup labelTwice labelMixed pair otherPair boxed sameList otherList sameRecord otherRecord namespaced ranged keyedPair ids keyInFunction hosted fuelPlain fuelDerived fuelGated fuelProvided same fuelInBlock fuelInExpression fuelFormula fuelUpdated fuelNested greeted entry entries at swapped rest reversed saver built inline makes order short] components [Node Label Button Panel Frame Leaf Box Inner Outer Card Gate Root Gated Counter Rows PairRows DarkBox PlacedPage FixedBox Written Badges ToneBox Carded PropCard Props Plain Saving Called Header Body Readers KeptPlain Kept Saver Defaulted FromEnvironment A B Both TabView Bodies Cards Owner Count Records Host Nest Keep Wrap Shapes Linked Owed]
 
 component Node abstract external
 
@@ -1511,6 +1511,134 @@ component Shapes state Shapes.State
 record Shapes.Saved
   mode: string required
 
+record Link
+  v: int required
+  next: Link?
+
+component Linked state Linked.State
+  state
+    head: Link?
+  body =
+    <Button label="Push"
+      onTapped=handler Button.Tapped action@1:Button.Tapped owner Linked =>
+        <Linked.State.Update head=<Link v=1 next=head /> />
+    >
+    </Button>
+
+component Owed state Owed.State
+  state
+    sel: int = 0
+    big: boolean = false
+  body =
+    <div>
+      <Button label="Grow"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Owed =>
+          <Owed.State.Update sel=200 big=true />
+      >
+      </Button>
+      if (sel eq 1) then
+        <i>
+          "1"
+        </i>
+      if (sel eq 2) then
+        <i>
+          "2"
+        </i>
+      if (sel eq 3) then
+        <i>
+          "3"
+        </i>
+      if (sel eq 4) then
+        <i>
+          "4"
+        </i>
+      if (sel eq 5) then
+        <i>
+          "5"
+        </i>
+      if (sel eq 6) then
+        <i>
+          "6"
+        </i>
+      if (sel eq 7) then
+        <i>
+          "7"
+        </i>
+      if (sel eq 8) then
+        <i>
+          "8"
+        </i>
+      if (sel eq 9) then
+        <i>
+          "9"
+        </i>
+      if (sel eq 10) then
+        <i>
+          "10"
+        </i>
+      if (sel eq 11) then
+        <i>
+          "11"
+        </i>
+      if (sel eq 12) then
+        <i>
+          "12"
+        </i>
+      if (sel eq 13) then
+        <i>
+          "13"
+        </i>
+      if (sel eq 14) then
+        <i>
+          "14"
+        </i>
+      if (sel eq 15) then
+        <i>
+          "15"
+        </i>
+      if (sel eq 16) then
+        <i>
+          "16"
+        </i>
+      if (sel eq 17) then
+        <i>
+          "17"
+        </i>
+      if (sel eq 18) then
+        <i>
+          "18"
+        </i>
+      if (sel eq 19) then
+        <i>
+          "19"
+        </i>
+      if (sel eq 20) then
+        <i>
+          "20"
+        </i>
+      <section>
+        <b>
+          <u>
+            if big then
+              [
+                <ol>
+                  for i in <@nx/prelude.nx:Range start=0 end=30 endInclusive=false /> yield
+                    <li>
+                      i
+                    </li>
+                </ol>
+                <ul>
+                  for i in <@nx/prelude.nx:Range start=0 end=3 endInclusive=false /> key (i sub i) yield
+                    <li>
+                      i
+                    </li>
+                </ul>
+              ]
+          </u>
+        </b>
+      </section>
+    </div>
+
 record Tab.Update update of Tab
   title: string
   body: object
@@ -1684,6 +1812,20 @@ record Shapes.State.Update update of Shapes.State
   rev: boolean
   flag: boolean
   other: string
+
+record Linked.State
+  head: Link?
+
+record Linked.State.Update update of Linked.State
+  head: Link?
+
+record Owed.State
+  sel: int required
+  big: boolean required
+
+record Owed.State.Update update of Owed.State
+  sel: int
+  big: boolean
 
 templates
   template @10 in dropped
@@ -2701,3 +2843,127 @@ templates
         label="other"
         onTapped={hole 4: value @1287}
       children[4]={hole 0: items @1448}
+  template @1454 in Linked handler @1455
+    <Linked.State.Update> @1454
+      head=<Link> @1453
+        v=1
+        next={hole 0: value @1452}
+  template @1456 in Linked
+    <Button> @1456
+      label="Push"
+      onTapped={hole 0: value @1455}
+  template @1462 in Owed handler @1463
+    <Owed.State.Update> @1462
+      sel={hole 0: value @1460}
+      big={hole 1: value @1461}
+  template @1469 in Owed
+    <i> @1469
+      content[0]="1"
+  template @1475 in Owed
+    <i> @1475
+      content[0]="2"
+  template @1481 in Owed
+    <i> @1481
+      content[0]="3"
+  template @1487 in Owed
+    <i> @1487
+      content[0]="4"
+  template @1493 in Owed
+    <i> @1493
+      content[0]="5"
+  template @1499 in Owed
+    <i> @1499
+      content[0]="6"
+  template @1505 in Owed
+    <i> @1505
+      content[0]="7"
+  template @1511 in Owed
+    <i> @1511
+      content[0]="8"
+  template @1517 in Owed
+    <i> @1517
+      content[0]="9"
+  template @1523 in Owed
+    <i> @1523
+      content[0]="10"
+  template @1529 in Owed
+    <i> @1529
+      content[0]="11"
+  template @1535 in Owed
+    <i> @1535
+      content[0]="12"
+  template @1541 in Owed
+    <i> @1541
+      content[0]="13"
+  template @1547 in Owed
+    <i> @1547
+      content[0]="14"
+  template @1553 in Owed
+    <i> @1553
+      content[0]="15"
+  template @1559 in Owed
+    <i> @1559
+      content[0]="16"
+  template @1565 in Owed
+    <i> @1565
+      content[0]="17"
+  template @1571 in Owed
+    <i> @1571
+      content[0]="18"
+  template @1577 in Owed
+    <i> @1577
+      content[0]="19"
+  template @1583 in Owed
+    <i> @1583
+      content[0]="20"
+  template @1589 in Owed
+    <@nx/prelude.nx:Range> @1589
+      #0=0
+      #1=30
+      #2=false
+  template @1591 in Owed
+    <li> @1591
+      content[0]={hole 0: items @1590}
+  template @1593 in Owed
+    <ol> @1593
+      content[0]={hole 0: items @1592}
+  template @1597 in Owed
+    <@nx/prelude.nx:Range> @1597
+      #0=0
+      #1=3
+      #2=false
+  template @1599 in Owed
+    <li> @1599
+      content[0]={hole 0: items @1598}
+  template @1604 in Owed
+    <ul> @1604
+      content[0]={hole 0: items @1603}
+  template @1610 in Owed
+    <div> @1610
+      content[0]=<Button> @1464
+        label="Grow"
+        onTapped={hole 20: value @1463}
+      content[1]={hole 0: items @1470}
+      content[2]={hole 1: items @1476}
+      content[3]={hole 2: items @1482}
+      content[4]={hole 3: items @1488}
+      content[5]={hole 4: items @1494}
+      content[6]={hole 5: items @1500}
+      content[7]={hole 6: items @1506}
+      content[8]={hole 7: items @1512}
+      content[9]={hole 8: items @1518}
+      content[10]={hole 9: items @1524}
+      content[11]={hole 10: items @1530}
+      content[12]={hole 11: items @1536}
+      content[13]={hole 12: items @1542}
+      content[14]={hole 13: items @1548}
+      content[15]={hole 14: items @1554}
+      content[16]={hole 15: items @1560}
+      content[17]={hole 16: items @1566}
+      content[18]={hole 17: items @1572}
+      content[19]={hole 18: items @1578}
+      content[20]={hole 19: items @1584}
+      content[21]=<section> @1609
+        content[0]=<b> @1608
+          content[0]=<u> @1607
+            content[0]={hole 21: items @1606}

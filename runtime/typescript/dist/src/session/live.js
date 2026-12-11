@@ -9,7 +9,7 @@
  * write that skips it does not compile. A tree that was forked is never written again.</para>
  */
 import { KeptStore, dumpInput } from "./kept.js";
-import { compIndex, compSlot } from "./journal.js";
+import { compIndex, compSlot, refsSorted } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
 import { NodeRuns } from "./tables.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
@@ -24,14 +24,6 @@ const cellId = (cell) => Math.floor(cell / 0x80000);
 const cellIndex = (cell) => Math.floor(cell / 8) % 0x10000;
 /** How many computations a list of them holds before it becomes a set. */
 const FEW = 8;
-export function refsCount(refs) {
-    return Array.isArray(refs) ? refs.length : refs.size;
-}
-/** The computations of `refs`, ascending. */
-export function refsSorted(refs) {
-    const list = Array.isArray(refs) ? refs.slice() : Array.from(refs);
-    return list.length < 2 ? list : list.sort((left, right) => left - right);
-}
 function refsHave(refs, at) {
     return Array.isArray(refs) ? refs.includes(at) : refs.has(at);
 }

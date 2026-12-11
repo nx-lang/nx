@@ -16,7 +16,7 @@ import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
 import { KeptStore, dumpInput, type KeptView } from "./kept.js";
 import type { SOp, Sv } from "./commit.js";
-import { compIndex, compSlot, type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
+import { compIndex, compSlot, refsSorted, type CompRef, type MarkedComp, type MarkedTree, type Refs } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
 import { NodeRuns } from "./tables.js";
 import type { Site } from "./meter.js";
@@ -94,27 +94,11 @@ const cellKind = (cell: CellRef): number => cell % 8;
 const cellId = (cell: CellRef): Id => Math.floor(cell / 0x80000);
 const cellIndex = (cell: CellRef): number => Math.floor(cell / 8) % 0x10000;
 
-/**
- * The computations that read a cell, or that watch a slot: a list of exactly them while they are
- * few, and a set past {@link FEW}. Most cells have one to three readers (a row's item is read by
- * the holes of its row), and a set for each was most of what a row's cells held (the design's
- * *As built (part C3)* of add-typescript-session); a cell every row reads keeps a set.
- */
-export type Refs = readonly CompRef[] | ReadonlySet<CompRef>;
+/** {@link Refs} as the tree that holds them writes them. */
 type RefsW = CompRef[] | Set<CompRef>;
 
 /** How many computations a list of them holds before it becomes a set. */
 const FEW = 8;
-
-export function refsCount(refs: Refs): number {
-  return Array.isArray(refs) ? refs.length : (refs as ReadonlySet<CompRef>).size;
-}
-
-/** The computations of `refs`, ascending. */
-export function refsSorted(refs: Refs): CompRef[] {
-  const list = Array.isArray(refs) ? (refs as readonly CompRef[]).slice() : Array.from(refs as ReadonlySet<CompRef>);
-  return list.length < 2 ? list : list.sort((left, right) => left - right);
-}
 
 function refsHave(refs: Refs, at: CompRef): boolean {
   return Array.isArray(refs) ? refs.includes(at) : (refs as ReadonlySet<CompRef>).has(at);

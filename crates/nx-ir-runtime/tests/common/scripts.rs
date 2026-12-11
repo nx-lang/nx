@@ -15,6 +15,20 @@ thread_local! {
     pub static PROBING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Runs `test` on a thread with a stack of 64 MiB and gives its panic to the caller's: a script
+/// that raises `maxStackBytes`, as one that nests state to the deepest level a value may reach
+/// must, needs more stack than a test's thread has.
+pub fn on_a_deep_stack(test: fn()) {
+    let joined = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(test)
+        .expect("a thread")
+        .join();
+    if let Err(panic) = joined {
+        std::panic::resume_unwind(panic);
+    }
+}
+
 pub fn pretty(json: &Json) -> String {
     let mut text = serde_json::to_string_pretty(json).expect("json");
     text.push('\n');

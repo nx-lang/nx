@@ -27,6 +27,14 @@ export function compSlot(at) {
 export function compIndex(at) {
     return at % INDEX;
 }
+export function refsCount(refs) {
+    return Array.isArray(refs) ? refs.length : refs.size;
+}
+/** The computations of `refs`, ascending. */
+export function refsSorted(refs) {
+    const list = Array.isArray(refs) ? refs.slice() : Array.from(refs);
+    return list.length < 2 ? list : list.sort((left, right) => left - right);
+}
 /** Whether a record's inputs may depend on one of `keys`; with no keys, on anything of the environment. */
 export function readsAny(inputs, keys) {
     if (keys === undefined) {
@@ -478,11 +486,11 @@ export class Journaled {
      */
     markWatchers(live, source, environment, keys, around) {
         const watchers = live.watchersOf(source);
-        if (watchers === undefined || (Array.isArray(watchers) ? watchers.length : watchers.size) === 0) {
+        if (watchers === undefined || refsCount(watchers) === 0) {
             return;
         }
         // The marks are set in ascending order, though no order of the flush follows from it.
-        for (const watcher of [...watchers].sort((left, right) => left - right)) {
+        for (const watcher of refsSorted(watchers)) {
             const comp = live.compOf(watcher);
             if (comp === undefined) {
                 continue;
@@ -551,7 +559,8 @@ export class Journaled {
                 this.#deferred.add(record.at);
                 return;
             case "charged":
-                this.#deferred = record.old;
+                // A copy: the record may be held by a copy of the session too (`internals.clone`).
+                this.#deferred = new Set(record.old);
                 return;
             case "string":
                 if (record.old === undefined) {
