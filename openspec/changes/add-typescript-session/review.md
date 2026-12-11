@@ -3868,7 +3868,7 @@ the table is noise, as the design says. No row regressed.
 
 ## New Findings Discovered During 2026-12-11 09:39 Verification
 
-### 🟡 Fixed - RF93 The `checked` and `reset` journal records install their objects on undo too, so a copy made by `$session.clone` shares them with the session
+### ✅ Verified - RF93 The `checked` and `reset` journal records install their objects on undo too, so a copy made by `$session.clone` shares them with the session
 
 - **Severity:** Low
 - **Confidence:** High (both reproduced; metered test copy only)
@@ -3894,6 +3894,23 @@ the table is noise, as the design says. No row regressed.
   and new maps and arrays for the `reset` record's tables. Alternatively, copy these records in
   `internals.clone`, as `release` records are. Add the reset case, and the checked case with
   `assertUndone`, beside the RF91 test.
+- **Fix:** The test copy now copies every journal record whose undo installs or changes an object
+  of the tables: `internals.clone` maps its records through `copiedRecord` (`journal.ts`), which
+  gives `release` its own `held` (as before), `checked` its own `noted` list and `reset` its own
+  string, type, template, noted and token tables. The guarded bundle stays without it (the RF54
+  bundle mark now names the new code). Two tests beside RF91's, one per record, fail without the
+  fix and pass with it.
+- **Verification:** `copiedRecord` covers every record whose undo installs or changes a live
+  object. Of the 19 kinds, `release` (its `Held`, whose `token` `sent` and `reset` undos set),
+  `checked` (the `noted` list) and `reset` (the string, type, template, noted and token tables, the
+  type keys) install one and are copied. `charged` installs a set too, but its undo copies it
+  (RF91). The others install a number, a `SentString` (replaced whole, never changed), or delete
+  or add keys in tables the copy has of its own. The guarded `session/index.js` holds none of the
+  copy code (no `case"release":return{`, `case"checked":return{`, `noted:[...` or
+  `typeKeys:[...`), and the metered bundle holds all of it, so the RF54 mark tests something. With
+  `clone` put back to copy only `release`, both new tests fail. Without the `checked` case only the
+  noted-strings test fails. Without the `reset` case the reset test fails, and so does
+  "startSession checks its options, and a disposed session refuses every call".
 
 ## Verification 2026-12-11 09:39 (RF89 to RF92)
 
@@ -3937,9 +3954,16 @@ is needed and works, but nothing committed exercises it (RF90). The one parity b
 not in the deferral: the flat-record shortcut in `levelsOf` lets a dispatch past `maxValueNesting`
 that Rust refuses (RF89). RF91 is in the metered test copy only, RF92 is housekeeping. The speedups
 reproduce in Node engine steps, and no row regressed.
-- **Fix:** The test copy now copies every journal record whose undo installs or changes an object
-  of the tables: `internals.clone` maps its records through `copiedRecord` (`journal.ts`), which
-  gives `release` its own `held` (as before), `checked` its own `noted` list and `reset` its own
-  string, type, template, noted and token tables. The guarded bundle stays without it (the RF54
-  bundle mark now names the new code). Two tests beside RF91's, one per record, fail without the
-  fix and pass with it.
+
+## Verification 2026-12-11 09:49 (RF93)
+
+At `7c8c1870`. The fix was checked in the code, the tests and the bundles. The mutations (to
+`journal.ts`, rebuilt) are not in the repository, and `git status` was clean afterwards. The RF93
+fix note had been put after the part C3 summary; it now sits under RF93.
+
+**Run:**
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok`.
+
+- **Verified (1):** RF93.
+- **Reopened (0).**
+- **New (0).**
