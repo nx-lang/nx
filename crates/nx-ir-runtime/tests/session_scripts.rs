@@ -12,9 +12,10 @@ mod common;
 use common::scripts::{on_a_deep_stack, pretty, run, run_watched, without_meter, PROBING};
 use common::{corpus_root, load_corpus, CorpusProgram};
 use serde_json::{json, Value as Json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Function roots that have a script beside the corpus lifecycles: `(program, module, function)`.
 const FUNCTION_ROOTS: &[(&str, &str, &str)] = &[
@@ -534,40 +535,118 @@ fn record_the_identity_paths() {
     assert!(instances > 100, "only {instances} instances are recorded");
 }
 
-/// Collects every file path under `dir`, relative to `root`, in lower case.
-fn lowered_paths(root: &Path, dir: &Path, found: &mut BTreeMap<String, Vec<String>>) {
+/// Collects every file path under `dir`, relative to `root`, with `/` between its components.
+fn walked_paths(root: &Path, dir: &Path, found: &mut Vec<String>) {
     for entry in fs::read_dir(dir).expect("the directory") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
-            lowered_paths(root, &path, found);
+            walked_paths(root, &path, found);
         } else {
-            let relative = path
-                .strip_prefix(root)
-                .expect("under the root")
-                .to_string_lossy()
-                .to_string();
-            found
-                .entry(relative.to_lowercase())
-                .or_default()
-                .push(relative);
+            let relative = path.strip_prefix(root).expect("under the root");
+            let names: Vec<_> = relative
+                .components()
+                .map(|name| name.as_os_str().to_string_lossy().to_string())
+                .collect();
+            found.push(names.join("/"));
         }
     }
 }
 
-/// Script and golden names come from module and root names, which may differ only by case (a
-/// component `Page` and a function `page`). macOS and Windows checkouts can't hold two such
-/// files side by side, so no two paths under `specs/` may differ only by case.
+/// The paths git tracks in the repository, or `None` where git or its index is not available (a
+/// source archive). The index keeps both spellings of a clash even on a volume that can hold only
+/// one of them, which the disk does not.
+fn tracked_paths(repository: &Path) -> Option<Vec<String>> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repository)
+        .args(["ls-files", "-z"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let paths: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect();
+    (!paths.is_empty()).then_some(paths)
+}
+
+/// The groups of files and directories among `paths` (and every directory above them) whose
+/// spellings differ only by case, each group sorted.
+fn case_clashes(paths: &[String]) -> Vec<Vec<String>> {
+    let mut spellings: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for path in paths {
+        for (at, character) in path.char_indices().chain([(path.len(), '/')]) {
+            if character == '/' {
+                let prefix = &path[..at];
+                spellings
+                    .entry(prefix.to_lowercase())
+                    .or_default()
+                    .insert(prefix.to_string());
+            }
+        }
+    }
+    spellings
+        .into_values()
+        .filter(|found| found.len() > 1)
+        .map(|found| found.into_iter().collect())
+        .collect()
+}
+
+/// Script and golden names come from module and root names, and their directories from program
+/// names, which may differ only by case (a component `Page` and a function `page`). macOS and
+/// Windows checkouts can't hold two such files or directories side by side, so no two paths may
+/// differ only by case in any component.
+///
+/// <para>The paths are the ones git tracks in the whole repository, so the test can fail on those
+/// systems too; without git it walks `specs/` on the disk, which shows a clash only on a
+/// case-sensitive volume.</para>
 #[test]
 fn no_spec_paths_differ_only_by_case() {
-    let root = corpus_root().join("..");
-    let mut found = BTreeMap::new();
-    lowered_paths(&root, &root, &mut found);
-    let clashes: Vec<_> = found
-        .into_values()
-        .filter(|paths| paths.len() > 1)
-        .collect();
+    let repository = corpus_root().join("../..");
+    let paths = tracked_paths(&repository).unwrap_or_else(|| {
+        let specs = corpus_root().join("..");
+        let mut found = Vec::new();
+        walked_paths(&specs, &specs, &mut found);
+        found
+    });
+    assert!(paths.len() > 100, "only {} paths were found", paths.len());
+    let clashes = case_clashes(&paths);
     assert!(
         clashes.is_empty(),
-        "paths under specs/ that differ only by case: {clashes:?}"
+        "paths that differ only by case: {clashes:?}"
+    );
+}
+
+/// `case_clashes` names files and directories alike, and nothing else.
+#[test]
+fn case_clashes_cover_files_and_directories() {
+    let paths = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(case_clashes(&paths(&["a/b.json", "a/c.json", "A.json", "b/a"])).is_empty());
+    assert_eq!(
+        case_clashes(&paths(&[
+            "rows/main.nx--Page.json",
+            "rows/main.nx--page.json"
+        ])),
+        vec![paths(&[
+            "rows/main.nx--Page.json",
+            "rows/main.nx--page.json"
+        ])]
+    );
+    // Directories that hold no file of the same name.
+    assert_eq!(
+        case_clashes(&paths(&["runtime/Rows/a.json", "runtime/rows/b.json"])),
+        vec![paths(&["runtime/Rows", "runtime/rows"])]
+    );
+    assert_eq!(
+        case_clashes(&paths(&["X/y/one", "x/Y/two"])),
+        vec![paths(&["X", "x"]), paths(&["X/y", "x/Y"])]
     );
 }
