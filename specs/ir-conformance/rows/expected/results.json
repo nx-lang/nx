@@ -772,7 +772,7 @@
       ]
     }
   },
-  "main.nx::page": {
+  "main.nx::fourRows": {
     "$type": "Page",
     "count": 4
   }

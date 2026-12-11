@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 
 /// Function roots that have a script beside the corpus lifecycles: `(program, module, function)`.
 const FUNCTION_ROOTS: &[(&str, &str, &str)] = &[
-    ("rows", "main.nx", "page"),
-    ("rows-function", "main.nx", "page"),
+    ("rows", "main.nx", "fourRows"),
+    ("rows-function", "main.nx", "fourRows"),
     ("components", "main.nx", "root"),
     ("environment-handlers", "main.nx", "root"),
     ("design-tokens-theme", "main.nx", "root"),
@@ -524,4 +524,42 @@ fn the_identity_paths_are_recorded() {
         assert_eq!(recorded, found, "{}", path.display());
     }
     assert!(instances > 100, "only {instances} instances are recorded");
+}
+
+/// Collects every file path under `dir`, relative to `root`, in lower case.
+fn lowered_paths(root: &Path, dir: &Path, found: &mut BTreeMap<String, Vec<String>>) {
+    for entry in fs::read_dir(dir).expect("the directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            lowered_paths(root, &path, found);
+        } else {
+            let relative = path
+                .strip_prefix(root)
+                .expect("under the root")
+                .to_string_lossy()
+                .to_string();
+            found
+                .entry(relative.to_lowercase())
+                .or_default()
+                .push(relative);
+        }
+    }
+}
+
+/// Script and golden names come from module and root names, which may differ only by case (a
+/// component `Page` and a function `page`). macOS and Windows checkouts can't hold two such
+/// files side by side, so no two paths under `specs/` may differ only by case.
+#[test]
+fn no_spec_paths_differ_only_by_case() {
+    let root = corpus_root().join("..");
+    let mut found = BTreeMap::new();
+    lowered_paths(&root, &root, &mut found);
+    let clashes: Vec<_> = found
+        .into_values()
+        .filter(|paths| paths.len() > 1)
+        .collect();
+    assert!(
+        clashes.is_empty(),
+        "paths under specs/ that differ only by case: {clashes:?}"
+    );
 }

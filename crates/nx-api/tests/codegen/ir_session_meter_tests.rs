@@ -201,12 +201,12 @@ fn render_once_reports_what_start_reports() {
     let program = program(ROWS);
     let once = program
         .render_once_reported(
-            "page",
+            "fourRows",
             &BTreeMap::new(),
             Environment::default(),
             &SessionOptions::default(),
         )
         .expect("the root renders");
-    let mut run = Run::start(&program, "page", &[]);
+    let mut run = Run::start(&program, "fourRows", &[]);
     assert_eq!(once.report.to_json(), run.report().to_json());
 }
