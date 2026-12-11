@@ -4000,7 +4000,7 @@ the 2.4 target) and the commits (`0b8de718`, `765e9297`) match the JSON. Questio
 at 1.11 to 1.26x" and "6.53 MB against 4.65" match, and nothing contradicts *As built (part C3)*
 except as RF96 and RF97 say.
 
-### 🟡 Fixed - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
+### ✅ Verified - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
 
 - **Severity:** Medium
 - **Confidence:** High (from the two results files)
@@ -4065,6 +4065,16 @@ except as RF96 and RF97 say.
   part is the median over iterations taken separately, which the comment says. No test covers
   `parts` or `--traces` (`harness.test.mjs` checks neither); acceptable for a diagnostic. The
   README's new sentence leaves one line of 142 characters (the file has others).
+- **Verification (2026-12-11, at `c2280c7b`):** The section now says "the likely cause, not
+  reproduced on the Mac, ... to be confirmed on the Mac with `parts`", "If that reading holds, the
+  1.15x is a figure of this harness ...", and "except running longer" is gone; question 16 says
+  "a likely cause (RF94), not yet confirmed on the Mac". The groups sentence is narrowed to the
+  byte path and `sdk-wasm`, and its counts match `2026-12-11.json` (rounded ms): `DomSink` 4 of
+  75 at 18 to 21, the byte path 11 at 19 to 21, `sdk-wasm` 9 at 12 to 13 and 7 at 19, React 3 at
+  11 to 12 and 4 at 18 to 20; in `2026-12-11-2.json` `DomSink` has one at 11.8 and the byte path
+  one at 12.6. Total less script is 13.3 to 14.2 ms in eight columns and 8.3 and 8.6 in the two
+  TypeScript columns of the 13.2 run. The README line is wrapped. Left over, as RF100: the
+  edited lines were not rewrapped, and task 14.8 still says "is explained there".
 
 ### ✅ Verified - RF95 `no_spec_paths_differ_only_by_case` does not see directories that differ only by case, and cannot fail where the clash matters
 
@@ -4120,7 +4130,7 @@ except as RF96 and RF97 say.
   *As built (part C3)* item 3, *As built (gate re-run)* and question 16. The conformance D14 and
   its citations are as they were.
 
-### 🟡 Fixed - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
+### ✅ Verified - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4156,6 +4166,13 @@ except as RF96 and RF97 say.
   thirds slot records", `design.md:2375`), which already contradicted the profile above it.
   Still to do: make the three places agree with the profile (about two thirds compiled code, the
   rest per-row records), or correct the profile if it is the one that is wrong.
+- **Verification (2026-12-11, at `c2280c7b`):** The three places agree with the profile: D10's
+  typed-array item ("about two thirds of the heap gap is the engine's compiled code and one third
+  is slot records"), the lean-session item ("slot records as one third of the heap gap") and part
+  C3's reading ("two thirds compiled code and one third slot records"), against *Heap*'s 1.3 MB
+  of compiled code in a gap of about 1.9 MB. No other place in `design.md` gives a split ("slot
+  records", "thirds", "heap gap" searched). "Slot records" still stands for all the per-row
+  records of the remaining third, which is loose but not wrong in direction.
 
 ### ✅ Verified - RF98 Small inaccuracies in the two gate-run sections and their tasks
 
@@ -4224,7 +4241,7 @@ status` was clean afterwards.
 
 ## New Findings Discovered During 2026-12-11 21:06 Verification
 
-### 🟡 Fixed - RF99 The case-clash test no longer sees golden files that are not yet tracked
+### ✅ Verified - RF99 The case-clash test no longer sees golden files that are not yet tracked
 
 - **Severity:** Low
 - **Confidence:** High (run)
@@ -4238,6 +4255,12 @@ status` was clean afterwards.
 - **Recommendation:** Take `git ls-files -z --cached --others --exclude-standard`, which adds the
   untracked files that are not ignored; on a case-insensitive volume the untracked pair has
   already been merged, as before, and the tracked ones are still compared.
+- **Fix:** `tracked_paths` takes `git ls-files -z --cached --others --exclude-standard`.
+- **Verification (2026-12-11, at `c2280c7b`):** With `specs/ir-conformance/zzTest/a.txt` and
+  `specs/ir-conformance/ZZtest/b.txt` untracked, `cargo test -p nx-ir-runtime --test
+  session_scripts no_spec_paths` fails naming `["specs/ir-conformance/ZZtest",
+  "specs/ir-conformance/zzTest"]`; with them removed the file passes (6) and `git status` is
+  clean. `--exclude-standard` keeps ignored build output out of the comparison.
 
 ## Verification 2026-12-11 21:06 (RF94 to RF98)
 
@@ -4277,3 +4300,41 @@ At `5a578d19`. The planted directories were removed and `git status` was clean a
 - **RF99:** `tracked_paths` takes `git ls-files -z --cached --others --exclude-standard`. Run:
   with `specs/ir-conformance/zzTest/a.txt` and `ZZtest/b.txt` untracked the test fails; removed,
   `cargo test -p nx-ir-runtime --test session_scripts` passes (6).
+
+## New Findings Discovered During 2026-12-11 21:12 Verification
+
+### 🔴 Open - RF100 The RF94 fix left its edited lines unwrapped, and task 14.8 still says "explained"
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** In *As built (gate re-run after part C3, task 14.8)* the fix commit `c2280c7b`
+  edited sentences in place without rewrapping: `design.md:2460` is 187 characters, `2469` is 115
+  and `2475` is 107, in a file wrapped at 100, and `2465` and `2466` (not touched) keep a broken
+  short line ("they finished in an earlier slot than a page with 0.3 to 3 ms of" / "script did").
+  In `packages/web/README.md` the rewrap ends a line early at "DOM and WebAssembly memory, and
+  beside it". `tasks.md:323` (task 14.8) still reads "Remove's slower total is explained there,
+  RF94", which is the certainty RF94 took out of the design text and question 16.
+- **Recommendation:** Rewrap the paragraph of the "Mac's figures" item and the closing paragraph
+  of the section at 100, join the short README line, and write "a likely cause is given there"
+  in task 14.8. Text only.
+
+## Verification 2026-12-11 21:12 (RF94, RF97, RF99)
+
+At `c2280c7b`. The planted directories were removed and `git status` was clean afterwards.
+
+**Run:**
+- `cargo test -p nx-ir-runtime --test session_scripts no_spec_paths` with an untracked directory
+  pair that differs by case: fails on the pair. Without it, `cargo test -p nx-ir-runtime --test
+  session_scripts`: 6 passed. `cargo fmt -p nx-ir-runtime --check`: clean.
+- The remove row of `2026-12-11.json` and `2026-12-11-2.json` (per-iteration totals, medians,
+  script) read with Python against the groups sentence.
+- `git show c2280c7b` read whole; added lines over 120 characters: one (`design.md:2460`).
+- `openspec validate`: not run (no `openspec` on this machine).
+
+- **Verified (3):** RF94, RF97, RF99.
+- **Reopened (0).**
+- **New (1):** RF100 Low.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF100 | Low | High | Lines edited for RF94 are not rewrapped (one of 187 characters), and task 14.8 still says remove's slower total "is explained" |
