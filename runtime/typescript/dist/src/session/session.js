@@ -417,18 +417,19 @@ class Session {
      * engine's caches.</para>
      */
     #updated(held, live, work, again) {
-        const owed = this.#tables.deferredCount > 0;
+        const engine = this.#engine;
+        // A write of the call itself may defer a run too, as a loop's write of a row it keeps.
+        engine.owedRuns = this.#tables.deferredCount > 0;
         try {
             return this.#run(held.environment, live, () => undefined, undefined, work);
         }
         catch (error) {
-            if (!owed || !(error instanceof NxIrRuntimeError)) {
+            if (!engine.owedRuns || !(error instanceof NxIrRuntimeError)) {
                 throw error;
             }
         }
         const fork = held.live.fork();
         again(fork);
-        const engine = this.#engine;
         engine.runDeferred = true;
         try {
             return this.#run(held.environment, fork, () => undefined, undefined, work);

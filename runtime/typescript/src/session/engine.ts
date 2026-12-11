@@ -971,6 +971,8 @@ export class Engine implements EngineHooks {
   exactReads = 0;
   /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
   runDeferred = false;
+  /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
+  owedRuns = false;
 
   constructor(
     readonly program: NxPreparedProgram,

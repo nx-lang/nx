@@ -73,7 +73,7 @@ export function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): b
   live.setCell(cell, value);
   const tables = engine.tables;
   // An exact read is run again only where the write changes what it gives (`runsToSame`).
-  const exact = engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
+  const exact = !engine.runDeferred && engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
   let deferred: CompRef[] | undefined;
   for (const reader of readers) {
     if (exact && tables.markOf(reader) === Mark.clean && runsToSame(engine, reader, cell, old, value)) {
@@ -84,6 +84,7 @@ export function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): b
   }
   if (deferred !== undefined) {
     tables.defer(deferred);
+    engine.owedRuns = true;
   }
   return true;
 }
@@ -225,13 +226,21 @@ function hasWork(engine: Engine, id: Id): boolean {
 /** Runs every marked computation of the tree, from the root. */
 export function update(engine: Engine): void {
   const tables = engine.tables;
-  if (tables.deferredCount > 0 && (engine.runDeferred || engine.live.firstItem() !== undefined)) {
-    // A realized item's content fails by itself, with the fuel spent when it is reached, and a
-    // flush that failed is run again as its marks alone give it: every run owed is made.
+  // A realized item's content fails by itself, with the fuel spent when it is reached, and a
+  // flush that failed is run again as its marks alone give it: every run owed is made, and a
+  // write of the flush itself defers none.
+  const all = engine.runDeferred || engine.live.firstItem() !== undefined;
+  if (all && tables.deferredCount > 0) {
     tables.markDeferred(engine.live);
   }
-  visit(engine, ROOT);
-  chargeDeferred(engine);
+  const was = engine.runDeferred;
+  engine.runDeferred = all;
+  try {
+    visit(engine, ROOT);
+    chargeDeferred(engine);
+  } finally {
+    engine.runDeferred = was;
+  }
   if (hasWork(engine, ROOT)) {
     return internal("A flush left a computation marked.");
   }

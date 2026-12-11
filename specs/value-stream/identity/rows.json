@@ -436,6 +436,413 @@
       "step": 16
     }
   ],
+  "main.nx--Page.deferred-fuel": [
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "0"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "2"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "2"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "2"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "2"
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},RowData{id=4,label=\"large blue chair\",},RowData{id=5,label=\"big green house\",},RowData{id=6,label=\"pretty red table\",},RowData{id=7,label=\"large blue chair\",},RowData{id=8,label=\"big green house\",},RowData{id=9,label=\"pretty red table\",},RowData{id=10,label=\"large blue chair\",},RowData{id=11,label=\"big green house\",},RowData{id=12,label=\"pretty red table\",},RowData{id=13,label=\"large blue chair\",},RowData{id=14,label=\"big green house\",},RowData{id=15,label=\"pretty red table\",},],}",
+            "15",
+            "2"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},RowData{id=4,label=\"large blue chair\",},RowData{id=5,label=\"big green house\",},RowData{id=6,label=\"pretty red table\",},RowData{id=7,label=\"large blue chair\",},RowData{id=8,label=\"big green house\",},RowData{id=9,label=\"pretty red table\",},RowData{id=10,label=\"large blue chair\",},RowData{id=11,label=\"big green house\",},RowData{id=12,label=\"pretty red table\",},RowData{id=13,label=\"large blue chair\",},RowData{id=14,label=\"big green house\",},RowData{id=15,label=\"pretty red table\",},],}",
+          "15",
+          "2"
+        ]
+      },
+      "step": 5
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "2"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "2"
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "2"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "2"
+        ]
+      },
+      "step": 8
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "3"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "3"
+        ]
+      },
+      "step": 10
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!! !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "3"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!! !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "3"
+        ]
+      },
+      "step": 11
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!! !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},RowData{id=4,label=\"large blue chair\",},RowData{id=5,label=\"big green house\",},RowData{id=6,label=\"pretty red table\",},RowData{id=7,label=\"large blue chair\",},RowData{id=8,label=\"big green house\",},RowData{id=9,label=\"pretty red table\",},RowData{id=10,label=\"large blue chair\",},RowData{id=11,label=\"big green house\",},RowData{id=12,label=\"pretty red table\",},RowData{id=13,label=\"large blue chair\",},RowData{id=14,label=\"big green house\",},RowData{id=15,label=\"pretty red table\",},],}",
+            "15",
+            "3"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!! !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},RowData{id=4,label=\"large blue chair\",},RowData{id=5,label=\"big green house\",},RowData{id=6,label=\"pretty red table\",},RowData{id=7,label=\"large blue chair\",},RowData{id=8,label=\"big green house\",},RowData{id=9,label=\"pretty red table\",},RowData{id=10,label=\"large blue chair\",},RowData{id=11,label=\"big green house\",},RowData{id=12,label=\"pretty red table\",},RowData{id=13,label=\"large blue chair\",},RowData{id=14,label=\"big green house\",},RowData{id=15,label=\"pretty red table\",},],}",
+          "15",
+          "3"
+        ]
+      },
+      "step": 12
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+            "3",
+            "2"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{rows=[RowData{id=1,label=\"large blue chair !!!\",},RowData{id=2,label=\"big green house\",},RowData{id=3,label=\"pretty red table\",},],}",
+          "3",
+          "2"
+        ]
+      },
+      "step": 13
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{}",
+            "0",
+            "0"
+          ]
+        ],
+        [
+          "Page#0/RowView#0",
+          []
+        ],
+        [
+          "Page#0/RowView#1",
+          []
+        ],
+        [
+          "Page#0/RowView#2",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(0)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(1)]) }, Component(0, 8)]": [],
+        "[Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2), Node(0, 169), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10), Node(0, 173), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 10)]) }, Instance(0, 13, 0), Hole(5), Node(0, 170), Row(2)]) }, Component(0, 8)]": [],
+        "[Component(0, 10)]": [
+          "Table{}",
+          "0",
+          "0"
+        ]
+      },
+      "step": 14
+    },
+    {
+      "instances": [
+        [
+          "Page#0",
+          [
+            "Table{}",
+            "0",
+            "0"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 10)]": [
+          "Table{}",
+          "0",
+          "0"
+        ]
+      },
+      "step": 15
+    }
+  ],
   "main.nx--fourRows": [
     {
       "instances": [

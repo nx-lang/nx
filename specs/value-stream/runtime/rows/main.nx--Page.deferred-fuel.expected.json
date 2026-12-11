@@ -1,0 +1,1821 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 52,
+    "liveItems": 27,
+    "liveNodes": 25,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 468,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 1,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 2,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 3,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 1,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 2,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "holeRun": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 56
+        },
+        {
+          "holeRun": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 73
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 173
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Page"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "RowView"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "label"
+        },
+        {
+          "call": 1,
+          "iteration": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "make"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "class": {
+          "string": "container"
+        },
+        "content": {
+          "list": [
+            {
+              "element": "div",
+              "fields": {
+                "class": {
+                  "string": "jumbotron"
+                },
+                "content": {
+                  "list": [
+                    {
+                      "element": "h1",
+                      "fields": {
+                        "content": {
+                          "string": "NX rows"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Create"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Append"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Update"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Swap"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Clear"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 4,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "table",
+              "fields": {
+                "class": {
+                  "string": "table table-hover table-striped test-data"
+                },
+                "content": {
+                  "element": "tbody",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "1"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "fields": {
+                                        "label": {
+                                          "string": "large blue chair"
+                                        },
+                                        "onTapped": {
+                                          "action": "Command.Tapped",
+                                          "handler": 5,
+                                          "side": 0
+                                        }
+                                      },
+                                      "record": "Command"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "2"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "fields": {
+                                        "label": {
+                                          "string": "big green house"
+                                        },
+                                        "onTapped": {
+                                          "action": "Command.Tapped",
+                                          "handler": 6,
+                                          "side": 0
+                                        }
+                                      },
+                                      "record": "Command"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "3"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "fields": {
+                                        "label": {
+                                          "string": "pretty red table"
+                                        },
+                                        "onTapped": {
+                                          "action": "Command.Tapped",
+                                          "handler": 7,
+                                          "side": 0
+                                        }
+                                      },
+                                      "record": "Command"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 27,
+      "liveNodes": 25,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 20,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 55
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Update"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Swap"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "1"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "large blue chair"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 5,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": "danger"
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "2"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "big green house"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 6,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "3"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "pretty red table"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 7,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 27,
+      "liveNodes": 25,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Update"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Swap"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "1"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "large blue chair"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 5,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": "danger"
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "2"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "big green house"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 6,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "3"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "pretty red table"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 7,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "iteration": 3,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 12,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 1,
+            "iteration": 12,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "discarded": [
+        {
+          "dispatch": 1
+        },
+        {
+          "dispatch": 2
+        }
+      ],
+      "failure": {
+        "code": "nx-ir-resource-limit",
+        "limit": "maxFuel"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 3
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 3
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "iteration": 3,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 6,
+      "liveItems": 27,
+      "liveNodes": 25,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 30,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Update"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Swap"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "1"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "large blue chair !!!"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 5,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": "danger"
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "2"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "big green house"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 6,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "3"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "fields": {
+                                          "label": {
+                                            "string": "pretty red table"
+                                          },
+                                          "onTapped": {
+                                            "action": "Command.Tapped",
+                                            "handler": 7,
+                                            "side": 0
+                                          }
+                                        },
+                                        "record": "Command"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "iteration": 3,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 6,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 12,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 1,
+            "iteration": 12,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 7,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "discarded": [
+        {
+          "dispatch": 4
+        },
+        {
+          "dispatch": 5
+        },
+        {
+          "dispatch": 6
+        }
+      ],
+      "failure": {
+        "code": "nx-ir-resource-limit",
+        "limit": "maxFuel"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 7
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 8,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 6,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 27,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          }
+        ]
+      },
+      "nextDispatchSequence": 8,
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Update"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Swap"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {},
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}
