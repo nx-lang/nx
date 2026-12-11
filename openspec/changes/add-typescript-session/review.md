@@ -3720,7 +3720,7 @@ select 3.2/3.2 to 0.8/0.9, swap 3.4/3.3 to 1.7/1.7, remove 3.0/3.1 to 2.0/1.8, a
 rounds) select 12.2 to 2.3, and replace 57.5/62.6 to 50.8/59.4, so the cold-tier replace rise in
 the table is noise, as the design says. No row regressed.
 
-### 🟡 Fixed - RF89 A dispatch the Rust runtime refuses with `maxValueNesting` is taken: `levelsOf` counts a record of primitives as one level and does not check its fields' depth
+### ✅ Verified - RF89 A dispatch the Rust runtime refuses with `maxValueNesting` is taken: `levelsOf` counts a record of primitives as one level and does not check its fields' depth
 
 - **Severity:** Medium
 - **Confidence:** High (reproduced on both runtimes; passes at `3501f5e3`, fails at `d2d6c0cd`)
@@ -3753,8 +3753,28 @@ the table is noise, as the design says. No row regressed.
   a 64 MiB stack (`on_a_deep_stack`), since Rust's dispatch of that value needs more stack than
   the default budget and a test thread give. With the old `levelsOf` the script fails at step 256
   ("the dispatch ran, expected ... maxValueNesting"); with the fix it passes.
+- **Verification:** The shortcut now gives what Rust's `Depths::levels_of` gives for a record whose
+  values are all scalars: one level with no field besides `$type`, otherwise two, refusing when
+  `depth + 1` is past the limit (Rust walks the fields at `depth + 1`). Records holding lists or
+  records still take the walk, whose inner flat records take the same shortcut. Checked against Rust
+  beyond `Linked`: five probe components in a scratch copy of `session-audit`, each tapped 263 times
+  with flushes, goldens written by Rust (`metered`), replayed by `test/session-scripts.test.mjs`.
+  The probes: a chain whose level holds a record of one scalar (`{ p:{ a:int } next? }`, refused at
+  tap 255); one whose level holds a record whose only field is an absent optional (256); a
+  two-item list per level whose first item holds the previous list (`{ v kids?:TT+ }`, 128); a
+  chain whose level holds a list of two flat records (254); and one whose level holds a record with
+  no field (256). With `maxStackBytes` 16 MiB, TypeScript matches each script at every step.
+  The 64 MiB thread does not mask a Rust/TypeScript difference. Rust's `Stack::within` measures
+  from the call's base against `maxStackBytes`, so the thread's size changes no outcome under a
+  budget; it only lets the 16 MiB budget exist without overflowing. The same probes under the default
+  limits fail in Rust with `maxStackBytes` at tap 75 or 76 while TypeScript takes the dispatch. That
+  is the documented stack difference (stage 1 D7, the `typescript-ir-runtime` delta: TypeScript
+  "SHALL have no stack budget"), which raising the budget keeps out of the committed script. Every
+  other script and identity record writes the same bytes on the new thread (an `NX_UPDATE_CORPUS=1`
+  run changed nothing else), and `the_limit_probes_are_recorded`, which sets `PROBING`, still runs
+  on its own thread. The probes were removed afterwards.
 
-### 🟡 Fixed - RF90 The retry of a failed flush that owed runs is not covered: removing it passes every committed test, and a reproducer is easy to write
+### ✅ Verified - RF90 The retry of a failed flush that owed runs is not covered: removing it passes every committed test, and a reproducer is easy to write
 
 - **Severity:** Low
 - **Confidence:** High (mutation and reproducer run)
@@ -3788,8 +3808,13 @@ the table is noise, as the design says. No row regressed.
   `maxFuel`), so `fuel-97` and `fuel-116` fail; with the retry all pass. *As built (part C3)* now
   says what the case needs (a deferred run visited before a failure of any kind, in the
   template's hole order) and names the scripts.
+- **Verification:** Mutation run on the committed files: with the `catch` of `#updated` in
+  `src/session/session.ts` made to rethrow always and the package rebuilt, `test/session-scripts.test.mjs`
+  fails `session-audit/main.nx--Owed.fuel-97` and `Owed.fuel-116` at step 1 ("found
+  nx-ir-duplicate-key, expected nx-ir-resource-limit"); `Owed`, `fuel-96` and `fuel-117` pass, as
+  the edges say. Restored, all pass. The *As built (part C3)* note says what the case needs.
 
-### 🟡 Fixed - RF91 The `charged` journal record keeps the live deferred set, so a session copy made by `$session.clone` can owe the other session's runs after an `undoFlush`
+### ✅ Verified - RF91 The `charged` journal record keeps the live deferred set, so a session copy made by `$session.clone` can owe the other session's runs after an `undoFlush`
 
 - **Severity:** Low
 - **Confidence:** High (reproduced; affects the metered test copy only)
@@ -3812,8 +3837,16 @@ the table is noise, as the design says. No row regressed.
   owed a run calls. `session-api.test.mjs` gains "a copy of a session owes no run of the
   session's after each undoes a flush (RF91)" on the `rows` page: it fails without the fix (the
   copy's dump holds a run the session's later flush owed) and passes with it.
+- **Verification:** With the undo reverted to install `record.old` itself, the new test fails
+  ("the copy: the session against the one at the flush before"); with the fix it passes.
+  `takeDeferred` leaves the journaled set out of the tables (`#deferred = new Set()`), and the
+  journal undo is the only other path that installs a set (`defer`, `#undefer` and the
+  `deferred`/`undeferred` undo all write the live set). `internals.clone` copies `#deferred`. So no
+  path shares a live deferred set. Two sibling records install a journaled object in the same way:
+  `checked` (the noted strings) and `reset` (the string, type, template and token tables). Those are
+  RF93.
 
-### 🟡 Fixed - RF92 Task 14's notes break the file's line length, and two small duplications came with the reader lists
+### ✅ Verified - RF92 Task 14's notes break the file's line length, and two small duplications came with the reader lists
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3828,6 +3861,65 @@ the table is noise, as the design says. No row regressed.
   line of `tasks.md` is over 120 characters. `Refs`, `refsCount` and `refsSorted` moved from
   `live.ts` to `journal.ts`, beside `CompRef`, because `live.ts` imports `journal.ts` and not the
   other way; `markWatchers` uses the two functions and `MarkedTree.watchersOf` the type.
+- **Verification:** No line of `tasks.md` is over 120 characters. `Refs`, `refsCount` and
+  `refsSorted` are defined once in `journal.ts`; `live.ts` and `flush.ts` import them,
+  `markWatchers` uses both functions, and `MarkedTree.watchersOf` returns `Refs | undefined`. The new
+  prose in `design.md`, the corpus README and `session-audit/main.nx` keeps the line lengths.
+
+## New Findings Discovered During 2026-12-11 09:39 Verification
+
+### 🔴 Open - RF93 The `checked` and `reset` journal records install their objects on undo too, so a copy made by `$session.clone` shares them with the session
+
+- **Severity:** Low
+- **Confidence:** High (both reproduced; metered test copy only)
+- **Evidence:** RF91's fix copies the set a `charged` record installs. Two other records do the
+  same thing with a live object. `freeStrings` journals `{ k: "checked", noted }` with the
+  `#noted` array, and undoing the record makes it the live one again (`journal.ts`,
+  `this.#noted = record.noted`). The array is then pushed to (`#note`) and popped (the `noted`
+  undo). `reset()` journals the old `#strings`, `#types`, `#typeKeys`, `#templates`, `#noted` and
+  `#tokens`, and undoing it installs each of them (`journal.ts`, the `reset` case). `internals.clone`
+  copies the records shallowly, so a session and its copy hold the same objects. Probes in
+  `session-api.test.mjs`, on the `rows` page with `keepUndo`:
+  - `checked`: Update, flush; `before = clone`. Update, flush; `copy = clone`. Then
+    `session.undoFlush()`, Clear and flush on the session, and `copy.undoFlush()`. The copy's dump
+    holds four noted strings ("large blue chair !!!", ...), while `before`'s holds none, so
+    `assertUndone(copy, before)` fails. The copy's next flush still matches here, because a noted
+    string whose count is not 0 is skipped.
+  - `reset`: Update, flush; `before = clone`. `session.reset()`; `copy = clone`. Both undo. The
+    session dispatches Update and flushes, which adds strings to the shared string table. The
+    copy's dump then changes (`assertUndone` fails), and its next Update flush differs in bytes from
+    `before`'s: it sends no string definitions, because the session already gave the strings ids
+    in the shared table.
+- **Recommendation:** Copy what the undo installs, as RF91 does: `[...record.noted]` for `checked`,
+  and new maps and arrays for the `reset` record's tables. Alternatively, copy these records in
+  `internals.clone`, as `release` records are. Add the reset case, and the checked case with
+  `assertUndone`, beside the RF91 test.
+
+## Verification 2026-12-11 09:39 (RF89 to RF92)
+
+At `1ed410ac`. Each fix was checked in the code, the tests and the documents. The probes (scratch
+components and scripts in `session-audit`, test cases in `session-api.test.mjs`) and the
+mutations (to `session.ts` and `journal.ts`, rebuilt) are not in the repository. The goldens
+check: with `Owed` taken out of `session-audit` and the corpus, producer and render-once goldens
+written again by Rust, `main.nx--dropped.nxcs` and `render-once/session-audit.json` came back to
+the parent's bytes. Everything else that differed was the module fingerprint. So every
+regenerated `session-audit` golden changed only for `Linked` and `Owed`. `git status` was clean
+afterwards.
+
+**Run:**
+- `cargo test -p nx-ir-runtime --test session_scripts`: 5 passed; with `--features metered`:
+  5 passed.
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok`.
+- `packages/web` `pnpm test`: exit 0; 50 of 50, and 4 of 6 with the 2 browser tests skipped (no `CHROME`).
+- `openspec validate add-typescript-session --strict`: valid.
+
+- **Verified (4):** RF89, RF90, RF91, RF92.
+- **Reopened (0).**
+- **New (1):** RF93, Low.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF93 | Low | High | Undoing a `checked` or `reset` journal record installs the recorded array or tables, which a `$session.clone` copy shares; after both undo, one's writes show in the other's dump and, for `reset`, in its batch |
 
 ## Questions (part C3)
 
