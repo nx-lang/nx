@@ -1,7 +1,7 @@
-module main.nx fingerprint 13016528501171965366
+module main.nx fingerprint 1914133635311164012
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires update-records-v1 action-handlers-v1 ranges-v1
-entrypoints functions [label make RowView page] components [Command Page]
+entrypoints functions [label make RowView fourRows] components [Command Page]
 
 component Command external
   props
@@ -91,7 +91,7 @@ component Page state Page.State
       </table>
     </div>
 
-function page() =
+function fourRows() =
   <Page count=4 />
 
 record Page.State
@@ -172,6 +172,6 @@ templates
         class="table table-hover table-striped test-data"
         content[0]=<tbody> @112
           content[0]={hole 4: items @111}
-  template @116 in page
+  template @116 in fourRows
     <Page> @116
       count=4

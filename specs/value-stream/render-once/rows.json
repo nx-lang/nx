@@ -1,5 +1,5 @@
 {
-  "main.nx::page": {
+  "main.nx::fourRows": {
     "fuel": 67,
     "meter": {
       "flushes": [

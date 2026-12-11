@@ -3,8 +3,8 @@
   "environment": {},
   "module": "main.nx",
   "options": {},
-  "program": "rows-function",
-  "root": "page",
+  "program": "rows",
+  "root": "fourRows",
   "steps": [
     {
       "dispatch": [
@@ -13,7 +13,7 @@
             "fields": {},
             "record": "Command.Tapped"
           },
-          "handler": 0
+          "handler": 5
         }
       ]
     },
@@ -27,7 +27,7 @@
             "fields": {},
             "record": "Command.Tapped"
           },
-          "handler": 1
+          "handler": 6
         }
       ]
     },
@@ -69,9 +69,40 @@
             "fields": {},
             "record": "Command.Tapped"
           },
-          "handler": 0
+          "handler": 1
         }
       ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 4
+        }
+      ]
+    },
+    {
+      "flush": true
     },
     {
       "dispatch": [
@@ -86,6 +117,17 @@
     },
     {
       "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 5
+        }
+      ]
     },
     {
       "flush": true
