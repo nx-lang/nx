@@ -4,14 +4,16 @@ What exists:
 
 - **Rust.** `Session::reload(program, ReloadOptions { reset_all })` (`crates/nx-ir-runtime/src/session/mod.rs:1103`)
   and its rule in `session/reload.rs`: `Compare` (declarations by structure across two programs),
-  `names_program` and `Compare::value` (the value check before normalization), `Build` (the seeds by
+  `Compare::value` (the value check before normalization; `names_program` beside it serves only the
+  stress oracle, through `Session::reload_instances`), `Build` (the seeds by
   reload path, the ordinals of the new build, the report) and `Engine::reload_state` (the state one
   new instance starts with). The rule and its reasons are in the archived
   `openspec/changes/archive/2026-12-07-add-hot-reload/design.md` (decisions 2 to 8a and the
   deviations); `reactive-runtime` holds its requirements ("A session reloads a new program and writes
   a reset batch" through "A failed reload changes nothing", and the reload half of "A session undoes
   its last flush").
-- **The corpus.** `specs/value-stream/runtime/hot-reload/` holds 19 scripts over the
+- **The corpus.** `specs/value-stream/runtime/hot-reload/` holds 21 scripts, 19 of them with a
+  `reload` step (`Labeled.undo-flush` and `Labeled.undo-reset` have none), over the
   `hot-reload`/`hot-reload.v2` pair (one root per kind of edit: fields added, retyped, reordered,
   renamed components, wrapped instances, keyed and nested keyed rows, realized items, reset-all, a
   failing program, pending inputs, undone reloads, a stale dispatch). Each `reload` step's expected
@@ -48,8 +50,9 @@ What exists:
 
 **Non-Goals:**
 
-- Any change to the rule. Where the port finds a Rust behavior that looks wrong, it is raised and
-  fixed in Rust first, with its goldens, not worked around in TypeScript (D10).
+- Any change to the rule, but for the one the port cannot avoid (D11). Where the port finds a Rust
+  behavior that looks wrong, it is raised and fixed in Rust first, with its goldens, not worked
+  around in TypeScript (D10).
 - A same-epoch reload that keeps node ids, and so a sink's DOM: Rust's open question 1, still open
   for both runtimes (open question 2 below).
 - New root arguments with a reload (Rust's open question 5).
@@ -83,8 +86,9 @@ export interface NxSession<R = Uint8Array> {
   anything runs). The root keeps its name; an entry module that lacks it fails the reload.
 - **The batch** is a reset batch on the byte path. With a sink it is what the sink's `end` returned
   for the reload's frame (D7).
-- **Options** other than `resetAll` are refused with `nx-ir-options`, as `startSession` refuses an
-  option it does not have; `resetAll` must be a boolean when given.
+- **Options** are read as `sdk-wasm` reads them: `resetAll === true` resets all, and a key the
+  session does not know is ignored, as `startSession` ignores one. An `options` that is given and is
+  not an object fails with `nx-ir-options`.
 - **Assignability.** A byte-path session stays assignable to `sdk-wasm`'s `NxSession` without
   `reload` and `itemFailures`, as stage 2 requires, since the two `reload`s take different program
   types; the `type-tests/` gain a check that the result and option types are assignable both ways
@@ -95,29 +99,50 @@ export interface NxSession<R = Uint8Array> {
 
 ### D2. The port is `reload.rs` file for file
 
-A new `session/reload.ts` holds `Compare`, `namesProgram`, `Build`, `refusedByType` and the report's
-assembly, with Rust's names in camelCase, so a reviewer reads the two side by side. `session.ts`
-gains `reload`, and the `Undo` union a reload variant. `engine.ts` gains the reload build's slot
-(`engine.reload: Build | undefined`, as Rust's `engine.reload`), and `engine.seeded` becomes the call
-that asks the build for a new instance's state (D5).
+A new `session/reload.ts` holds `Compare`, `Build`, `refusedByType` and the report's assembly, with
+Rust's names in camelCase, so a reviewer reads the two side by side. `namesProgram` is not ported:
+in Rust it serves only the stress oracle's holders, which TypeScript does not compute (it replays
+the scripts Rust wrote). `session.ts` gains `reload`, and the `Undo` union a reload variant.
+`engine.ts` gains the reload build's slot (`engine.reload: Build | undefined`, as Rust's
+`engine.reload`), and `engine.seeded` becomes the call that asks the build for a new instance's
+state (D5).
+
+The TypeScript engine lives across calls, where Rust makes one per call, so the slot is the one
+piece of reload state that could outlive the reload. It is taken in a `finally` around the build,
+whether the build succeeds or not, and `engine.seeded` with no slot returns `initial`, so no later
+flush seeds an instance from the old tree.
+
+`#run` and `#write` today read the session's own program, tables and engine (`session.ts:540-565`,
+`:625-627`). The reload cannot set those before the swap, so both take them as parameters (the
+program, the `Journaled`, the engine and its schema), with the session's own as the default for
+every other call. The reload passes the new ones and reads of the session only the root, the limits,
+the held root arguments and environment, the sink, the epoch and, for step 2, the old engine and
+tables.
 
 ### D3. The call runs in Rust's order, and touches nothing of the session before the swap
 
-1. `#open(true)`: a broken session may reload (D7). `callEntry()`, the planted-fault point.
-2. **The seeds.** With `resetAll`, none. Otherwise, when inputs are pending, bring the tree up to
-   date under the *old* engine on a fork of `now`: `update(engine)` inside `#run`, with the table
-   mark, the engine's caches (`noteCaches`) and the meter counts (`saveCounts`) taken before and
-   always put back after, whether it succeeds or not, so nothing of it stays. When the update fails
+1. `#open(true)`: a broken session may reload (D7). `callEntry()`, the planted-fault point. The
+   session's `#fuel` is saved here and put back by every failure path below.
+2. **The seeds.** With `resetAll`, none, and no update. Otherwise, when inputs are pending, bring
+   the tree up to date under the *old* engine on a fork of `now`, through the flush's own update
+   path (`#updated`, with its owed runs from the tables' deferred count and its retry), so it
+   succeeds or fails exactly where a flush would; the table mark, the engine's caches
+   (`noteCaches`) and the meter counts (`saveCounts`) are taken before and always put back after,
+   whether it succeeds or not, so nothing of it stays. When the update fails
    with an `NxIrRuntimeError`, the seeds come from `now` as it stands (the old program may hold the
    fault the edit fixes); any other error (a planted fault) is rethrown after the restore. The seeds
    are `reloadStates(live, moduleOf)` of that tree.
 3. **The build**, as the constructor's first build: a new `Live`, a new `Journaled`, a new `Engine`
    for the new program with the session's limits, `attach` and `attachPlace`, tracking and keeping
-   on; `engine.reload` set to a `Build` of the seeds (none with `resetAll`), and `buildRoot` with the
-   held root arguments in the held root environment. The arguments and environment are checked and
-   measured as `startSession` checks them.
-4. **The batch**: `#write(live, ops, true, epoch + 1)` on the byte path, with `maxBatchCells`; the
-   journal of the new tables is cleared, not settled, as after a start.
+   on, all passed to `#run` (D2); `engine.reload` set to a `Build` of the seeds, or, with `resetAll`,
+   left unset, the report then being `{ all: true }` with empty lists; and `buildRoot` with the held
+   root arguments in the held root environment, which the new program checks as `startSession`
+   checks them. They are not measured again for `maxInputSize`: Rust's reload does not measure
+   (`start`, `set_arguments` and `set_environment` do, `mod.rs:432,524,545`), and the values were
+   measured when the host gave them.
+4. **The batch**: `#write` with the new program's tables and schema, as a reset in `epoch + 1`, on
+   the byte path with `maxBatchCells`; the journal of the new tables is cleared, not settled, as
+   after a start.
 5. **The swap**, moves only: with `keepUndo`, the old program, engine, `now`, `flushed`, tables,
    inputs, item failures, epoch, inbound sequence and report go into `Undo { kind: "reload", ... }`;
    without it they are dropped. The new ones go in with `flushed` the new `now`, no inputs, no item
@@ -126,8 +151,10 @@ that asks the build for a new instance's state (D5).
 
 Steps 1 to 4 write only to the fork, to the new tables and to the new engine, and step 2 restores
 what it touched, so a failure or a planted fault before step 5 leaves the session as it was. Fuel:
-`fuelSpent` is the build's fuel, as Rust's reload step reports it; step 2's update is its own call,
-with its own fuel, and its counts are dropped with it.
+after a successful reload `fuelSpent` is the build's fuel, as Rust's reload step reports it; step
+2's update is its own call, with its own fuel, and its counts are dropped with it. A failed reload
+leaves `fuelSpent` as it was, as Rust's leaves `self.fuel` (`mod.rs:1186` sets it only on
+success).
 
 ### D4. Declarations are compared by structure, as `Compare` does, over prepared declarations
 
@@ -155,7 +182,7 @@ has it (open question 3). A union's `propertyTarget` and a component's `stateRec
 `body` are not compared, as Rust does not. `named(name)`, the declarations a value's `$type` may
 name, is every record or case shape of that name and every component or union declared with it, as
 `ProgramData::shapes` and `find` give them; the task ports it from the prepared program's lookup
-tables.
+tables. The value check's treatment of a union case is D11.
 
 ### D5. One new instance's state, as `Engine::reload_state` gives it
 
@@ -168,7 +195,7 @@ field, as today). Outside a reload it returns `initial`. In one, it:
 3. when its component still exists in the old program, compares the two state declarations
    (`Compare.state`: the same names, each with the same type, in any order) and runs the value check
    on each kept value (`Compare.value`: no function, handler, fragment, markup or component
-   descriptor; every record and case declared the same in both programs);
+   descriptor; every record declared the same in both programs; a case as D11 gives it);
 4. normalizes each kept value against the new field's type, as a prop is at a component's boundary,
    in the instance's evaluation context, with the path `<Name> state.<field>`. A refusal by type
    (`refusedByType`: no limit and a code starting `nx-ir-boundary-`, or `nx-ir-function-value`) makes
@@ -177,8 +204,16 @@ field, as today). Outside a reload it returns `initial`. In one, it:
    itself, or only for an instance above), and its `Placed` entry with its reset flag;
 6. returns the kept values in the new declaration's order, or `initial`.
 
-`unmatched` is assembled at the end from the untaken seeds of components with state, in the old
-tree's order. Entries are written with `writtenReloadPath`, qualified where two linked modules
+Steps 3 and 4 run under an instance that already started over too, as Rust's do
+(`reload.rs:735-783`, "This is asked under an instance that started over too"): they decide whether
+the instance is in `changed` (its own declaration or values fail) or in `below`, they spend fuel on
+the defaults a normalization evaluates, and a limit they reach fails the reload although the values
+would be thrown away. An implementation must not skip them when an instance above has reset.
+
+`unmatched` is assembled at the end from the untaken seeds whose component declares state *in the
+old program*, in the old tree's order, as `Build::report` filters them (`reload.rs:670-682`).
+`reactive-runtime` defined "holds state" as old or new for all three lists; for `unmatched` there is
+no new instance to ask, so its sentence is made to say the old program (MODIFIED in this change). Entries are written with `writtenReloadPath`, qualified where two linked modules
 declare a component of the name.
 
 ### D6. Undo, the report and the meter across a program swap
@@ -193,9 +228,18 @@ declare a component of the name.
   before any reload).
 - **The meter** (metered build). The engine's counts are named by the program at take time
   (`Session.internals.takeMeterReport`). So before the program changes, by a reload or an undone
-  reload, the counts not yet taken are named under the old engine and kept as lines; the next
-  `takeMeterReport` gives those lines first and the current program's after, each in its own order,
-  not merged, as Rust's does (deviation 3). A reload adds one flush entry with its ops and cells.
+  reload, the counts not yet taken are named under the engine they were counted by, kept as lines,
+  and that engine's counts are cleared: the old engine comes back on an undo, unlike Rust's per-call
+  counts (`mem::take(&mut self.counted)`, `mod.rs:1076`), and uncleared counts would be reported
+  twice. The next `takeMeterReport` gives the named lines first and the current program's after,
+  each in its own order, not merged, as Rust's does (deviation 3). A reload adds one flush entry with
+  its ops and cells.
+- **The metered internals.** The dump names the objects of every program the session has held
+  (`#opaque` is extended at each swap, not computed once from the first program), and gains the
+  program's entry identity, the report and the named meter lines, so "the dump equals the one
+  before" sees a wrong program. The test copy (`Copy`, `session.ts:424-451`) copies the report and
+  the named lines, and a reload's undo slot gets its own engine with the caches and counts copied
+  (`copyCaches`), as Rust's `Clone` copies `Swapped`; the trees and the program stay shared.
 
 ### D7. Sinks: a reload is a reset frame, and it mends a broken session
 
@@ -207,7 +251,8 @@ session, as during any call; the session is then the new one, and a `reset` mend
 
 A reload is allowed on a broken session and mends it, as `reset` does: the session's state is whole
 (a sink throws only after the call has committed), and the reload writes the whole output in a new
-epoch. `keepUndo` stays refused with a sink, so a sink session cannot undo a reload.
+epoch. The `nx-session-sink` messages (`session.ts:671`, `:688`) say "Call reset() or reload()",
+and `docs/nx-ir-format.md`'s sink section names both. `keepUndo` stays refused with a sink, so a sink session cannot undo a reload.
 `mountSession` needs no new member: the host calls `reload` on the mount's session, and a dispatch a
 factory makes during the reload's replay is flushed after the call returns, as for a reset.
 
@@ -216,27 +261,55 @@ focus, selection and scroll inside the previewed page start over. In the preview
 in the editor, not in the preview, so focus is not lost; the preview's scroll is. Keeping the DOM is
 open question 2.
 
+What a host also needs to know: instances are matched by their ordinal among instances of the same
+component under the same parent, unless keyed (`Inserted` in the corpus). A survey whose questions
+are an unkeyed list of one stateful component hands each answer to the question that now stands at
+its old position after a question is inserted above, with an empty report, since no declaration
+changed. The READMEs and the website page say to key repeated stateful components (a keyed `for`),
+so their state follows them across inserts and moves.
+
 ### D8. Conformance and stress
 
 - **Scripts.** `cut` becomes empty: every script runs to its end. A `reload` step loads the named
   corpus program with `loadProgram` and `link`, calls `reload` with `resetAll` when the step asks,
   applies the batch to a fresh mirror, and compares the batch bytes, fuel, live nodes and items, the
-  meter report and the report with the expected entry. After a failed reload the runner checks the
-  dump equals the dump before the step. A `dispatch` step with `"epoch": "before"` encodes against
-  the epoch before the last reload. The 19 `hot-reload` scripts, `main.nx--Labeled.undo-reload`
-  among them, are the reload's conformance.
+  meter report and the report with the expected entry. A `dispatch` step with `"epoch": "before"`
+  encodes against the epoch before the last reload. The 19 `hot-reload` scripts with a reload step,
+  `main.nx--Labeled.undo-reload` among them, are the reload's conformance.
+- **The runner's bookkeeping** (`session-runner.mjs:340,522-527,552,614-632`), which today knows
+  flushes, resets and their undos:
+  - after a failed reload, the dump equals the dump before the step, and `fuelSpent` is unchanged;
+  - after a successful reload, `settled` is the dump after it (a failed flush later goes back to
+    it), `undoable` is the dump before the step, marked as a reload's, and `lastWrote` is the reload
+    step with the mirror the step replaced, so an undo puts that mirror back;
+  - after an undo of a reload, the dump equals the reload step's `before` with `undo: null`, and the
+    journal is not asserted empty: an undone reload puts back the journal with its first segment
+    (`mod.rs:1271-1278`);
+  - the recording-sink run in `session-api.test.mjs` replaces its mirror at a reload's reset frame.
 - **The sink runs.** `session-api.test.mjs` runs every script on a recording sink and compares its
   calls with the decoded batches; `cutSteps` keeps only `undoFlush`, so reload steps run there too.
 - **Stress.** `build.yml` and `thorough.yml` drop `NX_SESSION_STRESS_NO_RELOAD`: the emitted runs
   keep their same-program reloads, their reloads with inputs pending and their undone reloads, and
   the TypeScript replay compares them as every other step. The TypeScript replay's own
   `NX_SESSION_STRESS_NO_RELOAD` note goes.
-- **Package tests** (`session-api.test.mjs`), each against the dump: a planted fault at the call's
-  entry, during step 2's update, and after the 1st, 10th and last table write of the build leaves
-  the session as it was, and a later flush matches the script's next batch; a failed reload (a root
-  the new program lacks, a division in the new root, `maxBatchCells`) keeps the pending inputs and
-  the undo slot; an undone reload then a dispatch of an old token runs; a reload of a broken sink
-  session mends it; options are checked.
+- **Package tests** (`session-api.test.mjs`) port Rust's `session/reloading.rs` test for test, and
+  the reload cases of `session/undo.rs`, as `specs/future.md` lists them for stage 3. Each is checked
+  against the dump, for both `keepUndo` values where Rust runs both:
+  - planted faults at the call's entry and after every 3rd table write of step 2's update and of the
+    build, and after the last write of each, leave the session as it was, and a later flush matches;
+  - failed reloads (a root the new program lacks, a division in the new root, a refused root
+    argument, `maxFuel`, `maxLiveNodes`, `maxBatchCells`) keep the pending inputs, the undo slot and
+    `fuelSpent`;
+  - a kept value too deep to check: a JavaScript stack overflow in the comparison or the
+    normalization fails the reload naming the `engine` limit, changes nothing, and does not put the
+    instance in `changed`;
+  - under a changed parent, a child whose own declaration changed is in `changed`, not `below`, and
+    a limit reached normalizing a child's values fails the reload (D5);
+  - after a reload, a dispatch that places a new instance at the path of an untaken seed starts it
+    from its defaults (the slot is gone, D2);
+  - an undone reload then a dispatch of an old token runs; a reload mends a broken sink session; an
+    options value that is not an object is refused and an unknown key ignored; a disposed session
+    refuses.
 - **The DOM paths.** The DOM-equivalence test (`packages/web/test/session.test.ts:98`) runs reload
   steps (still no realized item or undo):
   after a reload the `DomSink`'s container equals a `DomApplier`'s fed the reload batch on an empty
@@ -245,9 +318,9 @@ open question 2.
 ### D9. Cost: measured, not gated
 
 A reload costs one full build, a walk of the old tree for the seeds, and the declaration comparison,
-which is cached per declaration for the call. The performance harness gains a `reload` step on the
-`rows` program at 1,000 and 10,000 rows (same program, label edit) and on the `hot-reload` `Page`
-root, reported beside `renderOnce` and `startSession`, with no threshold. The guarded bundle's size
+which is cached per declaration for the call. The performance harness gains a same-program `reload`
+step on the `rows` program at 1,000 and 10,000 rows, and the `hot-reload` to `hot-reload.v2` reload
+of the `Page` root, reported beside `renderOnce` and `startSession`, with no threshold. The guarded bundle's size
 is measured before and after and recorded in *As built*; the estimate is 4 to 7 KB gzipped.
 
 ### D10. A difference from Rust is Rust's first
@@ -257,6 +330,33 @@ not say, or that looks wrong. Such a finding is written here under *As built*, a
 Rust first (code, goldens, requirement) on the same pull request, then matched in TypeScript, never
 kept as a TypeScript-only divergence. A divergence the runner's expected-differences list may hold
 must be one `docs/nx-ir-format.md` documents, as stage 2 requires; none is expected.
+
+### D11. A union case held where no type names its union is data, in both runtimes
+
+The one change to the rule. Rust's runtime keeps a constant union case as `Value::Case { union,
+case }` (`crates/nx-ir-runtime/src/value.rs:146-149`), and `Compare::value` sends it to
+`self.name(new, &case.union)` (`reload.rs:500`), which fails when the union's declaration changed.
+The TypeScript runtime keeps a case as its bare string (`runtime/typescript/src/host.ts:42-48`;
+`typescript-ir-runtime`, "normalizes property union values as constant cases"), so its value check
+cannot see a case where no declared type says the string is one.
+
+Where a declared type names the union (a state field `mode: Mode`, a record field reached from one),
+`Compare.state` already compares the union's declaration, so a changed union resets the instance in
+both runtimes. The two differ only for a case held where no type names its union: an `object` field,
+a sequence of `object`, an open record. There, Rust resets the instance and TypeScript would keep it.
+
+*Decision (recommended, open question 5):* Rust's `Compare::value` treats a case as it treats a
+string, so a case held where no type names its union is data in both runtimes. Its kept value is
+then normalized against the new field's type as any value is, so a case whose new type refuses it
+still resets the instance. `reactive-runtime`'s value-check sentence changes from "every record and
+union case the value holds" to "every record the value holds" (MODIFIED in this change). A new root
+in the `hot-reload` pair pins it: an `object` state field holding a case of a union that `.v2` edits,
+kept in both runtimes. No existing golden is expected to change, since no script holds a case under
+`object`; the regeneration on this pull request shows it.
+
+*The other way:* give the TypeScript check the declared type at each position, so it treats a string
+as a case where a type names a union. It cannot help under `object`, where no type names one, so the
+runtimes would still differ there.
 
 ## Risks / Trade-offs
 
@@ -287,3 +387,6 @@ must be one `docs/nx-ir-format.md` documents, as stage 2 requires; none is expec
    arguments; an edit that changes the root's parameters fails the reload, and the previewer starts
    a new session. *Recommendation:* leave it to stage 4, and if it is needed add it to both runtimes
    in one change (Rust's open question 5).
+5. **A union case under `object` (D11).** *Recommendation:* make it data in Rust too, as D11 says,
+   on this pull request. The alternative leaves the two runtimes different for a case held under
+   `object`, which the conformance runner would then have to list as an expected difference.

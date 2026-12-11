@@ -7,17 +7,19 @@ declaration is unchanged", "A reload reports every instance that started over" a
 changes nothing", and the reload half of "A session undoes its last flush", with the batch bytes,
 fuel, meter counts, report and discarded inputs of the Rust session for the same program, inputs and
 edit. A planted fault at the reload's entry, during its update of the old tree, or after any table
-write of its build SHALL leave the session as it was before the call, as a panic leaves the Rust
-session. A reload SHALL be refused on a disposed session with `nx-session-disposed`. In the metered
+write of its update or its build SHALL leave the session as it was before the call, as a panic
+leaves the Rust session, and a failed reload SHALL leave `fuelSpent` as it was. The reload's seeds
+SHALL be gone when the call returns, whether it succeeded or not: an instance a later flush places
+SHALL start from its initial state. A reload SHALL be refused on a disposed session with `nx-session-disposed`. In the metered
 build, when a reload or an undone reload changes the session's program, the counts not yet taken
 SHALL first be named under the program they were counted under, and the next `takeMeterReport`
 SHALL give those sites first and the current program's after, as the Rust session does.
 
-#### Scenario: A survey keeps its answers across a question edit
-- **WHEN** a session has advanced a wizard to its second step with an answer typed, and the host
-  reloads a program that only changes the first question's text
-- **THEN** the reload batch SHALL show the second step with the answer, and the report's lists SHALL
-  be empty
+#### Scenario: A label edit keeps the count
+- **WHEN** the `hot-reload` script for `Labeled` taps its counter, flushes, taps again and reloads
+  `hot-reload.v2`, which changes only the label
+- **THEN** the reload batch SHALL read the new label with the count both taps gave, the bytes SHALL
+  be the Rust session's, and the report's lists SHALL be empty
 
 #### Scenario: A changed parent resets its children
 - **WHEN** the `hot-reload` script for `Wizards` reloads `hot-reload.v2`
@@ -29,6 +31,11 @@ SHALL give those sites first and the current program's after, as the Rust sessio
   dispatch pending and a flush to undo
 - **THEN** the reload SHALL throw the fault, the session's dump SHALL equal the dump before the call,
   and the next `flush` SHALL write the batch the dispatch gives under the old program
+
+#### Scenario: A flush after a reload seeds nothing
+- **WHEN** a reload leaves an old instance unmatched, and a later dispatch places a new instance of
+  that component at that instance's old reload path
+- **THEN** the new instance SHALL start from its initial state
 
 #### Scenario: Counts taken across a reload
 - **WHEN** a metered session counts a dispatch, is reloaded with a program that removes the
@@ -57,7 +64,7 @@ value, SHALL count as one dispatch batch with the next inbound sequence number, 
 what `dispatch` refuses for the same content, an action that does not fit its action type with
 `nx-ir-dispatch`. `nextDispatchSequence` SHALL be the sequence number the next dispatch batch must
 carry. The metered entry's session SHALL also have `takeMeterReport()`. `reload(program, options?)`
-SHALL take the program forms `startSession` takes and `sdk-wasm`'s `NxReloadOptions`, and SHALL
+SHALL take the program forms `startSession` takes and `sdk-wasm`'s `NxReloadOptions`, read as `sdk-wasm` reads them, and SHALL
 return an object of `sdk-wasm`'s `NxSessionReloaded` shape whose `batch` is, with a sink, what the
 sink's `end` returned; the entries SHALL export `NxReloadOptions`, `NxReloadEntry`, `NxReloadReport`
 and `NxSessionReloaded` with `sdk-wasm`'s names and members. `dispose` SHALL release everything the session holds and
@@ -110,9 +117,10 @@ MAY be called again, and any other member called after it SHALL throw with `nx-s
 - **THEN** it SHALL type-check with no change, and `report.changed` SHALL hold `{ component, module,
   path }` entries
 
-#### Scenario: A reload option the session does not have
-- **WHEN** a host calls `reload(program, { keepState: true })`
-- **THEN** the call SHALL fail with `nx-ir-options` and change nothing
+#### Scenario: Reload options are read as the wasm SDK reads them
+- **WHEN** a host calls `reload(program, { keepState: true })`, and then `reload(program, 5)`
+- **THEN** the first call SHALL ignore `keepState` and keep state as a reload with no options does,
+  and the second SHALL fail with `nx-ir-options` and change nothing
 
 #### Scenario: A disposed session refuses calls
 - **WHEN** a host disposes a session twice and then calls `flush`
@@ -159,7 +167,7 @@ handler tokens, realized item ids, the epoch and the sequence SHALL be the same 
 for the byte path. `keepUndo` with a sink SHALL be refused with `nx-ir-options`, and `realizeItem`
 on a session whose sink does not take realized items SHALL fail with `nx-session-item` and change
 nothing. When a sink throws during replay, the call SHALL throw with `nx-session-sink` and the
-session SHALL be broken: every later call except `reset` and `dispose` SHALL throw with
+session SHALL be broken: every later call except `reset`, `reload` and `dispose` SHALL throw with
 `nx-session-sink`, and a `reset` SHALL write the whole tree to the sink in a new epoch and mend it.
 A reload SHALL be replayed to the sink as a reset is, a `begin` with the next epoch, sequence `0` and
 the reset flag; a reload SHALL be taken by a broken session and SHALL mend it as a `reset` does; a

@@ -44,7 +44,8 @@ record of factories SHALL be the options' `components`, as `DomApplierOptions` n
 - **WHEN** a host reloads the session of a `mountSession` whose page has a factory view, with a
   program that changes a label
 - **THEN** the view's `dispose` SHALL run once, the container SHALL show the new label with the
-  state the reload kept, and the next click SHALL dispatch with a token of the new epoch
+  state the reload kept, and the next click SHALL run the new build's handler and its flush SHALL
+  succeed
 
 #### Scenario: A thousand rows clone one template
 - **WHEN** a start instantiates the `RowView` template 1,000 times on a `DomSink`

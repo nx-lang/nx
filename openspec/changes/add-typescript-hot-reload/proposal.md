@@ -6,10 +6,11 @@ survey, edits a question's text, and sees the edit with the answers kept. Stage 
 with everything but `reload`: its conformance stops each session script at its first `reload` step,
 and the Rust stress runs it replays are written with their reloads left out. Rust has had
 `Session::reload` since `add-hot-reload` (archived 2026-12-07), with a per-component rule modeled on
-React Fast Refresh and 19 corpus scripts that pin its batches and reports.
+React Fast Refresh and 19 corpus scripts with reload steps that pin its batches and reports.
 
 This change is stage 3 of the plan: `reload` on the TypeScript session, byte for byte the Rust
-session's. It is a spec for review; no code is written until the owner accepts it.
+session's, with one change to the rule in both runtimes that the port cannot avoid. It is a spec
+for review; no code is written until the owner accepts it.
 
 ## What Changes
 
@@ -21,6 +22,13 @@ session's. It is a spec for review; no code is written until the owner accepts i
   matched by its reload path, keeps its whole state when its state declaration is unchanged by
   structure across the two programs and every kept value passes the value check, and otherwise
   starts over with every instance below it. Realized items are released, as by `reset`.
+- **One change to the rule, in Rust too:** a constant union case held where no declared type names
+  its union (an `object` state field, an open record) is checked as data, as a string is. The
+  TypeScript runtime holds a case as its bare string and cannot tell it from one there; where a
+  declared type names the union, the state declaration's comparison still covers it in both
+  runtimes. A new corpus root pins it, and `reactive-runtime`'s value-check sentence changes. The
+  report's `unmatched` is reworded to say what Rust does: old instances whose component declares
+  state in the old program.
 - **Types with `sdk-wasm`'s names:** `NxReloadOptions`, `NxReloadEntry`, `NxReloadReport` and
   `NxSessionReloaded`, so a host moves between the two runtimes with the program argument as the
   only difference (a prepared program here, an `NxProgramArtifact` there).
@@ -36,7 +44,8 @@ session's. It is a spec for review; no code is written until the owner accepts i
 - **The meter.** Counts not yet taken are named under the program they were counted under before
   the program changes, and the next `takeMeterReport` gives them first, as Rust's does. A reload adds
   one flush entry.
-- **Conformance.** Every session script runs to its end, the 19 `hot-reload` scripts included, with
+- **Conformance.** Every session script runs to its end, the 19 `hot-reload` scripts with reload
+  steps included, with
   the report and the state after a failed reload compared. The Rust stress runs CI and the nightly
   write for the TypeScript replay keep their reloads and undone reloads
   (`NX_SESSION_STRESS_NO_RELOAD` is dropped from both workflows). The DOM-equivalence test runs the
@@ -60,6 +69,8 @@ None.
 - `typescript-ir-runtime`: the live session gains `reload`; the commit, the sink and the undo cover a
   reload; the session conformance and the differential stress run reload steps; a new requirement
   for the reload itself, bound to `reactive-runtime`'s reload requirements.
+- `reactive-runtime`: the value check treats a union case as data where no type names its union,
+  and `unmatched` names old instances whose component declares state in the old program.
 - `dom-applier`: `DomSink` applies a reload's frame as a reset's, and the two DOM paths agree across
   reload steps.
 
@@ -73,7 +84,10 @@ None.
 - **Tests:** `runtime/typescript/test/session-runner.mjs` (no cut), `session-api.test.mjs`,
   `session-stress.test.mjs`, `type-tests/`; `packages/web` DOM-equivalence test.
 - **CI:** `.github/workflows/build.yml` and `thorough.yml` drop `NX_SESSION_STRESS_NO_RELOAD`.
-- **Rust:** no runtime change. The goldens are not regenerated; a TypeScript difference is fixed in
-  TypeScript, unless it shows a Rust bug, which is then fixed in Rust with its goldens.
+- **Rust:** `crates/nx-ir-runtime/src/session/reload.rs` (`Compare::value` takes a case as a string)
+  and a new root in the `hot-reload`/`hot-reload.v2` corpus pair with its scripts and goldens; the
+  goldens are regenerated and every changed file reviewed (only the new root's are expected). Any
+  other TypeScript difference is fixed in TypeScript, unless it shows a Rust bug, which is then fixed
+  in Rust with its goldens.
 - **Docs:** `runtime/typescript/README.md`, `packages/web/README.md`,
   `sites/website/src/content/docs/reference/concepts/sessions.md`.
