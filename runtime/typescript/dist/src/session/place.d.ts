@@ -43,6 +43,8 @@ export declare function buildRow(engine: Engine, id: Id, position: number, item:
 export declare function rowLen(engine: Engine, row: Id): number;
 /** Runs override `index` of a provide scope, and returns the `$env` entry it gives. */
 export declare function runOverride(engine: Engine, id: Id, index: number): NxCanonicalValue;
+/** The site a run of a leaf's computation is charged at, or `undefined` for a leaf whose run costs nothing. */
+export declare function leafSite(engine: Engine, block: BlockSlot): Site | undefined;
 /** Runs the computation of a leaf, and returns its value. */
 export declare function runLeaf(engine: Engine, id: Id): NxCanonicalValue;
 /** What kind of block a node is. */

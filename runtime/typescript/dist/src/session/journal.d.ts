@@ -122,6 +122,19 @@ export declare class Journaled<T = unknown> {
     /** Whether a computation of slot `id` is marked. */
     holdsMark(live: MarkedTree, id: number): boolean;
     get marksEmpty(): boolean;
+    /** How many computations are owed a run no flush has charged yet. */
+    get deferredCount(): number;
+    isDeferred(at: CompRef): boolean;
+    /**
+     * Notes computations a write reached that would run to the value they hold: none is marked, so
+     * the flush visits none, and each is owed one run. A computation marked later is marked to run
+     * and owed nothing ({@link mark}), and one whose slot is freed is owed nothing either.
+     */
+    defer(ats: readonly CompRef[]): void;
+    /** Takes the computations owed a run, ascending: the flush charges each and they are owed nothing. */
+    takeDeferred(): CompRef[];
+    /** Marks every computation owed a run to run, as the write that reached it would have. */
+    markDeferred(live: MarkedTree): void;
     /** Clears the mark of slot `id`, and returns whether it was marked. */
     clearMarked(id: number): boolean;
     clearBelow(id: number): void;

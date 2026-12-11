@@ -9,9 +9,12 @@ import { fail } from "../image.js";
 import { eachString } from "./commit.js";
 import { internal, sameWritten } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
-import { Mark, compRef } from "./journal.js";
+import { irBodies } from "./bodies.js";
+import { Mark, compIndex, compRef, compSlot } from "./journal.js";
+import { INEXACT } from "./static-reads.js";
 import { CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, } from "./live.js";
-import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
+import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
+const metered = typeof METERED === "undefined" ? true : METERED;
 /** Sets the engine's hooks a flush answers. */
 export function attach(engine) {
     engine.write = (cell, value) => {
@@ -32,12 +35,152 @@ export function write(engine, cell, value) {
     if (sameWritten(held.value, value)) {
         return false;
     }
-    const readers = [...held.readers].sort((left, right) => left - right);
+    const old = held.value;
+    const count = held.readers.size;
+    if (count === 0) {
+        live.setCell(cell, value);
+        return true;
+    }
+    const readers = count === 1 ? [...held.readers] : [...held.readers].sort((left, right) => left - right);
     live.setCell(cell, value);
+    const tables = engine.tables;
+    // An exact read is run again only where the write changes what it gives (`runsToSame`).
+    const exact = engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
+    let deferred;
     for (const reader of readers) {
-        engine.tables.mark(live, reader, Mark.run);
+        if (exact && tables.markOf(reader) === Mark.clean && runsToSame(engine, reader, cell, old, value)) {
+            (deferred ??= []).push(reader);
+        }
+        else {
+            tables.mark(live, reader, Mark.run);
+        }
+    }
+    if (deferred !== undefined) {
+        tables.defer(deferred);
     }
     return true;
+}
+/** The slots of the exact read {@link runsToSame} runs, bound from the cells of its record. */
+const exactFrame = [];
+/**
+ * Whether the computation `reader`, which read `cell`, gives what it holds now that the cell went
+ * from `old` to `now`: it is the exact read of an `if` or of a leaf (`static-reads.ts`), every slot
+ * it reads is a cell of its record, and run over those cells with the old value and with the new
+ * it answers the same boolean, or the same text, boolean or number, which is what its block holds.
+ *
+ * <para>Such a computation is not marked. Marked, it would be visited by the next flush, run
+ * again, charged one run at its site, and found to give what it held, with nothing written. So the
+ * write notes it as owed that run (`Journaled.defer`) and the flush charges the run without making
+ * it ({@link chargeDeferred}): the fuel, the meter's counts and the batch are the ones the mark
+ * gives. A row whose class compares its id with the selection is the case: a selection change
+ * reaches every row and changes two (the design's *As built (part C3)* of add-typescript-session).</para>
+ *
+ * <para>The cells of a record are in the order of the read's slots whenever the read is definite:
+ * an exact read that answers binds every slot it names, and each bound slot has its cell. What
+ * the block holds is compared with the answer over the old value, so a record that is not the
+ * read's own defers nothing.</para>
+ */
+function runsToSame(engine, reader, cell, old, now) {
+    if (compIndex(reader) !== 0) {
+        return false;
+    }
+    const live = engine.live;
+    const id = compSlot(reader);
+    const block = live.block(id);
+    if (block === undefined || live.running === id) {
+        return false;
+    }
+    const content = block.content;
+    let read;
+    let condition;
+    if (content.kind === "if") {
+        condition = engine.statics.condition(block.linked, block.node);
+        read = condition?.read;
+    }
+    else if (content.kind === "leaf" && !block.listed && content.items.length === 1 && content.items[0].placed.kind === "inline") {
+        read = engine.statics.exact(block.linked, block.node);
+    }
+    if (read === undefined) {
+        return false;
+    }
+    const slots = read.slots;
+    const cells = block.comp.cells;
+    const count = slots.length;
+    if (count === 0 || cells.length !== count) {
+        return false;
+    }
+    let written = -1;
+    let bound = true;
+    for (let index = 0; index < count; index += 1) {
+        const ref = cells[index];
+        if (ref === cell) {
+            written = index;
+        }
+        else {
+            const other = live.cell(ref);
+            if (other === undefined) {
+                bound = false;
+                break;
+            }
+            exactFrame[slots[index]] = other.value;
+        }
+    }
+    let before = INEXACT;
+    let after = INEXACT;
+    if (bound && written >= 0) {
+        exactFrame[slots[written]] = old;
+        before = read.run(exactFrame);
+        if (before !== INEXACT) {
+            exactFrame[slots[written]] = now;
+            after = read.run(exactFrame);
+        }
+    }
+    for (let index = 0; index < count; index += 1) {
+        exactFrame[slots[index]] = undefined;
+    }
+    if (before === INEXACT || after === INEXACT) {
+        return false;
+    }
+    if (condition !== undefined && content.kind === "if") {
+        return typeof before === "boolean" && before === after && (before ? condition.then : condition.otherwise) === content.taken;
+    }
+    if (content.kind !== "leaf") {
+        return false;
+    }
+    switch (typeof before) {
+        case "string":
+        case "boolean":
+            return before === after && content.items[0].value === before;
+        case "number":
+            // A NaN is the same as nothing, and `-0` is not `0`.
+            return Object.is(before, after) && before === before && Object.is(content.items[0].value, before);
+        default:
+            return false;
+    }
+}
+/**
+ * Charges the runs the flush owes: each computation a write noted and nothing marked since is
+ * charged the run a mark would have made, at the site that run is charged at.
+ */
+export function chargeDeferred(engine) {
+    const tables = engine.tables;
+    if (tables.deferredCount === 0) {
+        return;
+    }
+    const live = engine.live;
+    for (const at of tables.takeDeferred()) {
+        const block = live.block(compSlot(at));
+        if (block === undefined) {
+            return internal("A computation owed a run is gone.");
+        }
+        const site = block.content.kind === "if" ? block.site : leafSite(engine, block);
+        if (site !== undefined) {
+            engine.meter.holeRun(site);
+        }
+        if (metered) {
+            engine.exactReads += 1;
+        }
+    }
 }
 /** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
 export function markEntries(engine, source, old, now, around) {
@@ -50,7 +193,14 @@ function hasWork(engine, id) {
 }
 /** Runs every marked computation of the tree, from the root. */
 export function update(engine) {
+    const tables = engine.tables;
+    if (tables.deferredCount > 0 && (engine.runDeferred || engine.live.firstItem() !== undefined)) {
+        // A realized item's content fails by itself, with the fuel spent when it is reached, and a
+        // flush that failed is run again as its marks alone give it: every run owed is made.
+        tables.markDeferred(engine.live);
+    }
     visit(engine, ROOT);
+    chargeDeferred(engine);
     if (hasWork(engine, ROOT)) {
         return internal("A flush left a computation marked.");
     }

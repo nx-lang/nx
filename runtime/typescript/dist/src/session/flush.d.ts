@@ -31,6 +31,11 @@ export declare function attach(engine: Engine): void;
  * nothing; another marks every reader to run. Returns whether the value changed.
  */
 export declare function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): boolean;
+/**
+ * Charges the runs the flush owes: each computation a write noted and nothing marked since is
+ * charged the run a mark would have made, at the site that run is charged at.
+ */
+export declare function chargeDeferred(engine: Engine): void;
 /** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
 export declare function markEntries(engine: Engine, source: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean): void;
 /** Runs every marked computation of the tree, from the root. */

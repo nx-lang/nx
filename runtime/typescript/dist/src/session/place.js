@@ -211,13 +211,17 @@ export function runOverride(engine, id, index) {
     engine.record(compRef(id, index + 1));
     return value;
 }
-/** Runs the computation of a leaf, and returns its value. */
-export function runLeaf(engine, id) {
-    const block = blockAt(engine, id);
+/** The site a run of a leaf's computation is charged at, or `undefined` for a leaf whose run costs nothing. */
+export function leafSite(engine, block) {
     // A construction and deferred markup are no computation of the leaf's: the first costs nothing
     // here, and the second charges its own capture.
     const kind = engine.statics.classOf(block.module, block.node);
-    const at = block.body || kind === Class.block || kind === Class.hole ? block.site : undefined;
+    return block.body || kind === Class.block || kind === Class.hole ? block.site : undefined;
+}
+/** Runs the computation of a leaf, and returns its value. */
+export function runLeaf(engine, id) {
+    const block = blockAt(engine, id);
+    const at = leafSite(engine, block);
     const exact = engine.bodies === irBodies ? engine.statics.exact(block.linked, block.node) : undefined;
     if (exact !== undefined) {
         const found = runExact(engine, block, at, exact);

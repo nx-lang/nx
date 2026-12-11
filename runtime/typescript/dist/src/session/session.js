@@ -404,6 +404,40 @@ class Session {
         }
     }
     /**
+     * Runs the update of a flush or a reset over `live`, a fork of what `held` holds.
+     *
+     * <para>A write may have deferred runs: computations it reached that give what they hold, which
+     * the flush charges and does not make (`flush.ts`, `runsToSame`). The fuel they cost is then
+     * charged when the tree has been visited, and a flush that succeeds has spent what the runs
+     * themselves would have and written the same. One that fails may not have failed where the
+     * runs would have made it fail: they spend fuel in the order of the tree. So a flush that owed
+     * runs and failed is run once more over a new fork, given by `again`, with every run it owed
+     * marked to be made, and what that gives, a failure or a batch, is the call's. `#run` has by
+     * then undone the tables to where the call began and put back the meter's counts and the
+     * engine's caches.</para>
+     */
+    #updated(held, live, work, again) {
+        const owed = this.#tables.deferredCount > 0;
+        try {
+            return this.#run(held.environment, live, () => undefined, undefined, work);
+        }
+        catch (error) {
+            if (!owed || !(error instanceof NxIrRuntimeError)) {
+                throw error;
+            }
+        }
+        const fork = held.live.fork();
+        again(fork);
+        const engine = this.#engine;
+        engine.runDeferred = true;
+        try {
+            return this.#run(held.environment, fork, () => undefined, undefined, work);
+        }
+        finally {
+            engine.runDeferred = false;
+        }
+    }
+    /**
      * Commits the ops of a call over `live`: numbers what they use, checks them, and on the byte
      * path writes the batch and checks its size. The node id runs the call freed are free after.
      */
@@ -774,7 +808,7 @@ class Session {
             return undefined;
         }
         const held = this.#now;
-        const live = held.live.fork();
+        let live = held.live.fork();
         const epoch = this.#epoch;
         const sequence = live.sequence;
         let ops;
@@ -784,11 +818,11 @@ class Session {
         const counts = this.#engine.meter.saveCounts();
         const caches = this.#engine.noteCaches();
         try {
-            ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
+            ops = this.#updated(held, live, (engine) => {
                 update(engine);
                 failures = engine.itemFailures.map(([item, error]) => ({ item, diagnostics: error.diagnostics }));
                 return finish(engine);
-            });
+            }, (again) => (live = again));
             const mark = this.#tables.position;
             try {
                 written = this.#write(live, ops, false, epoch);
@@ -815,7 +849,7 @@ class Session {
     reset() {
         this.#open(true);
         const held = this.#now;
-        const live = held.live.fork();
+        let live = held.live.fork();
         const epoch = this.#epoch + 1;
         let ops;
         let written;
@@ -824,7 +858,7 @@ class Session {
         const counts = this.#engine.meter.saveCounts();
         const caches = this.#engine.noteCaches();
         try {
-            ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
+            ops = this.#updated(held, live, (engine) => {
                 update(engine);
                 failures = engine.itemFailures.map(([item, error]) => ({ item, diagnostics: error.diagnostics }));
                 resetOutput(engine);
@@ -832,7 +866,7 @@ class Session {
                 // The runs a reset gave up are free already.
                 engine.released = [];
                 return all;
-            });
+            }, (again) => (live = again));
             const mark = this.#tables.position;
             try {
                 written = this.#write(live, ops, true, epoch);

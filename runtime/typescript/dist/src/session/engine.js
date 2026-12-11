@@ -777,6 +777,8 @@ export class Engine {
     #lastTable;
     /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
     exactReads = 0;
+    /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
+    runDeferred = false;
     constructor(program, limits, evaluation, bodies) {
         this.program = program;
         this.limits = limits;

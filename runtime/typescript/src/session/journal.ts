@@ -103,7 +103,10 @@ type Entry<T> =
   | { readonly k: "unmarked"; readonly id: number }
   | { readonly k: "below"; readonly id: number }
   | { readonly k: "notBelow"; readonly id: number }
-  | { readonly k: "comp"; readonly at: CompRef; readonly old: number | undefined };
+  | { readonly k: "comp"; readonly at: CompRef; readonly old: number | undefined }
+  | { readonly k: "deferred"; readonly ats: readonly CompRef[] }
+  | { readonly k: "undeferred"; readonly at: CompRef }
+  | { readonly k: "charged"; readonly old: Set<CompRef> };
 
 /** Whether a record's inputs may depend on one of `keys`; with no keys, on anything of the environment. */
 export function readsAny(inputs: readonly KeptInput[], keys: ReadonlySet<string> | undefined): boolean {
@@ -149,6 +152,11 @@ export class Journaled<T = unknown> {
   #marked = new Set<number>();
   #below = new Set<number>();
   #comps = new Map<CompRef, number>();
+  /**
+   * The computations a write reached whose value it did not change ({@link Journaled.defer}): each
+   * is owed the run the mark would have given it, which the flush charges without making it.
+   */
+  #deferred = new Set<CompRef>();
   // The journal.
   #records: Entry<T>[] = [];
   #settled = 0;
@@ -454,7 +462,62 @@ export class Journaled<T = unknown> {
   }
 
   get marksEmpty(): boolean {
-    return this.#marked.size === 0 && this.#below.size === 0 && this.#comps.size === 0;
+    return this.#marked.size === 0 && this.#below.size === 0 && this.#comps.size === 0 && this.#deferred.size === 0;
+  }
+
+  // ---------------------------------------------------------------------------- deferred runs
+
+  /** How many computations are owed a run no flush has charged yet. */
+  get deferredCount(): number {
+    return this.#deferred.size;
+  }
+
+  isDeferred(at: CompRef): boolean {
+    return this.#deferred.size > 0 && this.#deferred.has(at);
+  }
+
+  /**
+   * Notes computations a write reached that would run to the value they hold: none is marked, so
+   * the flush visits none, and each is owed one run. A computation marked later is marked to run
+   * and owed nothing ({@link mark}), and one whose slot is freed is owed nothing either.
+   */
+  defer(ats: readonly CompRef[]): void {
+    const added: CompRef[] = [];
+    for (const at of ats) {
+      if (!this.#deferred.has(at)) {
+        this.#deferred.add(at);
+        added.push(at);
+      }
+    }
+    if (added.length > 0) {
+      this.#push({ k: "deferred", ats: added });
+    }
+  }
+
+  #undefer(at: CompRef): boolean {
+    if (this.#deferred.size === 0 || !this.#deferred.delete(at)) {
+      return false;
+    }
+    this.#push({ k: "undeferred", at });
+    return true;
+  }
+
+  /** Takes the computations owed a run, ascending: the flush charges each and they are owed nothing. */
+  takeDeferred(): CompRef[] {
+    const old = this.#deferred;
+    if (old.size === 0) {
+      return [];
+    }
+    this.#deferred = new Set();
+    this.#push({ k: "charged", old });
+    return [...old].sort((left, right) => left - right);
+  }
+
+  /** Marks every computation owed a run to run, as the write that reached it would have. */
+  markDeferred(live: MarkedTree): void {
+    for (const at of this.takeDeferred()) {
+      this.mark(live, at, Mark.run);
+    }
   }
 
   #setMarked(id: number): void {
@@ -504,6 +567,10 @@ export class Journaled<T = unknown> {
 
   /** Marks a computation, and its slot for the flush to visit. A mark never lowers the one it has. */
   mark(live: MarkedTree, at: CompRef, mark: number): void {
+    // A computation owed a run was reached by a write that marks to run.
+    if (this.#undefer(at)) {
+      mark = Mark.run;
+    }
     if (live.compOf(at) === undefined || this.markOf(at) >= mark) {
       return;
     }
@@ -573,6 +640,7 @@ export class Journaled<T = unknown> {
     const count = live.computations(id);
     for (let index = 0; index < count; index += 1) {
       this.clearMark(compRef(id, index));
+      this.#undefer(compRef(id, index));
     }
     this.clearMarked(id);
     this.clearBelow(id);
@@ -606,6 +674,17 @@ export class Journaled<T = unknown> {
         } else {
           this.#comps.set(record.at, record.old);
         }
+        return;
+      case "deferred":
+        for (const at of record.ats) {
+          this.#deferred.delete(at);
+        }
+        return;
+      case "undeferred":
+        this.#deferred.add(record.at);
+        return;
+      case "charged":
+        this.#deferred = record.old;
         return;
       case "string":
         if (record.old === undefined) {
@@ -711,6 +790,7 @@ export class Journaled<T = unknown> {
           marked: [...tables.#marked].sort((left, right) => left - right),
           below: [...tables.#below].sort((left, right) => left - right),
           comps: [...tables.#comps].sort((left, right) => left[0] - right[0]),
+          deferred: [...tables.#deferred].sort((left, right) => left - right),
           journal: [tables.#records.length, tables.#settled],
         };
       },
@@ -731,6 +811,7 @@ export class Journaled<T = unknown> {
         copy.#marked = new Set(tables.#marked);
         copy.#below = new Set(tables.#below);
         copy.#comps = new Map(tables.#comps);
+        copy.#deferred = new Set(tables.#deferred);
         copy.#records = tables.#records.map((record) =>
           (record.k === "release" ? { ...record, held: { ...record.held } } : record));
         copy.#settled = tables.#settled;
