@@ -2008,6 +2008,42 @@ check("a copy of a session owes no run of the session's after each undoes a flus
   equal([copy.fuelSpent, tables(copy)], [before.fuelSpent, tables(before)], "the fuel and the tables");
 });
 
+check("a copy of a session keeps its own noted strings after each undoes a flush (RF93)", () => {
+  // An update notes the labels it replaces; the flush that checks them journals the noted list.
+  const { session, mirror } = open("rows", "Page", { count: 12 }, { keepUndo: true });
+  session.dispatch(tap(session, mirror, 2));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 2));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  const copy = $session.clone(session);
+  session.undoFlush();
+  session.dispatch(tap(session, mirror, 4));
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  copy.undoFlush();
+  assertUndone(copy, before, "the copy");
+});
+
+check("a copy of a session keeps its own tables after each undoes a reset (RF93)", () => {
+  const { session, mirror } = open("rows", "Page", { count: 12 }, { keepUndo: true });
+  session.dispatch(tap(session, mirror, 2));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  const before = $session.clone(session);
+  const first = copyMirror(mirror);
+  session.reset();
+  const copy = $session.clone(session);
+  session.undoFlush();
+  copy.undoFlush();
+  // The session goes on and gives new strings ids; the copy's tables must not see them.
+  session.dispatch(tap(session, mirror, 2));
+  assert(session.flush() !== undefined, "the flush writes a batch");
+  assertUndone(copy, before, "the copy");
+  for (const held of [copy, before]) {
+    held.dispatch(tap(held, first, 2));
+  }
+  equal(hex(copy.flush()), hex(before.flush()), "the copy's flush");
+});
+
 check("undo.rs: a_session_keeps_no_undo_by_default", () => {
   const { session, mirror } = open("session-updates", "Counter");
   for (let round = 0; round < 2; round += 1) {

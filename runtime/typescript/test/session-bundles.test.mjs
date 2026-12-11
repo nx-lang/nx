@@ -64,7 +64,7 @@ check("the guarded bundle holds no meter attribution code and no per-site table"
 // What only a test's dump and copy of a session need: the keys the dump writer gives an object of
 // the program, one seen twice, a map and bytes; a key each of the dumps of the node runs, the kept
 // store, the tables and the engine's caches; and the journal's whole copy.
-const testOnly = ["$program", "$seen", "$map", "$bytes", "nextFresh:", "orphans:", "journal:[", "extended:", '.k==="release"?{', "<not written>"];
+const testOnly = ["$program", "$seen", "$map", "$bytes", "nextFresh:", "orphans:", "journal:[", "extended:", 'case"release":return{', "<not written>"];
 
 check("the guarded bundle holds no dump writer and no copy path of a session (RF54)", () => {
   for (const mark of testOnly) {

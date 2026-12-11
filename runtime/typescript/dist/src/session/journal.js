@@ -687,10 +687,40 @@ export class Journaled {
                 copy.#below = new Set(tables.#below);
                 copy.#comps = new Map(tables.#comps);
                 copy.#deferred = new Set(tables.#deferred);
-                copy.#records = tables.#records.map((record) => (record.k === "release" ? { ...record, held: { ...record.held } } : record));
+                copy.#records = tables.#records.map(copiedRecord);
                 copy.#settled = tables.#settled;
                 return copy;
             },
         }
         : undefined;
+}
+/**
+ * A journal record as a copy made by the test `clone` holds it: a record whose undo installs or
+ * changes an object of the tables gets its own, so that the session and its copy share nothing a
+ * later write changes (RF91, RF93).
+ */
+function copiedRecord(record) {
+    switch (record.k) {
+        case "release":
+            return { ...record, held: { ...record.held } };
+        case "checked":
+            return { ...record, noted: [...record.noted] };
+        case "reset": {
+            const old = record.old;
+            return {
+                ...record,
+                old: {
+                    ...old,
+                    strings: new Map(old.strings),
+                    types: new Map(old.types),
+                    typeKeys: [...old.typeKeys],
+                    templates: new Map(old.templates),
+                    noted: [...old.noted],
+                    tokens: new Map(old.tokens),
+                },
+            };
+        }
+        default:
+            return record;
+    }
 }
