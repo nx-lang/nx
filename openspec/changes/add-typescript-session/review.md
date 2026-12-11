@@ -4303,7 +4303,7 @@ At `5a578d19`. The planted directories were removed and `git status` was clean a
 
 ## New Findings Discovered During 2026-12-11 21:12 Verification
 
-### 🟡 Fixed - RF100 The RF94 fix left its edited lines unwrapped, and task 14.8 still says "explained"
+### 🟢 Verified - RF100 The RF94 fix left its edited lines unwrapped, and task 14.8 still says "explained"
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4344,3 +4344,10 @@ At `c2280c7b`. The planted directories were removed and `git status` was clean a
 - **RF100:** The two RF94 paragraphs of *As built (gate re-run after part C3, task 14.8)* and the
   README paragraph on `parts` are rewrapped at 100 characters; task 14.8 now says remove's slower
   total "has a likely cause there, not yet confirmed".
+
+## Verification 2026-12-11 (RF100)
+
+At `8316b992`: no added line in design.md, tasks.md or the README is over 100 characters, and
+task 14.8 says "a likely cause". Text-only, checked mechanically.
+
+- **Verified (1):** RF100.
