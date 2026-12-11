@@ -4000,7 +4000,7 @@ the 2.4 target) and the commits (`0b8de718`, `765e9297`) match the JSON. Questio
 at 1.11 to 1.26x" and "6.53 MB against 4.65" match, and nothing contradicts *As built (part C3)*
 except as RF96 and RF97 say.
 
-### 🟡 Fixed - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
+### 🔴 Open - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
 
 - **Severity:** Medium
 - **Confidence:** High (from the two results files)
@@ -4034,8 +4034,39 @@ except as RF96 and RF97 say.
   the 13.2 run's TypeScript columns met is inferred. For that the harness now writes each row's
   `parts` (style, layout, pre-paint, paint, collections, idle) and keeps traces with `--traces
   <dir>`. Question 16 says the acceptance read the row as noise and points to the section.
+- **Verification:** Reopened, for the confidence of the conclusion only. What holds: the run
+  medians, the script figures and "total less script is 13.3 to 14.2 ms in every column of both
+  runs but two (8.3 and 8.6)" match the two JSON files, and that last fact is good evidence that
+  the 13.2 run's TypeScript columns were the outliers, not the re-run's. The harness change is
+  right (below). What does not hold is the certainty:
+  - No setup showed the head slower than 0b8de718. In the container's normal run the head is
+    faster (65.4 to 53.8 ms), and in the artificial one (rows past the 100th hidden, no slowdown)
+    also faster (14.6 to 11.6) and faster than React, the opposite of the Mac. The artificial run
+    shows that the total can fall as script rises; it does not show that this is what happened
+    on the Mac.
+  - "Every column of the 13.2 run is in groups about 4 to 6 ms apart" is true of the byte path
+    (13.3 to 16.9, then 11 at 18.6 to 20.6) and `sdk-wasm` (10 at 11.6 to 13.6, most at 16 to 17,
+    7 at 18.7 to 19.4). React's iterations (13.7 to 17.6, with 3 below and 3 above) and Solid's
+    are a continuous spread with tails, and `DomSink`'s are 13.6 to 16.5 with 4 at 17.7 to 21.1.
+  - So the design text's "So the cause is in the measure ..., not in the engine or the sink",
+    "no change to them would bring the 0.94 back except running longer" and "The 1.15x is
+    therefore a figure of this harness on this machine at this script time" state a hypothesis as
+    a finding, and question 16 says the section "now gives the cause".
+  Still to do: say that frame-slot timing is the likely explanation, consistent with the Mac's
+  medians and with the container's artificial setup but not reproduced (no setup made the head
+  slower) and to be confirmed by a Mac run with `parts`; narrow the groups sentence to the
+  columns where it holds; drop "except running longer"; and in question 16 write "a likely
+  cause". The rest of the paragraph can stay.
+  The harness: `parts` and `idle` are computed from the trace after `stopTracing`, and the
+  traces are written after it, outside the measured window, so the timings are as before (the
+  total and script code is unchanged). A run of `--apps react,nx-sink --rows 06_remove-one-1k
+  --iterations 3 --traces /tmp/tr` wrote six traces named `<app>-<row>-<n>.json` and `parts` per
+  row (`DomSink` style 6.2, layout 10.7, pre-paint 17.9, paint 8.0, gc 1.2, idle 0.01 ms). Each
+  part is the median over iterations taken separately, which the comment says. No test covers
+  `parts` or `--traces` (`harness.test.mjs` checks neither); acceptable for a diagnostic. The
+  README's new sentence leaves one line of 142 characters (the file has others).
 
-### 🟡 Fixed - RF95 `no_spec_paths_differ_only_by_case` does not see directories that differ only by case, and cannot fail where the clash matters
+### ✅ Verified - RF95 `no_spec_paths_differ_only_by_case` does not see directories that differ only by case, and cannot fail where the clash matters
 
 - **Severity:** Low
 - **Confidence:** High (read from the test; not run on a case-insensitive volume)
@@ -4065,8 +4096,15 @@ except as RF96 and RF97 say.
   beside `runtime/rows/b.json` is named; `case_clashes_cover_files_and_directories` tests it.
   Not done: the Unicode folding of APFS and NTFS (no name reaches it) and a check in the script
   writer.
+- **Verification:** `cargo test -p nx-ir-runtime --test session_scripts`: 6 passed. With
+  `specs/ir-conformance/zzTest/a.txt` and `specs/ir-conformance/ZZtest/b.txt` staged, the test
+  fails naming `["specs/ir-conformance/ZZtest", "specs/ir-conformance/zzTest"]`; with
+  `GIT_DIR=/nonexistent` (git fails, so the disk walk) it fails on the same pair under `specs/`,
+  and passes once they are removed. `case_clashes` records every prefix, so directories are
+  covered at every depth, and the new unit test pins files, directories with no common file and
+  nested pairs. One gap, RF99: in the git mode the two files left untracked pass.
 
-### 🟡 Fixed - RF96 `design.md` has two decisions named D14
+### ✅ Verified - RF96 `design.md` has two decisions named D14
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4082,7 +4120,7 @@ except as RF96 and RF97 say.
   *As built (part C3)* item 3, *As built (gate re-run)* and question 16. The conformance D14 and
   its citations are as they were.
 
-### 🟡 Fixed - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
+### 🔴 Open - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4106,8 +4144,20 @@ except as RF96 and RF97 say.
   compiled handler bodies (stage 5); its typed-array item says gate 4 also needs less engine code.
   *As built (part C3)* says "Compiled handler bodies (stage 5)"; the gate re-run paragraph and
   question 16 say gate 4 needs both.
+- **Verification:** Reopened for one figure. The lean session, compiled handler bodies (stage 5)
+  and "gate 4 needs both" are in D10's *Later*, *As built (part C3)*, the gate re-run paragraph
+  and question 16, and agree. But the new typed-array item says "about two thirds of the heap gap
+  is slot records and one third is the engine's compiled code", and the lean-session item "slot
+  records as two thirds of the heap gap". Part C3's own profile (*As built (part C3)*, *Heap*)
+  gives about 1.3 MB of compiled code (2.09 against 0.81 MB) in a gap of about 1.9 (6.6 against
+  4.7): two thirds code. The rest is the rows' extra 1.0 to 1.2 KB each, of which block slots and
+  their arrays are only part, so "slot records" is not the whole of it either. The split was
+  copied from *As built (part C3)*'s summary ("a gap that is one third compiled code and two
+  thirds slot records", `design.md:2375`), which already contradicted the profile above it.
+  Still to do: make the three places agree with the profile (about two thirds compiled code, the
+  rest per-row records), or correct the profile if it is the one that is wrong.
 
-### 🟡 Fixed - RF98 Small inaccuracies in the two gate-run sections and their tasks
+### ✅ Verified - RF98 Small inaccuracies in the two gate-run sections and their tasks
 
 - **Severity:** Low
 - **Confidence:** High
@@ -4137,6 +4187,12 @@ except as RF96 and RF97 say.
   as the JSON has it and says the window and the cause of `dirty` are not in the JSON. The heap
   row's ratio cells are empty and the text gives 6.59 before. Task 13.2's note is updated and 14.8
   has one. Not done: the run's start and end time in the JSON.
+- **Verification:** The re-run section says the same machine, browser and Node on a newer OS
+  build (`darwin 27.2.0` against `27.0.0`, as the JSON has them) and that absolute ms do not
+  compare across the runs; the 13.2 section gives the kernel release and says the window and the
+  `dirty` cause are not in the JSON. The heap row's ratio cells are empty and 6.59 is in the
+  text. Task 13.2's note records the decision and 14.8 has a note with the result. Leaving the
+  run's times out of the JSON is fine.
 
 ## Verification 2026-12-11 20:11 (RF88)
 
@@ -4165,3 +4221,45 @@ status` was clean afterwards.
 | RF96 | Low | High | Two decisions are headed D14 (conformance and stress; part C3), and both are cited as D14 |
 | RF97 | Low | High | Question 16's follow-ups: the lean session is recorded nowhere else, "Stage-2 compilation" against "stage 5", and gate 4 needs code size as well as the packed tree |
 | RF98 | Low | High | The re-run was on a different OS build than "the same machine" says; megabytes under ratio columns; task 13.2's note is stale and 14.8 has none |
+
+## New Findings Discovered During 2026-12-11 21:06 Verification
+
+### 🔴 Open - RF99 The case-clash test no longer sees golden files that are not yet tracked
+
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** `no_spec_paths_differ_only_by_case` takes `git ls-files -z` whenever git works,
+  and that lists tracked files only. Before RF95's fix the test walked the disk, so on Linux a
+  developer who added a root to `FUNCTION_ROOTS` and ran with `NX_UPDATE_CORPUS=1` saw the
+  clash at once. Now it passes until the files are staged: with
+  `specs/ir-conformance/zzTest/a.txt` and `specs/ir-conformance/ZZtest/b.txt` untracked the test
+  passes, and it fails once they are added. CI checks the committed tree, so the merge is still
+  stopped; the loss is the early, local signal at the moment the clash is written.
+- **Recommendation:** Take `git ls-files -z --cached --others --exclude-standard`, which adds the
+  untracked files that are not ignored; on a case-insensitive volume the untracked pair has
+  already been merged, as before, and the tracked ones are still compared.
+
+## Verification 2026-12-11 21:06 (RF94 to RF98)
+
+At `5a578d19`. The planted directories were removed and `git status` was clean afterwards.
+
+**Run:**
+- `cargo test -p nx-ir-runtime --test session_scripts`: 6 passed; with a planted directory pair
+  staged it fails, untracked it passes (RF99), and with `GIT_DIR=/nonexistent` (the disk walk)
+  it fails on the pair and passes without it.
+- `packages/web` `CHROME=/opt/pw-browsers/chromium pnpm test`: exit 0, no `not ok`, 6 of 6 in the
+  last group.
+- `node scripts/bench-jfb.mjs --apps react,nx-sink --rows 06_remove-one-1k --iterations 3
+  --memory 1 --out /tmp/rf94.json --traces /tmp/tr`: six traces and `parts` per row.
+- The remove row of `2026-12-11.json` and `2026-12-11-2.json` (run medians, per-iteration
+  totals, script) read with Python against the design text.
+- `openspec validate`: not run (no `openspec` on this machine).
+
+- **Verified (3):** RF95, RF96, RF98.
+- **Reopened (2):** RF94 (the cause is stated as found; it is a likely, unreproduced
+  explanation), RF97 (the heap split is the wrong way round against part C3's profile).
+- **New (1):** RF99 Low.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF99 | Low | High | The case-clash test reads tracked files only, so a clash just written by `NX_UPDATE_CORPUS=1` passes until it is staged |
