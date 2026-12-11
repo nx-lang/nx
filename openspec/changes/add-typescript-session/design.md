@@ -2371,6 +2371,33 @@ Not done, with the reason:
   rejected, because a wrapper made late would need the positions of siblings that list ops may
   have moved.
 
+### As built (gate re-run after part C3, task 14.8)
+
+Run on the owner's Mac (the same machine and browser as task 13.2) at 765e9297, five full runs,
+2026-12-11: `packages/web/bench/jfb/results/2026-12-11-2.json`. Median ms from click to paint;
+script ms in brackets:
+
+| Row | React 19 | Solid | `DomSink` | / React (13.2) | / React (now) |
+| --- | --- | --- | --- | --- | --- |
+| create 1k rows | 19.9 [4.8] | 17.8 | 21.9 [6.9] | 1.17 | 1.11 |
+| replace all 1k rows | 21.1 [7.2] | 17.5 | 24.1 [9.5] | 1.16 | 1.14 |
+| update every 10th (4x) | 12.3 [2.8] | 22.9 | 15.5 [7.0] | 1.98 | 1.26 |
+| select a row (4x) | 8.9 [1.5] | 9.7 | 9.5 [2.6] | 1.40 | 1.06 |
+| swap rows (4x) | 66.4 [13.4] | 21.3 | 17.0 [6.9] | 0.36 | 0.26 |
+| remove a row (2x) | 14.2 [0.9] | 14.2 | 16.4 [3.0] | 0.94 | 1.15 |
+| create 10k rows | 256.2 [106.3] | 167.5 | 207.8 [57.8] | 0.86 | 0.81 |
+| append 1k to 1k | 21.2 [4.9] | 19.7 | 23.9 [7.8] | 1.20 | 1.13 |
+| clear 1k rows (4x) | 12.3 [10.7] | 9.1 | 12.4 [11.3] | 1.14 | 1.00 |
+| JS heap after 1k rows (MB) | 4.65 | 3.02 | 6.53 | 6.59 | 6.53 |
+
+Gate 1 passes at 1.09x Solid (1.28 before part C3) and gate 2 at 0.92x React (1.05). Gate 3 misses
+on five rows, from 1.11x (create 1k) to 1.26x (update every 10th); remove went from 0.94 to 1.15x,
+within its run-to-run range (11.8 to 17.0 ms) but its script is 3.0 ms against React's 0.9. Gate 4
+misses at 6.53 MB against 4.65. The remaining gaps are script time in the engine; for memory,
+*As built (part C3)* names a packed live tree (D10's typed-array live tree) as the fix. D13's
+engine-only build of the `rows` page is 6.0 ms against the 2.4 ms target. By D14's stop rule these
+misses go to the owner (open question 16).
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

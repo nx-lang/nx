@@ -316,7 +316,7 @@
       regenerated and the reason recorded.
 - [x] 14.7 *(Tables in As built (part C3), from the development container.)* Before/after numbers
       for each item (Node engine steps and an indicative harness pass) in *As built (part C3)*.
-- [ ] 14.8 Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D14's stop
+- [x] 14.8 Re-run the gate on the owner's Mac; commit the JSON; misses go to the owner (D14's stop
       rule).
 
 ## 15. Every part
