@@ -1,83 +1,83 @@
-module main.nx fingerprint 17055523536207049915
+module main.nx fingerprint 6563886007579087352
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires conditional-properties-v1 update-records-v1 update-intrinsics-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v2 environment-v3 environment-v4 record-keys-v1
 entrypoints functions [dropped placedFailing pick memberRead made madeAlike row threeRows helper slot boxedMarkup boxedPieces boxedText boxedChoice throughBodies tab inBox recordOfMarkup piece otherPiece pieceTab renamed inner viaMember viaApply failing failingTab diffAlike diffUnlike diffForced diffDeferred diffOther literal patternOverMarkup labelTwice labelMixed pair otherPair boxed sameList otherList sameRecord otherRecord namespaced ranged keyedPair ids keyInFunction hosted fuelPlain fuelDerived fuelGated fuelProvided same fuelInBlock fuelInExpression fuelFormula fuelUpdated fuelNested greeted entry entries at swapped rest reversed saver built inline makes order short] components [Node Label Button Panel Frame Leaf Box Inner Outer Card Gate Root Gated Counter Rows PairRows DarkBox PlacedPage FixedBox Written Badges ToneBox Carded PropCard Props Plain Saving Called Header Body Readers KeptPlain Kept Saver Defaulted FromEnvironment A B Both TabView Bodies Cards Owner Count Records Host Nest Keep Wrap Shapes Linked Owed]
 
-component Node abstract external @5:1-5:37
+component Node abstract external @6:1-6:37
 
-component Label external @6:1-6:54
+component Label external @7:1-7:54
   props
     text: string required
 
-component Button external @7:1-7:77
+component Button external @8:1-8:77
   props
     label: string required
   emits
     Tapped = Button.Tapped
 
-record Button.Tapped @7:62-7:72
+record Button.Tapped @8:62-8:72
 
-component Panel external @8:1-8:68
+component Panel external @9:1-9:68
   props
     content children: object*
 
-component Frame external @9:1-9:67
+component Frame external @10:1-10:67
   props
     content children: object+ required
 
-environment mode: string @11:1-11:35 =
+environment mode: string @12:1-12:35 =
   "light"
 
-environment tone: string @12:1-12:35 =
+environment tone: string @13:1-13:35 =
   "plain"
 
-environment accent: string @13:1-13:37 =
+environment accent: string @14:1-14:37 =
   "plain"
 
-environment other: string @14:1-14:32 =
+environment other: string @15:1-15:32 =
   "o"
 
-environment locale: string @15:1-15:34 =
+environment locale: string @16:1-16:34 =
   "en"
 
-record Seen @17:1-17:30
+record Seen @18:1-18:30
   mode: string required
 
-value zero @20:1-20:13 =
+value zero @21:1-21:13 =
   0
 
-function dropped() @21:1-21:78 =
+function dropped() @22:1-22:78 =
   <ul>
     if false then
       <li value=(1 idiv zero) />
     <li value=2 />
   </ul>
 
-function placedFailing() @22:1-22:55 =
+function placedFailing() @23:1-23:55 =
   <ul>
     <li value=(1 idiv zero) />
   </ul>
 
-record Item @25:1-25:29
+record Item @26:1-26:29
   label: string required
 
-function pick(item: Item) @26:1-26:32 =
+function pick(item: Item) @27:1-27:32 =
   item
 
-function memberRead(name: string) @27:1-27:74 =
+function memberRead(name: string) @28:1-28:74 =
   <p>
     pick(<Item label=name />).label
   </p>
 
-function made(name: string) @28:1-28:39 =
+function made(name: string) @29:1-29:39 =
   <b>
     name
   </b>
 
-function madeAlike(name: string) @29:1-29:59 =
+function madeAlike(name: string) @30:1-30:59 =
   (made(name) eq made(name))
 
-function row(n: int, on: boolean) @32:1-32:92 =
+function row(n: int, on: boolean) @33:1-33:92 =
   <tr
     class=if on then
       "danger"
@@ -89,22 +89,22 @@ function row(n: int, on: boolean) @32:1-32:92 =
     </td>
   </tr>
 
-function threeRows() @33:1-33:69 =
+function threeRows() @34:1-34:69 =
   <table>
     for n in <@nx/prelude.nx:Range start=1 end=3 endInclusive=true /> yield
       row(n, (n eq 2))
   </table>
 
-record Slot @37:1-37:29
+record Slot @38:1-38:29
   body: object required
 
-component Leaf @38:1-38:43
+component Leaf @39:1-39:43
   body =
     <i>
       env.mode
     </i>
 
-component Box @39:1-39:90
+component Box @40:1-40:90
   props
     content body: object+ required
   body =
@@ -114,21 +114,21 @@ component Box @39:1-39:90
       }
     </div>
 
-value named @40:1-40:30 =
+value named @41:1-41:30 =
   content {
     <u>
       env.mode
     </u>
   }
 
-function helper() @41:1-41:33 =
+function helper() @42:1-42:33 =
   content {
     <s>
       env.mode
     </s>
   }
 
-function slot() @42:1-42:47 =
+function slot() @43:1-43:47 =
   <Slot
     body=content {
       <em>
@@ -138,7 +138,7 @@ function slot() @42:1-42:47 =
   >
   </Slot>
 
-function boxedMarkup() @43:1-43:89 =
+function boxedMarkup() @44:1-44:89 =
   provide env.mode="page" {
     <Box>
       content {
@@ -150,7 +150,7 @@ function boxedMarkup() @43:1-43:89 =
     </Box>
   }
 
-function boxedPieces() @44:1-44:94 =
+function boxedPieces() @45:1-45:94 =
   provide env.mode="page" {
     <Box>
       named
@@ -159,7 +159,7 @@ function boxedPieces() @44:1-44:94 =
     </Box>
   }
 
-function boxedText() @45:1-45:89 =
+function boxedText() @46:1-46:89 =
   provide env.mode="page" {
     content {
       <Box>
@@ -173,7 +173,7 @@ function boxedText() @45:1-45:89 =
     }
   }
 
-function boxedChoice() @46:1-48:2 =
+function boxedChoice() @47:1-49:2 =
   provide env.mode="page" {
     content {
       <Box>
@@ -185,7 +185,7 @@ function boxedChoice() @46:1-48:2 =
     }
   }
 
-component Inner @51:1-51:90
+component Inner @52:1-52:90
   props
     content body: object+ required
   body =
@@ -195,7 +195,7 @@ component Inner @51:1-51:90
       }
     </p>
 
-component Outer @52:1-54:2
+component Outer @53:1-55:2
   props
     content body: object+ required
   body =
@@ -208,7 +208,7 @@ component Outer @52:1-54:2
       </Inner>
     }
 
-function throughBodies() @55:1-55:104 =
+function throughBodies() @56:1-56:104 =
   provide env.mode="page" {
     <Outer>
       content {
@@ -219,11 +219,11 @@ function throughBodies() @55:1-55:104 =
     </Outer>
   }
 
-record Tab @58:1-58:40
+record Tab @59:1-59:40
   title: string required
   body: object required
 
-function tab() @59:1-59:60 =
+function tab() @60:1-60:60 =
   <Tab title=env.mode
     body=content {
       <b>
@@ -233,115 +233,115 @@ function tab() @59:1-59:60 =
   >
   </Tab>
 
-function inBox(tab: Tab) @60:1-60:74 =
+function inBox(tab: Tab) @61:1-61:74 =
   provide env.mode="box" {
     <Frame>
       tab
     </Frame>
   }
 
-function recordOfMarkup() @61:1-61:68 =
+function recordOfMarkup() @62:1-62:68 =
   provide env.mode="page" {
     inBox(tab())
   }
 
-record Holder @65:1-65:30
+record Holder @66:1-66:30
   body: object required
 
-function piece(): object @66:1-66:40 =
+function piece(): object @67:1-67:40 =
   content {
     <b>
       env.mode
     </b>
   }
 
-function otherPiece(): object @67:1-67:55 =
+function otherPiece(): object @68:1-68:55 =
   content {
     <b class="x">
       env.mode
     </b>
   }
 
-function pieceTab(): Tab @68:1-68:55 =
+function pieceTab(): Tab @69:1-69:55 =
   <Tab title="t" body=piece() />
 
-function renamed(t: Tab): Tab @69:1-69:66 =
+function renamed(t: Tab): Tab @70:1-70:66 =
   apply(t, <Tab.Update title="u" />)
 
-function inner(piece: object) @70:1-70:71 =
+function inner(piece: object) @71:1-71:71 =
   <i>
     provide env.mode="inner" {
       piece
     }
   </i>
 
-function viaMember() @71:1-71:79 =
+function viaMember() @72:1-72:79 =
   <p>
     provide env.mode="outer" {
       inner(pieceTab().body)
     }
   </p>
 
-function viaApply() @72:1-72:87 =
+function viaApply() @73:1-73:87 =
   <p>
     provide env.mode="outer" {
       inner(renamed(pieceTab()).body)
     }
   </p>
 
-function failing(n: int): object @73:1-73:67 =
+function failing(n: int): object @74:1-74:67 =
   content {
     <b class=env.mode size=(10 idiv n) />
   }
 
-function failingTab(n: int): Tab @74:1-74:66 =
+function failingTab(n: int): Tab @75:1-75:66 =
   <Tab title="t" body=failing(n) />
 
-function diffAlike() @75:1-75:71 =
+function diffAlike() @76:1-76:71 =
   <p>
     changed(diff(failingTab(0), failingTab(0))) ordering title, body
   </p>
 
-function diffUnlike() @76:1-76:72 =
+function diffUnlike() @77:1-77:72 =
   <p>
     changed(diff(failingTab(0), failingTab(1))) ordering title, body
   </p>
 
-function diffForced() @77:1-77:104 =
+function diffForced() @78:1-78:104 =
   <p>
     changed(diff(<Holder body=pieceTab().body />, <Holder body=piece() />)) ordering body
   </p>
 
-function diffDeferred() @78:1-78:98 =
+function diffDeferred() @79:1-79:98 =
   <p>
     changed(diff(<Holder body=piece() />, <Holder body=piece() />)) ordering body
   </p>
 
-function diffOther() @79:1-79:108 =
+function diffOther() @80:1-80:108 =
   <p>
     changed(diff(<Holder body=pieceTab().body />, <Holder body=otherPiece() />)) ordering body
   </p>
 
-function literal(items: object+) @82:1-82:77 =
+function literal(items: object+) @83:1-83:77 =
   if items is
     "a" =>
       "a"
     else =>
       "other"
 
-function patternOverMarkup() @83:1-83:70 =
+function patternOverMarkup() @84:1-84:70 =
   <p>
     literal([failing(0), failing(1)])
   </p>
 
-value modeLabel @86:1-86:40 =
+value modeLabel @87:1-87:40 =
   content {
     <span>
       env.mode
     </span>
   }
 
-function labelTwice() @87:1-87:103 =
+function labelTwice() @88:1-88:103 =
   <div>
     provide env.mode="a" {
       modeLabel
@@ -351,7 +351,7 @@ function labelTwice() @87:1-87:103 =
     }
   </div>
 
-function labelMixed() @88:1-88:78 =
+function labelMixed() @89:1-89:78 =
   <div>
     modeLabel
     provide env.mode="b" {
@@ -359,48 +359,48 @@ function labelMixed() @88:1-88:78 =
     }
   </div>
 
-record Boxed @91:1-91:42
+record Boxed @92:1-92:42
   item: object required
   label: string required
 
-function pair() @92:1-92:29 =
+function pair() @93:1-93:29 =
   [<b />, <i />]
 
-function otherPair() @93:1-93:34 =
+function otherPair() @94:1-94:34 =
   [<b />, <u />]
 
-function boxed(label: string) @94:1-94:72 =
+function boxed(label: string) @95:1-95:72 =
   <Boxed item=<b class=label /> label="x" />
 
-function sameList() @95:1-95:43 =
+function sameList() @96:1-96:43 =
   content {
     <p>
       (pair() eq pair())
     </p>
   }
 
-function otherList() @96:1-96:49 =
+function otherList() @97:1-97:49 =
   content {
     <p>
       (pair() eq otherPair())
     </p>
   }
 
-function sameRecord() @97:1-97:53 =
+function sameRecord() @98:1-98:53 =
   content {
     <p>
       (boxed("a") eq boxed("a"))
     </p>
   }
 
-function otherRecord() @98:1-98:54 =
+function otherRecord() @99:1-99:54 =
   content {
     <p>
       (boxed("a") ne boxed("b"))
     </p>
   }
 
-function namespaced() @101:1-101:52 =
+function namespaced() @102:1-102:52 =
   <div>
     <svg>
       <a />
@@ -408,7 +408,7 @@ function namespaced() @101:1-101:52 =
     <a />
   </div>
 
-function ranged() @104:1-104:54 =
+function ranged() @105:1-105:54 =
   <p>
     for i in <@nx/prelude.nx:Range start=2 end=4 endInclusive=true /> yield
       <b>
@@ -416,24 +416,24 @@ function ranged() @104:1-104:54 =
       </b>
   </p>
 
-record Keyed key [0] @107:1-107:32
+record Keyed key [0] @108:1-108:32
   id: int required
 
-function keyedPair(): Keyed+ @108:1-108:60 =
+function keyedPair(): Keyed+ @109:1-109:60 =
   [<Keyed id=7 />, <Keyed id=7 />]
 
-function ids(entries?: Keyed+): int* @109:1-109:63 =
+function ids(entries?: Keyed+): int* @110:1-110:63 =
   for e in entries key e.id yield
     e.id
 
-function keyInFunction() @110:1-110:48 =
+function keyInFunction() @111:1-111:48 =
   content {
     <p>
       ids(keyedPair())
     </p>
   }
 
-component Card @114:1-114:66
+component Card @115:1-115:66
   props
     title: string = "dflt"
   body =
@@ -441,15 +441,15 @@ component Card @114:1-114:66
       title
     </div>
 
-function hosted(x: object) @115:1-115:47 =
+function hosted(x: object) @116:1-116:47 =
   <section>
     x
   </section>
 
-value items @118:1-118:22 =
+value items @119:1-119:22 =
   [1, 2, 3]
 
-component Gate @119:1-119:68
+component Gate @120:1-120:68
   props
     open: boolean required
   body =
@@ -458,18 +458,18 @@ component Gate @119:1-119:68
         env.mode
       </b>
 
-function fuelPlain() @120:1-120:24 =
+function fuelPlain() @121:1-121:24 =
   <p />
 
-function fuelDerived() @121:1-121:35 =
+function fuelDerived() @122:1-122:35 =
   <p>
     items
   </p>
 
-function fuelGated() @122:1-122:37 =
+function fuelGated() @123:1-123:37 =
   <Gate open=true />
 
-function fuelProvided() @123:1-123:71 =
+function fuelProvided() @124:1-124:71 =
   provide env.mode="dark" {
     content {
       <p>
@@ -478,10 +478,10 @@ function fuelProvided() @123:1-123:71 =
     }
   }
 
-function same(s: string) @124:1-124:28 =
+function same(s: string) @125:1-125:28 =
   s
 
-function fuelInBlock() @125:1-125:66 =
+function fuelInBlock() @126:1-126:66 =
   content {
     <p>
       provide env.mode="dark" {
@@ -490,7 +490,7 @@ function fuelInBlock() @125:1-125:66 =
     </p>
   }
 
-function fuelInExpression() @126:1-126:77 =
+function fuelInExpression() @127:1-127:77 =
   content {
     <p>
       same(
@@ -501,7 +501,7 @@ function fuelInExpression() @126:1-126:77 =
     </p>
   }
 
-function fuelFormula() @127:1-127:103 =
+function fuelFormula() @128:1-128:103 =
   provide env.accent:=(env.mode concat "!") {
     content {
       <p>
@@ -515,7 +515,7 @@ function fuelFormula() @127:1-127:103 =
     }
   }
 
-function fuelUpdated() @128:1-128:81 =
+function fuelUpdated() @129:1-129:81 =
   content {
     <p>
       same(
@@ -528,7 +528,7 @@ function fuelUpdated() @128:1-128:81 =
     </p>
   }
 
-function fuelNested(n: int) @129:1-129:98 =
+function fuelNested(n: int) @130:1-130:98 =
   provide env.mode="d" {
     <div>
       if (n gt 0) then
@@ -536,19 +536,19 @@ function fuelNested(n: int) @129:1-129:98 =
     </div>
   }
 
-value greeting: string @132:1-132:49 =
+value greeting: string @133:1-133:49 =
   ("hello " concat env.locale)
 
-function greeted(label: string = env.locale, note: string = greeting) @133:1-133:105 =
+function greeted(label: string = env.locale, note: string = greeting) @134:1-134:105 =
   <Label text=((label concat " ") concat note) />
 
-component Root @134:1-134:86
+component Root @135:1-135:86
   props
     label: string = env.locale
   body =
     <Label text=("root " concat label) />
 
-component Gated state Gated.State @137:1-140:2
+component Gated state Gated.State @138:1-141:2
   state
     open: boolean = false
   body =
@@ -561,26 +561,26 @@ component Gated state Gated.State @137:1-140:2
       <Gate open=open />
     </div>
 
-record Entry key [0] @144:1-149:2
+record Entry key [0] @145:1-150:2
   id: int required
   name: string required
 
-record Model @150:1-150:33
+record Model @151:1-151:33
   entries: Entry*
 
-function entry(i: int): Entry @151:1-151:63 =
+function entry(i: int): Entry @152:1-152:63 =
   <Entry id=i name=("entry " concat text<int>(i)) />
 
-function entries(first: int, count: int): Entry* @152:1-152:93 =
+function entries(first: int, count: int): Entry* @153:1-153:93 =
   for i in <@nx/prelude.nx:Range start=first end=(first add count) endInclusive=false /> yield
     entry(i)
 
-function at(position: int, entries?: Entry+): Entry* @153:1-153:99 =
+function at(position: int, entries?: Entry+): Entry* @154:1-154:99 =
   for e, i in entries key e.id yield
     if (i eq position) then
       e
 
-function swapped(a: int, b: int, entries?: Entry+): Entry* @154:1-156:2 =
+function swapped(a: int, b: int, entries?: Entry+): Entry* @155:1-157:2 =
   for e, i in entries key e.id yield
     if (i eq a) then
       at(b, entries)
@@ -590,16 +590,16 @@ function swapped(a: int, b: int, entries?: Entry+): Entry* @154:1-156:2 =
       else
         [e]
 
-function rest(entries?: Entry+): Entry* @157:1-157:79 =
+function rest(entries?: Entry+): Entry* @158:1-158:79 =
   for e, i in entries key e.id yield
     if (i gt 0) then
       e
 
-function reversed(n: int, entries?: Entry+): Entry* @158:1-158:92 =
+function reversed(n: int, entries?: Entry+): Entry* @159:1-159:92 =
   for i in <@nx/prelude.nx:Range start=0 end=n endInclusive=false /> yield
     at(((n sub 1) sub i), entries)
 
-component Counter state Counter.State @159:1-162:2
+component Counter state Counter.State @160:1-163:2
   props
     start: int = 0
   state
@@ -611,7 +611,7 @@ component Counter state Counter.State @159:1-162:2
     >
     </Button>
 
-component Rows state Rows.State @163:1-173:2
+component Rows state Rows.State @164:1-174:2
   props
     count: int = 4
   state
@@ -648,7 +648,7 @@ component Rows state Rows.State @163:1-173:2
         <Counter start=e.id />
     </Panel>
 
-component PairRows state PairRows.State @175:1-185:2
+component PairRows state PairRows.State @176:1-186:2
   props
     count: int = 4
   state
@@ -679,7 +679,7 @@ component PairRows state PairRows.State @175:1-185:2
         <Label text=e.name />
     </Panel>
 
-component DarkBox state DarkBox.State @189:1-195:2
+component DarkBox state DarkBox.State @190:1-196:2
   props
     content body: object+ required
   state
@@ -699,7 +699,7 @@ component DarkBox state DarkBox.State @189:1-195:2
       }
     </Panel>
 
-component PlacedPage state PlacedPage.State @196:1-207:2
+component PlacedPage state PlacedPage.State @197:1-208:2
   state
     saved: string = "none"
     taps: int = 0
@@ -720,7 +720,7 @@ component PlacedPage state PlacedPage.State @196:1-207:2
       <Label text=((("saved " concat saved) concat " ") concat text<int>(taps)) />
     </Panel>
 
-component FixedBox @210:1-210:99
+component FixedBox @211:1-211:99
   props
     content body: object+ required
   body =
@@ -730,7 +730,7 @@ component FixedBox @210:1-210:99
       }
     </Panel>
 
-component Written state Written.State @211:1-218:2
+component Written state Written.State @212:1-219:2
   state
     tone: string = "page"
   body =
@@ -750,15 +750,15 @@ component Written state Written.State @211:1-218:2
       <Label text=("tone " concat tone) />
     </Panel>
 
-value suffix: string @221:1-221:40 =
+value suffix: string @222:1-222:40 =
   (env.mode concat "!")
 
-value badge @222:1-222:47 =
+value badge @223:1-223:47 =
   content {
     <Label text=("badge " concat suffix) />
   }
 
-component Badges state Badges.State @223:1-231:2
+component Badges state Badges.State @224:1-232:2
   state
     n: int = 0
   body =
@@ -777,11 +777,11 @@ component Badges state Badges.State @223:1-231:2
       badge
     </Panel>
 
-record Titled @234:1-234:43
+record Titled @235:1-235:43
   title: string required
   body: object required
 
-component ToneBox state ToneBox.State @235:1-241:2
+component ToneBox state ToneBox.State @236:1-242:2
   props
     content body: object+ required
   state
@@ -798,7 +798,7 @@ component ToneBox state ToneBox.State @235:1-241:2
       }
     </Panel>
 
-component Carded state Carded.State @242:1-250:2
+component Carded state Carded.State @243:1-251:2
   state
     tone: string = "page"
   body =
@@ -820,9 +820,9 @@ component Carded state Carded.State @242:1-250:2
       }
     </Panel>
 
-record Reset @254:1-254:19
+record Reset @255:1-255:19
 
-component PropCard @255:1-262:2
+component PropCard @256:1-263:2
   props
     title: string required
     count: int = 0
@@ -842,7 +842,7 @@ component PropCard @255:1-262:2
       body
     </Panel>
 
-component Props state Props.State @263:1-276:2
+component Props state Props.State @264:1-277:2
   state
     a: int = 0
     b: int = 0
@@ -883,7 +883,7 @@ component Props state Props.State @263:1-276:2
       </PropCard>
     </Panel>
 
-component Plain @280:1-280:69
+component Plain @281:1-281:69
   props
     content body: object+ required
   body =
@@ -891,7 +891,7 @@ component Plain @280:1-280:69
       body
     </Panel>
 
-component Saving state Saving.State @281:1-290:2
+component Saving state Saving.State @282:1-291:2
   state
     tone: string = "a"
     saved: string = "none"
@@ -914,14 +914,14 @@ component Saving state Saving.State @281:1-290:2
       <Label text=("saved " concat saved) />
     </Panel>
 
-function saver() @291:1-291:72 =
+function saver() @292:1-292:72 =
   <Button label="Save"
     onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
       <Seen mode=env.mode />
   >
   </Button>
 
-component Called state Called.State @292:1-298:2
+component Called state Called.State @293:1-299:2
   state
     tone: string = "a"
   body =
@@ -940,15 +940,15 @@ component Called state Called.State @292:1-298:2
       }
     </Panel>
 
-component Header @300:1-300:65
+component Header @301:1-301:65
   body =
     <Label text=("header " concat env.mode) />
 
-component Body @301:1-301:47
+component Body @302:1-302:47
   body =
     <Label text="body" />
 
-component Readers state Readers.State @302:1-308:2
+component Readers state Readers.State @303:1-309:2
   state
     tone: string = "a"
   body =
@@ -969,12 +969,12 @@ component Readers state Readers.State @302:1-308:2
       }
     </Panel>
 
-value plain @311:1-311:49 =
+value plain @312:1-312:49 =
   content {
     <Label text=("plain " concat env.mode) />
   }
 
-component KeptPlain state KeptPlain.State @312:1-320:2
+component KeptPlain state KeptPlain.State @313:1-321:2
   state
     n: int = 0
   body =
@@ -993,14 +993,14 @@ component KeptPlain state KeptPlain.State @312:1-320:2
       <Label text=("n " concat text<int>(n)) />
     </Panel>
 
-value reader @321:1-321:71 =
+value reader @322:1-322:71 =
   <Button label="Read"
     onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
       <Seen mode=env.mode />
   >
   </Button>
 
-component Kept state Kept.State @322:1-329:2
+component Kept state Kept.State @323:1-330:2
   state
     n: int = 0
   body =
@@ -1018,14 +1018,14 @@ component Kept state Kept.State @322:1-329:2
       }
     </Panel>
 
-environment saver: object @333:1-333:85 =
+environment saver: object @334:1-334:85 =
   <Button label="Env"
     onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
       <Seen mode=env.mode />
   >
   </Button>
 
-component Saver @334:1-339:2
+component Saver @335:1-340:2
   props
     body: object =
       <Button label="Default"
@@ -1040,10 +1040,10 @@ component Saver @334:1-339:2
       body
     </Panel>
 
-record Saver.Saved @336:11-336:32
+record Saver.Saved @337:11-337:32
   mode: string required
 
-component Defaulted state Defaulted.State @340:1-346:2
+component Defaulted state Defaulted.State @341:1-347:2
   state
     tone: string = "a"
   body =
@@ -1058,7 +1058,7 @@ component Defaulted state Defaulted.State @340:1-346:2
       }
     </Panel>
 
-component FromEnvironment state FromEnvironment.State @347:1-353:2
+component FromEnvironment state FromEnvironment.State @348:1-354:2
   state
     tone: string = "a"
   body =
@@ -1075,37 +1075,37 @@ component FromEnvironment state FromEnvironment.State @347:1-353:2
       }
     </Panel>
 
-value save @354:1-354:69 =
+value save @355:1-355:69 =
   <Button label="Save"
     onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
       <Seen mode=env.mode />
   >
   </Button>
 
-component A @355:1-355:44
+component A @356:1-356:44
   body =
     <Panel>
       save
     </Panel>
 
-component B @356:1-356:44
+component B @357:1-357:44
   body =
     <Panel>
       save
     </Panel>
 
-component Both @357:1-357:51
+component Both @358:1-358:51
   body =
     <Panel>
       <A />
       <B />
     </Panel>
 
-component TabView external @358:1-358:39
+component TabView external @359:1-359:39
   props
     tab: Tab required
 
-value card @359:1-359:99 =
+value card @360:1-360:99 =
   <Tab title=env.mode
     body=<Button label="Card"
       onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
@@ -1115,7 +1115,7 @@ value card @359:1-359:99 =
   >
   </Tab>
 
-component Bodies state Bodies.State @360:1-369:2
+component Bodies state Bodies.State @361:1-370:2
   state
     n: int = 0
   body =
@@ -1135,7 +1135,7 @@ component Bodies state Bodies.State @360:1-369:2
       <Label text=("n " concat text<int>(n)) />
     </Panel>
 
-component Cards state Cards.State @370:1-378:2
+component Cards state Cards.State @371:1-379:2
   state
     n: int = 0
   body =
@@ -1154,10 +1154,10 @@ component Cards state Cards.State @370:1-378:2
       <TabView tab=card />
     </Panel>
 
-record Kept2 @380:1-380:31
+record Kept2 @381:1-381:31
   mode: string required
 
-value owned @381:1-381:119 =
+value owned @382:1-382:119 =
   <Tab title=("t " concat env.mode)
     body=content {
       <Button label=("b " concat env.mode)
@@ -1169,7 +1169,7 @@ value owned @381:1-381:119 =
   >
   </Tab>
 
-component Owner state Owner.State @382:1-390:2
+component Owner state Owner.State @383:1-391:2
   state
     n: int = 0
   emits
@@ -1190,10 +1190,10 @@ component Owner state Owner.State @382:1-390:2
       <TabView tab=owned />
     </Panel>
 
-record Owner.Kept2 @382:26-382:47
+record Owner.Kept2 @383:26-383:47
   mode: string required
 
-component Count state Count.State @393:1-396:2
+component Count state Count.State @394:1-397:2
   props
     start: int = 0
   state
@@ -1205,13 +1205,13 @@ component Count state Count.State @393:1-396:2
     >
     </Button>
 
-function built(title: string, body: object): Tab @397:1-397:78 =
+function built(title: string, body: object): Tab @398:1-398:78 =
   <Tab title=title body=body />
 
-function inline(title: string, start: int): Tab @398:1-398:94 =
+function inline(title: string, start: int): Tab @399:1-399:94 =
   <Tab title=title body=<Count start=start /> />
 
-component Records state Records.State @399:1-408:2
+component Records state Records.State @400:1-409:2
   state
     heading: string = "h"
     name: string = "t"
@@ -1232,7 +1232,7 @@ component Records state Records.State @399:1-408:2
       <TabView tab=inline(name, 50) />
     </Panel>
 
-value stored @416:1-416:75 =
+value stored @417:1-417:75 =
   content {
     <Button label=env.mode
       onTapped=handler Button.Tapped action@0:Button.Tapped reads env =>
@@ -1241,14 +1241,14 @@ value stored @416:1-416:75 =
     </Button>
   }
 
-function makes(x: int) @417:1-417:86 =
+function makes(x: int) @418:1-418:86 =
   <Button label="s"
     onTapped=handler Button.Tapped action@1:Button.Tapped reads env =>
       <Seen mode=(env.mode concat env.other) />
   >
   </Button>
 
-component Host @418:1-418:69
+component Host @419:1-419:69
   props
     content body: object*
   body =
@@ -1256,7 +1256,7 @@ component Host @418:1-418:69
       body
     </Panel>
 
-component Nest @419:1-419:82
+component Nest @420:1-420:82
   props
     content body: object*
   body =
@@ -1266,7 +1266,7 @@ component Nest @419:1-419:82
       </Host>
     </Panel>
 
-component Keep state Keep.State @420:1-423:2
+component Keep state Keep.State @421:1-424:2
   props
     content body: object*
   state
@@ -1281,19 +1281,19 @@ component Keep state Keep.State @420:1-423:2
       body
     </Panel>
 
-function order(rev: boolean): int* @424:1-424:67 =
+function order(rev: boolean): int* @425:1-425:67 =
   if rev then
     [3, 1, 2]
   else
     [1, 2, 3]
 
-function short(rev: boolean): int* @425:1-425:65 =
+function short(rev: boolean): int* @426:1-426:65 =
   if rev then
     [3, 1]
   else
     [1, 2, 3]
 
-component Wrap @426:1-430:2
+component Wrap @427:1-431:2
   emits
     Saved = Wrap.Saved
   body =
@@ -1309,10 +1309,10 @@ component Wrap @426:1-430:2
       </Panel>
     </Panel>
 
-record Wrap.Saved @426:25-426:46
+record Wrap.Saved @427:25-427:46
   mode: string required
 
-component Shapes state Shapes.State @431:1-479:2
+component Shapes state Shapes.State @432:1-480:2
   state
     tone: string = "a"
     rev: boolean = false
@@ -1508,14 +1508,14 @@ component Shapes state Shapes.State @431:1-479:2
       }
     </Panel>
 
-record Shapes.Saved @431:27-431:48
+record Shapes.Saved @432:27-432:48
   mode: string required
 
-record Link @483:1-483:33
+record Link @484:1-484:33
   v: int required
   next: Link?
 
-component Linked state Linked.State @484:1-487:2
+component Linked state Linked.State @485:1-488:2
   state
     head: Link?
   body =
@@ -1525,7 +1525,7 @@ component Linked state Linked.State @484:1-487:2
     >
     </Button>
 
-component Owed state Owed.State @492:1-521:2
+component Owed state Owed.State @493:1-522:2
   state
     sel: int = 0
     big: boolean = false
@@ -1639,191 +1639,191 @@ component Owed state Owed.State @492:1-521:2
       </section>
     </div>
 
-record Tab.Update update of Tab @58:1-58:40
+record Tab.Update update of Tab @59:1-59:40
   title: string
   body: object
 
-record Gated.State @137:1-140:2
+record Gated.State @138:1-141:2
   open: boolean required
 
-record Gated.State.Update update of Gated.State @137:1-140:2
+record Gated.State.Update update of Gated.State @138:1-141:2
   open: boolean
 
-record Counter.State @159:1-162:2
+record Counter.State @160:1-163:2
   count: int required
 
-record Counter.State.Update update of Counter.State @159:1-162:2
+record Counter.State.Update update of Counter.State @160:1-163:2
   count: int
 
-record Rows.State @163:1-173:2
+record Rows.State @164:1-174:2
   model: Model required
   total: int required
 
-record Rows.State.Update update of Rows.State @163:1-173:2
+record Rows.State.Update update of Rows.State @164:1-174:2
   model: Model
   total: int
 
-record PairRows.State @175:1-185:2
+record PairRows.State @176:1-186:2
   model: Model required
   total: int required
 
-record PairRows.State.Update update of PairRows.State @175:1-185:2
+record PairRows.State.Update update of PairRows.State @176:1-186:2
   model: Model
   total: int
 
-record DarkBox.State @189:1-195:2
+record DarkBox.State @190:1-196:2
   dark: boolean required
 
-record DarkBox.State.Update update of DarkBox.State @189:1-195:2
+record DarkBox.State.Update update of DarkBox.State @190:1-196:2
   dark: boolean
 
-record PlacedPage.State @196:1-207:2
+record PlacedPage.State @197:1-208:2
   saved: string required
   taps: int required
 
-record PlacedPage.State.Update update of PlacedPage.State @196:1-207:2
+record PlacedPage.State.Update update of PlacedPage.State @197:1-208:2
   saved: string
   taps: int
 
-record Written.State @211:1-218:2
+record Written.State @212:1-219:2
   tone: string required
 
-record Written.State.Update update of Written.State @211:1-218:2
+record Written.State.Update update of Written.State @212:1-219:2
   tone: string
 
-record Badges.State @223:1-231:2
+record Badges.State @224:1-232:2
   n: int required
 
-record Badges.State.Update update of Badges.State @223:1-231:2
+record Badges.State.Update update of Badges.State @224:1-232:2
   n: int
 
-record ToneBox.State @235:1-241:2
+record ToneBox.State @236:1-242:2
   tone: string required
 
-record ToneBox.State.Update update of ToneBox.State @235:1-241:2
+record ToneBox.State.Update update of ToneBox.State @236:1-242:2
   tone: string
 
-record Carded.State @242:1-250:2
+record Carded.State @243:1-251:2
   tone: string required
 
-record Carded.State.Update update of Carded.State @242:1-250:2
+record Carded.State.Update update of Carded.State @243:1-251:2
   tone: string
 
-record Props.State @263:1-276:2
+record Props.State @264:1-277:2
   a: int required
   b: int required
   on: boolean required
 
-record Props.State.Update update of Props.State @263:1-276:2
+record Props.State.Update update of Props.State @264:1-277:2
   a: int
   b: int
   on: boolean
 
-record Saving.State @281:1-290:2
+record Saving.State @282:1-291:2
   tone: string required
   saved: string required
 
-record Saving.State.Update update of Saving.State @281:1-290:2
+record Saving.State.Update update of Saving.State @282:1-291:2
   tone: string
   saved: string
 
-record Called.State @292:1-298:2
+record Called.State @293:1-299:2
   tone: string required
 
-record Called.State.Update update of Called.State @292:1-298:2
+record Called.State.Update update of Called.State @293:1-299:2
   tone: string
 
-record Readers.State @302:1-308:2
+record Readers.State @303:1-309:2
   tone: string required
 
-record Readers.State.Update update of Readers.State @302:1-308:2
+record Readers.State.Update update of Readers.State @303:1-309:2
   tone: string
 
-record KeptPlain.State @312:1-320:2
+record KeptPlain.State @313:1-321:2
   n: int required
 
-record KeptPlain.State.Update update of KeptPlain.State @312:1-320:2
+record KeptPlain.State.Update update of KeptPlain.State @313:1-321:2
   n: int
 
-record Kept.State @322:1-329:2
+record Kept.State @323:1-330:2
   n: int required
 
-record Kept.State.Update update of Kept.State @322:1-329:2
+record Kept.State.Update update of Kept.State @323:1-330:2
   n: int
 
-record Defaulted.State @340:1-346:2
+record Defaulted.State @341:1-347:2
   tone: string required
 
-record Defaulted.State.Update update of Defaulted.State @340:1-346:2
+record Defaulted.State.Update update of Defaulted.State @341:1-347:2
   tone: string
 
-record FromEnvironment.State @347:1-353:2
+record FromEnvironment.State @348:1-354:2
   tone: string required
 
-record FromEnvironment.State.Update update of FromEnvironment.State @347:1-353:2
+record FromEnvironment.State.Update update of FromEnvironment.State @348:1-354:2
   tone: string
 
-record Bodies.State @360:1-369:2
+record Bodies.State @361:1-370:2
   n: int required
 
-record Bodies.State.Update update of Bodies.State @360:1-369:2
+record Bodies.State.Update update of Bodies.State @361:1-370:2
   n: int
 
-record Cards.State @370:1-378:2
+record Cards.State @371:1-379:2
   n: int required
 
-record Cards.State.Update update of Cards.State @370:1-378:2
+record Cards.State.Update update of Cards.State @371:1-379:2
   n: int
 
-record Owner.State @382:1-390:2
+record Owner.State @383:1-391:2
   n: int required
 
-record Owner.State.Update update of Owner.State @382:1-390:2
+record Owner.State.Update update of Owner.State @383:1-391:2
   n: int
 
-record Count.State @393:1-396:2
+record Count.State @394:1-397:2
   count: int required
 
-record Count.State.Update update of Count.State @393:1-396:2
+record Count.State.Update update of Count.State @394:1-397:2
   count: int
 
-record Records.State @399:1-408:2
+record Records.State @400:1-409:2
   heading: string required
   name: string required
 
-record Records.State.Update update of Records.State @399:1-408:2
+record Records.State.Update update of Records.State @400:1-409:2
   heading: string
   name: string
 
-record Keep.State @420:1-423:2
+record Keep.State @421:1-424:2
   c: int required
 
-record Keep.State.Update update of Keep.State @420:1-423:2
+record Keep.State.Update update of Keep.State @421:1-424:2
   c: int
 
-record Shapes.State @431:1-479:2
+record Shapes.State @432:1-480:2
   tone: string required
   rev: boolean required
   flag: boolean required
   other: string required
 
-record Shapes.State.Update update of Shapes.State @431:1-479:2
+record Shapes.State.Update update of Shapes.State @432:1-480:2
   tone: string
   rev: boolean
   flag: boolean
   other: string
 
-record Linked.State @484:1-487:2
+record Linked.State @485:1-488:2
   head: Link?
 
-record Linked.State.Update update of Linked.State @484:1-487:2
+record Linked.State.Update update of Linked.State @485:1-488:2
   head: Link?
 
-record Owed.State @492:1-521:2
+record Owed.State @493:1-522:2
   sel: int required
   big: boolean required
 
-record Owed.State.Update update of Owed.State @492:1-521:2
+record Owed.State.Update update of Owed.State @493:1-522:2
   sel: int
   big: boolean
 

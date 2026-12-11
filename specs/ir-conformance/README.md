@@ -85,7 +85,7 @@ that a tap nests one level deeper, a record with a scalar field at every level, 
 flush before a branch that fails with a repeated key (`Owed`): its `fuel-<n>` scripts pin, each
 side of both edges, the `maxFuel` under which the flush fails for the fuel those branches' runs
 cost and the one from which it reaches the repeated key.
-`openspec/changes/add-typescript-session/session-test-audit.md` maps each test to what covers it.
+`openspec/changes/archive/2026-12-11-add-typescript-session/session-test-audit.md` maps each test to what covers it.
 
 `hot-reload` and `hot-reload.v2` are one program before and after an edit, for a session's reload:
 each root holds one kind of edit. A label changes beside a counter (`Labeled`); a state field is

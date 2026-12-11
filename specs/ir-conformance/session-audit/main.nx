@@ -1,6 +1,7 @@
 // Session audit: the programs of the `nx-api` session tests that no other corpus program holds, so
 // that a session script or a render-once record pins each for every runtime. The audit that maps
-// every test to what covers it is `openspec/changes/add-typescript-session/session-test-audit.md`.
+// every test to what covers it is
+// `openspec/changes/archive/2026-12-11-add-typescript-session/session-test-audit.md`.
 // The first half is function roots that render once; the second is components a script drives.
 abstract external component <Node />
 external component <Label extends Node text:string />

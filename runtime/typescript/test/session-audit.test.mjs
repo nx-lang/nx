@@ -4,7 +4,7 @@
  * with ordinary evaluation, a diagnostic's message, and a limit that is this runtime's own. Each
  * check is named by the Rust test it follows (`crates/nx-api/tests/codegen/ir_session_tests.rs`
  * and `ir_session_update_tests.rs`); the audit that maps every such test to what covers it is
- * `openspec/changes/add-typescript-session/session-test-audit.md`.
+ * `openspec/changes/archive/2026-12-11-add-typescript-session/session-test-audit.md`.
  */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
