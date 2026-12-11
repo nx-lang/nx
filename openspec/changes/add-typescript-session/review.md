@@ -3679,3 +3679,139 @@ repository, and `git status` was clean afterwards.
 | ID | Severity | Confidence | Summary |
 | --- | --- | --- | --- |
 | RF88 | Low | High | An `unmount` from a factory call (not `update`) during a flush leaves the session writing into the emptied sink; `onError` receives `nx-session-sink` after the unmount |
+
+## New Findings Discovered During 2026-12-11 08:53 Review
+
+Scope of this pass: part C3 (tasks 14.1 to 14.7; code commits `7c582e09` to `2b465658`, documents
+`d2d6c0cd`, head `d2d6c0cd`).
+
+**Reviewed artifacts:** `design.md` (D10, D14, *As built (part C3)*), `tasks.md` (14), `AGENTS.md`.
+**Reviewed code:** `runtime/typescript/src/session/{flush,journal,session,engine,live,place,bodies,dispatch}.ts`,
+`runtime/typescript/src/evaluate.ts`, the committed `dist`, `specs/value-stream/runtime/rows/main.nx--Page.deferred-fuel.*`,
+`crates/nx-ir-runtime/src/value.rs` (`Depths`) for comparison.
+
+**How it was checked.** Besides reading, counterexamples were run through both runtimes. Probe
+programs were added to a scratch copy of the corpus (`specs/ir-conformance/zz-*`, compiled with
+`NX_UPDATE_CORPUS=1 cargo test -p nx-api --test codegen_parity ir_corpus`), session scripts for them
+were written, the Rust runtime wrote their goldens (`NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime
+--features metered --test session_scripts`, with a temporary `catch_unwind` so that a script whose
+rebuild model fails under its limits is dropped rather than stopping the run), and the TypeScript
+runtime replayed them with `test/session-stress.test.mjs`. All of it was removed afterwards; the
+committed goldens did not change, and `git status` was clean. Scripts run:
+
+- 792 scripts on a page of keyed rows, each with a nested component (`if item.id == sel` and
+  `{item.id}`) and a second keyed list reading the state directly, plus a 40-row branch behind a
+  flag: select hit and miss, relabel (deferrals made by the flush's own row writes), swap with a
+  selection change (keyed moves), a remove with a selection change, reset, `undoFlush` after each
+  kind, and a sweep of `maxFuel` (30 to 208) against `maxLiveNodes` (60 to 100 and none).
+- 186 scripts where twenty `if sel == n` holes are deferred ahead of a branch whose keyed loop fails
+  with `nx-ir-duplicate-key`, under `maxFuel` 20 to 200; then the same with the holes placed so the
+  flush visits them first (below).
+
+Every script gave Rust's batches, fuel, meter report, failures and dumps. No case was found in which
+a deferred run's result differs from the run it replaces, or in which fuel or meter counts of a
+successful call differ. What was found is below.
+
+**Speed.** The engine-step claims hold. A Node script driving `Main` of `bench/jfb/app.nxir` on a
+no-op sink, the 3501f5e3 `dist` against `d2d6c0cd`'s, least of 100 rounds warm, two passes each (ms):
+create 1k 8.0/9.5 to 6.9/6.7, replace 12.0/11.6 to 9.5/10.6, update every 10th 3.5/3.4 to 1.8/1.5,
+select 3.2/3.2 to 0.8/0.9, swap 3.4/3.3 to 1.7/1.7, remove 3.0/3.1 to 2.0/1.8, append 10.5/10.9 to
+7.7/7.7, clear 7.7/7.5 to 5.7/5.2, create 10k 102/121 to 97/94. With `--no-opt --no-maglev` (30
+rounds) select 12.2 to 2.3, and replace 57.5/62.6 to 50.8/59.4, so the cold-tier replace rise in
+the table is noise, as the design says. No row regressed.
+
+### 🔴 Open - RF89 A dispatch the Rust runtime refuses with `maxValueNesting` is taken: `levelsOf` counts a record of primitives as one level and does not check its fields' depth
+
+- **Severity:** Medium
+- **Confidence:** High (reproduced on both runtimes; passes at `3501f5e3`, fails at `d2d6c0cd`)
+- **Evidence:** 42f11f65 added a shortcut to `levelsOf` (`runtime/typescript/src/session/dispatch.ts:235-247`):
+  a record whose fields are all primitives returns `1` at once. Rust's `Depths::levels_of`
+  (`crates/nx-ir-runtime/src/value.rs:648-705`), which the function's comment says it is, walks the
+  record's fields at `depth + 1`, so a primitive field at depth 257 fails, and gives the record
+  `2` levels. So in TypeScript the innermost flat record of a state value may sit one level deeper
+  than in Rust, and a remembered value's levels are one fewer. Probe: `type Link = { v:int next?:Link }`,
+  `state { head?:Link }`, and a `Command` whose handler is `<State.Update head=<Link v={1} next={head} /> />`,
+  dispatched 258 times. Rust (with `maxStackBytes` and the test thread's stack raised so the stack
+  limit does not fire first) refuses the 256th dispatch with `maxValueNesting`; at `d2d6c0cd` the
+  replay stops with "step 255 (dispatch): the dispatch ran, expected {"code":"nx-ir-resource-limit",
+  "limit":"maxValueNesting"}"; the same script passes with the `3501f5e3` `dist`. This is a failure
+  that is no longer byte-identical to Rust, which D14 and *As built (part C3)* say the part keeps.
+  The design lists it as a speed item ("a flat record's dispatch levels need no map",
+  `design.md:2272-2273`) and says nothing of the limit.
+- **Recommendation:** Keep the shortcut's speed but not its answer: return `2` for a record with at
+  least one field besides `$type` (and `1` for one with none), and fail when `depth + 1 >
+  MAX_VALUE_NESTING` and the record has such a field, exactly as walking its fields would. Add the
+  probe as a session script (the 256-step chain, or a shorter one under a `MAX_VALUE_NESTING`
+  boundary already in the corpus), so the boundary is pinned for both runtimes.
+
+### 🔴 Open - RF90 The retry of a failed flush that owed runs is not covered: removing it passes every committed test, and a reproducer is easy to write
+
+- **Severity:** Low
+- **Confidence:** High (mutation and reproducer run)
+- **Evidence:** `#updated` (`runtime/typescript/src/session/session.ts:600-619`) is what keeps a
+  failure where Rust's is when deferral moved fuel to the end of the flush. With its `catch` made to
+  rethrow always (so no retry), `test/session-scripts.test.mjs` still passes all 103 scripts, and so
+  did the 978 probe scripts above: no committed script and none of the first probes has a flush whose
+  failure changes. *As built* says so ("Known limit of the coverage", `design.md:2298-2300`), but
+  explains it as needing "work that reaches a second limit" in tree order. A program failure is
+  enough, and the order that matters is the order the flush visits an instance's holes (the IR
+  template's hole list, `info.order`), which is not source order: with twenty `{if sel == n {...}}`
+  holes inside `<i>` elements and the failing branch a direct child, the branch is visited first and
+  no window exists; with the twenty holes direct children of the `div` and the branch nested in
+  `<section><b><u>`, the holes are visited first. That probe (dispatch `sel=200 big=true`, the
+  branch a 30-row loop and then `for i in 0..3 key (i - i)`): Rust fails the flush with `maxFuel`
+  for `maxFuel` 46 to 114 and with `nx-ir-duplicate-key` from 115; TypeScript's first attempt meets
+  the duplicate key at fuel 95 with 20 runs owed. With the retry the 31 scripts (`maxFuel` 90 to 120,
+  with a reset and two `undoFlush` steps) pass; without it the scripts for 95 to 114 fail ("found
+  nx-ir-duplicate-key, expected nx-ir-resource-limit").
+- **Recommendation:** Commit such a script (a program and a `maxFuel` in the window, plus one each
+  side of it) so that the retry is pinned, and correct the coverage note in *As built*: the case
+  needs a deferred run that the flush visits before a failure of any kind, and the visit order is
+  the template's hole order.
+
+### 🔴 Open - RF91 The `charged` journal record keeps the live deferred set, so a session copy made by `$session.clone` can owe the other session's runs after an `undoFlush`
+
+- **Severity:** Low
+- **Confidence:** High (reproduced; affects the metered test copy only)
+- **Evidence:** `takeDeferred` (`runtime/typescript/src/session/journal.ts:504-514`) journals
+  `{ k: "charged", old }` with the set object itself, and undoing it makes that object the live
+  `#deferred` again (`journal.ts:686-688`), which later `defer` calls then add to. The copy that
+  `Journaled.internals.clone` makes shares the records shallowly (`journal.ts:815-816`; only
+  `release` records are copied), so two copies share that set. Probe on the keyed-rows page with
+  `keepUndo`: create and flush, a selection miss and flush, `clone`; the original then undoes and
+  relabels and flushes (its writes go into the shared set); the clone undoes, and its dump holds 12
+  deferred runs that a session brought to the same point by itself does not hold. Its next selection
+  flush spends 32 fuel against the reference's 20. `$session.clone` stands for Rust's `Clone` in the
+  package's tests, so a test built on it can see counts no session has.
+- **Recommendation:** Journal a copy (`{ k: "charged", old: new Set(old) }`), or copy `charged`
+  records in `clone` as `release` records are; add the clone-and-undo case to the clone test of
+  `session-api.test.mjs`.
+
+### 🔴 Open - RF92 Task 14's notes break the file's line length, and two small duplications came with the reader lists
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** The `*(...)*` notes put in front of tasks 14.1, 14.3, 14.4 and 14.5 make
+  `tasks.md:297`, `306`, `310` and `312` 146 to 162 characters; the rest of the file keeps to 120
+  (one line before part C3 does not). `markWatchers` (`journal.ts:613`) counts a `Refs` with its
+  own `Array.isArray` test where `refsCount` (`live.ts`) exists for it, and `MarkedTree.watchersOf`
+  spells the `Refs` type out again.
+- **Recommendation:** Rewrap the four task lines; use `refsCount` and the `Refs` type in
+  `journal.ts`.
+
+## Questions (part C3)
+
+- Is a value nesting boundary in the corpus (RF89) wanted as a committed script at depth 256, or is
+  a shorter probe with a lowered limit preferred? There is no session option for
+  `MAX_VALUE_NESTING`, so a script needs the full chain.
+
+## Summary (part C3)
+
+The deferral holds up. Over about 1,000 Rust-recorded scripts built to break it (keyed moves with a
+selection change, removals, nested components fed by the flush's own writes, reset, undo after each
+kind, and sweeps of fuel against live nodes), batches, fuel, meter counts, failures and dumps were
+Rust's, and `runsToSame` never deferred a run whose result differs. The retry after a failed flush
+is needed and works, but nothing committed exercises it (RF90). The one parity break of the part is
+not in the deferral: the flat-record shortcut in `levelsOf` lets a dispatch past `maxValueNesting`
+that Rust refuses (RF89). RF91 is in the metered test copy only, RF92 is housekeeping. The speedups
+reproduce in Node engine steps, and no row regressed.
