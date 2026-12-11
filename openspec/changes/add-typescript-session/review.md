@@ -3630,7 +3630,7 @@ repository, and `git status` was clean after each.
 
 ## New Findings Discovered During 2026-12-10 13:10 Verification
 
-### 🟡 Fixed - RF88 An `unmount` from a factory call during a flush still reports `nx-session-sink` after the unmount
+### ✅ Verified - RF88 An `unmount` from a factory call during a flush still reports `nx-session-sink` after the unmount
 
 - **Severity:** Low
 - **Confidence:** High (probed in jsdom at `4979c627`, both flush modes)
@@ -3654,6 +3654,16 @@ repository, and `git status` was clean after each.
   `"sync"` and `"microtask"`: the first `Command` made by `Append` unmounts; `onError` receives
   nothing and the container ends empty. Both cases fail without the fix. A host that drives
   `mount.session.flush()` itself still gets the throw, as the recommendation allows.
+- **Verification:** At `3d1e4189`. With the `if (!unmounted)` taken out of `run()` (`mount.ts:102`)
+  and the package rebuilt, both cases of "an unmount from a factory's make during a flush reports
+  nothing" fail and every other unmount test passes; with it back, all pass. The fix drops only an
+  error caught after `unmounted` is set, and a flush ends at its first throw, so an error raised
+  before the unmount is never dropped. Probed in jsdom on `rows`, under `"sync"` and
+  `"microtask"`: a factory that throws with no unmount still reports `nx-session-sink` once; a
+  factory that throws while the host's `onError` unmounts still reports it once (the report comes
+  first) and the container ends empty; an unmount with no throw reports nothing. One case is
+  dropped by design: a factory that unmounts and then throws its own error in the same `make`
+  reports nothing, which is the same torn-down flush. The probes are not in the repository.
 
 ## Verification 2026-12-10 13:10 (RF84 to RF87)
 
@@ -3967,3 +3977,159 @@ fix note had been put after the part C3 summary; it now sits under RF93.
 - **Verified (1):** RF93.
 - **Reopened (0).**
 - **New (0).**
+
+## New Findings Discovered During 2026-12-11 20:11 Review
+
+Scope of this pass, at `3d1e4189`: commit `a3f424cf` (the `rows` and `rows-function` function root
+renamed from `page` to `fourRows`, and the test `no_spec_paths_differ_only_by_case`); RF88's fix
+(`0b8de718`), verified above; and the documents written after the last review: `design.md`
+*As built (gate run, task 13.2)*, *D14. Part C3*, *As built (gate re-run after part C3, task
+14.8)* and open question 16's decision, and `tasks.md` 13.2 and 14.8, checked against
+`packages/web/bench/jfb/results/2026-12-11.json` and `2026-12-11-2.json`.
+
+**What held.** The rename: no reference to the old root is left in the two programs, their
+goldens, the tests, the benches, the TypeScript tests or the documents (the `page` roots that
+remain belong to `session-updates`, `realized-items` and `hot-reload`). With `NX_UPDATE_CORPUS=1`
+the corpus, session-script, model and value-stream goldens were written again by Rust and `git
+status` stayed clean, so the regenerated goldens are what the code writes. `git ls-files | sort -f
+| uniq -di` over the whole repository, and the same over every directory prefix, print nothing.
+The documents: every figure in the two tables (totals, script ms, both ratio columns, heap), the
+gate values (1.28, 1.05; 1.09, 0.92), the rows that miss gate 3 (six, then five), the `sdk-wasm`
+ratios (1.40, 0.99), D14's script pairs, the engine-only figures (7.9 and 6.0 ms against 4.8 and
+the 2.4 target) and the commits (`0b8de718`, `765e9297`) match the JSON. Question 16's "five rows
+at 1.11 to 1.26x" and "6.53 MB against 4.65" match, and nothing contradicts *As built (part C3)*
+except as RF96 and RF97 say.
+
+### 🔴 Open - RF94 The re-run's `remove a row` slowdown is described as run-to-run noise, and the JSON says it is not
+
+- **Severity:** Medium
+- **Confidence:** High (from the two results files)
+- **Evidence:** *As built (gate re-run after part C3, task 14.8)* says remove "went from 0.94 to
+  1.15x, within its run-to-run range (11.8 to 17.0 ms)". 11.8 and 17.0 are the least and greatest
+  of the 75 iterations (`apps.nx-sink.rows["06_remove-one-1k"].min` and `.max`), not a range of
+  runs. The five run medians of the re-run are 16.23 to 16.45 ms; those of the 13.2 run are 13.91
+  to 15.60. They do not overlap, and React's moved the other way (14.9 to 14.2). The script time
+  does not explain it either: `DomSink`'s script in this row fell from 5.7 to 3.0 ms while its
+  total rose from 14.0 to 16.4, and the TypeScript byte path rose the same way (14.1 to 16.7 ms)
+  while `sdk-wasm` did not (16.7 to 16.1). So a row that passed gate 3 before part C3 misses it
+  after, on both TypeScript columns, with less script, and the paragraph's next sentence ("The
+  remaining gaps are script time in the engine") does not cover it. The owner accepted the misses
+  on this text (question 16).
+- **Recommendation:** Correct the sentence: give the run medians, and say the row is slower by
+  about 2.4 ms in total with about 2.7 ms less script, cause not known. Then find the cause before
+  the follow-ups are planned: a trace of the row at the 2x slowdown, 765e9297 against 0b8de718
+  (a frame boundary crossed by work that moved out of the measured script, such as a later
+  microtask or a longer layout, is the first thing to rule out). Tell the owner, since the
+  acceptance read it as noise.
+
+### 🔴 Open - RF95 `no_spec_paths_differ_only_by_case` does not see directories that differ only by case, and cannot fail where the clash matters
+
+- **Severity:** Low
+- **Confidence:** High (read from the test; not run on a case-insensitive volume)
+- **Evidence:** `lowered_paths` (`crates/nx-ir-runtime/tests/session_scripts.rs`, at the end)
+  records files only, by their whole lowered relative path. Two directories that differ only by
+  case clash only if they hold a file of the same name: `runtime/Rows/a.json` beside
+  `runtime/rows/b.json` passes, and a macOS or Windows checkout still merges or refuses them.
+  Directory names under `specs/` come from program names, as file names come from root names.
+  The test also reads the disk, so on macOS and Windows (both in `build.yml`'s matrix) it can only
+  pass: the file system has already kept one of the two. It works on the Linux job alone, which is
+  enough to stop a merge but tells a macOS developer nothing. Two smaller points: `to_lowercase`
+  is not the folding APFS and NTFS use (they also differ on Unicode normalization), which no ASCII
+  name reaches; and the test covers `specs/` while living in `nx-ir-runtime`'s session-script
+  tests, so the rest of the repository has no such check (it is clean today). The hazard the
+  commit fixed is still one edit away: `session-updates`, `realized-items` and `hot-reload` each
+  have a function `page`, and `hot-reload` has a component `Page` with scripts, so adding any of
+  them to `FUNCTION_ROOTS` writes the pair again; on Linux the test then fails, as intended.
+- **Recommendation:** Compare every path component, directories included (collect each
+  directory's entries and fail when two lowered names match). To cover macOS and Windows and the
+  whole repository, check `git ls-files` rather than the disk, in the test or as one CI step
+  (`git ls-files | sort -f | uniq -di` plus the directory prefixes). Optionally make the script
+  writer refuse a root whose name matches another root of the module but for case, so the error
+  names the cause.
+
+### 🔴 Open - RF96 `design.md` has two decisions named D14
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `### D14. Conformance and stress` (`design.md:1000`) and `### D14. Part C3: the
+  speed work the gate run asked for` (`design.md:2185`). D15 is taken too (`design.md:1065`).
+  "D14" is then cited for both: tasks 1.7, 1.8 and 8.1 and `design.md:525`, `1375`, `1422` and
+  `2447` mean conformance; the heading of tasks section 14, task 14.8, `design.md:2266`, `2398`
+  and question 16 mean part C3. "D14's stop rule" and "the selector-like variant of D14" resolve
+  to the wrong section for a reader who takes the first heading.
+- **Recommendation:** Rename the part C3 decision D16 and update its references (tasks section 14
+  and 14.8, *As built (part C3)* item 3, *As built (gate re-run)* and question 16).
+
+### 🔴 Open - RF97 Question 16's follow-ups do not match *As built (part C3)* or D10's *Later*
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Question 16 names three follow-ups: "a lean session in which stateless components
+  keep no instance, D10's packed live tree, and compiled handler bodies (stage 5)".
+  - The lean session appears nowhere else in the change: not in *As built (part C3)*'s "Not
+    done" list, not in D10's *Later*, not in `specs/future.md`. Nothing says what it is expected
+    to gain or which gate it is for.
+  - *As built (part C3)* says of update every 10th that "Stage-2 compilation of handler bodies
+    would address it and is outside this change" (`design.md:2367`). This change is stage 2
+    (`proposal.md:10`), and the proposal and question 16 put generated bodies in stage 5.
+  - *As built (part C3)* says memory needs both less code in the page and the packed tree; the
+    follow-ups name only the tree, and *As built (gate re-run)* likewise ("names a packed live
+    tree ... as the fix"). About 1.3 MB of the 1.9 MB gap is compiled code by part C3's own
+    profile, so the tree alone does not meet gate 4.
+- **Recommendation:** Add the lean session to D10's *Later* (what it removes, the expected gain,
+  the gate), write "compiled handler bodies (stage 5)" in *As built (part C3)* too, and say in
+  the gate re-run paragraph and question 16 that gate 4 needs the code size as well as the tree.
+
+### 🔴 Open - RF98 Small inaccuracies in the two gate-run sections and their tasks
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:**
+  - *As built (gate re-run)* says "the same machine and browser as task 13.2". The CPU, cores,
+    memory, Node and Chromium match, but the JSON's `machine.platform` is `darwin 27.0.0` for the
+    first run and `darwin 27.2.0` for the second: the operating system changed between them, and
+    React's and Solid's own totals moved by up to 6% (swap 70.5 to 66.4, create 10k 267.8 to 256.2
+    and 176.7 to 167.5). The ratios stand; a comparison of absolute ms across the two runs does
+    not, and the text does not say so. The harness writes `os.release()` there
+    (`bench-jfb.mjs:985`), the kernel's release, which *As built (gate run)* gives as "macOS 27.0".
+  - The heap row of the re-run table puts megabytes (6.59, 6.53) under the two "/ React" columns,
+    whose other cells are ratios.
+  - Task 13.2's note still says "the misses wait on open question 16"; the question is decided
+    (not accepted, then part C3, then accepted). Task 14.8 is checked with no note of the result,
+    unlike 13.2 and 14.1 to 14.7.
+  - The window "2026-12-10 23:52 to 2026-12-11 01:26 ET" and the cause of the first file's
+    `dirty: true` are not in the JSON and could not be checked; the results commit `5a0710c7` is
+    dated 01:26 -0500.
+- **Recommendation:** Say "the same machine, browser and Node, on a newer OS build" and that
+  absolute ms are not comparable across the runs; leave the heap row's ratio cells empty or head
+  the columns for it; update the 13.2 note and add one to 14.8 ("result in As built (gate re-run
+  after part C3, task 14.8); the owner accepted the misses, question 16"). Consider recording
+  the run's start and end time in the JSON.
+
+## Verification 2026-12-11 20:11 (RF88)
+
+At `3d1e4189`. The mutation of `mount.ts` and the probe tests are not in the repository, and `git
+status` was clean afterwards.
+
+**Run:**
+- `cargo test -p nx-ir-runtime --test session_scripts`: 5 passed; with `--features metered` and
+  `NX_UPDATE_CORPUS=1`: 5 passed, no file changed.
+- `NX_UPDATE_CORPUS=1` on `nx-api` `codegen_parity ir_corpus` (10 passed), `nx-ir-runtime --lib
+  every_corpus_root` and `nx-value-stream --test goldens` (7 passed): no file changed.
+- `cargo test -p nx-api --features metered --test codegen_parity render_once_reports`: 1 passed.
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok`.
+- `packages/web` `pnpm test`: exit 0, no failure; 4 of 6 in the last group with the 2 browser
+  tests skipped (no Chromium).
+- `openspec validate`: not run (no `openspec` on this machine).
+
+- **Verified (1):** RF88.
+- **Reopened (0).**
+- **New (5):** RF94 Medium; RF95, RF96, RF97, RF98 Low.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF94 | Medium | High | The gate re-run text calls remove's move from 0.94 to 1.15x React run-to-run noise, quoting the iteration min and max; the run medians do not overlap, and the row is slower with less script on both TypeScript columns |
+| RF95 | Low | High | The case-clash test compares whole file paths only (directories that differ by case pass), reads the disk (so it can fail only on Linux) and covers `specs/` only |
+| RF96 | Low | High | Two decisions are headed D14 (conformance and stress; part C3), and both are cited as D14 |
+| RF97 | Low | High | Question 16's follow-ups: the lean session is recorded nowhere else, "Stage-2 compilation" against "stage 5", and gate 4 needs code size as well as the packed tree |
+| RF98 | Low | High | The re-run was on a different OS build than "the same machine" says; megabytes under ratio columns; task 13.2's note is stale and 14.8 has none |
