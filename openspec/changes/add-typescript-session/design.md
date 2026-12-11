@@ -2396,7 +2396,7 @@ within its run-to-run range (11.8 to 17.0 ms) but its script is 3.0 ms against R
 misses at 6.53 MB against 4.65. The remaining gaps are script time in the engine; for memory,
 *As built (part C3)* names a packed live tree (D10's typed-array live tree) as the fix. D13's
 engine-only build of the `rows` page is 6.0 ms against the 2.4 ms target. By D14's stop rule these
-misses go to the owner (open question 16).
+misses went to the owner, who accepted them (open question 16).
 
 ## Risks / Trade-offs
 
@@ -2500,9 +2500,12 @@ review thread and wait for the owner's confirmation.
     5.37x and above 4x in 11 of 14 runs, `labels` 3.5 to 4.55x (RF74), which question 16 covers.
     Choosing this reading does not by itself meet the `components` gate.
 16. **Are part C1's misses accepted (RF71, RF72)?** D12's rule keeps the change open until the
-    owner accepts a miss in writing in *As built*. *Owner decision (2026-12-11): not accepted; part
-    C3 (D14) works on gates 2, 3 and 4, and the gate is run again after it; the gate run's numbers
-    are in As built (gate run, task 13.2).* The
+    owner accepts a miss in writing in *As built*. *Owner decisions (2026-12-11): first not accepted,
+    and part C3 (D14) worked on gates 2, 3 and 4; after the re-run (As built (gate re-run after part
+    C3, task 14.8)) the owner accepted the remaining misses in writing: gate 3 (five rows at 1.11 to
+    1.26x React), gate 4 (6.53 MB against 4.65) and D13's tracked figures, read as question 15
+    recommends. The follow-ups are a lean session in which stateless components keep no instance,
+    D10's packed live tree, and compiled handler bodies (stage 5).* The
     misses, with their numbers in *As built (part C1)*:
     - *Gate 3 on create 1k:* the spike is about 1.23x React 19 (89.2 ms to 72.4; script 33.7 ms to
       15.4) once the bench pages keep their session alive, 1.42x before. *Where the create-1k time
