@@ -288,6 +288,17 @@
         "Gauge"
       ]
     },
+    "alias-of-a-slot-bound-twice": {
+      "code": "nx-ir-templates-link",
+      "library": "link/alias-of-a-slot-bound-twice/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'V' does not hold: template 0: hole 0: the alias mark on prop 'x' of 'V' does not hold: its slot has more than one binder in the declaration.",
+      "module": "link/alias-of-a-slot-bound-twice/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "V"
+      ]
+    },
     "deferred-markup-content-admits-many": {
       "code": "nx-ir-templates-link",
       "library": "link/deferred-markup-content-admits-many/ui.nx.nxir",

@@ -658,7 +658,11 @@ A mark is the compiler's claim, and an image may come from a stranger. The reade
 mark may appear (see *Validation*). The alias claim is checked when either runtime links a program,
 from the declared types the images hold, and a mark the check does not confirm fails linking with
 `nx-ir-templates-link`, naming the template and the prop; types are compared by kind and operands,
-a primitive by name and a nominal by the module that declares it and its name. The scalar claim is
+a primitive by name and a nominal by the module that declares it and its name. The format lets an
+image bind one slot from several nodes, and an engine reads a slot from its nearest binder, so the
+check also refuses an alias whose slot has more than one binder in the declaration (each `for` and
+`forRange` item and index and each handler's action slot, or a leading slot that a node binds
+again); the compiler gives every binder a slot of its own. The scalar claim is
 checked at run time by the session engine that relies on it. Runtimes that do not build on the
 marks accept them and evaluate exactly as they would without them. `nxlang ir explain` prints
 `scalar` and `alias` after a marked hole's kind, `class={hole 0: value scalar @3}`.

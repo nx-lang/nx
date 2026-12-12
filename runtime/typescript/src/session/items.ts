@@ -21,7 +21,7 @@ import { internal, type Engine } from "./engine.js";
 import { children, dropSlot, forget, takeMark, visit, write } from "./flush.js";
 import { signature } from "./identity.js";
 import { compRef } from "./journal.js";
-import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell, type Cell, type Id, type ItemKey, type Live } from "./live.js";
+import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell, type Cell, type Held, type Id, type ItemKey, type Live } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
 import { compose, fill, itemBlock, keyCost } from "./place.js";
 import { guard } from "./probe.js";
@@ -119,10 +119,26 @@ function paramsOf(declaration: PreparedDeclaration): readonly { name: string; ty
 
 // ------------------------------------------------------------------------------------- reading
 
-/** The values a hole's block holds, as its computations gave them. */
+/** The construction held directly at a block position by slot `id`, when `id` is one. */
+function heldAt(live: Live, id: Id): Held | undefined {
+  const slot = live.get(id);
+  return slot?.kind === "instance" || slot?.kind === "component" ? slot.held : undefined;
+}
+
+/**
+ * The values a hole's block holds, as its computations gave them. A construction held directly at
+ * a block position is the one value its leaf held.
+ */
 function blockValues(live: Live, id: Id, out: NxCanonicalValue[]): void {
   const content = live.block(id)?.content;
-  switch (content?.kind) {
+  if (content === undefined) {
+    const held = heldAt(live, id);
+    if (held !== undefined) {
+      out.push(held.value);
+    }
+    return;
+  }
+  switch (content.kind) {
     case "leaf":
       for (const item of content.items) {
         out.push(item.value);
@@ -169,7 +185,9 @@ function holeValues(engine: Engine, instance: Id, hole: number): NxCanonicalValu
 function blockValue(live: Live, id: Id, position: number): { readonly value: NxCanonicalValue } | number {
   const content = live.block(id)?.content;
   if (content === undefined) {
-    return 0;
+    // A construction held directly is one value, as `blockValues` reads it.
+    const held = heldAt(live, id);
+    return held === undefined ? 0 : position === 0 ? { value: held.value } : 1;
   }
   let before = 0;
   const inner = (below: Id | undefined): { readonly value: NxCanonicalValue } | undefined => {

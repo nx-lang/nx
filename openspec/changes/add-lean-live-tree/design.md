@@ -525,3 +525,58 @@ Deviations and notes:
   *Non-Goals*.
 - The delta scenarios follow parts 1's deviations 1 and 2: the explain tree prints
   `value scalar` for the `RowView` `class` hole, and the alias scenarios name `float64`.
+
+### Part 5: implementation review fixes (RF22 to RF29)
+
+- RF22: the Rust engine built a body's frame from a prop's own cell whenever the alias's source was
+  itself a prop cell (`CellRef::Prop` of the placement above), so a stateless component that
+  forwarded a computed prop to a nested stateless one read an empty value (a scalar wrote nothing,
+  a record failed the flush). `frame_under` now picks the source cell whenever the prop has an
+  alias, as the TypeScript engine did. `lean-live-tree/main.nx--Forwarded` forwards a computed
+  `tone` and a computed `row` record through `Forward` and `Wrap` to `Tag` and `RowLabel`, whose
+  handler reads the forwarded record, and checks the census (4 aliases, 4 placements, 3 prop
+  cells); both runtimes write `class` `"cool"`, then `"warm"`.
+- RF23: a realized list read its items from blocks only, so a construction held directly at a block
+  position (a row body, a branch, a provide body, the hole itself) was no item. Both runtimes'
+  readers (`block_values` and `block_value` in `items.rs`, `blockValues` and `blockValue` in
+  `items.ts`) now read a held slot as the one item its leaf held, its `Held.value`.
+  `realized-items/main.nx--Holding` realizes items of a `for` of constructions and of an `if`
+  whose branches are a construction and a stateless component, then changes both lists (an item
+  appended and realized, the branch flipped twice, which rebuilds the realized item) and releases
+  two items.
+- RF24: the format stays as it is; an image may bind a slot from more than one node. The alias link
+  check now counts the binders of each slot of the frame (each `for` and `forRange` item and index
+  and each handler's action slot, every node the frame reaches walked once) and refuses with
+  `nx-ir-templates-link` an alias whose slot has more than one binder, or has a binder and is a
+  leading slot: the engine resolves a slot nearest first, so the claim linking confirms holds only
+  for a slot with one binder. The compiler gives every binder a slot of its own, so no compiled
+  image is refused. The refused pair is `specs/ir-templates/refused/link/
+  alias-of-a-slot-bound-twice` (the review's `page(x:int, ss:string+)` with the loop's item slot
+  renumbered to `x`'s), written by `an_alias_of_a_slot_bound_twice_fails_linking`; the
+  `ir-templates` delta (with a scenario) and `docs/nx-ir-format.md` state the rule.
+- RF25: besides the two scripts above, `Forwarded`'s last `p` has a `class` hole of a constant
+  union case (`shade:Shade`, `type Shade = cool | warm`), marked scalar, whose value changes from
+  `cool` to `warm`. The new components are appended to `lean-live-tree` and to `.v2` alike, so
+  the reload scripts and every earlier golden are unchanged. The reload scripts
+  (`Cards.reload`, `Changing.reload`) stay checked in Rust only: the TypeScript runner stops at a
+  script's first `reload` until `add-typescript-hot-reload`, on its own unmerged PR, lands (task
+  3.3). `Spelled.fuel-10` still pins an outcome, as part 2's deviation 9 says.
+- RF26: the check of a computation marked to be checked (`take_mark` in `flush.rs`,
+  `recordHolds` in `engine.ts`) now takes a held slot's own computation in the environment and
+  around of its position, below its parent, as it runs (`run_held`, `runHeld`) and as
+  `Live::sources_of` walks it; no golden moved.
+- RF27: a stateless root component keeps prop cells, not aliases of the root's argument cells, and
+  the delta now says so. A component root has no argument cells: the host's normalized arguments
+  are written to the component's prop cells (`place.rs` at the start, `flush.rs` on new arguments),
+  which are the only cells that hold them, so an alias would have no other cell to read and would
+  only move the cells. Output is the same either way; the census keeps counting them as prop
+  cells (`rows` of `Main`).
+- RF28: `golden_moves.rs` attributes a fall at a `node` site whose node is no construction to a
+  value entry only when the node is the node of a hole marked scalar or below one; any other is
+  unexplained. `golden-moves.md` is the same when written again (all 70 such moves qualify).
+- RF29: the session reference page says that a stateless component keeps no state and no instance
+  to inspect, that a prop passed straight through is read from its source, and that any other prop
+  is still computed once per change.
+- The producer goldens of `lean-live-tree` and `.v2` (`specs/value-stream/producer/`, empty, since
+  the program lists no entrypoints) were missing, so `nx-value-stream`'s golden test failed; they
+  are written now.

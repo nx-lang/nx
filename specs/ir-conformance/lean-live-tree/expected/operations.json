@@ -8,6 +8,10 @@
       "batches": [],
       "initial": 32
     },
+    "main.nx::Forwarded": {
+      "batches": [],
+      "initial": 83
+    },
     "main.nx::Provided": {
       "batches": [],
       "initial": 35

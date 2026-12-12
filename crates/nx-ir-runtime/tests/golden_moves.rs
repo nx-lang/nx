@@ -4,8 +4,9 @@
 //!
 //! <para>Run with `NX_GOLDEN_MOVES=<base commit>` after the goldens are written again; without it
 //! the test does nothing. A count that fell at a `node` site whose node is a construction is a
-//! construction held at a block position; at any other `node` site it was a run below a hole
-//! marked scalar, now part of the value entry's one hole run; at a `hole` site whose hole is
+//! construction held at a block position; at a `node` site whose node lies under the node of a
+//! hole marked scalar it was a run below that hole, now part of the value entry's one hole run;
+//! at a `hole` site whose hole is
 //! marked alias it was the prop computation of an alias prop. Any other move is listed as
 //! unexplained, and the test fails on it.</para>
 
@@ -13,10 +14,10 @@ mod common;
 
 use common::{corpus_root, load_corpus, CorpusProgram};
 use nx_ir::kinds::node::{COMPONENT, ELEMENT, RECORD, UNION_CASE};
-use nx_ir::kinds::template::{ALIAS, SCALAR};
-use nx_ir::{NxIrImageBuf, Table};
+use nx_ir::kinds::template::{ALIAS, ITEMS, SCALAR, VALUE};
+use nx_ir::{IrItem, NxIrImageBuf, Table};
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -45,20 +46,56 @@ impl Reason {
     }
 }
 
+/// A corpus image, opened, and the nodes under the node of a hole marked scalar.
+struct Image {
+    image: NxIrImageBuf,
+    under_scalar: BTreeSet<u32>,
+}
+
 /// The corpus program's images, opened, by module identity.
-fn images(program: &CorpusProgram) -> BTreeMap<String, NxIrImageBuf> {
+fn images(program: &CorpusProgram) -> BTreeMap<String, Image> {
     program
         .images
         .iter()
         .map(|(identity, bytes)| {
             let image = NxIrImageBuf::open(bytes.clone()).expect("a corpus image opens");
-            (identity.clone(), image)
+            let under_scalar = under_scalar(&image);
+            (
+                identity.clone(),
+                Image {
+                    image,
+                    under_scalar,
+                },
+            )
         })
         .collect()
 }
 
+/// Every node a hole marked scalar evaluates: its node and the nodes below it.
+fn under_scalar(image: &NxIrImageBuf) -> BTreeSet<u32> {
+    let artifact = image.image().to_artifact();
+    let mut stack: Vec<u32> = artifact
+        .templates
+        .iter()
+        .flat_map(|templates| &templates.templates)
+        .flat_map(|template| &template.holes)
+        .filter(|hole| matches!(hole.kind, VALUE | ITEMS) && hole.extra & SCALAR != 0)
+        .map(|hole| hole.node)
+        .collect();
+    let mut found = BTreeSet::new();
+    while let Some(node) = stack.pop() {
+        if !found.insert(node) {
+            continue;
+        }
+        if let Some(IrItem::List(entry)) = artifact.nodes.get(node as usize) {
+            stack.extend(nx_ir::node_operands(entry));
+        }
+    }
+    found
+}
+
 /// The reason a count at `site` moved by `delta`.
-fn reason(images: &BTreeMap<String, NxIrImageBuf>, site: &Json, event: &str, delta: i64) -> Reason {
+fn reason(images: &BTreeMap<String, Image>, site: &Json, event: &str, delta: i64) -> Reason {
     if delta >= 0 || event != "holeRun" {
         return Reason::Unexplained;
     }
@@ -68,7 +105,8 @@ fn reason(images: &BTreeMap<String, NxIrImageBuf>, site: &Json, event: &str, del
     else {
         return Reason::Unexplained;
     };
-    let image = image.image();
+    let under_scalar = &image.under_scalar;
+    let image = image.image.image();
     match site["kind"].as_str() {
         Some("node") => {
             let node = site["node"].as_u64().unwrap_or(u64::MAX) as u32;
@@ -78,8 +116,8 @@ fn reason(images: &BTreeMap<String, NxIrImageBuf>, site: &Json, event: &str, del
                 .map(i64::from);
             match kind {
                 Some(ELEMENT | COMPONENT | RECORD | UNION_CASE) => Reason::Held,
-                Some(_) => Reason::Entry,
-                None => Reason::Unexplained,
+                Some(_) if under_scalar.contains(&node) => Reason::Entry,
+                _ => Reason::Unexplained,
             }
         }
         Some("hole") => {
@@ -147,7 +185,7 @@ struct Moves {
 }
 
 fn moves(
-    images: &BTreeMap<&str, BTreeMap<String, NxIrImageBuf>>,
+    images: &BTreeMap<&str, BTreeMap<String, Image>>,
     old: &[(&str, &Json)],
     new: &[(&str, &Json)],
 ) -> Option<Moves> {
@@ -238,7 +276,7 @@ fn golden_moves() {
         .into_iter()
         .map(|program| (program.name.clone(), program))
         .collect();
-    let opened: BTreeMap<&str, BTreeMap<String, NxIrImageBuf>> = corpus
+    let opened: BTreeMap<&str, BTreeMap<String, Image>> = corpus
         .iter()
         .map(|(name, program)| (name.as_str(), images(program)))
         .collect();

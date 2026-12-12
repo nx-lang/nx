@@ -1,7 +1,7 @@
-module main.nx fingerprint 2142505012915453979
+module main.nx fingerprint 15852921193754920370
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires conditional-properties-v1 update-records-v1 action-handlers-v1 ranges-v1 environment-v1 environment-v3 template-marks-v1
-entrypoints functions [label make at swapped without tree statefulTree spelled] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled]
+entrypoints functions [label make at swapped without tree statefulTree spelled] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled Tag Forward RowLabel Wrap Forwarded]
 
 component Command external
   props
@@ -331,6 +331,93 @@ component Spelled state Spelled.State
       </p>
     </div>
 
+union Shade
+  case cool constant
+  case warm constant
+
+component Tag
+  props
+    label: string = "none"
+    tone: string?
+    count: int = 7
+  body =
+    <p class=tone>
+      label
+      count
+    </p>
+
+component Forward
+  props
+    label: string = "mid"
+    tone: string?
+  body =
+    <Tag label=label tone=tone />
+
+component RowLabel
+  props
+    row: RowData required
+  emits
+    Picked = RowLabel.Picked
+  body =
+    <Command label=row.label
+      onTapped=handler Command.Tapped action@1:Command.Tapped owner RowLabel =>
+        <RowLabel.Picked id=row.id />
+    >
+    </Command>
+
+record RowLabel.Picked
+  id: int required
+
+component Wrap
+  props
+    row: RowData required
+  emits
+    Picked = Wrap.Picked
+  body =
+    <RowLabel row=row
+      onPicked=handler RowLabel.Picked action@1:RowLabel.Picked owner Wrap =>
+        <Wrap.Picked id=action.id />
+    >
+    </RowLabel>
+
+record Wrap.Picked
+  id: int required
+
+component Forwarded state Forwarded.State
+  state
+    label: string = ""
+    tone: string = "cool"
+    n: int = 1
+    seen: int = 0
+    shade: Shade = Shade.cool
+  body =
+    <div>
+      <Command label="Label"
+        onTapped=handler Command.Tapped action@5:Command.Tapped owner Forwarded =>
+          <Forwarded.State.Update label=(label concat "!") />
+      >
+      </Command>
+      <Command label="Tone"
+        onTapped=handler Command.Tapped action@6:Command.Tapped owner Forwarded =>
+          <Forwarded.State.Update tone="warm" shade=Shade.warm />
+      >
+      </Command>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@7:Command.Tapped owner Forwarded =>
+          <Forwarded.State.Update n=(n add 1) />
+      >
+      </Command>
+      <Forward label=label tone=(tone concat "") />
+      <Wrap row=<RowData id=n label=("row " concat text<int>(n)) />
+        onPicked=handler Wrap.Picked action@8:Wrap.Picked owner Forwarded =>
+          <Forwarded.State.Update seen=action.id />
+      >
+      </Wrap>
+      <p class=shade>
+        ("seen " concat text<int>(seen))
+      </p>
+    </div>
+
 record Rows.State
   table: Table required
   selected: int required
@@ -398,6 +485,20 @@ record Spelled.State
 
 record Spelled.State.Update update of Spelled.State
   n: int
+
+record Forwarded.State
+  label: string required
+  tone: string required
+  n: int required
+  seen: int required
+  shade: Shade required
+
+record Forwarded.State.Update update of Forwarded.State
+  label: string
+  tone: string
+  n: int
+  seen: int
+  shade: Shade
 
 templates
   template @14 in make
@@ -603,3 +704,62 @@ templates
       content[1]=<p> @332
         class={hole 1: value scalar @330}
         content[0]={hole 2: items scalar @331}
+  template @339 in Tag
+    <p> @339
+      class={hole 0: value scalar @336}
+      content[0]={hole 1: items scalar @337}
+      content[1]={hole 2: items scalar @338}
+  template @343 in Forward
+    <Tag> @343
+      label={hole 0: value alias @341}
+      tone={hole 1: value alias @342}
+      count=7
+  template @348 in RowLabel handler @349
+    <RowLabel.Picked> @348
+      id={hole 0: value @347}
+  template @350 in RowLabel
+    <Command> @350
+      label={hole 0: value @345}
+      onTapped={hole 1: value @349}
+  template @354 in Wrap handler @355
+    <Wrap.Picked> @354
+      id={hole 0: value @353}
+  template @356 in Wrap
+    <RowLabel> @356
+      row={hole 0: value alias @351}
+      onPicked={hole 1: value @355}
+  template @366 in Forwarded handler @367
+    <Forwarded.State.Update> @366
+      label={hole 0: value @365}
+  template @372 in Forwarded handler @373
+    <Forwarded.State.Update> @372
+      tone={hole 0: value @370}
+      shade={hole 1: value @371}
+  template @379 in Forwarded handler @380
+    <Forwarded.State.Update> @379
+      n={hole 0: value @378}
+  template @395 in Forwarded handler @396
+    <Forwarded.State.Update> @395
+      seen={hole 0: value @394}
+  template @404 in Forwarded
+    <div> @404
+      content[0]=<Command> @368
+        label="Label"
+        onTapped={hole 0: value @367}
+      content[1]=<Command> @374
+        label="Tone"
+        onTapped={hole 1: value @373}
+      content[2]=<Command> @381
+        label="Next"
+        onTapped={hole 2: value @380}
+      content[3]=<Forward> @386
+        label={hole 3: value alias @382}
+        tone={hole 4: value @385}
+      content[4]=<Wrap> @397
+        row=<RowData> @392
+          id={hole 6: value @387}
+          label={hole 7: value @391}
+        onPicked={hole 5: value @396}
+      content[5]=<p> @403
+        class={hole 8: value scalar @398}
+        content[0]={hole 9: items scalar @402}

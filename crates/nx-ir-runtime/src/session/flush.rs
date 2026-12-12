@@ -355,9 +355,13 @@ impl<'p> Engine<'p> {
                 Some(Kind::Block(block)) => {
                     Some((block.module, block.declaration, block.node, false))
                 }
-                Some(Kind::Instance(_) | Kind::Component(_)) => live
-                    .made(at.slot)
-                    .map(|made| (made.module, made.declaration, made.node, true)),
+                // A held slot's own computation stands where the leaf it replaces stood: below
+                // its parent, not inside itself, as it runs and as `Live::sources_of` walks it.
+                Some(Kind::Instance(_) | Kind::Component(_)) => {
+                    let own = live.held_comp(at.slot) != Some(at);
+                    live.made(at.slot)
+                        .map(|made| (made.module, made.declaration, made.node, own))
+                }
                 _ => None,
             }
         };

@@ -1634,9 +1634,17 @@ type TypeAt<'s, 'a> = (&'s ImageModule<'a>, u32);
 /// What the alias checks learn, kept across the templates of one module.
 #[derive(Default)]
 struct Aliases {
-    /// For each declaration walked: the `for` node that binds each slot, and whether the slot is
-    /// the loop's index.
-    frames: HashMap<u32, HashMap<u32, (u32, bool)>>,
+    /// For each declaration walked: what binds each slot that a node binds.
+    frames: HashMap<u32, HashMap<u32, Binders>>,
+}
+
+/// What binds one slot of a frame: the first `for` the walk found that binds it, with whether the
+/// slot is that loop's index, and how many nodes bind it (each `for` or `forRange` item or index
+/// and each handler's action slot).
+#[derive(Clone, Copy)]
+struct Binders {
+    by_for: Option<(u32, bool)>,
+    count: u32,
 }
 
 impl Aliases {
@@ -1704,31 +1712,39 @@ impl Aliases {
             .entry(Table::Declarations, declaration)
             .ok_or_else(|| unconfirmed("its frame is no declaration"))?;
         let read_slot = read.get(1).unwrap_or(NONE);
-        let found = match leading_type(module, frame, read_slot) {
+        let leading = leading_type(module, frame, read_slot);
+        let binders = self
+            .frames
+            .entry(declaration)
+            .or_insert_with(|| frame_bindings(image, frame))
+            .get(&read_slot)
+            .copied();
+        // The engine resolves a slot nearest first, so the claim holds only for a slot with one
+        // binder: a leading slot that no node binds again, or the slot of one node.
+        if binders.is_some_and(|binders| leading.is_some() || binders.count > 1) {
+            return Err(unconfirmed(
+                "its slot has more than one binder in the declaration",
+            ));
+        }
+        let found = match leading {
             Some(ty) => Some(ty),
-            None => {
-                let bindings = self
-                    .frames
-                    .entry(declaration)
-                    .or_insert_with(|| frame_bindings(image, frame));
-                match bindings.get(&read_slot) {
-                    Some((_, true)) => {
-                        return if is_int(prop_type) {
-                            Ok(())
-                        } else {
-                            Err(unconfirmed("a loop index is an int, and the prop is not"))
-                        };
-                    }
-                    Some((for_node, false)) => {
-                        let iterable = image
-                            .entry(Table::Nodes, *for_node)
-                            .and_then(|cells| cells.get(5))
-                            .unwrap_or(NONE);
-                        path_type(source, module, frame, iterable).map(item_type)
-                    }
-                    None => None,
+            None => match binders.and_then(|binders| binders.by_for) {
+                Some((_, true)) => {
+                    return if is_int(prop_type) {
+                        Ok(())
+                    } else {
+                        Err(unconfirmed("a loop index is an int, and the prop is not"))
+                    };
                 }
-            }
+                Some((for_node, false)) => {
+                    let iterable = image
+                        .entry(Table::Nodes, for_node)
+                        .and_then(|cells| cells.get(5))
+                        .unwrap_or(NONE);
+                    path_type(source, module, frame, iterable).map(item_type)
+                }
+                None => None,
+            },
         };
         let source_type = found.ok_or_else(|| {
             unconfirmed(
@@ -1776,9 +1792,10 @@ fn leading_type<'s, 'a>(
     }
 }
 
-/// The `for` nodes of a function or component frame, by the slots they bind: each slot to its
-/// loop, and whether it is the index. Every node the frame's defaults and body reach is walked once.
-fn frame_bindings(image: &NxIrImage<'_>, frame: Cells<'_>) -> HashMap<u32, (u32, bool)> {
+/// The binders of a function or component frame, by the slots they bind: each slot to its first
+/// loop, whether it is that loop's index, and how many nodes bind it. Every node the frame's
+/// defaults and body reach is walked once.
+fn frame_bindings(image: &NxIrImage<'_>, frame: Cells<'_>) -> HashMap<u32, Binders> {
     let mut roots = Vec::new();
     let mut defaults = |fields: Cells<'_>| {
         for field in 0..fields.len() / 4 {
@@ -1803,7 +1820,15 @@ fn frame_bindings(image: &NxIrImage<'_>, frame: Cells<'_>) -> HashMap<u32, (u32,
         }
         _ => {}
     }
-    let mut bindings = HashMap::new();
+    let mut bindings: HashMap<u32, Binders> = HashMap::new();
+    let mut bind = |slot: u32, by_for: Option<(u32, bool)>| {
+        let binders = bindings.entry(slot).or_insert(Binders {
+            by_for: None,
+            count: 0,
+        });
+        binders.count = binders.count.saturating_add(1);
+        binders.by_for = binders.by_for.or(by_for);
+    };
     let mut seen = HashSet::new();
     let mut stack: Vec<u32> = roots.into_iter().filter(|root| *root != NONE).collect();
     while let Some(node) = stack.pop() {
@@ -1813,13 +1838,30 @@ fn frame_bindings(image: &NxIrImage<'_>, frame: Cells<'_>) -> HashMap<u32, (u32,
         let Some(cells) = image.entry(Table::Nodes, node) else {
             continue;
         };
-        if cells.get(0).map(i64::from) == Some(kinds::node::FOR) {
-            if let Some(item) = cells.get(1) {
-                bindings.entry(item).or_insert((node, false));
+        match cells.get(0).map(i64::from) {
+            Some(kinds::node::FOR) => {
+                if let Some(item) = cells.get(1).filter(|item| *item != NONE) {
+                    bind(item, Some((node, false)));
+                }
+                if let Some(index) = cells.get(3).filter(|index| *index != NONE) {
+                    bind(index, Some((node, true)));
+                }
             }
-            if let Some(index) = cells.get(3).filter(|index| *index != NONE) {
-                bindings.entry(index).or_insert((node, true));
+            // A range loop's item and index are no source an alias may read, but they bind.
+            Some(kinds::node::FOR_RANGE) => {
+                if let Some(item) = cells.get(1).filter(|item| *item != NONE) {
+                    bind(item, None);
+                }
+                if let Some(index) = cells.get(3).filter(|index| *index != NONE) {
+                    bind(index, None);
+                }
             }
+            Some(kinds::node::ACTION_HANDLER) => {
+                if let Some(action) = cells.get(6).filter(|action| *action != NONE) {
+                    bind(action, None);
+                }
+            }
+            _ => {}
         }
         if let IrItem::List(entry) = crate::image::decode_entry(Table::Nodes, cells) {
             stack.extend(crate::image::node_operands(&entry));

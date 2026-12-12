@@ -33,8 +33,8 @@ fragments of the content subtrees and the items of its items holes, as for a com
 items hole on the tnode SHALL be a prop computation that gives its part. A descriptor in data SHALL
 give an expanded placement its fields as static entries, normalized once,
 and its `$env` entries as stamps. A root entrypoint that is a stateless component SHALL be an expanded
-placement under the root whose props are aliases of the root's argument cells, normalized when the
-host gives them, as today. An expanded placement SHALL be kept, with its computations, as long as its
+placement under the root whose prop cells hold the host's arguments, normalized when the host gives
+them, as today. An expanded placement SHALL be kept, with its computations, as long as its
 fragment stays matched at its place, by the rule that keeps a component instance, and SHALL be dropped
 with its content otherwise.
 

@@ -137,3 +137,32 @@ component <Spelled /> = {
     <p class={spelled(n) + " " + spelled(n + 1)}>{n}</p>
   </div>
 }
+
+// A stateless component that forwards computed props, a scalar and a record, to a nested stateless
+// component, whose aliases read the prop cells of the placement above; and a scalar hole of a
+// constant union case.
+type Shade = cool | warm
+
+component <Tag label:string = "none" tone?:string count:int = 7 /> = { <p class={tone}>{label} {count}</p> }
+
+component <Forward label:string = "mid" tone?:string /> = { <Tag label={label} tone={tone} /> }
+
+component <RowLabel row:RowData emits { Picked { id:int } } /> = {
+  <Command label={row.label} onTapped=<RowLabel.Picked id={row.id} /> />
+}
+
+component <Wrap row:RowData emits { Picked { id:int } } /> = {
+  <RowLabel row={row} onPicked=<Wrap.Picked id={action.id} /> />
+}
+
+component <Forwarded /> = {
+  state { label:string = "" tone:string = "cool" n:int = 1 seen:int = 0 shade:Shade = {Shade.cool} }
+  <div>
+    <Command label="Label" onTapped=<State.Update label={label + "!"} /> />
+    <Command label="Tone" onTapped=<State.Update tone="warm" shade={Shade.warm} /> />
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Forward label={label} tone={tone + ""} />
+    <Wrap row=<RowData id={n} label={"row " + n} /> onPicked=<State.Update seen={action.id} /> />
+    <p class={shade}>{"seen " + seen}</p>
+  </div>
+}

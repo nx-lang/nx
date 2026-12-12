@@ -224,11 +224,15 @@ again after it applies the reload batch.
 
 ## Stateless components
 
-A component that declares no `state` keeps no instance in the session. Where it is placed, the
-session expands it: its props are read where they are given, and the holes of its markup run as
-part of the component that placed it, or of the loop row it stands in. So a row written as a
+A component that declares no `state` keeps no state and no instance to inspect. Where it is placed,
+the session expands it: it keeps a light placement that holds what the component's markup needs (its
+props, its handlers, the environment around it) and no state cells. A prop passed straight through,
+such as `text={title}` below, is read from the cell it names, with no computation of its own. Any
+other prop, such as `selected={row.id == selected}`, is still computed: once per change of what it
+reads, and what reads the prop runs again only when its value changed. A body that is one
+construction is held by the placement directly, with nothing in between. So a row written as a
 component costs about what the same markup written inline costs, and a page can be split into small
-components without paying for each one.
+components without paying much for each one.
 
 ```nx
 component <Label text:string /> = {
@@ -249,7 +253,8 @@ component <Panel title:string /> = {
 ```
 
 `Panel` and `Label` declare no state, so a session that renders `Panel` keeps one instance, the
-`Counter`'s. A new `title` sets the `Text`'s `value` in place; nothing in between runs.
+`Counter`'s. `Label`'s `text` reads `Panel`'s `title` itself, so a new `title` runs only the hole
+that sets the `Text`'s `value`.
 
 What it means for tools:
 
@@ -267,7 +272,8 @@ What it means for tools:
   component whose state declaration changed.
 - **Output and counts.** The batches a host applies, the values, the handler tokens and the
   diagnostics are those of the component written out in full. Only fuel and the meter's counts tell
-  the difference, since the component's props and body no longer run as computations of their own.
+  the difference, since a prop passed straight through and a body that is one construction no
+  longer run as computations of their own.
 
 ## Compared with React Fast Refresh
 

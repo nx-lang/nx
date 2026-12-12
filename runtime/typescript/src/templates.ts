@@ -872,8 +872,8 @@ function hasAlias(view: TemplateView): boolean {
 
 /** What the alias checks learn, kept across the templates of one module. */
 class Aliases {
-  /** For each declaration walked: the `for` node that binds each slot, and whether it is the index. */
-  readonly #frames = new Map<number, Map<number, { node: number; index: boolean }>>();
+  /** For each declaration walked: what binds each slot that a node binds. */
+  readonly #frames = new Map<number, Map<number, Binders>>();
 
   constructor(readonly context: Context) {}
 
@@ -936,13 +936,19 @@ class Aliases {
     const frame = image.entry("declarations", declaration);
     const readSlot = context.cell(read, 1);
     let found = leadingType(module, frame, readSlot);
+    let bindings = this.#frames.get(declaration);
+    if (bindings === undefined) {
+      bindings = frameBindings(image, frame);
+      this.#frames.set(declaration, bindings);
+    }
+    const binders = bindings.get(readSlot);
+    // The engine resolves a slot nearest first, so the claim holds only for a slot with one binder:
+    // a leading slot that no node binds again, or the slot of one node.
+    if (binders !== undefined && (found !== undefined || binders.count > 1)) {
+      unconfirmed("its slot has more than one binder in the declaration");
+    }
     if (found === undefined) {
-      let bindings = this.#frames.get(declaration);
-      if (bindings === undefined) {
-        bindings = frameBindings(image, frame);
-        this.#frames.set(declaration, bindings);
-      }
-      const binding = bindings.get(readSlot);
+      const binding = binders?.loop;
       if (binding?.index === true) {
         if (!isInt(propType)) {
           unconfirmed("a loop index is an int, and the prop is not");
@@ -992,10 +998,21 @@ function leadingType(module: ImageModule, frame: Uint32Array, slot: number): Typ
 }
 
 /**
- * The `for` nodes of a function or component frame, by the slots they bind: each slot to its loop,
- * and whether it is the index. Every node the frame's defaults and body reach is walked once.
+ * What binds one slot of a frame: the first `for` the walk found that binds it, with whether the
+ * slot is that loop's index, and how many nodes bind it (each `for` or `forRange` item or index and
+ * each handler's action slot).
  */
-function frameBindings(image: NxIrImage, frame: Uint32Array): Map<number, { node: number; index: boolean }> {
+interface Binders {
+  loop: { readonly node: number; readonly index: boolean } | undefined;
+  count: number;
+}
+
+/**
+ * The binders of a function or component frame, by the slots they bind: each slot to its first
+ * loop, whether it is that loop's index, and how many nodes bind it. Every node the frame's
+ * defaults and body reach is walked once.
+ */
+function frameBindings(image: NxIrImage, frame: Uint32Array): Map<number, Binders> {
   const roots: number[] = [];
   const defaults = (fields: Uint32Array): void => {
     for (let field = 0; field < fields.length / 4; field += 1) {
@@ -1017,7 +1034,19 @@ function frameBindings(image: NxIrImage, frame: Uint32Array): Map<number, { node
       roots.push(frame[state.end] ?? NONE);
     }
   }
-  const bindings = new Map<number, { node: number; index: boolean }>();
+  const bindings = new Map<number, Binders>();
+  const bind = (slot: number | undefined, loop: Binders["loop"]): void => {
+    if (slot === undefined || slot === NONE) {
+      return;
+    }
+    const binders = bindings.get(slot);
+    if (binders === undefined) {
+      bindings.set(slot, { loop, count: 1 });
+    } else {
+      binders.count += 1;
+      binders.loop ??= loop;
+    }
+  };
   const seen = new Set<number>();
   const count = image.entryCount("nodes");
   const stack = roots.filter((root) => root !== NONE);
@@ -1028,14 +1057,14 @@ function frameBindings(image: NxIrImage, frame: Uint32Array): Map<number, { node
     seen.add(node);
     const cells = image.entry("nodes", node);
     if (cells[0] === nodeKinds.for) {
-      const item = cells[1];
-      if (item !== undefined && !bindings.has(item)) {
-        bindings.set(item, { node, index: false });
-      }
-      const index = cells[3];
-      if (index !== undefined && index !== NONE && !bindings.has(index)) {
-        bindings.set(index, { node, index: true });
-      }
+      bind(cells[1], { node, index: false });
+      bind(cells[3], { node, index: true });
+    } else if (cells[0] === nodeKinds.forRange) {
+      // A range loop's item and index are no source an alias may read, but they bind.
+      bind(cells[1], undefined);
+      bind(cells[3], undefined);
+    } else if (cells[0] === nodeKinds.actionHandler) {
+      bind(cells[6], undefined);
     }
     stack.push(...nodeChildren(image, node));
   }

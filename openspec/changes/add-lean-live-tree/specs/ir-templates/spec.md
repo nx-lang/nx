@@ -51,6 +51,12 @@ nowhere at run time. The scalar claim SHALL be checked at run time by the value 
 - **THEN** both runtimes SHALL fail linking with `nx-ir-templates-link` naming the template and the
   prop
 
+#### Scenario: An alias of a slot bound twice fails linking
+- **WHEN** a hand-made image renumbers the item slot of a `for` to the slot of the parameter that an
+  alias-marked prop in the loop's body reads
+- **THEN** both runtimes SHALL fail linking with `nx-ir-templates-link` naming the template and the
+  prop
+
 ## MODIFIED Requirements
 
 ### Requirement: The templates section has a fixed layout
@@ -142,7 +148,8 @@ naming the module, the template and the declaration: the field references into i
 cases, whether a literal is the field's value at the field's type, which field is its content field
 and whether that field admits many items, which fields have a default, and its emits, and for
 each alias mark, that the declared type of the read's source is the prop's declared type, as "The
-compiler marks scalar holes and alias props" defines.
+compiler marks scalar holes and alias props" defines, and that the read's slot has one binder in the
+declaration: a leading slot no node binds, or the slot of one `for`, `forRange` or handler node.
 
 The malformed sections the Rust tests refuse SHALL be kept as image files under
 `specs/ir-templates/refused/`, with a `refused.json` naming each file's expected diagnostic, written

@@ -1368,8 +1368,11 @@ export class Engine implements EngineHooks {
     if (slot?.kind === "block") {
       found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
     } else if (slot?.kind === "instance" || slot?.kind === "component") {
+      // A held slot's own computation stands where the leaf it replaces stood: below its parent,
+      // not inside itself, as it runs and as `Live.sources` walks it.
       const made = slot.made;
-      found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own: true };
+      const own = live.heldComp(id) !== at;
+      found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own };
     }
     if (found === undefined) {
       return false;

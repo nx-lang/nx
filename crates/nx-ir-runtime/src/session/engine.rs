@@ -1819,13 +1819,14 @@ impl<'p> Engine<'p> {
                 Kind::Component(component) if scope.body => {
                     for (index, cell) in component.props.iter().enumerate() {
                         // An alias reads the cell its hole's node reads.
+                        // The source may itself be a prop cell of the placement above.
                         let origin = component.prop_cell(id, index as u32);
-                        let cell = match origin {
-                            CellRef::Prop(..) => cell,
-                            source => match live.cell(source) {
+                        let cell = match component.aliases.get(index) {
+                            Some(Some(source)) => match live.cell(*source) {
                                 Some(found) => found,
                                 None => return internal("An alias's cell is gone."),
                             },
+                            _ => cell,
                         };
                         put(&mut frame, index as u32, cell, origin)?;
                     }

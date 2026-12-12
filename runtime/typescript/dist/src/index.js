@@ -6790,7 +6790,7 @@ function hasAlias(view) {
 }
 var Aliases = class {
   context;
-  /** For each declaration walked: the `for` node that binds each slot, and whether it is the index. */
+  /** For each declaration walked: what binds each slot that a node binds. */
   #frames = /* @__PURE__ */ new Map();
   constructor(context) {
     this.context = context;
@@ -6848,13 +6848,17 @@ var Aliases = class {
     const frame = image.entry("declarations", declaration);
     const readSlot = context.cell(read, 1);
     let found = leadingType(module, frame, readSlot);
+    let bindings = this.#frames.get(declaration);
+    if (bindings === void 0) {
+      bindings = frameBindings(image, frame);
+      this.#frames.set(declaration, bindings);
+    }
+    const binders = bindings.get(readSlot);
+    if (binders !== void 0 && (found !== void 0 || binders.count > 1)) {
+      unconfirmed("its slot has more than one binder in the declaration");
+    }
     if (found === void 0) {
-      let bindings = this.#frames.get(declaration);
-      if (bindings === void 0) {
-        bindings = frameBindings(image, frame);
-        this.#frames.set(declaration, bindings);
-      }
-      const binding = bindings.get(readSlot);
+      const binding = binders?.loop;
       if (binding?.index === true) {
         if (!isInt(propType)) {
           unconfirmed("a loop index is an int, and the prop is not");
@@ -6923,6 +6927,18 @@ function frameBindings(image, frame) {
     }
   }
   const bindings = /* @__PURE__ */ new Map();
+  const bind = (slot, loop) => {
+    if (slot === void 0 || slot === NONE2) {
+      return;
+    }
+    const binders = bindings.get(slot);
+    if (binders === void 0) {
+      bindings.set(slot, { loop, count: 1 });
+    } else {
+      binders.count += 1;
+      binders.loop ??= loop;
+    }
+  };
   const seen = /* @__PURE__ */ new Set();
   const count = image.entryCount("nodes");
   const stack = roots.filter((root) => root !== NONE2);
@@ -6933,14 +6949,13 @@ function frameBindings(image, frame) {
     seen.add(node);
     const cells = image.entry("nodes", node);
     if (cells[0] === nodeKinds.for) {
-      const item = cells[1];
-      if (item !== void 0 && !bindings.has(item)) {
-        bindings.set(item, { node, index: false });
-      }
-      const index = cells[3];
-      if (index !== void 0 && index !== NONE2 && !bindings.has(index)) {
-        bindings.set(index, { node, index: true });
-      }
+      bind(cells[1], { node, index: false });
+      bind(cells[3], { node, index: true });
+    } else if (cells[0] === nodeKinds.forRange) {
+      bind(cells[1], void 0);
+      bind(cells[3], void 0);
+    } else if (cells[0] === nodeKinds.actionHandler) {
+      bind(cells[6], void 0);
     }
     stack.push(...nodeChildren(image, node));
   }

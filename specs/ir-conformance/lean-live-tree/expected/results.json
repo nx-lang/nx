@@ -45,6 +45,64 @@
       ]
     }
   },
+  "main.nx::Forwarded": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Label",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Tone",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Forward",
+          "label": "",
+          "tone": "cool"
+        },
+        {
+          "$type": "Wrap",
+          "onPicked": {
+            "$type": "ActionHandler",
+            "action": "Wrap.Picked",
+            "token": "h1-4"
+          },
+          "row": {
+            "$type": "RowData",
+            "id": 1,
+            "label": "row 1"
+          }
+        },
+        {
+          "$type": "p",
+          "class": "cool",
+          "content": "seen 0"
+        }
+      ]
+    }
+  },
   "main.nx::Provided": {
     "batches": [],
     "initial": {

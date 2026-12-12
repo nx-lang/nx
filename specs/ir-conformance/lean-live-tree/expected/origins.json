@@ -16,6 +16,19 @@
       {"path": "/content/2", "module": "main.nx", "start": 3223, "end": 3253}
     ]
   },
+  "main.nx::Forwarded": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 6395, "end": 6823},
+      {"path": "/content/0", "module": "main.nx", "start": 6405, "end": 6476},
+      {"path": "/content/1", "module": "main.nx", "start": 6481, "end": 6562},
+      {"path": "/content/2", "module": "main.nx", "start": 6567, "end": 6627},
+      {"path": "/content/3", "module": "main.nx", "start": 6632, "end": 6674},
+      {"path": "/content/4", "module": "main.nx", "start": 6679, "end": 6772},
+      {"path": "/content/4/row", "module": "main.nx", "start": 6689, "end": 6726},
+      {"path": "/content/5", "module": "main.nx", "start": 6777, "end": 6814}
+    ]
+  },
   "main.nx::Provided": {
     "batches": [],
     "initial": [

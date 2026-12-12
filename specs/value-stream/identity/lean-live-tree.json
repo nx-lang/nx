@@ -697,6 +697,272 @@
       "step": 5
     }
   ],
+  "main.nx--Forwarded": [
+    {
+      "instances": [
+        [
+          "Forwarded#0",
+          [
+            "\"\"",
+            "\"cool\"",
+            "1",
+            "0",
+            "\"cool\""
+          ]
+        ],
+        [
+          "Forwarded#0/Forward#0",
+          []
+        ],
+        [
+          "Forwarded#0/Forward#0/Tag#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0/RowLabel#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36), Node(0, 341), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]) }, Component(0, 35)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39), Node(0, 354), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]) }, Component(0, 37)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 41)]": [
+          "\"\"",
+          "\"cool\"",
+          "1",
+          "0",
+          "\"cool\""
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Forwarded#0",
+          [
+            "\"!\"",
+            "\"cool\"",
+            "1",
+            "0",
+            "\"cool\""
+          ]
+        ],
+        [
+          "Forwarded#0/Forward#0",
+          []
+        ],
+        [
+          "Forwarded#0/Forward#0/Tag#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0/RowLabel#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36), Node(0, 341), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]) }, Component(0, 35)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39), Node(0, 354), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]) }, Component(0, 37)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 41)]": [
+          "\"!\"",
+          "\"cool\"",
+          "1",
+          "0",
+          "\"cool\""
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Forwarded#0",
+          [
+            "\"!\"",
+            "\"warm\"",
+            "1",
+            "0",
+            "\"warm\""
+          ]
+        ],
+        [
+          "Forwarded#0/Forward#0",
+          []
+        ],
+        [
+          "Forwarded#0/Forward#0/Tag#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0/RowLabel#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36), Node(0, 341), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]) }, Component(0, 35)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39), Node(0, 354), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]) }, Component(0, 37)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 41)]": [
+          "\"!\"",
+          "\"warm\"",
+          "1",
+          "0",
+          "\"warm\""
+        ]
+      },
+      "step": 2
+    },
+    {
+      "instances": [
+        [
+          "Forwarded#0",
+          [
+            "\"!\"",
+            "\"warm\"",
+            "1",
+            "1",
+            "\"warm\""
+          ]
+        ],
+        [
+          "Forwarded#0/Forward#0",
+          []
+        ],
+        [
+          "Forwarded#0/Forward#0/Tag#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0/RowLabel#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36), Node(0, 341), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]) }, Component(0, 35)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39), Node(0, 354), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]) }, Component(0, 37)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 41)]": [
+          "\"!\"",
+          "\"warm\"",
+          "1",
+          "1",
+          "\"warm\""
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Forwarded#0",
+          [
+            "\"!\"",
+            "\"warm\"",
+            "2",
+            "1",
+            "\"warm\""
+          ]
+        ],
+        [
+          "Forwarded#0/Forward#0",
+          []
+        ],
+        [
+          "Forwarded#0/Forward#0/Tag#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0/RowLabel#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36), Node(0, 341), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]) }, Component(0, 35)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39), Node(0, 354), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]) }, Component(0, 37)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 41)]": [
+          "\"!\"",
+          "\"warm\"",
+          "2",
+          "1",
+          "\"warm\""
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Forwarded#0",
+          [
+            "\"!\"",
+            "\"warm\"",
+            "2",
+            "2",
+            "\"warm\""
+          ]
+        ],
+        [
+          "Forwarded#0/Forward#0",
+          []
+        ],
+        [
+          "Forwarded#0/Forward#0/Tag#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0",
+          []
+        ],
+        [
+          "Forwarded#0/Wrap#0/RowLabel#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36), Node(0, 341), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]) }, Component(0, 35)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 36)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39), Node(0, 354), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]) }, Component(0, 37)]": [],
+        "[Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41), Node(0, 402), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 41)]) }, Instance(0, 54, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 41)]": [
+          "\"!\"",
+          "\"warm\"",
+          "2",
+          "2",
+          "\"warm\""
+        ]
+      },
+      "step": 8
+    }
+  ],
   "main.nx--Provided": [
     {
       "instances": [

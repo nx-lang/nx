@@ -801,6 +801,7 @@ refusal_tests!(
     the_reader_refuses_a_mark_where_ir_templates_allows_none,
     the_reader_checks_the_marks_against_the_feature,
     a_false_alias_mark_fails_linking,
+    an_alias_of_a_slot_bound_twice_fails_linking,
 );
 
 const READER: &str = r#"
@@ -2494,6 +2495,59 @@ fn a_false_alias_mark_fails_linking(sink: &mut Refusals) {
     let message = &sink.links.last().unwrap().message;
     assert!(
         message.contains("prop 'size'") && message.contains("is not the prop's declared type"),
+        "{message}"
+    );
+}
+
+fn an_alias_of_a_slot_bound_twice_fails_linking(sink: &mut Refusals) {
+    // `x={x}` reads the leading parameter `x` and is marked alias. Renumbering the loop's item slot
+    // to `x`'s makes the loop bind the slot again, so the engine, which resolves a slot nearest
+    // first, would read the item where linking confirmed the parameter.
+    let app = "import \"./ui.nx\"\nlet page(x:int, ss:string+) = <div>{for s in ss { <V x={x} /> }}</div>\n";
+    let ui = "export component <V x:int /> = { <b title={x}>{x}</b> }\n";
+    let modules = [("app.nx", app), ("ui.nx", ui)]
+        .iter()
+        .map(|(identity, source)| {
+            NxWorkspaceModule::from_source(*identity, *source).expect("workspace module")
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let program =
+        build_workspace_program_artifact(&workspace, "app.nx", &ProgramBuildContext::empty())
+            .unwrap_or_else(|diagnostics| panic!("workspace artifact: {diagnostics:?}"));
+    let mut images = artifacts(&program, Some(Vec::new()));
+    let library = images
+        .iter()
+        .find(|artifact| artifact.modules[0].identity == "ui.nx")
+        .map(|artifact| write_nx_ir_image(artifact).expect("image"))
+        .expect("ui.nx");
+    let module = images
+        .iter_mut()
+        .find(|artifact| artifact.modules[0].identity == "app.nx")
+        .expect("app.nx");
+    assert!(has_marks_feature(module), "x={{x}} is marked alias");
+    let before = write_nx_ir_image(module).expect("image");
+    link_images(&before, &library).expect("the compiled pair links");
+    let for_node = module
+        .nodes
+        .iter()
+        .position(|node| node.as_list().unwrap()[0].as_int() == Some(nx_ir::kinds::node::FOR))
+        .expect("the loop");
+    let IrItem::List(node) = &mut module.nodes[for_node] else {
+        unreachable!()
+    };
+    assert_eq!(
+        node[1].as_int(),
+        Some(2),
+        "the loop's item slot follows x and ss"
+    );
+    node[1] = IrItem::Int(0);
+    let module = write_nx_ir_image(module).expect("image");
+    NxIrImage::open(&module).expect("the reader accepts the renumbered loop");
+    sink.link_refused_images("alias-of-a-slot-bound-twice", module, library, "V");
+    let message = &sink.links.last().unwrap().message;
+    assert!(
+        message.contains("prop 'x'") && message.contains("more than one binder"),
         "{message}"
     );
 }

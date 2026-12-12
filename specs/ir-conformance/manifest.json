@@ -467,6 +467,8 @@
         "handlers",
         "keys",
         "large-catalog",
+        "lean-live-tree",
+        "lean-live-tree.v2",
         "question-flow",
         "records",
         "two-module"
@@ -1350,6 +1352,8 @@
         "handlers",
         "keys",
         "large-catalog",
+        "lean-live-tree",
+        "lean-live-tree.v2",
         "question-flow",
         "records",
         "two-module"

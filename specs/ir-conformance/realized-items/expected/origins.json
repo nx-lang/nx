@@ -33,6 +33,20 @@
       {"path": "/children/1/ItemsSource/1/contacts/0", "module": "main.nx", "start": 3312, "end": 3359}
     ]
   },
+  "main.nx::Holding": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 10010, "end": 10404},
+      {"path": "/children/0", "module": "main.nx", "start": 10038, "end": 10106},
+      {"path": "/children/1", "module": "main.nx", "start": 10111, "end": 10177},
+      {"path": "/children/2", "module": "main.nx", "start": 10182, "end": 10265},
+      {"path": "/children/2/ItemsSource/0", "module": "main.nx", "start": 10219, "end": 10237},
+      {"path": "/children/2/ItemsSource/1", "module": "main.nx", "start": 10219, "end": 10237},
+      {"path": "/children/3", "module": "main.nx", "start": 10270, "end": 10393},
+      {"path": "/children/3/ItemsSource/0", "module": "main.nx", "start": 10298, "end": 10316},
+      {"path": "/children/3/ItemsSource/1", "module": "main.nx", "start": 10349, "end": 10367}
+    ]
+  },
   "main.nx::Members": {
     "batches": [],
     "initial": [
