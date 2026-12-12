@@ -2718,6 +2718,40 @@ check("reloading.rs: counts_taken_after_a_reload_keep_their_names", () => {
   equal(report.flushes.length, 1, "the reload's flush entry");
 });
 
+check("a reload leaves no build in its engine's slot, after a success or a failure (RF23)", () => {
+  for (const into of [edited(), program("hot-reload")]) {
+    const { session, mirror } = started("Wizards", true);
+    taps(session, mirror, 0, 1);
+    reloaded(session, into);
+    equal($session.dump(session).caches.reloading, false, "the new engine after the reload");
+    equal($session.dump(session).undo.reload.caches.reloading, false, "the old engine in the undo slot");
+  }
+  // A build that fails leaves it on no engine either: the next reload of the session seeds nothing stale.
+  const { session, mirror } = started("Broken");
+  taps(session, mirror, 0, 1);
+  equal(codeOf(() => session.reload(edited())), "nx-ir-division-by-zero");
+  equal($session.dump(session).caches.reloading, false, "the session's engine after a failed reload");
+});
+
+check("a reload's update under the old program puts back the schema it extended (RF25)", () => {
+  // A pending argument places a record with a field the templates never name: the update extends
+  // the schema. The reload runs that update on a fork, and the engine it leaves in the undo slot
+  // holds the caches it had before.
+  const wide = [{ $type: "b", zzz: 1 }, { $type: "b" }];
+  const session = startSession(program("environment-placed-content"), { root: "frame", arguments: { piece: "x" }, keepUndo: true });
+  session.setArguments({ piece: wide });
+  const before = $session.dump(session);
+  const flushed = $session.clone(session);
+  flushed.flush();
+  assert(stable($session.dump(flushed).caches) !== stable(before.caches), "the update extends the schema");
+  session.reload(program("environment-placed-content"));
+  const slot = $session.dump(session).undo.reload;
+  equal(slot.caches, before.caches, "the old engine's caches in the undo slot");
+  session.undoFlush();
+  session.takeMeterReport();
+  equal(dump(session), stable({ ...before, undo: null }), "the session the reload replaced");
+});
+
 check("a reload's slot is gone after its build: a new instance at an untaken seed's path starts from its defaults", () => {
   // `Gate` with the first counter removed by a pending tap: its seed is not taken by the build.
   const { session, mirror } = started("Gate");

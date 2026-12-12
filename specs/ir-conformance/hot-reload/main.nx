@@ -4,6 +4,7 @@
 // changed starts over, with every component below it. Each root is one kind of edit.
 abstract external component <Node />
 external component <Label extends Node text:string />
+external component <Show extends Node value?:object+ />
 external component <Button extends Node label:string emits { Tapped { } } />
 external component <Panel extends Node title:string content children?:Node+ />
 external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
@@ -244,27 +245,27 @@ let busyMood(): Mood = busy
 
 component <Toned extends Node /> = {
   state { any:object = {warmTone()} seen:int = 0 }
-  <Panel title={"toned " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+  <Panel title={"toned " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
 }
 
 component <Shaded extends Node /> = {
   state { any:object = {darkShade()} seen:int = 0 }
-  <Panel title={"shaded " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+  <Panel title={"shaded " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
 }
 
 component <Moody extends Node /> = {
   state { any:object = {busyMood()} seen:int = 0 }
-  <Panel title={"moody " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+  <Panel title={"moody " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
 }
 
 component <Tones extends Node /> = {
   state { all:object+ = {warmTone() coolTone()} seen:int = 0 }
-  <Panel title={"tones " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+  <Panel title={"tones " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={all} /></Panel>
 }
 
 component <Kept extends Node /> = {
   state { box:Holder2 = <Holder2 held={warmTone()} /> seen:int = 0 }
-  <Panel title={"kept " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+  <Panel title={"kept " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={box} /></Panel>
 }
 
 component <Cases extends Node /> = {

@@ -1,12 +1,16 @@
-module main.nx fingerprint 9532713696127144720
+module main.nx fingerprint 11531171741063237055
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases Inner Outer Layers]
+entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Show Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases Inner Outer Layers]
 
 component Node abstract external
 
 component Label external
   props
     text: string required
+
+component Show external
+  props
+    value: object*
 
 component Button external
   props
@@ -456,6 +460,7 @@ component Toned state Toned.State
           <Toned.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=any />
     </Panel>
 
 component Shaded state Shaded.State
@@ -469,6 +474,7 @@ component Shaded state Shaded.State
           <Shaded.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=any />
     </Panel>
 
 component Moody state Moody.State
@@ -482,6 +488,7 @@ component Moody state Moody.State
           <Moody.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=any />
     </Panel>
 
 component Tones state Tones.State
@@ -495,6 +502,7 @@ component Tones state Tones.State
           <Tones.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=all />
     </Panel>
 
 component Kept state Kept.State
@@ -508,6 +516,7 @@ component Kept state Kept.State
           <Kept.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=box />
     </Panel>
 
 component Cases
@@ -1052,82 +1061,92 @@ templates
   template @472 in Toned handler @473
     <Toned.State.Update> @472
       seen={hole 0: value @471}
-  template @475 in Toned
-    <Panel> @475
+  template @477 in Toned
+    <Panel> @477
       title={hole 0: value @467}
       children[0]=<Button> @474
         label="See"
         onTapped={hole 1: value @473}
-  template @487 in Shaded handler @488
-    <Shaded.State.Update> @487
-      seen={hole 0: value @486}
-  template @490 in Shaded
-    <Panel> @490
-      title={hole 0: value @482}
-      children[0]=<Button> @489
+      children[1]=<Show> @476
+        value={hole 2: value @475}
+  template @489 in Shaded handler @490
+    <Shaded.State.Update> @489
+      seen={hole 0: value @488}
+  template @494 in Shaded
+    <Panel> @494
+      title={hole 0: value @484}
+      children[0]=<Button> @491
         label="See"
-        onTapped={hole 1: value @488}
-  template @502 in Moody handler @503
-    <Moody.State.Update> @502
-      seen={hole 0: value @501}
-  template @505 in Moody
-    <Panel> @505
-      title={hole 0: value @497}
-      children[0]=<Button> @504
+        onTapped={hole 1: value @490}
+      children[1]=<Show> @493
+        value={hole 2: value @492}
+  template @506 in Moody handler @507
+    <Moody.State.Update> @506
+      seen={hole 0: value @505}
+  template @511 in Moody
+    <Panel> @511
+      title={hole 0: value @501}
+      children[0]=<Button> @508
         label="See"
-        onTapped={hole 1: value @503}
-  template @520 in Tones handler @521
-    <Tones.State.Update> @520
-      seen={hole 0: value @519}
-  template @523 in Tones
-    <Panel> @523
-      title={hole 0: value @515}
-      children[0]=<Button> @522
+        onTapped={hole 1: value @507}
+      children[1]=<Show> @510
+        value={hole 2: value @509}
+  template @526 in Tones handler @527
+    <Tones.State.Update> @526
+      seen={hole 0: value @525}
+  template @531 in Tones
+    <Panel> @531
+      title={hole 0: value @521}
+      children[0]=<Button> @528
         label="See"
-        onTapped={hole 1: value @521}
-  template @526 in Kept
-    <Holder2> @526
-      held={hole 0: value @525}
-  template @536 in Kept handler @537
-    <Kept.State.Update> @536
-      seen={hole 0: value @535}
-  template @539 in Kept
-    <Panel> @539
-      title={hole 0: value @531}
-      children[0]=<Button> @538
+        onTapped={hole 1: value @527}
+      children[1]=<Show> @530
+        value={hole 2: value @529}
+  template @534 in Kept
+    <Holder2> @534
+      held={hole 0: value @533}
+  template @544 in Kept handler @545
+    <Kept.State.Update> @544
+      seen={hole 0: value @543}
+  template @549 in Kept
+    <Panel> @549
+      title={hole 0: value @539}
+      children[0]=<Button> @546
         label="See"
-        onTapped={hole 1: value @537}
-  template @546 in Cases
-    <Panel> @546
+        onTapped={hole 1: value @545}
+      children[1]=<Show> @548
+        value={hole 2: value @547}
+  template @556 in Cases
+    <Panel> @556
       title="cases"
-      children[0]=<Toned> @541
-      children[1]=<Shaded> @542
-      children[2]=<Moody> @543
-      children[3]=<Tones> @544
-      children[4]=<Kept> @545
-  template @556 in Inner handler @557
-    <Inner.State.Update> @556
-      n={hole 0: value @555}
-  template @559 in Inner
-    <Panel> @559
-      title={hole 0: value @551}
-      children[0]=<Button> @558
+      children[0]=<Toned> @551
+      children[1]=<Shaded> @552
+      children[2]=<Moody> @553
+      children[3]=<Tones> @554
+      children[4]=<Kept> @555
+  template @566 in Inner handler @567
+    <Inner.State.Update> @566
+      n={hole 0: value @565}
+  template @569 in Inner
+    <Panel> @569
+      title={hole 0: value @561}
+      children[0]=<Button> @568
         label="In"
-        onTapped={hole 1: value @557}
-  template @569 in Outer handler @570
-    <Outer.State.Update> @569
-      step={hole 0: value @568}
-  template @575 in Outer
-    <Panel> @575
-      title={hole 0: value @564}
-      children[0]=<Button> @571
+        onTapped={hole 1: value @567}
+  template @579 in Outer handler @580
+    <Outer.State.Update> @579
+      step={hole 0: value @578}
+  template @585 in Outer
+    <Panel> @585
+      title={hole 0: value @574}
+      children[0]=<Button> @581
         label="Out"
-        onTapped={hole 1: value @570}
-      children[1]=<Inner> @572
-      children[2]=<Counter> @574
+        onTapped={hole 1: value @580}
+      children[1]=<Inner> @582
+      children[2]=<Counter> @584
         label="kept"
         start=0
-  template @578 in Layers
-    <Panel> @578
+  template @588 in Layers
+    <Panel> @588
       title="layers"
-      children[0]=<Outer> @577
+      children[0]=<Outer> @587

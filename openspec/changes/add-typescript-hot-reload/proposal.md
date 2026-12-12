@@ -26,7 +26,7 @@ for review; no code is written until the owner accepts it.
   its union (an `object` state field, an open record) is checked as data, as a string is. The
   TypeScript runtime holds a case as its bare string and cannot tell it from one there; where a
   declared type names the union, the state declaration's comparison still covers it in both
-  runtimes. Five new corpus roots pin it, and `reactive-runtime`'s value-check sentence changes. The
+  runtimes. A new corpus root, `Cases`, with one component for each way a held case can meet the edit, pins it, and `reactive-runtime`'s value-check sentence changes. The
   report's `unmatched` is reworded to say what Rust does: old instances whose component declares
   state in the old program.
 - **Types with `sdk-wasm`'s names:** `NxReloadOptions`, `NxReloadEntry`, `NxReloadReport` and
@@ -44,7 +44,7 @@ for review; no code is written until the owner accepts it.
 - **The meter.** Counts not yet taken are named under the program they were counted under before
   the program changes, and the next `takeMeterReport` gives them first, as Rust's does. A reload adds
   one flush entry.
-- **Conformance.** Every session script runs to its end, the 19 `hot-reload` scripts with reload
+- **Conformance.** Every session script runs to its end, the 21 `hot-reload` scripts with reload
   steps included, with
   the report and the state after a failed reload compared. The Rust stress runs CI and the nightly
   write for the TypeScript replay keep their reloads and undone reloads
@@ -85,7 +85,7 @@ None.
   `session-stress.test.mjs`, `type-tests/`; `packages/web` DOM-equivalence test.
 - **CI:** `.github/workflows/build.yml` and `thorough.yml` drop `NX_SESSION_STRESS_NO_RELOAD`.
 - **Rust:** `crates/nx-ir-runtime/src/session/reload.rs` (`Compare::value` takes a case as a string)
-  and five new roots in the `hot-reload`/`hot-reload.v2` corpus pair with its scripts and goldens; the
+  and the new roots `Cases` and `Layers` in the `hot-reload`/`hot-reload.v2` corpus pair with its scripts and goldens; the
   goldens are regenerated and every changed file reviewed (only the new roots' are expected). Any
   other TypeScript difference is fixed in TypeScript, unless it shows a Rust bug, which is then fixed
   in Rust with its goldens.

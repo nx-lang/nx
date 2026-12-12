@@ -1,13 +1,13 @@
 {
   "start": {
     "batch": true,
-    "fuel": 34,
-    "liveItems": 21,
-    "liveNodes": 11,
+    "fuel": 39,
+    "liveItems": 27,
+    "liveNodes": 16,
     "meter": {
       "flushes": [
         {
-          "cells": 316,
+          "cells": 427,
           "ops": 7
         }
       ],
@@ -63,6 +63,13 @@
           "template": 68
         },
         {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
@@ -71,6 +78,13 @@
         },
         {
           "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 70
+        },
+        {
+          "hole": 2,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
@@ -91,6 +105,13 @@
           "template": 72
         },
         {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 72
+        },
+        {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
@@ -99,6 +120,13 @@
         },
         {
           "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 2,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
@@ -119,40 +147,47 @@
           "template": 77
         },
         {
+          "hole": 2,
           "holeRun": 1,
-          "kind": "node",
+          "kind": "hole",
           "module": "main.nx",
-          "node": 475
+          "template": 77
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 490
+          "node": 477
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 505
+          "node": 494
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 523
+          "node": 511
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 539
+          "node": 531
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 546
+          "node": 549
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 556
         },
         {
           "component": 1,
@@ -236,6 +271,18 @@
                         }
                       },
                       "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "warm"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
                     }
                   ]
                 },
@@ -261,6 +308,18 @@
                         }
                       },
                       "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "dark"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
                     }
                   ]
                 },
@@ -286,6 +345,18 @@
                         }
                       },
                       "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "busy"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
                     }
                   ]
                 },
@@ -311,6 +382,21 @@
                         }
                       },
                       "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "warm"
+                            },
+                            {
+                              "string": "cool"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
                     }
                   ]
                 },
@@ -336,6 +422,23 @@
                         }
                       },
                       "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "fields": {
+                                "held": {
+                                  "string": "warm"
+                                }
+                              },
+                              "record": "Holder2"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
                     }
                   ]
                 },
@@ -443,12 +546,12 @@
     {
       "batch": true,
       "fuel": 5,
-      "liveItems": 21,
-      "liveNodes": 11,
+      "liveItems": 27,
+      "liveNodes": 16,
       "meter": {
         "flushes": [
           {
-            "cells": 45,
+            "cells": 53,
             "ops": 5
           }
         ],
@@ -511,6 +614,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -536,6 +651,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "dark"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -561,6 +688,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "busy"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -586,6 +725,21 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              },
+                              {
+                                "string": "cool"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -611,6 +765,23 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "held": {
+                                    "string": "warm"
+                                  }
+                                },
+                                "record": "Holder2"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -631,13 +802,13 @@
     },
     {
       "batch": true,
-      "fuel": 33,
-      "liveItems": 21,
-      "liveNodes": 11,
+      "fuel": 38,
+      "liveItems": 27,
+      "liveNodes": 16,
       "meter": {
         "flushes": [
           {
-            "cells": 318,
+            "cells": 429,
             "ops": 7
           }
         ],
@@ -693,6 +864,13 @@
             "template": 68
           },
           {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
             "hole": 0,
             "holeRun": 1,
             "kind": "hole",
@@ -701,6 +879,13 @@
           },
           {
             "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 2,
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
@@ -721,6 +906,13 @@
             "template": 72
           },
           {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
             "hole": 0,
             "holeRun": 1,
             "kind": "hole",
@@ -729,6 +921,13 @@
           },
           {
             "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 2,
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
@@ -749,40 +948,47 @@
             "template": 77
           },
           {
+            "hole": 2,
             "holeRun": 1,
-            "kind": "node",
+            "kind": "hole",
             "module": "main.nx",
-            "node": 492
+            "template": 77
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 507
+            "node": 494
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 521
+            "node": 511
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 539
+            "node": 527
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 555
+            "node": 547
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 562
+            "node": 565
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 572
           },
           {
             "component": 1,
@@ -867,6 +1073,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -892,6 +1110,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "dark"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -917,6 +1147,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "busy"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -942,6 +1184,21 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              },
+                              {
+                                "string": "cool"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -967,6 +1224,23 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "held": {
+                                    "string": "warm"
+                                  }
+                                },
+                                "record": "Holder2"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -1086,12 +1360,12 @@
     {
       "batch": true,
       "fuel": 5,
-      "liveItems": 21,
-      "liveNodes": 11,
+      "liveItems": 27,
+      "liveNodes": 16,
       "meter": {
         "flushes": [
           {
-            "cells": 45,
+            "cells": 53,
             "ops": 5
           }
         ],
@@ -1154,6 +1428,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -1179,6 +1465,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "dark"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -1204,6 +1502,18 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "busy"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -1229,6 +1539,21 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              },
+                              {
+                                "string": "cool"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },
@@ -1254,6 +1579,23 @@
                           }
                         },
                         "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "held": {
+                                    "string": "warm"
+                                  }
+                                },
+                                "record": "Holder2"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
                       }
                     ]
                   },

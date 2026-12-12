@@ -1104,7 +1104,8 @@ export class Engine implements EngineHooks {
             extended.push([key, type.ns, type.name, type.fields.map((field) => field.name)]);
           }
         });
-        return { extended, streams: [...engine.#streams.keys()].sort(), derived: [...engine.#derived].sort() };
+        // Whether a reload's build is in the engine's slot, which no call outside the build leaves.
+        return { extended, streams: [...engine.#streams.keys()].sort(), derived: [...engine.#derived].sort(), reloading: engine.reload !== undefined };
       },
     }
     : undefined;

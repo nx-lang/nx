@@ -187,7 +187,7 @@ tables. The value check's treatment of a union case is D11.
 
 ### D5. One new instance's state, as `Engine::reload_state` gives it
 
-`place.ts` asks `engine.seeded(id, slot, initial)` after the state's defaults run (they run for every
+`place.ts` asks `engine.seeded(id, initial)` after the state's defaults run (they run for every
 field, as today). Outside a reload it returns `initial`. In one, it:
 
 1. finds the instance's reload path: the enclosing instance's `Placed` entry and the keys between,
@@ -275,7 +275,7 @@ so their state follows them across inserts and moves.
   corpus program with `loadProgram` and `link`, calls `reload` with `resetAll` when the step asks,
   applies the batch to a fresh mirror, and compares the batch bytes, fuel, live nodes and items, the
   meter report and the report with the expected entry. A `dispatch` step with `"epoch": "before"`
-  encodes against the epoch before the last reload. The 19 `hot-reload` scripts with a reload step,
+  encodes against the epoch before the last reload. The 21 `hot-reload` scripts with a reload step,
   `main.nx--Labeled.undo-reload` among them, are the reload's conformance.
 - **The runner's bookkeeping** (`session-runner.mjs:340,522-527,552,614-632`), which today knows
   flushes, resets and their undos:
@@ -350,8 +350,8 @@ a sequence of `object`, an open record. There, Rust resets the instance and Type
 string, so a case held where no type names its union is data in both runtimes. Its kept value is
 then normalized against the new field's type as any value is, so a case whose new type refuses it
 still resets the instance. `reactive-runtime`'s value-check sentence changes from "every record and
-union case the value holds" to "every record the value holds" (MODIFIED in this change). New roots
-in the `hot-reload` pair pin it, one for each way the held case can meet the edit, since
+union case the value holds" to "every record the value holds" (MODIFIED in this change). A new root
+in the `hot-reload` pair, `Cases`, pins it, with one component for each way the held case can meet the edit, since
 Rust still holds a `Value::Case` where TypeScript holds a string and the two take different paths
 after the check (placement, kept-result comparison, the identity signature): the union gains a case;
 the held case is removed from its union; the union is removed; a case held in a sequence of
@@ -414,7 +414,7 @@ runtimes would still differ there.
 
 - **Two copies of a subtle rule.** The comparison and the value check are the parts a byte test
   covers least, since a wrong "same" only shows when a script edits that kind of declaration. The
-  19 scripts cover the cases the archived design lists; the stress run covers same-program reloads.
+  21 scripts cover the cases the archived design lists; the stress run covers same-program reloads.
   A new kind of edit needs a Rust script, which then binds both runtimes.
 - **Memory with `keepUndo`.** After a reload the old program, engine and tree stay until the next
   successful flush, reset or reload, as in Rust. Byte-path only; the previewer on `DomSink` cannot

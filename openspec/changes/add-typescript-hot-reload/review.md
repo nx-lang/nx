@@ -173,6 +173,84 @@ The file:line references in design.md all check out: `mod.rs:1103`, `session.ts:
 - **Fix:** "new roots" / "five new roots" / "the new roots'" in design.md D11, proposal.md and tasks 0.2 and 3.1.
 - **Verification:** grep shows no singular "new root" left for the corpus roots (checked by the fixer; wording only).
 
+## New Findings Discovered During 2026-12-12 03:48 Review
+
+Implementation pass over `d06c9df..HEAD` (`d8f6ffc`..`57b0090`): `runtime/typescript/src/session/{reload.ts,session.ts,engine.ts}`,
+`runtime/typescript/test/{session-runner.mjs,session-api.test.mjs,session-stress.test.mjs}`, `type-tests/session-assignable.ts`,
+`packages/web/{src/session/mount.ts,test/session.test.ts,README.md}`, `.github/workflows/{build.yml,thorough.yml}`,
+`crates/nx-ir-runtime/src/session/{reload.rs,reloading.rs}` against `mod.rs` `reload`/`undo_flush`, the new `Cases` and `Layers`
+corpus roots and scripts, and the docs. `node build.mjs`, `test/session-scripts.test.mjs` (112 of 112), `test/session-api.test.mjs`
+(90 checks) and `openspec validate --strict` pass. I compared the order of the reload steps, the failure paths, fuel, the undo slot,
+the report and meter naming with Rust, and found no behavioral divergence. The findings below are coverage and doc gaps. I checked
+the coverage gaps by mutating a scratch copy of the built `dist/src/session/metered.js` (outside the repo) and rerunning both test
+files.
+
+### 🟡 Fixed - RF23 No test fails if the reload's `Build` is left on the engine after the build
+- **Severity:** Medium
+- **Evidence:** RF3's risk is guarded only by the `finally` at `session.ts:1255-1260` (`built.reload = undefined`). With that
+  line removed from the metered bundle, all 90 API checks and all 112 session scripts still pass. The test meant to pin it,
+  "a reload's slot is gone after its build" (`session-api.test.mjs:2721`), cannot fail. `Gate`'s first counter is removed by a
+  *pending* tap, so `#reloadStates` takes the seeds from the updated tree, and that tree holds no seed for it. With a stale
+  `Build`, the reopened counter gets the next ordinal under `Gate` (`Counter#1`), and no seed exists there either. So it
+  starts from its defaults either way. The stress replay only does same-program reloads, where every seed is taken.
+- **Recommendation:** Add a case where an untaken seed sits at exactly the path a later placement takes. For example, a
+  *flushed* old tree with two stateful instances of one component under a parent, reloaded into a program that places only
+  the first. Then a dispatch places a second one, at the `#1` the stale ordinals would give. It must start from its initial
+  state, and `report.unmatched` should list the old `#1`. Check the test against the mutation above.
+- **Fix:** The engine's dump gains `reloading` (whether a build sits in `engine.reload`); a new check, "a reload leaves no build in its engine's slot, after a success or a failure (RF23)", asserts it false on the new engine, on the old one in the undo slot, and after a failed build. Removing `built.reload = undefined` now fails it.
+
+### 🟡 Fixed - RF24 The D11 `Cases` root never reads the kept union cases after the reload, so the later flushes do not compare how a Rust `Value::Case` and a TypeScript string render
+- **Severity:** Medium
+- **Evidence:** D11 says each held case "is kept in both runtimes, and its later flushes show both runtimes render and compare
+  it alike", since "Rust still holds a `Value::Case` where TypeScript holds a string and the two take different paths after
+  the check (placement, kept-result comparison, the identity signature)" (RF19). In both programs, `Toned`, `Shaded`,
+  `Moody`, `Tones` and `Kept` render only `seen` (`specs/ir-conformance/hot-reload/main.nx:247` and the four after it, and the same
+  in `.v2`). The `any`/`all`/`box` fields are never read by a body, and no handler writes them. So
+  `main.nx--Cases.json`'s flushes after the reload only bump `seen`. The riskiest values are never placed, written to a
+  batch or compared as kept results: `dark` kept after `Shade` dropped it, and `busy` kept after `Mood` was removed. Only
+  the identity records see them. The design and proposal also say "five new roots", but the build has one root (`Cases`)
+  with five components. That is fine, but it is not what the text says.
+- **Recommendation:** Make each component render its held value (for example `title={"toned " + seen + " " + any}`, and a
+  `for` over `all`, and `box.held`), and add a handler that writes the field again, so a kept-result comparison runs on it.
+  Regenerate the goldens and check that both runtimes agree. Then change "five new roots" to "a root with five
+  components" in proposal.md, D11 and task 0.2.
+- **Fix:** `Show extends Node value?:object+` is placed in each `Cases` component with the kept value (`any`, `all`, `box`), in both programs, so the reload batch places `warm`, `dark` (after `Shade` dropped it), `busy` (after `Mood` went), the sequence and the record; goldens regenerated, both runtimes match. The proposal and design say one root, `Cases`, with one component for each way.
+
+### 🟡 Fixed - RF25 What `#reloadStates` restores to the old engine's caches is not covered
+- **Severity:** Low
+- **Evidence:** `#reloadStates` puts back the old engine's schema and derivations after the update on a fork
+  (`session.ts:1227`, `engine.restoreCaches(caches)`). Removing that call passes every test. The `undoTo` and `restoreCounts`
+  beside it are covered: removing either fails `Broken`, `Labeled.undo-reload` and `Gate`. No test has a pending input
+  whose update extends the schema or makes a derivation before a reload that then fails, or is undone. Those are the two
+  cases where the old engine's caches stay with the session.
+- **Recommendation:** Add a package test, or a corpus script, with a pending dispatch whose update places content of a
+  type or template the tree has not used yet. Have the reload fail (a division in the new root), and compare the dump's
+  `caches` with the dump from before the step. Do the same for an undone reload.
+- **Fix:** New check "a reload's update under the old program puts back the schema it extended (RF25)": a pending `setArguments` on `environment-placed-content` extends the schema (asserted on a flushed copy); after the reload the undo slot's engine caches equal those before, and the undone reload equals the session before. Removing `engine.restoreCaches(caches)` now fails it.
+
+### 🟡 Fixed - RF26 The tasks mark as done two items that were built differently or not at all
+- **Severity:** Low
+- **Evidence:** Task 3.2 is checked and lists "a limit in a child's normalization", but *As built* says it is "Not ported"
+  (no corpus program spends fuel in a normalization that the build does not). Task 2.1 and D5 say
+  `engine.seeded(id, slot, initial)`, that "`place.ts:1444` passes the slot", and that it "returns `initial`" outside a
+  reload. `place.ts` is not in the diff. What was built is `seeded(id, state)` (`engine.ts:1384`), which returns `undefined`
+  outside a reload, and `place.ts` falls back with `?? state`. Both behave the same, but the checked tasks describe something
+  else.
+- **Recommendation:** Reword task 3.2 to say the normalization-limit case is not ported, and point to *As built*, or leave
+  that part unchecked. Change D5 and task 2.1 to the signature as built.
+- **Fix:** Task 2.1 and D5 now say `seeded(id, initial)` and that `place.ts` is unchanged; task 3.2 notes the case not ported and points to *As built*.
+
+### 🟡 Fixed - RF27 A few docs and comments still describe the runtime before this change
+- **Severity:** Low
+- **Evidence:**
+  - `runtime/typescript/README.md:1136` (the file table's `test/session-stress.test.mjs` row) still says the scripts are written with "`NX_SESSION_STRESS_EMIT` with `NX_SESSION_STRESS_NO_RELOAD` on the Rust side". Task 3.3 and the rest of the README say CI no longer sets it.
+  - The doc comment of `names_program` (`crates/nx-ir-runtime/src/session/reload.rs:525-528`) says an instance holding "a union case whose type the program does not declare ... starts over on a reload". Under D11 the reload's value check takes every case as data. Only the stress oracle still applies that rule, and in a same-program reload it never fires.
+  - proposal.md ("the 19 `hot-reload` scripts with reload steps"), D8 and task 3.1 still say 19. 21 scripts now reload, as *As built* records.
+- **Recommendation:** Drop the `NX_SESSION_STRESS_NO_RELOAD` clause from the README row. Reword the `names_program` comment to
+  say it is the stress oracle's guess of what a same-program reload resets, and that the value check itself takes cases as
+  data. Change the counts to 21, or add "(21 with `Cases` and `Layers`)".
+- **Fix:** README file table says the replay takes reloads; Rust's `names_program` now treats a case as data, matching `Compare::value` (comment and code; the full `nx-ir-runtime` suite, the stress test included, passes); the proposal, D8, Risks and task 3.1 say 21 scripts.
+
 ## Questions
 - RF1: should the case-under-`object` gap be closed in Rust (D10) or by giving the TS check declared types? It decides whether this change touches Rust goldens.
 - RF4: does a reload measure `maxInputSize`? If yes, the Rust fix and its requirement sentence go on this PR.
@@ -186,3 +264,7 @@ The file:line references in design.md all check out: `mod.rs:1103`, `session.ts:
 - Several decisions rest on claims the code contradicts (RF4, RF5). The runner, the dump and the copy need explicit reload rules (RF7, RF8), and the test plan should port Rust's `reloading.rs` rather than sample it (RF11).
 - The remaining findings are wording, doc and coverage gaps.
 - Final state: RF1-RF22 are ✅ Verified against the current proposal, design, tasks and specs; `openspec validate add-typescript-hot-reload --strict` passes. RF22 (a wording leftover) was fixed and checked by grep. The three Questions are settled by D11/open question 5 (RF1), D3 step 3 (RF4) and D1 (RF5).
+- Implementation pass (2026-12-12): I found no behavioral divergence from Rust's reload in step order, failure atomicity,
+  fuel, the undo slot, the report or meter naming. Five findings are open (RF23-RF27): two Medium test gaps, one where the
+  RF3 guard is untested (RF23) and one where the D11 root never reads the kept cases (RF24), plus three Low coverage, task
+  and doc mismatches.

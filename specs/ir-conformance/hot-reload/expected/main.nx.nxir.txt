@@ -1,6 +1,6 @@
-module main.nx fingerprint 9532713696127144720
+module main.nx fingerprint 11531171741063237055
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases Inner Outer Layers]
+entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Show Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases Inner Outer Layers]
 
 component Node abstract external @5:1-5:37
 
@@ -8,69 +8,73 @@ component Label external @6:1-6:54
   props
     text: string required
 
-component Button external @7:1-7:77
+component Show external @7:1-7:56
+  props
+    value: object*
+
+component Button external @8:1-8:77
   props
     label: string required
   emits
     Tapped = Button.Tapped
 
-record Button.Tapped @7:62-7:72
+record Button.Tapped @8:62-8:72
 
-component Panel external @8:1-8:79
+component Panel external @9:1-9:79
   props
     title: string required
     content children: Node*
 
-component List external @9:1-9:126
+component List external @10:1-10:126
   props
     ItemsSource: object*
     ItemTemplate: (<function Item:object Index:int />: Node)?
 
-record Entry key [0] @11:1-15:2
+record Entry key [0] @12:1-16:2
   id: int required
 
-record Tag key [0] @17:1-21:2
+record Tag key [0] @18:1-22:2
   name: string required
 
-record Model @23:1-23:34
+record Model @24:1-24:34
   entries: Entry*
 
-record Point @24:1-24:31
+record Point @25:1-25:31
   x: int required
   y: int required
 
-record Pin @25:1-25:22
+record Pin @26:1-26:22
   x: int required
 
-alias Count @26:1-26:17
+alias Count @27:1-27:17
 
-record Entity abstract @28:1-28:35
+record Entity abstract @29:1-29:35
   id: int required
 
-record User extends Entity @30:1-30:44
+record User extends Entity @31:1-31:44
   id: int required
   name: string required
 
-function entry(i: int): Entry @32:1-32:43 =
+function entry(i: int): Entry @33:1-33:43 =
   <Entry id=i />
 
-function entries(): Entry* @33:1-33:55 =
+function entries(): Entry* @34:1-34:55 =
   [entry(1), entry(2), entry(3)]
 
-function first(entries?: Entry+): Entry* @34:1-34:81 =
+function first(entries?: Entry+): Entry* @35:1-35:81 =
   for e, i in entries key e.id yield
     if (i eq 0) then
       e
 
-function rest(entries?: Entry+): Entry* @35:1-35:79 =
+function rest(entries?: Entry+): Entry* @36:1-36:79 =
   for e, i in entries key e.id yield
     if (i gt 0) then
       e
 
-function tags(): Tag* @36:1-36:57 =
+function tags(): Tag* @37:1-37:57 =
   [<Tag name="a" />, <Tag name="b" />]
 
-component Counter state Counter.State @39:1-44:2
+component Counter state Counter.State @40:1-45:2
   props
     start: int = 0
     label: string = "count"
@@ -85,13 +89,13 @@ component Counter state Counter.State @39:1-44:2
       </Button>
     </Panel>
 
-component Labeled @47:1-47:91
+component Labeled @48:1-48:91
   body =
     <Panel title="before">
       <Counter start=3 />
     </Panel>
 
-component Form state Form.State @50:1-55:2
+component Form state Form.State @51:1-56:2
   state
     text: string = ""
   body =
@@ -103,14 +107,14 @@ component Form state Form.State @50:1-55:2
       </Button>
     </Panel>
 
-component Forms @57:1-57:88
+component Forms @58:1-58:88
   body =
     <Panel title="forms">
       <Counter />
       <Form />
     </Panel>
 
-component Wizard state Wizard.State @61:1-67:2
+component Wizard state Wizard.State @62:1-68:2
   state
     step: int = 0
   body =
@@ -123,14 +127,14 @@ component Wizard state Wizard.State @61:1-67:2
       <Counter label="answer" />
     </Panel>
 
-component Wizards @69:1-69:109
+component Wizards @70:1-70:109
   body =
     <Panel title="wizards">
       <Wizard />
       <Counter label="beside" />
     </Panel>
 
-component Removed state Removed.State @74:1-77:2
+component Removed state Removed.State @75:1-78:2
   state
     a: int = 1
     b: int = 2
@@ -143,7 +147,7 @@ component Removed state Removed.State @74:1-77:2
       </Button>
     </Panel>
 
-component Renamed state Renamed.State @79:1-82:2
+component Renamed state Renamed.State @80:1-83:2
   state
     count: int = 0
   body =
@@ -155,7 +159,7 @@ component Renamed state Renamed.State @79:1-82:2
       </Button>
     </Panel>
 
-component Retyped state Retyped.State @84:1-87:2
+component Retyped state Retyped.State @85:1-88:2
   state
     count: int = 0
   body =
@@ -167,7 +171,7 @@ component Retyped state Retyped.State @84:1-87:2
       </Button>
     </Panel>
 
-component Reordered state Reordered.State @89:1-95:2
+component Reordered state Reordered.State @90:1-96:2
   state
     a: int = 1
     b: string = "x"
@@ -185,7 +189,7 @@ component Reordered state Reordered.State @89:1-95:2
       </Button>
     </Panel>
 
-component Plotted state Plotted.State @97:1-102:2
+component Plotted state Plotted.State @98:1-103:2
   state
     at: Point = <Point x=1 y=2 />
   body =
@@ -197,7 +201,7 @@ component Plotted state Plotted.State @97:1-102:2
       </Button>
     </Panel>
 
-component Aliased state Aliased.State @104:1-107:2
+component Aliased state Aliased.State @105:1-108:2
   state
     count: int = 0
   body =
@@ -209,7 +213,7 @@ component Aliased state Aliased.State @104:1-107:2
       </Button>
     </Panel>
 
-component Holder state Holder.State @109:1-114:2
+component Holder state Holder.State @110:1-115:2
   state
     current: Entity = <User id=1 name="ada" />
   body =
@@ -221,7 +225,7 @@ component Holder state Holder.State @109:1-114:2
       </Button>
     </Panel>
 
-component Boxed state Boxed.State @116:1-119:2
+component Boxed state Boxed.State @117:1-120:2
   state
     any: object = <Pin x=1 />
     seen: int = 0
@@ -234,7 +238,7 @@ component Boxed state Boxed.State @116:1-119:2
       </Button>
     </Panel>
 
-component Fields @121:1-132:2
+component Fields @122:1-133:2
   body =
     <Panel title="fields">
       <Removed />
@@ -247,20 +251,20 @@ component Fields @121:1-132:2
       <Boxed />
     </Panel>
 
-component Shell @135:1-135:95
+component Shell @136:1-136:95
   body =
     <Panel title="shell">
       <Counter label="inside" />
     </Panel>
 
-component Shells @137:1-137:107
+component Shells @138:1-138:107
   body =
     <Panel title="shells">
       <Shell />
       <Counter label="outside" />
     </Panel>
 
-component Old state Old.State @141:1-144:2
+component Old state Old.State @142:1-145:2
   state
     n: int = 0
   body =
@@ -272,26 +276,26 @@ component Old state Old.State @141:1-144:2
       </Button>
     </Panel>
 
-component Renames @146:1-146:91
+component Renames @147:1-147:91
   body =
     <Panel title="renames">
       <Old />
       <Counter />
     </Panel>
 
-component Wrapped @149:1-149:84
+component Wrapped @150:1-150:84
   body =
     <Panel title="wrapped">
       <Counter />
     </Panel>
 
-component Inserted @153:1-153:96
+component Inserted @154:1-154:96
   body =
     <Panel title="inserted">
       <Counter label="b" />
     </Panel>
 
-component Keyed state Keyed.State @157:1-163:2
+component Keyed state Keyed.State @158:1-164:2
   state
     model: Model = <Model entries=entries() />
   body =
@@ -305,7 +309,7 @@ component Keyed state Keyed.State @157:1-163:2
         <Counter start=e.id label="row" />
     </Panel>
 
-component Grid state Grid.State @166:1-172:2
+component Grid state Grid.State @167:1-173:2
   state
     model: Model = <Model entries=[entry(1), entry(2)] />
   body =
@@ -320,7 +324,7 @@ component Grid state Grid.State @166:1-172:2
           <Counter start=((a.id mul 10) add b.id) label="cell" />
     </Panel>
 
-component Gate state Gate.State @175:1-182:2
+component Gate state Gate.State @176:1-183:2
   state
     open: boolean = true
   body =
@@ -335,7 +339,7 @@ component Gate state Gate.State @175:1-182:2
       <Counter label="second" />
     </Panel>
 
-component TodoList state TodoList.State @185:1-188:2
+component TodoList state TodoList.State @186:1-189:2
   props
     name: string required
   state
@@ -349,23 +353,23 @@ component TodoList state TodoList.State @185:1-188:2
       </Button>
     </Panel>
 
-component Page @190:1-190:115
+component Page @191:1-191:115
   body =
     <Panel title="page">
       for t in tags() key t.name yield
         <TodoList name=t.name />
     </Panel>
 
-function EntryRow(Item: Entry, Index: int): Node @193:1-193:87 =
+function EntryRow(Item: Entry, Index: int): Node @194:1-194:87 =
   <Counter start=Item.id label="item" />
 
-component Listed @195:1-197:2
+component Listed @196:1-198:2
   body =
     <Panel title="listed">
       <List ItemsSource=entries() ItemTemplate=EntryRow />
     </Panel>
 
-component Sized @200:1-200:103
+component Sized @201:1-201:103
   props
     size: int = 1
   body =
@@ -373,7 +377,7 @@ component Sized @200:1-200:103
       <Counter />
     </Panel>
 
-component Broken state Broken.State @203:1-206:2
+component Broken state Broken.State @204:1-207:2
   state
     d: int = 1
   body =
@@ -385,7 +389,7 @@ component Broken state Broken.State @203:1-206:2
       </Button>
     </Panel>
 
-component Fixed state Fixed.State @210:1-213:2
+component Fixed state Fixed.State @211:1-214:2
   state
     d: int = 1
   body =
@@ -397,13 +401,13 @@ component Fixed state Fixed.State @210:1-213:2
       </Button>
     </Panel>
 
-record Chain @215:1-215:30
+record Chain @216:1-216:30
   next: Chain?
 
-function wrap(chain: Chain): Chain @217:1-217:54 =
+function wrap(chain: Chain): Chain @218:1-218:54 =
   <Chain next=chain />
 
-component Nested state Nested.State @222:1-227:2
+component Nested state Nested.State @223:1-228:2
   state
     chain: Chain = <Chain />
   body =
@@ -415,37 +419,37 @@ component Nested state Nested.State @222:1-227:2
       </Button>
     </Panel>
 
-function page() @229:1-229:45 =
+function page() @230:1-230:45 =
   <Label text="hot reload" />
 
-union Tone @235:1-235:24
+union Tone @236:1-236:24
   case warm constant
   case cool constant
 
-union Shade @236:1-236:26
+union Shade @237:1-237:26
   case light constant
   case dark constant
 
-union Mood @237:1-237:24
+union Mood @238:1-238:24
   case calm constant
   case busy constant
 
-record Holder2 @238:1-238:32
+record Holder2 @239:1-239:32
   held: object required
 
-function warmTone(): Tone @240:1-240:28 =
+function warmTone(): Tone @241:1-241:28 =
   Tone.warm
 
-function coolTone(): Tone @241:1-241:28 =
+function coolTone(): Tone @242:1-242:28 =
   Tone.cool
 
-function darkShade(): Shade @242:1-242:30 =
+function darkShade(): Shade @243:1-243:30 =
   Shade.dark
 
-function busyMood(): Mood @243:1-243:28 =
+function busyMood(): Mood @244:1-244:28 =
   Mood.busy
 
-component Toned state Toned.State @245:1-248:2
+component Toned state Toned.State @246:1-249:2
   state
     any: object = warmTone()
     seen: int = 0
@@ -456,9 +460,10 @@ component Toned state Toned.State @245:1-248:2
           <Toned.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=any />
     </Panel>
 
-component Shaded state Shaded.State @250:1-253:2
+component Shaded state Shaded.State @251:1-254:2
   state
     any: object = darkShade()
     seen: int = 0
@@ -469,9 +474,10 @@ component Shaded state Shaded.State @250:1-253:2
           <Shaded.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=any />
     </Panel>
 
-component Moody state Moody.State @255:1-258:2
+component Moody state Moody.State @256:1-259:2
   state
     any: object = busyMood()
     seen: int = 0
@@ -482,9 +488,10 @@ component Moody state Moody.State @255:1-258:2
           <Moody.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=any />
     </Panel>
 
-component Tones state Tones.State @260:1-263:2
+component Tones state Tones.State @261:1-264:2
   state
     all: object+ = [warmTone(), coolTone()]
     seen: int = 0
@@ -495,9 +502,10 @@ component Tones state Tones.State @260:1-263:2
           <Tones.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=all />
     </Panel>
 
-component Kept state Kept.State @265:1-268:2
+component Kept state Kept.State @266:1-269:2
   state
     box: Holder2 = <Holder2 held=warmTone() />
     seen: int = 0
@@ -508,9 +516,10 @@ component Kept state Kept.State @265:1-268:2
           <Kept.State.Update seen=(seen add 1) />
       >
       </Button>
+      <Show value=box />
     </Panel>
 
-component Cases @270:1-272:2
+component Cases @271:1-273:2
   body =
     <Panel title="cases">
       <Toned />
@@ -520,7 +529,7 @@ component Cases @270:1-272:2
       <Kept />
     </Panel>
 
-component Inner state Inner.State @276:1-279:2
+component Inner state Inner.State @277:1-280:2
   state
     n: int = 0
   body =
@@ -532,7 +541,7 @@ component Inner state Inner.State @276:1-279:2
       </Button>
     </Panel>
 
-component Outer state Outer.State @281:1-288:2
+component Outer state Outer.State @282:1-289:2
   state
     step: int = 0
   body =
@@ -546,182 +555,182 @@ component Outer state Outer.State @281:1-288:2
       <Counter label="kept" />
     </Panel>
 
-component Layers @290:1-290:80
+component Layers @291:1-291:80
   body =
     <Panel title="layers">
       <Outer />
     </Panel>
 
-record Counter.State @39:1-44:2
+record Counter.State @40:1-45:2
   count: int required
 
-record Counter.State.Update update of Counter.State @39:1-44:2
+record Counter.State.Update update of Counter.State @40:1-45:2
   count: int
 
-record Form.State @50:1-55:2
+record Form.State @51:1-56:2
   text: string required
 
-record Form.State.Update update of Form.State @50:1-55:2
+record Form.State.Update update of Form.State @51:1-56:2
   text: string
 
-record Wizard.State @61:1-67:2
+record Wizard.State @62:1-68:2
   step: int required
 
-record Wizard.State.Update update of Wizard.State @61:1-67:2
+record Wizard.State.Update update of Wizard.State @62:1-68:2
   step: int
 
-record Removed.State @74:1-77:2
+record Removed.State @75:1-78:2
   a: int required
   b: int required
 
-record Removed.State.Update update of Removed.State @74:1-77:2
+record Removed.State.Update update of Removed.State @75:1-78:2
   a: int
   b: int
 
-record Renamed.State @79:1-82:2
+record Renamed.State @80:1-83:2
   count: int required
 
-record Renamed.State.Update update of Renamed.State @79:1-82:2
+record Renamed.State.Update update of Renamed.State @80:1-83:2
   count: int
 
-record Retyped.State @84:1-87:2
+record Retyped.State @85:1-88:2
   count: int required
 
-record Retyped.State.Update update of Retyped.State @84:1-87:2
+record Retyped.State.Update update of Retyped.State @85:1-88:2
   count: int
 
-record Reordered.State @89:1-95:2
+record Reordered.State @90:1-96:2
   a: int required
   b: string required
 
-record Reordered.State.Update update of Reordered.State @89:1-95:2
+record Reordered.State.Update update of Reordered.State @90:1-96:2
   a: int
   b: string
 
-record Plotted.State @97:1-102:2
+record Plotted.State @98:1-103:2
   at: Point required
 
-record Plotted.State.Update update of Plotted.State @97:1-102:2
+record Plotted.State.Update update of Plotted.State @98:1-103:2
   at: Point
 
-record Aliased.State @104:1-107:2
+record Aliased.State @105:1-108:2
   count: int required
 
-record Aliased.State.Update update of Aliased.State @104:1-107:2
+record Aliased.State.Update update of Aliased.State @105:1-108:2
   count: int
 
-record Holder.State @109:1-114:2
+record Holder.State @110:1-115:2
   current: Entity required
 
-record Holder.State.Update update of Holder.State @109:1-114:2
+record Holder.State.Update update of Holder.State @110:1-115:2
   current: Entity
 
-record Boxed.State @116:1-119:2
+record Boxed.State @117:1-120:2
   any: object required
   seen: int required
 
-record Boxed.State.Update update of Boxed.State @116:1-119:2
+record Boxed.State.Update update of Boxed.State @117:1-120:2
   any: object
   seen: int
 
-record Old.State @141:1-144:2
+record Old.State @142:1-145:2
   n: int required
 
-record Old.State.Update update of Old.State @141:1-144:2
+record Old.State.Update update of Old.State @142:1-145:2
   n: int
 
-record Keyed.State @157:1-163:2
+record Keyed.State @158:1-164:2
   model: Model required
 
-record Keyed.State.Update update of Keyed.State @157:1-163:2
+record Keyed.State.Update update of Keyed.State @158:1-164:2
   model: Model
 
-record Grid.State @166:1-172:2
+record Grid.State @167:1-173:2
   model: Model required
 
-record Grid.State.Update update of Grid.State @166:1-172:2
+record Grid.State.Update update of Grid.State @167:1-173:2
   model: Model
 
-record Gate.State @175:1-182:2
+record Gate.State @176:1-183:2
   open: boolean required
 
-record Gate.State.Update update of Gate.State @175:1-182:2
+record Gate.State.Update update of Gate.State @176:1-183:2
   open: boolean
 
-record TodoList.State @185:1-188:2
+record TodoList.State @186:1-189:2
   done: int required
 
-record TodoList.State.Update update of TodoList.State @185:1-188:2
+record TodoList.State.Update update of TodoList.State @186:1-189:2
   done: int
 
-record Broken.State @203:1-206:2
+record Broken.State @204:1-207:2
   d: int required
 
-record Broken.State.Update update of Broken.State @203:1-206:2
+record Broken.State.Update update of Broken.State @204:1-207:2
   d: int
 
-record Fixed.State @210:1-213:2
+record Fixed.State @211:1-214:2
   d: int required
 
-record Fixed.State.Update update of Fixed.State @210:1-213:2
+record Fixed.State.Update update of Fixed.State @211:1-214:2
   d: int
 
-record Nested.State @222:1-227:2
+record Nested.State @223:1-228:2
   chain: Chain required
 
-record Nested.State.Update update of Nested.State @222:1-227:2
+record Nested.State.Update update of Nested.State @223:1-228:2
   chain: Chain
 
-record Toned.State @245:1-248:2
+record Toned.State @246:1-249:2
   any: object required
   seen: int required
 
-record Toned.State.Update update of Toned.State @245:1-248:2
+record Toned.State.Update update of Toned.State @246:1-249:2
   any: object
   seen: int
 
-record Shaded.State @250:1-253:2
+record Shaded.State @251:1-254:2
   any: object required
   seen: int required
 
-record Shaded.State.Update update of Shaded.State @250:1-253:2
+record Shaded.State.Update update of Shaded.State @251:1-254:2
   any: object
   seen: int
 
-record Moody.State @255:1-258:2
+record Moody.State @256:1-259:2
   any: object required
   seen: int required
 
-record Moody.State.Update update of Moody.State @255:1-258:2
+record Moody.State.Update update of Moody.State @256:1-259:2
   any: object
   seen: int
 
-record Tones.State @260:1-263:2
+record Tones.State @261:1-264:2
   all: object+ required
   seen: int required
 
-record Tones.State.Update update of Tones.State @260:1-263:2
+record Tones.State.Update update of Tones.State @261:1-264:2
   all: object+
   seen: int
 
-record Kept.State @265:1-268:2
+record Kept.State @266:1-269:2
   box: Holder2 required
   seen: int required
 
-record Kept.State.Update update of Kept.State @265:1-268:2
+record Kept.State.Update update of Kept.State @266:1-269:2
   box: Holder2
   seen: int
 
-record Inner.State @276:1-279:2
+record Inner.State @277:1-280:2
   n: int required
 
-record Inner.State.Update update of Inner.State @276:1-279:2
+record Inner.State.Update update of Inner.State @277:1-280:2
   n: int
 
-record Outer.State @281:1-288:2
+record Outer.State @282:1-289:2
   step: int required
 
-record Outer.State.Update update of Outer.State @281:1-288:2
+record Outer.State.Update update of Outer.State @282:1-289:2
   step: int
 
 templates
@@ -1052,82 +1061,92 @@ templates
   template @472 in Toned handler @473
     <Toned.State.Update> @472
       seen={hole 0: value @471}
-  template @475 in Toned
-    <Panel> @475
+  template @477 in Toned
+    <Panel> @477
       title={hole 0: value @467}
       children[0]=<Button> @474
         label="See"
         onTapped={hole 1: value @473}
-  template @487 in Shaded handler @488
-    <Shaded.State.Update> @487
-      seen={hole 0: value @486}
-  template @490 in Shaded
-    <Panel> @490
-      title={hole 0: value @482}
-      children[0]=<Button> @489
+      children[1]=<Show> @476
+        value={hole 2: value @475}
+  template @489 in Shaded handler @490
+    <Shaded.State.Update> @489
+      seen={hole 0: value @488}
+  template @494 in Shaded
+    <Panel> @494
+      title={hole 0: value @484}
+      children[0]=<Button> @491
         label="See"
-        onTapped={hole 1: value @488}
-  template @502 in Moody handler @503
-    <Moody.State.Update> @502
-      seen={hole 0: value @501}
-  template @505 in Moody
-    <Panel> @505
-      title={hole 0: value @497}
-      children[0]=<Button> @504
+        onTapped={hole 1: value @490}
+      children[1]=<Show> @493
+        value={hole 2: value @492}
+  template @506 in Moody handler @507
+    <Moody.State.Update> @506
+      seen={hole 0: value @505}
+  template @511 in Moody
+    <Panel> @511
+      title={hole 0: value @501}
+      children[0]=<Button> @508
         label="See"
-        onTapped={hole 1: value @503}
-  template @520 in Tones handler @521
-    <Tones.State.Update> @520
-      seen={hole 0: value @519}
-  template @523 in Tones
-    <Panel> @523
-      title={hole 0: value @515}
-      children[0]=<Button> @522
+        onTapped={hole 1: value @507}
+      children[1]=<Show> @510
+        value={hole 2: value @509}
+  template @526 in Tones handler @527
+    <Tones.State.Update> @526
+      seen={hole 0: value @525}
+  template @531 in Tones
+    <Panel> @531
+      title={hole 0: value @521}
+      children[0]=<Button> @528
         label="See"
-        onTapped={hole 1: value @521}
-  template @526 in Kept
-    <Holder2> @526
-      held={hole 0: value @525}
-  template @536 in Kept handler @537
-    <Kept.State.Update> @536
-      seen={hole 0: value @535}
-  template @539 in Kept
-    <Panel> @539
-      title={hole 0: value @531}
-      children[0]=<Button> @538
+        onTapped={hole 1: value @527}
+      children[1]=<Show> @530
+        value={hole 2: value @529}
+  template @534 in Kept
+    <Holder2> @534
+      held={hole 0: value @533}
+  template @544 in Kept handler @545
+    <Kept.State.Update> @544
+      seen={hole 0: value @543}
+  template @549 in Kept
+    <Panel> @549
+      title={hole 0: value @539}
+      children[0]=<Button> @546
         label="See"
-        onTapped={hole 1: value @537}
-  template @546 in Cases
-    <Panel> @546
+        onTapped={hole 1: value @545}
+      children[1]=<Show> @548
+        value={hole 2: value @547}
+  template @556 in Cases
+    <Panel> @556
       title="cases"
-      children[0]=<Toned> @541
-      children[1]=<Shaded> @542
-      children[2]=<Moody> @543
-      children[3]=<Tones> @544
-      children[4]=<Kept> @545
-  template @556 in Inner handler @557
-    <Inner.State.Update> @556
-      n={hole 0: value @555}
-  template @559 in Inner
-    <Panel> @559
-      title={hole 0: value @551}
-      children[0]=<Button> @558
+      children[0]=<Toned> @551
+      children[1]=<Shaded> @552
+      children[2]=<Moody> @553
+      children[3]=<Tones> @554
+      children[4]=<Kept> @555
+  template @566 in Inner handler @567
+    <Inner.State.Update> @566
+      n={hole 0: value @565}
+  template @569 in Inner
+    <Panel> @569
+      title={hole 0: value @561}
+      children[0]=<Button> @568
         label="In"
-        onTapped={hole 1: value @557}
-  template @569 in Outer handler @570
-    <Outer.State.Update> @569
-      step={hole 0: value @568}
-  template @575 in Outer
-    <Panel> @575
-      title={hole 0: value @564}
-      children[0]=<Button> @571
+        onTapped={hole 1: value @567}
+  template @579 in Outer handler @580
+    <Outer.State.Update> @579
+      step={hole 0: value @578}
+  template @585 in Outer
+    <Panel> @585
+      title={hole 0: value @574}
+      children[0]=<Button> @581
         label="Out"
-        onTapped={hole 1: value @570}
-      children[1]=<Inner> @572
-      children[2]=<Counter> @574
+        onTapped={hole 1: value @580}
+      children[1]=<Inner> @582
+      children[2]=<Counter> @584
         label="kept"
         start=0
-  template @578 in Layers
-    <Panel> @578
+  template @588 in Layers
+    <Panel> @588
       title="layers"
-      children[0]=<Outer> @577
+      children[0]=<Outer> @587

@@ -29,9 +29,9 @@
 
 ## 2. The session call (`session.ts`, `engine.ts`, `place.ts`)
 
-- [x] 2.1 `engine.reload` and `engine.seeded(id, slot, initial)` (D5), with the normalization in the
-      instance's evaluation context and its path `<Name> state.<field>`; `place.ts:1444` passes the
-      slot. The slot is taken in a `finally` around the build (D2).
+- [x] 2.1 `engine.reload` and `engine.seeded(id, initial)` (D5), with the normalization in the
+      instance's evaluation context and its path `<Name> state.<field>`; `place.ts:1444` is unchanged
+      (the build reads the instance's slot from the live tree itself). The slot is taken in a `finally` around the build (D2).
 - [x] 2.2 `#run` and `#write` take the program, tables and engine as parameters, the session's own
       by default (D2).
 - [x] 2.3 `Session.reload` in D3's order: `#open(true)`, `callEntry`, `#fuel` saved, the update on a
@@ -61,7 +61,7 @@
 - [x] 3.1 `test/session-runner.mjs`: `cut` empty; a `reload` step (program, `resetAll`), the fresh
       mirror, the report compared, `"epoch": "before"` dispatches, and the bookkeeping of D8
       (`settled`, `undoable` and `lastWrote` after a reload; the dump and `fuelSpent` after a failed
-      one; an undone reload compared with the step's `before`, no empty-journal assertion). All 19
+      one; an undone reload compared with the step's `before`, no empty-journal assertion). All 21
       `hot-reload` scripts with reload steps (and the new roots') pass whole, and every other script
       still does.
 - [x] 3.2 `test/session-api.test.mjs`: `cutSteps` keeps only `undoFlush`, and the recording-sink run
@@ -72,6 +72,8 @@
       stack overflow naming the `engine` limit; a changed child under a changed parent; a limit in a
       child's normalization; no seeding after a reload; an undone reload then an old token's
       dispatch; a broken sink mended; options read as `sdk-wasm` reads them; a disposed session).
+      As built: every case but "a limit in a child's normalization" is ported; that one has no
+      corpus program to drive it (design, *As built*).
 - [x] 3.3 `test/session-stress.test.mjs`: replay scripts with reload steps; remove the
       `NX_SESSION_STRESS_NO_RELOAD` note. `.github/workflows/build.yml` and `thorough.yml`: drop
       `NX_SESSION_STRESS_NO_RELOAD` from the steps, the comments, the local repro command and the

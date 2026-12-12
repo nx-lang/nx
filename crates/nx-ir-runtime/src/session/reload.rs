@@ -523,13 +523,14 @@ impl Compare {
 }
 
 /// Whether a state value holds something that names the program it was made under: a function,
-/// a handler, markup, the descriptor of an authored component, or a record or a union case
-/// whose type the program does not declare, of which nothing says what it holds. An instance
-/// that holds one starts over on a reload, whatever the new program is.
+/// a handler, markup, the descriptor of an authored component, or a record whose type the
+/// program does not declare, of which nothing says what it holds. An instance that holds one
+/// starts over on a reload, whatever the new program is. A union case is data, as a string is
+/// (`Compare::value`).
 fn names_program(program: &ProgramData, value: &Value) -> bool {
     match value {
         Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) => false,
-        Value::Case(case) => Compare::named(program, &case.union).is_empty(),
+        Value::Case(_) => false,
         Value::Seq(items) => items.iter().any(|item| names_program(program, item)),
         Value::Function(_) | Value::Handler(_) | Value::Fragment(_) => true,
         Value::Record(record) => {
