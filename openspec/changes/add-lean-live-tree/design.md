@@ -580,3 +580,36 @@ Deviations and notes:
 - The producer goldens of `lean-live-tree` and `.v2` (`specs/value-stream/producer/`, empty, since
   the program lists no entrypoints) were missing, so `nx-value-stream`'s golden test failed; they
   are written now.
+
+### Part 6: hot reload in TypeScript
+
+- `main` with `add-typescript-hot-reload` (#108, `9f4dfd1`) is merged in with a merge commit. Git
+  merged `reload.ts`, `engine.ts`, the test runners and the goldens on its own; the conflicts were
+  the imports of `session.ts` (the census and the meter sites both kept), the module list of the
+  runtime's README (`reload.ts` and `lean.ts` both listed), and the two session bundles in `dist`,
+  built again.
+- The TypeScript reload path needed no change for the lean tree. A reload path is the identity
+  path's components, which `identity.ts` already gives with a step per expanded placement (a
+  `Kind::Component` slot, as in Rust) and with the `Item` and `Node` steps of a held slot
+  synthesized from it; `reload.ts` matches instances by those paths, and the new tree is built by
+  the ordinary place path, so value entries, held constructions and alias props are built as at a
+  start. The undo of a reload puts back the whole session it replaced, entries and aliases with it.
+- The runner's `cut` list is empty: every one of the 24 reload scripts runs in both runtimes, the
+  lean `Cards.reload` and `Changing.reload` among them. `lean-live-tree/main.nx--Forwarded.undo-reload`
+  is new: it reloads `Forwarded` (four aliases, four placements, three prop cells and its scalar
+  `class` entries) with `.v2`, undoes the reload, flushes and reloads again, checking the census
+  after the undo and the second reload; its report keeps every instance. CI sets no
+  `NX_SESSION_STRESS_NO_RELOAD`, so the Rust stress runs and their TypeScript replay include
+  reloads: 512 of 512 scripts pass, 42 of them lean reload runs.
+- The goldens `main` added for its new roots, `hot-reload/main.nx--Cases` and `--Layers`, were
+  written again from Rust (`NX_UPDATE_CORPUS=1`, default and `--features metered`). Compared
+  without counts (`NX_COMPARE_WITHOUT_COUNTS=1`) every script matched before they were written, so
+  their batches are those `main` recorded; only fuel and `node`-site hole runs fell (held
+  constructions, -12 and -8, D6). #108's D11 (a union case held where no declared type names its
+  union is data) moved no lean golden. `golden-moves.md` is written against `9f4dfd1`: 184 goldens
+  moved, held construction -498, value entry -70, alias prop -43, none unexplained.
+- Bundle size (minified, gzip level 9) of `dist/src/session/index.js`, the guarded build: `main`
+  173,257 / 55,630 bytes, this change before the merge 176,289 / 56,556, after it 186,629 / 59,730
+  (+13,372 / +4,100 against `main`). The metered build: `main` 189,381 / 61,118, before the merge
+  194,365 / 62,591, after 204,092 / 65,545. Part 3's figures were taken with another gzip, so they
+  differ from these by some tens of bytes.

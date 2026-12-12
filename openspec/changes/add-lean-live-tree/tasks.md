@@ -59,9 +59,9 @@
 - [x] 3.2 Part C3's deferral for a value entry whose node is an `if` with an exact condition and
       literal branches (D5), keeping the retry rule; and for prop computations whose read is exact.
 - [x] 3.3 The runtime's tests: session scripts, render-once records, limit probes, session API and
-      audit, and the stress replay of the Rust-emitted scripts, all against the new goldens. The
-      TypeScript runner stops a script at its first `reload` until `add-typescript-hot-reload`
-      lands; the reload scripts of 2.9 are checked in Rust until then, and in both runtimes after.
+      audit, and the stress replay of the Rust-emitted scripts, reloads included, all against the
+      new goldens. Every reload script, the lean ones of 2.9 among them, runs in both runtimes
+      since `add-typescript-hot-reload` was merged in (*As built*, part 6).
 
 ## 4. Bench, gates and docs
 

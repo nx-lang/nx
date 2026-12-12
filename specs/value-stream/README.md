@@ -180,7 +180,8 @@ scripts of `realized-items` realize and release items of templated lists. The sc
 `lean-live-tree` cover the lean live tree and check its census: the `RowView` rows page through a
 selection, an update, a swap, a removal and a clear (`Rows`), a stateful counter under a stateless
 card whose title changes (`Cards`, and `Cards.reload` through a reload with `lean-live-tree.v2`), a
-component that gains state and one that loses it across that reload (`Changing.reload`), a stateless
+component that gains state and one that loses it across that reload (`Changing.reload`), alias props
+and value entries kept across a reload and its undo (`Forwarded.undo-reload`), a stateless
 component that renders itself and the same with an unread state field, which end at
 `maxComponentDepth` alike (`tree`, `statefulTree`), a stamped stateless component (`Stamped`), a
 held construction under a changing provide (`Provided`), a spread and an alias-marked prop on one
