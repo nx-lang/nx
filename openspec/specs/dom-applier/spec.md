@@ -161,7 +161,7 @@ realized items. A page that wants realized items SHALL apply batches with `HostM
 item. It SHALL mount the root into a container element the host gives it and apply each call's ops
 to the DOM directly, with no encoding, no string table and no decoding. It SHALL render what
 `DomApplier` renders, with the same setter table, namespaces, content children, external-component
-factories and placeholders, so that after every start, flush and reset the container's DOM SHALL
+factories and placeholders, so that after every start, flush, reset and reload the container's DOM SHALL
 equal, node by node, what `DomApplier` builds from the byte path's batches for the same session, with the
 same factories: the same elements in the same namespaces with the same attributes and form
 properties (`value`, `checked`, `selected`), and the same text nodes and comments, each on its own.
@@ -172,7 +172,8 @@ build the container's content again; a `dispose` that throws SHALL NOT stop it, 
 error SHALL go to `onError` once the new content is built, and an `onError` that throws there SHALL
 NOT fail the reset. When the sink throws while applying a call, the session SHALL
 be broken as `typescript-ir-runtime` says, and the reset that mends it SHALL build the container
-again from nothing.
+again from nothing. A reload's frame SHALL be applied as a reset's: every factory view disposed and
+the container's content built again from the new program's output.
 
 `mountSession(program, start, container, options?)` SHALL start a session on a `DomSink` in the
 container, with the guarded `startSession` of `@nx-lang/ir-runtime/session` unless the options give
@@ -180,7 +181,7 @@ another, and SHALL return the session with an `unmount` that disposes the sessio
 view, empties the container and removes its delegated listeners, after which a dispatch SHALL send
 and report nothing; a second `unmount` SHALL do nothing. A start that throws SHALL dispose the
 views it made before the error reaches the caller. A dispatch made while the session writes to the
-sink, in a flush or reset that the mount or the host runs, SHALL be flushed after that call returns,
+sink, in a flush, reset or reload that the mount or the host runs, SHALL be flushed after that call returns,
 never inside it. By default the first dispatch after a flush SHALL queue one microtask
 that flushes once, so the dispatches made before it runs share one flush; with `flush: "sync"` each
 dispatch SHALL be followed by its flush. What each dispatch returns, its effects and stale tokens,
@@ -190,9 +191,17 @@ or, when none is given, to `globalThis.reportError` where the platform defines i
 record of factories SHALL be the options' `components`, as `DomApplierOptions` names it.
 
 #### Scenario: The two DOM paths agree
-- **WHEN** a corpus script with no realized item, undo or reload step runs on a `DomSink`, and the
-  same script's batches are applied by a `DomApplier` to a second container, with the same factories
-- **THEN** the two containers SHALL hold the same DOM, node by node, after every flush and reset
+- **WHEN** a corpus script with no realized item or undo step runs on a `DomSink`, and the same
+  script's batches are applied by a `DomApplier` to a second container, with the same factories
+- **THEN** the two containers SHALL hold the same DOM, node by node, after every flush, reset and
+  reload
+
+#### Scenario: A reload on a mounted session
+- **WHEN** a host reloads the session of a `mountSession` whose page has a factory view, with a
+  program that changes a label
+- **THEN** the view's `dispose` SHALL run once, the container SHALL show the new label with the
+  state the reload kept, and the next click SHALL run the new build's handler and its flush SHALL
+  succeed
 
 #### Scenario: A thousand rows clone one template
 - **WHEN** a start instantiates the `RowView` template 1,000 times on a `DomSink`
