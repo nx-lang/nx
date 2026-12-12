@@ -305,8 +305,8 @@ function batchOps(batch, strings) {
 /** An op with its members in one order, so two forms of it compare. */
 const ordered = (op) => stable(Object.fromEntries(Object.entries(op).sort(([a], [b]) => (a < b ? -1 : 1))));
 
-// A sink's session undoes no flush, and no session of this runtime reloads.
-const cutSteps = ["undoFlush", "reload"];
+// A sink's session undoes no flush.
+const cutSteps = ["undoFlush"];
 
 check("a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel", () => {
   let scripts = 0;
@@ -418,6 +418,10 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
               return session.flush();
             case "reset":
               return session.reset();
+            case "reload": {
+              const body = typeof step.reload === "string" ? { program: step.reload } : step.reload;
+              return session.reload(program(body.program, script.module), body.resetAll === true ? { resetAll: true } : undefined);
+            }
             default:
               throw new Error(`${where}: no such step`);
           }
@@ -433,12 +437,17 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
         if (kind === "dispatch" || kind === "realizeItem") {
           equal(results[1].value, results[0].value, `${where}: the ${kind === "dispatch" ? "dispatch's outcome" : "item's id"}`);
           itemSteps += kind === "realizeItem" ? 1 : 0;
-        } else if (kind === "flush" || kind === "reset") {
-          if (kind === "reset") {
+        } else if (kind === "flush" || kind === "reset" || kind === "reload") {
+          if (kind === "reset" || kind === "reload") {
             mirror.held = new HostMirror();
             strings.length = 0;
           }
-          same(where, results[0].value, results[1].value, both);
+          if (kind === "reload") {
+            equal(results[1].value.report, results[0].value.report, `${where}: the report`);
+            same(where, results[0].value.batch, results[1].value.batch, both);
+          } else {
+            same(where, results[0].value, results[1].value, both);
+          }
           equal(
             both[1].itemFailures().map((failed) => [failed.item, failed.diagnostics[0].code]),
             both[0].itemFailures().map((failed) => [failed.item, failed.diagnostics[0].code]),
