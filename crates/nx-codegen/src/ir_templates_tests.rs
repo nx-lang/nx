@@ -2666,3 +2666,97 @@ fn the_refused_images_are_the_committed_files() {
         assert!(found, "{name}: {:?}", error.diagnostics);
     }
 }
+
+/// Images every reader opens and every runtime links, and that fail when a session runs them:
+/// `specs/ir-templates/run/`, with `run.json` naming each one's root and the diagnostic the Rust
+/// runtime reports.
+fn run_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-templates/run")
+}
+
+/// A hand-made image marks scalar a value hole whose node gives an element: the reader and the
+/// link accept the mark, which no rule of the format can refute, and the value entry fails the
+/// build with `nx-ir-templates-scalar` after its hole run, in `render_once` as in a session.
+#[test]
+fn a_false_scalar_mark_fails_the_build() {
+    use nx_ir::kinds::template::{SCALAR, VALUE};
+    use nx_ir_runtime::{Environment, Session, SessionOptions};
+    use serde_json::json;
+
+    let mut artifact = entry(
+        r#"
+let bold() = <b />
+let page() = <p title={bold()} />
+"#,
+    );
+    let template = template_in(&artifact, "page");
+    let templates = artifact.templates.as_mut().expect("templates");
+    let hole = templates.templates[template]
+        .holes
+        .iter()
+        .position(|hole| hole.kind == VALUE)
+        .expect("the title hole");
+    assert_eq!(
+        templates.templates[template].holes[hole].extra, 0,
+        "no mark yet"
+    );
+    templates.templates[template].holes[hole].extra = SCALAR;
+    if !has_marks_feature(&artifact) {
+        artifact
+            .required_features
+            .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+        artifact
+            .strings
+            .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+    }
+    let bytes = write_nx_ir_image(&artifact).expect("image");
+    let program = link_alone(&bytes).expect("the image opens and links");
+    let arguments = std::collections::BTreeMap::new();
+    let options = SessionOptions::default();
+    let once = program
+        .render_once("page", &arguments, Environment::default(), &options)
+        .expect_err("render_once fails");
+    let Err(error) = Session::start(
+        &program,
+        "page",
+        &arguments,
+        Environment::default(),
+        &options,
+    ) else {
+        panic!("the session's start fails");
+    };
+    let diagnostic = |error: &nx_ir_runtime::NxIrRuntimeError| {
+        assert_eq!(error.diagnostics.len(), 1, "{:?}", error.diagnostics);
+        let diagnostic = &error.diagnostics[0];
+        (diagnostic.code.to_string(), diagnostic.message.to_string())
+    };
+    let (code, message) = diagnostic(&error);
+    assert_eq!(diagnostic(&once), (code.clone(), message.clone()));
+    assert_eq!(code, "nx-ir-templates-scalar", "{message}");
+
+    let name = "false-scalar-on-an-element-value";
+    let file = format!("{name}.nxir");
+    let mut expected = serde_json::to_string_pretty(&json!({
+        name: { "file": file, "root": "page", "code": code, "message": message }
+    }))
+    .expect("run.json");
+    expected.push('\n');
+    let dir = run_dir();
+    if std::env::var_os("NX_UPDATE_CORPUS").is_some() {
+        std::fs::create_dir_all(&dir).expect("the run directory");
+        std::fs::write(dir.join(&file), &bytes).expect("write the image");
+        std::fs::write(dir.join("run.json"), &expected).expect("write run.json");
+    }
+    assert_eq!(
+        std::fs::read(dir.join(&file)).ok().as_deref(),
+        Some(bytes.as_slice()),
+        "{file} is not what the test builds; run with NX_UPDATE_CORPUS=1"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("run.json"))
+            .ok()
+            .as_deref(),
+        Some(expected.as_str()),
+        "run.json is stale; run with NX_UPDATE_CORPUS=1"
+    );
+}

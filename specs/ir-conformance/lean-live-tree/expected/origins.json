@@ -1,0 +1,80 @@
+{
+  "main.nx::Cards": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 2640, "end": 2754},
+      {"path": "/content/0", "module": "main.nx", "start": 2650, "end": 2712},
+      {"path": "/content/1", "module": "main.nx", "start": 2717, "end": 2745}
+    ]
+  },
+  "main.nx::Changing": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 3113, "end": 3262},
+      {"path": "/content/0", "module": "main.nx", "start": 3123, "end": 3183},
+      {"path": "/content/1", "module": "main.nx", "start": 3188, "end": 3218},
+      {"path": "/content/2", "module": "main.nx", "start": 3223, "end": 3253}
+    ]
+  },
+  "main.nx::Provided": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 4184, "end": 4414},
+      {"path": "/content/0", "module": "main.nx", "start": 4194, "end": 4267},
+      {"path": "/content/1", "module": "main.nx", "start": 4272, "end": 4303},
+      {"path": "/content/2", "module": "main.nx", "start": 4336, "end": 4402}
+    ]
+  },
+  "main.nx::Rows": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 1656, "end": 2294},
+      {"path": "/content/0", "module": "main.nx", "start": 1666, "end": 1816},
+      {"path": "/content/1", "module": "main.nx", "start": 1821, "end": 1920},
+      {"path": "/content/2", "module": "main.nx", "start": 1925, "end": 2030},
+      {"path": "/content/3", "module": "main.nx", "start": 2035, "end": 2113},
+      {"path": "/content/4", "module": "main.nx", "start": 2118, "end": 2285},
+      {"path": "/content/4/content/0", "module": "main.nx", "start": 2165, "end": 2263},
+      {"path": "/content/4/content/0/row", "module": "main.nx", "start": 754, "end": 789},
+      {"path": "/content/4/content/1", "module": "main.nx", "start": 2165, "end": 2263},
+      {"path": "/content/4/content/1/row", "module": "main.nx", "start": 754, "end": 789},
+      {"path": "/content/4/content/2", "module": "main.nx", "start": 2165, "end": 2263},
+      {"path": "/content/4/content/2/row", "module": "main.nx", "start": 754, "end": 789},
+      {"path": "/content/4/content/3", "module": "main.nx", "start": 2165, "end": 2263},
+      {"path": "/content/4/content/3/row", "module": "main.nx", "start": 754, "end": 789}
+    ]
+  },
+  "main.nx::Shown": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 5031, "end": 5160},
+      {"path": "/content/0", "module": "main.nx", "start": 5041, "end": 5108},
+      {"path": "/content/1", "module": "main.nx", "start": 5125, "end": 5148}
+    ]
+  },
+  "main.nx::Spelled": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 5398, "end": 5534},
+      {"path": "/content/0", "module": "main.nx", "start": 5408, "end": 5468},
+      {"path": "/content/1", "module": "main.nx", "start": 5473, "end": 5525}
+    ]
+  },
+  "main.nx::Spread": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 4687, "end": 4895},
+      {"path": "/content/0", "module": "main.nx", "start": 4697, "end": 4758},
+      {"path": "/content/1", "module": "main.nx", "start": 4763, "end": 4836},
+      {"path": "/content/2", "module": "main.nx", "start": 4841, "end": 4886}
+    ]
+  },
+  "main.nx::Stamped": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 3832, "end": 3991},
+      {"path": "/children/0", "module": "main.nx", "start": 3920, "end": 3980},
+      {"path": "/extra", "module": "main.nx", "start": 3898, "end": 3911}
+    ]
+  }
+}

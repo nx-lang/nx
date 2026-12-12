@@ -234,6 +234,42 @@ pub fn without_meter(mut recorded: Json) -> Json {
     recorded
 }
 
+/// The session's census (`Session::census`) by the names a script gives its counts.
+pub fn census_json(session: &Session) -> Json {
+    let census = session.census();
+    json!({
+        "root": census.root,
+        "realized": census.realized,
+        "components": census.components,
+        "placements": census.placements,
+        "instances": census.instances,
+        "blocks": census.blocks,
+        "rows": census.rows,
+        "held": census.held,
+        "valueEntries": census.value_entries,
+        "propCells": census.prop_cells,
+        "aliases": census.aliases,
+        "slots": census.slots(),
+    })
+}
+
+/// Checks the counts a script's `census` names, at its start or after a step, against the
+/// session's census. A script states the counts the spec's scenarios state; a count it does not
+/// name is not checked.
+pub fn check_census(at: &str, expected: Option<&Json>, session: &Session) {
+    let Some(expected) = expected.and_then(Json::as_object) else {
+        return;
+    };
+    let found = census_json(session);
+    for (name, count) in expected {
+        assert!(
+            found.get(name).is_some(),
+            "{at}: the census has no count named {name}"
+        );
+        assert_eq!(&found[name], count, "{at}: census {name}, of {found}");
+    }
+}
+
 /// The kinds of step a script holds.
 pub const STEPS: &[&str] = &[
     "setArguments",
@@ -581,11 +617,13 @@ pub fn run_watched(
                 "{at}: render_once"
             );
             watch(None, &session);
+            check_census(&at, script.get("census"), &session);
             let mut recorded: Vec<Json> = Vec::with_capacity(steps.len());
             for (index, found) in steps.iter().enumerate() {
                 let at = format!("{at} step {index}");
                 let (step, undone) = runner.step(&at, index, &mut session, found);
                 watch(Some(index), &session);
+                check_census(&at, found.get("census"), &session);
                 // The batch stays in the stream, and its step says that it was undone.
                 if let Some(undone) = undone {
                     recorded[undone]["undone"] = json!(true);

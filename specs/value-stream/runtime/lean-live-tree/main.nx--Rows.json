@@ -1,0 +1,145 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Rows",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 5
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 4,
+        "blocks": 13,
+        "components": 1,
+        "held": 9,
+        "instances": 5,
+        "placements": 4,
+        "propCells": 4,
+        "root": 1,
+        "rows": 4,
+        "slots": 28,
+        "valueEntries": 8
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 4,
+        "blocks": 13,
+        "components": 1,
+        "held": 9,
+        "instances": 5,
+        "placements": 4,
+        "propCells": 4,
+        "root": 1,
+        "rows": 4,
+        "slots": 28,
+        "valueEntries": 8
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 4,
+        "blocks": 13,
+        "components": 1,
+        "held": 9,
+        "instances": 5,
+        "placements": 4,
+        "propCells": 4,
+        "root": 1,
+        "rows": 4,
+        "slots": 28,
+        "valueEntries": 8
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 3,
+        "blocks": 11,
+        "components": 1,
+        "held": 7,
+        "instances": 4,
+        "placements": 3,
+        "propCells": 3,
+        "root": 1,
+        "rows": 3,
+        "slots": 23,
+        "valueEntries": 6
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 0,
+        "blocks": 5,
+        "components": 1,
+        "held": 1,
+        "instances": 1,
+        "placements": 0,
+        "propCells": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 8,
+        "valueEntries": 0
+      },
+      "flush": true
+    }
+  ]
+}

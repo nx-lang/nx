@@ -1,0 +1,8 @@
+{
+  "false-scalar-on-an-element-value": {
+    "code": "nx-ir-templates-scalar",
+    "file": "false-scalar-on-an-element-value.nxir",
+    "message": "Template 1 marks hole 0 scalar, but its value is not one scalar.",
+    "root": "page"
+  }
+}

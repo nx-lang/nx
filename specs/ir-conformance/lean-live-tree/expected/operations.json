@@ -1,0 +1,36 @@
+{
+  "counts": {
+    "main.nx::Cards": {
+      "batches": [],
+      "initial": 23
+    },
+    "main.nx::Changing": {
+      "batches": [],
+      "initial": 32
+    },
+    "main.nx::Provided": {
+      "batches": [],
+      "initial": 35
+    },
+    "main.nx::Rows": {
+      "batches": [],
+      "initial": 265
+    },
+    "main.nx::Shown": {
+      "batches": [],
+      "initial": 28
+    },
+    "main.nx::Spelled": {
+      "batches": [],
+      "initial": 62
+    },
+    "main.nx::Spread": {
+      "batches": [],
+      "initial": 37
+    },
+    "main.nx::Stamped": {
+      "batches": [],
+      "initial": 32
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "start": {
+    "batch": false,
+    "failure": {
+      "code": "nx-ir-resource-limit",
+      "limit": "maxComponentDepth"
+    }
+  },
+  "steps": []
+}
