@@ -407,3 +407,73 @@ For part 3, the TypeScript engine (`runtime/typescript/src/session/`) must match
   that is not `epoch` as its kind and fails on `lean-live-tree/main.nx--Cards.json` step 4, and
   `render-once.test.mjs` compares the start failure of `tree` and `statefulTree` as a string
   against the recorded object.
+
+### Part 3: the TypeScript engine
+
+- `runtime/typescript/src/session/lean.ts` mirrors `lean.rs`: held constructions (`holdsDirectly`,
+  `buildPosition`, `adopt`, `runHeld`, `rerunHeld`), alias resolution (`aliasesOf`, `originOf`),
+  value entries (`buildEntry`, `runEntry`, `rerunEntry`, `entryChanged`, `entryValue`) and the
+  census (`censusOf`). `live.ts` adds `ValueEntry`, `Held`, the `ENTRY` and `PENDING` sentinels,
+  `entries` and `held` on instances and `aliases` and `held` on components, with the computation
+  indices of part 2; `place.ts`, `flush.ts` and `identity.ts` route through them. `dispatch.ts` and
+  `meter.ts` needed no change: an expanded placement is a component slot, as in Rust, and every
+  count comes from the place and flush paths.
+- Part C3's deferral (`runsToSame` in `flush.ts`) now also covers a value entry whose node is an
+  exact read giving its one item, a value entry whose node is an `if` with an exact condition and
+  literal branches that takes the branch it took, and a prop hole (not a default) of a component
+  not evaluated whole whose node is an exact read giving the value the prop holds. The owed run is
+  charged at the entry's or the prop's hole site; the retry rule (`markDeferred`, `clearSlot`
+  undeferring every computation of a slot, entries and held included) is unchanged. On the session
+  scripts the new checks defer 96 entry runs and 712 prop runs, with every count equal to Rust's.
+- `runEntry` reads an exact entry, and an `if` entry with an exact condition whose taken branch is
+  a literal, from the cells of the scope with no evaluation, as a leaf's exact read is; any other
+  entry is evaluated through the `entry` body. Counts are those of the run either way.
+- Test runners: `session-runner.mjs` checks a script's `census` after start and a step's after the
+  step; `session-scripts`, `session-api` and `packages/web`'s session test skip the key when they
+  take a step's kind. `render-once.test.mjs` compares the start failure of `tree` and
+  `statefulTree` as the `code:limit` string. `templates.test.mjs` runs `specs/ir-templates/run/
+  run.json` through `render` and `startSession`, guarded and metered. The runner stops a script at
+  its first `reload` (21 scripts), as task 3.3 says.
+
+Deviations and notes:
+
+1. The census is `censusOf(live)` in `lean.ts`, reached only through the metered internals
+   (`$session.census`), so it is not in the guarded bundle; Rust has `Live::census`.
+2. `engine.ts` names the hole marks as local constants (`SCALAR` 1, `ALIAS` 2) rather than
+   importing them from `../templates.js`: the session bundles take the runtime's modules from the
+   root `$internals`, which does not carry the templates reader's constants.
+3. Bundle size (esbuild minified, gzip level 9) of `dist/src/session/index.js`, the guarded build:
+   162,917 / 52,624 bytes before, 176,060 / 56,652 after (+13,143 / +4,028). The metered build:
+   179,654 / 58,301 to 194,136 / 62,653 (+14,482 / +4,352).
+4. Engine steps in Node with a sink that does nothing (`spike/steps.mjs`, before = the runtime at
+   part 2, after = part 3), min ms of 40 rounds warm and of 15 with `--no-opt --no-maglev`:
+
+   | Step | Inline warm | RowView warm | Inline cold-tier | RowView cold-tier |
+   | --- | --- | --- | --- | --- |
+   | create 1k | 8.6 to 6.8 | 15.1 to 14.4 | 46.6 to 39.7 | 87.0 to 62.3 |
+   | replace 1k | 12.5 to 8.5 | 19.0 to 17.0 | 61.7 to 50.5 | 104.9 to 83.2 |
+   | append 1k | 9.1 to 8.0 | 18.1 to 15.4 | 50.5 to 44.0 | 88.9 to 70.4 |
+   | update | 2.15 to 2.06 | 3.11 to 2.85 | 7.9 to 8.2 | 11.1 to 9.1 |
+   | create 10k | 116 to 95 | 202 to 171 | 550 to 456 | 1,013 to 755 |
+   | retained heap, 1k rows | 3.64 to 2.45 MB | 5.82 to 4.39 MB | | |
+
+   `spike/census.mjs` after two creates (2,000 rows): inline 14,012 slots to 4,011 (2 per row: the
+   row and its `tr` instance), RowView 18,012 to 6,011 (3 per row); one create's `holeRun` 4,001 to
+   3,001 inline and 7,001 to 4,001 RowView, and its `node` events (178 inline, 140 RowView) go.
+5. The jfb harness in headless Chromium 158 (`bench-jfb.mjs --apps react,nx-sink,nx-sink-rowview`,
+   10 iterations, one run, not checked in): median ms from click to paint, script ms in brackets,
+   and the ratio to React, against `results/2026-12-11-cloud-rowview-spike.json`. This container
+   ran React itself 1.2x to 1.8x slower than the spike's run, so the timings are noisy and only
+   the JS heap and the script times say much. The heap after 1k rows fell from 6.57 to 5.97 MB
+   inline and from 7.85 to 7.14 MB with `RowView` (React 4.68 both times).
+
+   | Row | React 19 | DomSink, inline | DomSink, RowView |
+   | --- | --- | --- | --- |
+   | create 1k | 77.6 (17.4) | 116.0 (33.5) 1.49x, spike 1.11x | 108.4 (44.5) 1.40x, spike 1.25x |
+   | replace 1k | 122.6 (39.1) | 134.9 (47.0) 1.10x, spike 1.12x | 147.1 (59.1) 1.20x, spike 1.29x |
+   | append 1k | 96.6 (19.7) | 137.2 (37.5) 1.42x, spike 1.14x | 144.3 (50.1) 1.49x, spike 1.34x |
+   | create 10k | 1,013.5 (259.6) | 919.4 (239.4) 0.91x, spike 0.86x | 961.1 (306.3) 0.95x, spike 0.99x |
+
+   An earlier run with one app per run gave inline 1.39x, 1.07x, 1.11x and RowView 1.15x, 1.27x,
+   1.66x for create, replace and append, so the ratios move by 0.3 between runs here. The gate
+   of D8 (task 4.3) is the owner's Mac.

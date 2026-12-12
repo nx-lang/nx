@@ -54,11 +54,11 @@
 
 ## 3. TypeScript engine
 
-- [ ] 3.1 `live.ts`, `place.ts`, `flush.ts`, `dispatch.ts`, `identity.ts`, `meter.ts`: the same model
+- [x] 3.1 `live.ts`, `place.ts`, `flush.ts`, `dispatch.ts`, `identity.ts`, `meter.ts`: the same model
       as 2.1 to 2.7, and the census of 2.10.
-- [ ] 3.2 Part C3's deferral for a value entry whose node is an `if` with an exact condition and
+- [x] 3.2 Part C3's deferral for a value entry whose node is an `if` with an exact condition and
       literal branches (D5), keeping the retry rule; and for prop computations whose read is exact.
-- [ ] 3.3 The runtime's tests: session scripts, render-once records, limit probes, session API and
+- [x] 3.3 The runtime's tests: session scripts, render-once records, limit probes, session API and
       audit, and the stress replay of the Rust-emitted scripts, all against the new goldens. The
       TypeScript runner stops a script at its first `reload` until `add-typescript-hot-reload`
       lands; the reload scripts of 2.9 are checked in Rust until then, and in both runtimes after.
