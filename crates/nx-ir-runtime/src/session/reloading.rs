@@ -267,7 +267,14 @@ fn a_union_case_held_in_an_object_is_data() {
     assert_eq!(report, ReloadReport::default());
     assert_eq!(
         titles(&mirror),
-        ["cases after", "toned 1", "shaded 1", "moody 1", "tones 1", "kept 1"]
+        [
+            "cases after",
+            "toned 1",
+            "shaded 1",
+            "moody 1",
+            "tones 1",
+            "kept 1"
+        ]
     );
 }
 
@@ -300,10 +307,7 @@ fn a_changed_child_under_a_changed_parent_is_changed() {
     for handler in 0..3 {
         taps(&mut session, &mut mirror, handler, 1);
     }
-    assert_eq!(
-        titles(&mirror),
-        ["layers", "outer 1", "inner 1", "kept 1"]
-    );
+    assert_eq!(titles(&mirror), ["layers", "outer 1", "inner 1", "kept 1"]);
     let (report, mirror) = reload(&mut session, &edited());
     assert_eq!(
         titles(&mirror),
