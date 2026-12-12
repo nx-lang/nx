@@ -12,7 +12,8 @@
 //   --gate             five full runs, D12's gate run
 //   --iterations <n>   measured iterations of each row (default 15; create 10k takes a third)
 //   --memory <n>       memory measurements per app and run (default 5)
-//   --apps <a,b>       the apps to run (react, solid, nx-wasm, nx-ts, nx-sink)
+//   --apps <a,b>       the apps to run (react, solid, nx-wasm, nx-ts, nx-sink; opt-in: vanilla,
+//                      effect-ui, nx-sink-rowview)
 //   --rows <a,b>       the rows to run, by id (01_run1k ... 09_clear1k_x8)
 //   --check            build and run the keyed checks only
 //   --out <file>       the JSON result (default bench/jfb/results/<date>.json, or <date>-2.json and
@@ -87,8 +88,17 @@ const APPS = [
   { key: "nx-wasm", name: "NX sdk-wasm + DomApplier", path: "/nx-wasm/index.html", rows: ALL_ROWS },
   { key: "nx-ts", name: "NX TS byte path + DomApplier", path: "/nx-ts/index.html", rows: ALL_ROWS },
   { key: "nx-sink", name: "NX TS DomSink", path: "/nx-sink/index.html", rows: ALL_ROWS },
+  // Opt-in comparisons: each adds about a sixth to a run's time, so they run only when named.
+  { key: "vanilla", name: "Vanilla JS", path: "/vanillajs/index.html", rows: ALL_ROWS, ariaHidden: true, testOnly: true },
+  { key: "effect-ui", name: "Effect UI", path: "/effect-ui/index.html", rows: ALL_ROWS, ariaHidden: true, testOnly: true },
   // Spike: DomSink over app-rowview.nx (the row as a stateless authored component).
-  { key: "nx-sink-rowview", name: "NX TS DomSink, RowView component", path: "/nx-sink-rowview/index.html", rows: ALL_ROWS },
+  {
+    key: "nx-sink-rowview",
+    name: "NX TS DomSink, RowView component",
+    path: "/nx-sink-rowview/index.html",
+    rows: ALL_ROWS,
+    testOnly: true
+  },
   // A page that updates its rows in place, for the test that a non-keyed app is not reported.
   {
     key: "nonkeyed",
@@ -379,11 +389,13 @@ async function buildNx() {
 
 function vendorSizes() {
   const sizes = {};
-  for (const [key, dir] of [
-    ["react", "react-hooks"],
-    ["solid", "solid"]
+  for (const [key, file] of [
+    ["react", "react-hooks/dist/main.js"],
+    ["solid", "solid/dist/main.js"],
+    ["vanilla", "vanillajs/src/Main.js"],
+    ["effect-ui", "effect-ui/dist/main.js"]
   ]) {
-    const bytes = fs.readFileSync(path.join(vendorDir, dir, "dist", "main.js"));
+    const bytes = fs.readFileSync(path.join(vendorDir, file));
     sizes[key] = { minified: bytes.length, gzipped: gzipSize(bytes) };
   }
   return sizes;
