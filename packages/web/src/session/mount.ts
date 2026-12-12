@@ -59,10 +59,11 @@ export interface NxMount {
  * and returns it with its `unmount`. A factory's dispatch, from its context's `dispatch` or a
  * `listen`ed element, goes to the session's `dispatchActions` and is flushed as `options.flush`
  * says; neither a dispatch nor a flush throws into the event listener. A dispatch made while the
- * session writes to the sink (from a factory, in a flush or reset the mount or the host runs) is
- * flushed after that call returns, never inside it. A failed flush leaves the container as the
- * last flush left it, and one that broke the session (its sink threw) leaves it broken until the
- * host calls `reset`. The start itself throws as `startSession`
+ * session writes to the sink (from a factory, in a flush, reset or reload the mount or the host
+ * runs) is flushed after that call returns, never inside it. A failed flush leaves the container as
+ * the last flush left it, and one that broke the session (its sink threw) leaves it broken until
+ * the host calls `reset` or `reload`. A reload rebuilds the container from its reset frame, as a
+ * reset does. The start itself throws as `startSession`
  * does, after disposing the views its build made and emptying the container.
  */
 export function mountSession(
@@ -130,7 +131,7 @@ export function mountSession(
       // A dispatch from a factory's `update` during the mount's flush: flushed once it returns.
       again = true;
     } else if (sink.writing) {
-      // A dispatch from a factory during a call the host made on `session` (a flush, a reset):
+      // A dispatch from a factory during a call the host made on `session` (a flush, a reset, a reload):
       // flushed in a microtask, once that call has returned.
       queue();
     } else {

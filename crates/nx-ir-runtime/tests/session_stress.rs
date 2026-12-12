@@ -37,7 +37,8 @@
 //! another runtime replays to be compared with this one. A tap names its token, an item its
 //! element among the mirror's, and a call the run only tried is a step that fails. The script's
 //! session ends holding what the run's holds, or the test fails. `NX_SESSION_STRESS_NO_RELOAD`
-//! leaves the reloads out of the runs, for a runtime that has none.</para>
+//! leaves the reloads out of the runs, for local use: CI no longer sets it, since the TypeScript
+//! session replays reloads too.</para>
 
 mod common;
 

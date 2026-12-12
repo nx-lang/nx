@@ -658,8 +658,14 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       }
       const held = JSON.parse(before);
       if (failure === undefined && kind === "reload") {
-        undoable = after.undo === null ? undefined : { reload: held };
+        // An undo puts back the session the reload replaced, pending inputs and all, whose own
+        // settled state, the one a failed flush or an undone flush after it goes back to, is the
+        // one settled before the reload.
+        undoable = after.undo === null ? undefined : { reload: held, settled };
         settled = after;
+      } else if (failure === undefined && kind === "undoFlush" && undoable?.reload !== undefined) {
+        settled = undoable.settled;
+        undoable = undefined;
       } else if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && held.inputs.length > 0))) {
         undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: held.itemFailures };
         settled = after;
