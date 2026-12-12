@@ -34,6 +34,7 @@ export {
   startSession, type NxActionDispatch, type NxIrItemFailure, type NxRealizeItemOptions, type NxSession, type NxSessionDispatched,
   type NxSessionEffect, type NxSessionLimits, type NxSessionStart,
 } from "./session.js";
+export type { NxReloadEntry, NxReloadOptions, NxReloadReport, NxSessionReloaded } from "./reload.js";
 export type { NxSink, SinkFrame, SinkValue, StreamTemplateEntry, StreamTypeEntry } from "./sink.js";
 
 declare const METERED: boolean | undefined;

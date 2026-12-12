@@ -31,7 +31,7 @@
  */
 
 /** The corpus programs the steps run. `corpus` holds each by name. */
-export const PROGRAMS = ["large-catalog", "question-flow", "host-values", "agent-tool-context", "components", "rows"];
+export const PROGRAMS = ["large-catalog", "question-flow", "host-values", "agent-tool-context", "components", "rows", "hot-reload", "hot-reload.v2"];
 
 /** The programs whose every phase is timed; the others only lend a function to a call that takes input. */
 const TIMED_PROGRAMS = ["large-catalog", "question-flow"];
@@ -508,7 +508,57 @@ export function buildSteps(runtime, corpus, stored) {
     ...callSteps(runtime, corpus),
     ...RENDERED_PROGRAMS.flatMap((name) => (corpus[name] === undefined ? [] : renderedSteps(runtime, name, corpus[name]))),
     ...sessionSteps(runtime, corpus),
+    ...reloadSteps(runtime, corpus),
   ];
+}
+
+/**
+ * The reload steps (add-typescript-hot-reload D9), reported and not gated: the `rows` page reloaded
+ * with the same program, every row's state kept, at {@link SESSION_ROWS} rows and ten times that;
+ * and the `hot-reload` page `Page` reloaded with `hot-reload.v2` and back, an edit that starts its
+ * lists over. Each step reloads one held session again and again. A runtime with no `reload` fails
+ * the step, which is then not compared.
+ */
+function reloadSteps(runtime, corpus) {
+  const steps = [];
+  const rows = corpus.rows;
+  if (rows !== undefined) {
+    const modules = lazy(() => prepareAll(runtime, rows));
+    const linked = lazy(() => link(runtime, rows, modules()));
+    for (const count of [SESSION_ROWS, SESSION_ROWS * 10]) {
+      const held = lazy(() => runtime.startSession(linked(), { root: "Page", arguments: { count } }));
+      steps.push({
+        workload: "rows", programs: ["rows"], divisor: 1, variant: "unlimited", ready: held,
+        phase: "reload",
+        subject: `Page, ${count.toLocaleString("en-US")} rows, same program, byte path`,
+        requires: ["prepareNxIrModule", "linkNxIrProgram", "startSession"],
+        run: () => {
+          if (held().reload(linked()).batch === undefined) {
+            throw new Error("the reload wrote no batch");
+          }
+          return {};
+        },
+      });
+    }
+  }
+  const [before, after] = [corpus["hot-reload"], corpus["hot-reload.v2"]];
+  if (before !== undefined && after !== undefined) {
+    const programs = [before, after].map((program) => lazy(() => link(runtime, program, prepareAll(runtime, program))));
+    const held = lazy(() => ({ session: runtime.startSession(programs[0](), { root: "Page" }), next: 1 }));
+    steps.push({
+      workload: "hot-reload", programs: ["hot-reload", "hot-reload.v2"], divisor: 1, variant: "unlimited", ready: () => (programs[1](), held()),
+      phase: "reload",
+      subject: "Page, hot-reload to hot-reload.v2 and back",
+      requires: ["prepareNxIrModule", "linkNxIrProgram", "startSession"],
+      run: () => {
+        const state = held();
+        state.session.reload(programs[state.next]());
+        state.next = 1 - state.next;
+        return {};
+      },
+    });
+  }
+  return steps;
 }
 
 /**

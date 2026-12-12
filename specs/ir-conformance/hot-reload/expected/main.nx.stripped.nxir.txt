@@ -1,12 +1,16 @@
-module main.nx fingerprint 12251889201262031835
+module main.nx fingerprint 11531171741063237055
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow wrap page] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested]
+entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Show Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases Inner Outer Layers]
 
 component Node abstract external
 
 component Label external
   props
     text: string required
+
+component Show external
+  props
+    value: object*
 
 component Button external
   props
@@ -418,6 +422,145 @@ component Nested state Nested.State
 function page() =
   <Label text="hot reload" />
 
+union Tone
+  case warm constant
+  case cool constant
+
+union Shade
+  case light constant
+  case dark constant
+
+union Mood
+  case calm constant
+  case busy constant
+
+record Holder2
+  held: object required
+
+function warmTone(): Tone =
+  Tone.warm
+
+function coolTone(): Tone =
+  Tone.cool
+
+function darkShade(): Shade =
+  Shade.dark
+
+function busyMood(): Mood =
+  Mood.busy
+
+component Toned state Toned.State
+  state
+    any: object = warmTone()
+    seen: int = 0
+  body =
+    <Panel title=("toned " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Toned =>
+          <Toned.State.Update seen=(seen add 1) />
+      >
+      </Button>
+      <Show value=any />
+    </Panel>
+
+component Shaded state Shaded.State
+  state
+    any: object = darkShade()
+    seen: int = 0
+  body =
+    <Panel title=("shaded " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Shaded =>
+          <Shaded.State.Update seen=(seen add 1) />
+      >
+      </Button>
+      <Show value=any />
+    </Panel>
+
+component Moody state Moody.State
+  state
+    any: object = busyMood()
+    seen: int = 0
+  body =
+    <Panel title=("moody " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Moody =>
+          <Moody.State.Update seen=(seen add 1) />
+      >
+      </Button>
+      <Show value=any />
+    </Panel>
+
+component Tones state Tones.State
+  state
+    all: object+ = [warmTone(), coolTone()]
+    seen: int = 0
+  body =
+    <Panel title=("tones " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Tones =>
+          <Tones.State.Update seen=(seen add 1) />
+      >
+      </Button>
+      <Show value=all />
+    </Panel>
+
+component Kept state Kept.State
+  state
+    box: Holder2 = <Holder2 held=warmTone() />
+    seen: int = 0
+  body =
+    <Panel title=("kept " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Kept =>
+          <Kept.State.Update seen=(seen add 1) />
+      >
+      </Button>
+      <Show value=box />
+    </Panel>
+
+component Cases
+  body =
+    <Panel title="cases">
+      <Toned />
+      <Shaded />
+      <Moody />
+      <Tones />
+      <Kept />
+    </Panel>
+
+component Inner state Inner.State
+  state
+    n: int = 0
+  body =
+    <Panel title=("inner " concat text<int>(n))>
+      <Button label="In"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Inner =>
+          <Inner.State.Update n=(n add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Outer state Outer.State
+  state
+    step: int = 0
+  body =
+    <Panel title=("outer " concat text<int>(step))>
+      <Button label="Out"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Outer =>
+          <Outer.State.Update step=(step add 1) />
+      >
+      </Button>
+      <Inner />
+      <Counter label="kept" />
+    </Panel>
+
+component Layers
+  body =
+    <Panel title="layers">
+      <Outer />
+    </Panel>
+
 record Counter.State
   count: int required
 
@@ -537,6 +680,58 @@ record Nested.State
 
 record Nested.State.Update update of Nested.State
   chain: Chain
+
+record Toned.State
+  any: object required
+  seen: int required
+
+record Toned.State.Update update of Toned.State
+  any: object
+  seen: int
+
+record Shaded.State
+  any: object required
+  seen: int required
+
+record Shaded.State.Update update of Shaded.State
+  any: object
+  seen: int
+
+record Moody.State
+  any: object required
+  seen: int required
+
+record Moody.State.Update update of Moody.State
+  any: object
+  seen: int
+
+record Tones.State
+  all: object+ required
+  seen: int required
+
+record Tones.State.Update update of Tones.State
+  all: object+
+  seen: int
+
+record Kept.State
+  box: Holder2 required
+  seen: int required
+
+record Kept.State.Update update of Kept.State
+  box: Holder2
+  seen: int
+
+record Inner.State
+  n: int required
+
+record Inner.State.Update update of Inner.State
+  n: int
+
+record Outer.State
+  step: int required
+
+record Outer.State.Update update of Outer.State
+  step: int
 
 templates
   template @1 in entry
@@ -863,3 +1058,95 @@ templates
   template @456 in page
     <Label> @456
       text="hot reload"
+  template @472 in Toned handler @473
+    <Toned.State.Update> @472
+      seen={hole 0: value @471}
+  template @477 in Toned
+    <Panel> @477
+      title={hole 0: value @467}
+      children[0]=<Button> @474
+        label="See"
+        onTapped={hole 1: value @473}
+      children[1]=<Show> @476
+        value={hole 2: value @475}
+  template @489 in Shaded handler @490
+    <Shaded.State.Update> @489
+      seen={hole 0: value @488}
+  template @494 in Shaded
+    <Panel> @494
+      title={hole 0: value @484}
+      children[0]=<Button> @491
+        label="See"
+        onTapped={hole 1: value @490}
+      children[1]=<Show> @493
+        value={hole 2: value @492}
+  template @506 in Moody handler @507
+    <Moody.State.Update> @506
+      seen={hole 0: value @505}
+  template @511 in Moody
+    <Panel> @511
+      title={hole 0: value @501}
+      children[0]=<Button> @508
+        label="See"
+        onTapped={hole 1: value @507}
+      children[1]=<Show> @510
+        value={hole 2: value @509}
+  template @526 in Tones handler @527
+    <Tones.State.Update> @526
+      seen={hole 0: value @525}
+  template @531 in Tones
+    <Panel> @531
+      title={hole 0: value @521}
+      children[0]=<Button> @528
+        label="See"
+        onTapped={hole 1: value @527}
+      children[1]=<Show> @530
+        value={hole 2: value @529}
+  template @534 in Kept
+    <Holder2> @534
+      held={hole 0: value @533}
+  template @544 in Kept handler @545
+    <Kept.State.Update> @544
+      seen={hole 0: value @543}
+  template @549 in Kept
+    <Panel> @549
+      title={hole 0: value @539}
+      children[0]=<Button> @546
+        label="See"
+        onTapped={hole 1: value @545}
+      children[1]=<Show> @548
+        value={hole 2: value @547}
+  template @556 in Cases
+    <Panel> @556
+      title="cases"
+      children[0]=<Toned> @551
+      children[1]=<Shaded> @552
+      children[2]=<Moody> @553
+      children[3]=<Tones> @554
+      children[4]=<Kept> @555
+  template @566 in Inner handler @567
+    <Inner.State.Update> @566
+      n={hole 0: value @565}
+  template @569 in Inner
+    <Panel> @569
+      title={hole 0: value @561}
+      children[0]=<Button> @568
+        label="In"
+        onTapped={hole 1: value @567}
+  template @579 in Outer handler @580
+    <Outer.State.Update> @579
+      step={hole 0: value @578}
+  template @585 in Outer
+    <Panel> @585
+      title={hole 0: value @574}
+      children[0]=<Button> @581
+        label="Out"
+        onTapped={hole 1: value @580}
+      children[1]=<Inner> @582
+      children[2]=<Counter> @584
+        label="kept"
+        start=0
+  template @588 in Layers
+    <Panel> @588
+      title="layers"
+      children[0]=<Outer> @587

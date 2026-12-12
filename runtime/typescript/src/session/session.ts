@@ -22,16 +22,17 @@ import { irBodies } from "./bodies.js";
 import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
 import { Engine, statics } from "./engine.js";
-import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
+import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath, type ReloadState } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live } from "./live.js";
-import type { NxMeterReport } from "./meter.js";
+import type { NxMeterReport, NxMeterSite } from "./meter.js";
 import { readSessionLimits, type SessionLimits } from "./options.js";
 import { attachPlace, buildRoot } from "./place.js";
 import { callEntry, probe } from "./probe.js";
 import type { Schema } from "./schema.js";
+import { Build, type NxReloadOptions, type NxReloadReport, type NxSessionReloaded } from "./reload.js";
 import { replay, type NxSink } from "./sink.js";
 
 declare const METERED: boolean | undefined;
@@ -152,6 +153,15 @@ export interface NxSession<R = Uint8Array> {
    * nothing.
    */
   undoFlush(): readonly string[];
+  /**
+   * Swaps `program` into the session: builds the root of the same name again under it, from the
+   * session's root arguments, root environment values and component state, the inputs not yet
+   * flushed included, and returns a reset batch in the next epoch with the report of what started
+   * over. State is kept per component instance, matched by reload path, when its state declaration
+   * is unchanged and every value it holds fits the new program. With `resetAll` every instance
+   * starts over. A reload that fails changes nothing.
+   */
+  reload(program: NxPreparedProgram | NxPreparedModule, options?: NxReloadOptions): NxSessionReloaded<R>;
   readonly liveNodes: number;
   /** The fuel the last call spent. */
   readonly fuelSpent: number;
@@ -203,11 +213,33 @@ interface Held {
 }
 
 /**
- * What `undoFlush` puts back, kept by the last successful flush or reset of a session started with
- * `keepUndo`: what the session held after the successful flush before it, moved here where it
- * would have been dropped. The journal's first segment takes the tables back to it.
+ * What a reload swaps: everything a session holds that the program gives or that was built under
+ * it. A reload builds one aside and puts it in whole, and with `keepUndo` keeps the one it
+ * replaced, so that an undone reload puts it back as it was (Rust's `Swapped`).
  */
-interface Undo {
+interface Swapped {
+  readonly program: NxPreparedProgram;
+  readonly engine: Engine;
+  readonly now: Held;
+  readonly flushed: Held;
+  readonly tables: Journaled<ActionHandlerValue>;
+  readonly inputs: readonly Discarded[];
+  readonly itemFailures: readonly NxIrItemFailure[];
+  readonly epoch: number;
+  readonly inbound: number;
+  readonly report: NxReloadReport | undefined;
+}
+
+/**
+ * What `undoFlush` puts back, kept by the last successful flush, reset or reload of a session
+ * started with `keepUndo`: after a flush or a reset, what the session held after the successful
+ * flush before it, moved here where it would have been dropped, the journal's first segment taking
+ * the tables back to it; after a reload, the whole session it replaced.
+ */
+type Undo = FlushUndo | { readonly kind: "reload"; readonly replaced: Swapped };
+
+interface FlushUndo {
+  readonly kind: "flush";
   /** Whether the call was a reset, which changed the epoch and the dispatch sequence. */
   readonly reset: boolean;
   readonly held: Held;
@@ -293,8 +325,8 @@ function unfit(message: string): never {
 const dispatchError = (message: string): never => fail("nx-ir-dispatch", message);
 
 /** The objects of a program, numbered: what a dump names and does not write out. Used by the metered build alone. */
-function opaqueOf(program: NxPreparedProgram): Map<object, number> {
-  const opaque = new Map<object, number>();
+/** Numbers the objects of `program` in `opaque` after those it holds. */
+function opaqueOf(program: NxPreparedProgram, opaque = new Map<object, number>()): Map<object, number> {
   const pending: unknown[] = [program];
   while (pending.length > 0) {
     const next = pending.pop();
@@ -320,7 +352,7 @@ function opaqueOf(program: NxPreparedProgram): Map<object, number> {
  * object written once and named by its number where it is held again. Used by the metered build
  * alone.
  */
-function plain(program: ReadonlyMap<object, number>, value: unknown): unknown {
+function plain(program: Pick<ReadonlyMap<object, number>, "get">, value: unknown): unknown {
   const seen = new Map<object, number>();
   const write = (held: unknown): unknown => {
     switch (typeof held) {
@@ -414,11 +446,23 @@ class Session<R> implements NxSession<R> {
   #inbound = 0;
   #fuel = 0;
   #disposed = false;
-  /** Whether a sink threw while it was given a call's ops: every call but `reset` and `dispose` is then refused. */
+  /** Whether a sink threw while it was given a call's ops: every call but `reset`, `reload` and `dispose` is then refused. */
   #broken = false;
   #first: R | undefined;
   /** The ops and cells of each batch written since the report was last taken. */
   #flushes: { ops: number; cells: number }[] = [];
+  /**
+   * The objects of the programs the session holds, which a dump names and does not write out, with
+   * the programs they were numbered for; made by a dump, in the metered build.
+   */
+  #opaque: { readonly programs: readonly NxPreparedProgram[]; readonly opaque: Map<object, number> } | undefined;
+  /** The report of the last successful reload, or `undefined` for a session that was not reloaded. */
+  #report: NxReloadReport | undefined;
+  /**
+   * The counts by site named before the session's program last changed, not yet taken: a report
+   * names a count by the program it was counted under, in the metered build.
+   */
+  #named: NxMeterSite[] = [];
 
   constructor(program: NxPreparedProgram | NxPreparedModule | Copy<R>, options: NxSessionStart & { sink?: NxSink<R> }) {
     if (metered && program instanceof Copy) {
@@ -431,17 +475,25 @@ class Session<R> implements NxSession<R> {
       this.#limits = from.#limits;
       this.#keepUndo = from.#keepUndo;
       this.#sink = from.#sink;
-      const engine = new Engine(from.#program, from.#limits, from.#engine.evaluation, irBodies);
-      attach(engine);
-      attachPlace(engine);
-      Engine.internals!.copyCaches(engine, from.#engine);
-      this.#engine = engine;
+      const copyEngine = (other: Engine): Engine => {
+        const engine = new Engine(other.program, from.#limits, other.evaluation, irBodies);
+        attach(engine);
+        attachPlace(engine);
+        Engine.internals!.copyCaches(engine, other);
+        return engine;
+      };
+      this.#engine = copyEngine(from.#engine);
       this.#tables = Journaled.internals!.clone(from.#tables);
       this.#now = from.#now;
       this.#flushed = from.#flushed;
       this.#inputs = [...from.#inputs];
       this.#itemFailures = from.#itemFailures;
-      this.#undo = from.#undo;
+      // A reload's slot gets an engine of its own, as Rust's `Clone` copies `Swapped`; the trees,
+      // the tables' copy aside, and the program stay shared.
+      const undo = from.#undo;
+      this.#undo = undo?.kind === "reload" ? { kind: "reload", replaced: { ...undo.replaced, engine: copyEngine(undo.replaced.engine), tables: Journaled.internals!.clone(undo.replaced.tables) } } : undo;
+      this.#report = from.#report;
+      this.#named = [...from.#named];
       this.#epoch = from.#epoch;
       this.#inbound = from.#inbound;
       this.#fuel = from.#fuel;
@@ -529,6 +581,8 @@ class Session<R> implements NxSession<R> {
     work: (engine: Engine) => T,
     keeping = true,
     own?: () => NxEnvironment | undefined,
+    program: NxPreparedProgram = this.#program,
+    tables: Journaled<ActionHandlerValue> = this.#tables,
   ): T {
     const limits = this.#limits;
     const runtime = {
@@ -537,7 +591,7 @@ class Session<R> implements NxSession<R> {
       ...(limits.maxInputSize === undefined ? {} : { maxInputSize: limits.maxInputSize }),
       environment: given,
     };
-    const mark = this.#tables.position;
+    const mark = tables.position;
     // The first build makes its engine, and has no caches before it to go back to.
     const held = engineOf === undefined ? this.#engine : undefined;
     const caches = held?.noteCaches();
@@ -553,7 +607,7 @@ class Session<R> implements NxSession<R> {
         }
         const engine = engineOf === undefined ? this.#engine : engineOf(evaluation);
         engine.evaluation = evaluation;
-        engine.tables = this.#tables;
+        engine.tables = tables;
         engine.limits = this.#limits;
         engine.live = live;
         engine.beginOutput();
@@ -562,7 +616,7 @@ class Session<R> implements NxSession<R> {
         saved = engine.meter.saveCounts();
         running = engine;
         evaluation.engine = engine;
-        beginEnvironment(this.#program, evaluation);
+        beginEnvironment(program, evaluation);
         evaluation.env.tracks = [];
         try {
           const value = work(engine);
@@ -574,7 +628,7 @@ class Session<R> implements NxSession<R> {
         }
       });
     } catch (error) {
-      this.#tables.undoTo(mark);
+      tables.undoTo(mark);
       running?.meter.restoreCounts(saved);
       // A call that fails extended no schema and made no derivation, as Rust's drops its caches.
       if (caches !== undefined) {
@@ -622,9 +676,15 @@ class Session<R> implements NxSession<R> {
    * Commits the ops of a call over `live`: numbers what they use, checks them, and on the byte
    * path writes the batch and checks its size. The node id runs the call freed are free after.
    */
-  #write(live: Live, ops: readonly SOp[], reset: boolean, epoch: number): Written {
-    const engine = this.#engine;
-    const committed = commit(engine.schema, this.#tables, ops, { reset, epoch, sequence: live.sequence }, this.#sink === undefined);
+  #write(
+    live: Live,
+    ops: readonly SOp[],
+    reset: boolean,
+    epoch: number,
+    engine: Engine = this.#engine,
+    tables: Journaled<ActionHandlerValue> = this.#tables,
+  ): Written {
+    const committed = commit(engine.schema, tables, ops, { reset, epoch, sequence: live.sequence }, this.#sink === undefined);
     if (engine.released.length > 0) {
       const runs = live.writableRuns;
       for (const [base, length] of engine.released) {
@@ -670,7 +730,7 @@ class Session<R> implements NxSession<R> {
       const message = error instanceof Error ? error.message : String(error);
       throw new NxIrRuntimeError([{
         severity: "error", code: "nx-session-sink",
-        message: "The sink threw while it was given the call's ops, so its output is part-applied. Call reset() to write the output again.",
+        message: "The sink threw while it was given the call's ops, so its output is part-applied. Call reset() or reload() to write the output again.",
         note: message,
       }]);
     }
@@ -685,7 +745,7 @@ class Session<R> implements NxSession<R> {
   #open(resetting = false): void {
     this.#undisposed();
     if (this.#broken && !resetting) {
-      fail("nx-session-sink", "The session's sink threw, so its output is part-applied. Call reset() to write the output again.");
+      fail("nx-session-sink", "The session's sink threw, so its output is part-applied. Call reset() or reload() to write the output again.");
     }
   }
 
@@ -955,6 +1015,15 @@ class Session<R> implements NxSession<R> {
       );
     }
     this.#undo = undefined;
+    if (undo.kind === "reload") {
+      // The reload's own counts are named from the program it built. The put-back session keeps
+      // its journal with its first segment, but the flush before the reload cannot be undone
+      // after it, as in Rust.
+      this.#nameCounts();
+      const discarded = this.#inputs;
+      this.#swap(undo.replaced);
+      return discarded.map(discardedName);
+    }
     this.#tables.undoFlush();
     this.#now = undo.held;
     this.#flushed = undo.held;
@@ -995,7 +1064,7 @@ class Session<R> implements NxSession<R> {
     this.#flushed = this.#now;
     const inputs = this.#inputs;
     this.#inputs = [];
-    this.#undo = keep ? { reset, held: before, inputs, itemFailures, epoch: this.#epoch, inbound: this.#inbound } : undefined;
+    this.#undo = keep ? { kind: "flush", reset, held: before, inputs, itemFailures, epoch: this.#epoch, inbound: this.#inbound } : undefined;
   }
 
   flush(): R | undefined {
@@ -1094,6 +1163,177 @@ class Session<R> implements NxSession<R> {
     return this.#deliver(written, ops, true, epoch, 0) as R;
   }
 
+  /**
+   * Swaps `program` into the session (Rust's `Session::reload`, add-typescript-hot-reload D3).
+   * Nothing of the session is touched until the build and its batch have succeeded: the update
+   * that brings the tree up to date runs on a fork and puts back what it wrote, and the build runs
+   * into new tables under a new engine.
+   */
+  reload(program: NxPreparedProgram | NxPreparedModule, options?: NxReloadOptions): NxSessionReloaded<R> {
+    this.#open(true);
+    const source: unknown = program;
+    if (typeof source !== "object" || source === null || !("entry" in source || "artifact" in source)) {
+      fail("nx-ir-options", "reload takes a prepared program or a prepared module.");
+    }
+    // Read as sdk-wasm reads them: only `resetAll: true` resets all, and nothing is refused.
+    const resetAll = typeof options === "object" && options !== null && (options as NxReloadOptions).resetAll === true;
+    callEntry();
+    const fuel = this.#fuel;
+    try {
+      const linked = programOf(program as NxPreparedProgram | NxPreparedModule);
+      // Every image carries a templates section, or the program is refused before anything runs.
+      statics(linked);
+      const states = resetAll ? [] : this.#reloadStates();
+      return this.#rebuild(linked, states, resetAll);
+    } catch (error) {
+      this.#fuel = fuel;
+      throw error;
+    }
+  }
+
+  /**
+   * The state to carry: the state of the tree as a flush would leave it. An input writes cells and
+   * runs no hole, so an instance a pending input adds or removes is in the tree only after an
+   * update. The update runs under the old program on a fork, through the flush's own path, and
+   * what it wrote to the tables, the caches and the counts are put back whether it succeeds or not.
+   * When it fails, the states come from the tree as it stands: the old program may hold the very
+   * fault the new one fixes.
+   */
+  #reloadStates(): ReloadState[] {
+    const held = this.#now;
+    const engine = this.#engine;
+    const moduleOf = (linked: LinkedModule): number => engine.module(linked);
+    if (this.#inputs.length === 0) {
+      return reloadStates(held.live, moduleOf);
+    }
+    let live = held.live.fork();
+    const start = this.#tables.position;
+    const counts = engine.meter.saveCounts();
+    const caches = engine.noteCaches();
+    let updated: Live | undefined;
+    try {
+      this.#updated(held, live, (running) => {
+        update(running);
+        return [];
+      }, (again) => (live = again));
+      updated = live;
+    } catch (error) {
+      if (!(error instanceof NxIrRuntimeError)) {
+        throw error;
+      }
+    } finally {
+      this.#tables.undoTo(start);
+      engine.meter.restoreCounts(counts);
+      engine.restoreCaches(caches);
+      engine.beginOutput();
+    }
+    return reloadStates(updated ?? held.live, moduleOf);
+  }
+
+  /** Builds the new session aside, writes its batch, and swaps it in. */
+  #rebuild(linked: NxPreparedProgram, states: readonly ReloadState[], resetAll: boolean): NxSessionReloaded<R> {
+    const held = this.#now;
+    const old = this.#engine;
+    const oldProgram = this.#program;
+    const epoch = this.#epoch + 1;
+    const tables = new Journaled<ActionHandlerValue>();
+    const live = new Live();
+    let engine: Engine | undefined;
+    let build: Build | undefined;
+    const ops = this.#run(held.environment, live, () => undefined, (evaluation) => {
+      engine = new Engine(linked, this.#limits, evaluation, irBodies);
+      engine.tables = tables;
+      attach(engine);
+      attachPlace(engine);
+      return engine;
+    }, (built) => {
+      if (!resetAll) {
+        built.reload = new Build(oldProgram, linked, states, (module) => old.statics.linked[module]!);
+      }
+      try {
+        buildRoot(built, this.#root, held.arguments);
+        return finish(built);
+      } finally {
+        // The engine lives on: no later call may seed an instance from the old tree.
+        build = built.reload;
+        built.reload = undefined;
+      }
+    }, true, undefined, linked, tables);
+    const written = this.#write(live, ops, true, epoch, engine!, tables);
+    // A build has nothing before it to undo to: its journal is dropped, not kept.
+    tables.clear();
+    const report: NxReloadReport = build?.report() ?? { all: true, changed: [], below: [], unmatched: [] };
+    // From here nothing fails but the sink: the new session goes in by moves.
+    this.#nameCounts();
+    const now: Held = { arguments: held.arguments, environment: held.environment, live };
+    const replaced = this.#swap({
+      program: linked,
+      engine: engine!,
+      now,
+      flushed: now,
+      tables,
+      inputs: [],
+      itemFailures: [],
+      epoch,
+      inbound: 0,
+      report,
+    });
+    this.#undo = this.#keepUndo ? { kind: "reload", replaced } : undefined;
+    this.#broken = false;
+    const batch = this.#deliver(written, ops, true, epoch, 0) as R;
+    return { batch, report };
+  }
+
+  /** Puts `next` into the session and returns what it held. */
+  #swap(next: Swapped): Swapped {
+    const replaced: Swapped = {
+      program: this.#program,
+      engine: this.#engine,
+      now: this.#now,
+      flushed: this.#flushed,
+      tables: this.#tables,
+      inputs: this.#inputs,
+      itemFailures: this.#itemFailures,
+      epoch: this.#epoch,
+      inbound: this.#inbound,
+      report: this.#report,
+    };
+    this.#program = next.program;
+    this.#engine = next.engine;
+    this.#now = next.now;
+    this.#flushed = next.flushed;
+    this.#tables = next.tables;
+    this.#inputs = [...next.inputs];
+    this.#itemFailures = next.itemFailures;
+    this.#epoch = next.epoch;
+    this.#inbound = next.inbound;
+    this.#report = next.report;
+    return replaced;
+  }
+
+  /**
+   * Names the counts not yet taken from the program they were counted under, before the session's
+   * program changes, and keeps them for the next report. The engine's counts are cleared: an
+   * undone reload brings that engine back, and its counts would be reported twice.
+   */
+  #nameCounts(): void {
+    if (metered) {
+      this.#named.push(...Session.#sitesOf(this.#engine));
+      this.#engine.meter.clearCounts();
+    }
+  }
+
+  /** The counts by site of `engine`, named by its program. */
+  static #sitesOf(engine: Engine): NxMeterSite[] {
+    return engine.meter.report(
+      {
+        identity: (module) => engine.statics.order[module]!.identity,
+        declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
+      },
+      0, 0,
+    )?.sites ?? [];
+  }
+
   dispose(): void {
     if (this.#disposed) {
       return;
@@ -1112,7 +1352,9 @@ class Session<R> implements NxSession<R> {
     this.#inputs = [];
     this.#itemFailures = [];
     this.#undo = undefined;
+    this.#report = undefined;
     this.#flushes = [];
+    this.#named = [];
     this.#opaque = undefined;
   }
 
@@ -1131,17 +1373,13 @@ class Session<R> implements NxSession<R> {
       takeMeterReport(session: Session<unknown>): NxMeterReport {
         session.#open();
         const engine = session.#engine;
-        const report = engine.meter.report(
-          {
-            identity: (module) => engine.statics.order[module]!.identity,
-            declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
-          },
-          0, 0,
-        ) ?? {};
+        // The counts named before the program last changed come first, each part in its own order.
+        const sites = [...session.#named, ...Session.#sitesOf(engine)];
+        session.#named = [];
         engine.meter.clearCounts();
         const flushes = session.#flushes;
         session.#flushes = [];
-        return { sites: report.sites ?? [], flushes };
+        return { sites, flushes };
       },
       dump(session: Session<unknown>): unknown {
         session.#undisposed();
@@ -1150,25 +1388,56 @@ class Session<R> implements NxSession<R> {
           environment: held.environment.roots,
           live: Live.internals!.dump(held.live),
         });
-        session.#opaque ??= opaqueOf(session.#program);
-        return plain(session.#opaque, {
+        // The objects of every program the session holds are named, not written out: the
+        // program's first, then a reload's undo slot's, numbered again when either changes, so
+        // that a session names its objects as a session that holds the same programs does.
+        const programs = [session.#program, ...(session.#undo?.kind === "reload" ? [session.#undo.replaced.program] : [])];
+        const named = session.#opaque;
+        if (named === undefined || named.programs.length !== programs.length || named.programs.some((held, index) => held !== programs[index])) {
+          let opaque: Map<object, number> | undefined;
+          for (const held of programs) {
+            opaque = opaqueOf(held, opaque);
+          }
+          session.#opaque = { programs, opaque: opaque! };
+        }
+        const tablesOf = (tables: Journaled<ActionHandlerValue>): unknown => Journaled.internals!.dump(tables, (handler) => ({
+          action: handler.action.declaration.name,
+          // How many overrides the handler captured, and their text: a dump names an object held twice by its number.
+          overrides: handler.environment?.length ?? null,
+          written: handler.environment === undefined ? null : writtenOf(handler.environment),
+        }));
+        const undo = session.#undo;
+        return plain(session.#opaque!.opaque, {
+          program: session.#program.entry.module.identity,
+          report: session.#report ?? null,
+          named: session.#named,
           now: point(session.#now),
           flushed: point(session.#flushed),
-          tables: Journaled.internals!.dump(session.#tables, (handler) => ({
-            action: handler.action.declaration.name,
-            // How many overrides the handler captured, and their text: a dump names an object held twice by its number.
-            overrides: handler.environment?.length ?? null,
-            written: handler.environment === undefined ? null : writtenOf(handler.environment),
-          })),
+          tables: tablesOf(session.#tables),
           caches: Engine.internals!.dump(session.#engine),
           inputs: session.#inputs.map(discardedName),
           itemFailures: session.#itemFailures.map((failure) => [failure.item, failure.diagnostics.map((diagnostic) => diagnostic.code)]),
-          undo: session.#undo === undefined
+          undo: undo === undefined
             ? null
+            : undo.kind === "flush"
+            ? {
+              reset: undo.reset, held: point(undo.held), inputs: undo.inputs.map(discardedName),
+              itemFailures: undo.itemFailures.map((failure) => failure.item), epoch: undo.epoch,
+              inbound: undo.inbound,
+            }
             : {
-              reset: session.#undo.reset, held: point(session.#undo.held), inputs: session.#undo.inputs.map(discardedName),
-              itemFailures: session.#undo.itemFailures.map((failure) => failure.item), epoch: session.#undo.epoch,
-              inbound: session.#undo.inbound,
+              reload: {
+                program: undo.replaced.program.entry.module.identity,
+                now: point(undo.replaced.now),
+                flushed: point(undo.replaced.flushed),
+                tables: tablesOf(undo.replaced.tables),
+                caches: Engine.internals!.dump(undo.replaced.engine),
+                inputs: undo.replaced.inputs.map(discardedName),
+                itemFailures: undo.replaced.itemFailures.map((failure) => failure.item),
+                epoch: undo.replaced.epoch,
+                inbound: undo.replaced.inbound,
+                report: undo.replaced.report ?? null,
+              },
             },
           epoch: session.#epoch,
           inbound: session.#inbound,
@@ -1209,8 +1478,6 @@ class Session<R> implements NxSession<R> {
     }
     : undefined;
 
-  /** The objects of the program, which a dump names and does not write out; made by the first dump, in the metered build. */
-  #opaque: Map<object, number> | undefined;
 }
 
 /**

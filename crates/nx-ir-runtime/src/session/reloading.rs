@@ -254,6 +254,30 @@ fn an_unchanged_component_keeps_its_state_beside_a_changed_one() {
     assert!(report.below.is_empty() && report.unmatched.is_empty());
 }
 
+/// A union case held where no declared type names its union is data: the union may gain a
+/// case, lose the held case or be removed, and the state is kept. The TypeScript runtime holds
+/// a case as its bare string, so it could not tell one there from a string.
+#[test]
+fn a_union_case_held_in_an_object_is_data() {
+    let (mut session, mut mirror) = started("Cases", false);
+    for handler in 0..5 {
+        taps(&mut session, &mut mirror, handler, 1);
+    }
+    let (report, mirror) = reload(&mut session, &edited());
+    assert_eq!(report, ReloadReport::default());
+    assert_eq!(
+        titles(&mirror),
+        [
+            "cases after",
+            "toned 1",
+            "shaded 1",
+            "moody 1",
+            "tones 1",
+            "kept 1"
+        ]
+    );
+}
+
 /// A parent whose declaration changed resets the child it places, whose own did not.
 #[test]
 fn a_reset_parent_resets_its_children() {
@@ -272,6 +296,28 @@ fn a_reset_parent_resets_its_children() {
     );
     assert_eq!(paths(&report.changed), ["Wizards#0/Wizard#0"]);
     assert_eq!(paths(&report.below), ["Wizards#0/Wizard#0/Counter#0"]);
+    assert!(report.unmatched.is_empty());
+}
+
+/// Under a parent whose declaration changed, a child whose own declaration changed too is
+/// listed as changed, not below: its declaration is compared under a reset parent as well.
+#[test]
+fn a_changed_child_under_a_changed_parent_is_changed() {
+    let (mut session, mut mirror) = started("Layers", false);
+    for handler in 0..3 {
+        taps(&mut session, &mut mirror, handler, 1);
+    }
+    assert_eq!(titles(&mirror), ["layers", "outer 1", "inner 1", "kept 1"]);
+    let (report, mirror) = reload(&mut session, &edited());
+    assert_eq!(
+        titles(&mirror),
+        ["layers after", "outer 0", "inner ", "kept 0"]
+    );
+    assert_eq!(
+        paths(&report.changed),
+        ["Layers#0/Outer#0", "Layers#0/Outer#0/Inner#0"]
+    );
+    assert_eq!(paths(&report.below), ["Layers#0/Outer#0/Counter#0"]);
     assert!(report.unmatched.is_empty());
 }
 
