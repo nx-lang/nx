@@ -315,7 +315,7 @@ function bothWays(label: string, script: Script): { compared: number; textsInPla
   };
   same("start");
   script.steps.forEach((step, index) => {
-    const kind = Object.keys(step).find((name) => name !== "epoch")!;
+    const kind = Object.keys(step).find((name) => name !== "epoch" && name !== "census")!;
     const at = `step ${index} (${kind})`;
     const run = <T>(session: NxSession<T>): string | T | undefined => {
       try {

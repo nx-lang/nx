@@ -190,6 +190,13 @@ function pathWithin(live: Live, id: Id, placing: readonly Placing[], moduleOf: M
         steps.push({ kind: "realized", tnode: slot.tnode, template: slot.template, key: slot.key.text });
         break;
     }
+    // A construction held directly at a block position is where the leaf it stands for held it:
+    // the leaf's one item, at the position's node.
+    const made = live.held(at) === undefined ? undefined : live.made(at);
+    if (made !== undefined) {
+      steps.push({ kind: "item", index: 0, data: undefined, ordinal: slot.ordinal, creator: creatorOf(live, at, placing, moduleOf, depth) });
+      steps.push({ kind: "node", module: made.module, node: made.node });
+    }
     const parent = slot.parent;
     if (parent === undefined) {
       break;

@@ -19,7 +19,7 @@ import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { Live, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef } from "./live.js";
+import { Live, type CellRef, type Comp, type FieldRef, type Held, type Id, type Placed, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
@@ -97,6 +97,8 @@ export interface HoleInfo {
     /** The declared field the hole's value is normalized at, for a node that is not an element. */
     readonly field: FieldRef | undefined;
     readonly src: Src;
+    /** Whether the compiler marked the hole scalar: a value entry of the instance, not a block. */
+    readonly scalar: boolean;
 }
 /** One field a spread group gives. */
 export interface GroupField {
@@ -169,6 +171,8 @@ export interface PropHole {
     } | {
         readonly emit: number;
     };
+    /** Whether the compiler marked the hole an alias of the cell its node reads. */
+    readonly alias: boolean;
 }
 export interface PropParts {
     readonly parts: ({
@@ -274,6 +278,14 @@ export declare class Engine implements EngineHooks {
     links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[];
     /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
     exactReads: number;
+    /**
+     * The construction being placed to be held directly at a block position: its parent and what the
+     * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
+     */
+    holding: {
+        readonly parent: Id;
+        readonly held: Held;
+    } | undefined;
     /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
     runDeferred: boolean;
     /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
@@ -414,7 +426,7 @@ export declare class Engine implements EngineHooks {
      * <para>It builds no frame and no context and holds no track of what is read, which is most of
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
-    exact(read: ExactRead, scope: ScopeRef, block: Id): NxCanonicalValue | typeof INEXACT;
+    exact(read: ExactRead, scope: ScopeRef, block: Id, own?: boolean): NxCanonicalValue | typeof INEXACT;
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;

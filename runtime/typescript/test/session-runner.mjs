@@ -397,6 +397,22 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
     counts.identities += 1;
   };
   sameIdentity(`${label} start`, -1);
+  // The counts a script's or a step's census names, against the session's census: a count left out is not checked.
+  const sameCensus = (at, wanted) => {
+    if (!metered || wanted === undefined) {
+      return;
+    }
+    const found = $session.census(session);
+    for (const [name, count] of Object.entries(wanted)) {
+      if (!(name in found)) {
+        throw new Error(`${at}: the census has no count named ${name}`);
+      }
+      if (found[name] !== count) {
+        throw new Error(`${at}: census ${name} is ${found[name]}, expected ${count}, of ${JSON.stringify(found)}`);
+      }
+    }
+  };
+  sameCensus(`${label} start`, script.census);
 
   const dumpOf = () => (metered ? plain($session.dump(session)) : undefined);
   // The state the last call that settled one left: the start, a flush with an input, a reset or an
@@ -411,7 +427,8 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
   let undoable;
   for (let index = 0; index < script.steps.length; index += 1) {
     const step = script.steps[index];
-    const kind = Object.keys(step).find((name) => name !== "epoch");
+    // A step's census is written beside the step, before it, as the Rust runner sorts a step's keys.
+    const kind = Object.keys(step).find((name) => name !== "epoch" && name !== "census");
     const at = `${label} step ${index} (${kind})`;
     if (cut.includes(kind) || (process.env.NX_SCRIPT_CUT ?? "").split(",").includes(kind)) {
       cutAt.push(`${label} at step ${index} of ${script.steps.length} (${kind})`);
@@ -632,6 +649,7 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       }
     }
     sameIdentity(at, index);
+    sameCensus(at, step.census);
   }
   session.dispose();
   session.dispose();

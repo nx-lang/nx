@@ -35,7 +35,8 @@ import {
 } from "./derive.js";
 import type { SOp } from "./commit.js";
 import {
-  CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, type Cell, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef,
+  CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, type Cell, type CellRef, type Comp, type FieldRef, type Held, type Id, type Placed,
+  type ScopeRef,
 } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
@@ -49,6 +50,9 @@ declare const METERED: boolean | undefined;
 const metered: boolean = typeof METERED === "undefined" ? true : METERED;
 
 const TEMPLATES = "nx-ir-templates";
+/** The marks of a value or items hole's `extra` cell (`templates.ts`): bit 0 *scalar*, bit 1 *alias*. */
+const SCALAR = 1;
+const ALIAS = 2;
 
 /** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
 export interface Reads {
@@ -117,6 +121,8 @@ export interface HoleInfo {
   /** The declared field the hole's value is normalized at, for a node that is not an element. */
   readonly field: FieldRef | undefined;
   readonly src: Src;
+  /** Whether the compiler marked the hole scalar: a value entry of the instance, not a block. */
+  readonly scalar: boolean;
 }
 
 /** One field a spread group gives. */
@@ -177,6 +183,8 @@ export interface PropHole {
   /** For a default, whether it reads a prop declared before it: it then runs over the props. */
   readonly reads: boolean;
   readonly target: { readonly prop: number } | { readonly emit: number };
+  /** Whether the compiler marked the hole an alias of the cell its node reads. */
+  readonly alias: boolean;
 }
 
 export interface PropParts {
@@ -326,6 +334,7 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
     const at = made?.fields.findIndex((declared) => declared.name === field.name) ?? -1;
     const declared: FieldRef | undefined = made === undefined || at < 0 ? undefined : { ...made, field: at };
     let src: Src;
+    let scalar = false;
     const source = hole.source;
     if (source.kind === "hole") {
       const found = ir.holes[source.hole] ?? broken();
@@ -336,6 +345,7 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
         });
         src = { kind: "plain", plain: plain.length - 1, at: 0 };
       } else {
+        scalar = (found.extra & SCALAR) !== 0 && (found.kind === IrHoleKind.value || found.kind === IrHoleKind.items) && found.node !== NX_IR_NONE;
         src = { kind: "block", hole: source.hole, node: found.node };
       }
     } else if (source.kind === "component") {
@@ -393,6 +403,7 @@ function streamInfo(linked: LinkedModule, schema: Schema, ir: IrTemplate, templa
       list: hole.position !== undefined && hole.kind === StreamHoleKind.items ? listOf(lists, hole.tnode, hole.field, hole.position) : undefined,
       field: declared,
       src,
+      scalar,
     });
   }
   const first = template.holes.map((hole) => firstHole(hole.source, ir));
@@ -969,6 +980,11 @@ export class Engine implements EngineHooks {
 
   /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
   exactReads = 0;
+  /**
+   * The construction being placed to be held directly at a block position: its parent and what the
+   * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
+   */
+  holding: { readonly parent: Id; readonly held: Held } | undefined = undefined;
   /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
   runDeferred = false;
   /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
@@ -1862,7 +1878,7 @@ export class Engine implements EngineHooks {
    * <para>It builds no frame and no context and holds no track of what is read, which is most of
    * what a computation costs a first build (the design's *As built (part C1)*).</para>
    */
-  exact(read: ExactRead, scope: ScopeRef, block: Id): NxCanonicalValue | typeof INEXACT {
+  exact(read: ExactRead, scope: ScopeRef, block: Id, own = false): NxCanonicalValue | typeof INEXACT {
     const evaluation = this.evaluation;
     // A session has no operation budget, so a node's operation is not counted; one that has is
     // counted node by node. The nesting limit is tested where each node is evaluated.
@@ -1911,7 +1927,7 @@ export class Engine implements EngineHooks {
     // Where nothing was found valid yet there is nothing to forget, and the place is not looked up.
     if (
       this.#memo !== NO_MEMO
-      && (!samePlace(this.#place, environmentOf(this.live, block, false)) || !samePlace(this.#around, aroundOf(this.live, block, false)))
+      && (!samePlace(this.#place, environmentOf(this.live, block, own)) || !samePlace(this.#around, aroundOf(this.live, block, own)))
     ) {
       this.#memo = NO_MEMO;
     }
@@ -2131,8 +2147,15 @@ function walkScopes(live: Live, scope: ScopeRef, need?: readonly number[]): numb
     }
     if (slot.kind === "component" && at.body) {
       const props = slot.props;
+      const aliases = slot.aliases;
       for (let index = 0; index < props.length; index += 1) {
-        length = bind(index, props[index]!, cellRef(CellKind.prop, id, index), under, length);
+        // An alias reads the cell its hole's node reads.
+        const source = aliases.length === 0 ? undefined : aliases[index];
+        if (source === undefined) {
+          length = bind(index, props[index]!, cellRef(CellKind.prop, id, index), under, length);
+        } else {
+          length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);
+        }
       }
       const first = props.length;
       const held = slot.state;
@@ -2318,7 +2341,10 @@ function deriveProps(linked: LinkedModule, ir: IrTemplate | undefined, tnode: nu
     } else {
       return undefined;
     }
-    holes.push({ node: hole.node, default: hole.kind === IrHoleKind.default, reads, target: targeted });
+    holes.push({
+      node: hole.node, default: hole.kind === IrHoleKind.default, reads, target: targeted,
+      alias: hole.kind === IrHoleKind.value && !handler && (hole.extra & ALIAS) !== 0,
+    });
   }
   const fixed: number[] = [];
   const add = (field: number, position: number, at: number): boolean => {

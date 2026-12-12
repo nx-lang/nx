@@ -26,7 +26,8 @@ import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloa
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
-import { Live } from "./live.js";
+import { Live, type Census } from "./live.js";
+import { censusOf } from "./lean.js";
 import type { NxMeterReport } from "./meter.js";
 import { readSessionLimits, type SessionLimits } from "./options.js";
 import { attachPlace, buildRoot } from "./place.js";
@@ -1187,6 +1188,10 @@ class Session<R> implements NxSession<R> {
         session.#undisposed();
         return session.#now.live.liveItems;
       },
+      census(session: Session<unknown>): Census {
+        session.#undisposed();
+        return censusOf(session.#now.live);
+      },
       identity(session: Session<unknown>): NxSessionIdentity {
         session.#undisposed();
         const live = session.#now.live;
@@ -1254,6 +1259,7 @@ export const sessionInternals = metered
     clone: <R>(session: NxSession<R>): NxSession<R> => Session.internals!.clone(session as Session<R>),
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => Session.internals!.setLimits(session as Session<unknown>, limits),
     liveItems: (session: NxSession<unknown>): number => Session.internals!.liveItems(session as Session<unknown>),
+    census: (session: NxSession<unknown>): Census => Session.internals!.census(session as Session<unknown>),
     identity: (session: NxSession<unknown>): NxSessionIdentity => Session.internals!.identity(session as Session<unknown>),
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,

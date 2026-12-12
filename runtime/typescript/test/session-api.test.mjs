@@ -381,7 +381,7 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
       const realized = [];
       same(`${at} start`, both[0].firstBatch, both[1].firstBatch, both);
       for (const [index, step] of script.steps.entries()) {
-        const kind = Object.keys(step).find((key) => key !== "epoch");
+        const kind = Object.keys(step).find((key) => key !== "epoch" && key !== "census");
         if (cutSteps.includes(kind)) {
           break;
         }

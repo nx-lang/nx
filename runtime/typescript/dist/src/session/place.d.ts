@@ -11,8 +11,14 @@ import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
 import { type BlockSlot, type Cell, type Ctx, type Id, type Placed } from "./live.js";
 import { type Site } from "./meter.js";
 import { type Declared } from "./schema.js";
+/** Where a value is placed, for the markup formulas it holds: the slot whose position it is, and the declaration of its node. */
+export interface Position {
+    readonly id: Id;
+    readonly linked: LinkedModule;
+    readonly declaration: PreparedDeclaration;
+}
 /** A block position to build: where its node is, what its computation is charged at and how its content is placed. */
-interface Spec {
+export interface Spec {
     readonly linked: LinkedModule;
     readonly module: number;
     readonly declaration: PreparedDeclaration;
@@ -72,7 +78,7 @@ export declare function signature(engine: Engine, value: NxCanonicalValue): stri
  * fragment of its markup, and every list spliced. The second result is whether the value was a
  * list.
  */
-export declare function itemsOf(engine: Engine, block: BlockSlot, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean];
+export declare function itemsOf(engine: Engine, block: Position, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean];
 /** Places the items of a new leaf. */
 export declare function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void;
 /** Places the item at `index` of a leaf, and counts the strings its values hold. */
@@ -100,6 +106,7 @@ export declare function attachPlace(engine: Engine): void;
 export declare function emitInstance(engine: Engine, id: Id): void;
 /** The whole value of a stream hole, as an `INSTANCE` writes it. */
 export declare function holeValue(engine: Engine, id: Id, index: number): Sv;
+export declare function holeCtx(info: StreamInfo, index: number): Ctx;
 /** The fragment of the component a component hole of instance `id` constructs: it reads what the instance's fragment captured. */
 export declare function holeFragment(engine: Engine, id: Id, src: {
     readonly tnode: number;
@@ -146,4 +153,3 @@ export declare function rootValue(engine: Engine): Sv;
  * that makes its content the root.
  */
 export declare function buildRoot(engine: Engine, root: string, args: NxHostRecord): void;
-export {};

@@ -52,6 +52,11 @@ export type Body = Common & (
   | { readonly what: "leaf" }
   /** The markup of an `envContent` node. */
   | { readonly what: "content" }
+  /**
+   * The value of a value entry's node, evaluated as ordinary evaluation evaluates it, with the
+   * branch each `if` and `ifIs` on the way to the value takes pushed on `branches`.
+   */
+  | { readonly what: "entry"; readonly branches: number[] }
   /** A default hole: the declared default of `field`, or the field as the whole `construction` gives it. */
   | { readonly what: "default"; readonly field: FieldRef; readonly default: number | undefined; readonly construction: number }
   /** The spreads of one stream node with the properties and defaults of the fields a bag can set. */
@@ -252,6 +257,21 @@ export const irBodies: HoleBodies = {
       case "leaf":
       case "content":
         return evalNode(body.node, context);
+      case "entry": {
+        let node = body.node;
+        for (;;) {
+          const entry = image.entry("nodes", node);
+          if (entry[0] !== nodeKinds.if && entry[0] !== nodeKinds.ifIs) {
+            return evalNode(node, context);
+          }
+          const taken = takenBranch(context, entry, node);
+          body.branches.push(taken ?? NX_IR_NONE);
+          if (taken === undefined) {
+            return [];
+          }
+          node = taken;
+        }
+      }
       case "default":
         return defaultValue(engine, context, body.field, body.default, body.construction);
       case "group": {
