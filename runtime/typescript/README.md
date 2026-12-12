@@ -1067,6 +1067,26 @@ How to time them is the host's to decide. In a deployed Cloudflare Worker `perfo
 the caller of a request that runs it a known number of times, or from the CPU time the platform
 reports for the request.
 
+**The session engine on the js-framework-benchmark app.** `bench/steps.mjs` times the session
+engine's steps on the keyed app of `packages/web/bench/jfb` with a sink that does nothing, so the
+time is the engine's alone: create, replace, update every tenth row, append and clear 1,000 rows,
+and create 10,000. It runs `app.nx` (`inline`, the row written as a `tr` in the `for` body) and
+`app-rowview.nx` (`rowview`, the row as a stateless `RowView` component), each in a warm tier and
+in a cold one (`--no-opt --no-maglev`, near what a page's first clicks run), and reports the heap
+a session holds with 1,000 rows, its live-tree census and the meter totals of a create. It compiles
+the apps with `cargo run -p nx-cli`, so it needs a Rust toolchain, and `--repository` names another
+checkout to measure that revision's compiler and runtime with the same steps:
+
+```bash
+node bench/steps.mjs                                    # this checkout, after `node build.mjs`
+node bench/steps.mjs --repository /tmp/nx-main          # a worktree of another revision, built
+node bench/steps.mjs --app noclass=bench/steps-noclass.nx --app inline=../../packages/web/bench/jfb/app.nx
+```
+
+`bench/steps-noclass.nx` is `app.nx` with a static row class, which prices the class hole. The
+numbers of the lean live tree (`add-lean-live-tree`) were measured with it; they are for comparing
+two builds on one machine, and the harness in `packages/web` measures what a page costs.
+
 ## Layout
 
 | Path | What it holds |
@@ -1102,6 +1122,7 @@ reports for the request.
 | `test/cost-runner.mjs` | This runtime's side of the cost validation: run by the harness in `crates/nx-codegen/tests/cost_differential.rs` over generated cases, not by `pnpm test` |
 | `bench/core.mjs` | The steps the performance harness times; runs in any JavaScript engine |
 | `bench/run.mjs`, `bench/compare.mjs` | The Node drivers behind `bench` and `bench:compare`, with `measure.mjs`, `sample.mjs`, `worker.mjs`, `corpus.mjs`, `report.mjs` and `verdict.mjs`, the rule a step is named by |
+| `bench/steps.mjs`, `bench/steps-noclass.nx` | The session engine's steps, heap and census on the js-framework-benchmark app, inline and with a `RowView` component |
 | `bench/core.test.mjs` | Runs every step once against the committed build and checks the counts the corpus records, that the corpus's generated catalog is what its script writes, and the rule a step is named by |
 
 `pnpm test` needs a Rust toolchain as well as Node: `session.test.mjs`, `session-audit.test.mjs`,

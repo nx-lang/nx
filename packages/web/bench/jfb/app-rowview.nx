@@ -1,5 +1,5 @@
-// Spike (thread "Spike a lean session for benchmark rows"): app.nx with the row as a stateless
-// authored component, `RowView`, to measure what a lean session (D10 *Later*) would remove.
+// app.nx with the row as a stateless authored component, `RowView`, as most apps write rows: the
+// `nx-sink-rowview` column of bench-jfb.mjs and the `rowview` app of the runtime's bench/steps.mjs.
 // The keyed js-framework-benchmark app in NX (design D12 of add-typescript-session). The `tbody`
 // and every row's `tr`, `td`, `a` and `span` are intrinsic elements, so NX's own list ops place
 // the rows (open question 14), and each label is a text child of its `a`, so a label update is a

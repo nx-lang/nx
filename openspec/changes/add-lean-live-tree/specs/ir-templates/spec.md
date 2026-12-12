@@ -43,11 +43,11 @@ nowhere at run time. The scalar claim SHALL be checked at run time by the value 
   linking SHALL confirm the mark
 
 #### Scenario: A widened prop is not an alias
-- **WHEN** a prop `size:float` is given `size={count}` with `count` an `int` parameter
+- **WHEN** a prop `size:float64` is given `size={count}` with `count` an `int` parameter
 - **THEN** the hole SHALL carry no alias mark
 
 #### Scenario: A false alias mark fails linking
-- **WHEN** a hand-made image marks alias a prop `size:float` given an `int` parameter
+- **WHEN** a hand-made image marks alias a prop `size:float64` given an `int` parameter
 - **THEN** both runtimes SHALL fail linking with `nx-ir-templates-link` naming the template and the
   prop
 
@@ -202,8 +202,8 @@ SHALL NOT be counted as templates.
 
 #### Scenario: A template prints as a tree
 - **WHEN** a user runs `nxlang ir explain` on the image of `RowView`
-- **THEN** the output SHALL print the `tr` template with `class={hole 0: value @n}` on the `tr`
-  and `class="col-md-1"` on the first `td`
+- **THEN** the output SHALL print the `tr` template with `class={hole 0: value scalar @n}` on the
+  `tr` and `class="col-md-1"` on the first `td`
 
 #### Scenario: Statistics reproduce the static census
 - **WHEN** a user runs `nxlang ir explain --stats` on the large-catalog image

@@ -65,14 +65,14 @@
 
 ## 4. Bench, gates and docs
 
-- [ ] 4.1 Keep `app-rowview.nx` and the `nx-sink-rowview` column from the spike in `bench-jfb.mjs`;
+- [x] 4.1 Keep `app-rowview.nx` and the `nx-sink-rowview` column from the spike in `bench-jfb.mjs`;
       fold the spike's Node scripts into the runtime bench and remove the spike folder.
-- [ ] 4.2 Engine steps in Node (warm and cold tier) before and after, inline and `RowView`, recorded
+- [x] 4.2 Engine steps in Node (warm and cold tier) before and after, inline and `RowView`, recorded
       in *As built*.
 - [ ] 4.3 The gate run of D8 on the owner's Mac (Remote Control, with the owner's go-ahead), with a
       baseline run of `main` in the same session; results in `packages/web/bench/jfb/results/`, and
       a written account of any miss.
-- [ ] 4.4 Docs: the session reference page (stateless components keep no instance; what that means
+- [x] 4.4 Docs: the session reference page (stateless components keep no instance; what that means
       for devtools and reload), and D10 of the archived `add-typescript-session` design pointed at
       this change and at the marking problem it records.
 - [ ] 4.5 Independent review loop on the implementation (`/openspecex-review`, fix, verify) before

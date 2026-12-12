@@ -1,4 +1,4 @@
-// Spike: app.nx with a static row class, to price one `if` hole (two block slots).
+// app.nx of packages/web/bench/jfb with a static row class, to price the class hole (bench/steps.mjs).
 // The keyed js-framework-benchmark app in NX (design D12 of add-typescript-session). The `tbody`
 // and every row's `tr`, `td`, `a` and `span` are intrinsic elements, so NX's own list ops place
 // the rows (open question 14), and each label is a text child of its `a`, so a label update is a

@@ -9,7 +9,8 @@ gates except gate 3 (five rows at 1.11 to 1.26x React) and gate 4 (6.53 MB again
 owner accepted those misses with three follow-ups in its D10 *Later*: this lean tree, a packed live
 tree with less engine code in the page, and compiled hole bodies.
 
-The spike (draft PR #107, `packages/web/bench/jfb/spike/README.md`) measured, on the development
+The spike (draft PR #107, commit 0a5a218, `packages/web/bench/jfb/spike/README.md`, whose scripts
+are now `runtime/typescript/bench/steps.mjs`) measured, on the development
 container (x86-64 Linux, Node 22 and headless Chromium 156, noisy):
 
 | | Inline row (`app.nx`) | `RowView` row (`app-rowview.nx`) |
@@ -253,7 +254,9 @@ change its definition and the goldens again).
 
 1. Should the `RowView` app stay a permanent column of the jfb harness and of the CI DOM performance
    check, or only for this change's gate? Recommended: permanent, since most real apps write rows as
-   components.
+   components. Until the owner answers, `nx-sink-rowview` stays opt-in (`testOnly`: it runs only
+   when `--apps` names it, so CI's default run leaves it out), and the engine-steps bench runs the
+   `RowView` app by default beside the inline one.
 
 ## As built
 
@@ -445,7 +448,8 @@ Deviations and notes:
 3. Bundle size (esbuild minified, gzip level 9) of `dist/src/session/index.js`, the guarded build:
    162,917 / 52,624 bytes before, 176,060 / 56,652 after (+13,143 / +4,028). The metered build:
    179,654 / 58,301 to 194,136 / 62,653 (+14,482 / +4,352).
-4. Engine steps in Node with a sink that does nothing (`spike/steps.mjs`, before = the runtime at
+4. Engine steps in Node with a sink that does nothing (`spike/steps.mjs`, now
+   `runtime/typescript/bench/steps.mjs`; before = the runtime at
    part 2, after = part 3), min ms of 40 rounds warm and of 15 with `--no-opt --no-maglev`:
 
    | Step | Inline warm | RowView warm | Inline cold-tier | RowView cold-tier |
@@ -477,3 +481,47 @@ Deviations and notes:
    An earlier run with one app per run gave inline 1.39x, 1.07x, 1.11x and RowView 1.15x, 1.27x,
    1.66x for create, replace and append, so the ratios move by 0.3 between runs here. The gate
    of D8 (task 4.3) is the owner's Mac.
+
+### Part 4: bench and docs
+
+- The spike's Node scripts are folded into the runtime's bench as `runtime/typescript/bench/steps.mjs`
+  (`spike/steps.mjs` and `spike/census.mjs` in one), and `spike/app-noclass.nx` is
+  `runtime/typescript/bench/steps-noclass.nx`; the spike folder is gone. The bench compiles
+  `app.nx` and `app-rowview.nx` with `cargo run -p nx-cli` in `--repository`, runs each in a warm
+  child process and a cold one (`--no-opt --no-maglev`), and reports least and median ms of each
+  step, the heap a session holds with 1k rows, the census (or, on a runtime without one, the dump's
+  slots by kind) and the meter totals of a create. `--repository` measures another checkout's
+  compiler and runtime with the same steps, which is how *before* below was run.
+- `app-rowview.nx` and the `nx-sink-rowview` column stay; the column stays opt-in (open question 1).
+  `results/2026-12-11-cloud-rowview-spike.json` stays as the spike's record.
+- Engine steps before (commit 0a5a218, `main` with the spike, in a worktree with its own compiler
+  and its built runtime) and after (this change), on the development container (x86-64 Linux, 4
+  cores, Node 22.23), three runs of each side taken in turn: the least ms of 40 warm rounds and of
+  15 cold-tier rounds, the least over the three runs, and the heap of each run. Cloud numbers, only
+  indicative: the container is shared, a side's medians moved by up to a third between runs, and
+  the gate is D8's run on the owner's Mac (task 4.3).
+
+  | Step | Inline warm | RowView warm | Inline cold-tier | RowView cold-tier |
+  | --- | --- | --- | --- | --- |
+  | create 1k | 7.61 to 6.07 | 15.89 to 13.18 | 40.2 to 35.6 | 77.6 to 61.7 |
+  | replace 1k | 11.83 to 8.44 | 18.59 to 15.56 | 56.7 to 42.4 | 104.7 to 76.8 |
+  | update every 10th | 2.28 to 1.72 | 2.68 to 2.09 | 8.3 to 7.2 | 10.1 to 7.6 |
+  | append 1k | 9.20 to 7.38 | 18.03 to 14.72 | 46.3 to 38.8 | 86.8 to 64.7 |
+  | clear | 4.40 to 3.18 | 7.24 to 4.57 | 22.1 to 15.1 | 29.3 to 20.5 |
+  | create 10k | 111 to 89 | 208 to 169 | 526 to 406 | 959 to 737 |
+  | retained heap, 1k rows | 3.44-3.62 to 2.25-2.39 MB | 5.55-5.59 to 4.00-4.31 MB | | |
+
+  The live tree with 1,000 rows: inline 7,012 slots (1 root, 1 component, 1,001 instances, 5,009
+  blocks, 1,000 rows) to 2,011 (8 blocks), with 1,001 held constructions and 3,000 value entries;
+  `RowView` 9,012 (1,001 components, 6,009 blocks) to 3,011 (1,000 placements, 8 blocks), with
+  2,001 held, 3,000 value entries, 1,001 prop cells and 1,000 aliases. One create's meter:
+  `holeRun` 4,001 to 3,001 inline and 7,001 to 4,001 `RowView`; `component` stays 1,000, one per
+  placement (D6), and the other counts do not move. `steps-noclass.nx` now holds the same 2,011
+  slots as `app.nx` with 2,000 value entries: the class hole that cost two block slots a row before
+  is one value entry.
+- The session reference page (`sites/website/src/content/docs/reference/concepts/sessions.md`) says
+  that a stateless component keeps no instance and what that means for devtools and reload, and D10
+  of the archived `add-typescript-session` design points here and at the marking problem in
+  *Non-Goals*.
+- The delta scenarios follow parts 1's deviations 1 and 2: the explain tree prints
+  `value scalar` for the `RowView` `class` hole, and the alias scenarios name `float64`.

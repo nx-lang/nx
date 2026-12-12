@@ -91,7 +91,8 @@ const APPS = [
   // Opt-in comparisons: each adds about a sixth to a run's time, so they run only when named.
   { key: "vanilla", name: "Vanilla JS", path: "/vanillajs/index.html", rows: ALL_ROWS, ariaHidden: true, testOnly: true },
   { key: "effect-ui", name: "Effect UI", path: "/effect-ui/index.html", rows: ALL_ROWS, ariaHidden: true, testOnly: true },
-  // Spike: DomSink over app-rowview.nx (the row as a stateless authored component).
+  // DomSink over app-rowview.nx, the row as a stateless RowView component (add-lean-live-tree's
+  // gate). Opt-in until the owner decides whether it stays a column (that change's open question 1).
   {
     key: "nx-sink-rowview",
     name: "NX TS DomSink, RowView component",

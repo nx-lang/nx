@@ -1,4 +1,4 @@
-// Spike: the DomSink column over app-rowview.nx, the row as a stateless authored component.
+// The DomSink column over app-rowview.nx, the row as a stateless authored component.
 import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
 import { mountSession } from "@nx-lang/web/session";
 

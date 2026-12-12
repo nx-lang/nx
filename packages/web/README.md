@@ -288,6 +288,12 @@ the gate is judged on. A probe page, which no column times, measures the engine'
 alone, a create's script by part (with part H's `DomSink` prototype, `bench/jfb/nx/dom-sink-spike.js`,
 beside `DomSink`), and checks that both sinks build what `DomApplier` builds.
 
+`bench/jfb/app-rowview.nx` is `app.nx` with the row written as a stateless `RowView` component,
+`<RowView row={row} selected={row.id == selected} />`, as most apps write rows. Its `DomSink`
+column, `nx-sink-rowview`, runs only when `--apps` names it, like the vanilla JS and Effect UI
+columns. The engine's own steps on both apps, with no DOM, are `bench/steps.mjs` of
+`@nx-lang/ir-runtime`.
+
 `scripts/bench-jfb.mjs` builds the NX pages (`app.nx` compiled with the SDK, bundled with esbuild in
 production mode), runs the benchmark's keyed checks on every app and reports none that fails them,
 then times each row in headless Chromium as the benchmark does: a fresh page per iteration, its

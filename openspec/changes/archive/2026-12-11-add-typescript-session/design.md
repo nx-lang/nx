@@ -618,6 +618,11 @@ Later, each in its own change:
   where the fuel runs out, so it has to be proved equal to Rust's first. What it would save:
   recording is about 5% of a cold build's samples, and the readers and cell lists about 15% of
   what a live session of 1,000 rows retains (*As built (part C1)*).
+  `add-lean-live-tree` (`openspec/changes/add-lean-live-tree/`, or its archive) found a problem
+  with it, recorded in its *Non-Goals*: a mask per instance or per holder is undefined for reads
+  that cross rows, which is the jfb selection (the page's `selected` read by 1,000 rows), and the
+  marks would have to be carried by the journal, rollback and undo. It stays here, with that
+  problem to solve first.
 - **Collection-granular invalidation via update-record paths.** It needs the update record's path
   carried from `State.Update` to the cells, a change to `update-records` semantics in both
   runtimes; measure against the gate first.
@@ -638,6 +643,9 @@ Later, each in its own change:
   holes then run in another order and with another count, so fuel and meter counts change: it is
   a change to the session's specification in both runtimes, with the goldens written again, not
   a variant under this section's rule.
+  Taken up by `add-lean-live-tree`: stateless components are expanded placements, holes that give
+  one scalar are value entries, and a construction a block held is held by its slot, in both
+  runtimes, with the goldens written again; its design records the measurements.
 - **Compiled handler bodies** (stage 5, with the generated hole bodies; a follow-up of open
   question 16). What is left of update every 10th is the interpreter running the handler's loop
   (*As built (part C3)*).
