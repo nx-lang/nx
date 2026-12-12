@@ -16,8 +16,8 @@ import * as guardedEntry from "../dist/src/session/index.js";
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
 
-/** The kinds of step a later stage of the session runs (`reload`, stage 3): a script stops at its first one. */
-export const cut = ["reload"];
+/** The kinds of step a later stage of the session runs: a script stops at its first one. None is left. */
+export const cut = [];
 
 /** What the runs counted: the steps run, and the comparisons of identity records. */
 export const counts = { steps: 0, identities: 0 };
@@ -569,6 +569,29 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
           lastWrote = { step: index, applied: held };
           break;
         }
+        // A reload writes a reset batch under the new program, with the report of what started over.
+        case "reload": {
+          const body = typeof step.reload === "string" ? { program: step.reload } : step.reload;
+          const reloaded = link(loadProgram(body.program), script.module);
+          const fuel = session.fuelSpent;
+          let result;
+          try {
+            result = session.reload(reloaded, body.resetAll === true ? { resetAll: true } : undefined);
+          } catch (error) {
+            if (session.fuelSpent !== fuel) {
+              throw new Error(`${at}: a failed reload moved fuelSpent from ${fuel} to ${session.fuelSpent}`);
+            }
+            throw error;
+          }
+          const held = applied;
+          mirror.held = new HostMirror();
+          applied = [];
+          wrote(at, result.batch, recorded);
+          lastWrote = { step: index, applied: held };
+          const { all, changed, below, unmatched } = result.report;
+          sameJson({ all, below, changed, unmatched }, recorded.report, `${at}: the report`);
+          break;
+        }
         default:
           throw new Error(`${at}: a script has no step '${kind}'`);
       }
@@ -627,7 +650,15 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
           throw new Error(`${at}: the state after the failure differs at ${difference}`);
         }
       }
-      if (failure === undefined && kind === "undoFlush") {
+      if (failure === undefined && kind === "undoFlush" && undoable?.reload !== undefined) {
+        // What D6 gives for an undone reload: the session exactly as before the reload, its journal
+        // with its first segment, and no undo left.
+        const wanted = { ...undoable.reload, undo: null, inbound: after.inbound };
+        const difference = firstDifference(after, wanted);
+        if (difference !== undefined) {
+          throw new Error(`${at}: the state after the undone reload differs at ${difference}`);
+        }
+      } else if (failure === undefined && kind === "undoFlush") {
         // What D5 gives for an undo: the state before the undone call, with no undo left and an
         // empty journal. The inbound sequence is the undo's own to give back (a reset's) or keep
         // (a flush's), and is compared with Rust's above; the caches are not part of what a flush
@@ -643,7 +674,16 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
         }
       }
       const held = JSON.parse(before);
-      if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && held.inputs.length > 0))) {
+      if (failure === undefined && kind === "reload") {
+        // An undo puts back the session the reload replaced, pending inputs and all, whose own
+        // settled state, the one a failed flush or an undone flush after it goes back to, is the
+        // one settled before the reload.
+        undoable = after.undo === null ? undefined : { reload: held, settled };
+        settled = after;
+      } else if (failure === undefined && kind === "undoFlush" && undoable?.reload !== undefined) {
+        settled = undoable.settled;
+        undoable = undefined;
+      } else if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && held.inputs.length > 0))) {
         undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: held.itemFailures };
         settled = after;
       }

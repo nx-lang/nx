@@ -1,0 +1,766 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 14,
+    "liveItems": 13,
+    "liveNodes": 7,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 236,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Counter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Inner"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Layers"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Outer"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Out"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "label": {
+                                  "string": "In"
+                                },
+                                "onTapped": {
+                                  "action": "Button.Tapped",
+                                  "handler": 1,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Button"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "string": "inner 0"
+                        }
+                      },
+                      "record": "Panel"
+                    },
+                    {
+                      "fields": {
+                        "children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "label": {
+                                  "string": "More"
+                                },
+                                "onTapped": {
+                                  "action": "Button.Tapped",
+                                  "handler": 2,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Button"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "string": "kept 0"
+                        }
+                      },
+                      "record": "Panel"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "outer 0"
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        },
+        "title": {
+          "string": "layers"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Outer"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Inner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 13,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 37,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 80
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Out"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "In"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "inner 1"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 2,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "kept 1"
+                          }
+                        },
+                        "record": "Panel"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "outer 1"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "layers"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 14,
+      "liveItems": 13,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 238,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 80
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 83
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 80
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 80
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Inner"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Layers"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Outer"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "report": {
+        "all": false,
+        "below": [
+          {
+            "component": "Counter",
+            "module": "main.nx",
+            "path": "Layers#0/Outer#0/Counter#0"
+          }
+        ],
+        "changed": [
+          {
+            "component": "Outer",
+            "module": "main.nx",
+            "path": "Layers#0/Outer#0"
+          },
+          {
+            "component": "Inner",
+            "module": "main.nx",
+            "path": "Layers#0/Outer#0/Inner#0"
+          }
+        ],
+        "unmatched": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Out"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "In"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "inner "
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 2,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "kept 0"
+                          }
+                        },
+                        "record": "Panel"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "outer 0"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "layers after"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Outer"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Inner"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 13,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 37,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 80
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Out"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "In"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "inner x"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 2,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "kept 1"
+                          }
+                        },
+                        "record": "Panel"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "outer 1"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "layers after"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

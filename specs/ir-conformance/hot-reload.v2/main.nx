@@ -2,6 +2,7 @@
 // on each says what changed. `Counter` is the same in both programs.
 abstract external component <Node />
 external component <Label extends Node text:string />
+external component <Show extends Node value?:object+ />
 external component <Button extends Node label:string emits { Tapped { } } />
 external component <Panel extends Node title:string content children?:Node+ />
 external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
@@ -222,3 +223,58 @@ component <Nested extends Node /> = {
 }
 
 let page() = { <Label text="hot reload" /> }
+
+// `Tone` gained `neutral`, `Shade` calls `dark` `dim`, and `Mood` is gone. The labels changed.
+type Tone = warm | cool | neutral
+type Shade = light | dim
+type Holder2 = { held: object }
+
+let warmTone(): Tone = warm
+let coolTone(): Tone = cool
+let darkShade(): Shade = dim
+
+component <Toned extends Node /> = {
+  state { any:object = {warmTone()} seen:int = 0 }
+  <Panel title={"toned " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
+}
+
+component <Shaded extends Node /> = {
+  state { any:object = {darkShade()} seen:int = 0 }
+  <Panel title={"shaded " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
+}
+
+component <Moody extends Node /> = {
+  state { any:object = 0 seen:int = 0 }
+  <Panel title={"moody " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
+}
+
+component <Tones extends Node /> = {
+  state { all:object+ = {warmTone() coolTone()} seen:int = 0 }
+  <Panel title={"tones " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={all} /></Panel>
+}
+
+component <Kept extends Node /> = {
+  state { box:Holder2 = <Holder2 held={warmTone()} /> seen:int = 0 }
+  <Panel title={"kept " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={box} /></Panel>
+}
+
+component <Cases extends Node /> = {
+  <Panel title="cases after"><Toned /><Shaded /><Moody /><Tones /><Kept /></Panel>
+}
+
+// `Outer` gained the state field `open`, and `Inner` holds a string.
+component <Inner extends Node /> = {
+  state { n:string = "" }
+  <Panel title={"inner " + n}><Button label="In" onTapped=<State.Update n={n + "x"} /> /></Panel>
+}
+
+component <Outer extends Node /> = {
+  state { step:int = 0 open:boolean = true }
+  <Panel title={"outer " + step}>
+    <Button label="Out" onTapped=<State.Update step={step + 1} /> />
+    <Inner />
+    <Counter label="kept" />
+  </Panel>
+}
+
+component <Layers extends Node /> = { <Panel title="layers after"><Outer /></Panel> }

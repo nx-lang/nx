@@ -16,6 +16,7 @@ Every host has the same calls:
 | Rust       | `Session` in `nx-ir-runtime`, or `nx-api` over a program artifact |
 | C and .NET | `nx_session_*` in `bindings/c/nx.h`                      |
 | TypeScript | `artifact.startSession()` in `@nx-lang/sdk-wasm`         |
+| TypeScript, in process | `startSession()` in `@nx-lang/ir-runtime/session`, over a prepared program |
 
 ## Start, inputs and flush
 
@@ -177,8 +178,11 @@ State is kept or reset per component instance, never per field:
 3. **Its values still fit.** A field typed `object` can hold any record, so each kept value is also
    checked against the new program. A value never fits when it holds a function, a handler,
    markup or the descriptor of an authored component, since those are code of the old program. Nor
-   does a record or union case whose type neither program declares, such as an undeclared element
-   `<b />` kept in an `object` field: nothing says what it holds.
+   does a record whose type neither program declares, such as an undeclared element `<b />` kept
+   in an `object` field: nothing says what it holds. A union case held where no declared type names
+   its union, such as `warm` kept in an `object` field, is data, as a string is: its union may gain
+   a case, lose it or go, and the state is kept. Where a declared type names the union, the union's
+   declaration is part of the field's type, and an edit to it resets the instance.
 
 An instance that passes all three keeps its whole state. One that fails the second or third starts
 from its initial state, **and so does every instance below it**: a child may have built its state
@@ -194,6 +198,17 @@ component <Counter /> = {
 
 Changing the label to `"Taps " + count` keeps the count. Adding `step:int = 1` to the state resets
 this counter and leaves every other component alone.
+
+Instances of one component under one parent are matched by position unless they stand in keyed
+rows. A survey whose questions are an unkeyed list of one stateful component hands each answer to
+the question that now stands at its old position when a question is inserted above it, and the
+report is empty, since no declaration changed. Key the rows of repeated stateful components
+(`for question in questions key question.id`), so each one's state follows it across inserts and
+moves.
+
+The Rust session and the TypeScript session of `@nx-lang/ir-runtime` reload by the same rule: for
+the same programs and inputs they keep the same state and write the same batch and report, which
+the session scripts of `specs/value-stream/runtime/` check in both.
 
 ### The reload report
 

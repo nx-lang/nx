@@ -27,6 +27,7 @@ import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js"
 import { Journaled, type CompRef } from "./journal.js";
 import type { Placing } from "./identity.js";
 import { type VariantId } from "./kept.js";
+import type { Build } from "./reload.js";
 /** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
 export interface Reads {
     readonly cells: readonly CellRef[];
@@ -378,8 +379,14 @@ export declare class Engine implements EngineHooks {
     write: (cell: CellRef, value: NxCanonicalValue) => void;
     /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
     markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
-    /** The state a component instance starts from in place of its defaults, when the call rebuilds what it held. */
-    seeded: (id: Id, state: readonly NxCanonicalValue[]) => NxCanonicalValue[] | undefined;
+    /**
+     * The build of a reload, while one runs on this engine: what the old tree held, by reload path.
+     * Set and taken by `Session.reload` around its build only (add-typescript-hot-reload D2), since
+     * this engine lives across calls and no later flush may seed an instance from the old tree.
+     */
+    reload: Build | undefined;
+    /** The state a component instance starts from in place of its defaults: in a reload's build, what the old tree held for it. */
+    seeded(id: Id, state: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] | undefined;
     /** Records what the last computation to end read as the record of `at`, and clears its mark. */
     record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */

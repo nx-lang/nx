@@ -17,6 +17,7 @@ import { sessionInternals } from "./session.js";
 export { NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions, } from "./options.js";
 export type { NxMeterReport, NxMeterSite } from "./meter.js";
 export { startSession, type NxActionDispatch, type NxIrItemFailure, type NxRealizeItemOptions, type NxSession, type NxSessionDispatched, type NxSessionEffect, type NxSessionLimits, type NxSessionStart, } from "./session.js";
+export type { NxReloadEntry, NxReloadOptions, NxReloadReport, NxSessionReloaded } from "./reload.js";
 export type { NxSink, SinkFrame, SinkValue, StreamTemplateEntry, StreamTypeEntry } from "./sink.js";
 /** The options a render reads: those of the API, and in the metered build where to report what it ran. */
 type RenderOptions = NxSessionOptions & {

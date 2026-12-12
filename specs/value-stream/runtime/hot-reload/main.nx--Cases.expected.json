@@ -1,0 +1,1546 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 33,
+    "liveItems": 27,
+    "liveNodes": 16,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 427,
+          "ops": 7
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 70
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 72
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 78
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 70
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 70
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 70
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 72
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 72
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 72
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Cases"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Kept"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Moody"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Shaded"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Toned"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Tones"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "busyMood"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "coolTone"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "darkShade"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "warmTone"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "See"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "warm"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "toned 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "See"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "dark"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "shaded 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "See"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "busy"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "moody 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "See"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "string": "warm"
+                            },
+                            {
+                              "string": "cool"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "tones 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "See"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 4,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "value": {
+                          "list": [
+                            {
+                              "fields": {
+                                "held": {
+                                  "string": "warm"
+                                }
+                              },
+                              "record": "Holder2"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "Show"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "kept 0"
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        },
+        "title": {
+          "string": "cases"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Toned"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Shaded"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Moody"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tones"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Kept"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 27,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 53,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "toned 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "dark"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "shaded 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "busy"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "moody 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              },
+                              {
+                                "string": "cool"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "tones 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "held": {
+                                    "string": "warm"
+                                  }
+                                },
+                                "record": "Holder2"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "kept 1"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "cases"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 32,
+      "liveItems": 27,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 429,
+            "ops": 7
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 77
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 78
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cases"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Kept"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Moody"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Shaded"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Toned"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tones"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "coolTone"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "darkShade"
+          },
+          {
+            "call": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "warmTone"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [],
+        "unmatched": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "toned 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "dark"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "shaded 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "busy"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "moody 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              },
+                              {
+                                "string": "cool"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "tones 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "held": {
+                                    "string": "warm"
+                                  }
+                                },
+                                "record": "Holder2"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "kept 1"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "cases after"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Toned"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Shaded"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Moody"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tones"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Kept"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 27,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 53,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 68
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 72
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "toned 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "dark"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "shaded 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "busy"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "moody 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "string": "warm"
+                              },
+                              {
+                                "string": "cool"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "tones 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "value": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "held": {
+                                    "string": "warm"
+                                  }
+                                },
+                                "record": "Holder2"
+                              }
+                            ]
+                          }
+                        },
+                        "record": "Show"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "kept 2"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "cases after"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

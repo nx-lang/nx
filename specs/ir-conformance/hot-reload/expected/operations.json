@@ -4,6 +4,10 @@
       "batches": [],
       "initial": 23
     },
+    "main.nx::Cases": {
+      "batches": [],
+      "initial": 26
+    },
     "main.nx::Fields": {
       "batches": [],
       "initial": 38
@@ -35,6 +39,10 @@
     "main.nx::Labeled": {
       "batches": [],
       "initial": 16
+    },
+    "main.nx::Layers": {
+      "batches": [],
+      "initial": 10
     },
     "main.nx::Listed": {
       "batches": [],

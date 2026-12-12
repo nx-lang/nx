@@ -1,17 +1,20 @@
 /**
  * A type test, compiled and never run (`tsconfig.types.json`): a session of this package is one of
- * `@nx-lang/sdk-wasm`'s, but for `reload`, which this runtime does not have yet, and
- * `itemFailures`, whose failures carry this runtime's diagnostics; and the options of one start a
- * session of the other unchanged.
+ * `@nx-lang/sdk-wasm`'s, but for `reload`, which takes this runtime's prepared program where
+ * sdk-wasm's takes its artifact, and `itemFailures`, whose failures carry this runtime's
+ * diagnostics; the options of one start a session of the other unchanged; and a reload's options,
+ * report and result pass between the two each way.
  */
 
 import type { NxSession as SdkSession } from "../../../bindings/wasm/src/host.js";
 import type {
-  NxRealizeItemOptions as SdkRealizeItemOptions, NxSessionDispatched as SdkDispatched, NxSessionLimits as SdkLimits,
-  NxSessionOptions as SdkOptions,
+  NxRealizeItemOptions as SdkRealizeItemOptions, NxReloadEntry as SdkReloadEntry, NxReloadOptions as SdkReloadOptions,
+  NxReloadReport as SdkReloadReport, NxSessionDispatched as SdkDispatched, NxSessionLimits as SdkLimits,
+  NxSessionOptions as SdkOptions, NxSessionReloaded as SdkReloaded,
 } from "../../../bindings/wasm/src/types.js";
 import type {
-  NxRealizeItemOptions, NxSession, NxSessionDispatched, NxSessionLimits, NxSessionStart,
+  NxRealizeItemOptions, NxReloadEntry, NxReloadOptions, NxReloadReport, NxSession, NxSessionDispatched, NxSessionLimits,
+  NxSessionReloaded, NxSessionStart,
 } from "../src/session/index.js";
 import type { NxMeteredSession } from "../src/session/metered.js";
 
@@ -41,3 +44,25 @@ export const realizeIn: NxRealizeItemOptions = sdkRealize;
 
 declare const dispatched: NxSessionDispatched;
 export const dispatchedOut: SdkDispatched = dispatched;
+
+declare const sdkReloadOptions: SdkReloadOptions;
+declare const reloadOptions: NxReloadOptions;
+export const reloadOptionsIn: NxReloadOptions = sdkReloadOptions;
+export const reloadOptionsOut: SdkReloadOptions = reloadOptions;
+
+declare const sdkEntry: SdkReloadEntry;
+declare const entry: NxReloadEntry;
+export const entryIn: NxReloadEntry = sdkEntry;
+export const entryOut: SdkReloadEntry = entry;
+
+declare const sdkReport: SdkReloadReport;
+declare const report: NxReloadReport;
+export const reportIn: NxReloadReport = sdkReport;
+export const reportOut: SdkReloadReport = report;
+
+declare const sdkReloaded: SdkReloaded;
+declare const reloaded: NxSessionReloaded;
+export const reloadedIn: NxSessionReloaded = sdkReloaded;
+export const reloadedOut: SdkReloaded = reloaded;
+/** A byte-path reload gives a batch, as `sdk-wasm`'s does. */
+export const reloadBatch: Uint8Array = session.reload(undefined as never).batch;

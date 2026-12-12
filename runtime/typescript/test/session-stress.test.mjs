@@ -5,9 +5,8 @@
  * `$session.dump` is compared with the state the design gives for its kind of failure.
  *
  * `NX_SESSION_STRESS_DIR` names the directory, as a path or relative to the working directory.
- * Without it the test has nothing to replay and says so. The Rust test must have run with
- * `NX_SESSION_STRESS_NO_RELOAD` for a script to be replayed whole: one with a `reload` step is cut
- * there, as the conformance cuts it. `NX_SCRIPT_ONLY` keeps the scripts whose name holds it, and
+ * Without it the test has nothing to replay and says so. Every step is replayed, reloads and their
+ * undos included. `NX_SCRIPT_ONLY` keeps the scripts whose name holds it, and
  * `NX_SESSION_STRESS_SHARD=<i>/<n>` every `n`-th script from the `i`-th, so that `n` processes
  * replay a large directory between them.
  *

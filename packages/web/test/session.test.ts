@@ -82,7 +82,7 @@ interface Script {
   steps: Record<string, unknown>[];
 }
 
-/** Every session script with no realized item, undo or reload step. */
+/** Every session script with no realized item or undo step. */
 function scripts(): [string, Script][] {
   const out: [string, Script][] = [];
   for (const name of readdirSync(scriptsDir).sort()) {
@@ -95,7 +95,7 @@ function scripts(): [string, Script][] {
         continue;
       }
       const script = JSON.parse(readFileSync(new URL(file, dir), "utf8")) as Script;
-      const cut = ["realizeItem", "releaseItem", "undoFlush", "reload"];
+      const cut = ["realizeItem", "releaseItem", "undoFlush"];
       if (script.steps.some((step) => cut.some((kind) => kind in step))) {
         continue;
       }
@@ -350,6 +350,14 @@ function bothWays(label: string, script: Script): { compared: number; textsInPla
             return session.flush();
           case "reset":
             return session.reset();
+          case "reload": {
+            const body = (typeof step.reload === "string" ? { program: step.reload } : step.reload) as {
+              program: string;
+              resetAll?: boolean;
+            };
+            const options = body.resetAll === true ? { resetAll: true } : undefined;
+            return session.reload(program(body.program, script.module), options).batch;
+          }
           default:
             throw new Error(`${label} ${at}: a script has no step '${kind}'`);
         }
@@ -364,7 +372,7 @@ function bothWays(label: string, script: Script): { compared: number; textsInPla
     } else {
       assert.equal(typeof onSink === "string" ? onSink : "ran", "ran", `${label} ${at}: the outcome`);
       if (onBytes instanceof Uint8Array) {
-        if (kind === "reset") {
+        if (kind === "reset" || kind === "reload") {
           mirror = new HostMirror();
         }
         applied(onBytes);
@@ -1098,6 +1106,53 @@ test("a throwing factory breaks the session until reset", async () => {
   // The reset builds the container again from what the session holds, the append's rows with it.
   session.reset();
   assert.equal(container.querySelectorAll("tbody tr").length, 4);
+  append();
+  await Promise.resolve();
+  assert.equal(errors.length, 1);
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  unmount();
+});
+
+test("a reload mends a broken mounted session, rebuilds the container with fresh views, and keeps the state", async () => {
+  const { document, make } = dom();
+  const container = make();
+  const errors: unknown[] = [];
+  const made: string[] = [];
+  const disposed: string[] = [];
+  let throwing = false;
+  const linked = program("rows", "main.nx");
+  const { session, unmount } = mountSession(linked, { root: "Page", arguments: { count: 2 } }, container, {
+    startSession: startSession as never,
+    onError: (error) => errors.push(error),
+    components: {
+      Command(context) {
+        if (throwing && String(context.fields["label"]).length > 10) {
+          throw new Error("the factory failed");
+        }
+        const label = String(context.fields["label"]);
+        const button = document.createElement("button");
+        button.textContent = label;
+        context.listen(button, "click", "onTapped");
+        made.push(label);
+        return { node: button, dispose: () => disposed.push(label) };
+      }
+    }
+  });
+  const append = () =>
+    ([...container.querySelectorAll("button")].find((b) => b.textContent === "Append") as HTMLButtonElement).click();
+  throwing = true;
+  append();
+  await Promise.resolve();
+  assert.equal(failureOf(errors[0]), "nx-session-sink");
+  assert.throws(() => session.flush(), (error: unknown) => failureOf(error) === "nx-session-sink");
+  throwing = false;
+  // A reload of the same program keeps the page's state: the appended rows are built again.
+  const before = made.length;
+  const reloaded = session.reload(program("rows", "main.nx"));
+  assert.deepEqual(reloaded.report, { all: false, changed: [], below: [], unmatched: [] });
+  assert.equal(container.querySelectorAll("tbody tr").length, 4);
+  assert.ok(made.length > before, "the reload made its views anew");
+  assert.ok(disposed.length > 0, "the reload disposed the views it replaced");
   append();
   await Promise.resolve();
   assert.equal(errors.length, 1);

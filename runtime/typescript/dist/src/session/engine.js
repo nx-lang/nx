@@ -909,7 +909,8 @@ export class Engine {
                         extended.push([key, type.ns, type.name, type.fields.map((field) => field.name)]);
                     }
                 });
-                return { extended, streams: [...engine.#streams.keys()].sort(), derived: [...engine.#derived].sort() };
+                // Whether a reload's build is in the engine's slot, which no call outside the build leaves.
+                return { extended, streams: [...engine.#streams.keys()].sort(), derived: [...engine.#derived].sort(), reloading: engine.reload !== undefined };
             },
         }
         : undefined;
@@ -1155,8 +1156,16 @@ export class Engine {
     write = () => internal("A cell was written outside a flush.");
     /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
     markEntries = () => undefined;
-    /** The state a component instance starts from in place of its defaults, when the call rebuilds what it held. */
-    seeded = () => undefined;
+    /**
+     * The build of a reload, while one runs on this engine: what the old tree held, by reload path.
+     * Set and taken by `Session.reload` around its build only (add-typescript-hot-reload D2), since
+     * this engine lives across calls and no later flush may seed an instance from the old tree.
+     */
+    reload;
+    /** The state a component instance starts from in place of its defaults: in a reload's build, what the old tree held for it. */
+    seeded(id, state) {
+        return this.reload?.stateOf(this, id, state);
+    }
     /** Records what the last computation to end read as the record of `at`, and clears its mark. */
     record(at) {
         const reads = this.reads;

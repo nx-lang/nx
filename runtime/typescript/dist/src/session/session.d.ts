@@ -13,6 +13,7 @@ import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
 import { type Census } from "./live.js";
 import type { NxMeterReport } from "./meter.js";
+import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
 import { type NxSink } from "./sink.js";
 /** The limits of a session, with the Rust runtime's names and defaults. */
 export interface NxSessionLimits {
@@ -122,6 +123,15 @@ export interface NxSession<R = Uint8Array> {
      * nothing.
      */
     undoFlush(): readonly string[];
+    /**
+     * Swaps `program` into the session: builds the root of the same name again under it, from the
+     * session's root arguments, root environment values and component state, the inputs not yet
+     * flushed included, and returns a reset batch in the next epoch with the report of what started
+     * over. State is kept per component instance, matched by reload path, when its state declaration
+     * is unchanged and every value it holds fits the new program. With `resetAll` every instance
+     * starts over. A reload that fails changes nothing.
+     */
+    reload(program: NxPreparedProgram | NxPreparedModule, options?: NxReloadOptions): NxSessionReloaded<R>;
     readonly liveNodes: number;
     /** The fuel the last call spent. */
     readonly fuelSpent: number;

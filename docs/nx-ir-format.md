@@ -2126,9 +2126,9 @@ of the program must carry a templates section; a program with one that has none 
 `nx-ir-templates`, naming the module, and still evaluates.
 
 The same entry exposes `startSession`, the session of the Rust runtime (*Rust runtime* below) in
-JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession` but `reload`: `firstBatch`,
-`dispatch`, `setArguments`, `setEnvironment`, `flush`, `reset`, `realizeItem`, `releaseItem`,
-`itemFailures`, `undoFlush` and `dispose`, and beside them
+JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession`: `firstBatch`,
+`dispatch`, `setArguments`, `setEnvironment`, `flush`, `reset`, `reload`, `realizeItem`,
+`releaseItem`, `itemFailures`, `undoFlush` and `dispose`, and beside them
 `dispatchActions`, which runs handlers by token with no bytes as one dispatch batch,
 `nextDispatchSequence`, `liveNodes` and `fuelSpent`. For the same images and inputs every batch,
 the fuel of every call and the meter report are the Rust session's, which
@@ -2147,13 +2147,15 @@ this runtime's own:
 - **`nx-session-sink`.** A session may be started with a *sink*, which receives each call's ops
   once the call has succeeded, in place of a batch. A sink that throws has applied part of them, so
   the call fails with `nx-session-sink`, its note the sink's message, and so does every later call
-  but `reset` and `dispose`, until a `reset` writes the whole output again.
+  but `reset`, `reload` and `dispose`, until a `reset` or a `reload` writes the whole output again.
 
 Realized items and `undoFlush` are the Rust session's, with its codes: `nx-session-item` for an
 item or a list the session cannot realize, and `nx-session-undo` where no flush is kept to undo. A
 session started with a sink that takes no realized items refuses `realizeItem` with
-`nx-session-item`, and `keepUndo` with a sink is refused with `nx-ir-options`. This runtime has no
-`reload`.
+`nx-session-item`, and `keepUndo` with a sink is refused with `nx-ir-options`. `reload` is the
+Rust session's too: it takes a prepared program, keeps state by the same rule, and returns the same
+reset batch and report; on a sink it is a reset frame, and with `keepUndo` an undone reload puts the
+whole old session back.
 `maxStackBytes` is checked and ignored, which is the one difference the differential stress
 replay (`specs/value-stream/README.md`, *The stress replay*) expects: a call the Rust session
 failed naming `maxStackBytes` may succeed here (*The stack* below). Component state is bounded at

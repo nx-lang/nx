@@ -4,6 +4,7 @@
 // changed starts over, with every component below it. Each root is one kind of edit.
 abstract external component <Node />
 external component <Label extends Node text:string />
+external component <Show extends Node value?:object+ />
 external component <Button extends Node label:string emits { Tapped { } } />
 external component <Panel extends Node title:string content children?:Node+ />
 external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
@@ -227,3 +228,64 @@ component <Nested extends Node /> = {
 }
 
 let page() = { <Label text="hot reload" /> }
+
+// Union cases held where no declared type names their union: in `object` fields, in a sequence of
+// `object` and in a record's `object` field. `hot-reload.v2` gives `Tone` a case, takes the held
+// case out of `Shade` and removes `Mood`. A case there is data, as a string is, so every state is
+// kept.
+type Tone = warm | cool
+type Shade = light | dark
+type Mood = calm | busy
+type Holder2 = { held: object }
+
+let warmTone(): Tone = warm
+let coolTone(): Tone = cool
+let darkShade(): Shade = dark
+let busyMood(): Mood = busy
+
+component <Toned extends Node /> = {
+  state { any:object = {warmTone()} seen:int = 0 }
+  <Panel title={"toned " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
+}
+
+component <Shaded extends Node /> = {
+  state { any:object = {darkShade()} seen:int = 0 }
+  <Panel title={"shaded " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
+}
+
+component <Moody extends Node /> = {
+  state { any:object = {busyMood()} seen:int = 0 }
+  <Panel title={"moody " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={any} /></Panel>
+}
+
+component <Tones extends Node /> = {
+  state { all:object+ = {warmTone() coolTone()} seen:int = 0 }
+  <Panel title={"tones " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={all} /></Panel>
+}
+
+component <Kept extends Node /> = {
+  state { box:Holder2 = <Holder2 held={warmTone()} /> seen:int = 0 }
+  <Panel title={"kept " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /><Show value={box} /></Panel>
+}
+
+component <Cases extends Node /> = {
+  <Panel title="cases"><Toned /><Shaded /><Moody /><Tones /><Kept /></Panel>
+}
+
+// Under a parent whose declaration changes, a child whose own declaration changes too is listed as
+// changed, and one whose declaration does not as below it.
+component <Inner extends Node /> = {
+  state { n:int = 0 }
+  <Panel title={"inner " + n}><Button label="In" onTapped=<State.Update n={n + 1} /> /></Panel>
+}
+
+component <Outer extends Node /> = {
+  state { step:int = 0 }
+  <Panel title={"outer " + step}>
+    <Button label="Out" onTapped=<State.Update step={step + 1} /> />
+    <Inner />
+    <Counter label="kept" />
+  </Panel>
+}
+
+component <Layers extends Node /> = { <Panel title="layers"><Outer /></Panel> }
