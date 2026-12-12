@@ -182,7 +182,8 @@ impl<'a> Explainer<'a> {
     }
 
     /// One template as a tree: a line per template node, its static entries as `name=value`,
-    /// its holes as `name={hole k: kind @node}`, then its children.
+    /// its holes as `name={hole k: kind @node}`, with `scalar` or `alias` after the kind for a
+    /// marked hole, then its children.
     fn template(
         &self,
         templates: &NxIrTemplates,
@@ -357,10 +358,19 @@ impl<'a> Explainer<'a> {
             } else {
                 place(hole.node, hole.field)
             };
+            let mut marks = String::new();
+            if matches!(hole.kind, kinds::template::VALUE | kinds::template::ITEMS) {
+                if hole.extra & kinds::template::SCALAR != 0 {
+                    marks.push_str(" scalar");
+                }
+                if hole.extra & kinds::template::ALIAS != 0 {
+                    marks.push_str(" alias");
+                }
+            }
             entries.push((
                 place,
                 vec![format!(
-                    "  {}={{hole {index}: {kind}{at}{conditional}}}",
+                    "  {}={{hole {index}: {kind}{marks}{at}{conditional}}}",
                     self.field_label(templates, tnode, hole.field, hole.position)?
                 )],
             ));

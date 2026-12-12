@@ -1010,7 +1010,7 @@
     }
   },
   "main.nx::root": {
-    "fuel": 102,
+    "fuel": 100,
     "meter": {
       "flushes": [
         {
@@ -1166,12 +1166,6 @@
           "kind": "hole",
           "module": "ui.nx",
           "template": 3
-        },
-        {
-          "holeRun": 2,
-          "kind": "node",
-          "module": "ui.nx",
-          "node": 37
         },
         {
           "component": 2,

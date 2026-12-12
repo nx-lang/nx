@@ -99,8 +99,16 @@ A script is one JSON object:
 | `environment` | The root environment values by name, as canonical NX values. |
 | `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
 | `steps` | What the host does after the start, in order. |
+| `census` | Optional. Counts of the session's live tree after the start, which a runner checks against its session's census; a count left out is not checked. |
 
-A step is an object with one member:
+A step is an object with one member, the step, and optionally `census`, checked as the script's is
+once the step is over. A census names its counts by kind: `root`, `realized` (realized items),
+`components` (component instances, of components that declare state), `placements` (expanded
+placements, of components that declare none), `instances` (template instances), `blocks`, `rows`,
+`slots` (the sum of those seven), `held` (constructions held directly by the slot that owns a block
+position), `valueEntries` (holes marked scalar, held by their instances), `propCells` (the prop
+computations of components and placements) and `aliases` (alias props, which have no computation).
+The counts are the ones the scenarios of the reactive runtime's lean live tree state, written by hand.
 
 | Step | Meaning |
 | --- | --- |
@@ -169,6 +177,16 @@ component, a bound emit, new arguments and environment values, a refused argumen
 `rows` `Page.deferred-fuel` updates rows whose ids read the same after it and fails flushes under
 `maxFuel`, which pins the fuel of a run a runtime may charge without making. The
 scripts of `realized-items` realize and release items of templated lists. The scripts of
+`lean-live-tree` cover the lean live tree and check its census: the `RowView` rows page through a
+selection, an update, a swap, a removal and a clear (`Rows`), a stateful counter under a stateless
+card whose title changes (`Cards`, and `Cards.reload` through a reload with `lean-live-tree.v2`), a
+component that gains state and one that loses it across that reload (`Changing.reload`), alias props
+and value entries kept across a reload and its undo (`Forwarded.undo-reload`), a stateless
+component that renders itself and the same with an unread state field, which end at
+`maxComponentDepth` alike (`tree`, `statefulTree`), a stamped stateless component (`Stamped`), a
+held construction under a changing provide (`Provided`), a spread and an alias-marked prop on one
+tnode (`Spread`), an expanded placement dropped with its branch (`Shown`), and a `maxFuel` that stops
+a flush inside a value entry's calls (`Spelled.fuel-10`). The scripts of
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
 flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values
 under kept derived results: one a kept default read, to a value that leaves the default as it

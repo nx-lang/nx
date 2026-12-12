@@ -19,6 +19,21 @@
         "babel-preset-solid": "1.9.3",
         "rollup": "4.24.3"
       }
+    },
+    "vanillajs": {
+      "directory": "frameworks/keyed/vanillajs",
+      "license": "Apache-2.0",
+      "versions": {}
+    },
+    "effect-ui": {
+      "repository": "https://github.com/Effect-TS/ui.git",
+      "commit": "9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
+      "directory": "packages/ui/benchmark/js-framework-benchmark/effect-ui",
+      "license": "Apache-2.0",
+      "versions": {
+        "effect": "4.1.6",
+        "vite": "8.3.5"
+      }
     }
   }
 }

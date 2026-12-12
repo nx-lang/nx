@@ -1,0 +1,79 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Cards",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "census": {
+        "components": 2,
+        "placements": 1
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "components": 2,
+        "placements": 1
+      },
+      "flush": true
+    }
+  ]
+}

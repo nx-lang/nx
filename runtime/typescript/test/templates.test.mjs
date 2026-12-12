@@ -17,9 +17,12 @@ import {
   tryLinkNxIrProgram,
   tryPrepareNxIrModule,
 } from "../dist/src/index.js";
+import { $session as guardedSession, startSession } from "../dist/src/session/index.js";
+import { $session as meteredSession, startSession as startMetered } from "../dist/src/session/metered.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const refusedRoot = resolve(testRoot, "../../../specs/ir-templates/refused");
+const runRoot = resolve(testRoot, "../../../specs/ir-templates/run");
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
 
 let failures = 0;
@@ -155,6 +158,26 @@ check("a valid section's templates are read in place and found by root", () => {
   expect(image.template(image.templateCount) === undefined, "a template past the table's end");
   expect(image.templateForRoot(0xfffffffe) === undefined, "a template for a root no node has");
 });
+
+// An image that the readers take and the build refuses (`run.json`): a render and a session's
+// start fail alike in both entries, with the Rust runtime's message.
+const runs = JSON.parse(readFileSync(join(runRoot, "run.json"), "utf8"));
+for (const [name, wanted] of Object.entries(runs)) {
+  const program = () => linkNxIrProgram(prepareNxIrModule(new Uint8Array(readFileSync(join(runRoot, wanted.file)))));
+  const calls = [
+    ["render, guarded", () => guardedSession.render(program(), wanted.root, {}, {})],
+    ["render, metered", () => meteredSession.render(program(), wanted.root, {}, {})],
+    ["a session, guarded", () => startSession(program(), { root: wanted.root, arguments: {} })],
+    ["a session, metered", () => startMetered(program(), { root: wanted.root, arguments: {} })],
+  ];
+  for (const [what, call] of calls) {
+    check(`${name}: ${what} fails with ${wanted.code}`, () => {
+      const error = thrownBy(call);
+      const [diagnostic] = error.diagnostics;
+      expect(diagnostic.code === wanted.code && diagnostic.message === wanted.message, describe(error.diagnostics));
+    });
+  }
+}
 
 if (failures > 0) {
   throw new Error(`${failures} templates check(s) failed`);

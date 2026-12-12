@@ -16,7 +16,7 @@ import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
 import { KeptStore, dumpInput, type KeptView } from "./kept.js";
 import type { SOp, Sv } from "./commit.js";
-import { compIndex, compSlot, refsSorted, type CompRef, type MarkedComp, type MarkedTree, type Refs } from "./journal.js";
+import { compIndex, compRef, compSlot, refsSorted, type CompRef, type MarkedComp, type MarkedTree, type Refs } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
 import { NodeRuns } from "./tables.js";
 import type { Site } from "./meter.js";
@@ -189,6 +189,26 @@ export const NO_ITEMS: readonly never[] = [];
 
 const NO_SOURCES: readonly Id[] = [];
 
+/** The value entries of an instance that has none: never written. */
+export const NO_ENTRIES: ValueEntry[] = [];
+
+/** What the live tree holds, by kind, as the Rust session's `Census` counts it and a script names it. */
+export interface Census {
+  root: number;
+  realized: number;
+  components: number;
+  placements: number;
+  instances: number;
+  blocks: number;
+  rows: number;
+  /** The sum of the seven kinds of slot above. */
+  slots: number;
+  held: number;
+  valueEntries: number;
+  propCells: number;
+  aliases: number;
+}
+
 export const NO_COMP: Comp = { cells: [], inputs: [], verified: 0, overridden: false, captured: false, sources: [], around: 0 };
 
 /** What a fragment gave the instance it was placed as. */
@@ -298,6 +318,53 @@ interface RowW extends SlotBase {
   body: Id | undefined;
 }
 
+/**
+ * A scalar hole of a template instance (`ir-templates`' scalar mark): a computation the instance
+ * holds, with no block or leaf below it. An entry is replaced whole, never changed.
+ */
+export interface ValueEntry {
+  /** The stream hole it gives. */
+  readonly hole: number;
+  readonly comp: Comp;
+  /** What its last run gave, normalized: the value and, for one item, the item placed. */
+  readonly value: NxCanonicalValue;
+  readonly placed: Sv | undefined;
+  /** Whether the value was a list, as a leaf's `listed` is. */
+  readonly listed: boolean;
+  /**
+   * The branch each `if` or `ifIs` took on the way to the value, outermost first, `NONE` for none:
+   * a change of branch writes the field again, as the if block it stands for did.
+   */
+  readonly branches: readonly number[];
+}
+
+/**
+ * What a construction held directly at a block position keeps of the leaf it stands for: the
+ * computation that made its fragment, which watches the provide scopes around the position, the
+ * fragment, how the position's value is placed and whether it was a list. Replaced whole, never
+ * changed.
+ */
+export interface Held {
+  readonly comp: Comp;
+  readonly value: NxCanonicalValue;
+  readonly ctx: Ctx;
+  readonly listed: boolean;
+  /** The site entered while its computation runs, as the leaf's was. */
+  readonly within: Site | undefined;
+  /** Where the position's node is: its module and declaration, as the leaf's block held them. */
+  readonly linked: LinkedModule;
+  readonly declaration: PreparedDeclaration;
+}
+
+/** No slot: the entry of an instance's `holes` for a hole that is a value entry. */
+export const ENTRY: Id = 0xffffffff;
+
+/**
+ * No slot yet: what a parent names as the content of a block position while the construction held
+ * there is being made, before its slot is.
+ */
+export const PENDING: Id = 0xfffffffe;
+
 /** A template instance. */
 interface InstanceW extends SlotBase {
   readonly kind: "instance";
@@ -308,8 +375,12 @@ interface InstanceW extends SlotBase {
   /** The first node id of the instance's run. */
   base: number;
   plain: Plain[];
-  /** The block of each stream hole. */
+  /** The block of each stream hole, or {@link ENTRY} for a hole that is a value entry. */
   holes: Id[];
+  /** The value entries, in the order of the template's hole list. A computation of one is numbered after the plain computations. */
+  entries: ValueEntry[];
+  /** When the instance is held directly at a block position. */
+  held: Held | undefined;
   /**
    * The realized items of the instance's element nodes, in ascending item id: each item's id and
    * its slot. The list is replaced, never changed, so an instance with none holds no list of its own.
@@ -386,7 +457,33 @@ interface ComponentW extends SlotBase {
   plain: Plain[];
   /** The `$env` entries its descriptor carried, which its body reads inside the place's. */
   carried: readonly NxCanonicalValue[];
+  /**
+   * For each prop of an expanded placement given as an alias, the cell its hole's node reads: a
+   * read of the prop reads that cell, and the entry of `props` holds nothing. Replaced, never changed.
+   */
+  aliases: readonly (CellRef | undefined)[];
   body: Id | undefined;
+  /** When the instance or placement is held directly at a block position. */
+  held: Held | undefined;
+}
+
+/** The cell a read of prop `index` of component `id` reads: an alias's source, or the prop's own cell. */
+export function propCell(component: { readonly aliases: readonly (CellRef | undefined)[] }, id: Id, index: number): CellRef {
+  return component.aliases[index] ?? cellRef(CellKind.prop, id, index);
+}
+
+/** The value entry of stream hole `hole` of an instance, by its index among the entries. */
+export function entryOf(instance: { readonly holes: readonly Id[]; readonly entries: readonly ValueEntry[] }, hole: number): number | undefined {
+  if (instance.holes[hole] !== ENTRY) {
+    return undefined;
+  }
+  const entries = instance.entries;
+  for (let index = 0; index < entries.length; index += 1) {
+    if (entries[index]!.hole === hole) {
+      return index;
+    }
+  }
+  return undefined;
 }
 
 type View<T> = {
@@ -480,7 +577,10 @@ function cloneSlot(slot: SlotW, generation: number): SlotW {
     case "row":
       return { ...slot, ...base, item: cloneCell(slot.item), index: cloneCell(slot.index) };
     case "instance":
-      return { ...slot, ...base, made: cloneMade(slot.made), plain: clonePlain(slot.plain), holes: slot.holes.slice() };
+      return {
+        ...slot, ...base, made: cloneMade(slot.made), plain: clonePlain(slot.plain), holes: slot.holes.slice(),
+        entries: slot.entries.length === 0 ? slot.entries : slot.entries.slice(),
+      };
     case "realized":
       return { ...slot, ...base, args: slot.args.map(([index, cell]) => [index, cloneCell(cell)] as const) };
     case "component":
@@ -950,9 +1050,16 @@ export class Live implements MarkedTree {
     switch (slot?.kind) {
       case "block":
         return index === 0 ? slot.comp : slot.content.kind === "provide" ? slot.content.comps[index - 1] : undefined;
-      case "instance":
+      case "instance": {
+        const plain = slot.plain.length;
+        if (index < plain) {
+          return slot.plain[index]!.comp;
+        }
+        const entries = plain + slot.entries.length;
+        return index < entries ? slot.entries[index - plain]!.comp : index === entries ? slot.held?.comp : undefined;
+      }
       case "component":
-        return slot.plain[index]?.comp;
+        return index < slot.plain.length ? slot.plain[index]!.comp : index === slot.plain.length ? slot.held?.comp : undefined;
       case "realized":
         return index === 0 ? slot.comp : undefined;
       default:
@@ -975,9 +1082,95 @@ export class Live implements MarkedTree {
       const plain = slot.plain[index];
       if (plain !== undefined) {
         slot.plain[index] = { comp, values: plain.values };
+        return;
+      }
+      const at = index - slot.plain.length;
+      const entries = slot.kind === "instance" ? slot.entries : NO_ENTRIES;
+      if (at < entries.length) {
+        entries[at] = { ...entries[at]!, comp };
+      } else if (at === entries.length && slot.held !== undefined) {
+        slot.held = { ...slot.held, comp };
       }
     } else if (slot.kind === "realized" && index === 0) {
       slot.comp = comp;
+    }
+  }
+
+  /** The computation of a slot held directly at a block position: the one that makes its fragment, numbered after the slot's other computations. */
+  heldComp(id: Id): CompRef | undefined {
+    const slot = this.#slots.get(id);
+    if (slot?.kind === "instance" && slot.held !== undefined) {
+      return compRef(id, slot.plain.length + slot.entries.length);
+    }
+    if (slot?.kind === "component" && slot.held !== undefined) {
+      return compRef(id, slot.plain.length);
+    }
+    return undefined;
+  }
+
+  /** What a slot held directly at a block position keeps of its leaf. */
+  held(id: Id): Held | undefined {
+    const slot = this.#slots.get(id);
+    return slot?.kind === "instance" || slot?.kind === "component" ? slot.held : undefined;
+  }
+
+  /** How many items of the stream the content at a block position is: a block's, a held template instance's one node, or a held component's body's. */
+  lenOf(id: Id | undefined): number {
+    const slot = id === undefined ? undefined : this.#slots.get(id);
+    switch (slot?.kind) {
+      case "block":
+        return slot.len;
+      case "instance":
+        return 1;
+      case "component":
+        return this.lenOf(slot.body);
+      default:
+        return 0;
+    }
+  }
+
+  /** Whether the content at a block position is a list whatever it holds: a block's flag, or for a held slot the one its leaf would have had. */
+  listedOf(id: Id | undefined): boolean {
+    const slot = id === undefined ? undefined : this.#slots.get(id);
+    switch (slot?.kind) {
+      case "block":
+        return slot.listed;
+      case "instance":
+      case "component":
+        return slot.held === undefined || slot.held.listed;
+      default:
+        return true;
+    }
+  }
+
+  /** How many items of the stream stream hole `hole` of `instance` holds: its value entry's item, or its block's. */
+  holeLen(instance: InstanceSlot, hole: number): number {
+    const entry = entryOf(instance, hole);
+    if (entry !== undefined) {
+      return instance.entries[entry]!.placed === undefined ? 0 : 1;
+    }
+    return this.lenOf(instance.holes[hole]);
+  }
+
+  /** Names `child` as the content of block position `parent`: the root's, a row's, a component's body, an if block's branch or a provide scope's body. */
+  setChild(parent: Id, child: Id | undefined): void {
+    const slot = this.writable(parent);
+    switch (slot.kind) {
+      case "root":
+        slot.child = child;
+        return;
+      case "row":
+      case "component":
+      case "realized":
+        slot.body = child;
+        return;
+      case "block":
+        if (slot.content.kind === "if" || slot.content.kind === "provide") {
+          slot.content = { ...slot.content, body: child };
+        }
+        return;
+      default:
+        return;
     }
   }
 
@@ -985,8 +1178,9 @@ export class Live implements MarkedTree {
     const slot = this.#slots.get(id);
     switch (slot?.kind) {
       case "instance":
+        return slot.plain.length + slot.entries.length + (slot.held === undefined ? 0 : 1);
       case "component":
-        return slot.plain.length;
+        return slot.plain.length + (slot.held === undefined ? 0 : 1);
       case "block":
         return slot.content.kind === "provide" ? slot.content.comps.length + 1 : 1;
       case "realized":
@@ -1012,7 +1206,9 @@ export class Live implements MarkedTree {
     if (first === undefined) {
       return [sources, around];
     }
-    const own = first.kind === "instance" || first.kind === "component";
+    // A held slot's own computation stands where the leaf it replaces stood: below its parent, not
+    // inside itself.
+    const own = (first.kind === "instance" || first.kind === "component") && this.heldComp(compSlot(at)) !== at;
     let below = compSlot(at);
     let next: Id | undefined = own ? compSlot(at) : first.parent;
     while (next !== undefined) {
@@ -1205,12 +1401,17 @@ export function depthOf(live: Live, id: Id, kind: "instance" | "component"): num
  * instance and the body of a component.
  */
 export function environmentOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[] {
+  return environmentUnder(live, own ? child : live.get(child)?.parent, child);
+}
+
+/** The environment of a position under slot `start` whose content is `child`: the walk of {@link environmentOf} from `start` up. */
+export function environmentUnder(live: Live, start: Id | undefined, child: Id): readonly NxCanonicalValue[] {
   // Innermost first, each layer's entries in order. Most positions are under no provide, no stamp
   // and no carried layer, and then nothing is allocated.
   let layers: (readonly NxCanonicalValue[])[] | undefined;
   let whole: readonly NxCanonicalValue[] | undefined;
   let below: Id = child;
-  let at: Id | undefined = own ? child : live.get(child)?.parent;
+  let at: Id | undefined = start;
   while (at !== undefined) {
     const slot = live.get(at);
     if (slot === undefined) {
@@ -1263,11 +1464,16 @@ export function environmentOf(live: Live, child: Id, own: boolean): readonly NxC
  * from nothing.
  */
 export function aroundOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[] {
+  return aroundUnder(live, own ? child : live.get(child)?.parent, child);
+}
+
+/** The overrides written around a position under slot `start` whose content is `child`: the walk of {@link aroundOf} from `start` up. */
+export function aroundUnder(live: Live, start: Id | undefined, child: Id): readonly NxCanonicalValue[] {
   const layers: (readonly NxCanonicalValue[])[] = [];
   let base: readonly NxCanonicalValue[] | undefined;
   let item: Id | undefined;
   let below: Id = child;
-  let at: Id | undefined = own ? child : live.get(child)?.parent;
+  let at: Id | undefined = start;
   scan: while (at !== undefined) {
     const slot = live.get(at);
     if (slot === undefined) {
@@ -1326,6 +1532,7 @@ function dumpSlot(slot: Slot, generation: number): unknown {
   const made = (held: Made | undefined): unknown =>
     (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
   const plain = (held: readonly Plain[]): unknown => held.map((entry) => [comp(entry.comp), entry.values]);
+  const heldOf = (held: Held | undefined): unknown => (held === undefined ? null : [comp(held.comp), held.value, held.listed, held.within ?? null]);
   const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, ordinal: slot.ordinal, generation, watchers: refsSorted(slot.watchers) };
   switch (slot.kind) {
     case "root":
@@ -1335,7 +1542,8 @@ function dumpSlot(slot: Slot, generation: number): unknown {
     case "instance":
       return {
         ...base, made: made(slot.made), key: slot.key, base: slot.base, plain: plain(slot.plain), holes: slot.holes,
-        realized: slot.realized, keyed: slot.keyed,
+        entries: slot.entries.map((entry) => [entry.hole, comp(entry.comp), entry.value, entry.placed ?? null, entry.listed, entry.branches]),
+        held: heldOf(slot.held), realized: slot.realized, keyed: slot.keyed,
       };
     case "realized":
       return {
@@ -1350,6 +1558,7 @@ function dumpSlot(slot: Slot, generation: number): unknown {
       return {
         ...base, made: made(slot.made), name: slot.declaration.name, props: slot.props.map(cell), state: slot.state.map(cell),
         emits: slot.emits.map((emit) => emit !== undefined), plain: plain(slot.plain), carried: slot.carried, body: slot.body ?? null,
+        aliases: slot.aliases.map((alias) => alias ?? null), held: heldOf(slot.held),
       };
     case "block":
       return { ...base, node: slot.node, comp: comp(slot.comp), content: slot.content, len: slot.len, listed: slot.listed };

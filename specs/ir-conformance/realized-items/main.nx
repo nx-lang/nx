@@ -215,3 +215,23 @@ component <Captions extends Node /> = {
 let page() = <Panel title="page"><Roster /><Notes /></Panel>
 let compact() = <CompactRow Item={contact("ada")} />
 let row() = <NoteRow Item=<Note text="one" /> Index=0 />
+
+// Lists whose items are constructions held directly at their block positions: a `for` of
+// external component constructions, and an `if` whose branches are a construction and a
+// stateless component, beside one more construction.
+external component <Nodes extends Node ItemsSource?:Node+ ItemTemplate?:<function Item:Node Index:int />: Node />
+
+component <Tagline extends Node text:string /> = { <Label text={"tag " + text} /> }
+
+let <BoxRow Item:Node Index:int />: Node = <Panel title={"box " + Index}>{Item}</Panel>
+let firstNames(): string+ = { "ada" "kai" }
+
+component <Holding extends Node /> = {
+  state { names:string+ = {firstNames()} on:boolean = true }
+  <Panel title="holding">
+    <Button label="Add" onTapped=<State.Update names={names "lin"} /> />
+    <Button label="Flip" onTapped=<State.Update on={on == false} /> />
+    <Nodes ItemsSource={for n in names { <Label text={n} /> }} ItemTemplate={BoxRow} />
+    <Nodes ItemsSource={if on { <Label text="x" /> } else { <Tagline text="t" /> } <Label text="y" />} ItemTemplate={BoxRow} />
+  </Panel>
+}

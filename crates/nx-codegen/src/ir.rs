@@ -1129,6 +1129,10 @@ struct ModuleEmitter<'a> {
     constants: Interner<IrItem>,
     nodes: Vec<IrItem>,
     node_spans: Vec<[i64; 2]>,
+    /// The checker's static type of each node an expression wrote, by node index; `None` for a
+    /// node no expression wrote, or one the checker typed nothing for. Only the template
+    /// extractor reads it, to mark scalar holes.
+    node_types: Vec<Option<nx_types::Type>>,
     declarations: Vec<IrItem>,
     declaration_spans: Vec<[i64; 2]>,
     /// The module table, by slot: the module itself first, then every module referenced, in the
@@ -1156,6 +1160,7 @@ impl<'a> ModuleEmitter<'a> {
             constants: Interner::new(),
             nodes: Vec::new(),
             node_spans: Vec::new(),
+            node_types: Vec::new(),
             declarations: Vec::new(),
             declaration_spans: Vec::new(),
             module_slots: vec![module.id],
@@ -1276,6 +1281,7 @@ impl<'a> ModuleEmitter<'a> {
 
         let (program, module, module_slots) =
             (self.program, self.module, self.module_slots.clone());
+        let node_types = std::mem::take(&mut self.node_types);
         let mut artifact = NxIrArtifact {
             schema_version: NX_IR_SCHEMA_VERSION,
             runtime_abi: NX_IR_RUNTIME_ABI.to_string(),
@@ -1296,17 +1302,22 @@ impl<'a> ModuleEmitter<'a> {
         if crate::ir_templates::skipped() {
             return Ok(artifact);
         }
-        crate::ir_templates::add_templates(&mut artifact, program, module, &module_slots).map_err(
-            |message| {
-                CodegenError::single(
-                    Diagnostic::error("nx-ir-templates")
-                        .with_message(format!(
-                            "failed to describe the module's constructions as templates: {message}"
-                        ))
-                        .build(),
-                )
-            },
-        )?;
+        crate::ir_templates::add_templates(
+            &mut artifact,
+            program,
+            module,
+            &module_slots,
+            &node_types,
+        )
+        .map_err(|message| {
+            CodegenError::single(
+                Diagnostic::error("nx-ir-templates")
+                    .with_message(format!(
+                        "failed to describe the module's constructions as templates: {message}"
+                    ))
+                    .build(),
+            )
+        })?;
         Ok(artifact)
     }
 
@@ -1455,6 +1466,7 @@ impl<'a> ModuleEmitter<'a> {
         self.nodes.push(entry);
         let span = self.span(span);
         self.node_spans.push(span);
+        self.node_types.push(None);
         index
     }
 
@@ -2164,6 +2176,7 @@ impl<'a> ModuleEmitter<'a> {
             _ => false,
         };
         let index = self.push_node(entry, span);
+        self.node_types[index as usize] = expression.ty.clone();
         if deferred {
             // A markup formula wraps its markup node: `[33, body]`.
             return self.push_node(IrItem::ints([kinds::node::ENV_CONTENT, index]), span);

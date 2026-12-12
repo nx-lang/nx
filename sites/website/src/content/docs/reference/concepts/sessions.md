@@ -237,6 +237,59 @@ A reload releases every realized item of a templated
 list, as a reset does, with the state of the components in it. The host realizes the visible items
 again after it applies the reload batch.
 
+## Stateless components
+
+A component that declares no `state` keeps no state and no instance to inspect. Where it is placed,
+the session expands it: it keeps a light placement that holds what the component's markup needs (its
+props, its handlers, the environment around it) and no state cells. A prop passed straight through,
+such as `text={title}` below, is read from the cell it names, with no computation of its own. Any
+other prop, such as `selected={row.id == selected}`, is still computed: once per change of what it
+reads, and what reads the prop runs again only when its value changed. A body that is one
+construction is held by the placement directly, with nothing in between. So a row written as a
+component costs about what the same markup written inline costs, and a page can be split into small
+components without paying much for each one.
+
+```nx
+component <Label text:string /> = {
+  <Text value={text} />
+}
+
+component <Counter /> = {
+  state { count:int = 0 }
+  <Button label={"Count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+
+component <Panel title:string /> = {
+  <Stack>
+    <Label text={title} />
+    <Counter />
+  </Stack>
+}
+```
+
+`Panel` and `Label` declare no state, so a session that renders `Panel` keeps one instance, the
+`Counter`'s. `Label`'s `text` reads `Panel`'s `title` itself, so a new `title` runs only the hole
+that sets the `Text`'s `value`.
+
+What it means for tools:
+
+- **There is nothing to inspect.** A devtools panel that lists a session's live component
+  instances shows the `Counter` and not `Panel` or `Label`: they hold no state to show or edit.
+  What names them is the source: value origins and the meter's sites still point into `Label` for
+  the hole that wrote `value`, the meter counts a `component` event for each placement, and an
+  editor's component tree (`sourceTree`) is read from the source, not from the session.
+- **Reload has nothing to keep.** A stateless component is never in a reload's report and has no
+  state to carry. It is still a step of the place of the instances below it, exactly as a
+  component with state is, so the `Counter` keeps its count across an edit of `Panel`'s markup,
+  and the places of every instance are the same whether the components around them hold state or
+  not. If an edit adds a state field to `Panel`, `Panel` gains an instance and starts from its
+  initial state: the report names it in `changed` and the `Counter` in `below`, as for any
+  component whose state declaration changed.
+- **Output and counts.** The batches a host applies, the values, the handler tokens and the
+  diagnostics are those of the component written out in full. Only fuel and the meter's counts tell
+  the difference, since a prop passed straight through and a body that is one construction no
+  longer run as computations of their own.
+
 ## Compared with React Fast Refresh
 
 The idea is the same. An edit swaps code in a running app. State is kept or reset per component. A

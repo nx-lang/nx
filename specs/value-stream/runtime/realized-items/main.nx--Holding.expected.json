@@ -1,0 +1,2329 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 18,
+    "liveItems": 13,
+    "liveNodes": 9,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 289,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 76
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 517
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Holding"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "firstNames"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Add"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Flip"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "BoxRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "ada"
+                        }
+                      },
+                      "record": "Label"
+                    },
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "kai"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                }
+              },
+              "record": "Nodes"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "BoxRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "x"
+                        }
+                      },
+                      "record": "Label"
+                    },
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "y"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                }
+              },
+              "record": "Nodes"
+            }
+          ]
+        },
+        "title": {
+          "string": "holding"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 484
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 484
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "item": 2,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 484
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "item": 3,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 76
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 484
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "kai"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "x"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "y"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        }
+      ],
+      "liveItems": 27,
+      "liveNodes": 17,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 94,
+            "ops": 12
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "x"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 9,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "kai"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "x"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "y"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        }
+      ],
+      "liveItems": 30,
+      "liveNodes": 18,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          },
+          {
+            "key": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "lin"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "x"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 4,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 73
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 484
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "kai"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "x"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "y"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "lin"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveItems": 34,
+      "liveNodes": 20,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 32,
+            "ops": 3
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "lin"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "x"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 11,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "kai"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "tag t"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "y"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "lin"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveItems": 38,
+      "liveNodes": 20,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 50,
+            "ops": 6
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 69
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 69
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 517
+          },
+          {
+            "component": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tagline"
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "lin"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "tag t"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "kai"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "x"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "y"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "lin"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveItems": 34,
+      "liveNodes": 20,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 33,
+            "ops": 6
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 74
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 517
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "lin"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "x"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 3
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 3
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "x"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "lin"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveItems": 27,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "lin"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "x"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 10,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "ada"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "tag t"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "lin"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                ]
+              },
+              "title": {
+                "string": "box 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveItems": 31,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 37,
+            "ops": 6
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 69
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 69
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 517
+          },
+          {
+            "component": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tagline"
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "ada"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "kai"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "lin"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "BoxRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "tag t"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "y"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          },
+          "title": {
+            "string": "holding"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

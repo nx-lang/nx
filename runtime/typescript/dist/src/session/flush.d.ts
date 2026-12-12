@@ -5,6 +5,7 @@
  * what the stream holds, writing the ops that change it.
  */
 import type { NxCanonicalValue, NxHostRecord } from "../host.js";
+import { NxFragment } from "../evaluate.js";
 import { type SOp, type Sv } from "./commit.js";
 import { type Engine } from "./engine.js";
 import { type CompRef } from "./journal.js";
@@ -51,12 +52,22 @@ export declare function children(engine: Engine, id: Id): Id[];
  */
 export declare function takeMark(engine: Engine, at: CompRef): boolean;
 /**
+ * Whether `now` is a fragment of the template instance or component instance `id` was placed from:
+ * the same template of the same module, made in the same scope.
+ */
+export declare function keptMade(engine: Engine, id: Id, now: NxFragment, ns: number): boolean;
+/** Gives an instance that is kept what the fragment that would place it again captured and was stamped with. */
+export declare function carry(engine: Engine, id: Id, fragment: NxFragment): void;
+/**
  * Makes the items of a leaf the items `values` gives, keeping what is the same: an item whose
  * value is unchanged, and an instance the fragment in its place would make again. Returns whether
  * the items of the stream changed.
  */
 export declare function reconcile(engine: Engine, id: Id, ctx: Ctx, given: readonly NxCanonicalValue[], listed: boolean): boolean;
+export declare function listOps(engine: Engine, node: number, field: number, offset: number, changes: readonly Change[]): void;
 export declare function forget(engine: Engine, at: CompRef, comp: Comp): void;
+/** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
+export declare function release(engine: Engine, value: Sv): void;
 /**
  * Drops what was placed for an item: its instances, component instances and their state, their
  * computations and records, the tokens of its handlers and its nodes. `top` is whether the item

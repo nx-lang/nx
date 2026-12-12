@@ -1,0 +1,12 @@
+{
+  "counts": {
+    "main.nx::Cards": {
+      "batches": [],
+      "initial": 23
+    },
+    "main.nx::Changing": {
+      "batches": [],
+      "initial": 32
+    }
+  }
+}

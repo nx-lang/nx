@@ -1,0 +1,168 @@
+// `lean-live-tree` after an edit, for its reload scripts: `Card` titles its panel another way, `Gains`
+// declares a state field, and `Loses` declares none.
+external component <Command label:string emits { Tapped { } } />
+external component <Panel title:string = "" extra?:object content children?:object+ />
+external component <Label text:string />
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+let label(i:int): string = { if i % 2 == 0 { "even row" } else { "odd row" } }
+let make(first:int, count:int): RowData* = { for i in first..(first + count) { <RowData id={i} label={label(i)} /> } }
+let at(position:int, rows?:RowData+): RowData* = { for row, i in rows { if i == position { row } } }
+let swapped(a:int, b:int, rows?:RowData+): RowData* = {
+  for row, i in rows { if i == a { at(b, rows) } else { if i == b { at(a, rows) } else { row } } }
+}
+let without(id:int, rows?:RowData+): RowData* = { for row in rows { if row.id != id { row } } }
+
+// A stateless row: `row` is an alias of the row's item, `selected` a prop computation, and the
+// `tr` holds a value entry for its `class` and one for the id.
+component <RowView row:RowData selected:boolean emits { Picked { id:int } } /> = {
+  <tr class={if selected { "danger" } else { "" }}>
+    <td>{row.id}</td>
+    <td><Command label={row.label} onTapped=<RowView.Picked id={row.id} /> /></td>
+  </tr>
+}
+
+component <Rows /> = {
+  state { table:Table = <Table rows={make(1, 4)} /> selected:int = 0 }
+  <div>
+    <Command label="Update" onTapped=<State.Update table=<Table rows={for row in table.rows { <RowData id={row.id} label={row.label + " !"} /> }} /> /> />
+    <Command label="Swap" onTapped=<State.Update table=<Table rows={swapped(0, 3, table.rows)} /> /> />
+    <Command label="Remove" onTapped=<State.Update table=<Table rows={without(selected, table.rows)} /> /> />
+    <Command label="Clear" onTapped=<State.Update table=<Table /> selected=0 /> />
+    <table>
+      {for row in table.rows {
+        <RowView row={row} selected={row.id == selected} onPicked=<State.Update selected={action.id} /> />
+      }}
+    </table>
+  </div>
+}
+
+// A stateful counter under a stateless card, whose title the page changes.
+component <Counter /> = {
+  state { count:int = 0 }
+  <Command label={"count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+
+component <Card title:string /> = { <Panel title={"v2 " + title}><Counter /></Panel> }
+
+component <Cards /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Rename" onTapped=<State.Update n={n + 1} /> />
+    <Card title={"card " + n} />
+  </div>
+}
+
+component <Gains label:string /> = {
+  state { taps:int = 0 }
+  <Command label={label + " " + taps} onTapped=<State.Update taps={taps + 1} /> />
+}
+
+component <Loses label:string /> = { <Label text={label} /> }
+
+component <Changing /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Gains label={"gains " + n} />
+    <Loses label={"loses " + n} />
+  </div>
+}
+
+// A stateless component that renders itself, and the same with a state field it never reads.
+component <Tree n:int /> = { <div><Tree n={n + 1} /></div> }
+
+component <StatefulTree n:int /> = {
+  state { unread:int = 0 }
+  <div><StatefulTree n={n + 1} /></div>
+}
+
+let tree() = <Tree n=0 />
+
+let statefulTree() = <StatefulTree n=0 />
+
+// A stateless component stamped by the provide around it in a property.
+environment locale: string = "en-US"
+
+component <DateLabel /> = { <Label text={"date in " + env.locale} /> }
+
+component <Stamped /> = {
+  state { n:int = 0 }
+  <Panel title={"stamped " + n} extra={provide env.locale="fr-FR" { <DateLabel /> }}>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+  </Panel>
+}
+
+// A construction held directly under a provide whose override changes.
+environment mode: string = "plain"
+
+component <Provided /> = {
+  state { label:string = "first" seen:string = "" }
+  <div>
+    <Command label="Relabel" onTapped=<State.Update label={label + "!"} /> />
+    <Label text={"seen " + seen} />
+    {provide env.mode={label} { <Command label="Look" onTapped=<State.Update seen={env.mode} /> /> }}
+  </div>
+}
+
+// A stateless component placed with a spread and an alias-marked prop on the same tnode.
+component <Badge label:string tone:string = "plain" /> = { <Label text={label + " " + tone} /> }
+
+component <Spread /> = {
+  state { label:string = "badge" on:boolean = false }
+  <div>
+    <Command label="Toggle" onTapped=<State.Update on={!on} /> />
+    <Command label="Relabel" onTapped=<State.Update label={label + "!"} /> />
+    <Badge label={label} if on { tone="warm" } />
+  </div>
+}
+
+// An expanded placement dropped with its branch.
+component <Shown /> = {
+  state { shown:boolean = true label:string = "badge" }
+  <div>
+    <Command label="Toggle" onTapped=<State.Update shown={!shown} /> />
+    {if shown { <Badge label={label} /> }}
+  </div>
+}
+
+// A value entry whose hole makes a call for each step of `n`, so a fuel limit can stop inside it.
+let spelled(n:int): string = { if n == 0 { "zero" } else { spelled(n - 1) + "!" } }
+
+component <Spelled /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 5} /> />
+    <p class={spelled(n) + " " + spelled(n + 1)}>{n}</p>
+  </div>
+}
+
+// A stateless component that forwards computed props, a scalar and a record, to a nested stateless
+// component, whose aliases read the prop cells of the placement above; and a scalar hole of a
+// constant union case.
+type Shade = cool | warm
+
+component <Tag label:string = "none" tone?:string count:int = 7 /> = { <p class={tone}>{label} {count}</p> }
+
+component <Forward label:string = "mid" tone?:string /> = { <Tag label={label} tone={tone} /> }
+
+component <RowLabel row:RowData emits { Picked { id:int } } /> = {
+  <Command label={row.label} onTapped=<RowLabel.Picked id={row.id} /> />
+}
+
+component <Wrap row:RowData emits { Picked { id:int } } /> = {
+  <RowLabel row={row} onPicked=<Wrap.Picked id={action.id} /> />
+}
+
+component <Forwarded /> = {
+  state { label:string = "" tone:string = "cool" n:int = 1 seen:int = 0 shade:Shade = {Shade.cool} }
+  <div>
+    <Command label="Label" onTapped=<State.Update label={label + "!"} /> />
+    <Command label="Tone" onTapped=<State.Update tone="warm" shade={Shade.warm} /> />
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Forward label={label} tone={tone + ""} />
+    <Wrap row=<RowData id={n} label={"row " + n} /> onPicked=<State.Update seen={action.id} /> />
+    <p class={shade}>{"seen " + seen}</p>
+  </div>
+}

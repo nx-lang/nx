@@ -59,6 +59,11 @@ export declare const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
  * runtime validates the list and keys nothing by it.
  */
 export declare const NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
+/**
+ * Template marks: a value or items hole's `extra` cell may set the *scalar* and *alias* marks of
+ * `ir-templates`. This runtime checks them and gives them no effect.
+ */
+export declare const NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1 = "template-marks-v1";
 /** The bit a flagged list's count cell sets when each element is followed by a flag cell. */
 export declare const NX_IR_FLAGGED = 2147483648;
 /** The cell value that spells an absent optional operand. */
@@ -241,6 +246,10 @@ export declare const declarationKinds: {
 export declare const binaryOperators: readonly ["add", "sub", "mul", "div", "idiv", "mod", "imod", "concat", "eq", "ne", "lt", "le", "gt", "ge", "and", "or", "fadd32", "fsub32", "fmul32", "fdiv32"];
 export declare const unaryOperators: readonly ["neg", "not"];
 export declare const intrinsicNames: readonly ["apply", "merge", "diff", "changed"];
+export declare const componentFlags: {
+    readonly abstract: 1;
+    readonly external: 2;
+};
 export type NxDiagnosticSeverity = "error" | "warning" | "info" | "hint";
 export interface NxIrSourceSpan {
     /** The identity of the module whose source the span indexes. */

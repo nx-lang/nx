@@ -1,0 +1,94 @@
+// app.nx of packages/web/bench/jfb with a static row class, to price the class hole (bench/steps.mjs).
+// The keyed js-framework-benchmark app in NX (design D12 of add-typescript-session). The `tbody`
+// and every row's `tr`, `td`, `a` and `span` are intrinsic elements, so NX's own list ops place
+// the rows (open question 14), and each label is a text child of its `a`, so a label update is a
+// string set in a text position and calls no factory. NX intrinsic elements take no handlers, so
+// two external components carry the events: `DataTable` makes the `table` around the `tbody` and
+// takes every row's clicks with one `listen`, and `Command` makes one top-bar button. The host
+// builds row data with the benchmark's label generator and passes it in the action of the create,
+// replace and append buttons; keys, rows and every update go through NX.
+external component <Command id:string label:string emits { Clicked { first:int labels?:string+ } } />
+external component <DataTable content body?:object+ emits { RowClicked { id:int remove:boolean } } />
+
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+let make(first:int, labels?:string+): RowData* = {
+  for label, i in labels { <RowData id={first + i} label={label} /> }
+}
+let without(id:int, rows?:RowData+): RowData* = { for row in rows { if row.id != id { row } } }
+let at(position:int, rows?:RowData+): RowData* = { for row, i in rows { if i == position { row } } }
+let swapped(a:int, b:int, rows?:RowData+): RowData* = {
+  for row, i in rows { if i == a { at(b, rows) } else { if i == b { at(a, rows) } else { row } } }
+}
+let updated(rows?:RowData+): RowData* = {
+  for row, i in rows { if i % 10 == 0 { <RowData id={row.id} label={row.label + " !!!"} /> } else { row } }
+}
+
+// `rows` seeds the state: the session's column starts with none, and the first-build columns
+// render the page once per create with the rows the host made.
+component <Main rows?:RowData+ /> = {
+  state { table:Table = <Table rows={rows} /> selected:int = 0 }
+  <div class="container">
+    <div class="jumbotron">
+      <div class="row">
+        <div class="col-md-6"><h1>NX keyed</h1></div>
+        <div class="col-md-6">
+          <div class="row">
+            <div class="col-sm-6 smallpad">
+              <Command
+                id="run"
+                label="Create 1,000 rows"
+                onClicked=<State.Update table=<Table rows={make(action.first, action.labels)} /> selected=0 /> />
+            </div>
+            <div class="col-sm-6 smallpad">
+              <Command
+                id="runlots"
+                label="Create 10,000 rows"
+                onClicked=<State.Update table=<Table rows={make(action.first, action.labels)} /> selected=0 /> />
+            </div>
+            <div class="col-sm-6 smallpad">
+              <Command
+                id="add"
+                label="Append 1,000 rows"
+                onClicked=<State.Update table=<Table rows={table.rows make(action.first, action.labels)} /> /> />
+            </div>
+            <div class="col-sm-6 smallpad">
+              <Command
+                id="update"
+                label="Update every 10th row"
+                onClicked=<State.Update table=<Table rows={updated(table.rows)} /> /> />
+            </div>
+            <div class="col-sm-6 smallpad">
+              <Command id="clear" label="Clear" onClicked=<State.Update table=<Table /> selected=0 /> />
+            </div>
+            <div class="col-sm-6 smallpad">
+              <Command
+                id="swaprows"
+                label="Swap Rows"
+                onClicked=<State.Update table=<Table rows={swapped(1, 998, table.rows)} /> /> />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <DataTable
+      onRowClicked={if action.remove {
+        <State.Update table=<Table rows={without(action.id, table.rows)} /> />
+      } else {
+        <State.Update selected={action.id} />
+      }}>
+      <tbody>
+        {for row in table.rows key row.id {
+          <tr class="">
+            <td class="col-md-1">{row.id}</td>
+            <td class="col-md-4"><a class="lbl">{row.label}</a></td>
+            <td class="col-md-1"><a class="remove"><span class="glyphicon glyphicon-remove" /></a></td>
+            <td class="col-md-6" />
+          </tr>
+        }}
+      </tbody>
+    </DataTable>
+    <span class="preloadicon glyphicon glyphicon-remove" />
+  </div>
+}

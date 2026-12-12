@@ -1,0 +1,615 @@
+## Context
+
+The session engine of both IR runtimes (`reactive-runtime`; Rust `crates/nx-ir-runtime/src/session`,
+TypeScript `runtime/typescript/src/session`) keeps a live tree of slots: root, blocks, rows,
+template instances, component instances and realized items. Every authored component placement is a
+component instance with prop cells, and every hole of a stream template is a block slot with its
+own computation record and content. `add-typescript-session` (archived 2026-12-11) met its speed
+gates except gate 3 (five rows at 1.11 to 1.26x React) and gate 4 (6.53 MB against 4.65), and the
+owner accepted those misses with three follow-ups in its D10 *Later*: this lean tree, a packed live
+tree with less engine code in the page, and compiled hole bodies.
+
+The spike (draft PR #107, commit 0a5a218, `packages/web/bench/jfb/spike/README.md`, whose scripts
+are now `runtime/typescript/bench/steps.mjs`) measured, on the development
+container (x86-64 Linux, Node 22 and headless Chromium 156, noisy):
+
+| | Inline row (`app.nx`) | `RowView` row (`app-rowview.nx`) |
+| --- | --- | --- |
+| slots per row | 7 (row, row body leaf, `tr` instance, `class` if block, its branch leaf, id leaf, label leaf) | 9 (+ component, its body block) and 2 prop cells |
+| engine create 1k, warm / cold tier (Node) | 7.0 / 42.4 ms | 14.8 / 74.4 ms |
+| engine replace 1k, warm / cold tier | 9.3 / 54.9 ms | 18.4 / 91.8 ms |
+| engine append 1k, warm / cold tier | 7.7 / 45.6 ms | 16.9 / 75.2 ms |
+| retained heap, 1k rows (Node) | 3.69 MB | 5.73 MB |
+| create / replace / append vs React (Chromium) | 1.11 / 1.12 / 1.14x | 1.25 / 1.29 / 1.34x |
+| JS heap after 1k rows (Chromium) | 6.57 MB | 7.85 MB |
+| meter, one create | holeRun 4,001 | holeRun 7,001, component 1,000 |
+
+A static `class` (no `if` hole, two block slots fewer per row) retained 2.68 MB against 3.69 and
+created in 5.5 ms against 7.0: about 0.5 KB a block slot.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- A `RowView`-style stateless component costs what the same markup written inline costs.
+- The inline row holds two slots (its row and its `tr` instance) and three value entries; the
+  `RowView` row holds three (its row, the expanded placement and the `tr` instance), against nine
+  slots and two prop cells today.
+- Batches, values, diagnostics, handler tokens and dispatch results unchanged for every well-formed
+  image; fuel and meter counts change by one stated rule, in both runtimes in one change.
+- The owner's Mac gates of D8.
+
+**Non-Goals:**
+
+- Compiled hole bodies (stage 5), a typed-array live tree, a smaller engine bundle.
+- A change to NX semantics: state stays immutable values changed by update records.
+- Any host API, C ABI, wasm ABI or value-stream change.
+- The two build variants of D9, which this design leaves room for but does not build.
+- Marking without reader lists (a dirty bitmask per instance or per holder). The review found it
+  undefined for reads that cross rows, which is the jfb selection (the page's `selected` read by
+  1,000 rows), and it adds marks that the journal, rollback and undo would have to carry. It stays
+  under *Later* (D10 of `add-typescript-session`), now with that problem stated.
+
+## Decisions
+
+### D1. Cells stay with the slots that own them; everything else hangs off them
+
+The root, component instances, loop rows and realized items are the slots with cells that inputs,
+dispatches or loops write. (The first draft called them *holders*; the main spec already uses that
+word for the stress oracles, so the deltas do not.) This is Solid's owner model (a `mapArray` row is
+a root, a component is a function call that leaves its bindings with the nearest root), kept inside
+NX's own tree so that fork, journal, reload and undo work as they do. The word *owner* keeps its
+current meaning (the component instance or expanded placement a handler runs against).
+
+### D2. Stateless means "declares no state"
+
+A component that declares no state has nothing an instance keeps that its placement does not. The
+other conditions D10 named do not need an instance:
+
+- a `provide` at the body's top level is a provide scope block, which works under a placement as it does under an instance;
+- a descriptor that carries `$env` entries needs somewhere to keep them, and the expanded placement
+  is a slot (D3), so it keeps them as a component instance does;
+- NX has no lifecycle handlers; "lifecycle" in the specs is the bare component lifecycle API.
+
+Alternative considered: expand at compile time (inline the body into the caller's template). Rejected:
+recursion (`Tree` placing `Tree`), descriptors in data and components across modules would need a
+second mechanism, and the templates section would grow with every placement. Expanding at placement
+keeps one template per declaration, which is what `ir-templates` and the stream's template table
+assume.
+
+### D3. An expanded placement is a slot without state
+
+A first draft gave the placement no slot at all, its props as entries "on the placing instance". The
+review showed there is often no placing instance (a construction that is its own template's root,
+placed by a row's leaf; a fragment a function returns; a descriptor in data) and that a placement
+must keep what its fragment carries: the creating scope, captures as cells, stamps, around, `$env`
+entries, prop computations and the emit table, and be an owner, a reload step and a level of the
+component depth. So it is a slot: a component instance minus its state cells. Its body is a block
+position as a component's is, and a body that is one construction is held directly, with no block
+between (D4). What goes away for `RowView` is the state cells, the body block (its body is one
+`tr`), the row body's leaf and, with the alias, the `row` prop computation and its cell. An alias
+mark on a tnode the engine evaluates whole has no effect, so one prop never has two forms.
+
+### D3a. Props: alias, static entry, prop computation or whole evaluation
+
+A prop is the cheapest form the compiler and the image allow:
+
+- *alias*: the argument is a bare read whose static type is the prop's declared type (the compiler's
+  mark, bit 1). No computation; a read of the prop reads the source cell, and the source cell's
+  readers include the body's computations. `row={row}` is this.
+- *static entry*: as today.
+- *prop computation*: a tracked computation with the equality cutoff, which keeps today's semantics where
+  a prop changed value but the body should not rerun (`selected={row.id == selected}` runs 1,000
+  times on a selection and marks only the two rows whose value changed).
+- *whole evaluation*: a tnode the engine evaluates whole today (a spread, a conditional default, a
+  default that reads a later slot, a prop with several entries) stays one computation on the
+  placement that gives every prop, the emits and the `$env` entries, charged as today.
+
+Alternative considered: no prop computations, the argument expression substituted into each hole that
+reads it (Solid's getters). Rejected: it changes the equality cutoff (a selection would rerun 1,000
+`class` value entries over a recomputed boolean rather than 1,000 cheap prop computations and two
+real reruns),
+and the counts would depend on how many holes read a prop.
+
+An alias skips normalization, which an untrusted image could abuse. The first draft checked values at
+run time; the review pointed out that the check had no place in the call order and cost about what
+it saved. Decision: the alias claim is a statement about declared types, which the image holds, so
+both runtimes check it when linking (`nx-ir-templates-link`), as `ir-templates` already checks a
+template's assumptions about linked declarations. The mark is limited to sources whose declared type
+the image names: a parameter, prop or state field, or the item or index of a `for` over such a read
+or a member path from one.
+
+### D4. Value entries in place of block slots, and constructions held directly
+
+The compiler's *scalar* mark (bit 0) says a hole's value is one scalar and never placed content. It is
+allowed only on element tnodes, which a reader can tell by their `shape`; whether a record or union
+case tnode is a stream tnode depends on the session's schema, which the readers do not have (review
+RF16), so external components' and records' holes are not marked in this change. A field that a
+spread also sets is not marked, since its value merges several sources, and neither is a value
+hole's field that a second hole sets; items holes at different positions of one content field are
+marked each on its own. The
+mark is narrowed to the shapes where a whole evaluation writes exactly the op a block writes today,
+so batches cannot change (review RF1): a value hole of a single-valued field (every change is one
+`SET`, even when an `if` changes branch), and an items hole whose node is not block-forming and is
+exactly one scalar (a leaf of one item today, every change one `LIST_SET`). A scalar `if` in element
+content is not marked, because today's if block writes a `LIST_SPLICE` when it changes branch, and a
+keyed `for` of strings is not marked, because it writes moves and checks keys. A value entry lives in
+the instance in hole-list order and is no slot.
+
+A construction alone at a block position whose derivation is a stream template or an authored
+component is held directly: its instance or placement is the position's content, with no leaf. The
+leaf did more than keep the instance (review RF8): for a construction that can make a handler or a
+formula it watched the provide scopes around it and carried the new around and stamps on a rerun.
+The held slot takes over that job, and counts as the one live item the leaf held (RF7), so neither
+batches nor live item counts change. Inline derivations (records built whole) stay leaves.
+
+Block slots remain for content that changes shape: content `if`s with elements (a kept branch keeps
+its instances' state), for blocks, provide scopes, sequences and leaves of items.
+
+### D5. Reader lists stay; the TypeScript deferral covers value entries
+
+Cells keep their reader lists (part C3 already made them exact-size short lists). Marking without
+them is left for later (Non-Goals). What the TypeScript engine needs is its part C3 deferral for the
+new shape: today it defers an if block's exact condition and a one-item leaf (`runsToSame`), and the
+jfb `class` becomes a value entry whose node is an `if` with an exact condition and literal branches.
+The engine evaluates the condition over the old and new value, as it does for the block, and charges
+the owed run; counts are those of the run, so this is a TypeScript optimization under "TypeScript
+session optimizations change no output", not a rule change. Rust runs the entry.
+
+### D6. One counting rule, written again once
+
+Counts change only as the Meter requirement states, event by event:
+
+| Today | After |
+| --- | --- |
+| a scalar hole's block or leaf run, plus every block, leaf and override run below it (if blocks, branch leaves, provide scopes and their overrides) | one hole run at the hole's site |
+| `call`, `iteration`, `derived run` inside a scalar hole | unchanged (ordinary evaluation; the narrowed mark admits no block-level `for`) |
+| a prop computation of an expanded placement's prop marked alias, on a tnode not evaluated whole | no event |
+| a prop computation of any other prop (a component instance's props included), a whole evaluation | unchanged |
+| the leaf run of a construction alone at a block position (charged today for a component's or the root's body) | no event, for stateful components and the root too |
+| `component` for a component instance | `component` for a component instance or an expanded placement (decision, was open question 1: it bounds recursion the same way and keeps the event's meaning for tooling) |
+| `instantiation`, `key`, `handler run`, live item counts | unchanged |
+
+The Rust runtime
+writes the goldens again; the TypeScript runtime must match them before the change merges. Batches
+are checked byte-identical against the goldens before the rewrite, which is the strongest oracle the
+change has.
+
+### D7. Order of work
+
+1. The compiler marks, the required feature `template-marks-v1`, both readers and the link check.
+   Marked images are refused by runtimes released before this change, by the feature's name (review
+   RF13); unmarked images run as today.
+2. Rust engine: expanded placements, value entries, held constructions; goldens written again.
+3. TypeScript engine to match the new goldens.
+4. Bench and gates on the owner's Mac.
+
+Rust first follows the project's rule that Rust writes the goldens; the TypeScript port follows in
+the same change so the runtimes never disagree at a commit on `main`.
+
+### D8. Gates
+
+Run on the owner's Mac with `bench-jfb.mjs --gate --apps react,solid,nx-wasm,nx-sink,nx-sink-rowview`:
+
+1. Create, replace and append 1k at or under 1.05x React for `nx-sink` (inline). Expected about 0.95
+   to 1.05x.
+2. `nx-sink-rowview` within 5% of `nx-sink` on every row, and on the JS heap.
+3. JS heap after 1,000 rows reported against React's 4.65 MB; expected about 5.3 to 5.8 MB, the rest
+   being compiled engine code (stage 5's work). A target, not a gate.
+4. No row of the nine slower than a baseline run of `main` in the same session, on the same machine,
+   by more than 3% (review RF14: a file from another day drifts more than that); `nx-wasm` (Rust) gets
+   the same check against its own column.
+
+A gate that misses is put to the owner in writing in *As built*, as before.
+
+### D9. Later build variants this design keeps room for
+
+Both are build-time specializations, like the guarded and metered builds, not redesigns:
+
+- *Direct DOM, no stream.* With compiled hole bodies (stage 5), a client-only build can write the
+  DOM from value entries and holes and skip the op log and its replay. The stream stays the specification of what
+  happens; the build is tested as `DomSink` is, node by node against `DomApplier` after every step.
+  It applies only to client components: server components, workers and the wasm engine keep the
+  stream at their boundary.
+- *Unguarded.* A build with no fork, no journal and no fuel, where a failed flush leaves the DOM part
+  updated and breaks the session until `reset`, as a throwing sink does today. It cannot offer
+  `undoFlush`, `keepUndo` (hot reload, time travel), the deferred-run retry of part C3, or a failed
+  dispatch that leaves no trace, so it suits production clients and not the previewer or tools.
+
+Nothing in D1 to D6 depends on the stream or on rollback in a way these builds would have to undo:
+value entries and placements are what both would run, and the slots with cells are where both would keep state.
+
+## Risks / Trade-offs
+
+- [`selected`-style props keep their computation, so they save less than aliases] → measured by the
+  `RowView` gate; the state cells, body block, leaf and alias props are still gone.
+- [A wrong compiler mark] → the alias mark is checked at link time, the scalar mark at run time,
+  each with its own diagnostic; the corpus gains refused images for each.
+- [The compiler has no expression types where the extractor runs] → the extractor gets the types
+  it needs from the type checker (task 1.1); where a type is unknown, no mark is set.
+- [Reload paths must count expanded placements] → the spec keeps a step per placement; reload
+  scripts in the corpus cover a stateful component under a stateless one, and a component that gains
+  state across a reload.
+- [Devtools and Visual lose the stateless component as a live node] → value entries and placements keep their sites, and
+  `sourceTree` and value origins already name the placement; nothing reads component instances for
+  stateless components today.
+- [Golden churn] → one rewrite, from Rust, with a script that lists which scripts' counts moved and
+  why (D6), reviewed by the owner.
+
+## Migration Plan
+
+No host API, ABI or stream change. Images built before the change carry no mark and run with blocks
+and prop computations, with the same batches; expanded placements and held constructions apply to
+them too, since they are read from the declaration and the node, so their fuel counts follow the new
+rule. Images built after the change carry `template-marks-v1` when they have a mark, and runtimes
+released before it refuse them by that name: hosts upgrade the runtime with the compiler, as for
+every earlier required feature.
+
+## Open Questions
+
+Decided after the review (were open questions 1 to 3): `component` is charged per placement (D6);
+the alias claim is checked at link time (D3a); record-valued holes are not scalar in this change
+(an inline record is already one computation with no block of its own; widening the mark would
+change its definition and the goldens again).
+
+1. Should the `RowView` app stay a permanent column of the jfb harness and of the CI DOM performance
+   check, or only for this change's gate? Recommended: permanent, since most real apps write rows as
+   components. Until the owner answers, `nx-sink-rowview` stays opt-in (`testOnly`: it runs only
+   when `--apps` names it, so CI's default run leaves it out), and the engine-steps bench runs the
+   `RowView` app by default beside the inline one.
+
+## As built
+
+### Part 1: marks, feature, readers and link check
+
+- The emitter records the checker's static type of each node an expression writes
+  (`ModuleEmitter::node_types` in `crates/nx-codegen/src/ir.rs`) and hands it to the extractor,
+  which sets the marks after it has every spread's field list for a tnode. The alias decision reads
+  the node table (a `slot` node, the frame's leading slots, the `for` nodes that bind loop slots)
+  and the compiler's resolved declared types, which are what the image's type table is written
+  from, so the compiler and both link checks decide over the same facts.
+- A constant union case is recognised for *scalar* from the static type's declaring origin: a
+  `UnionCase` of a constant case, or a `Union` or named union whose cases are all constant.
+- Both readers refuse a mark where the validation list allows none, and both runtimes confirm every
+  alias mark at link, local components' included, so a module with an alias is checked at link
+  even when it links nothing. The TypeScript reader keeps the templates with an alias in
+  `TemplatesSection.aliased` beside `linked`; linking walks both lists in template order, alias
+  marks first, so the two runtimes refuse with the same message.
+- The `two-module` corpus program gained a `Badge` component in `shared/model.nx` placed from
+  `app/main.nx` with `who={u}`, so both runtimes' corpus suites confirm an alias across two images.
+  Its values and operation counts are unchanged, as are every other program's, and no session
+  golden moved.
+
+Deviations from the specs:
+
+1. The explain scenario "A template prints as a tree" still expects `class={hole 0: value @n}` on
+   the `RowView` `tr`. With the marks that hole is scalar (its `if` yields a `string`), so explain
+   prints `class={hole 0: value scalar @n}`, as the same requirement's first sentence says it must.
+   The scenario should read `value scalar` when the delta is synced.
+2. The alias scenarios name `size:float`; NX has no `float` type, so the tests use `float64`.
+3. The reader refuses a scalar mark on a value hole of a declared field that admits many values
+   with its own message, before the "not an element" refusal, so the refused image *scalar on a
+   many-valued value hole* differs from *scalar on a hole of a component or record tnode*. NX
+   source cannot set a field both plainly and through a spread, so the two *field a spread sets*
+   images are made by renaming a bag's property in the node table, which the reader otherwise
+   accepts.
+4. The validation list says the alias node "reads a parameter, loop item, loop index, prop or state
+   field and nothing else". The reader can see only that the node is a `slot` node; which source
+   the slot is, and its declared type, is confirmed at link with the types, and a slot that is no
+   such source fails linking with `nx-ir-templates-link`.
+5. The link check of an alias walks the frame's defaults and body once per declaration to find
+   the `for` that binds a loop slot. That walk is linear in the declaration's nodes for every
+   image the compiler writes; an image that shares nodes between many declarations could make it
+   quadratic at link time (opening the image stays linear).
+
+For part 2: the marks have no runtime effect yet in either engine. An alias bypasses
+normalization only; the engine must still apply a prop's declared default where its rules apply
+one to a present but empty argument (check `normalize` before treating an alias as a plain read of
+the source cell). `nx-ir-templates-scalar` is not raised anywhere yet.
+
+### Part 2: the Rust engine
+
+- `crates/nx-ir-runtime/src/session/lean.rs` holds what is new: held constructions
+  (`holds_directly`, `build_position`, `run_held`, `rerun_held`, `adopt`), alias resolution
+  (`aliases`, `origin_of`), value entries (`build_entry`, `run_entry`, `rerun_entry`,
+  `entry_changed`, `entry_value`) and the census (`Live::census`). `live.rs` adds `ValueEntry` and
+  `Held` to template instances and components, and `aliases` to components; `place.rs`, `flush.rs`
+  and `identity.rs` route through them.
+- An expanded placement is the existing `Kind::Component` slot of a component that declares no
+  state: it has no state cells, so the census counts it as a placement, and dispatch, reload,
+  effects and the component depth treat it as they treat a component instance, unchanged. A
+  component that gains or loses state across a reload is matched as before; the census moves it
+  between `components` and `placements` (`lean-live-tree/main.nx--Changing.reload`).
+- A held construction is the computation at index `plain.len() + entries.len()` of the instance
+  (`plain.len()` of a component) whose leaf it replaces; it reads the environment around the
+  position and is run again when an override it read changes, as the leaf was. While it runs, the
+  owning slot names a placeholder child (`PENDING`), which `adopt` replaces with the instance or
+  component the construction makes. Identity paths keep the `Item` and `Node` steps a leaf gave,
+  synthesized from the held slot, so the recorded identity and reload paths are unchanged.
+- A value entry is held in its instance at the computation index `plain.len() + entry`, with the
+  hole's slot in `holes` set to a sentinel; a flush visits entries in the template's hole order,
+  interleaved with blocks. It writes a `SET` for a value hole and the list ops the leaf or if block
+  wrote for an items hole: when the branch taken changed, it writes when the old or new item count
+  is not zero, and otherwise when the item changed or its listed form flipped.
+- Batches and live item counts are unchanged: before the goldens were written again, every session
+  script and render-once record was compared without fuel and meter
+  (`NX_COMPARE_WITHOUT_COUNTS=1`), and all matched except the scripts tuned to a fuel value.
+  `golden-moves.md` lists each moved golden (182, by reason: held construction -478 hole runs,
+  value entry -70, alias prop -43) and is written by `tests/golden_moves.rs`, which fails on a move
+  that D6 does not explain.
+- `rows/main.nx--Page.deferred-fuel` ran under `maxFuel` 130 in the window 70 to 149 in which its
+  two flushes fail; the window is now 60 to 112, and the script runs under 93, the same 19 below
+  the top. `session-audit` `Owed`'s edges did not move (Rust fails the flush with `maxFuel` up to
+  116 and with the repeated key from 117), so `Owed.fuel-96`, `fuel-97`, `fuel-116` and `fuel-117`
+  keep their names.
+- The census (`Session::census`, `nx_ir_runtime::Census`) counts slots by kind (`root`,
+  `realized`, `components`, `placements`, `instances`, `blocks`, `rows`, with `slots()` their sum)
+  and `held`, `value_entries`, `prop_cells` and `aliases`. Scripts name the counts in camel case
+  (`specs/value-stream/README.md`); the Rust runner checks a script's or a step's `census`.
+- The jfb apps with 1,000 rows passed as `rows` to `Main`: `app.nx` holds 2,011 slots (1 root,
+  1 component, 1,001 instances, 8 blocks, 1,000 rows) and 3,000 value entries, three per row; its
+  build is 6,010 events (7,011 before). `app-rowview.nx` holds 3,011 slots (1,000 placements more),
+  3,000 value entries, 1,000 aliases and 1,001 prop cells (each row's `selected`, and `rows`); its
+  build is 8,010 events (11,011 before).
+- Three hand-written count assertions of `nx-api` moved with D6:
+  `fuel_counts_derived_runs_bodies_and_overrides` (`plain` 2 to 1, `derived` 4 to 3: the root's
+  body is held), `selecting_a_row_is_counted_in_template_terms` (the `class` branch texts are part
+  of the value entry, so no node-site runs) and `a_components_props_run_hole_by_hole` (a `b` change
+  is 6 events, not 7: the row's label is held).
+
+Deviations from the specs:
+
+1. An alias prop keeps an empty cell in the component's prop list, so a prop's index stays its
+   declaration index; `aliases` names the source cell. An alias whose source has no cell (a value
+   computed in place, not a slot of a scope) falls back to a prop computation.
+2. A tnode evaluated whole (one with a spread or another condition D3a lists) ignores its alias
+   marks: every prop is part of the one computation, as D6's row says ("on a tnode not evaluated
+   whole"). `lean-live-tree/main.nx--Spread` records `aliases` 0 there.
+3. The part 1 note on normalization needs no special case: a session's prop computation only
+   normalizes a present argument and never applied a declared default to a present but empty one,
+   so an alias read of the source cell gives what the computation gave.
+4. A held position falls back to a leaf when its construction does not give its own fragment (a
+   construction evaluated whole inside a forcing), as it was before.
+5. An `envProvide` inside a value entry is ordinary evaluation, with no provide scope of its own
+   to track; the reader's rules keep provides out of items entries, and a value entry's provide is
+   evaluated again with the entry.
+6. The stateless and stateful self-recursion scripts (`tree`, `statefulTree`) raise
+   `maxStackBytes` to 128 MiB: under the runner's defaults both fail at `maxStackBytes` first,
+   alike; with the stack raised both fail at `maxComponentDepth`, as the scenario states.
+7. The rows page of the corpus has no remove command, so the `RowView` rows script is a new
+   program, `lean-live-tree`, with its own page (select, update, swap, remove, clear).
+8. The false scalar mark is not a session script, since session scripts run compiled corpus
+   programs: it is a hand-made image under `specs/ir-templates/run/` with `run.json`, written and
+   checked by `a_false_scalar_mark_fails_the_build` in `crates/nx-codegen/src/ir_templates_tests.rs`.
+   `render_once` and a session's start fail alike with `nx-ir-templates-scalar` ("Template 1 marks
+   hole 0 scalar, but its value is not one scalar.").
+9. `Spelled.fuel-10` stops a flush inside a value entry's calls: the flush is the class entry's hole
+   run, 13 calls and the id entry, and fails at every `maxFuel` from 8 to 14. It pins the outcome,
+   not the event; the probes of `rows`, `session-updates` and `realized-items` pin event counts.
+10. The damage sweep leaves `lean-live-tree` and `.v2` out: their images are above its 20 KiB
+    limit.
+
+For part 3, the TypeScript engine (`runtime/typescript/src/session/`) must match the goldens:
+
+- `live.ts`: value entries and a held construction on template instances, a held construction and
+  alias sources on components, the computation indices above, and the census with the same counts.
+- `place.ts`: build a block position through the held path when its node is a construction
+  (element, component, record or union case) of the lazy class, with the placeholder child and
+  adoption; scalar holes as value entries in hole order; alias props read from the source cell
+  (`originOf`: captures, then the creator's scope chain) on stateless placements of tnodes not
+  evaluated whole; no leaf charge for a held position, one hole run per entry, none for an alias.
+- `flush.ts`: visit entries interleaved with blocks in the template's hole order, write `SET` or the
+  list ops by the rules above, run a held construction again before an instance's holes, drop held
+  slots and entries with their tokens and items, and count entry strings and held slots as live
+  items as the leaf and block did.
+- `identity.ts`: synthesize the `Item` and `Node` steps of a held slot.
+- Fail an entry whose value is not one scalar with `nx-ir-templates-scalar` and the same message,
+  after its hole run; run `specs/ir-templates/run/run.json` in `templates.test.mjs`.
+- Test runners: skip (and then check) a step's `census` key, which the Rust runner writes before
+  the step's own key since it sorts a step's keys; `session-api.test.mjs` takes a step's first key
+  that is not `epoch` as its kind and fails on `lean-live-tree/main.nx--Cards.json` step 4, and
+  `render-once.test.mjs` compares the start failure of `tree` and `statefulTree` as a string
+  against the recorded object.
+
+### Part 3: the TypeScript engine
+
+- `runtime/typescript/src/session/lean.ts` mirrors `lean.rs`: held constructions (`holdsDirectly`,
+  `buildPosition`, `adopt`, `runHeld`, `rerunHeld`), alias resolution (`aliasesOf`, `originOf`),
+  value entries (`buildEntry`, `runEntry`, `rerunEntry`, `entryChanged`, `entryValue`) and the
+  census (`censusOf`). `live.ts` adds `ValueEntry`, `Held`, the `ENTRY` and `PENDING` sentinels,
+  `entries` and `held` on instances and `aliases` and `held` on components, with the computation
+  indices of part 2; `place.ts`, `flush.ts` and `identity.ts` route through them. `dispatch.ts` and
+  `meter.ts` needed no change: an expanded placement is a component slot, as in Rust, and every
+  count comes from the place and flush paths.
+- Part C3's deferral (`runsToSame` in `flush.ts`) now also covers a value entry whose node is an
+  exact read giving its one item, a value entry whose node is an `if` with an exact condition and
+  literal branches that takes the branch it took, and a prop hole (not a default) of a component
+  not evaluated whole whose node is an exact read giving the value the prop holds. The owed run is
+  charged at the entry's or the prop's hole site; the retry rule (`markDeferred`, `clearSlot`
+  undeferring every computation of a slot, entries and held included) is unchanged. On the session
+  scripts the new checks defer 96 entry runs and 712 prop runs, with every count equal to Rust's.
+- `runEntry` reads an exact entry, and an `if` entry with an exact condition whose taken branch is
+  a literal, from the cells of the scope with no evaluation, as a leaf's exact read is; any other
+  entry is evaluated through the `entry` body. Counts are those of the run either way.
+- Test runners: `session-runner.mjs` checks a script's `census` after start and a step's after the
+  step; `session-scripts`, `session-api` and `packages/web`'s session test skip the key when they
+  take a step's kind. `render-once.test.mjs` compares the start failure of `tree` and
+  `statefulTree` as the `code:limit` string. `templates.test.mjs` runs `specs/ir-templates/run/
+  run.json` through `render` and `startSession`, guarded and metered. The runner stops a script at
+  its first `reload` (21 scripts), as task 3.3 says.
+
+Deviations and notes:
+
+1. The census is `censusOf(live)` in `lean.ts`, reached only through the metered internals
+   (`$session.census`), so it is not in the guarded bundle; Rust has `Live::census`.
+2. `engine.ts` names the hole marks as local constants (`SCALAR` 1, `ALIAS` 2) rather than
+   importing them from `../templates.js`: the session bundles take the runtime's modules from the
+   root `$internals`, which does not carry the templates reader's constants.
+3. Bundle size (esbuild minified, gzip level 9) of `dist/src/session/index.js`, the guarded build:
+   162,917 / 52,624 bytes before, 176,060 / 56,652 after (+13,143 / +4,028). The metered build:
+   179,654 / 58,301 to 194,136 / 62,653 (+14,482 / +4,352).
+4. Engine steps in Node with a sink that does nothing (`spike/steps.mjs`, now
+   `runtime/typescript/bench/steps.mjs`; before = the runtime at
+   part 2, after = part 3), min ms of 40 rounds warm and of 15 with `--no-opt --no-maglev`:
+
+   | Step | Inline warm | RowView warm | Inline cold-tier | RowView cold-tier |
+   | --- | --- | --- | --- | --- |
+   | create 1k | 8.6 to 6.8 | 15.1 to 14.4 | 46.6 to 39.7 | 87.0 to 62.3 |
+   | replace 1k | 12.5 to 8.5 | 19.0 to 17.0 | 61.7 to 50.5 | 104.9 to 83.2 |
+   | append 1k | 9.1 to 8.0 | 18.1 to 15.4 | 50.5 to 44.0 | 88.9 to 70.4 |
+   | update | 2.15 to 2.06 | 3.11 to 2.85 | 7.9 to 8.2 | 11.1 to 9.1 |
+   | create 10k | 116 to 95 | 202 to 171 | 550 to 456 | 1,013 to 755 |
+   | retained heap, 1k rows | 3.64 to 2.45 MB | 5.82 to 4.39 MB | | |
+
+   `spike/census.mjs` after two creates (2,000 rows): inline 14,012 slots to 4,011 (2 per row: the
+   row and its `tr` instance), RowView 18,012 to 6,011 (3 per row); one create's `holeRun` 4,001 to
+   3,001 inline and 7,001 to 4,001 RowView, and its `node` events (178 inline, 140 RowView) go.
+5. The jfb harness in headless Chromium 158 (`bench-jfb.mjs --apps react,nx-sink,nx-sink-rowview`,
+   10 iterations, one run, not checked in): median ms from click to paint, script ms in brackets,
+   and the ratio to React, against `results/2026-12-11-cloud-rowview-spike.json`. This container
+   ran React itself 1.2x to 1.8x slower than the spike's run, so the timings are noisy and only
+   the JS heap and the script times say much. The heap after 1k rows fell from 6.57 to 5.97 MB
+   inline and from 7.85 to 7.14 MB with `RowView` (React 4.68 both times).
+
+   | Row | React 19 | DomSink, inline | DomSink, RowView |
+   | --- | --- | --- | --- |
+   | create 1k | 77.6 (17.4) | 116.0 (33.5) 1.49x, spike 1.11x | 108.4 (44.5) 1.40x, spike 1.25x |
+   | replace 1k | 122.6 (39.1) | 134.9 (47.0) 1.10x, spike 1.12x | 147.1 (59.1) 1.20x, spike 1.29x |
+   | append 1k | 96.6 (19.7) | 137.2 (37.5) 1.42x, spike 1.14x | 144.3 (50.1) 1.49x, spike 1.34x |
+   | create 10k | 1,013.5 (259.6) | 919.4 (239.4) 0.91x, spike 0.86x | 961.1 (306.3) 0.95x, spike 0.99x |
+
+   An earlier run with one app per run gave inline 1.39x, 1.07x, 1.11x and RowView 1.15x, 1.27x,
+   1.66x for create, replace and append, so the ratios move by 0.3 between runs here. The gate
+   of D8 (task 4.3) is the owner's Mac.
+
+### Part 4: bench and docs
+
+- The spike's Node scripts are folded into the runtime's bench as `runtime/typescript/bench/steps.mjs`
+  (`spike/steps.mjs` and `spike/census.mjs` in one), and `spike/app-noclass.nx` is
+  `runtime/typescript/bench/steps-noclass.nx`; the spike folder is gone. The bench compiles
+  `app.nx` and `app-rowview.nx` with `cargo run -p nx-cli` in `--repository`, runs each in a warm
+  child process and a cold one (`--no-opt --no-maglev`), and reports least and median ms of each
+  step, the heap a session holds with 1k rows, the census (or, on a runtime without one, the dump's
+  slots by kind) and the meter totals of a create. `--repository` measures another checkout's
+  compiler and runtime with the same steps, which is how *before* below was run.
+- `app-rowview.nx` and the `nx-sink-rowview` column stay; the column stays opt-in (open question 1).
+  `results/2026-12-11-cloud-rowview-spike.json` stays as the spike's record.
+- Engine steps before (commit 0a5a218, `main` with the spike, in a worktree with its own compiler
+  and its built runtime) and after (this change), on the development container (x86-64 Linux, 4
+  cores, Node 22.23), three runs of each side taken in turn: the least ms of 40 warm rounds and of
+  15 cold-tier rounds, the least over the three runs, and the heap of each run. Cloud numbers, only
+  indicative: the container is shared, a side's medians moved by up to a third between runs, and
+  the gate is D8's run on the owner's Mac (task 4.3).
+
+  | Step | Inline warm | RowView warm | Inline cold-tier | RowView cold-tier |
+  | --- | --- | --- | --- | --- |
+  | create 1k | 7.61 to 6.07 | 15.89 to 13.18 | 40.2 to 35.6 | 77.6 to 61.7 |
+  | replace 1k | 11.83 to 8.44 | 18.59 to 15.56 | 56.7 to 42.4 | 104.7 to 76.8 |
+  | update every 10th | 2.28 to 1.72 | 2.68 to 2.09 | 8.3 to 7.2 | 10.1 to 7.6 |
+  | append 1k | 9.20 to 7.38 | 18.03 to 14.72 | 46.3 to 38.8 | 86.8 to 64.7 |
+  | clear | 4.40 to 3.18 | 7.24 to 4.57 | 22.1 to 15.1 | 29.3 to 20.5 |
+  | create 10k | 111 to 89 | 208 to 169 | 526 to 406 | 959 to 737 |
+  | retained heap, 1k rows | 3.44-3.62 to 2.25-2.39 MB | 5.55-5.59 to 4.00-4.31 MB | | |
+
+  The live tree with 1,000 rows: inline 7,012 slots (1 root, 1 component, 1,001 instances, 5,009
+  blocks, 1,000 rows) to 2,011 (8 blocks), with 1,001 held constructions and 3,000 value entries;
+  `RowView` 9,012 (1,001 components, 6,009 blocks) to 3,011 (1,000 placements, 8 blocks), with
+  2,001 held, 3,000 value entries, 1,001 prop cells and 1,000 aliases. One create's meter:
+  `holeRun` 4,001 to 3,001 inline and 7,001 to 4,001 `RowView`; `component` stays 1,000, one per
+  placement (D6), and the other counts do not move. `steps-noclass.nx` now holds the same 2,011
+  slots as `app.nx` with 2,000 value entries: the class hole that cost two block slots a row before
+  is one value entry.
+- The session reference page (`sites/website/src/content/docs/reference/concepts/sessions.md`) says
+  that a stateless component keeps no instance and what that means for devtools and reload, and D10
+  of the archived `add-typescript-session` design points here and at the marking problem in
+  *Non-Goals*.
+- The delta scenarios follow parts 1's deviations 1 and 2: the explain tree prints
+  `value scalar` for the `RowView` `class` hole, and the alias scenarios name `float64`.
+
+### Part 5: implementation review fixes (RF22 to RF29)
+
+- RF22: the Rust engine built a body's frame from a prop's own cell whenever the alias's source was
+  itself a prop cell (`CellRef::Prop` of the placement above), so a stateless component that
+  forwarded a computed prop to a nested stateless one read an empty value (a scalar wrote nothing,
+  a record failed the flush). `frame_under` now picks the source cell whenever the prop has an
+  alias, as the TypeScript engine did. `lean-live-tree/main.nx--Forwarded` forwards a computed
+  `tone` and a computed `row` record through `Forward` and `Wrap` to `Tag` and `RowLabel`, whose
+  handler reads the forwarded record, and checks the census (4 aliases, 4 placements, 3 prop
+  cells); both runtimes write `class` `"cool"`, then `"warm"`.
+- RF23: a realized list read its items from blocks only, so a construction held directly at a block
+  position (a row body, a branch, a provide body, the hole itself) was no item. Both runtimes'
+  readers (`block_values` and `block_value` in `items.rs`, `blockValues` and `blockValue` in
+  `items.ts`) now read a held slot as the one item its leaf held, its `Held.value`.
+  `realized-items/main.nx--Holding` realizes items of a `for` of constructions and of an `if`
+  whose branches are a construction and a stateless component, then changes both lists (an item
+  appended and realized, the branch flipped twice, which rebuilds the realized item) and releases
+  two items.
+- RF24: the format stays as it is; an image may bind a slot from more than one node. The alias link
+  check now counts the binders of each slot of the frame (each `for` and `forRange` item and index
+  and each handler's action slot, every node the frame reaches walked once) and refuses with
+  `nx-ir-templates-link` an alias whose slot has more than one binder, or has a binder and is a
+  leading slot: the engine resolves a slot nearest first, so the claim linking confirms holds only
+  for a slot with one binder. The compiler gives every binder a slot of its own, so no compiled
+  image is refused. The refused pair is `specs/ir-templates/refused/link/
+  alias-of-a-slot-bound-twice` (the review's `page(x:int, ss:string+)` with the loop's item slot
+  renumbered to `x`'s), written by `an_alias_of_a_slot_bound_twice_fails_linking`; the
+  `ir-templates` delta (with a scenario) and `docs/nx-ir-format.md` state the rule.
+- RF25: besides the two scripts above, `Forwarded`'s last `p` has a `class` hole of a constant
+  union case (`shade:Shade`, `type Shade = cool | warm`), marked scalar, whose value changes from
+  `cool` to `warm`. The new components are appended to `lean-live-tree` and to `.v2` alike, so
+  the reload scripts and every earlier golden are unchanged. The reload scripts
+  (`Cards.reload`, `Changing.reload`) stay checked in Rust only: the TypeScript runner stops at a
+  script's first `reload` until `add-typescript-hot-reload`, on its own unmerged PR, lands (task
+  3.3). `Spelled.fuel-10` still pins an outcome, as part 2's deviation 9 says.
+- RF26: the check of a computation marked to be checked (`take_mark` in `flush.rs`,
+  `recordHolds` in `engine.ts`) now takes a held slot's own computation in the environment and
+  around of its position, below its parent, as it runs (`run_held`, `runHeld`) and as
+  `Live::sources_of` walks it; no golden moved.
+- RF27: a stateless root component keeps prop cells, not aliases of the root's argument cells, and
+  the delta now says so. A component root has no argument cells: the host's normalized arguments
+  are written to the component's prop cells (`place.rs` at the start, `flush.rs` on new arguments),
+  which are the only cells that hold them, so an alias would have no other cell to read and would
+  only move the cells. Output is the same either way; the census keeps counting them as prop
+  cells (`rows` of `Main`).
+- RF28: `golden_moves.rs` attributes a fall at a `node` site whose node is no construction to a
+  value entry only when the node is the node of a hole marked scalar or below one; any other is
+  unexplained. `golden-moves.md` is the same when written again (all 70 such moves qualify).
+- RF29: the session reference page says that a stateless component keeps no state and no instance
+  to inspect, that a prop passed straight through is read from its source, and that any other prop
+  is still computed once per change.
+- The producer goldens of `lean-live-tree` and `.v2` (`specs/value-stream/producer/`, empty, since
+  the program lists no entrypoints) were missing, so `nx-value-stream`'s golden test failed; they
+  are written now.
+
+### Part 6: hot reload in TypeScript
+
+- `main` with `add-typescript-hot-reload` (#108, `9f4dfd1`) is merged in with a merge commit. Git
+  merged `reload.ts`, `engine.ts`, the test runners and the goldens on its own; the conflicts were
+  the imports of `session.ts` (the census and the meter sites both kept), the module list of the
+  runtime's README (`reload.ts` and `lean.ts` both listed), and the two session bundles in `dist`,
+  built again.
+- The TypeScript reload path needed no change for the lean tree. A reload path is the identity
+  path's components, which `identity.ts` already gives with a step per expanded placement (a
+  `Kind::Component` slot, as in Rust) and with the `Item` and `Node` steps of a held slot
+  synthesized from it; `reload.ts` matches instances by those paths, and the new tree is built by
+  the ordinary place path, so value entries, held constructions and alias props are built as at a
+  start. The undo of a reload puts back the whole session it replaced, entries and aliases with it.
+- The runner's `cut` list is empty: every one of the 24 reload scripts runs in both runtimes, the
+  lean `Cards.reload` and `Changing.reload` among them. `lean-live-tree/main.nx--Forwarded.undo-reload`
+  is new: it reloads `Forwarded` (four aliases, four placements, three prop cells and its scalar
+  `class` entries) with `.v2`, undoes the reload, flushes and reloads again, checking the census
+  after the undo and the second reload; its report keeps every instance. CI sets no
+  `NX_SESSION_STRESS_NO_RELOAD`, so the Rust stress runs and their TypeScript replay include
+  reloads: 512 of 512 scripts pass, 42 of them lean reload runs.
+- The goldens `main` added for its new roots, `hot-reload/main.nx--Cases` and `--Layers`, were
+  written again from Rust (`NX_UPDATE_CORPUS=1`, default and `--features metered`). Compared
+  without counts (`NX_COMPARE_WITHOUT_COUNTS=1`) every script matched before they were written, so
+  their batches are those `main` recorded; only fuel and `node`-site hole runs fell (held
+  constructions, -12 and -8, D6). #108's D11 (a union case held where no declared type names its
+  union is data) moved no lean golden. `golden-moves.md` is written against `9f4dfd1`: 184 goldens
+  moved, held construction -498, value entry -70, alias prop -43, none unexplained.
+- Bundle size (minified, gzip level 9) of `dist/src/session/index.js`, the guarded build: `main`
+  173,257 / 55,630 bytes, this change before the merge 176,289 / 56,556, after it 186,629 / 59,730
+  (+13,372 / +4,100 against `main`). The metered build: `main` 189,381 / 61,118, before the merge
+  194,365 / 62,591, after 204,092 / 65,545. Part 3's figures were taken with another gzip, so they
+  differ from these by some tens of bytes.

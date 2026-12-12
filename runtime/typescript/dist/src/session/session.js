@@ -26,6 +26,7 @@ import { attach, finish, reset as resetOutput, setArguments, update } from "./fl
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live } from "./live.js";
+import { censusOf } from "./lean.js";
 import { readSessionLimits } from "./options.js";
 import { attachPlace, buildRoot } from "./place.js";
 import { callEntry, probe } from "./probe.js";
@@ -1208,6 +1209,10 @@ class Session {
                 session.#undisposed();
                 return session.#now.live.liveItems;
             },
+            census(session) {
+                session.#undisposed();
+                return censusOf(session.#now.live);
+            },
             identity(session) {
                 session.#undisposed();
                 const live = session.#now.live;
@@ -1240,6 +1245,7 @@ export const sessionInternals = metered
         clone: (session) => Session.internals.clone(session),
         setLimits: (session, limits) => Session.internals.setLimits(session, limits),
         liveItems: (session) => Session.internals.liveItems(session),
+        census: (session) => Session.internals.census(session),
         identity: (session) => Session.internals.identity(session),
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,

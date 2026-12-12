@@ -20,7 +20,7 @@ var TEXT_UNITS = 64;
 // dist/src/image.js
 var image_exports = {};
 __export(image_exports, {
-  Cursor: () => Cursor2,
+  Cursor: () => Cursor,
   NX_IR_FLAGGED: () => NX_IR_FLAGGED,
   NX_IR_NONE: () => NX_IR_NONE,
   NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1: () => NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
@@ -38,6 +38,7 @@ __export(image_exports, {
   NX_IR_REQUIRED_FEATURE_RANGES_V1: () => NX_IR_REQUIRED_FEATURE_RANGES_V1,
   NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1: () => NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
   NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1: () => NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
+  NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1: () => NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1,
   NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1: () => NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
   NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1: () => NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
   NX_IR_RUNTIME_ABI: () => NX_IR_RUNTIME_ABI,
@@ -47,6 +48,7 @@ __export(image_exports, {
   admitsEmpty: () => admitsEmpty,
   admitsMany: () => admitsMany,
   binaryOperators: () => binaryOperators,
+  componentFlags: () => componentFlags,
   constantKinds: () => constantKinds,
   constrainedInterval: () => constrainedInterval,
   declarationKinds: () => declarationKinds,
@@ -1420,6 +1422,9 @@ var ImageSource = class {
     this.#nodes = nodes.count;
   }
   /** The module in `slot` of `module`'s own table, which is where a type of one of its declarations names a nominal. */
+  moduleFrom(module, slot) {
+    return this.#moduleFrom(module, slot);
+  }
   #moduleFrom(module, slot) {
     if (slot === 0) {
       return module;
@@ -1592,2807 +1597,112 @@ var ImageSource = class {
   }
 };
 
-// dist/src/templates.js
-var NONE2 = 4294967295;
-var TNODE_CELLS = 9;
-var STATIC_CELLS = 3;
-var HOLE_CELLS = 6;
-var holeKinds = {
-  /** A hole that fills one field. */
-  value: 0,
-  /** A hole that puts zero or more items into a content list. */
-  items: 1,
-  /** A hole that computes the default of a field the construction leaves out. */
-  default: 2,
-  /** A hole that applies a `$spread` binding bag. */
-  spread: 3
-};
-var CONDITIONAL = 1;
-var Refusal = class {
-  message;
-  constructor(message) {
-    this.message = message;
-  }
-};
-function refuse(message) {
-  throw new Refusal(message);
-}
-function framed(check2, frame) {
-  try {
-    return check2();
-  } catch (error) {
-    if (error instanceof Refusal) {
-      throw new Refusal(frame(error.message));
-    }
-    throw error;
-  }
-}
-function hex(value) {
-  return `0x${value.toString(16)}`;
-}
-function readCellTable(cells, start, what) {
-  const count = cells[start];
-  if (count === void 0) {
-    refuse(`the ${what} table is missing`);
-  }
-  const offsetsEnd = start + count + 2;
-  if (offsetsEnd > cells.length) {
-    refuse(`the ${what} offsets do not fit their section`);
-  }
-  const offsets = cells.subarray(start + 1, offsetsEnd);
-  let previous = 0;
-  for (let index = 0; index < offsets.length; index += 1) {
-    const offset = offsets[index];
-    if (offset < previous) {
-      refuse(`the ${what} offsets decrease`);
-    }
-    previous = offset;
-  }
-  if (offsets[0] !== 0) {
-    refuse(`the ${what} offsets do not start at zero`);
-  }
-  const poolEnd = offsetsEnd + previous;
-  if (poolEnd > cells.length) {
-    refuse(`the ${what} pool does not fit its section`);
-  }
-  return { table: { count, offsets, pool: cells.subarray(offsetsEnd, poolEnd) }, end: poolEnd };
-}
-function readTemplatesSection(cells) {
-  try {
-    const shapes = readCellTable(cells, 0, "shape");
-    const templates = readCellTable(cells, shapes.end, "template");
-    if (templates.end !== cells.length) {
-      refuse("the section has cells after the template table");
-    }
-    return { shapes: shapes.table, templates: templates.table, linked: [] };
-  } catch (error) {
-    if (error instanceof Refusal) {
-      return error.message;
-    }
-    throw error;
-  }
-}
-var NO_CELLS = new Uint32Array(0);
-function entryOf(table, index) {
-  return table.pool.subarray(table.offsets[index], table.offsets[index + 1]);
-}
-var Cursor = class {
-  cells;
-  what;
-  index;
-  at = 0;
-  constructor(cells, what, index) {
-    this.cells = cells;
-    this.what = what;
-    this.index = index;
-  }
-  next() {
-    const value = this.cells[this.at];
-    if (value === void 0) {
-      refuse(`${this.what} ${this.index} ends before its layout does`);
-    }
-    this.at += 1;
-    return value;
-  }
-  /** A count cell and that many elements of `width` cells. */
-  list(width) {
-    const end = this.at + 1 + this.next() * width;
-    if (end > this.cells.length) {
-      refuse(`${this.what} ${this.index} ends before its layout does`);
-    }
-    const cells = this.cells.subarray(this.at, end);
-    this.at = end;
-    return cells;
-  }
-  finish() {
-    if (this.at !== this.cells.length) {
-      refuse(`${this.what} ${this.index} has ${this.cells.length - this.at} cell(s) more than its layout`);
-    }
-  }
-};
-var TemplateView = class {
-  declaration = 0;
-  case = 0;
-  handler = 0;
-  root = 0;
-  tnodes = NO_CELLS;
-  statics = NO_CELLS;
-  holes = NO_CELLS;
-  lists = [];
-  tnodeCount = 0;
-  staticCount = 0;
-  holeCount = 0;
-  load(cells, index) {
-    const cursor = new Cursor(cells, "template", index);
-    this.declaration = cursor.next();
-    this.case = cursor.next();
-    this.handler = cursor.next();
-    this.root = cursor.next();
-    this.tnodes = cursor.list(TNODE_CELLS);
-    this.statics = cursor.list(STATIC_CELLS);
-    this.holes = cursor.list(HOLE_CELLS);
-    const count = cursor.next();
-    if (count > cells.length - cursor.at) {
-      refuse(`template ${index} ends before its layout does`);
-    }
-    this.lists.length = 0;
-    for (let list = 0; list < count; list += 1) {
-      this.lists.push(cursor.list(1));
-    }
-    cursor.finish();
-    this.tnodeCount = this.tnodes.length / TNODE_CELLS;
-    this.staticCount = this.statics.length / STATIC_CELLS;
-    this.holeCount = this.holes.length / HOLE_CELLS;
-  }
-};
-var NOT_CONSTRUCTION = 0;
-var CONSTRUCTION = 1;
-var MAYBE_CONSTRUCTION = 2;
-var CLASS = 3;
-var ITEM = 4;
-var KNOWN = 8;
-var numberCells = new DataView(new ArrayBuffer(8));
-var Context = class {
-  image;
-  module;
-  nodes;
-  /** The node table: node `index` is the cells of `pool` from `offsets[index]` to `offsets[index + 1]`. */
-  pool;
-  offsets;
-  names;
-  /** What each construction builds, read through the one resolver. */
-  resolver;
-  classes;
-  declarations;
-  /** The nodes a spread's bag walk has visited; a node is visited once in the whole section. */
-  #walked;
-  /**
-   * The parts of the construction node {@link parts} read last, as places in `pool`: its kind, the
-   * string of the declaration's name or of an element's tag, where its `(name, node)` pairs begin
-   * and how many there are, and where its content items begin and how many there are.
-   */
-  partsKind = 0;
-  partsName = 0;
-  propertiesAt = 0;
-  propertyCount = 0;
-  contentAt = 0;
-  contentCount = 0;
-  constructor(image, module, source) {
-    this.image = image;
-    this.module = module;
-    const nodes = image.cells("nodes");
-    this.nodes = nodes.count;
-    this.pool = nodes.pool;
-    this.offsets = nodes.offsets;
-    this.names = module.names;
-    this.resolver = new Resolver(source);
-    this.classes = takeBytes(this.nodes);
-    this.declarations = image.cells("declarations");
-  }
-  /** The name string `index` spells: the checks compare names, so they need not decode them. */
-  string(index) {
-    return this.module.name(index);
-  }
-  /** Cell `at` of node `index`, or `none` past the node's end or the table's. */
-  cell(index, at) {
-    if (index >= this.nodes) {
-      return NONE2;
-    }
-    const cell2 = this.offsets[index] + at;
-    return cell2 < this.offsets[index + 1] ? this.pool[cell2] : NONE2;
-  }
-  /** The kind of node `index`, or `-1` for no node. */
-  kind(index) {
-    if (index >= this.nodes) {
-      return -1;
-    }
-    const cell2 = this.offsets[index];
-    return cell2 < this.offsets[index + 1] ? this.pool[cell2] : -1;
-  }
-  /** Whether node `index` is a construction, worked out the first time it is asked. */
-  class(index) {
-    if (index >= this.nodes) {
-      return NOT_CONSTRUCTION;
-    }
-    let found = this.classes[index];
-    if ((found & KNOWN) === 0) {
-      found |= KNOWN | this.classify(index);
-      this.classes[index] = found;
-    }
-    return found & CLASS;
-  }
-  /**
-   * Works out every node's class, and which nodes are property values or content items of a
-   * construction.
-   */
-  classifyAll() {
-    const classes = this.classes;
-    const pool = this.pool;
-    const nodes = this.nodes;
-    for (let index = 0; index < nodes; index += 1) {
-      const found = this.classify(index);
-      classes[index] = classes[index] | KNOWN | found;
-      if (found === NOT_CONSTRUCTION || !this.parts(index)) {
-        continue;
-      }
-      const propertiesEnd = this.propertiesAt + this.propertyCount * 2;
-      for (let at = this.propertiesAt + 1; at < propertiesEnd; at += 2) {
-        const value = pool[at];
-        if (value < nodes) {
-          classes[value] = classes[value] | ITEM;
-        }
-      }
-      const contentEnd = this.contentAt + this.contentCount;
-      for (let at = this.contentAt; at < contentEnd; at += 1) {
-        const value = pool[at];
-        if (value < nodes) {
-          classes[value] = classes[value] | ITEM;
-        }
-      }
-    }
-  }
-  /** The constant a `number` node names: its kind, with its two cells in `numberCells`. */
-  #constant(index) {
-    const constant = this.cell(index, 1);
-    if (constant >= this.image.entryCount("constants")) {
-      return void 0;
-    }
-    const entry = this.image.entry("constants", constant);
-    numberCells.setUint32(0, entry[1] ?? 0, true);
-    numberCells.setUint32(4, entry[2] ?? 0, true);
-    return entry[0];
-  }
-  /**
-   * Whether `number` node `index` holds a value normalization at a `float32` field accepts: an
-   * `int` or `float` constant that is not an integral value inexact as a `float32`.
-   */
-  isFloat32Value(index) {
-    switch (this.#constant(index)) {
-      case constantKinds.int:
-        return isFloat32Value(Number(numberCells.getBigInt64(0, true)));
-      case constantKinds.float:
-        return isFloat32Value(numberCells.getFloat64(0, true));
-      default:
-        return false;
-    }
-  }
-  /** Node `index` as a literal, when it is one a static entry may hold. */
-  literal(index) {
-    switch (this.kind(index)) {
-      case nodeKinds.bool:
-        return { kind: "bool" };
-      case nodeKinds.string:
-        return { kind: "string" };
-      case nodeKinds.number:
-        switch (this.#constant(index)) {
-          case void 0:
-            return void 0;
-          case constantKinds.int: {
-            const value = numberCells.getBigInt64(0, true);
-            return { kind: "int", value, wide: Number(value) };
-          }
-          case constantKinds.float:
-            return { kind: "float", value: numberCells.getFloat64(0, true) };
-          default:
-            return { kind: "bigint" };
-        }
-      case nodeKinds.array:
-        return this.cell(index, 1) === 0 ? { kind: "emptyArray" } : void 0;
-      case nodeKinds.unionCase:
-        return this.resolver.isConstantCase(index) ? { kind: "case" } : void 0;
-      default:
-        return void 0;
-    }
-  }
-  /**
-   * Reads the parts of node `index` into this context when it is of a construction kind and its
-   * lists lie inside it, and returns whether it did.
-   */
-  parts(index) {
-    if (index >= this.nodes) {
-      return false;
-    }
-    const pool = this.pool;
-    const start = this.offsets[index];
-    const end = this.offsets[index + 1];
-    const kind = start < end ? pool[start] : -1;
-    let at;
-    switch (kind) {
-      case nodeKinds.record:
-      case nodeKinds.component:
-      case nodeKinds.element:
-        at = start + 3;
-        break;
-      case nodeKinds.unionCase:
-        at = start + 4;
-        break;
-      default:
-        return false;
-    }
-    if (at >= end) {
-      return false;
-    }
-    const propertyCount = pool[at];
-    const contentCountAt = at + 1 + propertyCount * 2;
-    if (contentCountAt >= end) {
-      return false;
-    }
-    const contentCount = pool[contentCountAt];
-    if (contentCountAt + 1 + contentCount > end) {
-      return false;
-    }
-    this.partsKind = kind;
-    this.partsName = pool[start + 2];
-    this.propertiesAt = at + 1;
-    this.propertyCount = propertyCount;
-    this.contentAt = contentCountAt + 1;
-    this.contentCount = contentCount;
-    return true;
-  }
-  /**
-   * Whether a template holds a node of a linked declaration: a template node, or a static entry
-   * that is a `unionCase` node.
-   */
-  namesLinked(template) {
-    const tnodes = template.tnodes;
-    for (let at = 0; at < tnodes.length; at += TNODE_CELLS) {
-      if (this.#linked(tnodes[at])) {
-        return true;
-      }
-    }
-    const statics = template.statics;
-    for (let at = 2; at < statics.length; at += STATIC_CELLS) {
-      if (this.#linked(statics[at])) {
-        return true;
-      }
-    }
-    return false;
-  }
-  #linked(node) {
-    const kind = this.kind(node);
-    if (kind !== nodeKinds.record && kind !== nodeKinds.component && kind !== nodeKinds.unionCase) {
-      return false;
-    }
-    const slot = this.cell(node, 1);
-    return slot !== NONE2 && slot !== 0;
-  }
-  classify(index) {
-    switch (this.resolver.classify(index)) {
-      case NodeClass.NotConstruction:
-        return NOT_CONSTRUCTION;
-      case NodeClass.Construction:
-        return CONSTRUCTION;
-      case NodeClass.Unseen:
-        return MAYBE_CONSTRUCTION;
-    }
-  }
-  target(index) {
-    const target = this.resolver.target(index);
-    if (typeof target !== "number") {
-      return target;
-    }
-    if (target === Unresolved.NotConstruction) {
-      refuse("the node is not a construction");
-    }
-    refuse(`node ${index} constructs a declaration the module does not declare`);
-  }
-  /**
-   * The property names the bags a `$spread` value can apply set, nested spreads included, in
-   * branch order, as the compiler lists them. Each node is walked once in the whole section.
-   */
-  bagNames(root, names) {
-    this.#walked ??= new Uint8Array(this.nodes);
-    const walked = this.#walked;
-    const stack = [root];
-    for (let index = stack.pop(); index !== void 0; index = stack.pop()) {
-      if (index >= this.nodes) {
-        continue;
-      }
-      if (walked[index] !== 0) {
-        refuse(`node ${index} is walked twice as a binding bag`);
-      }
-      walked[index] = 1;
-      switch (this.kind(index)) {
-        case nodeKinds.if:
-          stack.push(this.cell(index, 3), this.cell(index, 2));
-          break;
-        case nodeKinds.ifIs: {
-          const length = this.offsets[index + 1] - this.offsets[index];
-          const arms = Math.min(this.cell(index, 2), length);
-          const bodies = [];
-          let at = 3;
-          for (let arm = 0; arm < arms; arm += 1) {
-            const body = at + 1 + this.cell(index, at);
-            bodies.push(this.cell(index, body));
-            at = body + 1;
-          }
-          stack.push(this.cell(index, at));
-          for (let body = bodies.length - 1; body >= 0; body -= 1) {
-            stack.push(bodies[body]);
-          }
-          break;
-        }
-        case nodeKinds.element: {
-          if (this.string(this.cell(index, 2)) !== this.names.bindings || !this.parts(index)) {
-            break;
-          }
-          const pool = this.pool;
-          const end = this.propertiesAt + this.propertyCount * 2;
-          const spreads = [];
-          for (let at = this.propertiesAt; at < end; at += 2) {
-            const name = this.string(pool[at]);
-            if (name === this.names.spread) {
-              spreads.push(pool[at + 1]);
-            } else {
-              names.push(name);
-            }
-          }
-          for (let spread = spreads.length - 1; spread >= 0; spread -= 1) {
-            stack.push(spreads[spread]);
-          }
-          break;
-        }
-        default:
-          break;
-      }
-    }
-  }
-};
-var Failure = class {
-  message;
-  template;
-  node;
-  constructor(message, template, node) {
-    this.message = message;
-    this.template = template;
-    this.node = node;
-  }
-};
-function validateTemplates(image) {
-  const section = image.templatesSection;
-  if (section === void 0) {
-    return void 0;
-  }
-  const module = new ImageModule(image, new Names());
-  const failure = check(image, section, module, new ImageSource(module), false);
-  return failure?.message;
-}
-function checkLinkedTemplates(module, linked) {
-  const image = module.image;
-  const section = image.templatesSection;
-  if (section === void 0 || section.linked.length === 0) {
-    return void 0;
-  }
-  const failure = check(image, section, module, new ImageSource(module, linked), true);
-  if (failure === void 0) {
-    return void 0;
-  }
-  let declaration;
-  if (failure.node !== void 0 && failure.node < image.entryCount("nodes")) {
-    const name = image.entry("nodes", failure.node)[2];
-    if (name !== void 0 && name < image.stringCount) {
-      declaration = image.string(name);
-    }
-  }
-  return { template: failure.template, declaration, message: failure.message };
-}
-function check(image, section, module, source, linking) {
-  let template;
-  const failed = { node: void 0 };
-  let context;
-  let scratch;
-  let covered;
-  try {
-    const strings = image.stringCount;
-    const made = new Context(image, module, source);
-    context = made;
-    const nodes = made.nodes;
-    const shapes = [];
-    const tags = /* @__PURE__ */ new Set();
-    for (let index = 0; index < section.shapes.count; index += 1) {
-      const cursor = new Cursor(entryOf(section.shapes, index), "shape", index);
-      const tag = cursor.next();
-      const names = cursor.list(1);
-      cursor.finish();
-      let inside = tag < strings;
-      for (let name = 0; inside && name < names.length; name += 1) {
-        inside = names[name] < strings;
-      }
-      if (!inside) {
-        refuse(`shape ${index} names a string outside the string table`);
-      }
-      const tagName = made.string(tag);
-      if (tags.has(tagName)) {
-        refuse(`shape ${index} repeats the tag of an earlier shape`);
-      }
-      tags.add(tagName);
-      const byName = /* @__PURE__ */ new Map();
-      for (let position = 0; position < names.length; position += 1) {
-        const name = made.string(names[position]);
-        if (!byName.has(name)) {
-          byName.set(name, position);
-        }
-      }
-      shapes.push({ tag: tagName, names: names.length, byName });
-    }
-    const view = new TemplateView();
-    const buffers = spareScratch ?? new Scratch();
-    spareScratch = void 0;
-    scratch = buffers;
-    if (linking) {
-      for (const index of section.linked) {
-        template = void 0;
-        view.load(entryOf(section.templates, index), index);
-        template = index;
-        failed.node = void 0;
-        framed(() => validateTemplate(made, shapes, view, void 0, buffers, failed), (message) => `template ${index}: ${message}`);
-      }
-      return void 0;
-    }
-    made.classifyAll();
-    const described = takeBytes(nodes);
-    covered = described;
-    const linked = [];
-    let previousRoot = -1;
-    for (let index = 0; index < section.templates.count; index += 1) {
-      template = void 0;
-      failed.node = void 0;
-      view.load(entryOf(section.templates, index), index);
-      template = index;
-      framed(() => validateTemplate(made, shapes, view, described, buffers, failed), (message) => `template ${index}: ${message}`);
-      template = void 0;
-      failed.node = void 0;
-      if (previousRoot >= view.root) {
-        refuse(`template ${index} is not after the template before it by root`);
-      }
-      previousRoot = view.root;
-      if (made.namesLinked(view)) {
-        linked.push(index);
-      }
-    }
-    const classes = made.classes;
-    for (let node = 0; node < nodes; node += 1) {
-      const kind = classes[node] & CLASS;
-      const count = described[node];
-      if (kind === CONSTRUCTION && count === 0) {
-        refuse(`node ${node} is a construction that no template node describes`);
-      }
-      if (kind === NOT_CONSTRUCTION && count >= 1) {
-        refuse(`node ${node} is described by a template node but is not a construction`);
-      }
-      if (count >= 2) {
-        refuse(`node ${node} is described by more than one template node`);
-      }
-    }
-    section.linked = linked;
-    return void 0;
-  } catch (error) {
-    if (error instanceof Refusal) {
-      return new Failure(error.message, template, template === void 0 ? void 0 : failed.node);
-    }
-    throw error;
-  } finally {
-    if (context !== void 0) {
-      giveBytes(context.classes);
-    }
-    if (covered !== void 0) {
-      giveBytes(covered);
-    }
-    if (scratch !== void 0 && scratch.kept()) {
-      spareScratch = scratch;
-    }
-  }
-}
-var spareScratch;
-var spareBytes = [];
-var SPARE_MAX = 1 << 20;
-function takeBytes(length) {
-  for (let at = 0; at < spareBytes.length; at += 1) {
-    const spare = spareBytes[at];
-    if (spare.buffer.byteLength >= length) {
-      spareBytes.splice(at, 1);
-      return new Uint8Array(spare.buffer, 0, length).fill(0);
-    }
-  }
-  return new Uint8Array(Math.max(length, 1024)).subarray(0, length);
-}
-function giveBytes(bytes) {
-  if (spareBytes.length < 2 && bytes.buffer.byteLength <= SPARE_MAX) {
-    spareBytes.push(bytes);
-  }
-}
-var STATIC_ENTRY = 0;
-var HOLE_ENTRY = 1;
-var CHILD_ENTRY = 2;
-var Scratch = class {
-  stack = [];
-  childStart = NO_CELLS;
-  next = NO_CELLS;
-  children = NO_CELLS;
-  /** The entries of one template node: each one's node, kind, index and whether it is used. */
-  entryNode = NO_CELLS;
-  entryKind = new Uint8Array(0);
-  entryIndex = NO_CELLS;
-  entryUsed = new Uint8Array(0);
-  entryCount = 0;
-  /** The entries, sorted by node. */
-  order = NO_CELLS;
-  /** Each hole's place among the node's property and content entries, `NONE` for a default. */
-  ordinals = NO_CELLS;
-  /** The fields the node sets. */
-  plain = NO_CELLS;
-  /** Every `(field, position)` an entry takes, and the places of the list in sorted order. */
-  seenField = NO_CELLS;
-  seenPosition = NO_CELLS;
-  seenOrder = NO_CELLS;
-  /** The fields the node's spreads can set. */
-  spread = NO_CELLS;
-  spreadCount = 0;
-  /** A template node's default entries: field, node and flags, flags `-1` for a static. */
-  defaultField = NO_CELLS;
-  defaultNode = NO_CELLS;
-  defaultFlags = new Float64Array(0);
-  defaultCount = 0;
-  /** Whether the buffers are small enough to keep for another check. */
-  kept() {
-    return this.entryNode.length <= SPARE_MAX && this.seenField.length <= SPARE_MAX && this.childStart.length <= SPARE_MAX && this.spread.length <= SPARE_MAX && this.stack.length <= SPARE_MAX;
-  }
-  /**
-   * Makes room for a template node of `entries` entries whose node has `items` properties and
-   * content items, and empties the entry list.
-   */
-  reserve(entries, items) {
-    if (this.entryNode.length < entries) {
-      const room = Math.max(entries, this.entryNode.length * 2, 16);
-      this.entryNode = new Uint32Array(room);
-      this.entryKind = new Uint8Array(room);
-      this.entryIndex = new Uint32Array(room);
-      this.entryUsed = new Uint8Array(room);
-      this.order = new Uint32Array(room);
-      this.ordinals = new Uint32Array(room);
-      this.defaultField = new Uint32Array(room);
-      this.defaultNode = new Uint32Array(room);
-      this.defaultFlags = new Float64Array(room);
-    }
-    const seen = entries + items + 1;
-    if (this.seenField.length < seen) {
-      const room = Math.max(seen, this.seenField.length * 2, 16);
-      this.plain = new Uint32Array(room);
-      this.seenField = new Uint32Array(room);
-      this.seenPosition = new Uint32Array(room);
-      this.seenOrder = new Uint32Array(room);
-    }
-    this.entryCount = 0;
-  }
-  addEntry(held, kind, index) {
-    const entry = this.entryCount;
-    this.order[entry] = entry;
-    this.entryNode[entry] = held;
-    this.entryKind[entry] = kind;
-    this.entryIndex[entry] = index;
-    this.entryUsed[entry] = 0;
-    this.entryCount = entry + 1;
-  }
-  /** Adds the fields of a spread hole's list to the fields the node's spreads can set. */
-  addSpread(list) {
-    const count = this.spreadCount + list.length;
-    if (this.spread.length < count) {
-      const grown = new Uint32Array(Math.max(count, this.spread.length * 2, 16));
-      grown.set(this.spread.subarray(0, this.spreadCount));
-      this.spread = grown;
-    }
-    this.spread.set(list, this.spreadCount);
-    this.spreadCount = count;
-  }
-  /** The entry that holds node `held`, when it is not used yet, or `-1`. */
-  lookup(held) {
-    const order = this.order;
-    const entryNode = this.entryNode;
-    let low = 0;
-    let high = this.entryCount;
-    while (low < high) {
-      const middle = low + high >>> 1;
-      const entry = order[middle];
-      const found = entryNode[entry];
-      if (found === held) {
-        return this.entryUsed[entry] !== 0 ? -1 : entry;
-      }
-      if (found < held) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return -1;
-  }
-};
-var SMALL_SORT = 32;
-function sortValues(values, count) {
-  if (count > SMALL_SORT) {
-    values.subarray(0, count).sort();
-    return;
-  }
-  for (let index = 1; index < count; index += 1) {
-    const value = values[index];
-    let at = index;
-    while (at > 0 && values[at - 1] > value) {
-      values[at] = values[at - 1];
-      at -= 1;
-    }
-    values[at] = value;
-  }
-}
-function sortBy(order, count, keys, more) {
-  if (count > SMALL_SORT) {
-    order.subarray(0, count).sort((left, right) => keys[left] - keys[right] || (more === void 0 ? 0 : more[left] - more[right]));
-    return;
-  }
-  for (let index = 1; index < count; index += 1) {
-    const place = order[index];
-    const key = keys[place];
-    let at = index;
-    while (at > 0) {
-      const before = order[at - 1];
-      const beforeKey = keys[before];
-      if (beforeKey < key || beforeKey === key && (more === void 0 || more[before] <= more[place])) {
-        break;
-      }
-      order[at] = before;
-      at -= 1;
-    }
-    order[at] = place;
-  }
-}
-function entryCell(template, scratch, entry, which) {
-  const index = scratch.entryIndex[entry];
-  switch (scratch.entryKind[entry]) {
-    case STATIC_ENTRY:
-      return template.statics[index * STATIC_CELLS + which];
-    case HOLE_ENTRY:
-      return template.holes[index * HOLE_CELLS + 2 + which];
-    default:
-      return template.tnodes[index * TNODE_CELLS + 3 + which];
-  }
-}
-function checkField(field, shape, declared, isComponent) {
-  if ((field & RESERVED_FIELD_BIT) !== 0) {
-    refuse(`field reference ${hex(field)} sets bit 31`);
-  }
-  if ((field & HANDLER_FIELD) !== 0 && !isComponent) {
-    refuse(`field reference ${hex(field)} sets the handler bit on a node that is not a component`);
-  }
-  const within = shape !== void 0 ? (field & ~HANDLER_FIELD) >>> 0 < shape.names : declared !== void 0 ? declared.holds(field) : true;
-  if (!within) {
-    refuse(`field reference ${hex(field)} is outside the field list`);
-  }
-}
-function holds(sorted, count, value) {
-  let low = 0;
-  let high = count;
-  while (low < high) {
-    const middle = low + high >>> 1;
-    const found = sorted[middle];
-    if (found === value) {
-      return true;
-    }
-    if (found < value) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  return false;
-}
-function validateTemplate(context, shapes, template, covered, scratch, failed) {
-  const nodes = context.nodes;
-  if (template.declaration >= context.declarations.count) {
-    refuse(`declaration ${template.declaration} is out of range`);
-  }
-  if (template.case !== NONE2) {
-    const declaration = context.image.entry("declarations", template.declaration);
-    const isUnion = declaration[0] === declarationKinds.union;
-    if (!isUnion || template.case >= (declaration[2] ?? 0)) {
-      refuse(`case ${template.case} is not a case of declaration ${template.declaration}`);
-    }
-  }
-  if (template.handler !== NONE2 && (template.handler >= nodes || context.kind(template.handler) !== nodeKinds.actionHandler)) {
-    refuse(`handler ${template.handler} is not an actionHandler node`);
-  }
-  const count = template.tnodeCount;
-  if (count === 0) {
-    refuse("the template has no template nodes");
-  }
-  const tnodes = template.tnodes;
-  if (tnodes[0] !== template.root) {
-    refuse("the root is not template node 0's node");
-  }
-  if (tnodes[2] !== NONE2 || tnodes[3] !== NONE2 || tnodes[4] !== NONE2) {
-    refuse("template node 0 has a parent");
-  }
-  const stack = scratch.stack;
-  stack.length = 0;
-  let statics = 0;
-  let holes = 0;
-  for (let k = 0; k < count; k += 1) {
-    const at = k * TNODE_CELLS;
-    if (tnodes[at] >= nodes) {
-      refuse(`template node ${k} names node ${tnodes[at]} out of range`);
-    }
-    if (k > 0) {
-      const parent = tnodes[at + 2];
-      if (parent === NONE2 || parent >= k || tnodes[at + 3] === NONE2) {
-        refuse(`template node ${k} does not follow a parent before it`);
-      }
-      while (stack[stack.length - 1] !== parent) {
-        if (stack.pop() === void 0) {
-          refuse(`template node ${k} is not in pre-order`);
-        }
-      }
-    }
-    stack.push(k);
-    if (tnodes[at + 5] !== statics || tnodes[at + 7] !== holes) {
-      refuse(`template node ${k}'s runs do not follow the runs before them`);
-    }
-    statics += tnodes[at + 6];
-    holes += tnodes[at + 8];
-    if (statics > NONE2 || holes > NONE2) {
-      refuse("a run overflows");
-    }
-  }
-  if (statics !== template.staticCount || holes !== template.holeCount) {
-    refuse("the template nodes' runs do not cover the static and hole lists");
-  }
-  if (scratch.childStart.length < count + 1) {
-    scratch.childStart = new Uint32Array(count + 1);
-    scratch.next = new Uint32Array(count + 1);
-    scratch.children = new Uint32Array(count);
-  }
-  const childStart = scratch.childStart;
-  childStart.fill(0, 0, count + 1);
-  for (let k = 1; k < count; k += 1) {
-    const parent = tnodes[k * TNODE_CELLS + 2];
-    childStart[parent + 1] = childStart[parent + 1] + 1;
-  }
-  for (let k = 0; k < count; k += 1) {
-    childStart[k + 1] = childStart[k + 1] + childStart[k];
-  }
-  const next = scratch.next;
-  next.set(childStart.subarray(0, count + 1));
-  const children = scratch.children;
-  for (let k = 1; k < count; k += 1) {
-    const parent = tnodes[k * TNODE_CELLS + 2];
-    children[next[parent]] = k;
-    next[parent] = next[parent] + 1;
-  }
-  for (let k = 0; k < count; k += 1) {
-    const node = tnodes[k * TNODE_CELLS];
-    if (covered !== void 0 && covered[node] < 255) {
-      covered[node] = covered[node] + 1;
-    }
-    failed.node = node;
-    try {
-      validateTnode(context, shapes, template, k, scratch);
-    } catch (error) {
-      if (error instanceof Refusal) {
-        throw new Refusal(`template node ${k} (node ${node}): ${error.message}`);
-      }
-      throw error;
-    }
-  }
-}
-function validateTnode(context, shapes, template, k, scratch) {
-  const nodes = context.nodes;
-  const names = context.names;
-  const pool = context.pool;
-  const tnodes = template.tnodes;
-  const staticCells = template.statics;
-  const holeCells = template.holes;
-  const at = k * TNODE_CELLS;
-  const node = tnodes[at];
-  const shapeIndex = tnodes[at + 1];
-  const staticStart = tnodes[at + 5];
-  const staticEnd = staticStart + tnodes[at + 6];
-  const holeStart = tnodes[at + 7];
-  const holeEnd = holeStart + tnodes[at + 8];
-  if (context.class(node) === NOT_CONSTRUCTION || !context.parts(node)) {
-    refuse("the node is not a construction");
-  }
-  const partsKind = context.partsKind;
-  const partsName = context.partsName;
-  const propertiesAt2 = context.propertiesAt;
-  const propertyCount = context.propertyCount;
-  const contentAt2 = context.contentAt;
-  const contentCount = context.contentCount;
-  if (k === 0 && (context.classes[node] & ITEM) !== 0) {
-    refuse(`the root, node ${node}, is a property value or content item of another construction`);
-  }
-  const target = context.target(node);
-  const isComponent = partsKind === nodeKinds.component;
-  const declared = target.kind === "declared" ? target.declared : void 0;
-  const unseen = target.kind === "unseen";
-  let shape;
-  if (partsKind === nodeKinds.element) {
-    shape = shapes[shapeIndex];
-    if (shape === void 0) {
-      refuse("an element has no shape");
-    }
-    if (shape.tag !== context.string(partsName)) {
-      refuse("the shape is not the shape of the element's tag");
-    }
-  } else if (shapeIndex !== NONE2) {
-    refuse("a node that is not an element names a shape");
-  }
-  let previousField = -1;
-  let previousPosition = -1;
-  for (let index = staticStart; index < staticEnd; index += 1) {
-    const field = staticCells[index * STATIC_CELLS];
-    const position = staticCells[index * STATIC_CELLS + 1];
-    const entryNode2 = staticCells[index * STATIC_CELLS + 2];
-    checkField(field, shape, declared, isComponent);
-    if (entryNode2 >= nodes) {
-      refuse(`static entry ${index} names a node out of range`);
-    }
-    validateStaticNode(context, index, entryNode2, position !== NONE2);
-    if (declared !== void 0) {
-      const facts = declared.field(field);
-      if (facts !== void 0 && facts.item === ItemKind.Primitive && facts.primitive === names.float32 && context.kind(entryNode2) === nodeKinds.number && !context.isFloat32Value(entryNode2)) {
-        refuse(`static entry ${index}: node ${entryNode2} is not a value a float32 field takes`);
-      }
-      if (declared.linked && facts !== void 0) {
-        const literal = context.literal(entryNode2);
-        if (literal === void 0 || !literalIsValue(names, literal, facts)) {
-          refuse(`static entry ${index}: node ${entryNode2} is not the value of field ${field} at its type`);
-        }
-      }
-    }
-    if (previousField > field || previousField === field && previousPosition >= position) {
-      refuse(`static entry ${index} is not after the one before it by field and position`);
-    }
-    previousField = field;
-    previousPosition = position;
-  }
-  for (let index = holeStart; index < holeEnd; index += 1) {
-    const cell2 = index * HOLE_CELLS;
-    const kind = holeCells[cell2];
-    const field = holeCells[cell2 + 2];
-    const position = holeCells[cell2 + 3];
-    const holeNode = holeCells[cell2 + 4];
-    const extra = holeCells[cell2 + 5];
-    if (holeCells[cell2 + 1] !== k) {
-      refuse(`hole ${index} names another template node`);
-    }
-    if (holeNode !== NONE2 && holeNode >= nodes) {
-      refuse(`hole ${index} names a node out of range`);
-    }
-    switch (kind) {
-      case holeKinds.value:
-      case holeKinds.items:
-        checkField(field, shape, declared, isComponent);
-        if (holeNode === NONE2 || extra !== 0) {
-          refuse(`hole ${index} has no node or carries flags`);
-        }
-        if (context.class(holeNode) === CONSTRUCTION) {
-          refuse(`hole ${index} names node ${holeNode}, a construction, which belongs in a template node`);
-        }
-        break;
-      case holeKinds.default:
-        checkField(field, shape, declared, isComponent);
-        if ((extra & ~CONDITIONAL) !== 0 || position !== NONE2) {
-          refuse(`default hole ${index} has a position or unknown flags`);
-        }
-        break;
-      case holeKinds.spread: {
-        if (field !== NONE2 || holeNode === NONE2) {
-          refuse(`spread hole ${index} names a field or no node`);
-        }
-        const fields = template.lists[extra];
-        if (fields === void 0) {
-          refuse(`spread hole ${index}'s field list is out of range`);
-        }
-        for (let listed = 0; listed < fields.length; listed += 1) {
-          checkField(fields[listed], shape, declared, isComponent);
-        }
-        break;
-      }
-      default:
-        refuse(`hole ${index} is of kind ${kind}, which is not one`);
-    }
-  }
-  const childrenStart = scratch.childStart[k];
-  const childrenEnd = scratch.childStart[k + 1];
-  scratch.reserve(staticEnd - staticStart + (holeEnd - holeStart) + (childrenEnd - childrenStart), propertyCount + contentCount);
-  const entryNode = scratch.entryNode;
-  const entryKind = scratch.entryKind;
-  const entryIndex = scratch.entryIndex;
-  const entryUsed = scratch.entryUsed;
-  const order = scratch.order;
-  for (let index = staticStart; index < staticEnd; index += 1) {
-    scratch.addEntry(staticCells[index * STATIC_CELLS + 2], STATIC_ENTRY, index);
-  }
-  for (let index = holeStart; index < holeEnd; index += 1) {
-    const held = holeCells[index * HOLE_CELLS + 4];
-    if (held !== NONE2) {
-      scratch.addEntry(held, HOLE_ENTRY, index);
-    }
-  }
-  const children = scratch.children;
-  for (let child = childrenStart; child < childrenEnd; child += 1) {
-    scratch.addEntry(tnodes[children[child] * TNODE_CELLS], CHILD_ENTRY, children[child]);
-  }
-  const entryCount = scratch.entryCount;
-  sortBy(order, entryCount, entryNode, void 0);
-  for (let index = 1; index < entryCount; index += 1) {
-    if (entryNode[order[index - 1]] === entryNode[order[index]]) {
-      refuse(`node ${entryNode[order[index]]} is held by two entries`);
-    }
-  }
-  const ordinals = scratch.ordinals;
-  ordinals.fill(NONE2, 0, holeEnd - holeStart);
-  const plain = scratch.plain;
-  const seenField = scratch.seenField;
-  const seenPosition = scratch.seenPosition;
-  let plainCount = 0;
-  let seenCount = 0;
-  scratch.spreadCount = 0;
-  for (let position = 0; position < propertyCount; position += 1) {
-    const name = context.string(pool[propertiesAt2 + position * 2]);
-    const value = pool[propertiesAt2 + position * 2 + 1];
-    if (name === names.spread) {
-      const entry2 = scratch.lookup(value);
-      if (entry2 === -1 || entryKind[entry2] !== HOLE_ENTRY || holeCells[entryIndex[entry2] * HOLE_CELLS] !== holeKinds.spread || holeCells[entryIndex[entry2] * HOLE_CELLS + 3] !== position) {
-        refuse(`property ${position} is not one spread hole`);
-      }
-      entryUsed[entry2] = 1;
-      const index = entryIndex[entry2];
-      ordinals[index - holeStart] = position;
-      const list = template.lists[holeCells[index * HOLE_CELLS + 5]];
-      scratch.addSpread(list);
-      if (!unseen) {
-        const bagNames = [];
-        context.bagNames(value, bagNames);
-        const expected2 = [];
-        const listed = /* @__PURE__ */ new Set();
-        for (const bagName of bagNames) {
-          const field2 = shape !== void 0 ? shape.byName.get(bagName) : declared?.reference(bagName);
-          if (field2 === void 0) {
-            refuse(`a bag of property ${position} sets '${names.text(bagName)}', which names no field`);
-          }
-          if (!listed.has(field2)) {
-            listed.add(field2);
-            expected2.push(field2);
-          }
-        }
-        let same = list.length === expected2.length;
-        for (let item = 0; same && item < expected2.length; item += 1) {
-          same = list[item] === expected2[item];
-        }
-        if (!same) {
-          refuse(`spread hole ${index}'s field list is not the fields its bags set`);
-        }
-      }
-      continue;
-    }
-    const entry = scratch.lookup(value);
-    if (entry === -1 || entryKind[entry] === HOLE_ENTRY && holeCells[entryIndex[entry] * HOLE_CELLS] !== holeKinds.value) {
-      refuse(`property ${position} ('${names.text(name)}') is not held by one value entry`);
-    }
-    const field = entryCell(template, scratch, entry, 0);
-    if (entryCell(template, scratch, entry, 1) !== NONE2) {
-      refuse(`property ${position} has a content position`);
-    }
-    const expected = shape !== void 0 ? shape.byName.get(name) : declared?.reference(name);
-    if (expected !== void 0 && expected !== field) {
-      refuse(`property ${position} ('${names.text(name)}') is field ${hex(expected)}, not ${hex(field)}`);
-    }
-    if (expected === void 0 && !unseen) {
-      refuse(`property ${position} ('${names.text(name)}') names no field`);
-    }
-    plain[plainCount] = field;
-    plainCount += 1;
-    seenField[seenCount] = field;
-    seenPosition[seenCount] = NONE2;
-    seenCount += 1;
-    entryUsed[entry] = 1;
-    if (entryKind[entry] === HOLE_ENTRY) {
-      ordinals[entryIndex[entry] - holeStart] = position;
-    }
-  }
-  if (contentCount > 0) {
-    let contentField;
-    let contentMany = false;
-    if (shape !== void 0) {
-      contentField = shape.byName.get(names.content);
-      if (contentField === void 0) {
-        refuse("the element's shape has no content");
-      }
-      contentMany = true;
-    } else if (declared !== void 0) {
-      if (declared.contentField === -1) {
-        refuse("the node has content but its declaration no content field");
-      }
-      contentField = declared.contentField;
-      contentMany = declared.contentMany;
-    }
-    const single = contentCount === 1;
-    let contentReference = contentField;
-    for (let position = 0; position < contentCount; position += 1) {
-      const entry = scratch.lookup(pool[contentAt2 + position]);
-      const holeKind = entry !== -1 && entryKind[entry] === HOLE_ENTRY ? holeCells[entryIndex[entry] * HOLE_CELLS] : -1;
-      if (entry === -1 || holeKind !== -1 && holeKind !== holeKinds.value && holeKind !== holeKinds.items) {
-        refuse(`content item ${position} is not held by one content entry`);
-      }
-      const field = entryCell(template, scratch, entry, 0);
-      const entryPosition = entryCell(template, scratch, entry, 1);
-      const positioned = contentField !== void 0 ? contentMany || !single : entryPosition !== NONE2 || !single;
-      if (entryPosition !== (positioned ? position : NONE2)) {
-        refuse(`content item ${position} is at the wrong position`);
-      }
-      if (holeKind !== -1) {
-        const items = holeKind === holeKinds.items;
-        if (items !== positioned) {
-          refuse(`content item ${position} is a ${items ? "items" : "value"} hole where the other kind belongs`);
-        }
-        ordinals[entryIndex[entry] - holeStart] = propertyCount + position;
-      }
-      contentReference ??= field;
-      if (contentReference !== field) {
-        refuse(`content item ${position} is not in the content field`);
-      }
-      seenField[seenCount] = field;
-      seenPosition[seenCount] = entryPosition;
-      seenCount += 1;
-      entryUsed[entry] = 1;
-    }
-    if (contentReference !== void 0) {
-      plain[plainCount] = contentReference;
-      plainCount += 1;
-    }
-  }
-  sortValues(plain, plainCount);
-  for (let index = 1; index < plainCount; index += 1) {
-    if (plain[index - 1] === plain[index]) {
-      refuse(`field ${hex(plain[index])} is set twice`);
-    }
-  }
-  const spreadSet = scratch.spread;
-  const spreadCount = scratch.spreadCount;
-  sortValues(spreadSet, spreadCount);
-  for (let index = 0; index < entryCount; index += 1) {
-    const entry = order[index];
-    if (entryUsed[entry] !== 0) {
-      continue;
-    }
-    if (entryKind[entry] === CHILD_ENTRY) {
-      refuse(`child template node ${entryIndex[entry]} holds no property or content item`);
-    }
-    if (entryKind[entry] === HOLE_ENTRY && holeCells[entryIndex[entry] * HOLE_CELLS] !== holeKinds.default) {
-      refuse(`hole ${entryIndex[entry]} holds no property or content item`);
-    }
-  }
-  let lastOrdinal = -1;
-  let lastDefault = -1;
-  for (let index = holeStart; index < holeEnd; index += 1) {
-    if (holeCells[index * HOLE_CELLS] === holeKinds.default) {
-      const field = holeCells[index * HOLE_CELLS + 2];
-      if (lastDefault >= field) {
-        refuse(`default hole ${index} is not after the default hole before it by field`);
-      }
-      lastDefault = field;
-    } else {
-      const ordinal = ordinals[index - holeStart];
-      if (lastDefault !== -1 || lastOrdinal >= ordinal) {
-        refuse(`hole ${index} is out of the order of the entries the holes hold`);
-      }
-      lastOrdinal = ordinal;
-    }
-  }
-  const defaultField = scratch.defaultField;
-  const defaultNode = scratch.defaultNode;
-  const defaultFlags = scratch.defaultFlags;
-  let defaultCount = 0;
-  for (let index = 0; index < entryCount; index += 1) {
-    const entry = order[index];
-    if (entryKind[entry] === STATIC_ENTRY && entryUsed[entry] === 0) {
-      const cell2 = entryIndex[entry] * STATIC_CELLS;
-      defaultField[defaultCount] = staticCells[cell2];
-      defaultNode[defaultCount] = staticCells[cell2 + 2];
-      defaultFlags[defaultCount] = -1;
-      defaultCount += 1;
-    }
-  }
-  for (let index = holeStart; index < holeEnd; index += 1) {
-    if (holeCells[index * HOLE_CELLS] === holeKinds.default) {
-      defaultField[defaultCount] = holeCells[index * HOLE_CELLS + 2];
-      defaultNode[defaultCount] = holeCells[index * HOLE_CELLS + 4];
-      defaultFlags[defaultCount] = holeCells[index * HOLE_CELLS + 5];
-      defaultCount += 1;
-    }
-  }
-  scratch.defaultCount = defaultCount;
-  for (let index = 0; index < defaultCount; index += 1) {
-    const field = defaultField[index];
-    if (holds(plain, plainCount, field)) {
-      refuse(`field ${hex(field)} has a default entry and another entry`);
-    }
-    seenField[seenCount] = field;
-    seenPosition[seenCount] = NONE2;
-    seenCount += 1;
-    const flags = defaultFlags[index];
-    const conditional = flags !== -1 && (flags & CONDITIONAL) !== 0;
-    if (holds(spreadSet, spreadCount, field) !== conditional) {
-      refuse(`the default of field ${hex(field)} is ${conditional ? "" : "not "}conditional where a spread ${conditional ? "cannot" : "can"} set it`);
-    }
-  }
-  const seenOrder = scratch.seenOrder;
-  for (let index = 0; index < seenCount; index += 1) {
-    seenOrder[index] = index;
-  }
-  sortBy(seenOrder, seenCount, seenField, seenPosition);
-  for (let index = 1; index < seenCount; index += 1) {
-    const before = seenOrder[index - 1];
-    const after = seenOrder[index];
-    if (seenField[before] === seenField[after] && seenPosition[before] === seenPosition[after]) {
-      refuse(`field ${hex(seenField[after])} at ${hex(seenPosition[after])} has two entries`);
-    }
-  }
-  if (shape !== void 0) {
-    if (defaultCount > 0) {
-      refuse("an element has a default entry");
-    }
-  } else if (declared === void 0) {
-    linkedDefaults(scratch);
-  } else if (declared.update) {
-    if (defaultCount > 0) {
-      refuse("an update record has a default entry");
-    }
-  } else {
-    if (declared.linked) {
-      linkedDefaults(scratch);
-    }
-    const byField = scratch.seenOrder;
-    for (let index = 0; index < defaultCount; index += 1) {
-      byField[index] = index;
-    }
-    sortBy(byField, defaultCount, defaultField, void 0);
-    let expected = 0;
-    const defaulted = declared.defaulted;
-    for (let index = 0; index < defaulted.length; index += 1) {
-      const field = defaulted[index];
-      if (holds(plain, plainCount, field)) {
-        continue;
-      }
-      expected += 1;
-      let low = 0;
-      let high = defaultCount;
-      while (low < high) {
-        const middle = low + high >>> 1;
-        if (defaultField[byField[middle]] < field) {
-          low = middle + 1;
-        } else {
-          high = middle;
-        }
-      }
-      const found = low < defaultCount ? byField[low] : -1;
-      if (found === -1 || defaultField[found] !== field) {
-        refuse(`defaulted field ${field} is left out with 0 default entries`);
-      }
-      const facts = declared.fields[field];
-      if (!declared.linked && !(facts.default === FieldDefault.Local && facts.defaultNode === defaultNode[found])) {
-        refuse(`the default entry of field ${field} is not its declared default`);
-      }
-    }
-    if (defaultCount !== expected) {
-      refuse("a default entry names a field that is set or has no default");
-    }
-  }
-}
-function linkedDefaults(scratch) {
-  for (let index = 0; index < scratch.defaultCount; index += 1) {
-    if (scratch.defaultFlags[index] === -1 || scratch.defaultNode[index] !== NONE2) {
-      refuse("a linked declaration's default is not a default hole with node none");
-    }
-  }
-}
-function validateStaticNode(context, entry, index, positioned) {
-  switch (context.kind(index)) {
-    case nodeKinds.bool:
-    case nodeKinds.string:
-    case nodeKinds.number:
-      return;
-    case nodeKinds.array:
-      if (context.cell(index, 1) !== 0) {
-        break;
-      }
-      if (positioned) {
-        refuse(`static entry ${entry}: node ${index} is an empty array, which yields no item, at a content position`);
-      }
-      return;
-    case nodeKinds.unionCase:
-      if (context.class(index) === CONSTRUCTION) {
-        refuse(`static entry ${entry}: node ${index} is a union case that is not constant`);
-      }
-      return;
-    default:
-      break;
-  }
-  refuse(`static entry ${entry}: node ${index} is not a literal`);
-}
+// dist/src/environment.js
+var environment_exports = {};
+__export(environment_exports, {
+  NxEnvironment: () => NxEnvironment,
+  addInput: () => addInput,
+  addUse: () => addUse,
+  beginEnvironment: () => beginEnvironment,
+  bundleEntriesOf: () => bundleEntriesOf,
+  capturedOverrides: () => capturedOverrides,
+  derivedOf: () => derivedOf,
+  derivedResult: () => derivedResult,
+  enterKept: () => enterKept,
+  environment: () => environment,
+  environmentByHostName: () => environmentByHostName,
+  environmentField: () => environmentField,
+  environmentIndex: () => environmentIndex,
+  environmentValueOf: () => environmentValueOf,
+  evalEnvironmentBundle: () => evalEnvironmentBundle,
+  evalEnvironmentProvide: () => evalEnvironmentProvide,
+  evalEnvironmentRead: () => evalEnvironmentRead,
+  inEnvironment: () => inEnvironment,
+  newEnvironmentState: () => newEnvironmentState,
+  newTrack: () => newTrack,
+  nodeChildren: () => nodeChildren,
+  overrideEntry: () => overrideEntry,
+  placeSets: () => placeSets,
+  provideCells: () => provideCells,
+  pushEnvironmentLayer: () => pushEnvironmentLayer,
+  pushedTouches: () => pushedTouches,
+  resolvedVariant: () => resolvedVariant,
+  rootEnvironment: () => rootEnvironment,
+  slotsRead: () => slotsRead,
+  stampEnvironment: () => stampEnvironment,
+  withCapturedOverrides: () => withCapturedOverrides,
+  withRunEnvironment: () => withRunEnvironment,
+  withoutEnvironment: () => withoutEnvironment
+});
 
-// dist/src/image.js
-var NX_IR_SCHEMA_VERSION = 6;
-var NX_IR_RUNTIME_ABI = "nx-ir-runtime-v2";
-var NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1 = "conditional-properties-v1";
-var NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1 = "standard-math-v1";
-var NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1 = "update-records-v1";
-var NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1 = "property-unions-v1";
-var NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1 = "update-intrinsics-v1";
-var NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1 = "action-handlers-v1";
-var NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1 = "function-values-v1";
-var NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1 = "function-reference-type-v1";
-var NX_IR_REQUIRED_FEATURE_RANGES_V1 = "ranges-v1";
-var NX_IR_REQUIRED_FEATURE_KEYS_V1 = "keys-v1";
-var NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1 = "occurrence-v1";
-var NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1 = "constraints-v1";
-var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1 = "environment-v1";
-var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2 = "environment-v2";
-var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
-var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
-var NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
-var FOR_KEY_CELL = 7;
-var NX_IR_FLAGGED = 2147483648;
-var knownFeatures = /* @__PURE__ */ new Set([
-  "standard-color-v2",
-  NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
-  NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
-  NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
-  NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
-  NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
-  NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
-  NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
-  NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
-  NX_IR_REQUIRED_FEATURE_RANGES_V1,
-  NX_IR_REQUIRED_FEATURE_KEYS_V1,
-  NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
-  NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
-  NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
-  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
-  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
-  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
-  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4
-]);
-var NX_IR_NONE = 4294967295;
-var magic = 1380538446;
-var headerLength = 16;
-var directoryEntryLength = 12;
-var sectionKinds = {
-  strings: 0,
-  module: 1,
-  types: 2,
-  constants: 3,
-  nodes: 4,
-  declarations: 5,
-  debug: 6,
-  /** The templates section (`ir-templates`), which describes the node table's constructions. */
-  templates: 7
-};
-var tableSections = {
-  types: sectionKinds.types,
-  constants: sectionKinds.constants,
-  nodes: sectionKinds.nodes,
-  declarations: sectionKinds.declarations
-};
-var decoder2 = new TextDecoder();
-var NxIrImage = class _NxIrImage {
-  schemaVersion;
-  runtimeAbi;
-  requiredFeatures;
-  /** Slot `0` is the image's own module. */
-  modules;
-  functionEntrypoints;
-  componentEntrypoints;
-  #stringOffsets;
-  #stringBytes;
-  #strings;
-  #tables;
-  /** The views {@link entry} made, by table and index. */
-  #views = {};
-  #declarationSpans;
-  #nodeSpans;
-  #sourceBytes;
-  #templates;
-  #source;
-  constructor(schemaVersion, strings, module, tables, debug, templates) {
-    this.schemaVersion = schemaVersion;
-    this.#stringOffsets = strings.offsets;
-    this.#stringBytes = strings.bytes;
-    this.#strings = new Array(strings.offsets.length - 1);
-    this.runtimeAbi = module.runtimeAbi;
-    this.requiredFeatures = module.requiredFeatures;
-    this.modules = module.modules;
-    this.functionEntrypoints = module.functionEntrypoints;
-    this.componentEntrypoints = module.componentEntrypoints;
-    this.#tables = tables;
-    this.#declarationSpans = debug?.declarationSpans;
-    this.#nodeSpans = debug?.nodeSpans;
-    this.#sourceBytes = debug?.sourceBytes;
-    this.#templates = templates;
-  }
-  /**
-   * Opens an image, reporting what is wrong with it as diagnostics. A view whose byte offset is
-   * not a multiple of four is copied first, since the tables are read as 32-bit cells.
-   */
-  static open(input, diagnostics) {
-    const bytes = alignedBytes(input);
-    const fail2 = (message) => {
-      diagnostics.push(diagnostic("nx-ir-malformed", `NX IR image is malformed: ${message}.`));
-      return void 0;
-    };
-    if (bytes.byteLength < headerLength) {
-      if (bytes.byteLength < 4 || cellAt(bytes, 0) !== magic) {
-        diagnostics.push(diagnostic("nx-ir-format", "The input is not an NX IR image."));
-        return void 0;
-      }
-      return fail2("the header is cut short");
-    }
-    if (cellAt(bytes, 0) !== magic) {
-      diagnostics.push(diagnostic("nx-ir-format", "The input is not an NX IR image."));
-      return void 0;
-    }
-    const schemaVersion = cellAt(bytes, 4);
-    if (schemaVersion !== NX_IR_SCHEMA_VERSION) {
-      diagnostics.push(diagnostic("nx-ir-schema-version", `NX IR schema version ${schemaVersion} is not supported; this runtime reads schema version ${NX_IR_SCHEMA_VERSION}.`));
-      return void 0;
-    }
-    const total = cellAt(bytes, 8);
-    if (total !== bytes.byteLength) {
-      return fail2(`the header says the image is ${total} bytes but ${bytes.byteLength} were given`);
-    }
-    const directoryCount = cellAt(bytes, 12);
-    const directoryEnd = headerLength + directoryCount * directoryEntryLength;
-    if (directoryEnd > bytes.byteLength) {
-      return fail2(`the directory of ${directoryCount} entries does not fit the image`);
-    }
-    const sections = /* @__PURE__ */ new Map();
-    for (let entry = 0; entry < directoryCount; entry += 1) {
-      const at = headerLength + entry * directoryEntryLength;
-      const kind = cellAt(bytes, at);
-      const offset = cellAt(bytes, at + 4);
-      const length = cellAt(bytes, at + 8);
-      if (offset % 4 !== 0 || length % 4 !== 0) {
-        return fail2(`section ${kind} is not four-byte aligned`);
-      }
-      if (offset < directoryEnd || offset + length > bytes.byteLength) {
-        return fail2(`section ${kind} lies outside the image`);
-      }
-      if (kind > sectionKinds.templates) {
-        continue;
-      }
-      if (sections.has(kind)) {
-        return fail2(`section ${kind} is listed twice`);
-      }
-      sections.set(kind, bytes.subarray(offset, offset + length));
-    }
-    for (const kind of [sectionKinds.strings, sectionKinds.module, ...Object.values(tableSections)]) {
-      if (!sections.has(kind)) {
-        return fail2(`section ${kind} is missing`);
-      }
-    }
-    const strings = readStrings(sections.get(sectionKinds.strings), fail2);
-    if (strings === void 0) {
-      return void 0;
-    }
-    const stringCount = strings.offsets.length - 1;
-    const tables = {};
-    for (const table of Object.keys(tableSections)) {
-      const cells = readTable(sections.get(tableSections[table]), table, fail2);
-      if (cells === void 0) {
-        return void 0;
-      }
-      tables[table] = cells;
-    }
-    const module = readModule(sections.get(sectionKinds.module), stringCount, tables.declarations.count, fail2);
-    if (module === void 0) {
-      return void 0;
-    }
-    const stringAt = (index) => {
-      const start = strings.offsets[index];
-      return decoder2.decode(strings.bytes.subarray(start, strings.offsets[index + 1]));
-    };
-    const debugSection = sections.get(sectionKinds.debug);
-    const debug = debugSection === void 0 ? void 0 : readDebug(debugSection, tables.declarations.count, tables.nodes.count, fail2);
-    if (debugSection !== void 0 && debug === void 0) {
-      return void 0;
-    }
-    const templatesSection = sections.get(sectionKinds.templates);
-    const templates = templatesSection === void 0 ? void 0 : readTemplatesSection(cellsOf(templatesSection));
-    if (typeof templates === "string") {
-      diagnostics.push(templatesDiagnostic(templates));
-      return void 0;
-    }
-    return new _NxIrImage(schemaVersion, strings, {
-      runtimeAbi: stringAt(module.runtimeAbi),
-      requiredFeatures: Array.from(module.features, stringAt),
-      modules: Array.from({ length: module.modules.length / 4 }, (_, slot) => ({
-        identity: stringAt(module.modules[slot * 4]),
-        version: stringAt(module.modules[slot * 4 + 1]),
-        fingerprint: (BigInt(module.modules[slot * 4 + 2]) | BigInt(module.modules[slot * 4 + 3]) << 32n).toString()
-      })),
-      functionEntrypoints: module.functionEntrypoints,
-      componentEntrypoints: module.componentEntrypoints
-    }, tables, debug, templates);
-  }
-  /** The number of strings in the string table. */
-  get stringCount() {
-    return this.#strings.length;
-  }
-  /** String `index`, decoded on first use. The index must be inside the table. */
-  string(index) {
-    let value = this.#strings[index];
-    if (value === void 0) {
-      const start = this.#stringOffsets[index];
-      value = decoder2.decode(this.#stringBytes.subarray(start, this.#stringOffsets[index + 1]));
-      this.#strings[index] = value;
-    }
-    return value;
-  }
-  /**
-   * The string table as the image holds it, for the runtime's own readers: string `index` is the
-   * bytes of `bytes` from `offsets[index]` to `offsets[index + 1]`, in UTF-8.
-   */
-  get stringTable() {
-    return { offsets: this.#stringOffsets, bytes: this.#stringBytes };
-  }
-  /** The number of entries in `table`. */
-  entryCount(table) {
-    return this.#tables[table].count;
-  }
-  /** Entry `index` of `table`, kind cell first, as a view over the pool. The index must be inside the table. */
-  entry(table, index) {
-    const { offsets, pool, count } = this.#tables[table];
-    if (!(index >= 0 && index < count)) {
-      return pool.subarray(offsets[index], offsets[index + 1]);
-    }
-    const views = this.#views[table] ??= new Array(count);
-    return views[index] ??= pool.subarray(offsets[index], offsets[index + 1]);
-  }
-  /**
-   * The offsets and the pool of `table`, for the runtime's own readers of it: entry `index` is the
-   * cells of the pool from `offsets[index]` to `offsets[index + 1]`.
-   */
-  cells(table) {
-    return this.#tables[table];
-  }
-  /** Whether the image carries the templates section. */
-  get hasTemplates() {
-    return this.#templates !== void 0;
-  }
-  /**
-   * The templates section's two tables, for the runtime's own reader of them; `undefined` without
-   * the section. Preparing the module checks every entry.
-   */
-  get templatesSection() {
-    return this.#templates;
-  }
-  /** The number of templates, or `0` without the section. */
-  get templateCount() {
-    return this.#templates?.templates.count ?? 0;
-  }
-  /**
-   * Template `index`, its cells read in place: `declaration, case, handler, root`, then the
-   * counted lists of template nodes (nine cells each), static entries (three), holes (six) and
-   * spread field lists. `undefined` past the table's end or without the section.
-   */
-  template(index) {
-    const table = this.#templates?.templates;
-    if (table === void 0 || index >= table.count) {
-      return void 0;
-    }
-    return table.pool.subarray(table.offsets[index], table.offsets[index + 1]);
-  }
-  /**
-   * The template whose root is node `root`, found by binary search over the templates, which are
-   * sorted by root.
-   */
-  templateForRoot(root) {
-    const table = this.#templates?.templates;
-    if (table === void 0) {
-      return void 0;
-    }
-    let low = 0;
-    let high = table.count;
-    while (low < high) {
-      const middle = low + high >>> 1;
-      const at = table.pool[table.offsets[middle] + 3];
-      if (at === void 0) {
-        return void 0;
-      }
-      if (at === root) {
-        return middle;
-      }
-      if (at < root) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return void 0;
-  }
-  /** Whether the image carries its debug section. */
-  get hasDebug() {
-    return this.#sourceBytes !== void 0;
-  }
-  /** The module's source text, when the debug section is present. */
-  get source() {
-    if (this.#source === void 0 && this.#sourceBytes !== void 0) {
-      this.#source = decoder2.decode(this.#sourceBytes);
-    }
-    return this.#source;
-  }
-  /** The byte span of declaration `index` in the source, when the debug section records one. */
-  declarationSpan(index) {
-    return spanAt(this.#declarationSpans, index);
-  }
-  /** The byte span of node `index` in the source, when the debug section records one. */
-  nodeSpan(index) {
-    return spanAt(this.#nodeSpans, index);
-  }
-};
-function templatesDiagnostic(message) {
-  return diagnostic("nx-ir-templates", `NX IR image's templates section is malformed: ${message}.`);
-}
-function alignedBytes(input) {
-  if (input instanceof ArrayBuffer) {
-    return new Uint8Array(input);
-  }
-  if (input.byteOffset % 4 === 0) {
-    return input;
-  }
-  return input.slice();
-}
-function cellAt(bytes, offset) {
-  return (bytes[offset] | bytes[offset + 1] << 8 | bytes[offset + 2] << 16 | bytes[offset + 3] << 24) >>> 0;
-}
-function cellsOf(bytes, start = 0, end = bytes.byteLength) {
-  return new Uint32Array(bytes.buffer, bytes.byteOffset + start, (end - start) / 4);
-}
-function spanAt(spans, index) {
-  if (spans === void 0) {
-    return void 0;
-  }
-  const start = spans[index * 2];
-  const end = spans[index * 2 + 1];
-  if (start === void 0 || end === void 0 || start === NX_IR_NONE || end === NX_IR_NONE) {
-    return void 0;
-  }
-  return [start, end];
-}
-function readOffsets(bytes, what, fail2) {
-  if (bytes.byteLength < 4) {
-    return fail2(`the ${what} section is empty`);
-  }
-  const count = cellAt(bytes, 0);
-  const restStart = 4 + (count + 1) * 4;
-  if (restStart > bytes.byteLength) {
-    return fail2(`the ${what} offsets do not fit their section`);
-  }
-  const offsets = cellsOf(bytes, 4, restStart);
-  if (offsets[0] !== 0) {
-    return fail2(`the ${what} offsets do not start at zero`);
-  }
-  for (let index = 1; index < offsets.length; index += 1) {
-    if (offsets[index] < offsets[index - 1]) {
-      return fail2(`the ${what} offsets decrease`);
-    }
-  }
-  return { offsets, restStart };
-}
-function readStrings(bytes, fail2) {
-  const head = readOffsets(bytes, "string", fail2);
-  if (head === void 0) {
-    return void 0;
-  }
-  const blobLength = head.offsets[head.offsets.length - 1];
-  const padded = Math.ceil(blobLength / 4) * 4;
-  if (head.restStart + padded !== bytes.byteLength) {
-    return fail2(`the string blob is ${blobLength} bytes but its section leaves ${bytes.byteLength - head.restStart} for it`);
-  }
-  const blob = bytes.subarray(head.restStart, head.restStart + blobLength);
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(blob);
-  } catch {
-    return fail2("the string blob is not UTF-8");
-  }
-  for (const offset of head.offsets) {
-    if (offset < blobLength && (blob[offset] & 192) === 128) {
-      return fail2(`string offset ${offset} is inside a character`);
-    }
-  }
-  return { offsets: head.offsets, bytes: blob };
-}
-function readTable(bytes, table, fail2) {
-  const head = readOffsets(bytes, table, fail2);
-  if (head === void 0) {
-    return void 0;
-  }
-  const pool = cellsOf(bytes, head.restStart);
-  const end = head.offsets[head.offsets.length - 1];
-  if (end !== pool.length) {
-    return fail2(`the ${table} pool is ${pool.length} cells but its offsets end at ${end}`);
-  }
-  return { count: head.offsets.length - 1, offsets: head.offsets, pool };
-}
-function readModule(bytes, stringCount, declarationCount, fail2) {
-  const cells = cellsOf(bytes);
-  let position = 0;
-  const next = () => cells[position++];
-  const check2 = (what, index, count) => {
-    if (index === void 0 || index >= count) {
-      fail2(`${what} index ${String(index)} is out of range (the table has ${count})`);
-      return false;
-    }
-    return true;
-  };
-  const list = (what, count) => {
-    const length = next();
-    if (length === void 0 || position + length > cells.length) {
-      return fail2(`the ${what} list does not fit the module section`);
-    }
-    const items = cells.subarray(position, position + length);
-    position += length;
-    for (const item of items) {
-      if (!check2(what, item, count)) {
-        return void 0;
-      }
-    }
-    return items;
-  };
-  const runtimeAbi = next();
-  if (!check2("runtime ABI string", runtimeAbi, stringCount)) {
-    return void 0;
-  }
-  const features = list("required feature string", stringCount);
-  if (features === void 0) {
-    return void 0;
-  }
-  const moduleCount = next();
-  if (moduleCount === void 0 || moduleCount === 0) {
-    return fail2("the module table is empty");
-  }
-  if (position + moduleCount * 4 > cells.length) {
-    return fail2("the module table does not fit the module section");
-  }
-  const modules = cells.subarray(position, position + moduleCount * 4);
-  position += moduleCount * 4;
-  for (let slot = 0; slot < moduleCount; slot += 1) {
-    if (!check2("module identity string", modules[slot * 4], stringCount) || !check2("module version string", modules[slot * 4 + 1], stringCount)) {
-      return void 0;
-    }
-  }
-  const functionEntrypoints = list("function entrypoint declaration", declarationCount);
-  const componentEntrypoints = functionEntrypoints === void 0 ? void 0 : list("component entrypoint declaration", declarationCount);
-  if (functionEntrypoints === void 0 || componentEntrypoints === void 0) {
-    return void 0;
-  }
-  if (position !== cells.length) {
-    return fail2("the module section has cells after the entrypoints");
-  }
-  return { runtimeAbi, features, modules, functionEntrypoints, componentEntrypoints };
-}
-function readDebug(bytes, declarationCount, nodeCount, fail2) {
-  const cells = cellsOf(bytes);
-  let position = 0;
-  const spans = (what, expected) => {
-    const count = cells[position++];
-    if (count !== expected) {
-      return fail2(`the debug section has ${String(count)} ${what} spans for ${expected} ${what}s`);
-    }
-    if (position + count * 2 > cells.length) {
-      return fail2(`the ${what} spans do not fit the debug section`);
-    }
-    const items = cells.subarray(position, position + count * 2);
-    position += count * 2;
-    return items;
-  };
-  const declarationSpans = spans("declaration", declarationCount);
-  const nodeSpans = declarationSpans === void 0 ? void 0 : spans("node", nodeCount);
-  if (declarationSpans === void 0 || nodeSpans === void 0) {
-    return void 0;
-  }
-  const sourceLength = cells[position++];
-  const sourceStart = position * 4;
-  if (sourceLength === void 0 || sourceStart + Math.ceil(sourceLength / 4) * 4 !== bytes.byteLength) {
-    return fail2("the source does not fit the debug section");
-  }
-  const sourceBytes = bytes.subarray(sourceStart, sourceStart + sourceLength);
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(sourceBytes);
-  } catch {
-    return fail2("the source is not UTF-8");
-  }
-  return { declarationSpans, nodeSpans, sourceBytes };
-}
-var nodeKinds = {
-  bool: 1,
-  string: 2,
-  number: 3,
-  slot: 4,
-  reference: 5,
-  binary: 6,
-  unary: 7,
-  call: 8,
-  intrinsic: 9,
-  standardMath: 26,
-  standardColor: 27,
-  if: 10,
-  ifIs: 11,
-  array: 12,
-  for: 13,
-  member: 14,
-  record: 15,
-  unionCase: 16,
-  element: 17,
-  component: 18,
-  actionHandler: 19,
-  text: 20,
-  namedCall: 21,
-  forRange: 22,
-  /** `x?`: `[23, operand]`, true when the operand holds at least one item. */
-  exists: 23,
-  /** `x?.m`: `[24, receiver, str]`, the empty value when the receiver is empty and `x.m` otherwise. */
-  optionalMember: 24,
-  /** `x ?? y`: `[25, left, right]`, the left operand when it holds an item and the right one otherwise. */
-  coalesce: 25,
-  /** `[28, operand, type, site]`: the operand's value once every item of it lies in the type's interval. */
-  check: 28,
-  /** `[29, type]`: a pattern-list entry that matches a scrutinee in the type's interval. */
-  interval: 29,
-  /** `env.name`: `[30, ref]`, the environment value the reference names at the read. */
-  envRead: 30,
-  /** `provide overrides { body }`: `[31, overrides, body]`. */
-  envProvide: 31,
-  /** `<env.Update … />`: `[32, overrides, base?]`, the base's entries and the overrides as one bundle value. */
-  envUpdate: 32,
-  /** A markup formula: `[33, body]`, the `element` or `component` body run where its value is placed. */
-  envContent: 33
-};
-var textTypes = ["int", "int32", "int64", "float32", "float64", "boolean"];
-var typeKinds = { primitive: 0, nominal: 1, function: 4, seq: 5, anyFunction: 6, constrained: 7 };
-var constrainedFlags = { lowExclusive: 1, highExclusive: 2 };
-var numericTypes = ["int", "int32", "int64", "float32", "float64"];
-var occurrenceFlags = { empty: 1, many: 2 };
-var functionParamFlags = { content: 1, optional: 2 };
-var functionResultFlags = { optional: 1 };
-var constantKinds = { int: 0, bigint: 1, float: 2 };
-var declarationKinds = {
-  function: 0,
-  value: 1,
-  record: 2,
-  component: 3,
-  union: 4,
-  typeAlias: 5,
-  /** `env.name`: `[6, name, default, type]`. */
-  environment: 6,
-  /** The entry module's top-level provides: `[7, "$provides", provides]`. */
-  provides: 7
-};
-var binaryOperators = [
-  "add",
-  "sub",
-  "mul",
-  "div",
-  "idiv",
-  "mod",
-  "imod",
-  "concat",
-  "eq",
-  "ne",
-  "lt",
-  "le",
-  "gt",
-  "ge",
-  "and",
-  "or",
-  "fadd32",
-  "fsub32",
-  "fmul32",
-  "fdiv32"
-];
-var unaryOperators = ["neg", "not"];
-var intrinsicNames = ["apply", "merge", "diff", "changed"];
-var fieldFlags = { content: 1, required: 2 };
-var componentFlags = { abstract: 1, external: 2 };
-var NxIrRuntimeError = class extends Error {
-  diagnostics;
-  constructor(diagnostics) {
-    super(diagnostics.map((diagnostic2) => diagnostic2.message).join("; "));
-    this.name = "NxIrRuntimeError";
-    this.diagnostics = diagnostics;
-  }
-};
-function intervalAdmits(interval, value) {
-  if (Number.isNaN(value)) {
-    return false;
-  }
-  const { low, high } = interval;
-  const above = low === void 0 || (interval.lowExclusive ? value > low : value >= low);
-  const below = high === void 0 || (interval.highExclusive ? value < high : value <= high);
-  return above && below;
-}
-function intervalNumberText(interval, value) {
-  return interval.float32 ? float32Text(value) : String(value);
-}
-function intervalText(interval) {
-  const bound = (value) => {
-    if (interval.integer) {
-      return String(value);
-    }
-    const text = intervalNumberText(interval, value);
-    return /[.eNI]/.test(text) ? text : `${text}.0`;
-  };
-  const { low, high } = interval;
-  if (low !== void 0 && high !== void 0) {
-    if (!interval.lowExclusive) {
-      return `${bound(low)}${interval.highExclusive ? ".." : "..="}${bound(high)}`;
-    }
-    return `> ${bound(low)} && ${interval.highExclusive ? "<" : "<="} ${bound(high)}`;
-  }
-  if (low !== void 0) {
-    return `${interval.lowExclusive ? ">" : ">="} ${bound(low)}`;
-  }
-  if (high !== void 0) {
-    return `${interval.highExclusive ? "<" : "<="} ${bound(high)}`;
-  }
-  return "any value";
-}
-function numberConstant(image, index) {
-  const constant = image.entry("constants", index);
-  switch (constant[0]) {
-    case constantKinds.int:
-      return (constant[2] | 0) * 4294967296 + constant[1];
-    case constantKinds.float:
-      float64Cells[littleEndian ? 0 : 1] = constant[1];
-      float64Cells[littleEndian ? 1 : 0] = constant[2];
-      return float64View[0];
-    default:
-      return void 0;
-  }
-}
-function constrainedInterval(image, typeIndex) {
-  const entry = image.entry("types", typeIndex);
-  const base = image.string(image.entry("types", entry[1])[1]);
-  const end = (cell2) => cell2 === NX_IR_NONE ? void 0 : numberConstant(image, cell2);
-  const low = end(entry[2]);
-  const high = end(entry[3]);
-  return {
-    ...low === void 0 ? {} : { low },
-    ...high === void 0 ? {} : { high },
-    lowExclusive: (entry[4] & constrainedFlags.lowExclusive) !== 0,
-    highExclusive: (entry[4] & constrainedFlags.highExclusive) !== 0,
-    integer: base === "int" || base === "int32" || base === "int64",
-    float32: base === "float32"
-  };
-}
-function admitsEmpty(ty) {
-  return ty.kind === "seq" && ty.mayBeEmpty;
-}
-function admitsMany(ty) {
-  return ty.kind === "seq" && ty.mayBeMany;
-}
-function isObjectType(ty) {
-  return ty.kind === "primitive" && ty.name === "object";
-}
-function prepareNxIrModule(input) {
-  const result = tryPrepareNxIrModule(input);
-  if (!result.ok) {
-    throw new NxIrRuntimeError(result.diagnostics);
-  }
-  return result.value;
-}
-function tryPrepareNxIrModule(input) {
-  const diagnostics = [];
-  const image = NxIrImage.open(input, diagnostics);
-  if (image === void 0) {
-    return { ok: false, diagnostics };
-  }
-  if (image.runtimeAbi !== NX_IR_RUNTIME_ABI) {
-    diagnostics.push(diagnostic("nx-ir-runtime-abi", `NX IR runtime ABI '${image.runtimeAbi}' is not supported; this runtime implements '${NX_IR_RUNTIME_ABI}'.`));
-  }
-  for (const feature of image.requiredFeatures) {
-    if (!knownFeatures.has(feature)) {
-      diagnostics.push(diagnostic("nx-ir-required-feature", `Unsupported NX IR required feature '${feature}'.`));
-    }
-  }
-  if (diagnostics.length > 0) {
-    return { ok: false, diagnostics };
-  }
-  const reader = new TableReader(image, diagnostics);
-  reader.validate();
-  if (diagnostics.length > 0) {
-    return { ok: false, diagnostics };
-  }
-  const malformedTemplates = validateTemplates(image);
-  if (malformedTemplates !== void 0) {
-    return { ok: false, diagnostics: [templatesDiagnostic(malformedTemplates)] };
-  }
-  const own = image.modules[0];
-  const declarations = [];
-  const declarationsByName = /* @__PURE__ */ new Map();
-  const module = {
-    identity: own.identity,
-    version: own.version,
-    fingerprint: own.fingerprint,
-    artifact: image,
-    declarations,
-    declarationsByName,
-    functionEntrypoints: /* @__PURE__ */ new Map(),
-    componentEntrypoints: /* @__PURE__ */ new Map(),
-    externalReferences: reader.externalReferences,
-    nominalShapeSkeletons: /* @__PURE__ */ new Map()
-  };
-  for (let index = 0; index < image.entryCount("declarations"); index += 1) {
-    const declaration = reader.declaration(index, module);
-    declarations.push(declaration);
-    if (declarationsByName.has(declaration.name)) {
-      diagnostics.push(diagnostic("nx-ir-duplicate-declaration", `Module '${own.identity}' declares '${declaration.name}' twice.`));
-    }
-    declarationsByName.set(declaration.name, declaration);
-  }
-  for (const [slot, names] of reader.localReferences) {
-    if (slot !== 0) {
-      continue;
-    }
-    for (const name of names) {
-      if (!declarationsByName.has(name)) {
-        diagnostics.push(diagnostic("nx-ir-reference", `Module '${own.identity}' references its own declaration '${name}', which it does not declare.`));
-      }
-    }
-  }
-  const entrypoints = (indices, tag, target) => {
-    for (const index of indices) {
-      const declaration = declarations[index];
-      if (declaration === void 0 || declaration.kind.tag !== tag) {
-        diagnostics.push(diagnostic("nx-ir-entrypoint", `${tag} entrypoint ${index} is invalid.`));
-        continue;
-      }
-      target.set(declaration.name, declaration);
-    }
-  };
-  entrypoints(image.functionEntrypoints, "function", module.functionEntrypoints);
-  entrypoints(image.componentEntrypoints, "component", module.componentEntrypoints);
-  indexNominalShapes(declarations, module.nominalShapeSkeletons);
-  if (diagnostics.length > 0) {
-    return { ok: false, diagnostics };
-  }
-  return { ok: true, value: module };
-}
-function indexNominalShapes(declarations, target) {
-  const add = (skeleton) => {
-    const existing = target.get(skeleton.discriminator);
-    if (existing === void 0) {
-      target.set(skeleton.discriminator, [skeleton]);
-    } else {
-      existing.push(skeleton);
-    }
-  };
-  for (const declaration of declarations) {
-    const kind = declaration.kind;
-    if (kind.tag === "record") {
-      add({
-        discriminator: declaration.name,
-        declarationName: declaration.name,
-        fields: kind.fields,
-        bases: kind.bases,
-        isAbstract: kind.isAbstract
-      });
-    } else if (kind.tag === "union") {
-      for (const unionCase of kind.cases) {
-        if (unionCase.isConstant) {
-          continue;
-        }
-        add({
-          discriminator: `${declaration.name}.${unionCase.name}`,
-          declarationName: declaration.name,
-          fields: unionCase.fields,
-          bases: kind.bases,
-          isAbstract: false
-        });
-      }
-    }
-  }
-}
-var NODES = ["node"];
-var OPT_NODES = ["optNode"];
-var STRS = ["str"];
-var REFS = ["ref"];
-var PROPERTY = ["propertyName", "node"];
-var FIELD = ["str", "type", "optNode", "int"];
-var PARAM = ["str", "type", "int"];
-var DECLARED_PARAM = ["str", "type", "optNode", "int"];
-var ARM = [{ list: NODES }, "node"];
-var UNION_CASE = ["str", { list: FIELD }, "int"];
-var EMIT = ["str", "ref"];
-var OVERRIDE = ["optRef", { list: STRS }, "node"];
-var PROVIDE = ["optRef", { list: STRS }, "node"];
-var layouts = {
-  types: [
-    ["str"],
-    ["ref"],
-    void 0,
-    void 0,
-    ["type", { list: PARAM }],
-    ["itemType", "occurrence"],
-    ["type"],
-    ["type", "optConst", "optConst", "int"]
-  ],
-  constants: [["i64"], ["str"], ["f64"]],
-  nodes: [
-    void 0,
-    ["int"],
-    ["str"],
-    ["const"],
-    ["int", "str"],
-    ["ref"],
-    ["binary", "node", "node"],
-    ["unary", "node"],
-    ["node", { list: OPT_NODES }],
-    ["intrinsic", { list: NODES }, { list: STRS }],
-    ["node", "node", "optNode"],
-    ["node", { list: ARM }, "optNode"],
-    [{ list: NODES }],
-    // A loop's key, behind `keys-v1`, is left out when the loop has none.
-    ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
-    ["node", "str"],
-    ["ref", { list: PROPERTY }, { list: NODES }],
-    ["ref", "str", { list: PROPERTY }, { list: NODES }],
-    ["int", "str", { list: PROPERTY }, { list: NODES }],
-    ["ref", { list: PROPERTY }, { list: NODES }],
-    // The environment flag is left out for a handler whose body reads no environment.
-    ["ref", "str", "ref", "int", "optRef", "node", { trailing: ["int"] }],
-    ["node", "textType"],
-    ["node", { list: PROPERTY }],
-    // A range loop has a `for`'s layout; only what its iterable evaluates to differs.
-    ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
-    ["node"],
-    ["node", "str"],
-    ["node", "node"],
-    ["standardMath", { list: NODES }],
-    ["standardColor", { list: NODES }],
-    ["node", "type", "str"],
-    ["type"],
-    ["ref"],
-    [{ flaggedList: OVERRIDE }, "node"],
-    // An `envUpdate`'s base, the bundle whose entries come first, is left out when there is none.
-    [{ flaggedList: OVERRIDE }, { trailing: NODES }],
-    ["node"]
-  ],
-  declarations: [
-    ["str", { list: DECLARED_PARAM }, "node", "optType", "int"],
-    ["str", "node", "optType"],
-    // A record's key fields, behind `record-keys-v1`, are left out when the type has no key clause.
-    ["str", { list: FIELD }, { list: REFS }, "int", "optRef", { trailing: [{ list: ["int"] }] }],
-    ["str", { list: FIELD }, { list: FIELD }, "optNode", "int", { list: EMIT }, "optRef"],
-    ["str", { list: UNION_CASE }, { list: REFS }, "optRef"],
-    ["str"],
-    ["str", "node", "type"],
-    ["str", { list: PROVIDE }]
-  ]
-};
-var Cursor2 = class {
-  cells;
-  position = 0;
-  constructor(cells) {
-    this.cells = cells;
-  }
-  /** The next cell. After validation every read is inside the entry. */
-  next() {
-    return this.cells[this.position++];
-  }
-  get finished() {
-    return this.position === this.cells.length;
-  }
-};
-var TableReader = class {
-  externalReferences = /* @__PURE__ */ new Map();
-  localReferences = /* @__PURE__ */ new Map();
-  #image;
-  #diagnostics;
-  /** Whether an entry that uses environment values has been checked against the feature list. */
-  #environmentFeature = false;
-  #types = /* @__PURE__ */ new Map();
-  constructor(image, diagnostics) {
-    this.#image = image;
-    this.#diagnostics = diagnostics;
-  }
-  #fail(message) {
-    this.#diagnostics.push(diagnostic("nx-ir-malformed", message));
-    return false;
-  }
-  /**
-   * Checks a record declaration's trailing key fields: listed behind `record-keys-v1`, not empty,
-   * each index a field of the declaration, none twice. The entry's layout has been checked.
-   */
-  #validateRecordKeys(entry, what) {
-    const fields = entry[2];
-    const basesAt = 3 + fields * 4;
-    const keysAt = basesAt + 4 + entry[basesAt] * 2;
-    if (keysAt >= entry.length) {
-      return;
-    }
-    if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1)) {
-      this.#fail(`${what} has key fields, which requires the feature '${NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1}' the module does not list.`);
-    }
-    const keys = entry.subarray(keysAt + 1, keysAt + 1 + entry[keysAt]);
-    if (keys.length === 0) {
-      this.#fail(`${what} has an empty key-field list.`);
-    }
-    keys.forEach((index, at) => {
-      if (index >= fields) {
-        this.#fail(`${what} names key field ${index}, which is not one of its ${fields} fields.`);
-      } else if (keys.indexOf(index) !== at) {
-        this.#fail(`${what} names key field ${index} twice.`);
-      }
-    });
-  }
-  /** Validates every table. Afterwards every index any entry holds is inside the table it names. */
-  validate() {
-    for (const table of Object.keys(layouts)) {
-      for (let index = 0; index < this.#image.entryCount(table); index += 1) {
-        this.#validateEntry(table, index);
-      }
-    }
-    if (this.#diagnostics.length === 0) {
-      this.#validateIntervalPlacement();
-    }
-  }
-  /** A module whose entries use environment values lists `environment-v1`. */
-  #validateEnvironmentFeature(table, kind) {
-    const environmental = table === "nodes" ? kind === nodeKinds.envRead || kind === nodeKinds.envProvide || kind === nodeKinds.envUpdate : table === "declarations" && (kind === declarationKinds.environment || kind === declarationKinds.provides);
-    if (environmental && !this.#environmentFeature) {
-      this.#environmentFeature = true;
-      if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1)) {
-        this.#fail(`the module uses environment values, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1}' the module does not list.`);
-      }
-    }
-  }
-  /** A formula, a bundle in an `envProvide` or an `envUpdate` with a base needs `environment-v2`. */
-  #validateEnvironmentFormulaFeature(entry, kind, what) {
-    if (this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2)) {
-      return;
-    }
-    const count = entry[1];
-    let uses = (count & NX_IR_FLAGGED) !== 0;
-    let position = 2;
-    for (let index = 0; index < count && !uses; index += 1) {
-      uses = entry[position] === NX_IR_NONE;
-      position += 3 + entry[position + 2] + 1;
-    }
-    uses ||= kind === nodeKinds.envUpdate && entry.length > position;
-    if (uses) {
-      this.#fail(`${what} holds a formula, a bundle in a provide or a bundle built on another, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2}' the module does not list.`);
-    }
-  }
-  #validateEntry(table, index) {
-    const what = `${table.replace(/s$/, "")} ${index}`;
-    const entry = this.#image.entry(table, index);
-    if (entry.length === 0) {
-      this.#fail(`${what} is empty.`);
-      return;
-    }
-    const cursor = new Cursor2(entry);
-    const kind = cursor.next();
-    const layout = layouts[table][kind];
-    if (layout === void 0) {
-      const retired = table === "types" && (kind === 2 || kind === 3) || table === "nodes" && kind === 0 ? ` (retired with schema 5)` : "";
-      this.#fail(`Unknown ${table.replace(/s$/, "")} kind ${kind}${retired} at ${what}.`);
-      return;
-    }
-    const bounds = {
-      nodes: table === "nodes" ? index : this.#image.entryCount("nodes"),
-      types: table === "types" ? index : this.#image.entryCount("types")
-    };
-    if (!this.#validateSeq(cursor, layout, bounds, what)) {
-      return;
-    }
-    if (!cursor.finished) {
-      this.#fail(`${what} has ${cursor.cells.length - cursor.position} cell(s) more than its layout.`);
-      return;
-    }
-    this.#validateEnvironmentFeature(table, kind);
-    if (table === "nodes" && (kind === nodeKinds.envProvide || kind === nodeKinds.envUpdate)) {
-      this.#validateEnvironmentFormulaFeature(entry, kind, what);
-    }
-    if (table === "nodes" && kind === nodeKinds.actionHandler && entry.length > 10) {
-      if (entry[10] !== 1) {
-        this.#fail(`${what} has an environment flag that is not 1.`);
-      } else if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3)) {
-        this.#fail(`${what} is an action handler that reads the environment, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3}' the module does not list.`);
-      }
-    }
-    if (table === "nodes" && kind === nodeKinds.envContent) {
-      const body = this.#image.entry("nodes", entry[1])[0];
-      if (body !== nodeKinds.element && body !== nodeKinds.component) {
-        this.#fail(`${what} is an envContent node whose body is not an element or component node.`);
-      } else if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4)) {
-        this.#fail(`${what} holds a markup formula, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4}' the module does not list.`);
-      }
-    }
-    if (table === "types" && kind === typeKinds.constrained) {
-      this.#validateConstrained(entry, what);
-    }
-    if (table === "nodes" && (kind === nodeKinds.check || kind === nodeKinds.interval)) {
-      const ty = entry[kind === nodeKinds.check ? 2 : 1];
-      if (this.#image.entry("types", ty)[0] !== typeKinds.constrained) {
-        this.#fail(`${what} names a type that is not a constrained type.`);
-      }
-    }
-    if (table === "declarations" && kind === declarationKinds.record) {
-      this.#validateRecordKeys(entry, what);
-    }
-    if (table === "nodes") {
-      this.#validateOccurrenceFeature(entry, kind, what);
-      if (kind === nodeKinds.standardColor) {
-        if (!this.#image.requiredFeatures.includes("standard-color-v2"))
-          this.#fail(`${what} requires standard-color-v2.`);
-        if (entry[2] !== nxStandardColorArities[entry[1]])
-          this.#fail(`${what} has wrong color arity.`);
-      }
-      if ((kind === nodeKinds.for || kind === nodeKinds.forRange) && entry.length > FOR_KEY_CELL) {
-        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_KEYS_V1)) {
-          this.#fail(`${what} has a key, which requires keys-v1.`);
-        }
-      }
-      if (kind === nodeKinds.standardMath) {
-        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1)) {
-          this.#fail(`${what} requires standard-math-v1.`);
-        }
-        if (entry[2] !== nxStandardMathArities[entry[1]])
-          this.#fail(`${what} has wrong standard math arity.`);
-      }
-    }
-  }
-  /** A `constrained` type narrows a numeric primitive, and its bounds are number constants. */
-  #validateConstrained(entry, what) {
-    const base = this.#image.entry("types", entry[1]);
-    if (base[0] !== typeKinds.primitive || !numericTypes.includes(this.#image.string(base[1]))) {
-      this.#fail(`${what} constrains a type that is not a numeric primitive.`);
-      return;
-    }
-    for (const cell2 of [entry[2], entry[3]]) {
-      if (cell2 !== NX_IR_NONE && numberConstant(this.#image, cell2) === void 0) {
-        this.#fail(`${what} has a bound that is not a number.`);
-        return;
-      }
-    }
-  }
-  /** An `interval` node appears only in an `ifIs` arm's pattern list. */
-  #validateIntervalPlacement() {
-    const patterns = /* @__PURE__ */ new Set();
-    const intervals = [];
-    for (let index = 0; index < this.#image.entryCount("nodes"); index += 1) {
-      const entry = this.#image.entry("nodes", index);
-      if (entry[0] === nodeKinds.interval) {
-        intervals.push(index);
-      } else if (entry[0] === nodeKinds.ifIs) {
-        const arms = entry[2];
-        let position = 3;
-        for (let arm = 0; arm < arms; arm += 1) {
-          const count = entry[position];
-          for (let pattern = position + 1; pattern < position + 1 + count; pattern += 1) {
-            patterns.add(entry[pattern]);
-          }
-          position += count + 2;
-        }
-      }
-    }
-    for (const index of intervals) {
-      if (!patterns.has(index)) {
-        this.#fail(`node ${index} is an 'interval' node outside an 'ifIs' pattern list.`);
-      }
-    }
-  }
-  /**
-   * The presence operators and the `{}` pattern are nodes a runtime that predates them has never
-   * seen, so a module that carries one lists `occurrence-v1`; one that carries one without listing
-   * it is malformed, and says which feature it should have named.
-   */
-  #validateOccurrenceFeature(entry, kind, what) {
-    if (this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1)) {
-      return;
-    }
-    const operator = kind === nodeKinds.exists ? "exists" : kind === nodeKinds.optionalMember ? "optionalMember" : kind === nodeKinds.coalesce ? "coalesce" : void 0;
-    if (operator !== void 0) {
-      this.#fail(`${what} is an '${operator}' node, which requires the feature '${NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1}' the module does not list.`);
-      return;
-    }
-    if (kind !== nodeKinds.ifIs) {
-      return;
-    }
-    const arms = entry[2];
-    let position = 3;
-    for (let arm = 0; arm < arms; arm += 1) {
-      const patterns = entry[position];
-      for (let pattern = position + 1; pattern < position + 1 + patterns; pattern += 1) {
-        const node = this.#image.entry("nodes", entry[pattern]);
-        if (node.length === 2 && node[0] === nodeKinds.array && node[1] === 0) {
-          this.#fail(`${what} matches the '{}' pattern, which requires the feature '${NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1}' the module does not list.`);
-          return;
-        }
-      }
-      position += patterns + 2;
-    }
-  }
-  #validateSeq(cursor, ops, bounds, what) {
-    for (const op of ops) {
-      if (!this.#validateOp(cursor, op, bounds, what)) {
-        return false;
-      }
-    }
-    return true;
-  }
-  #validateOp(cursor, op, bounds, what) {
-    if (typeof op === "object" && "trailing" in op) {
-      return cursor.finished || this.#validateSeq(cursor, op.trailing, bounds, what);
-    }
-    const cell2 = cursor.cells[cursor.position++];
-    if (cell2 === void 0) {
-      return this.#fail(`${what} ends before its layout does.`);
-    }
-    const inRange = (name, index, count) => index < count ? true : this.#fail(`${what} ${name} index ${index} is out of range.`);
-    if (typeof op === "object" && "flaggedList" in op) {
-      const flagged = (cell2 & NX_IR_FLAGGED) !== 0;
-      const count = cell2 & ~NX_IR_FLAGGED;
-      for (let element = 0; element < count; element += 1) {
-        if (!this.#validateSeq(cursor, op.flaggedList, bounds, what)) {
-          return false;
-        }
-        if (flagged && cursor.cells[cursor.position++] === void 0) {
-          return this.#fail(`${what} ends before its layout does.`);
-        }
-      }
-      return true;
-    }
-    if (typeof op === "object" && "list" in op) {
-      for (let element = 0; element < cell2; element += 1) {
-        if (!this.#validateSeq(cursor, op.list, bounds, what)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    if (typeof op === "object") {
-      return this.#fail(`${what} has a layout this reader does not know.`);
-    }
-    switch (op) {
-      case "int":
-      case "optSlot":
-        return true;
-      case "binary":
-        return binaryOperators[cell2] !== void 0 || this.#fail(`${what} uses unknown binary operator ${cell2}.`);
-      case "unary":
-        return unaryOperators[cell2] !== void 0 || this.#fail(`${what} uses unknown unary operator ${cell2}.`);
-      case "standardColor":
-        return nxStandardColorNames[cell2] !== void 0 || this.#fail(`${what} uses unknown standard color operation ${cell2}.`);
-      case "standardMath":
-        return nxStandardMathNames[cell2] !== void 0 || this.#fail(`${what} uses unknown standard math operation ${cell2}.`);
-      case "intrinsic":
-        return intrinsicNames[cell2] !== void 0 || this.#fail(`${what} uses unknown intrinsic ${cell2}.`);
-      case "str":
-        return inRange("string", cell2, this.#image.stringCount);
-      case "textType": {
-        if (!inRange("string", cell2, this.#image.stringCount)) {
-          return false;
-        }
-        const name = this.#image.string(cell2);
-        return textTypes.includes(name) || this.#fail(`${what} names '${name}', which is not a primitive type with a text form.`);
-      }
-      case "propertyName":
-        if (!inRange("string", cell2, this.#image.stringCount))
-          return false;
-        return this.#image.string(cell2) !== "$spread" || this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1) || this.#fail(`${what} property spread requires feature 'conditional-properties-v1'.`);
-      case "optStr":
-        return cell2 === NX_IR_NONE || inRange("string", cell2, this.#image.stringCount);
-      case "type":
-        return inRange("type", cell2, bounds.types);
-      case "itemType": {
-        if (!inRange("type", cell2, bounds.types)) {
-          return false;
-        }
-        return this.#image.entry("types", cell2)[0] !== typeKinds.seq || this.#fail(`${what} is a seq type whose item type ${cell2} is itself a seq type.`);
-      }
-      case "occurrence":
-        return cell2 >= 1 && cell2 <= (occurrenceFlags.empty | occurrenceFlags.many) || this.#fail(`${what} carries the occurrence cell ${cell2}, which spells no suffix.`);
-      case "const":
-        return inRange("constant", cell2, this.#image.entryCount("constants"));
-      case "optConst":
-        return cell2 === NX_IR_NONE || inRange("constant", cell2, this.#image.entryCount("constants"));
-      case "node":
-        return inRange("node", cell2, bounds.nodes);
-      case "optNode":
-        return cell2 === NX_IR_NONE || inRange("node", cell2, bounds.nodes);
-      case "optType":
-        return cell2 === NX_IR_NONE || inRange("type", cell2, bounds.types);
-      case "ref":
-      case "optRef": {
-        const name = cursor.cells[cursor.position++];
-        if (name === void 0) {
-          return this.#fail(`${what} ends before its layout does.`);
-        }
-        if (op === "optRef" && cell2 === NX_IR_NONE) {
-          return true;
-        }
-        if (!inRange("module slot", cell2, this.#image.modules.length) || !inRange("string", name, this.#image.stringCount)) {
-          return false;
-        }
-        this.#reference(cell2, this.#image.string(name));
-        return true;
-      }
-      case "i64":
-      case "f64":
-        if (cursor.cells[cursor.position++] === void 0) {
-          return this.#fail(`${what} ends before its layout does.`);
-        }
-        return true;
-    }
-  }
-  #reference(slot, name) {
-    const table = slot === 0 ? this.localReferences : this.externalReferences;
-    let names = table.get(slot);
-    if (names === void 0) {
-      names = /* @__PURE__ */ new Set();
-      table.set(slot, names);
-    }
-    names.add(name);
-    return { slot, name };
-  }
-  #ref(cursor) {
-    const slot = cursor.next();
-    return { slot, name: this.#image.string(cursor.next()) };
-  }
-  #optRef(cursor) {
-    const slot = cursor.next();
-    const name = cursor.next();
-    return slot === NX_IR_NONE ? void 0 : { slot, name: this.#image.string(name) };
-  }
-  #list(cursor, element) {
-    const count = cursor.next();
-    const output = [];
-    for (let index = 0; index < count; index += 1) {
-      output.push(element());
-    }
-    return output;
-  }
-  #optNode(cursor) {
-    const cell2 = cursor.next();
-    return cell2 === NX_IR_NONE ? -1 : cell2;
-  }
-  #optType(cursor) {
-    const cell2 = cursor.next();
-    return cell2 === NX_IR_NONE ? void 0 : this.type(cell2);
-  }
-  type(index) {
-    const cached = this.#types.get(index);
-    if (cached !== void 0) {
-      return cached;
-    }
-    const entry = this.#image.entry("types", index);
-    let prepared;
-    switch (entry[0]) {
-      case typeKinds.primitive:
-        prepared = { kind: "primitive", name: this.#image.string(entry[1]) };
-        break;
-      case typeKinds.nominal:
-        prepared = { kind: "nominal", slot: entry[1], name: this.#image.string(entry[2]) };
-        break;
-      case typeKinds.seq: {
-        const occurrence = entry[2];
-        prepared = {
-          kind: "seq",
-          item: this.type(entry[1]),
-          mayBeEmpty: (occurrence & occurrenceFlags.empty) !== 0,
-          mayBeMany: (occurrence & occurrenceFlags.many) !== 0
-        };
-        break;
-      }
-      case typeKinds.function: {
-        const result = this.type(entry[1]);
-        const params = [];
-        const count = entry[2];
-        for (let position = 3; position < 3 + count * 3; position += 3) {
-          params.push({
-            name: this.#image.string(entry[position]),
-            ty: this.type(entry[position + 1]),
-            isContent: (entry[position + 2] & functionParamFlags.content) !== 0,
-            isOptional: (entry[position + 2] & functionParamFlags.optional) !== 0
-          });
-        }
-        prepared = { kind: "function", params, result };
-        break;
-      }
-      case typeKinds.anyFunction:
-        prepared = { kind: "anyFunction", result: this.type(entry[1]) };
-        break;
-      case typeKinds.constrained:
-        prepared = {
-          kind: "constrained",
-          base: this.#image.string(this.#image.entry("types", entry[1])[1]),
-          interval: constrainedInterval(this.#image, index)
-        };
-        break;
-      default:
-        fail("nx-ir-malformed", `Unknown type kind ${String(entry[0])} at type ${index}.`);
-    }
-    this.#types.set(index, prepared);
-    return prepared;
-  }
-  #fields(cursor) {
-    return this.#list(cursor, () => {
-      const name = this.#image.string(cursor.next());
-      const ty = this.type(cursor.next());
-      const defaultNode = this.#optNode(cursor);
-      const flags = cursor.next();
-      return {
-        name,
-        ty,
-        default: defaultNode,
-        isContent: (flags & fieldFlags.content) !== 0,
-        isRequired: (flags & fieldFlags.required) !== 0
-      };
-    });
-  }
-  /** Decodes a validated declaration. */
-  declaration(index, module) {
-    const cursor = new Cursor2(this.#image.entry("declarations", index));
-    const kind = cursor.next();
-    const name = this.#image.string(cursor.next());
-    let prepared;
-    switch (kind) {
-      case declarationKinds.function: {
-        const params = this.#list(cursor, () => {
-          const paramName = this.#image.string(cursor.next());
-          const ty = this.type(cursor.next());
-          const defaultNode = this.#optNode(cursor);
-          const flags = cursor.next();
-          return {
-            name: paramName,
-            ty,
-            isContent: (flags & functionParamFlags.content) !== 0,
-            isOptional: (flags & functionParamFlags.optional) !== 0,
-            default: defaultNode
-          };
-        });
-        const body = cursor.next();
-        const result = this.#optType(cursor);
-        const isOptionalResult = (cursor.next() & functionResultFlags.optional) !== 0;
-        prepared = { tag: "function", params, body, result, isOptionalResult };
-        break;
-      }
-      case declarationKinds.value: {
-        const value = cursor.next();
-        prepared = { tag: "value", value, ty: this.#optType(cursor) };
-        break;
-      }
-      case declarationKinds.record: {
-        const fields = this.#fields(cursor);
-        const bases = this.#list(cursor, () => this.#ref(cursor));
-        const isAbstract = cursor.next() !== 0;
-        const updateTarget = this.#optRef(cursor);
-        const keyFields = cursor.finished ? [] : this.#list(cursor, () => cursor.next());
-        prepared = { tag: "record", fields, bases, isAbstract, updateTarget, keyFields };
-        break;
-      }
-      case declarationKinds.component: {
-        const props = this.#fields(cursor);
-        const state = this.#fields(cursor);
-        const body = this.#optNode(cursor);
-        const flags = cursor.next();
-        const emits = this.#list(cursor, () => {
-          const emitName = this.#image.string(cursor.next());
-          return { name: emitName, action: this.#ref(cursor) };
-        });
-        const stateRecord = this.#optRef(cursor);
-        prepared = {
-          tag: "component",
-          props,
-          state,
-          body,
-          isAbstract: (flags & componentFlags.abstract) !== 0,
-          isExternal: (flags & componentFlags.external) !== 0,
-          emits,
-          stateRecord
-        };
-        break;
-      }
-      case declarationKinds.union: {
-        const cases = this.#list(cursor, () => {
-          const caseName = this.#image.string(cursor.next());
-          const fields = this.#fields(cursor);
-          return { name: caseName, fields, isConstant: cursor.next() !== 0 };
-        });
-        const bases = this.#list(cursor, () => this.#ref(cursor));
-        const propertyTarget = this.#optRef(cursor);
-        prepared = { tag: "union", cases, bases, propertyTarget };
-        break;
-      }
-      case declarationKinds.environment: {
-        const defaultNode = cursor.next();
-        prepared = { tag: "environment", default: defaultNode, ty: this.type(cursor.next()) };
-        break;
-      }
-      case declarationKinds.provides: {
-        const provides = this.#list(cursor, () => {
-          const target = this.#optRef(cursor);
-          const path = this.#list(cursor, () => this.#image.string(cursor.next()));
-          return { target, path, value: cursor.next() };
-        });
-        prepared = { tag: "provides", provides };
-        break;
-      }
-      default:
-        prepared = { tag: "typeAlias" };
-        break;
-    }
-    return { index, name, module, kind: prepared };
-  }
-};
-var float64Cells = new Uint32Array(2);
-var float64View = new Float64Array(float64Cells.buffer);
-var littleEndian = new Uint8Array(float64Cells.buffer)[0] === 0 && (() => {
-  float64Cells[0] = 1;
-  const little = new Uint8Array(float64Cells.buffer)[0] === 1;
-  float64Cells[0] = 0;
-  return little;
-})();
-function float32Text(value) {
-  const target = Math.fround(value);
-  if (!Number.isFinite(target) || target === 0) {
-    return String(target);
-  }
-  for (let precision = 1; precision <= 9; precision += 1) {
-    const candidate = Number(target.toPrecision(precision));
-    if (Math.fround(candidate) === target) {
-      return String(candidate);
-    }
-  }
-  return String(target);
-}
-function fail(code, message, context, nodeIndex) {
-  throw new NxIrRuntimeError([diagnostic(code, message, context, nodeIndex)]);
-}
-function failLimit(limit, message, context, nodeIndex) {
-  throw new NxIrRuntimeError([{ ...diagnostic("nx-ir-resource-limit", message, context, nodeIndex), limit }]);
-}
-function diagnostic(code, message, context, nodeIndex) {
-  const output = { severity: "error", code, message };
-  if (context !== void 0) {
-    const identity = context.linked.module.identity;
-    output.declaration = `${identity}::${context.declaration.name}`;
-    const span = nodeIndex === void 0 ? void 0 : context.linked.module.artifact.nodeSpan(nodeIndex);
-    if (span !== void 0) {
-      output.source = { identity, start: span[0], end: span[1] };
-    }
-  }
-  return output;
-}
+// dist/src/host.js
+var host_exports = {};
+__export(host_exports, {
+  colorToSrgb: () => colorToSrgb,
+  decodeHostRecord: () => decodeHostRecord,
+  isPlainInput: () => isPlainInput,
+  measureInputSize: () => measureInputSize,
+  measureRecord: () => measureRecord,
+  measureValue: () => measureValue,
+  measureValues: () => measureValues,
+  ownHostValue: () => ownHostValue,
+  readHostRecord: () => readHostRecord,
+  readHostValue: () => readHostValue,
+  readHostValues: () => readHostValues,
+  requireHostList: () => requireHostList,
+  requirePlainRecord: () => requirePlainRecord
+});
+
+// dist/src/evaluate.js
+var evaluate_exports = {};
+__export(evaluate_exports, {
+  NxFragment: () => NxFragment,
+  actionHandlerTypeName: () => actionHandlerTypeName,
+  applyContentBinding: () => applyContentBinding,
+  applyRecordUpdate: () => applyRecordUpdate,
+  applyUpdate: () => applyUpdate,
+  bindParameters: () => bindParameters,
+  callFunction: () => callFunction,
+  captureContent: () => captureContent,
+  carryOrigin: () => carryOrigin,
+  changedFields: () => changedFields,
+  charge: () => charge,
+  contentTypeName: () => contentTypeName,
+  declarationContext: () => declarationContext,
+  describeValue: () => describeValue,
+  diffRecords: () => diffRecords,
+  engineLimit: () => engineLimit,
+  evalNode: () => evalNode,
+  evalPlain: () => evalPlain,
+  evaluate: () => evaluate,
+  evaluateFunction: () => evaluateFunction,
+  force: () => force,
+  forceHeld: () => forceHeld,
+  forcing: () => forcing,
+  functionRecord: () => functionRecord,
+  handlerInvocationTypeName: () => handlerInvocationTypeName,
+  holdsFragment: () => holdsFragment,
+  instanceOrigins: () => instanceOrigins,
+  integerRange: () => integerRange,
+  internal: () => internal,
+  isEmptyValue: () => isEmptyValue,
+  isFunctionReference: () => isFunctionReference,
+  isObject: () => isObject,
+  mergeUpdates: () => mergeUpdates,
+  normalizeFields: () => normalizeFields,
+  normalizeValue: () => normalizeValue,
+  noteRenderSlot: () => noteRenderSlot,
+  openContent: () => openContent,
+  originated: () => originated,
+  placeOutput: () => placeOutput,
+  readNamedHostArguments: () => readNamedHostArguments,
+  requireObject: () => requireObject,
+  resolveReference: () => resolveReference,
+  sameHandler: () => sameHandler,
+  settleState: () => settleState,
+  settleValue: () => settleValue,
+  takenBranch: () => takenBranch
+});
 
 // dist/src/link.js
 var link_exports = {};
@@ -4564,7 +1874,7 @@ function checkTemplates(modules, diagnostics) {
   };
   for (const linked of modules) {
     const section = linked.module.artifact.templatesSection;
-    if (section === void 0 || section.linked.length === 0) {
+    if (section === void 0 || section.linked.length === 0 && section.aliased.length === 0) {
       continue;
     }
     read = [];
@@ -4634,113 +1944,6 @@ function programOf(program) {
   }
   return linkNxIrProgram(program, { resolve: () => void 0 });
 }
-
-// dist/src/host.js
-var host_exports = {};
-__export(host_exports, {
-  colorToSrgb: () => colorToSrgb,
-  decodeHostRecord: () => decodeHostRecord,
-  isPlainInput: () => isPlainInput,
-  measureInputSize: () => measureInputSize,
-  measureRecord: () => measureRecord,
-  measureValue: () => measureValue,
-  measureValues: () => measureValues,
-  ownHostValue: () => ownHostValue,
-  readHostRecord: () => readHostRecord,
-  readHostValue: () => readHostValue,
-  readHostValues: () => readHostValues,
-  requireHostList: () => requireHostList,
-  requirePlainRecord: () => requirePlainRecord
-});
-
-// dist/src/evaluate.js
-var evaluate_exports = {};
-__export(evaluate_exports, {
-  NxFragment: () => NxFragment,
-  actionHandlerTypeName: () => actionHandlerTypeName,
-  applyContentBinding: () => applyContentBinding,
-  applyRecordUpdate: () => applyRecordUpdate,
-  applyUpdate: () => applyUpdate,
-  bindParameters: () => bindParameters,
-  callFunction: () => callFunction,
-  captureContent: () => captureContent,
-  carryOrigin: () => carryOrigin,
-  changedFields: () => changedFields,
-  charge: () => charge,
-  contentTypeName: () => contentTypeName,
-  declarationContext: () => declarationContext,
-  describeValue: () => describeValue,
-  diffRecords: () => diffRecords,
-  engineLimit: () => engineLimit,
-  evalNode: () => evalNode,
-  evalPlain: () => evalPlain,
-  evaluate: () => evaluate,
-  evaluateFunction: () => evaluateFunction,
-  force: () => force,
-  forceHeld: () => forceHeld,
-  forcing: () => forcing,
-  functionRecord: () => functionRecord,
-  handlerInvocationTypeName: () => handlerInvocationTypeName,
-  holdsFragment: () => holdsFragment,
-  instanceOrigins: () => instanceOrigins,
-  integerRange: () => integerRange,
-  internal: () => internal,
-  isEmptyValue: () => isEmptyValue,
-  isFunctionReference: () => isFunctionReference,
-  isObject: () => isObject,
-  mergeUpdates: () => mergeUpdates,
-  normalizeFields: () => normalizeFields,
-  normalizeValue: () => normalizeValue,
-  noteRenderSlot: () => noteRenderSlot,
-  openContent: () => openContent,
-  originated: () => originated,
-  placeOutput: () => placeOutput,
-  readNamedHostArguments: () => readNamedHostArguments,
-  requireObject: () => requireObject,
-  resolveReference: () => resolveReference,
-  sameHandler: () => sameHandler,
-  settleState: () => settleState,
-  settleValue: () => settleValue,
-  takenBranch: () => takenBranch
-});
-
-// dist/src/environment.js
-var environment_exports = {};
-__export(environment_exports, {
-  NxEnvironment: () => NxEnvironment,
-  addInput: () => addInput,
-  addUse: () => addUse,
-  beginEnvironment: () => beginEnvironment,
-  bundleEntriesOf: () => bundleEntriesOf,
-  capturedOverrides: () => capturedOverrides,
-  derivedOf: () => derivedOf,
-  derivedResult: () => derivedResult,
-  enterKept: () => enterKept,
-  environment: () => environment,
-  environmentByHostName: () => environmentByHostName,
-  environmentField: () => environmentField,
-  environmentIndex: () => environmentIndex,
-  environmentValueOf: () => environmentValueOf,
-  evalEnvironmentBundle: () => evalEnvironmentBundle,
-  evalEnvironmentProvide: () => evalEnvironmentProvide,
-  evalEnvironmentRead: () => evalEnvironmentRead,
-  inEnvironment: () => inEnvironment,
-  newEnvironmentState: () => newEnvironmentState,
-  newTrack: () => newTrack,
-  nodeChildren: () => nodeChildren,
-  overrideEntry: () => overrideEntry,
-  placeSets: () => placeSets,
-  provideCells: () => provideCells,
-  pushEnvironmentLayer: () => pushEnvironmentLayer,
-  pushedTouches: () => pushedTouches,
-  resolvedVariant: () => resolvedVariant,
-  rootEnvironment: () => rootEnvironment,
-  slotsRead: () => slotsRead,
-  stampEnvironment: () => stampEnvironment,
-  withCapturedOverrides: () => withCapturedOverrides,
-  withRunEnvironment: () => withRunEnvironment,
-  withoutEnvironment: () => withoutEnvironment
-});
 
 // dist/src/lifecycle.js
 var lifecycle_exports = {};
@@ -5264,1206 +2467,6 @@ function isActionHandler(value) {
 }
 function isCanonicalActionHandler(value) {
   return isObject(value) && value.$type === actionHandlerTypeName;
-}
-
-// dist/src/environment.js
-var environmentPrefix = "env.";
-var bundleTypeName = "env.Update";
-var bundleEntriesField = "$entries";
-var environmentField = "$env";
-var NxEnvironment = class _NxEnvironment {
-  /** The root values, by the names the host gave them. */
-  roots;
-  /** The overrides entered, outermost first. */
-  entries;
-  /** @internal Use {@link environment}. */
-  constructor(roots, entries) {
-    this.roots = Object.freeze(roots.slice());
-    this.entries = Object.freeze(entries.slice());
-    Object.freeze(this);
-  }
-  /**
-   * This environment extended with the overrides a component descriptor's `$env` carries, inside
-   * the ones it holds: the environment to initialize, render or dispatch the descriptor's
-   * component in. A descriptor without `$env` answers this environment. A malformed `$env` is
-   * refused with `nx-ir-boundary-type`. The values are checked when a call is given the result.
-   */
-  enter(descriptor) {
-    if (!isPlainInput(descriptor)) {
-      return this;
-    }
-    const entries = parseEnvironmentEntries(descriptor[environmentField]);
-    return entries.length === 0 ? this : new _NxEnvironment(this.roots, [...this.entries, ...entries]);
-  }
-};
-var rootEnvironment = new NxEnvironment([], []);
-function environment(values = {}) {
-  requirePlainRecord(values, "the root environment values");
-  return new NxEnvironment(Object.entries(values).filter((entry) => entry[1] !== void 0), []);
-}
-function malformedEnvironment(message) {
-  fail("nx-ir-boundary-type", `A component descriptor's '$env' is malformed: ${message}.`);
-}
-function parseEnvironmentEntries(carried) {
-  if (carried === void 0 || carried === null) {
-    return [];
-  }
-  if (!Array.isArray(carried)) {
-    malformedEnvironment("it is not a list");
-  }
-  return carried.map(parseEnvironmentEntry);
-}
-function parseEnvironmentEntry(item) {
-  if (!isPlainInput(item)) {
-    malformedEnvironment("an entry is not a record");
-  }
-  const entry = item;
-  if ("bundle" in entry && entry.bundle !== void 0) {
-    if (!Array.isArray(entry.bundle)) {
-      malformedEnvironment("a 'bundle' entry is not a list");
-    }
-    return { bundle: entry.bundle.map(parseEnvironmentEntry) };
-  }
-  const value = entry.value;
-  if (typeof value !== "string") {
-    malformedEnvironment("an entry has no 'value' string");
-  }
-  const path = entry.path;
-  let fields;
-  if (path === void 0 || path === null) {
-    fields = [];
-  } else if (typeof path === "string") {
-    fields = [path];
-  } else if (Array.isArray(path)) {
-    fields = path.map((field) => {
-      if (typeof field !== "string") {
-        malformedEnvironment("a 'path' entry is not a string");
-      }
-      return field;
-    });
-  } else {
-    malformedEnvironment("an entry's 'path' is not a list");
-  }
-  if ("formula" in entry && entry.formula !== void 0) {
-    checkFormulaShape(entry.formula);
-    return { value, path: fields, formula: entry.formula };
-  }
-  if (!("to" in entry) || entry.to === void 0) {
-    malformedEnvironment("an entry has no 'to' and no 'formula'");
-  }
-  return { value, path: fields, to: entry.to };
-}
-function checkFormulaShape(formula) {
-  if (!isPlainInput(formula)) {
-    malformedEnvironment("a 'formula' is not a record");
-  }
-  const record = formula;
-  for (const name of ["module", "declaration", "fingerprint"]) {
-    if (typeof record[name] !== "string") {
-      malformedEnvironment(`a 'formula' has no '${name}' string`);
-    }
-  }
-  if (typeof record.node !== "number" || !Number.isInteger(record.node) || record.node < 0) {
-    malformedEnvironment("a 'formula' has no 'node' index");
-  }
-  if (record.locals !== void 0 && record.locals !== null && !isPlainInput(record.locals)) {
-    malformedEnvironment("a 'formula's 'locals' is not a record");
-  }
-}
-function withoutEnvironment(props) {
-  if (!Object.hasOwn(props, environmentField)) {
-    return props;
-  }
-  const { [environmentField]: _env, ...rest } = props;
-  return rest;
-}
-var environmentIndexes = /* @__PURE__ */ new WeakMap();
-function environmentKey(linked, declaration) {
-  return `${linked.module.identity}::${declaration.name.slice(environmentPrefix.length)}`;
-}
-function environmentIndex(program) {
-  const known2 = environmentIndexes.get(program);
-  if (known2 !== void 0) {
-    return known2;
-  }
-  const qualified = /* @__PURE__ */ new Map();
-  const simple = /* @__PURE__ */ new Map();
-  const componentNames = /* @__PURE__ */ new Set();
-  const formulas = /* @__PURE__ */ new Map();
-  const modules = /* @__PURE__ */ new Set([program.entry, ...program.modulesByIdentity.values()]);
-  for (const linked of modules) {
-    formulas.set(linked, formulaNodes(linked.module.artifact));
-    for (const declaration of linked.module.declarations) {
-      if (declaration.kind.tag === "component" && declaration.kind.body >= 0) {
-        componentNames.add(declaration.name);
-      }
-      if (declaration.kind.tag !== "environment" || !declaration.name.startsWith(environmentPrefix)) {
-        continue;
-      }
-      const key = environmentKey(linked, declaration);
-      const found = { key, linked, declaration, default: declaration.kind.default, ty: declaration.kind.ty };
-      qualified.set(key, found);
-      const name = declaration.name.slice(environmentPrefix.length);
-      simple.set(name, [...simple.get(name) ?? [], found]);
-    }
-  }
-  const providesDeclaration = program.entry.module.declarationsByName.get("$provides");
-  const provides = providesDeclaration?.kind.tag === "provides" ? { linked: program.entry, declaration: providesDeclaration, list: providesDeclaration.kind.provides } : void 0;
-  const hasContent = [...modules].some((linked) => linked.module.artifact.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4));
-  const index = { qualified, simple, componentNames, provides, formulas, hasContent };
-  environmentIndexes.set(program, index);
-  return index;
-}
-function formulaNodes(image) {
-  const found = /* @__PURE__ */ new Set();
-  for (let index = 0; index < image.entryCount("nodes"); index += 1) {
-    const entry = image.entry("nodes", index);
-    if (entry[0] !== nodeKinds.envProvide && entry[0] !== nodeKinds.envUpdate) {
-      continue;
-    }
-    for (const override of readOverrideCells(entry, 1).overrides) {
-      if (override.formula) {
-        found.add(override.value);
-      }
-    }
-  }
-  return found;
-}
-function environmentByHostName(index, name) {
-  const qualified = index.qualified.get(name);
-  if (qualified !== void 0) {
-    return qualified;
-  }
-  const candidates = index.simple.get(name) ?? [];
-  if (candidates.length === 1) {
-    return candidates[0];
-  }
-  if (candidates.length > 1) {
-    const modules = candidates.map((candidate) => candidate.key).sort();
-    fail("nx-ir-environment-name", `Environment value '${name}' is declared more than once in the program (${modules.join(", ")}); name it as 'identity::${name}'.`);
-  }
-  fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
-}
-var Track = class {
-  kind;
-  low = void 0;
-  heldLeaves = void 0;
-  heldInputs = void 0;
-  heldEdges = void 0;
-  heldOwn = void 0;
-  constructor(kind) {
-    this.kind = kind;
-  }
-  get leaves() {
-    return this.heldLeaves ??= /* @__PURE__ */ new Set();
-  }
-  get inputs() {
-    return this.heldInputs ??= [];
-  }
-  get edges() {
-    return this.heldEdges ??= [];
-  }
-  get ownInputs() {
-    return this.heldOwn ??= [];
-  }
-  get hasInputs() {
-    return this.heldInputs !== void 0 && this.heldInputs.length > 0;
-  }
-};
-function newTrack(kind) {
-  return new Track(kind);
-}
-function addInput(track, input) {
-  const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
-  const known2 = track.inputs.some((held) => {
-    if (held.kind === "edge" || input.kind === "edge") {
-      return held.kind === "edge" && input.kind === "edge" && held.id === input.id;
-    }
-    return keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind;
-  });
-  if (!known2) {
-    track.inputs.push(input);
-  }
-}
-function addEdge(track, variant) {
-  if (track.kind === "read") {
-    if (!track.edges.includes(variant)) {
-      track.edges.push(variant);
-    }
-    return;
-  }
-  addInput(track, { kind: "edge", id: variant });
-}
-function lowest(left, right) {
-  return left === void 0 ? right : right === void 0 ? left : Math.min(left, right);
-}
-function addUse(state, use) {
-  const top = state.tracks?.[state.tracks.length - 1];
-  if (top === void 0 || use === void 0) {
-    return;
-  }
-  for (const leaf of use.leaves) {
-    top.leaves.add(leaf);
-  }
-  top.low = lowest(top.low, use.passed);
-  if (use.variant !== void 0) {
-    addEdge(top, use.variant);
-    return;
-  }
-  for (const input of use.inputs ?? []) {
-    addInput(top, input);
-  }
-}
-function inputsMark(state) {
-  const top = state.tracks?.[state.tracks.length - 1];
-  return top === void 0 ? void 0 : [top.inputs.length, top.edges.length];
-}
-function takeOwnInputs(state, mark) {
-  const top = state.tracks?.[state.tracks.length - 1];
-  if (mark === void 0 || top === void 0) {
-    return;
-  }
-  const [inputs, edges] = mark;
-  if (inputs < top.inputs.length) {
-    top.ownInputs.push(...top.inputs.splice(inputs));
-  }
-  if (edges < top.edges.length) {
-    for (const id of top.edges.splice(edges)) {
-      top.ownInputs.push({ kind: "edge", id });
-    }
-  }
-}
-function endRead(state, key, info) {
-  const tracks = state.tracks;
-  const track = tracks.pop();
-  const parent = tracks[tracks.length - 1];
-  if (parent === void 0) {
-    return;
-  }
-  if (!info.ownWhole) {
-    track.leaves.add(key);
-  }
-  for (const leaf of track.leaves) {
-    parent.leaves.add(leaf);
-  }
-  const nested = track.low;
-  parent.low = lowest(parent.low, lowest(nested, info.low));
-  let forwardEdges = true;
-  if (!info.ownWhole && !info.capped) {
-    if (info.host) {
-      if (nested === void 0) {
-        if (info.beneath !== void 0) {
-          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [...track.leaves] });
-        }
-        for (const input of track.ownInputs) {
-          addInput(parent, input);
-        }
-        return;
-      }
-      addInput(parent, { kind: "unchecked", key });
-    } else {
-      addInput(parent, { kind: "root", key, edges: [...track.edges] });
-      forwardEdges = false;
-    }
-  }
-  if (forwardEdges) {
-    for (const edge of track.edges) {
-      addEdge(parent, edge);
-    }
-  }
-  for (const input of track.ownInputs) {
-    addInput(parent, input);
-  }
-  for (const input of track.inputs) {
-    addInput(parent, input);
-  }
-}
-function newEnvironmentState() {
-  return {
-    layers: [],
-    base: 0,
-    roots: /* @__PURE__ */ new Map(),
-    nextId: 0,
-    derived: /* @__PURE__ */ new Map(),
-    evaluating: [],
-    provided: [],
-    providedBase: 0,
-    tracks: void 0
-  };
-}
-function capturedOverrides(state) {
-  const levels = state.provided;
-  const top = levels[levels.length - 1];
-  if (top === void 0) {
-    return [];
-  }
-  if (top.around === void 0) {
-    let start = levels.length - 1;
-    while (start > 0 && !levels[start].whole && levels[start].around === void 0) {
-      start -= 1;
-    }
-    const first = levels[start];
-    const below = first.around ?? first.own;
-    top.around = start === levels.length - 1 ? below : [...below, ...levels.slice(start + 1).flatMap((level) => level.own)];
-  }
-  return top.around;
-}
-function withCapturedOverrides(context, nodeIndex, captured, work) {
-  if (captured === void 0 || captured.length === 0) {
-    return work();
-  }
-  const state = context.evaluation.env;
-  const index = environmentIndex(context.program);
-  const layers = [];
-  for (const item of captured) {
-    const bundle = isObject(item) && item.bundle !== void 0;
-    const entries = [];
-    bundleEntriesOf(context, nodeIndex, [item], index, entries);
-    for (const { target, path, source } of entries) {
-      layers.push({ set: true, key: target.key, path, source, bundle });
-    }
-  }
-  const depth = state.layers.length;
-  state.provided.push({ own: captured, whole: true });
-  for (const layer of layers) {
-    pushEnvironmentLayer(state, layer);
-  }
-  try {
-    return work();
-  } finally {
-    state.layers.length = depth;
-    state.provided.pop();
-  }
-}
-function withRunEnvironment(context, nodeIndex, stamps, around, work) {
-  const state = context.evaluation.env;
-  const index = environmentIndex(context.program);
-  const layers = [];
-  for (const item of stamps) {
-    const bundle = isObject(item) && item.bundle !== void 0;
-    const entries = [];
-    bundleEntriesOf(context, nodeIndex, [item], index, entries);
-    for (const { target, path, source } of entries) {
-      layers.push({ set: true, key: target.key, path, source, bundle });
-    }
-  }
-  const depth = state.layers.length;
-  state.provided.push({ own: around, whole: true });
-  for (const layer of layers) {
-    pushEnvironmentLayer(state, layer);
-  }
-  try {
-    return work();
-  } finally {
-    state.layers.length = depth;
-    state.provided.pop();
-  }
-}
-function inEnvironment(context, nodeIndex, environment2, around, work) {
-  const state = context.evaluation.env;
-  const base = Math.min(state.base, state.layers.length);
-  const layers = state.layers.length > base ? state.layers.splice(base) : void 0;
-  const provided = state.provided;
-  const providedBase = state.providedBase;
-  state.provided = [];
-  try {
-    if (environment2.length > 0) {
-      const index = environmentIndex(context.program);
-      const pushed = [];
-      for (const item of environment2) {
-        const bundle = isObject(item) && item.bundle !== void 0;
-        const entries = [];
-        bundleEntriesOf(context, nodeIndex, [item], index, entries);
-        for (const { target, path, source } of entries) {
-          pushed.push({ set: true, key: target.key, path, source, bundle });
-        }
-      }
-      state.provided.push({ own: around, whole: true });
-      for (const layer of pushed) {
-        pushEnvironmentLayer(state, layer);
-      }
-    } else {
-      state.provided.push({ own: around, whole: true });
-    }
-    state.base = state.layers.length;
-    state.providedBase = state.provided.length;
-    return work(context);
-  } finally {
-    state.base = base;
-    state.providedBase = providedBase;
-    state.layers.length = base;
-    if (layers !== void 0) {
-      state.layers.push(...layers);
-    }
-    state.provided = provided;
-  }
-}
-function placeSets(state, key) {
-  for (let position = 0; position < state.base; position += 1) {
-    const layer = state.layers[position];
-    if (layer.set && layer.key === key) {
-      return true;
-    }
-  }
-  return false;
-}
-function pushedTouches(state, keys, start) {
-  const wanted = new Set(keys);
-  for (let position = state.base; position < Math.min(start, state.layers.length); position += 1) {
-    if (wanted.has(state.layers[position].key)) {
-      return true;
-    }
-  }
-  return false;
-}
-function environmentValueOf(context, key) {
-  const target = environmentIndex(context.program).qualified.get(key);
-  if (target === void 0) {
-    fail("nx-ir-environment-name", `The program declares no environment value '${key}'.`);
-  }
-  return environmentValue({ ...declarationContext(context.program, target.linked, target.declaration, context.evaluation), depth: 0 }, void 0, target);
-}
-function pushEnvironmentLayer(state, layer) {
-  state.layers.push({ ...layer, id: state.nextId });
-  state.nextId += 1;
-}
-function environmentToken(state, key, start) {
-  for (let position = Math.min(start, state.layers.length) - 1; position >= 0; position -= 1) {
-    const layer = state.layers[position];
-    if (layer.key === key) {
-      return layer.id;
-    }
-  }
-  return void 0;
-}
-function noteEnvironmentRead(state, key) {
-  for (const recording of state.evaluating) {
-    if (!recording.reads.has(key)) {
-      recording.reads.set(key, environmentToken(state, key, recording.start));
-    }
-  }
-}
-function derivedResult(evaluation, key, source, work) {
-  const state = evaluation.env;
-  const start = state.layers.length;
-  const kept = state.derived.get(key);
-  if (kept !== void 0) {
-    let holds2 = true;
-    for (const [read, token] of kept.reads) {
-      if (environmentToken(state, read, start) !== token) {
-        holds2 = false;
-        break;
-      }
-    }
-    if (holds2) {
-      for (const read of kept.reads.keys()) {
-        noteEnvironmentRead(state, read);
-      }
-      addUse(state, kept.tracked);
-      return kept.value;
-    }
-  }
-  const engine = evaluation.engine;
-  if (engine === void 0) {
-    const recording = { start, reads: /* @__PURE__ */ new Map() };
-    state.evaluating.push(recording);
-    let value;
-    try {
-      value = work();
-    } finally {
-      state.evaluating.pop();
-    }
-    state.derived.set(key, { value, reads: recording.reads, tracked: void 0 });
-    return value;
-  }
-  return derivedForEngine(evaluation, engine, key, source, start, work);
-}
-function derivedForEngine(evaluation, engine, key, source, start, work) {
-  const state = evaluation.env;
-  const taken = engine.takeKept(evaluation, key, start);
-  if (taken !== void 0) {
-    return taken.value;
-  }
-  const recording = { start, reads: /* @__PURE__ */ new Map() };
-  state.evaluating.push(recording);
-  const tracks = state.tracks;
-  const depth = tracks.length;
-  const track = newTrack("derived");
-  tracks.push(track);
-  const mark = engine.beginDerived();
-  let value;
-  try {
-    value = work();
-  } finally {
-    state.evaluating.pop();
-    tracks.length = depth;
-  }
-  const passed = track.low !== void 0 && track.low < start ? track.low : void 0;
-  const ended = engine.endDerived(mark, evaluation, key, source, value, track, passed);
-  const tracked = {
-    variant: ended.variant,
-    passed,
-    leaves: track.leaves,
-    inputs: ended.variant === void 0 ? track.inputs : void 0
-  };
-  addUse(state, tracked);
-  if (ended.reusable && !holdsFragment(value)) {
-    state.derived.set(key, { value, reads: recording.reads, tracked });
-  }
-  return value;
-}
-function enterKept(evaluation, key, start, value, variant, leaves, hold) {
-  const state = evaluation.env;
-  const reads = /* @__PURE__ */ new Map();
-  for (const leaf of leaves) {
-    reads.set(leaf, environmentToken(state, leaf, start));
-    noteEnvironmentRead(state, leaf);
-  }
-  const use = { variant, passed: void 0, leaves, inputs: void 0 };
-  addUse(state, use);
-  if (hold) {
-    state.derived.set(key, { value, reads, tracked: use });
-  }
-}
-function resolvedVariant(state, key) {
-  return state.derived.get(key)?.tracked?.variant;
-}
-function derivedOf(program, evaluation, key, source, depth) {
-  return derivedResult(evaluation, key, source, () => {
-    switch (source.kind) {
-      case "value": {
-        const { linked, declaration } = source;
-        if (declaration.kind.tag !== "value") {
-          fail("nx-ir-reference", "A kept value names a declaration that is not a value.");
-        }
-        const kind = declaration.kind;
-        const declared = { ...declarationContext(program, linked, declaration, evaluation), depth };
-        return derivedRun(declared, () => {
-          const value = evalNode(kind.value, declared);
-          return kind.ty === void 0 ? value : normalizeValue(declared, kind.ty, value, `value '${declaration.name}'`);
-        });
-      }
-      case "default": {
-        const target = source.target;
-        const declared = { ...declarationContext(program, target.linked, target.declaration, evaluation), depth };
-        return derivedRun(declared, () => {
-          const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
-          return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
-        });
-      }
-      case "provide": {
-        const provides = environmentIndex(program).provides;
-        const provide = provides?.list[source.position];
-        if (provides === void 0 || provide === void 0) {
-          fail("nx-ir-reference", "A kept provide names no provide of the entry module.");
-        }
-        const providesContext = { ...declarationContext(program, provides.linked, provides.declaration, evaluation), depth };
-        return derivedRun(providesContext, () => cappedEnvironment(evaluation, source.key, { provide: source.position }, () => evalNode(provide.value, providesContext)));
-      }
-    }
-  });
-}
-function beginEnvironment(program, evaluation) {
-  const given = evaluation.environment;
-  if (given.roots.length === 0 && given.entries.length === 0) {
-    return;
-  }
-  const index = environmentIndex(program);
-  const state = evaluation.env;
-  for (const [name, value] of given.roots) {
-    const target = environmentByHostName(index, name);
-    state.roots.set(target.key, hostEnvironmentValue(program, evaluation, target, [], value, name));
-  }
-  const layers = [];
-  for (const entry of given.entries) {
-    hostEnvironmentLayers(program, evaluation, index, entry, false, layers);
-  }
-  for (const layer of layers) {
-    pushEnvironmentLayer(state, layer);
-  }
-  state.base = state.layers.length;
-}
-function hostEnvironmentLayers(program, evaluation, index, entry, bundle, layers) {
-  if ("bundle" in entry) {
-    for (const inner of entry.bundle) {
-      hostEnvironmentLayers(program, evaluation, index, inner, true, layers);
-    }
-    return;
-  }
-  const target = index.qualified.get(entry.value);
-  if (target === void 0) {
-    fail("nx-ir-environment-name", `A '$env' entry names '${entry.value}', which the program does not declare.`);
-  }
-  let source;
-  if ("formula" in entry) {
-    source = { formula: formulaFromData(program, readHostValue(entry.formula, "an environment formula")) };
-  } else if (bundle) {
-    source = { value: readHostValue(entry.to, `environment value '${entry.value}'`) };
-  } else {
-    source = { value: hostEnvironmentValue(program, evaluation, target, entry.path, entry.to, entry.value) };
-  }
-  layers.push({ set: true, key: target.key, path: entry.path, source, bundle });
-}
-function hostEnvironmentValue(program, evaluation, target, path, value, name) {
-  const { context, ty } = environmentTypeAt(program, evaluation, target, path);
-  const what = `environment value '${name}'`;
-  return normalizeValue(context, ty, readHostValue(value, what), what);
-}
-function environmentTypeAt(program, evaluation, target, path) {
-  let context = declarationContext(program, target.linked, target.declaration, evaluation);
-  let ty = target.ty;
-  for (const field of path) {
-    let item = ty;
-    while (item.kind === "seq") {
-      item = item.item;
-    }
-    if (item.kind !== "nominal") {
-      fail("nx-ir-environment", `Environment path field '${field}' names no record field.`);
-    }
-    const { linked, declaration } = resolveReference(context.linked, item.slot, item.name);
-    if (declaration.kind.tag !== "record") {
-      fail("nx-ir-environment", `Environment path field '${field}' names no record field.`);
-    }
-    const found = declaration.kind.fields.find((candidate) => candidate.name === field);
-    if (found === void 0) {
-      fail("nx-ir-environment", `Record '${declaration.name}' has no field '${field}' for an environment override.`);
-    }
-    context = declarationContext(program, linked, declaration, evaluation);
-    ty = found.ty;
-  }
-  return { context, ty };
-}
-function environmentTarget(context, nodeIndex, slot, name) {
-  const { linked, declaration } = resolveReference(context.linked, slot, name);
-  const target = declaration.kind.tag === "environment" ? environmentIndex(context.program).qualified.get(environmentKey(linked, declaration)) : void 0;
-  if (target === void 0) {
-    fail("nx-ir-reference", `'${name}' is not an environment value.`, context, nodeIndex);
-  }
-  return target;
-}
-function evalEnvironmentRead(context, nodeIndex, entry) {
-  const image = context.linked.module.artifact;
-  return environmentValue(context, nodeIndex, environmentTarget(context, nodeIndex, entry[1], image.string(entry[2])));
-}
-function environmentValue(context, nodeIndex, target) {
-  const tracks = context.evaluation.env.tracks;
-  if (tracks === void 0) {
-    return readEnvironment(context, nodeIndex, target, void 0);
-  }
-  const depth = tracks.length;
-  tracks.push(newTrack("read"));
-  const info = { ownWhole: false, low: void 0, host: false, capped: false, beneath: void 0 };
-  let value;
-  try {
-    value = readEnvironment(context, nodeIndex, target, info);
-  } catch (error) {
-    tracks.length = depth;
-    throw error;
-  }
-  tracks.length = depth + 1;
-  endRead(context.evaluation.env, target.key, info);
-  return value;
-}
-function readEnvironment(context, nodeIndex, target, info) {
-  const state = context.evaluation.env;
-  noteEnvironmentRead(state, target.key);
-  const own = [];
-  const beneath = [];
-  let found;
-  let providesBelow;
-  let position = state.layers.length;
-  while (position > 0) {
-    position -= 1;
-    const layer = state.layers[position];
-    if (layer.key !== target.key) {
-      continue;
-    }
-    if (!layer.set) {
-      const below = layer.below;
-      if (info !== void 0) {
-        info.low = lowest(info.low, position);
-        if (!("layer" in below && below.layer >= state.base)) {
-          info.capped = true;
-        }
-      }
-      if ("layer" in below) {
-        position = below.layer;
-        continue;
-      }
-      if ("provide" in below) {
-        providesBelow = below.provide;
-        break;
-      }
-      environmentCycle(context, nodeIndex, target);
-    }
-    const isOwn = position >= state.base;
-    if (info !== void 0) {
-      if (isOwn) {
-        info.low = lowest(info.low, position);
-      } else {
-        info.host = true;
-      }
-    }
-    const mark = isOwn && info !== void 0 ? inputsMark(state) : void 0;
-    const value2 = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
-    takeOwnInputs(state, mark);
-    const patch = layer.bundle && isUpdateRecordValue(value2);
-    if (layer.path.length === 0 && !patch) {
-      if (isOwn) {
-        if (info !== void 0) {
-          info.ownWhole = true;
-        }
-        return applyPendingOverrides(context, nodeIndex, value2, own);
-      }
-      found = value2;
-      break;
-    }
-    (isOwn ? own : beneath).push({ path: layer.path, value: value2, patch });
-  }
-  if (found === void 0 && providesBelow === void 0) {
-    found = state.roots.get(target.key);
-  }
-  const base = found !== void 0 ? found : providedOrDefault(context, nodeIndex, target, providesBelow ?? Infinity);
-  const value = applyPendingOverrides(context, nodeIndex, base, beneath);
-  if (info !== void 0 && !info.capped) {
-    info.beneath = value;
-  }
-  return applyPendingOverrides(context, nodeIndex, value, own);
-}
-function isUpdateRecordValue(value) {
-  return isObject(value) && typeof value.$type === "string" && value.$type.endsWith(".Update");
-}
-function shortEnvironmentName(key) {
-  const at = key.lastIndexOf("::");
-  return at < 0 ? key : key.slice(at + 2);
-}
-function environmentCycle(context, nodeIndex, target) {
-  const layers = context.evaluation.env.layers;
-  let start = 0;
-  for (let position = layers.length - 1; position >= 0; position -= 1) {
-    const layer = layers[position];
-    if (!layer.set && layer.key === target.key && "exhausted" in layer.below) {
-      start = position;
-      break;
-    }
-  }
-  const path = [target.key];
-  for (const layer of layers.slice(start)) {
-    if (!layer.set && path[path.length - 1] !== layer.key) {
-      path.push(layer.key);
-    }
-  }
-  path.push(target.key);
-  const named = path.map((key) => `'${shortEnvironmentName(key)}'`).join(" → ");
-  fail("nx-ir-environment-cycle", `Environment value '${shortEnvironmentName(target.key)}' is read while its own default is being evaluated: ${named}.`, context, nodeIndex);
-}
-function environmentSourceValue(context, nodeIndex, target, below, source, layer) {
-  if ("value" in source) {
-    return source.value;
-  }
-  const evaluate2 = () => cappedEnvironment(context.evaluation, target.key, below, () => evalEnvironmentFormula(context, nodeIndex, source.formula));
-  return layer === void 0 ? evaluate2() : derivedResult(context.evaluation, layer, void 0, evaluate2);
-}
-function evalEnvironmentFormula(context, nodeIndex, formula) {
-  if (formula.refused !== void 0 || formula.linked === void 0 || formula.declaration === void 0) {
-    fail("nx-ir-boundary-type", `A formula an environment override carries is not one of this program's: ${formula.refused ?? "it is malformed"}.`, context, nodeIndex);
-  }
-  const frame = [];
-  if (formula.locals.length > 0) {
-    for (const [slot, name] of slotsRead(formula.linked, formula.node)) {
-      const local = formula.locals.find(([known2]) => known2 === name);
-      if (local !== void 0) {
-        frame[slot] = local[1];
-      }
-    }
-  }
-  const formulaContext = {
-    program: context.program,
-    linked: formula.linked,
-    declaration: formula.declaration,
-    frame,
-    evaluation: context.evaluation,
-    depth: context.depth
-  };
-  return evalNode(formula.node, formulaContext);
-}
-function nodeChildren(image, index) {
-  const entry = image.entry("nodes", index);
-  const layout = layouts.nodes[entry[0]];
-  const children = [];
-  if (layout === void 0) {
-    return children;
-  }
-  const cursor = new Cursor2(entry);
-  cursor.position = 1;
-  const walk = (ops) => {
-    for (const op of ops) {
-      if (typeof op === "object") {
-        if ("trailing" in op) {
-          if (!cursor.finished) {
-            walk(op.trailing);
-          }
-          continue;
-        }
-        const cell3 = cursor.next();
-        if ("flaggedList" in op) {
-          const flagged = (cell3 & NX_IR_FLAGGED) !== 0;
-          for (let element = 0; element < (cell3 & ~NX_IR_FLAGGED); element += 1) {
-            walk(op.flaggedList);
-            if (flagged) {
-              cursor.next();
-            }
-          }
-        } else {
-          for (let element = 0; element < cell3; element += 1) {
-            walk(op.list);
-          }
-        }
-        continue;
-      }
-      const cell2 = cursor.next();
-      if (op === "node" || op === "optNode" && cell2 !== NX_IR_NONE) {
-        children.push(cell2);
-      } else if (op === "ref" || op === "optRef" || op === "i64" || op === "f64") {
-        cursor.next();
-      }
-    }
-  };
-  walk(layout);
-  return children;
-}
-function slotsRead(linked, root) {
-  const image = linked.module.artifact;
-  const read = [];
-  const stack = [root];
-  const seen = /* @__PURE__ */ new Set();
-  while (stack.length > 0) {
-    const index = stack.pop();
-    if (seen.has(index)) {
-      continue;
-    }
-    seen.add(index);
-    const entry = image.entry("nodes", index);
-    if (entry[0] === nodeKinds.slot) {
-      read.push([entry[1], image.string(entry[2])]);
-    }
-    stack.push(...nodeChildren(image, index));
-  }
-  return read;
-}
-function captureEnvironmentFormula(context, nodeIndex, value) {
-  charge(context, nodeIndex, 1);
-  const locals = [];
-  const rendering = context.frame === context.evaluation.renderFrame;
-  for (const [slot, name] of slotsRead(context.linked, value)) {
-    if (rendering) {
-      context.evaluation.renderRead[slot] = true;
-    }
-    const bound = slot < context.frame.length ? context.frame[slot] : void 0;
-    if (bound !== void 0 && locals.every(([known2]) => known2 !== name)) {
-      locals.push([name, bound]);
-    }
-  }
-  locals.sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
-  const data = {
-    module: context.linked.module.identity,
-    declaration: context.declaration.name,
-    node: value,
-    fingerprint: context.linked.module.fingerprint,
-    locals: Object.fromEntries(locals)
-  };
-  return { linked: context.linked, declaration: context.declaration, node: value, locals, refused: void 0, data };
-}
-function formulaFromData(program, data) {
-  const record = isObject(data) ? data : void 0;
-  const identity = record?.module;
-  const declarationName = record?.declaration;
-  const node = record?.node;
-  const fingerprint = record?.fingerprint;
-  const localsValue = record?.locals;
-  if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number" || typeof fingerprint !== "string" || !(localsValue === void 0 || isObject(localsValue) || Array.isArray(localsValue) && localsValue.length === 0)) {
-    fail("nx-ir-boundary-type", "An environment formula is malformed: it is not {module, declaration, node, fingerprint, locals}.");
-  }
-  const locals = isObject(localsValue) ? Object.entries(localsValue) : [];
-  const refused = (reason) => ({
-    linked: void 0,
-    declaration: void 0,
-    node,
-    locals,
-    refused: reason,
-    data
-  });
-  const linked = program.modulesByIdentity.get(identity);
-  if (linked === void 0) {
-    return refused(`module '${identity}' is not in the program`);
-  }
-  if (linked.module.fingerprint !== fingerprint) {
-    return refused(`it was made by another build of '${identity}', whose fingerprint was ${fingerprint}`);
-  }
-  const declaration = linked.module.declarationsByName.get(declarationName);
-  if (declaration === void 0) {
-    return refused(`'${identity}' declares nothing named '${declarationName}'`);
-  }
-  if (!environmentIndex(program).formulas.get(linked)?.has(node)) {
-    return refused(`node ${node} of '${identity}' is not the value of a formula override`);
-  }
-  return { linked, declaration, node, locals, refused: void 0, data };
-}
-function applyPendingOverrides(context, nodeIndex, base, pending) {
-  let value = base;
-  for (let index = pending.length - 1; index >= 0; index -= 1) {
-    const entry = pending[index];
-    value = setEnvironmentPath(context, nodeIndex, value, entry.path, 0, entry.value, entry.patch);
-  }
-  return value;
-}
-function setEnvironmentPath(context, nodeIndex, value, path, at, to, patch) {
-  if (at === path.length) {
-    if (!patch) {
-      return to;
-    }
-    if (isObject(value) && isObject(to) && typeof value.$type === "string") {
-      return carryOrigin(applyRecordUpdate(value, to), value, context.evaluation);
-    }
-    fail("nx-ir-environment", "An environment update record applies only to a record value.", context, nodeIndex);
-  }
-  const field = path[at];
-  if (!isObject(value)) {
-    fail("nx-ir-environment", `Environment override of field '${field}' needs a record value.`, context, nodeIndex);
-  }
-  const current = Object.hasOwn(value, field) ? value[field] : void 0;
-  let next;
-  if (current !== void 0) {
-    next = setEnvironmentPath(context, nodeIndex, current, path, at + 1, to, patch);
-  } else if (at + 1 === path.length && !patch) {
-    next = to;
-  } else {
-    fail("nx-ir-environment", `Environment override of field '${field}' found the field empty.`, context, nodeIndex);
-  }
-  return carryOrigin({ ...value, [field]: next }, value, context.evaluation);
-}
-function providedOrDefault(context, nodeIndex, target, below) {
-  const evaluation = context.evaluation;
-  const index = environmentIndex(context.program);
-  const pending = [];
-  const provides = index.provides;
-  if (provides !== void 0) {
-    const providesContext = {
-      ...declarationContext(context.program, provides.linked, provides.declaration, evaluation),
-      depth: context.depth
-    };
-    for (let position = Math.min(below, provides.list.length) - 1; position >= 0; position -= 1) {
-      const provide = provides.list[position];
-      if (provide.target !== void 0) {
-        const { linked, declaration } = resolveReference(provides.linked, provide.target.slot, provide.target.name);
-        if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
-          continue;
-        }
-        const value2 = derivedOf(context.program, evaluation, `p${position}`, { kind: "provide", position, key: target.key }, context.depth);
-        if (provide.path.length === 0) {
-          return applyPendingOverrides(context, nodeIndex, value2, pending);
-        }
-        pending.push({ path: provide.path, value: value2, patch: false });
-      } else {
-        const bundle = derivedOf(context.program, evaluation, `b${position}:${target.key}`, { kind: "provide", position, key: target.key }, context.depth);
-        const entries = bundleEntries(providesContext, provide.value, bundle, index);
-        for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
-          const { target: set, path, source } = entries[entry];
-          if (set.key !== target.key) {
-            continue;
-          }
-          const value2 = environmentSourceValue(context, nodeIndex, target, { provide: position }, source);
-          const patch = isUpdateRecordValue(value2);
-          if (path.length === 0 && !patch) {
-            return applyPendingOverrides(context, nodeIndex, value2, pending);
-          }
-          pending.push({ path, value: value2, patch });
-        }
-      }
-    }
-  }
-  const value = derivedOf(context.program, evaluation, target, { kind: "default", target }, context.depth);
-  return applyPendingOverrides(context, nodeIndex, value, pending);
-}
-function derivedRun(declared, work) {
-  const engine = declared.evaluation.engine;
-  return engine === void 0 ? work() : engine.derived(declared, declared.linked, declared.declaration, work);
-}
-function cappedEnvironment(evaluation, key, below, work) {
-  const layers = evaluation.env.layers;
-  const depth = layers.length;
-  pushEnvironmentLayer(evaluation.env, { set: false, key, below });
-  try {
-    return work();
-  } finally {
-    layers.length = depth;
-  }
-}
-function bundleItems(context, nodeIndex, bundle) {
-  const entries = isObject(bundle) && bundle.$type === bundleTypeName ? bundle[bundleEntriesField] : void 0;
-  if (!Array.isArray(entries)) {
-    fail("nx-ir-environment", `A bundle needs an '${bundleTypeName}' value, got ${describeValue(bundle)}.`, context, nodeIndex);
-  }
-  return entries;
-}
-function bundleEntries(context, nodeIndex, bundle, index) {
-  const out = [];
-  bundleEntriesOf(context, nodeIndex, bundleItems(context, nodeIndex, bundle), index, out);
-  return out;
-}
-function bundleEntriesOf(context, nodeIndex, items, index, out) {
-  for (const entry of items) {
-    if (isObject(entry) && entry.bundle !== void 0) {
-      if (!Array.isArray(entry.bundle)) {
-        fail("nx-ir-environment", `An '${bundleTypeName}' entry is malformed.`, context, nodeIndex);
-      }
-      bundleEntriesOf(context, nodeIndex, entry.bundle, index, out);
-      continue;
-    }
-    const name = isObject(entry) ? entry.value : void 0;
-    const path = isObject(entry) ? entry.path : void 0;
-    const to = isObject(entry) ? entry.to : void 0;
-    const formula = isObject(entry) ? entry.formula : void 0;
-    if (typeof name !== "string" || path === void 0 || to === void 0 === (formula === void 0)) {
-      fail("nx-ir-environment", `An '${bundleTypeName}' entry is malformed.`, context, nodeIndex);
-    }
-    const target = index.qualified.get(name);
-    if (target === void 0) {
-      fail("nx-ir-environment-name", `An '${bundleTypeName}' entry names '${name}', which the program does not declare.`, context, nodeIndex);
-    }
-    const fields = Array.isArray(path) ? path.filter((field) => typeof field === "string") : [];
-    const source = formula !== void 0 ? { formula: formulaFromData(context.program, formula) } : { value: to };
-    out.push({ target, path: fields, source });
-  }
-}
-function readOverrideCells(entry, at) {
-  const count = entry[at];
-  const flagged = (count & NX_IR_FLAGGED) !== 0;
-  let position = at + 1;
-  const overrides = [];
-  for (let index = 0; index < (count & ~NX_IR_FLAGGED); index += 1) {
-    const slot = entry[position];
-    const target = slot === NX_IR_NONE ? void 0 : [slot, entry[position + 1]];
-    const length = entry[position + 2];
-    const path = Array.from(entry.subarray(position + 3, position + 3 + length));
-    const value = entry[position + 3 + length];
-    position += 4 + length;
-    let formula = false;
-    if (flagged) {
-      formula = entry[position] !== 0;
-      position += 1;
-    }
-    overrides.push({ target, path, value, formula });
-  }
-  return { overrides, next: position };
-}
-function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
-  const { overrides, next } = readOverrideCells(entry, at);
-  return { evaluated: evalOverrideCells(context, nodeIndex, overrides), next };
-}
-function provideCells(entry) {
-  const { overrides, next } = readOverrideCells(entry, 1);
-  return { overrides, body: entry[next] };
-}
-function overrideEntry(context, nodeIndex, override) {
-  const value = environmentEntryValues(evalOverrideCells(context, nodeIndex, [override]), true).pop();
-  if (value === void 0) {
-    fail("nx-ir-malformed", "An override gave no entry.", context, nodeIndex);
-  }
-  return value;
-}
-function evalOverrideCells(context, nodeIndex, overrides) {
-  const image = context.linked.module.artifact;
-  const evaluated = [];
-  for (const override of overrides) {
-    if (override.target === void 0) {
-      const items = bundleItems(context, nodeIndex, evalNode(override.value, context));
-      const entries = [];
-      bundleEntriesOf(context, nodeIndex, items, environmentIndex(context.program), entries);
-      evaluated.push({ bundle: entries, items });
-      continue;
-    }
-    const target = environmentTarget(context, nodeIndex, override.target[0], image.string(override.target[1]));
-    const path = override.path.map((field) => image.string(field));
-    const source = override.formula ? { formula: captureEnvironmentFormula(context, nodeIndex, override.value) } : { value: evalNode(override.value, context) };
-    evaluated.push({ set: { target, path, source } });
-  }
-  return evaluated;
-}
-function evalEnvironmentProvide(context, nodeIndex, entry) {
-  const { evaluated, next } = evalEnvironmentOverrides(context, nodeIndex, entry, 1);
-  const entries = environmentEntryValues(evaluated, true);
-  const state = context.evaluation.env;
-  const layers = state.layers;
-  const depth = layers.length;
-  state.provided.push({ own: entries, whole: false });
-  for (const item of evaluated) {
-    if ("set" in item) {
-      pushEnvironmentLayer(state, { set: true, key: item.set.target.key, path: item.set.path, source: item.set.source, bundle: false });
-    } else {
-      for (const { target, path, source } of item.bundle) {
-        pushEnvironmentLayer(state, { set: true, key: target.key, path, source, bundle: true });
-      }
-    }
-  }
-  let result;
-  try {
-    result = evalNode(entry[next], context);
-  } finally {
-    layers.length = depth;
-    state.provided.pop();
-  }
-  return stampEnvironment(context, nodeIndex, result, entries, environmentIndex(context.program));
-}
-function evalEnvironmentBundle(context, nodeIndex, entry) {
-  const { next } = readOverrideCells(entry, 1);
-  const entries = [];
-  if (next < entry.length) {
-    entries.push(...bundleItems(context, nodeIndex, evalNode(entry[next], context)));
-  }
-  const { evaluated } = evalEnvironmentOverrides(context, nodeIndex, entry, 1);
-  entries.push(...environmentEntryValues(evaluated, false));
-  return originated({ $type: bundleTypeName, [bundleEntriesField]: entries }, context, nodeIndex);
-}
-function environmentEntryValues(evaluated, nest) {
-  const out = [];
-  for (const item of evaluated) {
-    if ("set" in item) {
-      const { target, path, source } = item.set;
-      out.push("value" in source ? { value: target.key, path: [...path], to: source.value } : { value: target.key, path: [...path], formula: source.formula.data });
-    } else if (nest) {
-      out.push({ bundle: [...item.items] });
-    } else {
-      out.push(...item.items);
-    }
-  }
-  return out;
-}
-function stampEnvironment(context, nodeIndex, value, entries, index) {
-  if (entries.length === 0) {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => stampEnvironment(context, nodeIndex, item, entries, index));
-  }
-  if (value instanceof NxFragment) {
-    return value.with({ stamps: [...entries, ...value.stamps] }).value;
-  }
-  if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype || isActionHandler(value)) {
-    return value;
-  }
-  const type = value.$type;
-  if (typeof type === "string" && (type === contentTypeName || index.componentNames.has(type))) {
-    charge(context, nodeIndex, 1);
-    const existing = value[environmentField];
-    const carried = Array.isArray(existing) ? [...entries, ...existing] : [...entries];
-    return carryOrigin({ ...value, [environmentField]: carried }, value, context.evaluation);
-  }
-  const output = {};
-  for (const [key, field] of Object.entries(value)) {
-    output[key] = stampEnvironment(context, nodeIndex, field, entries, index);
-  }
-  return carryOrigin(output, value, context.evaluation);
 }
 
 // dist/src/evaluate.js
@@ -8916,6 +4919,4421 @@ function decodeHostRecord(value) {
   return decodeHostValue(value);
 }
 
+// dist/src/environment.js
+var environmentPrefix = "env.";
+var bundleTypeName = "env.Update";
+var bundleEntriesField = "$entries";
+var environmentField = "$env";
+var NxEnvironment = class _NxEnvironment {
+  /** The root values, by the names the host gave them. */
+  roots;
+  /** The overrides entered, outermost first. */
+  entries;
+  /** @internal Use {@link environment}. */
+  constructor(roots, entries) {
+    this.roots = Object.freeze(roots.slice());
+    this.entries = Object.freeze(entries.slice());
+    Object.freeze(this);
+  }
+  /**
+   * This environment extended with the overrides a component descriptor's `$env` carries, inside
+   * the ones it holds: the environment to initialize, render or dispatch the descriptor's
+   * component in. A descriptor without `$env` answers this environment. A malformed `$env` is
+   * refused with `nx-ir-boundary-type`. The values are checked when a call is given the result.
+   */
+  enter(descriptor) {
+    if (!isPlainInput(descriptor)) {
+      return this;
+    }
+    const entries = parseEnvironmentEntries(descriptor[environmentField]);
+    return entries.length === 0 ? this : new _NxEnvironment(this.roots, [...this.entries, ...entries]);
+  }
+};
+var rootEnvironment = new NxEnvironment([], []);
+function environment(values = {}) {
+  requirePlainRecord(values, "the root environment values");
+  return new NxEnvironment(Object.entries(values).filter((entry) => entry[1] !== void 0), []);
+}
+function malformedEnvironment(message) {
+  fail("nx-ir-boundary-type", `A component descriptor's '$env' is malformed: ${message}.`);
+}
+function parseEnvironmentEntries(carried) {
+  if (carried === void 0 || carried === null) {
+    return [];
+  }
+  if (!Array.isArray(carried)) {
+    malformedEnvironment("it is not a list");
+  }
+  return carried.map(parseEnvironmentEntry);
+}
+function parseEnvironmentEntry(item) {
+  if (!isPlainInput(item)) {
+    malformedEnvironment("an entry is not a record");
+  }
+  const entry = item;
+  if ("bundle" in entry && entry.bundle !== void 0) {
+    if (!Array.isArray(entry.bundle)) {
+      malformedEnvironment("a 'bundle' entry is not a list");
+    }
+    return { bundle: entry.bundle.map(parseEnvironmentEntry) };
+  }
+  const value = entry.value;
+  if (typeof value !== "string") {
+    malformedEnvironment("an entry has no 'value' string");
+  }
+  const path = entry.path;
+  let fields;
+  if (path === void 0 || path === null) {
+    fields = [];
+  } else if (typeof path === "string") {
+    fields = [path];
+  } else if (Array.isArray(path)) {
+    fields = path.map((field) => {
+      if (typeof field !== "string") {
+        malformedEnvironment("a 'path' entry is not a string");
+      }
+      return field;
+    });
+  } else {
+    malformedEnvironment("an entry's 'path' is not a list");
+  }
+  if ("formula" in entry && entry.formula !== void 0) {
+    checkFormulaShape(entry.formula);
+    return { value, path: fields, formula: entry.formula };
+  }
+  if (!("to" in entry) || entry.to === void 0) {
+    malformedEnvironment("an entry has no 'to' and no 'formula'");
+  }
+  return { value, path: fields, to: entry.to };
+}
+function checkFormulaShape(formula) {
+  if (!isPlainInput(formula)) {
+    malformedEnvironment("a 'formula' is not a record");
+  }
+  const record = formula;
+  for (const name of ["module", "declaration", "fingerprint"]) {
+    if (typeof record[name] !== "string") {
+      malformedEnvironment(`a 'formula' has no '${name}' string`);
+    }
+  }
+  if (typeof record.node !== "number" || !Number.isInteger(record.node) || record.node < 0) {
+    malformedEnvironment("a 'formula' has no 'node' index");
+  }
+  if (record.locals !== void 0 && record.locals !== null && !isPlainInput(record.locals)) {
+    malformedEnvironment("a 'formula's 'locals' is not a record");
+  }
+}
+function withoutEnvironment(props) {
+  if (!Object.hasOwn(props, environmentField)) {
+    return props;
+  }
+  const { [environmentField]: _env, ...rest } = props;
+  return rest;
+}
+var environmentIndexes = /* @__PURE__ */ new WeakMap();
+function environmentKey(linked, declaration) {
+  return `${linked.module.identity}::${declaration.name.slice(environmentPrefix.length)}`;
+}
+function environmentIndex(program) {
+  const known2 = environmentIndexes.get(program);
+  if (known2 !== void 0) {
+    return known2;
+  }
+  const qualified = /* @__PURE__ */ new Map();
+  const simple = /* @__PURE__ */ new Map();
+  const componentNames = /* @__PURE__ */ new Set();
+  const formulas = /* @__PURE__ */ new Map();
+  const modules = /* @__PURE__ */ new Set([program.entry, ...program.modulesByIdentity.values()]);
+  for (const linked of modules) {
+    formulas.set(linked, formulaNodes(linked.module.artifact));
+    for (const declaration of linked.module.declarations) {
+      if (declaration.kind.tag === "component" && declaration.kind.body >= 0) {
+        componentNames.add(declaration.name);
+      }
+      if (declaration.kind.tag !== "environment" || !declaration.name.startsWith(environmentPrefix)) {
+        continue;
+      }
+      const key = environmentKey(linked, declaration);
+      const found = { key, linked, declaration, default: declaration.kind.default, ty: declaration.kind.ty };
+      qualified.set(key, found);
+      const name = declaration.name.slice(environmentPrefix.length);
+      simple.set(name, [...simple.get(name) ?? [], found]);
+    }
+  }
+  const providesDeclaration = program.entry.module.declarationsByName.get("$provides");
+  const provides = providesDeclaration?.kind.tag === "provides" ? { linked: program.entry, declaration: providesDeclaration, list: providesDeclaration.kind.provides } : void 0;
+  const hasContent = [...modules].some((linked) => linked.module.artifact.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4));
+  const index = { qualified, simple, componentNames, provides, formulas, hasContent };
+  environmentIndexes.set(program, index);
+  return index;
+}
+function formulaNodes(image) {
+  const found = /* @__PURE__ */ new Set();
+  for (let index = 0; index < image.entryCount("nodes"); index += 1) {
+    const entry = image.entry("nodes", index);
+    if (entry[0] !== nodeKinds.envProvide && entry[0] !== nodeKinds.envUpdate) {
+      continue;
+    }
+    for (const override of readOverrideCells(entry, 1).overrides) {
+      if (override.formula) {
+        found.add(override.value);
+      }
+    }
+  }
+  return found;
+}
+function environmentByHostName(index, name) {
+  const qualified = index.qualified.get(name);
+  if (qualified !== void 0) {
+    return qualified;
+  }
+  const candidates = index.simple.get(name) ?? [];
+  if (candidates.length === 1) {
+    return candidates[0];
+  }
+  if (candidates.length > 1) {
+    const modules = candidates.map((candidate) => candidate.key).sort();
+    fail("nx-ir-environment-name", `Environment value '${name}' is declared more than once in the program (${modules.join(", ")}); name it as 'identity::${name}'.`);
+  }
+  fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
+}
+var Track = class {
+  kind;
+  low = void 0;
+  heldLeaves = void 0;
+  heldInputs = void 0;
+  heldEdges = void 0;
+  heldOwn = void 0;
+  constructor(kind) {
+    this.kind = kind;
+  }
+  get leaves() {
+    return this.heldLeaves ??= /* @__PURE__ */ new Set();
+  }
+  get inputs() {
+    return this.heldInputs ??= [];
+  }
+  get edges() {
+    return this.heldEdges ??= [];
+  }
+  get ownInputs() {
+    return this.heldOwn ??= [];
+  }
+  get hasInputs() {
+    return this.heldInputs !== void 0 && this.heldInputs.length > 0;
+  }
+};
+function newTrack(kind) {
+  return new Track(kind);
+}
+function addInput(track, input) {
+  const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
+  const known2 = track.inputs.some((held) => {
+    if (held.kind === "edge" || input.kind === "edge") {
+      return held.kind === "edge" && input.kind === "edge" && held.id === input.id;
+    }
+    return keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind;
+  });
+  if (!known2) {
+    track.inputs.push(input);
+  }
+}
+function addEdge(track, variant) {
+  if (track.kind === "read") {
+    if (!track.edges.includes(variant)) {
+      track.edges.push(variant);
+    }
+    return;
+  }
+  addInput(track, { kind: "edge", id: variant });
+}
+function lowest(left, right) {
+  return left === void 0 ? right : right === void 0 ? left : Math.min(left, right);
+}
+function addUse(state, use) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  if (top === void 0 || use === void 0) {
+    return;
+  }
+  for (const leaf of use.leaves) {
+    top.leaves.add(leaf);
+  }
+  top.low = lowest(top.low, use.passed);
+  if (use.variant !== void 0) {
+    addEdge(top, use.variant);
+    return;
+  }
+  for (const input of use.inputs ?? []) {
+    addInput(top, input);
+  }
+}
+function inputsMark(state) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  return top === void 0 ? void 0 : [top.inputs.length, top.edges.length];
+}
+function takeOwnInputs(state, mark) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  if (mark === void 0 || top === void 0) {
+    return;
+  }
+  const [inputs, edges] = mark;
+  if (inputs < top.inputs.length) {
+    top.ownInputs.push(...top.inputs.splice(inputs));
+  }
+  if (edges < top.edges.length) {
+    for (const id of top.edges.splice(edges)) {
+      top.ownInputs.push({ kind: "edge", id });
+    }
+  }
+}
+function endRead(state, key, info) {
+  const tracks = state.tracks;
+  const track = tracks.pop();
+  const parent = tracks[tracks.length - 1];
+  if (parent === void 0) {
+    return;
+  }
+  if (!info.ownWhole) {
+    track.leaves.add(key);
+  }
+  for (const leaf of track.leaves) {
+    parent.leaves.add(leaf);
+  }
+  const nested = track.low;
+  parent.low = lowest(parent.low, lowest(nested, info.low));
+  let forwardEdges = true;
+  if (!info.ownWhole && !info.capped) {
+    if (info.host) {
+      if (nested === void 0) {
+        if (info.beneath !== void 0) {
+          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [...track.leaves] });
+        }
+        for (const input of track.ownInputs) {
+          addInput(parent, input);
+        }
+        return;
+      }
+      addInput(parent, { kind: "unchecked", key });
+    } else {
+      addInput(parent, { kind: "root", key, edges: [...track.edges] });
+      forwardEdges = false;
+    }
+  }
+  if (forwardEdges) {
+    for (const edge of track.edges) {
+      addEdge(parent, edge);
+    }
+  }
+  for (const input of track.ownInputs) {
+    addInput(parent, input);
+  }
+  for (const input of track.inputs) {
+    addInput(parent, input);
+  }
+}
+function newEnvironmentState() {
+  return {
+    layers: [],
+    base: 0,
+    roots: /* @__PURE__ */ new Map(),
+    nextId: 0,
+    derived: /* @__PURE__ */ new Map(),
+    evaluating: [],
+    provided: [],
+    providedBase: 0,
+    tracks: void 0
+  };
+}
+function capturedOverrides(state) {
+  const levels = state.provided;
+  const top = levels[levels.length - 1];
+  if (top === void 0) {
+    return [];
+  }
+  if (top.around === void 0) {
+    let start = levels.length - 1;
+    while (start > 0 && !levels[start].whole && levels[start].around === void 0) {
+      start -= 1;
+    }
+    const first = levels[start];
+    const below = first.around ?? first.own;
+    top.around = start === levels.length - 1 ? below : [...below, ...levels.slice(start + 1).flatMap((level) => level.own)];
+  }
+  return top.around;
+}
+function withCapturedOverrides(context, nodeIndex, captured, work) {
+  if (captured === void 0 || captured.length === 0) {
+    return work();
+  }
+  const state = context.evaluation.env;
+  const index = environmentIndex(context.program);
+  const layers = [];
+  for (const item of captured) {
+    const bundle = isObject(item) && item.bundle !== void 0;
+    const entries = [];
+    bundleEntriesOf(context, nodeIndex, [item], index, entries);
+    for (const { target, path, source } of entries) {
+      layers.push({ set: true, key: target.key, path, source, bundle });
+    }
+  }
+  const depth = state.layers.length;
+  state.provided.push({ own: captured, whole: true });
+  for (const layer of layers) {
+    pushEnvironmentLayer(state, layer);
+  }
+  try {
+    return work();
+  } finally {
+    state.layers.length = depth;
+    state.provided.pop();
+  }
+}
+function withRunEnvironment(context, nodeIndex, stamps, around, work) {
+  const state = context.evaluation.env;
+  const index = environmentIndex(context.program);
+  const layers = [];
+  for (const item of stamps) {
+    const bundle = isObject(item) && item.bundle !== void 0;
+    const entries = [];
+    bundleEntriesOf(context, nodeIndex, [item], index, entries);
+    for (const { target, path, source } of entries) {
+      layers.push({ set: true, key: target.key, path, source, bundle });
+    }
+  }
+  const depth = state.layers.length;
+  state.provided.push({ own: around, whole: true });
+  for (const layer of layers) {
+    pushEnvironmentLayer(state, layer);
+  }
+  try {
+    return work();
+  } finally {
+    state.layers.length = depth;
+    state.provided.pop();
+  }
+}
+function inEnvironment(context, nodeIndex, environment2, around, work) {
+  const state = context.evaluation.env;
+  const base = Math.min(state.base, state.layers.length);
+  const layers = state.layers.length > base ? state.layers.splice(base) : void 0;
+  const provided = state.provided;
+  const providedBase = state.providedBase;
+  state.provided = [];
+  try {
+    if (environment2.length > 0) {
+      const index = environmentIndex(context.program);
+      const pushed = [];
+      for (const item of environment2) {
+        const bundle = isObject(item) && item.bundle !== void 0;
+        const entries = [];
+        bundleEntriesOf(context, nodeIndex, [item], index, entries);
+        for (const { target, path, source } of entries) {
+          pushed.push({ set: true, key: target.key, path, source, bundle });
+        }
+      }
+      state.provided.push({ own: around, whole: true });
+      for (const layer of pushed) {
+        pushEnvironmentLayer(state, layer);
+      }
+    } else {
+      state.provided.push({ own: around, whole: true });
+    }
+    state.base = state.layers.length;
+    state.providedBase = state.provided.length;
+    return work(context);
+  } finally {
+    state.base = base;
+    state.providedBase = providedBase;
+    state.layers.length = base;
+    if (layers !== void 0) {
+      state.layers.push(...layers);
+    }
+    state.provided = provided;
+  }
+}
+function placeSets(state, key) {
+  for (let position = 0; position < state.base; position += 1) {
+    const layer = state.layers[position];
+    if (layer.set && layer.key === key) {
+      return true;
+    }
+  }
+  return false;
+}
+function pushedTouches(state, keys, start) {
+  const wanted = new Set(keys);
+  for (let position = state.base; position < Math.min(start, state.layers.length); position += 1) {
+    if (wanted.has(state.layers[position].key)) {
+      return true;
+    }
+  }
+  return false;
+}
+function environmentValueOf(context, key) {
+  const target = environmentIndex(context.program).qualified.get(key);
+  if (target === void 0) {
+    fail("nx-ir-environment-name", `The program declares no environment value '${key}'.`);
+  }
+  return environmentValue({ ...declarationContext(context.program, target.linked, target.declaration, context.evaluation), depth: 0 }, void 0, target);
+}
+function pushEnvironmentLayer(state, layer) {
+  state.layers.push({ ...layer, id: state.nextId });
+  state.nextId += 1;
+}
+function environmentToken(state, key, start) {
+  for (let position = Math.min(start, state.layers.length) - 1; position >= 0; position -= 1) {
+    const layer = state.layers[position];
+    if (layer.key === key) {
+      return layer.id;
+    }
+  }
+  return void 0;
+}
+function noteEnvironmentRead(state, key) {
+  for (const recording of state.evaluating) {
+    if (!recording.reads.has(key)) {
+      recording.reads.set(key, environmentToken(state, key, recording.start));
+    }
+  }
+}
+function derivedResult(evaluation, key, source, work) {
+  const state = evaluation.env;
+  const start = state.layers.length;
+  const kept = state.derived.get(key);
+  if (kept !== void 0) {
+    let holds2 = true;
+    for (const [read, token] of kept.reads) {
+      if (environmentToken(state, read, start) !== token) {
+        holds2 = false;
+        break;
+      }
+    }
+    if (holds2) {
+      for (const read of kept.reads.keys()) {
+        noteEnvironmentRead(state, read);
+      }
+      addUse(state, kept.tracked);
+      return kept.value;
+    }
+  }
+  const engine = evaluation.engine;
+  if (engine === void 0) {
+    const recording = { start, reads: /* @__PURE__ */ new Map() };
+    state.evaluating.push(recording);
+    let value;
+    try {
+      value = work();
+    } finally {
+      state.evaluating.pop();
+    }
+    state.derived.set(key, { value, reads: recording.reads, tracked: void 0 });
+    return value;
+  }
+  return derivedForEngine(evaluation, engine, key, source, start, work);
+}
+function derivedForEngine(evaluation, engine, key, source, start, work) {
+  const state = evaluation.env;
+  const taken = engine.takeKept(evaluation, key, start);
+  if (taken !== void 0) {
+    return taken.value;
+  }
+  const recording = { start, reads: /* @__PURE__ */ new Map() };
+  state.evaluating.push(recording);
+  const tracks = state.tracks;
+  const depth = tracks.length;
+  const track = newTrack("derived");
+  tracks.push(track);
+  const mark = engine.beginDerived();
+  let value;
+  try {
+    value = work();
+  } finally {
+    state.evaluating.pop();
+    tracks.length = depth;
+  }
+  const passed = track.low !== void 0 && track.low < start ? track.low : void 0;
+  const ended = engine.endDerived(mark, evaluation, key, source, value, track, passed);
+  const tracked = {
+    variant: ended.variant,
+    passed,
+    leaves: track.leaves,
+    inputs: ended.variant === void 0 ? track.inputs : void 0
+  };
+  addUse(state, tracked);
+  if (ended.reusable && !holdsFragment(value)) {
+    state.derived.set(key, { value, reads: recording.reads, tracked });
+  }
+  return value;
+}
+function enterKept(evaluation, key, start, value, variant, leaves, hold) {
+  const state = evaluation.env;
+  const reads = /* @__PURE__ */ new Map();
+  for (const leaf of leaves) {
+    reads.set(leaf, environmentToken(state, leaf, start));
+    noteEnvironmentRead(state, leaf);
+  }
+  const use = { variant, passed: void 0, leaves, inputs: void 0 };
+  addUse(state, use);
+  if (hold) {
+    state.derived.set(key, { value, reads, tracked: use });
+  }
+}
+function resolvedVariant(state, key) {
+  return state.derived.get(key)?.tracked?.variant;
+}
+function derivedOf(program, evaluation, key, source, depth) {
+  return derivedResult(evaluation, key, source, () => {
+    switch (source.kind) {
+      case "value": {
+        const { linked, declaration } = source;
+        if (declaration.kind.tag !== "value") {
+          fail("nx-ir-reference", "A kept value names a declaration that is not a value.");
+        }
+        const kind = declaration.kind;
+        const declared = { ...declarationContext(program, linked, declaration, evaluation), depth };
+        return derivedRun(declared, () => {
+          const value = evalNode(kind.value, declared);
+          return kind.ty === void 0 ? value : normalizeValue(declared, kind.ty, value, `value '${declaration.name}'`);
+        });
+      }
+      case "default": {
+        const target = source.target;
+        const declared = { ...declarationContext(program, target.linked, target.declaration, evaluation), depth };
+        return derivedRun(declared, () => {
+          const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
+          return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
+        });
+      }
+      case "provide": {
+        const provides = environmentIndex(program).provides;
+        const provide = provides?.list[source.position];
+        if (provides === void 0 || provide === void 0) {
+          fail("nx-ir-reference", "A kept provide names no provide of the entry module.");
+        }
+        const providesContext = { ...declarationContext(program, provides.linked, provides.declaration, evaluation), depth };
+        return derivedRun(providesContext, () => cappedEnvironment(evaluation, source.key, { provide: source.position }, () => evalNode(provide.value, providesContext)));
+      }
+    }
+  });
+}
+function beginEnvironment(program, evaluation) {
+  const given = evaluation.environment;
+  if (given.roots.length === 0 && given.entries.length === 0) {
+    return;
+  }
+  const index = environmentIndex(program);
+  const state = evaluation.env;
+  for (const [name, value] of given.roots) {
+    const target = environmentByHostName(index, name);
+    state.roots.set(target.key, hostEnvironmentValue(program, evaluation, target, [], value, name));
+  }
+  const layers = [];
+  for (const entry of given.entries) {
+    hostEnvironmentLayers(program, evaluation, index, entry, false, layers);
+  }
+  for (const layer of layers) {
+    pushEnvironmentLayer(state, layer);
+  }
+  state.base = state.layers.length;
+}
+function hostEnvironmentLayers(program, evaluation, index, entry, bundle, layers) {
+  if ("bundle" in entry) {
+    for (const inner of entry.bundle) {
+      hostEnvironmentLayers(program, evaluation, index, inner, true, layers);
+    }
+    return;
+  }
+  const target = index.qualified.get(entry.value);
+  if (target === void 0) {
+    fail("nx-ir-environment-name", `A '$env' entry names '${entry.value}', which the program does not declare.`);
+  }
+  let source;
+  if ("formula" in entry) {
+    source = { formula: formulaFromData(program, readHostValue(entry.formula, "an environment formula")) };
+  } else if (bundle) {
+    source = { value: readHostValue(entry.to, `environment value '${entry.value}'`) };
+  } else {
+    source = { value: hostEnvironmentValue(program, evaluation, target, entry.path, entry.to, entry.value) };
+  }
+  layers.push({ set: true, key: target.key, path: entry.path, source, bundle });
+}
+function hostEnvironmentValue(program, evaluation, target, path, value, name) {
+  const { context, ty } = environmentTypeAt(program, evaluation, target, path);
+  const what = `environment value '${name}'`;
+  return normalizeValue(context, ty, readHostValue(value, what), what);
+}
+function environmentTypeAt(program, evaluation, target, path) {
+  let context = declarationContext(program, target.linked, target.declaration, evaluation);
+  let ty = target.ty;
+  for (const field of path) {
+    let item = ty;
+    while (item.kind === "seq") {
+      item = item.item;
+    }
+    if (item.kind !== "nominal") {
+      fail("nx-ir-environment", `Environment path field '${field}' names no record field.`);
+    }
+    const { linked, declaration } = resolveReference(context.linked, item.slot, item.name);
+    if (declaration.kind.tag !== "record") {
+      fail("nx-ir-environment", `Environment path field '${field}' names no record field.`);
+    }
+    const found = declaration.kind.fields.find((candidate) => candidate.name === field);
+    if (found === void 0) {
+      fail("nx-ir-environment", `Record '${declaration.name}' has no field '${field}' for an environment override.`);
+    }
+    context = declarationContext(program, linked, declaration, evaluation);
+    ty = found.ty;
+  }
+  return { context, ty };
+}
+function environmentTarget(context, nodeIndex, slot, name) {
+  const { linked, declaration } = resolveReference(context.linked, slot, name);
+  const target = declaration.kind.tag === "environment" ? environmentIndex(context.program).qualified.get(environmentKey(linked, declaration)) : void 0;
+  if (target === void 0) {
+    fail("nx-ir-reference", `'${name}' is not an environment value.`, context, nodeIndex);
+  }
+  return target;
+}
+function evalEnvironmentRead(context, nodeIndex, entry) {
+  const image = context.linked.module.artifact;
+  return environmentValue(context, nodeIndex, environmentTarget(context, nodeIndex, entry[1], image.string(entry[2])));
+}
+function environmentValue(context, nodeIndex, target) {
+  const tracks = context.evaluation.env.tracks;
+  if (tracks === void 0) {
+    return readEnvironment(context, nodeIndex, target, void 0);
+  }
+  const depth = tracks.length;
+  tracks.push(newTrack("read"));
+  const info = { ownWhole: false, low: void 0, host: false, capped: false, beneath: void 0 };
+  let value;
+  try {
+    value = readEnvironment(context, nodeIndex, target, info);
+  } catch (error) {
+    tracks.length = depth;
+    throw error;
+  }
+  tracks.length = depth + 1;
+  endRead(context.evaluation.env, target.key, info);
+  return value;
+}
+function readEnvironment(context, nodeIndex, target, info) {
+  const state = context.evaluation.env;
+  noteEnvironmentRead(state, target.key);
+  const own = [];
+  const beneath = [];
+  let found;
+  let providesBelow;
+  let position = state.layers.length;
+  while (position > 0) {
+    position -= 1;
+    const layer = state.layers[position];
+    if (layer.key !== target.key) {
+      continue;
+    }
+    if (!layer.set) {
+      const below = layer.below;
+      if (info !== void 0) {
+        info.low = lowest(info.low, position);
+        if (!("layer" in below && below.layer >= state.base)) {
+          info.capped = true;
+        }
+      }
+      if ("layer" in below) {
+        position = below.layer;
+        continue;
+      }
+      if ("provide" in below) {
+        providesBelow = below.provide;
+        break;
+      }
+      environmentCycle(context, nodeIndex, target);
+    }
+    const isOwn = position >= state.base;
+    if (info !== void 0) {
+      if (isOwn) {
+        info.low = lowest(info.low, position);
+      } else {
+        info.host = true;
+      }
+    }
+    const mark = isOwn && info !== void 0 ? inputsMark(state) : void 0;
+    const value2 = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
+    takeOwnInputs(state, mark);
+    const patch = layer.bundle && isUpdateRecordValue(value2);
+    if (layer.path.length === 0 && !patch) {
+      if (isOwn) {
+        if (info !== void 0) {
+          info.ownWhole = true;
+        }
+        return applyPendingOverrides(context, nodeIndex, value2, own);
+      }
+      found = value2;
+      break;
+    }
+    (isOwn ? own : beneath).push({ path: layer.path, value: value2, patch });
+  }
+  if (found === void 0 && providesBelow === void 0) {
+    found = state.roots.get(target.key);
+  }
+  const base = found !== void 0 ? found : providedOrDefault(context, nodeIndex, target, providesBelow ?? Infinity);
+  const value = applyPendingOverrides(context, nodeIndex, base, beneath);
+  if (info !== void 0 && !info.capped) {
+    info.beneath = value;
+  }
+  return applyPendingOverrides(context, nodeIndex, value, own);
+}
+function isUpdateRecordValue(value) {
+  return isObject(value) && typeof value.$type === "string" && value.$type.endsWith(".Update");
+}
+function shortEnvironmentName(key) {
+  const at = key.lastIndexOf("::");
+  return at < 0 ? key : key.slice(at + 2);
+}
+function environmentCycle(context, nodeIndex, target) {
+  const layers = context.evaluation.env.layers;
+  let start = 0;
+  for (let position = layers.length - 1; position >= 0; position -= 1) {
+    const layer = layers[position];
+    if (!layer.set && layer.key === target.key && "exhausted" in layer.below) {
+      start = position;
+      break;
+    }
+  }
+  const path = [target.key];
+  for (const layer of layers.slice(start)) {
+    if (!layer.set && path[path.length - 1] !== layer.key) {
+      path.push(layer.key);
+    }
+  }
+  path.push(target.key);
+  const named = path.map((key) => `'${shortEnvironmentName(key)}'`).join(" → ");
+  fail("nx-ir-environment-cycle", `Environment value '${shortEnvironmentName(target.key)}' is read while its own default is being evaluated: ${named}.`, context, nodeIndex);
+}
+function environmentSourceValue(context, nodeIndex, target, below, source, layer) {
+  if ("value" in source) {
+    return source.value;
+  }
+  const evaluate2 = () => cappedEnvironment(context.evaluation, target.key, below, () => evalEnvironmentFormula(context, nodeIndex, source.formula));
+  return layer === void 0 ? evaluate2() : derivedResult(context.evaluation, layer, void 0, evaluate2);
+}
+function evalEnvironmentFormula(context, nodeIndex, formula) {
+  if (formula.refused !== void 0 || formula.linked === void 0 || formula.declaration === void 0) {
+    fail("nx-ir-boundary-type", `A formula an environment override carries is not one of this program's: ${formula.refused ?? "it is malformed"}.`, context, nodeIndex);
+  }
+  const frame = [];
+  if (formula.locals.length > 0) {
+    for (const [slot, name] of slotsRead(formula.linked, formula.node)) {
+      const local = formula.locals.find(([known2]) => known2 === name);
+      if (local !== void 0) {
+        frame[slot] = local[1];
+      }
+    }
+  }
+  const formulaContext = {
+    program: context.program,
+    linked: formula.linked,
+    declaration: formula.declaration,
+    frame,
+    evaluation: context.evaluation,
+    depth: context.depth
+  };
+  return evalNode(formula.node, formulaContext);
+}
+function nodeChildren(image, index) {
+  const entry = image.entry("nodes", index);
+  const layout = layouts.nodes[entry[0]];
+  const children = [];
+  if (layout === void 0) {
+    return children;
+  }
+  const cursor = new Cursor(entry);
+  cursor.position = 1;
+  const walk = (ops) => {
+    for (const op of ops) {
+      if (typeof op === "object") {
+        if ("trailing" in op) {
+          if (!cursor.finished) {
+            walk(op.trailing);
+          }
+          continue;
+        }
+        const cell3 = cursor.next();
+        if ("flaggedList" in op) {
+          const flagged = (cell3 & NX_IR_FLAGGED) !== 0;
+          for (let element = 0; element < (cell3 & ~NX_IR_FLAGGED); element += 1) {
+            walk(op.flaggedList);
+            if (flagged) {
+              cursor.next();
+            }
+          }
+        } else {
+          for (let element = 0; element < cell3; element += 1) {
+            walk(op.list);
+          }
+        }
+        continue;
+      }
+      const cell2 = cursor.next();
+      if (op === "node" || op === "optNode" && cell2 !== NX_IR_NONE) {
+        children.push(cell2);
+      } else if (op === "ref" || op === "optRef" || op === "i64" || op === "f64") {
+        cursor.next();
+      }
+    }
+  };
+  walk(layout);
+  return children;
+}
+function slotsRead(linked, root) {
+  const image = linked.module.artifact;
+  const read = [];
+  const stack = [root];
+  const seen = /* @__PURE__ */ new Set();
+  while (stack.length > 0) {
+    const index = stack.pop();
+    if (seen.has(index)) {
+      continue;
+    }
+    seen.add(index);
+    const entry = image.entry("nodes", index);
+    if (entry[0] === nodeKinds.slot) {
+      read.push([entry[1], image.string(entry[2])]);
+    }
+    stack.push(...nodeChildren(image, index));
+  }
+  return read;
+}
+function captureEnvironmentFormula(context, nodeIndex, value) {
+  charge(context, nodeIndex, 1);
+  const locals = [];
+  const rendering = context.frame === context.evaluation.renderFrame;
+  for (const [slot, name] of slotsRead(context.linked, value)) {
+    if (rendering) {
+      context.evaluation.renderRead[slot] = true;
+    }
+    const bound = slot < context.frame.length ? context.frame[slot] : void 0;
+    if (bound !== void 0 && locals.every(([known2]) => known2 !== name)) {
+      locals.push([name, bound]);
+    }
+  }
+  locals.sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
+  const data = {
+    module: context.linked.module.identity,
+    declaration: context.declaration.name,
+    node: value,
+    fingerprint: context.linked.module.fingerprint,
+    locals: Object.fromEntries(locals)
+  };
+  return { linked: context.linked, declaration: context.declaration, node: value, locals, refused: void 0, data };
+}
+function formulaFromData(program, data) {
+  const record = isObject(data) ? data : void 0;
+  const identity = record?.module;
+  const declarationName = record?.declaration;
+  const node = record?.node;
+  const fingerprint = record?.fingerprint;
+  const localsValue = record?.locals;
+  if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number" || typeof fingerprint !== "string" || !(localsValue === void 0 || isObject(localsValue) || Array.isArray(localsValue) && localsValue.length === 0)) {
+    fail("nx-ir-boundary-type", "An environment formula is malformed: it is not {module, declaration, node, fingerprint, locals}.");
+  }
+  const locals = isObject(localsValue) ? Object.entries(localsValue) : [];
+  const refused = (reason) => ({
+    linked: void 0,
+    declaration: void 0,
+    node,
+    locals,
+    refused: reason,
+    data
+  });
+  const linked = program.modulesByIdentity.get(identity);
+  if (linked === void 0) {
+    return refused(`module '${identity}' is not in the program`);
+  }
+  if (linked.module.fingerprint !== fingerprint) {
+    return refused(`it was made by another build of '${identity}', whose fingerprint was ${fingerprint}`);
+  }
+  const declaration = linked.module.declarationsByName.get(declarationName);
+  if (declaration === void 0) {
+    return refused(`'${identity}' declares nothing named '${declarationName}'`);
+  }
+  if (!environmentIndex(program).formulas.get(linked)?.has(node)) {
+    return refused(`node ${node} of '${identity}' is not the value of a formula override`);
+  }
+  return { linked, declaration, node, locals, refused: void 0, data };
+}
+function applyPendingOverrides(context, nodeIndex, base, pending) {
+  let value = base;
+  for (let index = pending.length - 1; index >= 0; index -= 1) {
+    const entry = pending[index];
+    value = setEnvironmentPath(context, nodeIndex, value, entry.path, 0, entry.value, entry.patch);
+  }
+  return value;
+}
+function setEnvironmentPath(context, nodeIndex, value, path, at, to, patch) {
+  if (at === path.length) {
+    if (!patch) {
+      return to;
+    }
+    if (isObject(value) && isObject(to) && typeof value.$type === "string") {
+      return carryOrigin(applyRecordUpdate(value, to), value, context.evaluation);
+    }
+    fail("nx-ir-environment", "An environment update record applies only to a record value.", context, nodeIndex);
+  }
+  const field = path[at];
+  if (!isObject(value)) {
+    fail("nx-ir-environment", `Environment override of field '${field}' needs a record value.`, context, nodeIndex);
+  }
+  const current = Object.hasOwn(value, field) ? value[field] : void 0;
+  let next;
+  if (current !== void 0) {
+    next = setEnvironmentPath(context, nodeIndex, current, path, at + 1, to, patch);
+  } else if (at + 1 === path.length && !patch) {
+    next = to;
+  } else {
+    fail("nx-ir-environment", `Environment override of field '${field}' found the field empty.`, context, nodeIndex);
+  }
+  return carryOrigin({ ...value, [field]: next }, value, context.evaluation);
+}
+function providedOrDefault(context, nodeIndex, target, below) {
+  const evaluation = context.evaluation;
+  const index = environmentIndex(context.program);
+  const pending = [];
+  const provides = index.provides;
+  if (provides !== void 0) {
+    const providesContext = {
+      ...declarationContext(context.program, provides.linked, provides.declaration, evaluation),
+      depth: context.depth
+    };
+    for (let position = Math.min(below, provides.list.length) - 1; position >= 0; position -= 1) {
+      const provide = provides.list[position];
+      if (provide.target !== void 0) {
+        const { linked, declaration } = resolveReference(provides.linked, provide.target.slot, provide.target.name);
+        if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
+          continue;
+        }
+        const value2 = derivedOf(context.program, evaluation, `p${position}`, { kind: "provide", position, key: target.key }, context.depth);
+        if (provide.path.length === 0) {
+          return applyPendingOverrides(context, nodeIndex, value2, pending);
+        }
+        pending.push({ path: provide.path, value: value2, patch: false });
+      } else {
+        const bundle = derivedOf(context.program, evaluation, `b${position}:${target.key}`, { kind: "provide", position, key: target.key }, context.depth);
+        const entries = bundleEntries(providesContext, provide.value, bundle, index);
+        for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
+          const { target: set, path, source } = entries[entry];
+          if (set.key !== target.key) {
+            continue;
+          }
+          const value2 = environmentSourceValue(context, nodeIndex, target, { provide: position }, source);
+          const patch = isUpdateRecordValue(value2);
+          if (path.length === 0 && !patch) {
+            return applyPendingOverrides(context, nodeIndex, value2, pending);
+          }
+          pending.push({ path, value: value2, patch });
+        }
+      }
+    }
+  }
+  const value = derivedOf(context.program, evaluation, target, { kind: "default", target }, context.depth);
+  return applyPendingOverrides(context, nodeIndex, value, pending);
+}
+function derivedRun(declared, work) {
+  const engine = declared.evaluation.engine;
+  return engine === void 0 ? work() : engine.derived(declared, declared.linked, declared.declaration, work);
+}
+function cappedEnvironment(evaluation, key, below, work) {
+  const layers = evaluation.env.layers;
+  const depth = layers.length;
+  pushEnvironmentLayer(evaluation.env, { set: false, key, below });
+  try {
+    return work();
+  } finally {
+    layers.length = depth;
+  }
+}
+function bundleItems(context, nodeIndex, bundle) {
+  const entries = isObject(bundle) && bundle.$type === bundleTypeName ? bundle[bundleEntriesField] : void 0;
+  if (!Array.isArray(entries)) {
+    fail("nx-ir-environment", `A bundle needs an '${bundleTypeName}' value, got ${describeValue(bundle)}.`, context, nodeIndex);
+  }
+  return entries;
+}
+function bundleEntries(context, nodeIndex, bundle, index) {
+  const out = [];
+  bundleEntriesOf(context, nodeIndex, bundleItems(context, nodeIndex, bundle), index, out);
+  return out;
+}
+function bundleEntriesOf(context, nodeIndex, items, index, out) {
+  for (const entry of items) {
+    if (isObject(entry) && entry.bundle !== void 0) {
+      if (!Array.isArray(entry.bundle)) {
+        fail("nx-ir-environment", `An '${bundleTypeName}' entry is malformed.`, context, nodeIndex);
+      }
+      bundleEntriesOf(context, nodeIndex, entry.bundle, index, out);
+      continue;
+    }
+    const name = isObject(entry) ? entry.value : void 0;
+    const path = isObject(entry) ? entry.path : void 0;
+    const to = isObject(entry) ? entry.to : void 0;
+    const formula = isObject(entry) ? entry.formula : void 0;
+    if (typeof name !== "string" || path === void 0 || to === void 0 === (formula === void 0)) {
+      fail("nx-ir-environment", `An '${bundleTypeName}' entry is malformed.`, context, nodeIndex);
+    }
+    const target = index.qualified.get(name);
+    if (target === void 0) {
+      fail("nx-ir-environment-name", `An '${bundleTypeName}' entry names '${name}', which the program does not declare.`, context, nodeIndex);
+    }
+    const fields = Array.isArray(path) ? path.filter((field) => typeof field === "string") : [];
+    const source = formula !== void 0 ? { formula: formulaFromData(context.program, formula) } : { value: to };
+    out.push({ target, path: fields, source });
+  }
+}
+function readOverrideCells(entry, at) {
+  const count = entry[at];
+  const flagged = (count & NX_IR_FLAGGED) !== 0;
+  let position = at + 1;
+  const overrides = [];
+  for (let index = 0; index < (count & ~NX_IR_FLAGGED); index += 1) {
+    const slot = entry[position];
+    const target = slot === NX_IR_NONE ? void 0 : [slot, entry[position + 1]];
+    const length = entry[position + 2];
+    const path = Array.from(entry.subarray(position + 3, position + 3 + length));
+    const value = entry[position + 3 + length];
+    position += 4 + length;
+    let formula = false;
+    if (flagged) {
+      formula = entry[position] !== 0;
+      position += 1;
+    }
+    overrides.push({ target, path, value, formula });
+  }
+  return { overrides, next: position };
+}
+function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
+  const { overrides, next } = readOverrideCells(entry, at);
+  return { evaluated: evalOverrideCells(context, nodeIndex, overrides), next };
+}
+function provideCells(entry) {
+  const { overrides, next } = readOverrideCells(entry, 1);
+  return { overrides, body: entry[next] };
+}
+function overrideEntry(context, nodeIndex, override) {
+  const value = environmentEntryValues(evalOverrideCells(context, nodeIndex, [override]), true).pop();
+  if (value === void 0) {
+    fail("nx-ir-malformed", "An override gave no entry.", context, nodeIndex);
+  }
+  return value;
+}
+function evalOverrideCells(context, nodeIndex, overrides) {
+  const image = context.linked.module.artifact;
+  const evaluated = [];
+  for (const override of overrides) {
+    if (override.target === void 0) {
+      const items = bundleItems(context, nodeIndex, evalNode(override.value, context));
+      const entries = [];
+      bundleEntriesOf(context, nodeIndex, items, environmentIndex(context.program), entries);
+      evaluated.push({ bundle: entries, items });
+      continue;
+    }
+    const target = environmentTarget(context, nodeIndex, override.target[0], image.string(override.target[1]));
+    const path = override.path.map((field) => image.string(field));
+    const source = override.formula ? { formula: captureEnvironmentFormula(context, nodeIndex, override.value) } : { value: evalNode(override.value, context) };
+    evaluated.push({ set: { target, path, source } });
+  }
+  return evaluated;
+}
+function evalEnvironmentProvide(context, nodeIndex, entry) {
+  const { evaluated, next } = evalEnvironmentOverrides(context, nodeIndex, entry, 1);
+  const entries = environmentEntryValues(evaluated, true);
+  const state = context.evaluation.env;
+  const layers = state.layers;
+  const depth = layers.length;
+  state.provided.push({ own: entries, whole: false });
+  for (const item of evaluated) {
+    if ("set" in item) {
+      pushEnvironmentLayer(state, { set: true, key: item.set.target.key, path: item.set.path, source: item.set.source, bundle: false });
+    } else {
+      for (const { target, path, source } of item.bundle) {
+        pushEnvironmentLayer(state, { set: true, key: target.key, path, source, bundle: true });
+      }
+    }
+  }
+  let result;
+  try {
+    result = evalNode(entry[next], context);
+  } finally {
+    layers.length = depth;
+    state.provided.pop();
+  }
+  return stampEnvironment(context, nodeIndex, result, entries, environmentIndex(context.program));
+}
+function evalEnvironmentBundle(context, nodeIndex, entry) {
+  const { next } = readOverrideCells(entry, 1);
+  const entries = [];
+  if (next < entry.length) {
+    entries.push(...bundleItems(context, nodeIndex, evalNode(entry[next], context)));
+  }
+  const { evaluated } = evalEnvironmentOverrides(context, nodeIndex, entry, 1);
+  entries.push(...environmentEntryValues(evaluated, false));
+  return originated({ $type: bundleTypeName, [bundleEntriesField]: entries }, context, nodeIndex);
+}
+function environmentEntryValues(evaluated, nest) {
+  const out = [];
+  for (const item of evaluated) {
+    if ("set" in item) {
+      const { target, path, source } = item.set;
+      out.push("value" in source ? { value: target.key, path: [...path], to: source.value } : { value: target.key, path: [...path], formula: source.formula.data });
+    } else if (nest) {
+      out.push({ bundle: [...item.items] });
+    } else {
+      out.push(...item.items);
+    }
+  }
+  return out;
+}
+function stampEnvironment(context, nodeIndex, value, entries, index) {
+  if (entries.length === 0) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stampEnvironment(context, nodeIndex, item, entries, index));
+  }
+  if (value instanceof NxFragment) {
+    return value.with({ stamps: [...entries, ...value.stamps] }).value;
+  }
+  if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype || isActionHandler(value)) {
+    return value;
+  }
+  const type = value.$type;
+  if (typeof type === "string" && (type === contentTypeName || index.componentNames.has(type))) {
+    charge(context, nodeIndex, 1);
+    const existing = value[environmentField];
+    const carried = Array.isArray(existing) ? [...entries, ...existing] : [...entries];
+    return carryOrigin({ ...value, [environmentField]: carried }, value, context.evaluation);
+  }
+  const output = {};
+  for (const [key, field] of Object.entries(value)) {
+    output[key] = stampEnvironment(context, nodeIndex, field, entries, index);
+  }
+  return carryOrigin(output, value, context.evaluation);
+}
+
+// dist/src/templates.js
+var NONE2 = 4294967295;
+var TNODE_CELLS = 9;
+var STATIC_CELLS = 3;
+var HOLE_CELLS = 6;
+var holeKinds = {
+  /** A hole that fills one field. */
+  value: 0,
+  /** A hole that puts zero or more items into a content list. */
+  items: 1,
+  /** A hole that computes the default of a field the construction leaves out. */
+  default: 2,
+  /** A hole that applies a `$spread` binding bag. */
+  spread: 3
+};
+var CONDITIONAL = 1;
+var SCALAR = 1;
+var ALIAS = 2;
+var MARKS = SCALAR | ALIAS;
+var Refusal = class {
+  message;
+  constructor(message) {
+    this.message = message;
+  }
+};
+function refuse(message) {
+  throw new Refusal(message);
+}
+function framed(check2, frame) {
+  try {
+    return check2();
+  } catch (error) {
+    if (error instanceof Refusal) {
+      throw new Refusal(frame(error.message));
+    }
+    throw error;
+  }
+}
+function hex(value) {
+  return `0x${value.toString(16)}`;
+}
+function readCellTable(cells, start, what) {
+  const count = cells[start];
+  if (count === void 0) {
+    refuse(`the ${what} table is missing`);
+  }
+  const offsetsEnd = start + count + 2;
+  if (offsetsEnd > cells.length) {
+    refuse(`the ${what} offsets do not fit their section`);
+  }
+  const offsets = cells.subarray(start + 1, offsetsEnd);
+  let previous = 0;
+  for (let index = 0; index < offsets.length; index += 1) {
+    const offset = offsets[index];
+    if (offset < previous) {
+      refuse(`the ${what} offsets decrease`);
+    }
+    previous = offset;
+  }
+  if (offsets[0] !== 0) {
+    refuse(`the ${what} offsets do not start at zero`);
+  }
+  const poolEnd = offsetsEnd + previous;
+  if (poolEnd > cells.length) {
+    refuse(`the ${what} pool does not fit its section`);
+  }
+  return { table: { count, offsets, pool: cells.subarray(offsetsEnd, poolEnd) }, end: poolEnd };
+}
+function readTemplatesSection(cells) {
+  try {
+    const shapes = readCellTable(cells, 0, "shape");
+    const templates = readCellTable(cells, shapes.end, "template");
+    if (templates.end !== cells.length) {
+      refuse("the section has cells after the template table");
+    }
+    return { shapes: shapes.table, templates: templates.table, linked: [], aliased: [] };
+  } catch (error) {
+    if (error instanceof Refusal) {
+      return error.message;
+    }
+    throw error;
+  }
+}
+var NO_CELLS = new Uint32Array(0);
+function entryOf(table, index) {
+  return table.pool.subarray(table.offsets[index], table.offsets[index + 1]);
+}
+var Cursor2 = class {
+  cells;
+  what;
+  index;
+  at = 0;
+  constructor(cells, what, index) {
+    this.cells = cells;
+    this.what = what;
+    this.index = index;
+  }
+  next() {
+    const value = this.cells[this.at];
+    if (value === void 0) {
+      refuse(`${this.what} ${this.index} ends before its layout does`);
+    }
+    this.at += 1;
+    return value;
+  }
+  /** A count cell and that many elements of `width` cells. */
+  list(width) {
+    const end = this.at + 1 + this.next() * width;
+    if (end > this.cells.length) {
+      refuse(`${this.what} ${this.index} ends before its layout does`);
+    }
+    const cells = this.cells.subarray(this.at, end);
+    this.at = end;
+    return cells;
+  }
+  finish() {
+    if (this.at !== this.cells.length) {
+      refuse(`${this.what} ${this.index} has ${this.cells.length - this.at} cell(s) more than its layout`);
+    }
+  }
+};
+var TemplateView = class {
+  declaration = 0;
+  case = 0;
+  handler = 0;
+  root = 0;
+  tnodes = NO_CELLS;
+  statics = NO_CELLS;
+  holes = NO_CELLS;
+  lists = [];
+  tnodeCount = 0;
+  staticCount = 0;
+  holeCount = 0;
+  load(cells, index) {
+    const cursor = new Cursor2(cells, "template", index);
+    this.declaration = cursor.next();
+    this.case = cursor.next();
+    this.handler = cursor.next();
+    this.root = cursor.next();
+    this.tnodes = cursor.list(TNODE_CELLS);
+    this.statics = cursor.list(STATIC_CELLS);
+    this.holes = cursor.list(HOLE_CELLS);
+    const count = cursor.next();
+    if (count > cells.length - cursor.at) {
+      refuse(`template ${index} ends before its layout does`);
+    }
+    this.lists.length = 0;
+    for (let list = 0; list < count; list += 1) {
+      this.lists.push(cursor.list(1));
+    }
+    cursor.finish();
+    this.tnodeCount = this.tnodes.length / TNODE_CELLS;
+    this.staticCount = this.statics.length / STATIC_CELLS;
+    this.holeCount = this.holes.length / HOLE_CELLS;
+  }
+};
+var NOT_CONSTRUCTION = 0;
+var CONSTRUCTION = 1;
+var MAYBE_CONSTRUCTION = 2;
+var CLASS = 3;
+var ITEM = 4;
+var KNOWN = 8;
+var numberCells = new DataView(new ArrayBuffer(8));
+var Context = class {
+  image;
+  module;
+  nodes;
+  /** The node table: node `index` is the cells of `pool` from `offsets[index]` to `offsets[index + 1]`. */
+  pool;
+  offsets;
+  names;
+  /** What each construction builds, read through the one resolver. */
+  resolver;
+  classes;
+  declarations;
+  /** The nodes a spread's bag walk has visited; a node is visited once in the whole section. */
+  #walked;
+  /**
+   * The parts of the construction node {@link parts} read last, as places in `pool`: its kind, the
+   * string of the declaration's name or of an element's tag, where its `(name, node)` pairs begin
+   * and how many there are, and where its content items begin and how many there are.
+   */
+  partsKind = 0;
+  partsName = 0;
+  propertiesAt = 0;
+  propertyCount = 0;
+  contentAt = 0;
+  contentCount = 0;
+  constructor(image, module, source) {
+    this.image = image;
+    this.module = module;
+    const nodes = image.cells("nodes");
+    this.nodes = nodes.count;
+    this.pool = nodes.pool;
+    this.offsets = nodes.offsets;
+    this.names = module.names;
+    this.resolver = new Resolver(source);
+    this.classes = takeBytes(this.nodes);
+    this.declarations = image.cells("declarations");
+  }
+  /** The name string `index` spells: the checks compare names, so they need not decode them. */
+  string(index) {
+    return this.module.name(index);
+  }
+  /** Cell `at` of node `index`, or `none` past the node's end or the table's. */
+  cell(index, at) {
+    if (index >= this.nodes) {
+      return NONE2;
+    }
+    const cell2 = this.offsets[index] + at;
+    return cell2 < this.offsets[index + 1] ? this.pool[cell2] : NONE2;
+  }
+  /** The kind of node `index`, or `-1` for no node. */
+  kind(index) {
+    if (index >= this.nodes) {
+      return -1;
+    }
+    const cell2 = this.offsets[index];
+    return cell2 < this.offsets[index + 1] ? this.pool[cell2] : -1;
+  }
+  /** Whether node `index` is a construction, worked out the first time it is asked. */
+  class(index) {
+    if (index >= this.nodes) {
+      return NOT_CONSTRUCTION;
+    }
+    let found = this.classes[index];
+    if ((found & KNOWN) === 0) {
+      found |= KNOWN | this.classify(index);
+      this.classes[index] = found;
+    }
+    return found & CLASS;
+  }
+  /**
+   * Works out every node's class, and which nodes are property values or content items of a
+   * construction.
+   */
+  classifyAll() {
+    const classes = this.classes;
+    const pool = this.pool;
+    const nodes = this.nodes;
+    for (let index = 0; index < nodes; index += 1) {
+      const found = this.classify(index);
+      classes[index] = classes[index] | KNOWN | found;
+      if (found === NOT_CONSTRUCTION || !this.parts(index)) {
+        continue;
+      }
+      const propertiesEnd = this.propertiesAt + this.propertyCount * 2;
+      for (let at = this.propertiesAt + 1; at < propertiesEnd; at += 2) {
+        const value = pool[at];
+        if (value < nodes) {
+          classes[value] = classes[value] | ITEM;
+        }
+      }
+      const contentEnd = this.contentAt + this.contentCount;
+      for (let at = this.contentAt; at < contentEnd; at += 1) {
+        const value = pool[at];
+        if (value < nodes) {
+          classes[value] = classes[value] | ITEM;
+        }
+      }
+    }
+  }
+  /** The constant a `number` node names: its kind, with its two cells in `numberCells`. */
+  #constant(index) {
+    const constant = this.cell(index, 1);
+    if (constant >= this.image.entryCount("constants")) {
+      return void 0;
+    }
+    const entry = this.image.entry("constants", constant);
+    numberCells.setUint32(0, entry[1] ?? 0, true);
+    numberCells.setUint32(4, entry[2] ?? 0, true);
+    return entry[0];
+  }
+  /**
+   * Whether `number` node `index` holds a value normalization at a `float32` field accepts: an
+   * `int` or `float` constant that is not an integral value inexact as a `float32`.
+   */
+  isFloat32Value(index) {
+    switch (this.#constant(index)) {
+      case constantKinds.int:
+        return isFloat32Value(Number(numberCells.getBigInt64(0, true)));
+      case constantKinds.float:
+        return isFloat32Value(numberCells.getFloat64(0, true));
+      default:
+        return false;
+    }
+  }
+  /** Node `index` as a literal, when it is one a static entry may hold. */
+  literal(index) {
+    switch (this.kind(index)) {
+      case nodeKinds.bool:
+        return { kind: "bool" };
+      case nodeKinds.string:
+        return { kind: "string" };
+      case nodeKinds.number:
+        switch (this.#constant(index)) {
+          case void 0:
+            return void 0;
+          case constantKinds.int: {
+            const value = numberCells.getBigInt64(0, true);
+            return { kind: "int", value, wide: Number(value) };
+          }
+          case constantKinds.float:
+            return { kind: "float", value: numberCells.getFloat64(0, true) };
+          default:
+            return { kind: "bigint" };
+        }
+      case nodeKinds.array:
+        return this.cell(index, 1) === 0 ? { kind: "emptyArray" } : void 0;
+      case nodeKinds.unionCase:
+        return this.resolver.isConstantCase(index) ? { kind: "case" } : void 0;
+      default:
+        return void 0;
+    }
+  }
+  /**
+   * Reads the parts of node `index` into this context when it is of a construction kind and its
+   * lists lie inside it, and returns whether it did.
+   */
+  parts(index) {
+    if (index >= this.nodes) {
+      return false;
+    }
+    const pool = this.pool;
+    const start = this.offsets[index];
+    const end = this.offsets[index + 1];
+    const kind = start < end ? pool[start] : -1;
+    let at;
+    switch (kind) {
+      case nodeKinds.record:
+      case nodeKinds.component:
+      case nodeKinds.element:
+        at = start + 3;
+        break;
+      case nodeKinds.unionCase:
+        at = start + 4;
+        break;
+      default:
+        return false;
+    }
+    if (at >= end) {
+      return false;
+    }
+    const propertyCount = pool[at];
+    const contentCountAt = at + 1 + propertyCount * 2;
+    if (contentCountAt >= end) {
+      return false;
+    }
+    const contentCount = pool[contentCountAt];
+    if (contentCountAt + 1 + contentCount > end) {
+      return false;
+    }
+    this.partsKind = kind;
+    this.partsName = pool[start + 2];
+    this.propertiesAt = at + 1;
+    this.propertyCount = propertyCount;
+    this.contentAt = contentCountAt + 1;
+    this.contentCount = contentCount;
+    return true;
+  }
+  /**
+   * Whether a template holds a node of a linked declaration: a template node, or a static entry
+   * that is a `unionCase` node.
+   */
+  namesLinked(template) {
+    const tnodes = template.tnodes;
+    for (let at = 0; at < tnodes.length; at += TNODE_CELLS) {
+      if (this.#linked(tnodes[at])) {
+        return true;
+      }
+    }
+    const statics = template.statics;
+    for (let at = 2; at < statics.length; at += STATIC_CELLS) {
+      if (this.#linked(statics[at])) {
+        return true;
+      }
+    }
+    return false;
+  }
+  #linked(node) {
+    const kind = this.kind(node);
+    if (kind !== nodeKinds.record && kind !== nodeKinds.component && kind !== nodeKinds.unionCase) {
+      return false;
+    }
+    const slot = this.cell(node, 1);
+    return slot !== NONE2 && slot !== 0;
+  }
+  /** Whether the module's own declaration named by string `name` is an external component. */
+  isExternalComponent(name) {
+    const index = this.module.declarationIndex(this.string(name));
+    if (index === void 0) {
+      return false;
+    }
+    const component = componentCells(this.image.entry("declarations", index));
+    return component !== void 0 && (component.flags & componentFlags.external) !== 0;
+  }
+  classify(index) {
+    switch (this.resolver.classify(index)) {
+      case NodeClass.NotConstruction:
+        return NOT_CONSTRUCTION;
+      case NodeClass.Construction:
+        return CONSTRUCTION;
+      case NodeClass.Unseen:
+        return MAYBE_CONSTRUCTION;
+    }
+  }
+  target(index) {
+    const target = this.resolver.target(index);
+    if (typeof target !== "number") {
+      return target;
+    }
+    if (target === Unresolved.NotConstruction) {
+      refuse("the node is not a construction");
+    }
+    refuse(`node ${index} constructs a declaration the module does not declare`);
+  }
+  /**
+   * The property names the bags a `$spread` value can apply set, nested spreads included, in
+   * branch order, as the compiler lists them. Each node is walked once in the whole section.
+   */
+  bagNames(root, names) {
+    this.#walked ??= new Uint8Array(this.nodes);
+    const walked = this.#walked;
+    const stack = [root];
+    for (let index = stack.pop(); index !== void 0; index = stack.pop()) {
+      if (index >= this.nodes) {
+        continue;
+      }
+      if (walked[index] !== 0) {
+        refuse(`node ${index} is walked twice as a binding bag`);
+      }
+      walked[index] = 1;
+      switch (this.kind(index)) {
+        case nodeKinds.if:
+          stack.push(this.cell(index, 3), this.cell(index, 2));
+          break;
+        case nodeKinds.ifIs: {
+          const length = this.offsets[index + 1] - this.offsets[index];
+          const arms = Math.min(this.cell(index, 2), length);
+          const bodies = [];
+          let at = 3;
+          for (let arm = 0; arm < arms; arm += 1) {
+            const body = at + 1 + this.cell(index, at);
+            bodies.push(this.cell(index, body));
+            at = body + 1;
+          }
+          stack.push(this.cell(index, at));
+          for (let body = bodies.length - 1; body >= 0; body -= 1) {
+            stack.push(bodies[body]);
+          }
+          break;
+        }
+        case nodeKinds.element: {
+          if (this.string(this.cell(index, 2)) !== this.names.bindings || !this.parts(index)) {
+            break;
+          }
+          const pool = this.pool;
+          const end = this.propertiesAt + this.propertyCount * 2;
+          const spreads = [];
+          for (let at = this.propertiesAt; at < end; at += 2) {
+            const name = this.string(pool[at]);
+            if (name === this.names.spread) {
+              spreads.push(pool[at + 1]);
+            } else {
+              names.push(name);
+            }
+          }
+          for (let spread = spreads.length - 1; spread >= 0; spread -= 1) {
+            stack.push(spreads[spread]);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+};
+var Failure = class {
+  message;
+  template;
+  node;
+  constructor(message, template, node) {
+    this.message = message;
+    this.template = template;
+    this.node = node;
+  }
+};
+function validateTemplates(image) {
+  const section = image.templatesSection;
+  if (section === void 0) {
+    return void 0;
+  }
+  const module = new ImageModule(image, new Names());
+  const failure = check(image, section, module, new ImageSource(module), false);
+  return failure?.message;
+}
+function checkLinkedTemplates(module, linked) {
+  const image = module.image;
+  const section = image.templatesSection;
+  if (section === void 0 || section.linked.length === 0 && section.aliased.length === 0) {
+    return void 0;
+  }
+  const failure = check(image, section, module, new ImageSource(module, linked), true);
+  if (failure === void 0) {
+    return void 0;
+  }
+  let declaration;
+  if (failure.node !== void 0 && failure.node < image.entryCount("nodes")) {
+    const name = image.entry("nodes", failure.node)[2];
+    if (name !== void 0 && name < image.stringCount) {
+      declaration = image.string(name);
+    }
+  }
+  return { template: failure.template, declaration, message: failure.message };
+}
+function check(image, section, module, source, linking) {
+  let template;
+  const failed = { node: void 0 };
+  let context;
+  let scratch;
+  let covered;
+  try {
+    const strings = image.stringCount;
+    const made = new Context(image, module, source);
+    context = made;
+    const nodes = made.nodes;
+    const shapes = [];
+    const tags = /* @__PURE__ */ new Set();
+    for (let index = 0; index < section.shapes.count; index += 1) {
+      const cursor = new Cursor2(entryOf(section.shapes, index), "shape", index);
+      const tag = cursor.next();
+      const names = cursor.list(1);
+      cursor.finish();
+      let inside = tag < strings;
+      for (let name = 0; inside && name < names.length; name += 1) {
+        inside = names[name] < strings;
+      }
+      if (!inside) {
+        refuse(`shape ${index} names a string outside the string table`);
+      }
+      const tagName = made.string(tag);
+      if (tags.has(tagName)) {
+        refuse(`shape ${index} repeats the tag of an earlier shape`);
+      }
+      tags.add(tagName);
+      const byName = /* @__PURE__ */ new Map();
+      for (let position = 0; position < names.length; position += 1) {
+        const name = made.string(names[position]);
+        if (!byName.has(name)) {
+          byName.set(name, position);
+        }
+      }
+      shapes.push({ tag: tagName, names: names.length, byName });
+    }
+    const view = new TemplateView();
+    const buffers = spareScratch ?? new Scratch();
+    spareScratch = void 0;
+    scratch = buffers;
+    if (linking) {
+      const aliases = new Aliases(made);
+      const linked2 = section.linked;
+      const aliased2 = section.aliased;
+      let nextLinked = 0;
+      let nextAliased = 0;
+      while (nextLinked < linked2.length || nextAliased < aliased2.length) {
+        const index = Math.min(linked2[nextLinked] ?? Infinity, aliased2[nextAliased] ?? Infinity);
+        template = void 0;
+        view.load(entryOf(section.templates, index), index);
+        template = index;
+        failed.node = void 0;
+        if (aliased2[nextAliased] === index) {
+          nextAliased += 1;
+          framed(() => aliases.check(view, failed), (message) => `template ${index}: ${message}`);
+        }
+        if (linked2[nextLinked] === index) {
+          nextLinked += 1;
+          failed.node = void 0;
+          framed(() => validateTemplate(made, shapes, view, void 0, buffers, failed), (message) => `template ${index}: ${message}`);
+        }
+      }
+      return void 0;
+    }
+    made.classifyAll();
+    const described = takeBytes(nodes);
+    covered = described;
+    const linked = [];
+    const aliased = [];
+    buffers.marked = false;
+    let previousRoot = -1;
+    for (let index = 0; index < section.templates.count; index += 1) {
+      template = void 0;
+      failed.node = void 0;
+      view.load(entryOf(section.templates, index), index);
+      template = index;
+      framed(() => validateTemplate(made, shapes, view, described, buffers, failed), (message) => `template ${index}: ${message}`);
+      template = void 0;
+      failed.node = void 0;
+      if (previousRoot >= view.root) {
+        refuse(`template ${index} is not after the template before it by root`);
+      }
+      previousRoot = view.root;
+      if (made.namesLinked(view)) {
+        linked.push(index);
+      }
+      if (hasAlias(view)) {
+        aliased.push(index);
+      }
+    }
+    const listed = image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
+    if (buffers.marked !== listed) {
+      refuse(listed ? `the module lists '${NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1}', but no hole carries a mark` : `a hole carries a mark, which requires the feature '${NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1}' the module does not list`);
+    }
+    const classes = made.classes;
+    for (let node = 0; node < nodes; node += 1) {
+      const kind = classes[node] & CLASS;
+      const count = described[node];
+      if (kind === CONSTRUCTION && count === 0) {
+        refuse(`node ${node} is a construction that no template node describes`);
+      }
+      if (kind === NOT_CONSTRUCTION && count >= 1) {
+        refuse(`node ${node} is described by a template node but is not a construction`);
+      }
+      if (count >= 2) {
+        refuse(`node ${node} is described by more than one template node`);
+      }
+    }
+    section.linked = linked;
+    section.aliased = aliased;
+    return void 0;
+  } catch (error) {
+    if (error instanceof Refusal) {
+      return new Failure(error.message, template, template === void 0 ? void 0 : failed.node);
+    }
+    throw error;
+  } finally {
+    if (context !== void 0) {
+      giveBytes(context.classes);
+    }
+    if (covered !== void 0) {
+      giveBytes(covered);
+    }
+    if (scratch !== void 0 && scratch.kept()) {
+      spareScratch = scratch;
+    }
+  }
+}
+var MAX_TYPE_DEPTH = 64;
+function componentCells(cells) {
+  if (cells[0] !== declarationKinds.component) {
+    return void 0;
+  }
+  const props = fieldCells(cells, 2);
+  const state = props === void 0 ? void 0 : fieldCells(cells, props.end);
+  if (props === void 0 || state === void 0) {
+    return void 0;
+  }
+  const flags = cells[state.end + 1];
+  return flags === void 0 ? void 0 : { props: props.fields, state: state.fields, flags };
+}
+function hasAlias(view) {
+  const holes = view.holes;
+  for (let at = 0; at < holes.length; at += HOLE_CELLS) {
+    if (holes[at] === holeKinds.value && (holes[at + 5] & ALIAS) !== 0) {
+      return true;
+    }
+  }
+  return false;
+}
+var Aliases = class {
+  context;
+  /** For each declaration walked: what binds each slot that a node binds. */
+  #frames = /* @__PURE__ */ new Map();
+  constructor(context) {
+    this.context = context;
+  }
+  /** Confirms every alias mark of `view`, or refuses naming the component node it failed on. */
+  check(view, failed) {
+    const holes = view.holes;
+    for (let index = 0; index < view.holeCount; index += 1) {
+      const at = index * HOLE_CELLS;
+      if (holes[at] !== holeKinds.value || (holes[at + 5] & ALIAS) === 0) {
+        continue;
+      }
+      const tnode = holes[at + 1];
+      if (tnode >= view.tnodeCount) {
+        continue;
+      }
+      const component = view.tnodes[tnode * TNODE_CELLS];
+      failed.node = component;
+      framed(() => this.#confirm(view.declaration, component, holes[at + 2], holes[at + 4]), (message) => `hole ${index}: ${message}`);
+    }
+    failed.node = void 0;
+  }
+  #confirm(declaration, component, field, read) {
+    const context = this.context;
+    const source = context.resolver.source;
+    const module = source.module;
+    const image = module.image;
+    const names = module.names;
+    const declaring = source.moduleFrom(module, context.cell(component, 1));
+    if (declaring === void 0) {
+      refuse("the component's module is not linked");
+    }
+    const name = module.name(context.cell(component, 2));
+    const componentName = names.text(name);
+    const declarationIndex = declaring.declarationIndex(name);
+    const cells = declarationIndex === void 0 ? void 0 : componentCells(declaring.image.entry("declarations", declarationIndex));
+    if (cells === void 0) {
+      refuse(`'${componentName}' is not a component`);
+    }
+    if ((cells.flags & componentFlags.external) !== 0) {
+      refuse(`an alias mark on '${componentName}', which is an external component`);
+    }
+    if ((field & HANDLER_FIELD) !== 0 || field >= cells.props.length / 4) {
+      refuse(`an alias mark on no prop of '${componentName}'`);
+    }
+    const prop = names.text(declaring.name(cells.props[field * 4]));
+    const propType = { module: declaring, index: cells.props[field * 4 + 1] };
+    const unconfirmed = (why) => refuse(`the alias mark on prop '${prop}' of '${componentName}' does not hold: ${why}`);
+    if (context.kind(read) !== nodeKinds.slot) {
+      unconfirmed("its node is not a bare read");
+    }
+    if (declaration >= image.entryCount("declarations")) {
+      unconfirmed("its frame is no declaration");
+    }
+    const frame = image.entry("declarations", declaration);
+    const readSlot = context.cell(read, 1);
+    let found = leadingType(module, frame, readSlot);
+    let bindings = this.#frames.get(declaration);
+    if (bindings === void 0) {
+      bindings = frameBindings(image, frame);
+      this.#frames.set(declaration, bindings);
+    }
+    const binders = bindings.get(readSlot);
+    if (binders !== void 0 && (found !== void 0 || binders.count > 1)) {
+      unconfirmed("its slot has more than one binder in the declaration");
+    }
+    if (found === void 0) {
+      const binding = binders?.loop;
+      if (binding?.index === true) {
+        if (!isInt(propType)) {
+          unconfirmed("a loop index is an int, and the prop is not");
+        }
+        return;
+      }
+      if (binding !== void 0) {
+        const iterable = context.cell(binding.node, 5);
+        const path = pathType(source, module, frame, iterable);
+        found = path === void 0 ? void 0 : itemType(path);
+      }
+    }
+    if (found === void 0) {
+      return unconfirmed("its node reads no parameter, prop, state field, or loop item over a read of one");
+    }
+    if (!typesEqual(source, found, propType, 0)) {
+      unconfirmed("the read's declared type is not the prop's declared type");
+    }
+  }
+};
+function leadingType(module, frame, slot) {
+  const at = (fields, index) => {
+    const type = fields[index * 4 + 1];
+    return type === void 0 ? void 0 : { module, index: type };
+  };
+  switch (frame[0]) {
+    case declarationKinds.function: {
+      const params = fieldCells(frame, 2);
+      return params !== void 0 && slot < params.fields.length / 4 ? at(params.fields, slot) : void 0;
+    }
+    case declarationKinds.component: {
+      const component = componentCells(frame);
+      if (component === void 0) {
+        return void 0;
+      }
+      const props = component.props.length / 4;
+      if (slot < props) {
+        return at(component.props, slot);
+      }
+      return slot - props < component.state.length / 4 ? at(component.state, slot - props) : void 0;
+    }
+    default:
+      return void 0;
+  }
+}
+function frameBindings(image, frame) {
+  const roots = [];
+  const defaults = (fields) => {
+    for (let field = 0; field < fields.length / 4; field += 1) {
+      roots.push(fields[field * 4 + 2]);
+    }
+  };
+  if (frame[0] === declarationKinds.function) {
+    const params = fieldCells(frame, 2);
+    if (params !== void 0) {
+      defaults(params.fields);
+      roots.push(frame[params.end] ?? NONE2);
+    }
+  } else if (frame[0] === declarationKinds.component) {
+    const props = fieldCells(frame, 2);
+    const state = props === void 0 ? void 0 : fieldCells(frame, props.end);
+    if (props !== void 0 && state !== void 0) {
+      defaults(props.fields);
+      defaults(state.fields);
+      roots.push(frame[state.end] ?? NONE2);
+    }
+  }
+  const bindings = /* @__PURE__ */ new Map();
+  const bind = (slot, loop) => {
+    if (slot === void 0 || slot === NONE2) {
+      return;
+    }
+    const binders = bindings.get(slot);
+    if (binders === void 0) {
+      bindings.set(slot, { loop, count: 1 });
+    } else {
+      binders.count += 1;
+      binders.loop ??= loop;
+    }
+  };
+  const seen = /* @__PURE__ */ new Set();
+  const count = image.entryCount("nodes");
+  const stack = roots.filter((root) => root !== NONE2);
+  for (let node = stack.pop(); node !== void 0; node = stack.pop()) {
+    if (seen.has(node) || node >= count) {
+      continue;
+    }
+    seen.add(node);
+    const cells = image.entry("nodes", node);
+    if (cells[0] === nodeKinds.for) {
+      bind(cells[1], { node, index: false });
+      bind(cells[3], { node, index: true });
+    } else if (cells[0] === nodeKinds.forRange) {
+      bind(cells[1], void 0);
+      bind(cells[3], void 0);
+    } else if (cells[0] === nodeKinds.actionHandler) {
+      bind(cells[6], void 0);
+    }
+    stack.push(...nodeChildren(image, node));
+  }
+  return bindings;
+}
+function pathType(source, module, frame, node) {
+  const image = module.image;
+  const count = image.entryCount("nodes");
+  const members = [];
+  let at = node;
+  let type;
+  for (; ; ) {
+    if (at >= count) {
+      return void 0;
+    }
+    const cells = image.entry("nodes", at);
+    if (cells[0] === nodeKinds.slot) {
+      type = leadingType(module, frame, cells[1] ?? NONE2);
+      break;
+    }
+    if (cells[0] !== nodeKinds.member) {
+      return void 0;
+    }
+    members.push(module.name(cells[2] ?? NONE2));
+    at = cells[1] ?? NONE2;
+  }
+  for (let member = members.length - 1; member >= 0 && type !== void 0; member -= 1) {
+    const holder = type.module;
+    if (type.index >= holder.image.entryCount("types")) {
+      return void 0;
+    }
+    const entry = holder.image.entry("types", type.index);
+    if (entry[0] !== typeKinds.nominal) {
+      return void 0;
+    }
+    const declaring = source.moduleFrom(holder, entry[1] ?? NONE2);
+    const index = declaring?.declarationIndex(holder.name(entry[2] ?? NONE2));
+    if (declaring === void 0 || index === void 0) {
+      return void 0;
+    }
+    const record = declaring.image.entry("declarations", index);
+    const fields = record[0] === declarationKinds.record ? fieldCells(record, 2) : void 0;
+    if (fields === void 0) {
+      return void 0;
+    }
+    type = void 0;
+    for (let field = 0; field < fields.fields.length / 4; field += 1) {
+      if (declaring.name(fields.fields[field * 4]) === members[member]) {
+        type = { module: declaring, index: fields.fields[field * 4 + 1] };
+        break;
+      }
+    }
+  }
+  return type;
+}
+function itemType(type) {
+  const image = type.module.image;
+  if (type.index < image.entryCount("types")) {
+    const entry = image.entry("types", type.index);
+    if (entry[0] === typeKinds.seq) {
+      return { module: type.module, index: entry[1] ?? NONE2 };
+    }
+  }
+  return type;
+}
+function isInt(type) {
+  const image = type.module.image;
+  if (type.index >= image.entryCount("types")) {
+    return false;
+  }
+  const entry = image.entry("types", type.index);
+  return entry[0] === typeKinds.primitive && type.module.name(entry[1] ?? NONE2) === type.module.names.int;
+}
+function typesEqual(source, a, b, depth) {
+  if (a.module === b.module && a.index === b.index) {
+    return true;
+  }
+  if (depth > MAX_TYPE_DEPTH) {
+    return false;
+  }
+  const aImage = a.module.image;
+  const bImage = b.module.image;
+  if (a.index >= aImage.entryCount("types") || b.index >= bImage.entryCount("types")) {
+    return false;
+  }
+  const x = aImage.entry("types", a.index);
+  const y = bImage.entry("types", b.index);
+  const cell2 = (cells, at) => cells[at] ?? NONE2;
+  const same = (p, q) => typesEqual(source, { module: a.module, index: p }, { module: b.module, index: q }, depth + 1);
+  if (cell2(x, 0) !== cell2(y, 0)) {
+    return false;
+  }
+  switch (cell2(x, 0)) {
+    case typeKinds.primitive:
+      return a.module.name(cell2(x, 1)) === b.module.name(cell2(y, 1));
+    case typeKinds.nominal: {
+      const p = source.moduleFrom(a.module, cell2(x, 1));
+      const q = source.moduleFrom(b.module, cell2(y, 1));
+      return p !== void 0 && p === q && a.module.name(cell2(x, 2)) === b.module.name(cell2(y, 2));
+    }
+    case typeKinds.seq:
+      return cell2(x, 2) === cell2(y, 2) && same(cell2(x, 1), cell2(y, 1));
+    case typeKinds.anyFunction:
+      return same(cell2(x, 1), cell2(y, 1));
+    case typeKinds.function: {
+      const count = cell2(x, 2);
+      if (count !== cell2(y, 2) || x.length !== y.length || !same(cell2(x, 1), cell2(y, 1))) {
+        return false;
+      }
+      for (let param = 0; param < count; param += 1) {
+        const at = 3 + param * 3;
+        if (a.module.name(cell2(x, at)) !== b.module.name(cell2(y, at)) || cell2(x, at + 2) !== cell2(y, at + 2) || !same(cell2(x, at + 1), cell2(y, at + 1))) {
+          return false;
+        }
+      }
+      return true;
+    }
+    case typeKinds.constrained: {
+      const bound = (p, q) => {
+        if (p === NONE2 || q === NONE2) {
+          return p === q;
+        }
+        if (p >= aImage.entryCount("constants") || q >= bImage.entryCount("constants")) {
+          return false;
+        }
+        const pc = aImage.entry("constants", p);
+        const qc = bImage.entry("constants", q);
+        return pc.length === qc.length && pc.every((value, at) => value === qc[at]);
+      };
+      return cell2(x, 4) === cell2(y, 4) && bound(cell2(x, 2), cell2(y, 2)) && bound(cell2(x, 3), cell2(y, 3)) && same(cell2(x, 1), cell2(y, 1));
+    }
+    default:
+      return false;
+  }
+}
+var spareScratch;
+var spareBytes = [];
+var SPARE_MAX = 1 << 20;
+function takeBytes(length) {
+  for (let at = 0; at < spareBytes.length; at += 1) {
+    const spare = spareBytes[at];
+    if (spare.buffer.byteLength >= length) {
+      spareBytes.splice(at, 1);
+      return new Uint8Array(spare.buffer, 0, length).fill(0);
+    }
+  }
+  return new Uint8Array(Math.max(length, 1024)).subarray(0, length);
+}
+function giveBytes(bytes) {
+  if (spareBytes.length < 2 && bytes.buffer.byteLength <= SPARE_MAX) {
+    spareBytes.push(bytes);
+  }
+}
+var STATIC_ENTRY = 0;
+var HOLE_ENTRY = 1;
+var CHILD_ENTRY = 2;
+var Scratch = class {
+  stack = [];
+  childStart = NO_CELLS;
+  next = NO_CELLS;
+  children = NO_CELLS;
+  /** The entries of one template node: each one's node, kind, index and whether it is used. */
+  entryNode = NO_CELLS;
+  entryKind = new Uint8Array(0);
+  entryIndex = NO_CELLS;
+  entryUsed = new Uint8Array(0);
+  entryCount = 0;
+  /** The entries, sorted by node. */
+  order = NO_CELLS;
+  /** Each hole's place among the node's property and content entries, `NONE` for a default. */
+  ordinals = NO_CELLS;
+  /** The fields the node sets. */
+  plain = NO_CELLS;
+  /** Every `(field, position)` an entry takes, and the places of the list in sorted order. */
+  seenField = NO_CELLS;
+  seenPosition = NO_CELLS;
+  seenOrder = NO_CELLS;
+  /** The fields the node's spreads can set. */
+  spread = NO_CELLS;
+  spreadCount = 0;
+  /** A template node's default entries: field, node and flags, flags `-1` for a static. */
+  defaultField = NO_CELLS;
+  defaultNode = NO_CELLS;
+  defaultFlags = new Float64Array(0);
+  defaultCount = 0;
+  /** Whether some hole checked so far carries a mark. */
+  marked = false;
+  /** Whether the buffers are small enough to keep for another check. */
+  kept() {
+    return this.entryNode.length <= SPARE_MAX && this.seenField.length <= SPARE_MAX && this.childStart.length <= SPARE_MAX && this.spread.length <= SPARE_MAX && this.stack.length <= SPARE_MAX;
+  }
+  /**
+   * Makes room for a template node of `entries` entries whose node has `items` properties and
+   * content items, and empties the entry list.
+   */
+  reserve(entries, items) {
+    if (this.entryNode.length < entries) {
+      const room = Math.max(entries, this.entryNode.length * 2, 16);
+      this.entryNode = new Uint32Array(room);
+      this.entryKind = new Uint8Array(room);
+      this.entryIndex = new Uint32Array(room);
+      this.entryUsed = new Uint8Array(room);
+      this.order = new Uint32Array(room);
+      this.ordinals = new Uint32Array(room);
+      this.defaultField = new Uint32Array(room);
+      this.defaultNode = new Uint32Array(room);
+      this.defaultFlags = new Float64Array(room);
+    }
+    const seen = entries + items + 1;
+    if (this.seenField.length < seen) {
+      const room = Math.max(seen, this.seenField.length * 2, 16);
+      this.plain = new Uint32Array(room);
+      this.seenField = new Uint32Array(room);
+      this.seenPosition = new Uint32Array(room);
+      this.seenOrder = new Uint32Array(room);
+    }
+    this.entryCount = 0;
+  }
+  addEntry(held, kind, index) {
+    const entry = this.entryCount;
+    this.order[entry] = entry;
+    this.entryNode[entry] = held;
+    this.entryKind[entry] = kind;
+    this.entryIndex[entry] = index;
+    this.entryUsed[entry] = 0;
+    this.entryCount = entry + 1;
+  }
+  /** Adds the fields of a spread hole's list to the fields the node's spreads can set. */
+  addSpread(list) {
+    const count = this.spreadCount + list.length;
+    if (this.spread.length < count) {
+      const grown = new Uint32Array(Math.max(count, this.spread.length * 2, 16));
+      grown.set(this.spread.subarray(0, this.spreadCount));
+      this.spread = grown;
+    }
+    this.spread.set(list, this.spreadCount);
+    this.spreadCount = count;
+  }
+  /** The entry that holds node `held`, when it is not used yet, or `-1`. */
+  lookup(held) {
+    const order = this.order;
+    const entryNode = this.entryNode;
+    let low = 0;
+    let high = this.entryCount;
+    while (low < high) {
+      const middle = low + high >>> 1;
+      const entry = order[middle];
+      const found = entryNode[entry];
+      if (found === held) {
+        return this.entryUsed[entry] !== 0 ? -1 : entry;
+      }
+      if (found < held) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return -1;
+  }
+};
+var SMALL_SORT = 32;
+function sortValues(values, count) {
+  if (count > SMALL_SORT) {
+    values.subarray(0, count).sort();
+    return;
+  }
+  for (let index = 1; index < count; index += 1) {
+    const value = values[index];
+    let at = index;
+    while (at > 0 && values[at - 1] > value) {
+      values[at] = values[at - 1];
+      at -= 1;
+    }
+    values[at] = value;
+  }
+}
+function sortBy(order, count, keys, more) {
+  if (count > SMALL_SORT) {
+    order.subarray(0, count).sort((left, right) => keys[left] - keys[right] || (more === void 0 ? 0 : more[left] - more[right]));
+    return;
+  }
+  for (let index = 1; index < count; index += 1) {
+    const place = order[index];
+    const key = keys[place];
+    let at = index;
+    while (at > 0) {
+      const before = order[at - 1];
+      const beforeKey = keys[before];
+      if (beforeKey < key || beforeKey === key && (more === void 0 || more[before] <= more[place])) {
+        break;
+      }
+      order[at] = before;
+      at -= 1;
+    }
+    order[at] = place;
+  }
+}
+function entryCell(template, scratch, entry, which) {
+  const index = scratch.entryIndex[entry];
+  switch (scratch.entryKind[entry]) {
+    case STATIC_ENTRY:
+      return template.statics[index * STATIC_CELLS + which];
+    case HOLE_ENTRY:
+      return template.holes[index * HOLE_CELLS + 2 + which];
+    default:
+      return template.tnodes[index * TNODE_CELLS + 3 + which];
+  }
+}
+function checkField(field, shape, declared, isComponent) {
+  if ((field & RESERVED_FIELD_BIT) !== 0) {
+    refuse(`field reference ${hex(field)} sets bit 31`);
+  }
+  if ((field & HANDLER_FIELD) !== 0 && !isComponent) {
+    refuse(`field reference ${hex(field)} sets the handler bit on a node that is not a component`);
+  }
+  const within = shape !== void 0 ? (field & ~HANDLER_FIELD) >>> 0 < shape.names : declared !== void 0 ? declared.holds(field) : true;
+  if (!within) {
+    refuse(`field reference ${hex(field)} is outside the field list`);
+  }
+}
+function holds(sorted, count, value) {
+  let low = 0;
+  let high = count;
+  while (low < high) {
+    const middle = low + high >>> 1;
+    const found = sorted[middle];
+    if (found === value) {
+      return true;
+    }
+    if (found < value) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return false;
+}
+function validateTemplate(context, shapes, template, covered, scratch, failed) {
+  const nodes = context.nodes;
+  if (template.declaration >= context.declarations.count) {
+    refuse(`declaration ${template.declaration} is out of range`);
+  }
+  if (template.case !== NONE2) {
+    const declaration = context.image.entry("declarations", template.declaration);
+    const isUnion = declaration[0] === declarationKinds.union;
+    if (!isUnion || template.case >= (declaration[2] ?? 0)) {
+      refuse(`case ${template.case} is not a case of declaration ${template.declaration}`);
+    }
+  }
+  if (template.handler !== NONE2 && (template.handler >= nodes || context.kind(template.handler) !== nodeKinds.actionHandler)) {
+    refuse(`handler ${template.handler} is not an actionHandler node`);
+  }
+  const count = template.tnodeCount;
+  if (count === 0) {
+    refuse("the template has no template nodes");
+  }
+  const tnodes = template.tnodes;
+  if (tnodes[0] !== template.root) {
+    refuse("the root is not template node 0's node");
+  }
+  if (tnodes[2] !== NONE2 || tnodes[3] !== NONE2 || tnodes[4] !== NONE2) {
+    refuse("template node 0 has a parent");
+  }
+  const stack = scratch.stack;
+  stack.length = 0;
+  let statics = 0;
+  let holes = 0;
+  for (let k = 0; k < count; k += 1) {
+    const at = k * TNODE_CELLS;
+    if (tnodes[at] >= nodes) {
+      refuse(`template node ${k} names node ${tnodes[at]} out of range`);
+    }
+    if (k > 0) {
+      const parent = tnodes[at + 2];
+      if (parent === NONE2 || parent >= k || tnodes[at + 3] === NONE2) {
+        refuse(`template node ${k} does not follow a parent before it`);
+      }
+      while (stack[stack.length - 1] !== parent) {
+        if (stack.pop() === void 0) {
+          refuse(`template node ${k} is not in pre-order`);
+        }
+      }
+    }
+    stack.push(k);
+    if (tnodes[at + 5] !== statics || tnodes[at + 7] !== holes) {
+      refuse(`template node ${k}'s runs do not follow the runs before them`);
+    }
+    statics += tnodes[at + 6];
+    holes += tnodes[at + 8];
+    if (statics > NONE2 || holes > NONE2) {
+      refuse("a run overflows");
+    }
+  }
+  if (statics !== template.staticCount || holes !== template.holeCount) {
+    refuse("the template nodes' runs do not cover the static and hole lists");
+  }
+  if (scratch.childStart.length < count + 1) {
+    scratch.childStart = new Uint32Array(count + 1);
+    scratch.next = new Uint32Array(count + 1);
+    scratch.children = new Uint32Array(count);
+  }
+  const childStart = scratch.childStart;
+  childStart.fill(0, 0, count + 1);
+  for (let k = 1; k < count; k += 1) {
+    const parent = tnodes[k * TNODE_CELLS + 2];
+    childStart[parent + 1] = childStart[parent + 1] + 1;
+  }
+  for (let k = 0; k < count; k += 1) {
+    childStart[k + 1] = childStart[k + 1] + childStart[k];
+  }
+  const next = scratch.next;
+  next.set(childStart.subarray(0, count + 1));
+  const children = scratch.children;
+  for (let k = 1; k < count; k += 1) {
+    const parent = tnodes[k * TNODE_CELLS + 2];
+    children[next[parent]] = k;
+    next[parent] = next[parent] + 1;
+  }
+  for (let k = 0; k < count; k += 1) {
+    const node = tnodes[k * TNODE_CELLS];
+    if (covered !== void 0 && covered[node] < 255) {
+      covered[node] = covered[node] + 1;
+    }
+    failed.node = node;
+    try {
+      validateTnode(context, shapes, template, k, scratch);
+    } catch (error) {
+      if (error instanceof Refusal) {
+        throw new Refusal(`template node ${k} (node ${node}): ${error.message}`);
+      }
+      throw error;
+    }
+  }
+}
+function validateTnode(context, shapes, template, k, scratch) {
+  const nodes = context.nodes;
+  const names = context.names;
+  const pool = context.pool;
+  const tnodes = template.tnodes;
+  const staticCells = template.statics;
+  const holeCells = template.holes;
+  const at = k * TNODE_CELLS;
+  const node = tnodes[at];
+  const shapeIndex = tnodes[at + 1];
+  const staticStart = tnodes[at + 5];
+  const staticEnd = staticStart + tnodes[at + 6];
+  const holeStart = tnodes[at + 7];
+  const holeEnd = holeStart + tnodes[at + 8];
+  if (context.class(node) === NOT_CONSTRUCTION || !context.parts(node)) {
+    refuse("the node is not a construction");
+  }
+  const partsKind = context.partsKind;
+  const partsName = context.partsName;
+  const propertiesAt2 = context.propertiesAt;
+  const propertyCount = context.propertyCount;
+  const contentAt2 = context.contentAt;
+  const contentCount = context.contentCount;
+  if (k === 0 && (context.classes[node] & ITEM) !== 0) {
+    refuse(`the root, node ${node}, is a property value or content item of another construction`);
+  }
+  const target = context.target(node);
+  const isComponent = partsKind === nodeKinds.component;
+  const declared = target.kind === "declared" ? target.declared : void 0;
+  const unseen = target.kind === "unseen";
+  let shape;
+  if (partsKind === nodeKinds.element) {
+    shape = shapes[shapeIndex];
+    if (shape === void 0) {
+      refuse("an element has no shape");
+    }
+    if (shape.tag !== context.string(partsName)) {
+      refuse("the shape is not the shape of the element's tag");
+    }
+  } else if (shapeIndex !== NONE2) {
+    refuse("a node that is not an element names a shape");
+  }
+  let previousField = -1;
+  let previousPosition = -1;
+  for (let index = staticStart; index < staticEnd; index += 1) {
+    const field = staticCells[index * STATIC_CELLS];
+    const position = staticCells[index * STATIC_CELLS + 1];
+    const entryNode2 = staticCells[index * STATIC_CELLS + 2];
+    checkField(field, shape, declared, isComponent);
+    if (entryNode2 >= nodes) {
+      refuse(`static entry ${index} names a node out of range`);
+    }
+    validateStaticNode(context, index, entryNode2, position !== NONE2);
+    if (declared !== void 0) {
+      const facts = declared.field(field);
+      if (facts !== void 0 && facts.item === ItemKind.Primitive && facts.primitive === names.float32 && context.kind(entryNode2) === nodeKinds.number && !context.isFloat32Value(entryNode2)) {
+        refuse(`static entry ${index}: node ${entryNode2} is not a value a float32 field takes`);
+      }
+      if (declared.linked && facts !== void 0) {
+        const literal = context.literal(entryNode2);
+        if (literal === void 0 || !literalIsValue(names, literal, facts)) {
+          refuse(`static entry ${index}: node ${entryNode2} is not the value of field ${field} at its type`);
+        }
+      }
+    }
+    if (previousField > field || previousField === field && previousPosition >= position) {
+      refuse(`static entry ${index} is not after the one before it by field and position`);
+    }
+    previousField = field;
+    previousPosition = position;
+  }
+  for (let index = holeStart; index < holeEnd; index += 1) {
+    const cell2 = index * HOLE_CELLS;
+    const kind = holeCells[cell2];
+    const field = holeCells[cell2 + 2];
+    const position = holeCells[cell2 + 3];
+    const holeNode = holeCells[cell2 + 4];
+    const extra = holeCells[cell2 + 5];
+    if (holeCells[cell2 + 1] !== k) {
+      refuse(`hole ${index} names another template node`);
+    }
+    if (holeNode !== NONE2 && holeNode >= nodes) {
+      refuse(`hole ${index} names a node out of range`);
+    }
+    switch (kind) {
+      case holeKinds.value:
+      case holeKinds.items:
+        checkField(field, shape, declared, isComponent);
+        if (holeNode === NONE2 || (extra & ~MARKS) !== 0) {
+          refuse(`hole ${index} has no node or carries a bit that is no mark`);
+        }
+        if (context.class(holeNode) === CONSTRUCTION) {
+          refuse(`hole ${index} names node ${holeNode}, a construction, which belongs in a template node`);
+        }
+        break;
+      case holeKinds.default:
+        checkField(field, shape, declared, isComponent);
+        if ((extra & ~CONDITIONAL) !== 0 || position !== NONE2) {
+          refuse(`default hole ${index} has a position or unknown flags`);
+        }
+        break;
+      case holeKinds.spread: {
+        if (field !== NONE2 || holeNode === NONE2) {
+          refuse(`spread hole ${index} names a field or no node`);
+        }
+        const fields = template.lists[extra];
+        if (fields === void 0) {
+          refuse(`spread hole ${index}'s field list is out of range`);
+        }
+        for (let listed = 0; listed < fields.length; listed += 1) {
+          checkField(fields[listed], shape, declared, isComponent);
+        }
+        break;
+      }
+      default:
+        refuse(`hole ${index} is of kind ${kind}, which is not one`);
+    }
+  }
+  const childrenStart = scratch.childStart[k];
+  const childrenEnd = scratch.childStart[k + 1];
+  scratch.reserve(staticEnd - staticStart + (holeEnd - holeStart) + (childrenEnd - childrenStart), propertyCount + contentCount);
+  const entryNode = scratch.entryNode;
+  const entryKind = scratch.entryKind;
+  const entryIndex = scratch.entryIndex;
+  const entryUsed = scratch.entryUsed;
+  const order = scratch.order;
+  for (let index = staticStart; index < staticEnd; index += 1) {
+    scratch.addEntry(staticCells[index * STATIC_CELLS + 2], STATIC_ENTRY, index);
+  }
+  for (let index = holeStart; index < holeEnd; index += 1) {
+    const held = holeCells[index * HOLE_CELLS + 4];
+    if (held !== NONE2) {
+      scratch.addEntry(held, HOLE_ENTRY, index);
+    }
+  }
+  const children = scratch.children;
+  for (let child = childrenStart; child < childrenEnd; child += 1) {
+    scratch.addEntry(tnodes[children[child] * TNODE_CELLS], CHILD_ENTRY, children[child]);
+  }
+  const entryCount = scratch.entryCount;
+  sortBy(order, entryCount, entryNode, void 0);
+  for (let index = 1; index < entryCount; index += 1) {
+    if (entryNode[order[index - 1]] === entryNode[order[index]]) {
+      refuse(`node ${entryNode[order[index]]} is held by two entries`);
+    }
+  }
+  const ordinals = scratch.ordinals;
+  ordinals.fill(NONE2, 0, holeEnd - holeStart);
+  const plain = scratch.plain;
+  const seenField = scratch.seenField;
+  const seenPosition = scratch.seenPosition;
+  let plainCount = 0;
+  let seenCount = 0;
+  scratch.spreadCount = 0;
+  for (let position = 0; position < propertyCount; position += 1) {
+    const name = context.string(pool[propertiesAt2 + position * 2]);
+    const value = pool[propertiesAt2 + position * 2 + 1];
+    if (name === names.spread) {
+      const entry2 = scratch.lookup(value);
+      if (entry2 === -1 || entryKind[entry2] !== HOLE_ENTRY || holeCells[entryIndex[entry2] * HOLE_CELLS] !== holeKinds.spread || holeCells[entryIndex[entry2] * HOLE_CELLS + 3] !== position) {
+        refuse(`property ${position} is not one spread hole`);
+      }
+      entryUsed[entry2] = 1;
+      const index = entryIndex[entry2];
+      ordinals[index - holeStart] = position;
+      const list = template.lists[holeCells[index * HOLE_CELLS + 5]];
+      scratch.addSpread(list);
+      if (!unseen) {
+        const bagNames = [];
+        context.bagNames(value, bagNames);
+        const expected2 = [];
+        const listed = /* @__PURE__ */ new Set();
+        for (const bagName of bagNames) {
+          const field2 = shape !== void 0 ? shape.byName.get(bagName) : declared?.reference(bagName);
+          if (field2 === void 0) {
+            refuse(`a bag of property ${position} sets '${names.text(bagName)}', which names no field`);
+          }
+          if (!listed.has(field2)) {
+            listed.add(field2);
+            expected2.push(field2);
+          }
+        }
+        let same = list.length === expected2.length;
+        for (let item = 0; same && item < expected2.length; item += 1) {
+          same = list[item] === expected2[item];
+        }
+        if (!same) {
+          refuse(`spread hole ${index}'s field list is not the fields its bags set`);
+        }
+      }
+      continue;
+    }
+    const entry = scratch.lookup(value);
+    if (entry === -1 || entryKind[entry] === HOLE_ENTRY && holeCells[entryIndex[entry] * HOLE_CELLS] !== holeKinds.value) {
+      refuse(`property ${position} ('${names.text(name)}') is not held by one value entry`);
+    }
+    const field = entryCell(template, scratch, entry, 0);
+    if (entryCell(template, scratch, entry, 1) !== NONE2) {
+      refuse(`property ${position} has a content position`);
+    }
+    const expected = shape !== void 0 ? shape.byName.get(name) : declared?.reference(name);
+    if (expected !== void 0 && expected !== field) {
+      refuse(`property ${position} ('${names.text(name)}') is field ${hex(expected)}, not ${hex(field)}`);
+    }
+    if (expected === void 0 && !unseen) {
+      refuse(`property ${position} ('${names.text(name)}') names no field`);
+    }
+    plain[plainCount] = field;
+    plainCount += 1;
+    seenField[seenCount] = field;
+    seenPosition[seenCount] = NONE2;
+    seenCount += 1;
+    entryUsed[entry] = 1;
+    if (entryKind[entry] === HOLE_ENTRY) {
+      ordinals[entryIndex[entry] - holeStart] = position;
+    }
+  }
+  if (contentCount > 0) {
+    let contentField;
+    let contentMany = false;
+    if (shape !== void 0) {
+      contentField = shape.byName.get(names.content);
+      if (contentField === void 0) {
+        refuse("the element's shape has no content");
+      }
+      contentMany = true;
+    } else if (declared !== void 0) {
+      if (declared.contentField === -1) {
+        refuse("the node has content but its declaration no content field");
+      }
+      contentField = declared.contentField;
+      contentMany = declared.contentMany;
+    }
+    const single = contentCount === 1;
+    let contentReference = contentField;
+    for (let position = 0; position < contentCount; position += 1) {
+      const entry = scratch.lookup(pool[contentAt2 + position]);
+      const holeKind = entry !== -1 && entryKind[entry] === HOLE_ENTRY ? holeCells[entryIndex[entry] * HOLE_CELLS] : -1;
+      if (entry === -1 || holeKind !== -1 && holeKind !== holeKinds.value && holeKind !== holeKinds.items) {
+        refuse(`content item ${position} is not held by one content entry`);
+      }
+      const field = entryCell(template, scratch, entry, 0);
+      const entryPosition = entryCell(template, scratch, entry, 1);
+      const positioned = contentField !== void 0 ? contentMany || !single : entryPosition !== NONE2 || !single;
+      if (entryPosition !== (positioned ? position : NONE2)) {
+        refuse(`content item ${position} is at the wrong position`);
+      }
+      if (holeKind !== -1) {
+        const items = holeKind === holeKinds.items;
+        if (items !== positioned) {
+          refuse(`content item ${position} is a ${items ? "items" : "value"} hole where the other kind belongs`);
+        }
+        ordinals[entryIndex[entry] - holeStart] = propertyCount + position;
+      }
+      contentReference ??= field;
+      if (contentReference !== field) {
+        refuse(`content item ${position} is not in the content field`);
+      }
+      seenField[seenCount] = field;
+      seenPosition[seenCount] = entryPosition;
+      seenCount += 1;
+      entryUsed[entry] = 1;
+    }
+    if (contentReference !== void 0) {
+      plain[plainCount] = contentReference;
+      plainCount += 1;
+    }
+  }
+  sortValues(plain, plainCount);
+  for (let index = 1; index < plainCount; index += 1) {
+    if (plain[index - 1] === plain[index]) {
+      refuse(`field ${hex(plain[index])} is set twice`);
+    }
+  }
+  const spreadSet = scratch.spread;
+  const spreadCount = scratch.spreadCount;
+  sortValues(spreadSet, spreadCount);
+  for (let index = holeStart; index < holeEnd; index += 1) {
+    const cell2 = index * HOLE_CELLS;
+    const kind = holeCells[cell2];
+    const extra = holeCells[cell2 + 5];
+    if (kind !== holeKinds.value && kind !== holeKinds.items || (extra & MARKS) === 0) {
+      continue;
+    }
+    scratch.marked = true;
+    const field = holeCells[cell2 + 2];
+    const holeNode = holeCells[cell2 + 4];
+    const spread = holds(spreadSet, spreadCount, field);
+    if ((extra & SCALAR) !== 0) {
+      if (kind === holeKinds.value && declared !== void 0 && declared.field(field)?.many === true) {
+        refuse(`hole ${index} is marked scalar on a field that admits many values`);
+      }
+      if (partsKind !== nodeKinds.element) {
+        refuse(`hole ${index} is marked scalar on a node that is not an element`);
+      }
+      if (spread) {
+        refuse(`hole ${index} is marked scalar on a field a spread can set`);
+      }
+      if (kind === holeKinds.items) {
+        switch (context.kind(holeNode)) {
+          case nodeKinds.if:
+          case nodeKinds.ifIs:
+          case nodeKinds.for:
+          case nodeKinds.forRange:
+          case nodeKinds.array:
+          case nodeKinds.envProvide:
+            refuse(`items hole ${index} is marked scalar, but its node ${holeNode} forms a block`);
+        }
+      }
+    }
+    if ((extra & ALIAS) !== 0) {
+      if (kind !== holeKinds.value || !isComponent || (field & HANDLER_FIELD) !== 0) {
+        refuse(`hole ${index} is marked alias, but it is not a value hole of a component's prop`);
+      }
+      if (spread) {
+        refuse(`hole ${index} is marked alias on a prop a spread can set`);
+      }
+      if (context.kind(holeNode) !== nodeKinds.slot) {
+        refuse(`hole ${index} is marked alias, but its node ${holeNode} is not a bare read`);
+      }
+      if (partsName !== NONE2 && context.cell(node, 1) === 0 && context.isExternalComponent(partsName)) {
+        refuse(`hole ${index} is marked alias on an external component`);
+      }
+    }
+  }
+  for (let index = 0; index < entryCount; index += 1) {
+    const entry = order[index];
+    if (entryUsed[entry] !== 0) {
+      continue;
+    }
+    if (entryKind[entry] === CHILD_ENTRY) {
+      refuse(`child template node ${entryIndex[entry]} holds no property or content item`);
+    }
+    if (entryKind[entry] === HOLE_ENTRY && holeCells[entryIndex[entry] * HOLE_CELLS] !== holeKinds.default) {
+      refuse(`hole ${entryIndex[entry]} holds no property or content item`);
+    }
+  }
+  let lastOrdinal = -1;
+  let lastDefault = -1;
+  for (let index = holeStart; index < holeEnd; index += 1) {
+    if (holeCells[index * HOLE_CELLS] === holeKinds.default) {
+      const field = holeCells[index * HOLE_CELLS + 2];
+      if (lastDefault >= field) {
+        refuse(`default hole ${index} is not after the default hole before it by field`);
+      }
+      lastDefault = field;
+    } else {
+      const ordinal = ordinals[index - holeStart];
+      if (lastDefault !== -1 || lastOrdinal >= ordinal) {
+        refuse(`hole ${index} is out of the order of the entries the holes hold`);
+      }
+      lastOrdinal = ordinal;
+    }
+  }
+  const defaultField = scratch.defaultField;
+  const defaultNode = scratch.defaultNode;
+  const defaultFlags = scratch.defaultFlags;
+  let defaultCount = 0;
+  for (let index = 0; index < entryCount; index += 1) {
+    const entry = order[index];
+    if (entryKind[entry] === STATIC_ENTRY && entryUsed[entry] === 0) {
+      const cell2 = entryIndex[entry] * STATIC_CELLS;
+      defaultField[defaultCount] = staticCells[cell2];
+      defaultNode[defaultCount] = staticCells[cell2 + 2];
+      defaultFlags[defaultCount] = -1;
+      defaultCount += 1;
+    }
+  }
+  for (let index = holeStart; index < holeEnd; index += 1) {
+    if (holeCells[index * HOLE_CELLS] === holeKinds.default) {
+      defaultField[defaultCount] = holeCells[index * HOLE_CELLS + 2];
+      defaultNode[defaultCount] = holeCells[index * HOLE_CELLS + 4];
+      defaultFlags[defaultCount] = holeCells[index * HOLE_CELLS + 5];
+      defaultCount += 1;
+    }
+  }
+  scratch.defaultCount = defaultCount;
+  for (let index = 0; index < defaultCount; index += 1) {
+    const field = defaultField[index];
+    if (holds(plain, plainCount, field)) {
+      refuse(`field ${hex(field)} has a default entry and another entry`);
+    }
+    seenField[seenCount] = field;
+    seenPosition[seenCount] = NONE2;
+    seenCount += 1;
+    const flags = defaultFlags[index];
+    const conditional = flags !== -1 && (flags & CONDITIONAL) !== 0;
+    if (holds(spreadSet, spreadCount, field) !== conditional) {
+      refuse(`the default of field ${hex(field)} is ${conditional ? "" : "not "}conditional where a spread ${conditional ? "cannot" : "can"} set it`);
+    }
+  }
+  const seenOrder = scratch.seenOrder;
+  for (let index = 0; index < seenCount; index += 1) {
+    seenOrder[index] = index;
+  }
+  sortBy(seenOrder, seenCount, seenField, seenPosition);
+  for (let index = 1; index < seenCount; index += 1) {
+    const before = seenOrder[index - 1];
+    const after = seenOrder[index];
+    if (seenField[before] === seenField[after] && seenPosition[before] === seenPosition[after]) {
+      refuse(`field ${hex(seenField[after])} at ${hex(seenPosition[after])} has two entries`);
+    }
+  }
+  if (shape !== void 0) {
+    if (defaultCount > 0) {
+      refuse("an element has a default entry");
+    }
+  } else if (declared === void 0) {
+    linkedDefaults(scratch);
+  } else if (declared.update) {
+    if (defaultCount > 0) {
+      refuse("an update record has a default entry");
+    }
+  } else {
+    if (declared.linked) {
+      linkedDefaults(scratch);
+    }
+    const byField = scratch.seenOrder;
+    for (let index = 0; index < defaultCount; index += 1) {
+      byField[index] = index;
+    }
+    sortBy(byField, defaultCount, defaultField, void 0);
+    let expected = 0;
+    const defaulted = declared.defaulted;
+    for (let index = 0; index < defaulted.length; index += 1) {
+      const field = defaulted[index];
+      if (holds(plain, plainCount, field)) {
+        continue;
+      }
+      expected += 1;
+      let low = 0;
+      let high = defaultCount;
+      while (low < high) {
+        const middle = low + high >>> 1;
+        if (defaultField[byField[middle]] < field) {
+          low = middle + 1;
+        } else {
+          high = middle;
+        }
+      }
+      const found = low < defaultCount ? byField[low] : -1;
+      if (found === -1 || defaultField[found] !== field) {
+        refuse(`defaulted field ${field} is left out with 0 default entries`);
+      }
+      const facts = declared.fields[field];
+      if (!declared.linked && !(facts.default === FieldDefault.Local && facts.defaultNode === defaultNode[found])) {
+        refuse(`the default entry of field ${field} is not its declared default`);
+      }
+    }
+    if (defaultCount !== expected) {
+      refuse("a default entry names a field that is set or has no default");
+    }
+  }
+}
+function linkedDefaults(scratch) {
+  for (let index = 0; index < scratch.defaultCount; index += 1) {
+    if (scratch.defaultFlags[index] === -1 || scratch.defaultNode[index] !== NONE2) {
+      refuse("a linked declaration's default is not a default hole with node none");
+    }
+  }
+}
+function validateStaticNode(context, entry, index, positioned) {
+  switch (context.kind(index)) {
+    case nodeKinds.bool:
+    case nodeKinds.string:
+    case nodeKinds.number:
+      return;
+    case nodeKinds.array:
+      if (context.cell(index, 1) !== 0) {
+        break;
+      }
+      if (positioned) {
+        refuse(`static entry ${entry}: node ${index} is an empty array, which yields no item, at a content position`);
+      }
+      return;
+    case nodeKinds.unionCase:
+      if (context.class(index) === CONSTRUCTION) {
+        refuse(`static entry ${entry}: node ${index} is a union case that is not constant`);
+      }
+      return;
+    default:
+      break;
+  }
+  refuse(`static entry ${entry}: node ${index} is not a literal`);
+}
+
+// dist/src/image.js
+var NX_IR_SCHEMA_VERSION = 6;
+var NX_IR_RUNTIME_ABI = "nx-ir-runtime-v2";
+var NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1 = "conditional-properties-v1";
+var NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1 = "standard-math-v1";
+var NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1 = "update-records-v1";
+var NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1 = "property-unions-v1";
+var NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1 = "update-intrinsics-v1";
+var NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1 = "action-handlers-v1";
+var NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1 = "function-values-v1";
+var NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1 = "function-reference-type-v1";
+var NX_IR_REQUIRED_FEATURE_RANGES_V1 = "ranges-v1";
+var NX_IR_REQUIRED_FEATURE_KEYS_V1 = "keys-v1";
+var NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1 = "occurrence-v1";
+var NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1 = "constraints-v1";
+var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1 = "environment-v1";
+var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2 = "environment-v2";
+var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
+var NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
+var NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
+var NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1 = "template-marks-v1";
+var FOR_KEY_CELL = 7;
+var NX_IR_FLAGGED = 2147483648;
+var knownFeatures = /* @__PURE__ */ new Set([
+  "standard-color-v2",
+  NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
+  NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
+  NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
+  NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
+  NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
+  NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
+  NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
+  NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
+  NX_IR_REQUIRED_FEATURE_RANGES_V1,
+  NX_IR_REQUIRED_FEATURE_KEYS_V1,
+  NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
+  NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
+  NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4,
+  NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1
+]);
+var NX_IR_NONE = 4294967295;
+var magic = 1380538446;
+var headerLength = 16;
+var directoryEntryLength = 12;
+var sectionKinds = {
+  strings: 0,
+  module: 1,
+  types: 2,
+  constants: 3,
+  nodes: 4,
+  declarations: 5,
+  debug: 6,
+  /** The templates section (`ir-templates`), which describes the node table's constructions. */
+  templates: 7
+};
+var tableSections = {
+  types: sectionKinds.types,
+  constants: sectionKinds.constants,
+  nodes: sectionKinds.nodes,
+  declarations: sectionKinds.declarations
+};
+var decoder2 = new TextDecoder();
+var NxIrImage = class _NxIrImage {
+  schemaVersion;
+  runtimeAbi;
+  requiredFeatures;
+  /** Slot `0` is the image's own module. */
+  modules;
+  functionEntrypoints;
+  componentEntrypoints;
+  #stringOffsets;
+  #stringBytes;
+  #strings;
+  #tables;
+  /** The views {@link entry} made, by table and index. */
+  #views = {};
+  #declarationSpans;
+  #nodeSpans;
+  #sourceBytes;
+  #templates;
+  #source;
+  constructor(schemaVersion, strings, module, tables, debug, templates) {
+    this.schemaVersion = schemaVersion;
+    this.#stringOffsets = strings.offsets;
+    this.#stringBytes = strings.bytes;
+    this.#strings = new Array(strings.offsets.length - 1);
+    this.runtimeAbi = module.runtimeAbi;
+    this.requiredFeatures = module.requiredFeatures;
+    this.modules = module.modules;
+    this.functionEntrypoints = module.functionEntrypoints;
+    this.componentEntrypoints = module.componentEntrypoints;
+    this.#tables = tables;
+    this.#declarationSpans = debug?.declarationSpans;
+    this.#nodeSpans = debug?.nodeSpans;
+    this.#sourceBytes = debug?.sourceBytes;
+    this.#templates = templates;
+  }
+  /**
+   * Opens an image, reporting what is wrong with it as diagnostics. A view whose byte offset is
+   * not a multiple of four is copied first, since the tables are read as 32-bit cells.
+   */
+  static open(input, diagnostics) {
+    const bytes = alignedBytes(input);
+    const fail2 = (message) => {
+      diagnostics.push(diagnostic("nx-ir-malformed", `NX IR image is malformed: ${message}.`));
+      return void 0;
+    };
+    if (bytes.byteLength < headerLength) {
+      if (bytes.byteLength < 4 || cellAt(bytes, 0) !== magic) {
+        diagnostics.push(diagnostic("nx-ir-format", "The input is not an NX IR image."));
+        return void 0;
+      }
+      return fail2("the header is cut short");
+    }
+    if (cellAt(bytes, 0) !== magic) {
+      diagnostics.push(diagnostic("nx-ir-format", "The input is not an NX IR image."));
+      return void 0;
+    }
+    const schemaVersion = cellAt(bytes, 4);
+    if (schemaVersion !== NX_IR_SCHEMA_VERSION) {
+      diagnostics.push(diagnostic("nx-ir-schema-version", `NX IR schema version ${schemaVersion} is not supported; this runtime reads schema version ${NX_IR_SCHEMA_VERSION}.`));
+      return void 0;
+    }
+    const total = cellAt(bytes, 8);
+    if (total !== bytes.byteLength) {
+      return fail2(`the header says the image is ${total} bytes but ${bytes.byteLength} were given`);
+    }
+    const directoryCount = cellAt(bytes, 12);
+    const directoryEnd = headerLength + directoryCount * directoryEntryLength;
+    if (directoryEnd > bytes.byteLength) {
+      return fail2(`the directory of ${directoryCount} entries does not fit the image`);
+    }
+    const sections = /* @__PURE__ */ new Map();
+    for (let entry = 0; entry < directoryCount; entry += 1) {
+      const at = headerLength + entry * directoryEntryLength;
+      const kind = cellAt(bytes, at);
+      const offset = cellAt(bytes, at + 4);
+      const length = cellAt(bytes, at + 8);
+      if (offset % 4 !== 0 || length % 4 !== 0) {
+        return fail2(`section ${kind} is not four-byte aligned`);
+      }
+      if (offset < directoryEnd || offset + length > bytes.byteLength) {
+        return fail2(`section ${kind} lies outside the image`);
+      }
+      if (kind > sectionKinds.templates) {
+        continue;
+      }
+      if (sections.has(kind)) {
+        return fail2(`section ${kind} is listed twice`);
+      }
+      sections.set(kind, bytes.subarray(offset, offset + length));
+    }
+    for (const kind of [sectionKinds.strings, sectionKinds.module, ...Object.values(tableSections)]) {
+      if (!sections.has(kind)) {
+        return fail2(`section ${kind} is missing`);
+      }
+    }
+    const strings = readStrings(sections.get(sectionKinds.strings), fail2);
+    if (strings === void 0) {
+      return void 0;
+    }
+    const stringCount = strings.offsets.length - 1;
+    const tables = {};
+    for (const table of Object.keys(tableSections)) {
+      const cells = readTable(sections.get(tableSections[table]), table, fail2);
+      if (cells === void 0) {
+        return void 0;
+      }
+      tables[table] = cells;
+    }
+    const module = readModule(sections.get(sectionKinds.module), stringCount, tables.declarations.count, fail2);
+    if (module === void 0) {
+      return void 0;
+    }
+    const stringAt = (index) => {
+      const start = strings.offsets[index];
+      return decoder2.decode(strings.bytes.subarray(start, strings.offsets[index + 1]));
+    };
+    const debugSection = sections.get(sectionKinds.debug);
+    const debug = debugSection === void 0 ? void 0 : readDebug(debugSection, tables.declarations.count, tables.nodes.count, fail2);
+    if (debugSection !== void 0 && debug === void 0) {
+      return void 0;
+    }
+    const templatesSection = sections.get(sectionKinds.templates);
+    const templates = templatesSection === void 0 ? void 0 : readTemplatesSection(cellsOf(templatesSection));
+    if (typeof templates === "string") {
+      diagnostics.push(templatesDiagnostic(templates));
+      return void 0;
+    }
+    return new _NxIrImage(schemaVersion, strings, {
+      runtimeAbi: stringAt(module.runtimeAbi),
+      requiredFeatures: Array.from(module.features, stringAt),
+      modules: Array.from({ length: module.modules.length / 4 }, (_, slot) => ({
+        identity: stringAt(module.modules[slot * 4]),
+        version: stringAt(module.modules[slot * 4 + 1]),
+        fingerprint: (BigInt(module.modules[slot * 4 + 2]) | BigInt(module.modules[slot * 4 + 3]) << 32n).toString()
+      })),
+      functionEntrypoints: module.functionEntrypoints,
+      componentEntrypoints: module.componentEntrypoints
+    }, tables, debug, templates);
+  }
+  /** The number of strings in the string table. */
+  get stringCount() {
+    return this.#strings.length;
+  }
+  /** String `index`, decoded on first use. The index must be inside the table. */
+  string(index) {
+    let value = this.#strings[index];
+    if (value === void 0) {
+      const start = this.#stringOffsets[index];
+      value = decoder2.decode(this.#stringBytes.subarray(start, this.#stringOffsets[index + 1]));
+      this.#strings[index] = value;
+    }
+    return value;
+  }
+  /**
+   * The string table as the image holds it, for the runtime's own readers: string `index` is the
+   * bytes of `bytes` from `offsets[index]` to `offsets[index + 1]`, in UTF-8.
+   */
+  get stringTable() {
+    return { offsets: this.#stringOffsets, bytes: this.#stringBytes };
+  }
+  /** The number of entries in `table`. */
+  entryCount(table) {
+    return this.#tables[table].count;
+  }
+  /** Entry `index` of `table`, kind cell first, as a view over the pool. The index must be inside the table. */
+  entry(table, index) {
+    const { offsets, pool, count } = this.#tables[table];
+    if (!(index >= 0 && index < count)) {
+      return pool.subarray(offsets[index], offsets[index + 1]);
+    }
+    const views = this.#views[table] ??= new Array(count);
+    return views[index] ??= pool.subarray(offsets[index], offsets[index + 1]);
+  }
+  /**
+   * The offsets and the pool of `table`, for the runtime's own readers of it: entry `index` is the
+   * cells of the pool from `offsets[index]` to `offsets[index + 1]`.
+   */
+  cells(table) {
+    return this.#tables[table];
+  }
+  /** Whether the image carries the templates section. */
+  get hasTemplates() {
+    return this.#templates !== void 0;
+  }
+  /**
+   * The templates section's two tables, for the runtime's own reader of them; `undefined` without
+   * the section. Preparing the module checks every entry.
+   */
+  get templatesSection() {
+    return this.#templates;
+  }
+  /** The number of templates, or `0` without the section. */
+  get templateCount() {
+    return this.#templates?.templates.count ?? 0;
+  }
+  /**
+   * Template `index`, its cells read in place: `declaration, case, handler, root`, then the
+   * counted lists of template nodes (nine cells each), static entries (three), holes (six) and
+   * spread field lists. `undefined` past the table's end or without the section.
+   */
+  template(index) {
+    const table = this.#templates?.templates;
+    if (table === void 0 || index >= table.count) {
+      return void 0;
+    }
+    return table.pool.subarray(table.offsets[index], table.offsets[index + 1]);
+  }
+  /**
+   * The template whose root is node `root`, found by binary search over the templates, which are
+   * sorted by root.
+   */
+  templateForRoot(root) {
+    const table = this.#templates?.templates;
+    if (table === void 0) {
+      return void 0;
+    }
+    let low = 0;
+    let high = table.count;
+    while (low < high) {
+      const middle = low + high >>> 1;
+      const at = table.pool[table.offsets[middle] + 3];
+      if (at === void 0) {
+        return void 0;
+      }
+      if (at === root) {
+        return middle;
+      }
+      if (at < root) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return void 0;
+  }
+  /** Whether the image carries its debug section. */
+  get hasDebug() {
+    return this.#sourceBytes !== void 0;
+  }
+  /** The module's source text, when the debug section is present. */
+  get source() {
+    if (this.#source === void 0 && this.#sourceBytes !== void 0) {
+      this.#source = decoder2.decode(this.#sourceBytes);
+    }
+    return this.#source;
+  }
+  /** The byte span of declaration `index` in the source, when the debug section records one. */
+  declarationSpan(index) {
+    return spanAt(this.#declarationSpans, index);
+  }
+  /** The byte span of node `index` in the source, when the debug section records one. */
+  nodeSpan(index) {
+    return spanAt(this.#nodeSpans, index);
+  }
+};
+function templatesDiagnostic(message) {
+  return diagnostic("nx-ir-templates", `NX IR image's templates section is malformed: ${message}.`);
+}
+function alignedBytes(input) {
+  if (input instanceof ArrayBuffer) {
+    return new Uint8Array(input);
+  }
+  if (input.byteOffset % 4 === 0) {
+    return input;
+  }
+  return input.slice();
+}
+function cellAt(bytes, offset) {
+  return (bytes[offset] | bytes[offset + 1] << 8 | bytes[offset + 2] << 16 | bytes[offset + 3] << 24) >>> 0;
+}
+function cellsOf(bytes, start = 0, end = bytes.byteLength) {
+  return new Uint32Array(bytes.buffer, bytes.byteOffset + start, (end - start) / 4);
+}
+function spanAt(spans, index) {
+  if (spans === void 0) {
+    return void 0;
+  }
+  const start = spans[index * 2];
+  const end = spans[index * 2 + 1];
+  if (start === void 0 || end === void 0 || start === NX_IR_NONE || end === NX_IR_NONE) {
+    return void 0;
+  }
+  return [start, end];
+}
+function readOffsets(bytes, what, fail2) {
+  if (bytes.byteLength < 4) {
+    return fail2(`the ${what} section is empty`);
+  }
+  const count = cellAt(bytes, 0);
+  const restStart = 4 + (count + 1) * 4;
+  if (restStart > bytes.byteLength) {
+    return fail2(`the ${what} offsets do not fit their section`);
+  }
+  const offsets = cellsOf(bytes, 4, restStart);
+  if (offsets[0] !== 0) {
+    return fail2(`the ${what} offsets do not start at zero`);
+  }
+  for (let index = 1; index < offsets.length; index += 1) {
+    if (offsets[index] < offsets[index - 1]) {
+      return fail2(`the ${what} offsets decrease`);
+    }
+  }
+  return { offsets, restStart };
+}
+function readStrings(bytes, fail2) {
+  const head = readOffsets(bytes, "string", fail2);
+  if (head === void 0) {
+    return void 0;
+  }
+  const blobLength = head.offsets[head.offsets.length - 1];
+  const padded = Math.ceil(blobLength / 4) * 4;
+  if (head.restStart + padded !== bytes.byteLength) {
+    return fail2(`the string blob is ${blobLength} bytes but its section leaves ${bytes.byteLength - head.restStart} for it`);
+  }
+  const blob = bytes.subarray(head.restStart, head.restStart + blobLength);
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(blob);
+  } catch {
+    return fail2("the string blob is not UTF-8");
+  }
+  for (const offset of head.offsets) {
+    if (offset < blobLength && (blob[offset] & 192) === 128) {
+      return fail2(`string offset ${offset} is inside a character`);
+    }
+  }
+  return { offsets: head.offsets, bytes: blob };
+}
+function readTable(bytes, table, fail2) {
+  const head = readOffsets(bytes, table, fail2);
+  if (head === void 0) {
+    return void 0;
+  }
+  const pool = cellsOf(bytes, head.restStart);
+  const end = head.offsets[head.offsets.length - 1];
+  if (end !== pool.length) {
+    return fail2(`the ${table} pool is ${pool.length} cells but its offsets end at ${end}`);
+  }
+  return { count: head.offsets.length - 1, offsets: head.offsets, pool };
+}
+function readModule(bytes, stringCount, declarationCount, fail2) {
+  const cells = cellsOf(bytes);
+  let position = 0;
+  const next = () => cells[position++];
+  const check2 = (what, index, count) => {
+    if (index === void 0 || index >= count) {
+      fail2(`${what} index ${String(index)} is out of range (the table has ${count})`);
+      return false;
+    }
+    return true;
+  };
+  const list = (what, count) => {
+    const length = next();
+    if (length === void 0 || position + length > cells.length) {
+      return fail2(`the ${what} list does not fit the module section`);
+    }
+    const items = cells.subarray(position, position + length);
+    position += length;
+    for (const item of items) {
+      if (!check2(what, item, count)) {
+        return void 0;
+      }
+    }
+    return items;
+  };
+  const runtimeAbi = next();
+  if (!check2("runtime ABI string", runtimeAbi, stringCount)) {
+    return void 0;
+  }
+  const features = list("required feature string", stringCount);
+  if (features === void 0) {
+    return void 0;
+  }
+  const moduleCount = next();
+  if (moduleCount === void 0 || moduleCount === 0) {
+    return fail2("the module table is empty");
+  }
+  if (position + moduleCount * 4 > cells.length) {
+    return fail2("the module table does not fit the module section");
+  }
+  const modules = cells.subarray(position, position + moduleCount * 4);
+  position += moduleCount * 4;
+  for (let slot = 0; slot < moduleCount; slot += 1) {
+    if (!check2("module identity string", modules[slot * 4], stringCount) || !check2("module version string", modules[slot * 4 + 1], stringCount)) {
+      return void 0;
+    }
+  }
+  const functionEntrypoints = list("function entrypoint declaration", declarationCount);
+  const componentEntrypoints = functionEntrypoints === void 0 ? void 0 : list("component entrypoint declaration", declarationCount);
+  if (functionEntrypoints === void 0 || componentEntrypoints === void 0) {
+    return void 0;
+  }
+  if (position !== cells.length) {
+    return fail2("the module section has cells after the entrypoints");
+  }
+  return { runtimeAbi, features, modules, functionEntrypoints, componentEntrypoints };
+}
+function readDebug(bytes, declarationCount, nodeCount, fail2) {
+  const cells = cellsOf(bytes);
+  let position = 0;
+  const spans = (what, expected) => {
+    const count = cells[position++];
+    if (count !== expected) {
+      return fail2(`the debug section has ${String(count)} ${what} spans for ${expected} ${what}s`);
+    }
+    if (position + count * 2 > cells.length) {
+      return fail2(`the ${what} spans do not fit the debug section`);
+    }
+    const items = cells.subarray(position, position + count * 2);
+    position += count * 2;
+    return items;
+  };
+  const declarationSpans = spans("declaration", declarationCount);
+  const nodeSpans = declarationSpans === void 0 ? void 0 : spans("node", nodeCount);
+  if (declarationSpans === void 0 || nodeSpans === void 0) {
+    return void 0;
+  }
+  const sourceLength = cells[position++];
+  const sourceStart = position * 4;
+  if (sourceLength === void 0 || sourceStart + Math.ceil(sourceLength / 4) * 4 !== bytes.byteLength) {
+    return fail2("the source does not fit the debug section");
+  }
+  const sourceBytes = bytes.subarray(sourceStart, sourceStart + sourceLength);
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(sourceBytes);
+  } catch {
+    return fail2("the source is not UTF-8");
+  }
+  return { declarationSpans, nodeSpans, sourceBytes };
+}
+var nodeKinds = {
+  bool: 1,
+  string: 2,
+  number: 3,
+  slot: 4,
+  reference: 5,
+  binary: 6,
+  unary: 7,
+  call: 8,
+  intrinsic: 9,
+  standardMath: 26,
+  standardColor: 27,
+  if: 10,
+  ifIs: 11,
+  array: 12,
+  for: 13,
+  member: 14,
+  record: 15,
+  unionCase: 16,
+  element: 17,
+  component: 18,
+  actionHandler: 19,
+  text: 20,
+  namedCall: 21,
+  forRange: 22,
+  /** `x?`: `[23, operand]`, true when the operand holds at least one item. */
+  exists: 23,
+  /** `x?.m`: `[24, receiver, str]`, the empty value when the receiver is empty and `x.m` otherwise. */
+  optionalMember: 24,
+  /** `x ?? y`: `[25, left, right]`, the left operand when it holds an item and the right one otherwise. */
+  coalesce: 25,
+  /** `[28, operand, type, site]`: the operand's value once every item of it lies in the type's interval. */
+  check: 28,
+  /** `[29, type]`: a pattern-list entry that matches a scrutinee in the type's interval. */
+  interval: 29,
+  /** `env.name`: `[30, ref]`, the environment value the reference names at the read. */
+  envRead: 30,
+  /** `provide overrides { body }`: `[31, overrides, body]`. */
+  envProvide: 31,
+  /** `<env.Update … />`: `[32, overrides, base?]`, the base's entries and the overrides as one bundle value. */
+  envUpdate: 32,
+  /** A markup formula: `[33, body]`, the `element` or `component` body run where its value is placed. */
+  envContent: 33
+};
+var textTypes = ["int", "int32", "int64", "float32", "float64", "boolean"];
+var typeKinds = { primitive: 0, nominal: 1, function: 4, seq: 5, anyFunction: 6, constrained: 7 };
+var constrainedFlags = { lowExclusive: 1, highExclusive: 2 };
+var numericTypes = ["int", "int32", "int64", "float32", "float64"];
+var occurrenceFlags = { empty: 1, many: 2 };
+var functionParamFlags = { content: 1, optional: 2 };
+var functionResultFlags = { optional: 1 };
+var constantKinds = { int: 0, bigint: 1, float: 2 };
+var declarationKinds = {
+  function: 0,
+  value: 1,
+  record: 2,
+  component: 3,
+  union: 4,
+  typeAlias: 5,
+  /** `env.name`: `[6, name, default, type]`. */
+  environment: 6,
+  /** The entry module's top-level provides: `[7, "$provides", provides]`. */
+  provides: 7
+};
+var binaryOperators = [
+  "add",
+  "sub",
+  "mul",
+  "div",
+  "idiv",
+  "mod",
+  "imod",
+  "concat",
+  "eq",
+  "ne",
+  "lt",
+  "le",
+  "gt",
+  "ge",
+  "and",
+  "or",
+  "fadd32",
+  "fsub32",
+  "fmul32",
+  "fdiv32"
+];
+var unaryOperators = ["neg", "not"];
+var intrinsicNames = ["apply", "merge", "diff", "changed"];
+var fieldFlags = { content: 1, required: 2 };
+var componentFlags = { abstract: 1, external: 2 };
+var NxIrRuntimeError = class extends Error {
+  diagnostics;
+  constructor(diagnostics) {
+    super(diagnostics.map((diagnostic2) => diagnostic2.message).join("; "));
+    this.name = "NxIrRuntimeError";
+    this.diagnostics = diagnostics;
+  }
+};
+function intervalAdmits(interval, value) {
+  if (Number.isNaN(value)) {
+    return false;
+  }
+  const { low, high } = interval;
+  const above = low === void 0 || (interval.lowExclusive ? value > low : value >= low);
+  const below = high === void 0 || (interval.highExclusive ? value < high : value <= high);
+  return above && below;
+}
+function intervalNumberText(interval, value) {
+  return interval.float32 ? float32Text(value) : String(value);
+}
+function intervalText(interval) {
+  const bound = (value) => {
+    if (interval.integer) {
+      return String(value);
+    }
+    const text = intervalNumberText(interval, value);
+    return /[.eNI]/.test(text) ? text : `${text}.0`;
+  };
+  const { low, high } = interval;
+  if (low !== void 0 && high !== void 0) {
+    if (!interval.lowExclusive) {
+      return `${bound(low)}${interval.highExclusive ? ".." : "..="}${bound(high)}`;
+    }
+    return `> ${bound(low)} && ${interval.highExclusive ? "<" : "<="} ${bound(high)}`;
+  }
+  if (low !== void 0) {
+    return `${interval.lowExclusive ? ">" : ">="} ${bound(low)}`;
+  }
+  if (high !== void 0) {
+    return `${interval.highExclusive ? "<" : "<="} ${bound(high)}`;
+  }
+  return "any value";
+}
+function numberConstant(image, index) {
+  const constant = image.entry("constants", index);
+  switch (constant[0]) {
+    case constantKinds.int:
+      return (constant[2] | 0) * 4294967296 + constant[1];
+    case constantKinds.float:
+      float64Cells[littleEndian ? 0 : 1] = constant[1];
+      float64Cells[littleEndian ? 1 : 0] = constant[2];
+      return float64View[0];
+    default:
+      return void 0;
+  }
+}
+function constrainedInterval(image, typeIndex) {
+  const entry = image.entry("types", typeIndex);
+  const base = image.string(image.entry("types", entry[1])[1]);
+  const end = (cell2) => cell2 === NX_IR_NONE ? void 0 : numberConstant(image, cell2);
+  const low = end(entry[2]);
+  const high = end(entry[3]);
+  return {
+    ...low === void 0 ? {} : { low },
+    ...high === void 0 ? {} : { high },
+    lowExclusive: (entry[4] & constrainedFlags.lowExclusive) !== 0,
+    highExclusive: (entry[4] & constrainedFlags.highExclusive) !== 0,
+    integer: base === "int" || base === "int32" || base === "int64",
+    float32: base === "float32"
+  };
+}
+function admitsEmpty(ty) {
+  return ty.kind === "seq" && ty.mayBeEmpty;
+}
+function admitsMany(ty) {
+  return ty.kind === "seq" && ty.mayBeMany;
+}
+function isObjectType(ty) {
+  return ty.kind === "primitive" && ty.name === "object";
+}
+function prepareNxIrModule(input) {
+  const result = tryPrepareNxIrModule(input);
+  if (!result.ok) {
+    throw new NxIrRuntimeError(result.diagnostics);
+  }
+  return result.value;
+}
+function tryPrepareNxIrModule(input) {
+  const diagnostics = [];
+  const image = NxIrImage.open(input, diagnostics);
+  if (image === void 0) {
+    return { ok: false, diagnostics };
+  }
+  if (image.runtimeAbi !== NX_IR_RUNTIME_ABI) {
+    diagnostics.push(diagnostic("nx-ir-runtime-abi", `NX IR runtime ABI '${image.runtimeAbi}' is not supported; this runtime implements '${NX_IR_RUNTIME_ABI}'.`));
+  }
+  for (const feature of image.requiredFeatures) {
+    if (!knownFeatures.has(feature)) {
+      diagnostics.push(diagnostic("nx-ir-required-feature", `Unsupported NX IR required feature '${feature}'.`));
+    }
+  }
+  if (diagnostics.length > 0) {
+    return { ok: false, diagnostics };
+  }
+  const reader = new TableReader(image, diagnostics);
+  reader.validate();
+  if (diagnostics.length > 0) {
+    return { ok: false, diagnostics };
+  }
+  const malformedTemplates = validateTemplates(image);
+  if (malformedTemplates !== void 0) {
+    return { ok: false, diagnostics: [templatesDiagnostic(malformedTemplates)] };
+  }
+  const own = image.modules[0];
+  const declarations = [];
+  const declarationsByName = /* @__PURE__ */ new Map();
+  const module = {
+    identity: own.identity,
+    version: own.version,
+    fingerprint: own.fingerprint,
+    artifact: image,
+    declarations,
+    declarationsByName,
+    functionEntrypoints: /* @__PURE__ */ new Map(),
+    componentEntrypoints: /* @__PURE__ */ new Map(),
+    externalReferences: reader.externalReferences,
+    nominalShapeSkeletons: /* @__PURE__ */ new Map()
+  };
+  for (let index = 0; index < image.entryCount("declarations"); index += 1) {
+    const declaration = reader.declaration(index, module);
+    declarations.push(declaration);
+    if (declarationsByName.has(declaration.name)) {
+      diagnostics.push(diagnostic("nx-ir-duplicate-declaration", `Module '${own.identity}' declares '${declaration.name}' twice.`));
+    }
+    declarationsByName.set(declaration.name, declaration);
+  }
+  for (const [slot, names] of reader.localReferences) {
+    if (slot !== 0) {
+      continue;
+    }
+    for (const name of names) {
+      if (!declarationsByName.has(name)) {
+        diagnostics.push(diagnostic("nx-ir-reference", `Module '${own.identity}' references its own declaration '${name}', which it does not declare.`));
+      }
+    }
+  }
+  const entrypoints = (indices, tag, target) => {
+    for (const index of indices) {
+      const declaration = declarations[index];
+      if (declaration === void 0 || declaration.kind.tag !== tag) {
+        diagnostics.push(diagnostic("nx-ir-entrypoint", `${tag} entrypoint ${index} is invalid.`));
+        continue;
+      }
+      target.set(declaration.name, declaration);
+    }
+  };
+  entrypoints(image.functionEntrypoints, "function", module.functionEntrypoints);
+  entrypoints(image.componentEntrypoints, "component", module.componentEntrypoints);
+  indexNominalShapes(declarations, module.nominalShapeSkeletons);
+  if (diagnostics.length > 0) {
+    return { ok: false, diagnostics };
+  }
+  return { ok: true, value: module };
+}
+function indexNominalShapes(declarations, target) {
+  const add = (skeleton) => {
+    const existing = target.get(skeleton.discriminator);
+    if (existing === void 0) {
+      target.set(skeleton.discriminator, [skeleton]);
+    } else {
+      existing.push(skeleton);
+    }
+  };
+  for (const declaration of declarations) {
+    const kind = declaration.kind;
+    if (kind.tag === "record") {
+      add({
+        discriminator: declaration.name,
+        declarationName: declaration.name,
+        fields: kind.fields,
+        bases: kind.bases,
+        isAbstract: kind.isAbstract
+      });
+    } else if (kind.tag === "union") {
+      for (const unionCase of kind.cases) {
+        if (unionCase.isConstant) {
+          continue;
+        }
+        add({
+          discriminator: `${declaration.name}.${unionCase.name}`,
+          declarationName: declaration.name,
+          fields: unionCase.fields,
+          bases: kind.bases,
+          isAbstract: false
+        });
+      }
+    }
+  }
+}
+var NODES = ["node"];
+var OPT_NODES = ["optNode"];
+var STRS = ["str"];
+var REFS = ["ref"];
+var PROPERTY = ["propertyName", "node"];
+var FIELD = ["str", "type", "optNode", "int"];
+var PARAM = ["str", "type", "int"];
+var DECLARED_PARAM = ["str", "type", "optNode", "int"];
+var ARM = [{ list: NODES }, "node"];
+var UNION_CASE = ["str", { list: FIELD }, "int"];
+var EMIT = ["str", "ref"];
+var OVERRIDE = ["optRef", { list: STRS }, "node"];
+var PROVIDE = ["optRef", { list: STRS }, "node"];
+var layouts = {
+  types: [
+    ["str"],
+    ["ref"],
+    void 0,
+    void 0,
+    ["type", { list: PARAM }],
+    ["itemType", "occurrence"],
+    ["type"],
+    ["type", "optConst", "optConst", "int"]
+  ],
+  constants: [["i64"], ["str"], ["f64"]],
+  nodes: [
+    void 0,
+    ["int"],
+    ["str"],
+    ["const"],
+    ["int", "str"],
+    ["ref"],
+    ["binary", "node", "node"],
+    ["unary", "node"],
+    ["node", { list: OPT_NODES }],
+    ["intrinsic", { list: NODES }, { list: STRS }],
+    ["node", "node", "optNode"],
+    ["node", { list: ARM }, "optNode"],
+    [{ list: NODES }],
+    // A loop's key, behind `keys-v1`, is left out when the loop has none.
+    ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
+    ["node", "str"],
+    ["ref", { list: PROPERTY }, { list: NODES }],
+    ["ref", "str", { list: PROPERTY }, { list: NODES }],
+    ["int", "str", { list: PROPERTY }, { list: NODES }],
+    ["ref", { list: PROPERTY }, { list: NODES }],
+    // The environment flag is left out for a handler whose body reads no environment.
+    ["ref", "str", "ref", "int", "optRef", "node", { trailing: ["int"] }],
+    ["node", "textType"],
+    ["node", { list: PROPERTY }],
+    // A range loop has a `for`'s layout; only what its iterable evaluates to differs.
+    ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
+    ["node"],
+    ["node", "str"],
+    ["node", "node"],
+    ["standardMath", { list: NODES }],
+    ["standardColor", { list: NODES }],
+    ["node", "type", "str"],
+    ["type"],
+    ["ref"],
+    [{ flaggedList: OVERRIDE }, "node"],
+    // An `envUpdate`'s base, the bundle whose entries come first, is left out when there is none.
+    [{ flaggedList: OVERRIDE }, { trailing: NODES }],
+    ["node"]
+  ],
+  declarations: [
+    ["str", { list: DECLARED_PARAM }, "node", "optType", "int"],
+    ["str", "node", "optType"],
+    // A record's key fields, behind `record-keys-v1`, are left out when the type has no key clause.
+    ["str", { list: FIELD }, { list: REFS }, "int", "optRef", { trailing: [{ list: ["int"] }] }],
+    ["str", { list: FIELD }, { list: FIELD }, "optNode", "int", { list: EMIT }, "optRef"],
+    ["str", { list: UNION_CASE }, { list: REFS }, "optRef"],
+    ["str"],
+    ["str", "node", "type"],
+    ["str", { list: PROVIDE }]
+  ]
+};
+var Cursor = class {
+  cells;
+  position = 0;
+  constructor(cells) {
+    this.cells = cells;
+  }
+  /** The next cell. After validation every read is inside the entry. */
+  next() {
+    return this.cells[this.position++];
+  }
+  get finished() {
+    return this.position === this.cells.length;
+  }
+};
+var TableReader = class {
+  externalReferences = /* @__PURE__ */ new Map();
+  localReferences = /* @__PURE__ */ new Map();
+  #image;
+  #diagnostics;
+  /** Whether an entry that uses environment values has been checked against the feature list. */
+  #environmentFeature = false;
+  #types = /* @__PURE__ */ new Map();
+  constructor(image, diagnostics) {
+    this.#image = image;
+    this.#diagnostics = diagnostics;
+  }
+  #fail(message) {
+    this.#diagnostics.push(diagnostic("nx-ir-malformed", message));
+    return false;
+  }
+  /**
+   * Checks a record declaration's trailing key fields: listed behind `record-keys-v1`, not empty,
+   * each index a field of the declaration, none twice. The entry's layout has been checked.
+   */
+  #validateRecordKeys(entry, what) {
+    const fields = entry[2];
+    const basesAt = 3 + fields * 4;
+    const keysAt = basesAt + 4 + entry[basesAt] * 2;
+    if (keysAt >= entry.length) {
+      return;
+    }
+    if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1)) {
+      this.#fail(`${what} has key fields, which requires the feature '${NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1}' the module does not list.`);
+    }
+    const keys = entry.subarray(keysAt + 1, keysAt + 1 + entry[keysAt]);
+    if (keys.length === 0) {
+      this.#fail(`${what} has an empty key-field list.`);
+    }
+    keys.forEach((index, at) => {
+      if (index >= fields) {
+        this.#fail(`${what} names key field ${index}, which is not one of its ${fields} fields.`);
+      } else if (keys.indexOf(index) !== at) {
+        this.#fail(`${what} names key field ${index} twice.`);
+      }
+    });
+  }
+  /** Validates every table. Afterwards every index any entry holds is inside the table it names. */
+  validate() {
+    for (const table of Object.keys(layouts)) {
+      for (let index = 0; index < this.#image.entryCount(table); index += 1) {
+        this.#validateEntry(table, index);
+      }
+    }
+    if (this.#diagnostics.length === 0) {
+      this.#validateIntervalPlacement();
+    }
+  }
+  /** A module whose entries use environment values lists `environment-v1`. */
+  #validateEnvironmentFeature(table, kind) {
+    const environmental = table === "nodes" ? kind === nodeKinds.envRead || kind === nodeKinds.envProvide || kind === nodeKinds.envUpdate : table === "declarations" && (kind === declarationKinds.environment || kind === declarationKinds.provides);
+    if (environmental && !this.#environmentFeature) {
+      this.#environmentFeature = true;
+      if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1)) {
+        this.#fail(`the module uses environment values, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1}' the module does not list.`);
+      }
+    }
+  }
+  /** A formula, a bundle in an `envProvide` or an `envUpdate` with a base needs `environment-v2`. */
+  #validateEnvironmentFormulaFeature(entry, kind, what) {
+    if (this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2)) {
+      return;
+    }
+    const count = entry[1];
+    let uses = (count & NX_IR_FLAGGED) !== 0;
+    let position = 2;
+    for (let index = 0; index < count && !uses; index += 1) {
+      uses = entry[position] === NX_IR_NONE;
+      position += 3 + entry[position + 2] + 1;
+    }
+    uses ||= kind === nodeKinds.envUpdate && entry.length > position;
+    if (uses) {
+      this.#fail(`${what} holds a formula, a bundle in a provide or a bundle built on another, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2}' the module does not list.`);
+    }
+  }
+  #validateEntry(table, index) {
+    const what = `${table.replace(/s$/, "")} ${index}`;
+    const entry = this.#image.entry(table, index);
+    if (entry.length === 0) {
+      this.#fail(`${what} is empty.`);
+      return;
+    }
+    const cursor = new Cursor(entry);
+    const kind = cursor.next();
+    const layout = layouts[table][kind];
+    if (layout === void 0) {
+      const retired = table === "types" && (kind === 2 || kind === 3) || table === "nodes" && kind === 0 ? ` (retired with schema 5)` : "";
+      this.#fail(`Unknown ${table.replace(/s$/, "")} kind ${kind}${retired} at ${what}.`);
+      return;
+    }
+    const bounds = {
+      nodes: table === "nodes" ? index : this.#image.entryCount("nodes"),
+      types: table === "types" ? index : this.#image.entryCount("types")
+    };
+    if (!this.#validateSeq(cursor, layout, bounds, what)) {
+      return;
+    }
+    if (!cursor.finished) {
+      this.#fail(`${what} has ${cursor.cells.length - cursor.position} cell(s) more than its layout.`);
+      return;
+    }
+    this.#validateEnvironmentFeature(table, kind);
+    if (table === "nodes" && (kind === nodeKinds.envProvide || kind === nodeKinds.envUpdate)) {
+      this.#validateEnvironmentFormulaFeature(entry, kind, what);
+    }
+    if (table === "nodes" && kind === nodeKinds.actionHandler && entry.length > 10) {
+      if (entry[10] !== 1) {
+        this.#fail(`${what} has an environment flag that is not 1.`);
+      } else if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3)) {
+        this.#fail(`${what} is an action handler that reads the environment, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3}' the module does not list.`);
+      }
+    }
+    if (table === "nodes" && kind === nodeKinds.envContent) {
+      const body = this.#image.entry("nodes", entry[1])[0];
+      if (body !== nodeKinds.element && body !== nodeKinds.component) {
+        this.#fail(`${what} is an envContent node whose body is not an element or component node.`);
+      } else if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4)) {
+        this.#fail(`${what} holds a markup formula, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4}' the module does not list.`);
+      }
+    }
+    if (table === "types" && kind === typeKinds.constrained) {
+      this.#validateConstrained(entry, what);
+    }
+    if (table === "nodes" && (kind === nodeKinds.check || kind === nodeKinds.interval)) {
+      const ty = entry[kind === nodeKinds.check ? 2 : 1];
+      if (this.#image.entry("types", ty)[0] !== typeKinds.constrained) {
+        this.#fail(`${what} names a type that is not a constrained type.`);
+      }
+    }
+    if (table === "declarations" && kind === declarationKinds.record) {
+      this.#validateRecordKeys(entry, what);
+    }
+    if (table === "nodes") {
+      this.#validateOccurrenceFeature(entry, kind, what);
+      if (kind === nodeKinds.standardColor) {
+        if (!this.#image.requiredFeatures.includes("standard-color-v2"))
+          this.#fail(`${what} requires standard-color-v2.`);
+        if (entry[2] !== nxStandardColorArities[entry[1]])
+          this.#fail(`${what} has wrong color arity.`);
+      }
+      if ((kind === nodeKinds.for || kind === nodeKinds.forRange) && entry.length > FOR_KEY_CELL) {
+        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_KEYS_V1)) {
+          this.#fail(`${what} has a key, which requires keys-v1.`);
+        }
+      }
+      if (kind === nodeKinds.standardMath) {
+        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1)) {
+          this.#fail(`${what} requires standard-math-v1.`);
+        }
+        if (entry[2] !== nxStandardMathArities[entry[1]])
+          this.#fail(`${what} has wrong standard math arity.`);
+      }
+    }
+  }
+  /** A `constrained` type narrows a numeric primitive, and its bounds are number constants. */
+  #validateConstrained(entry, what) {
+    const base = this.#image.entry("types", entry[1]);
+    if (base[0] !== typeKinds.primitive || !numericTypes.includes(this.#image.string(base[1]))) {
+      this.#fail(`${what} constrains a type that is not a numeric primitive.`);
+      return;
+    }
+    for (const cell2 of [entry[2], entry[3]]) {
+      if (cell2 !== NX_IR_NONE && numberConstant(this.#image, cell2) === void 0) {
+        this.#fail(`${what} has a bound that is not a number.`);
+        return;
+      }
+    }
+  }
+  /** An `interval` node appears only in an `ifIs` arm's pattern list. */
+  #validateIntervalPlacement() {
+    const patterns = /* @__PURE__ */ new Set();
+    const intervals = [];
+    for (let index = 0; index < this.#image.entryCount("nodes"); index += 1) {
+      const entry = this.#image.entry("nodes", index);
+      if (entry[0] === nodeKinds.interval) {
+        intervals.push(index);
+      } else if (entry[0] === nodeKinds.ifIs) {
+        const arms = entry[2];
+        let position = 3;
+        for (let arm = 0; arm < arms; arm += 1) {
+          const count = entry[position];
+          for (let pattern = position + 1; pattern < position + 1 + count; pattern += 1) {
+            patterns.add(entry[pattern]);
+          }
+          position += count + 2;
+        }
+      }
+    }
+    for (const index of intervals) {
+      if (!patterns.has(index)) {
+        this.#fail(`node ${index} is an 'interval' node outside an 'ifIs' pattern list.`);
+      }
+    }
+  }
+  /**
+   * The presence operators and the `{}` pattern are nodes a runtime that predates them has never
+   * seen, so a module that carries one lists `occurrence-v1`; one that carries one without listing
+   * it is malformed, and says which feature it should have named.
+   */
+  #validateOccurrenceFeature(entry, kind, what) {
+    if (this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1)) {
+      return;
+    }
+    const operator = kind === nodeKinds.exists ? "exists" : kind === nodeKinds.optionalMember ? "optionalMember" : kind === nodeKinds.coalesce ? "coalesce" : void 0;
+    if (operator !== void 0) {
+      this.#fail(`${what} is an '${operator}' node, which requires the feature '${NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1}' the module does not list.`);
+      return;
+    }
+    if (kind !== nodeKinds.ifIs) {
+      return;
+    }
+    const arms = entry[2];
+    let position = 3;
+    for (let arm = 0; arm < arms; arm += 1) {
+      const patterns = entry[position];
+      for (let pattern = position + 1; pattern < position + 1 + patterns; pattern += 1) {
+        const node = this.#image.entry("nodes", entry[pattern]);
+        if (node.length === 2 && node[0] === nodeKinds.array && node[1] === 0) {
+          this.#fail(`${what} matches the '{}' pattern, which requires the feature '${NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1}' the module does not list.`);
+          return;
+        }
+      }
+      position += patterns + 2;
+    }
+  }
+  #validateSeq(cursor, ops, bounds, what) {
+    for (const op of ops) {
+      if (!this.#validateOp(cursor, op, bounds, what)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  #validateOp(cursor, op, bounds, what) {
+    if (typeof op === "object" && "trailing" in op) {
+      return cursor.finished || this.#validateSeq(cursor, op.trailing, bounds, what);
+    }
+    const cell2 = cursor.cells[cursor.position++];
+    if (cell2 === void 0) {
+      return this.#fail(`${what} ends before its layout does.`);
+    }
+    const inRange = (name, index, count) => index < count ? true : this.#fail(`${what} ${name} index ${index} is out of range.`);
+    if (typeof op === "object" && "flaggedList" in op) {
+      const flagged = (cell2 & NX_IR_FLAGGED) !== 0;
+      const count = cell2 & ~NX_IR_FLAGGED;
+      for (let element = 0; element < count; element += 1) {
+        if (!this.#validateSeq(cursor, op.flaggedList, bounds, what)) {
+          return false;
+        }
+        if (flagged && cursor.cells[cursor.position++] === void 0) {
+          return this.#fail(`${what} ends before its layout does.`);
+        }
+      }
+      return true;
+    }
+    if (typeof op === "object" && "list" in op) {
+      for (let element = 0; element < cell2; element += 1) {
+        if (!this.#validateSeq(cursor, op.list, bounds, what)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (typeof op === "object") {
+      return this.#fail(`${what} has a layout this reader does not know.`);
+    }
+    switch (op) {
+      case "int":
+      case "optSlot":
+        return true;
+      case "binary":
+        return binaryOperators[cell2] !== void 0 || this.#fail(`${what} uses unknown binary operator ${cell2}.`);
+      case "unary":
+        return unaryOperators[cell2] !== void 0 || this.#fail(`${what} uses unknown unary operator ${cell2}.`);
+      case "standardColor":
+        return nxStandardColorNames[cell2] !== void 0 || this.#fail(`${what} uses unknown standard color operation ${cell2}.`);
+      case "standardMath":
+        return nxStandardMathNames[cell2] !== void 0 || this.#fail(`${what} uses unknown standard math operation ${cell2}.`);
+      case "intrinsic":
+        return intrinsicNames[cell2] !== void 0 || this.#fail(`${what} uses unknown intrinsic ${cell2}.`);
+      case "str":
+        return inRange("string", cell2, this.#image.stringCount);
+      case "textType": {
+        if (!inRange("string", cell2, this.#image.stringCount)) {
+          return false;
+        }
+        const name = this.#image.string(cell2);
+        return textTypes.includes(name) || this.#fail(`${what} names '${name}', which is not a primitive type with a text form.`);
+      }
+      case "propertyName":
+        if (!inRange("string", cell2, this.#image.stringCount))
+          return false;
+        return this.#image.string(cell2) !== "$spread" || this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1) || this.#fail(`${what} property spread requires feature 'conditional-properties-v1'.`);
+      case "optStr":
+        return cell2 === NX_IR_NONE || inRange("string", cell2, this.#image.stringCount);
+      case "type":
+        return inRange("type", cell2, bounds.types);
+      case "itemType": {
+        if (!inRange("type", cell2, bounds.types)) {
+          return false;
+        }
+        return this.#image.entry("types", cell2)[0] !== typeKinds.seq || this.#fail(`${what} is a seq type whose item type ${cell2} is itself a seq type.`);
+      }
+      case "occurrence":
+        return cell2 >= 1 && cell2 <= (occurrenceFlags.empty | occurrenceFlags.many) || this.#fail(`${what} carries the occurrence cell ${cell2}, which spells no suffix.`);
+      case "const":
+        return inRange("constant", cell2, this.#image.entryCount("constants"));
+      case "optConst":
+        return cell2 === NX_IR_NONE || inRange("constant", cell2, this.#image.entryCount("constants"));
+      case "node":
+        return inRange("node", cell2, bounds.nodes);
+      case "optNode":
+        return cell2 === NX_IR_NONE || inRange("node", cell2, bounds.nodes);
+      case "optType":
+        return cell2 === NX_IR_NONE || inRange("type", cell2, bounds.types);
+      case "ref":
+      case "optRef": {
+        const name = cursor.cells[cursor.position++];
+        if (name === void 0) {
+          return this.#fail(`${what} ends before its layout does.`);
+        }
+        if (op === "optRef" && cell2 === NX_IR_NONE) {
+          return true;
+        }
+        if (!inRange("module slot", cell2, this.#image.modules.length) || !inRange("string", name, this.#image.stringCount)) {
+          return false;
+        }
+        this.#reference(cell2, this.#image.string(name));
+        return true;
+      }
+      case "i64":
+      case "f64":
+        if (cursor.cells[cursor.position++] === void 0) {
+          return this.#fail(`${what} ends before its layout does.`);
+        }
+        return true;
+    }
+  }
+  #reference(slot, name) {
+    const table = slot === 0 ? this.localReferences : this.externalReferences;
+    let names = table.get(slot);
+    if (names === void 0) {
+      names = /* @__PURE__ */ new Set();
+      table.set(slot, names);
+    }
+    names.add(name);
+    return { slot, name };
+  }
+  #ref(cursor) {
+    const slot = cursor.next();
+    return { slot, name: this.#image.string(cursor.next()) };
+  }
+  #optRef(cursor) {
+    const slot = cursor.next();
+    const name = cursor.next();
+    return slot === NX_IR_NONE ? void 0 : { slot, name: this.#image.string(name) };
+  }
+  #list(cursor, element) {
+    const count = cursor.next();
+    const output = [];
+    for (let index = 0; index < count; index += 1) {
+      output.push(element());
+    }
+    return output;
+  }
+  #optNode(cursor) {
+    const cell2 = cursor.next();
+    return cell2 === NX_IR_NONE ? -1 : cell2;
+  }
+  #optType(cursor) {
+    const cell2 = cursor.next();
+    return cell2 === NX_IR_NONE ? void 0 : this.type(cell2);
+  }
+  type(index) {
+    const cached = this.#types.get(index);
+    if (cached !== void 0) {
+      return cached;
+    }
+    const entry = this.#image.entry("types", index);
+    let prepared;
+    switch (entry[0]) {
+      case typeKinds.primitive:
+        prepared = { kind: "primitive", name: this.#image.string(entry[1]) };
+        break;
+      case typeKinds.nominal:
+        prepared = { kind: "nominal", slot: entry[1], name: this.#image.string(entry[2]) };
+        break;
+      case typeKinds.seq: {
+        const occurrence = entry[2];
+        prepared = {
+          kind: "seq",
+          item: this.type(entry[1]),
+          mayBeEmpty: (occurrence & occurrenceFlags.empty) !== 0,
+          mayBeMany: (occurrence & occurrenceFlags.many) !== 0
+        };
+        break;
+      }
+      case typeKinds.function: {
+        const result = this.type(entry[1]);
+        const params = [];
+        const count = entry[2];
+        for (let position = 3; position < 3 + count * 3; position += 3) {
+          params.push({
+            name: this.#image.string(entry[position]),
+            ty: this.type(entry[position + 1]),
+            isContent: (entry[position + 2] & functionParamFlags.content) !== 0,
+            isOptional: (entry[position + 2] & functionParamFlags.optional) !== 0
+          });
+        }
+        prepared = { kind: "function", params, result };
+        break;
+      }
+      case typeKinds.anyFunction:
+        prepared = { kind: "anyFunction", result: this.type(entry[1]) };
+        break;
+      case typeKinds.constrained:
+        prepared = {
+          kind: "constrained",
+          base: this.#image.string(this.#image.entry("types", entry[1])[1]),
+          interval: constrainedInterval(this.#image, index)
+        };
+        break;
+      default:
+        fail("nx-ir-malformed", `Unknown type kind ${String(entry[0])} at type ${index}.`);
+    }
+    this.#types.set(index, prepared);
+    return prepared;
+  }
+  #fields(cursor) {
+    return this.#list(cursor, () => {
+      const name = this.#image.string(cursor.next());
+      const ty = this.type(cursor.next());
+      const defaultNode = this.#optNode(cursor);
+      const flags = cursor.next();
+      return {
+        name,
+        ty,
+        default: defaultNode,
+        isContent: (flags & fieldFlags.content) !== 0,
+        isRequired: (flags & fieldFlags.required) !== 0
+      };
+    });
+  }
+  /** Decodes a validated declaration. */
+  declaration(index, module) {
+    const cursor = new Cursor(this.#image.entry("declarations", index));
+    const kind = cursor.next();
+    const name = this.#image.string(cursor.next());
+    let prepared;
+    switch (kind) {
+      case declarationKinds.function: {
+        const params = this.#list(cursor, () => {
+          const paramName = this.#image.string(cursor.next());
+          const ty = this.type(cursor.next());
+          const defaultNode = this.#optNode(cursor);
+          const flags = cursor.next();
+          return {
+            name: paramName,
+            ty,
+            isContent: (flags & functionParamFlags.content) !== 0,
+            isOptional: (flags & functionParamFlags.optional) !== 0,
+            default: defaultNode
+          };
+        });
+        const body = cursor.next();
+        const result = this.#optType(cursor);
+        const isOptionalResult = (cursor.next() & functionResultFlags.optional) !== 0;
+        prepared = { tag: "function", params, body, result, isOptionalResult };
+        break;
+      }
+      case declarationKinds.value: {
+        const value = cursor.next();
+        prepared = { tag: "value", value, ty: this.#optType(cursor) };
+        break;
+      }
+      case declarationKinds.record: {
+        const fields = this.#fields(cursor);
+        const bases = this.#list(cursor, () => this.#ref(cursor));
+        const isAbstract = cursor.next() !== 0;
+        const updateTarget = this.#optRef(cursor);
+        const keyFields = cursor.finished ? [] : this.#list(cursor, () => cursor.next());
+        prepared = { tag: "record", fields, bases, isAbstract, updateTarget, keyFields };
+        break;
+      }
+      case declarationKinds.component: {
+        const props = this.#fields(cursor);
+        const state = this.#fields(cursor);
+        const body = this.#optNode(cursor);
+        const flags = cursor.next();
+        const emits = this.#list(cursor, () => {
+          const emitName = this.#image.string(cursor.next());
+          return { name: emitName, action: this.#ref(cursor) };
+        });
+        const stateRecord = this.#optRef(cursor);
+        prepared = {
+          tag: "component",
+          props,
+          state,
+          body,
+          isAbstract: (flags & componentFlags.abstract) !== 0,
+          isExternal: (flags & componentFlags.external) !== 0,
+          emits,
+          stateRecord
+        };
+        break;
+      }
+      case declarationKinds.union: {
+        const cases = this.#list(cursor, () => {
+          const caseName = this.#image.string(cursor.next());
+          const fields = this.#fields(cursor);
+          return { name: caseName, fields, isConstant: cursor.next() !== 0 };
+        });
+        const bases = this.#list(cursor, () => this.#ref(cursor));
+        const propertyTarget = this.#optRef(cursor);
+        prepared = { tag: "union", cases, bases, propertyTarget };
+        break;
+      }
+      case declarationKinds.environment: {
+        const defaultNode = cursor.next();
+        prepared = { tag: "environment", default: defaultNode, ty: this.type(cursor.next()) };
+        break;
+      }
+      case declarationKinds.provides: {
+        const provides = this.#list(cursor, () => {
+          const target = this.#optRef(cursor);
+          const path = this.#list(cursor, () => this.#image.string(cursor.next()));
+          return { target, path, value: cursor.next() };
+        });
+        prepared = { tag: "provides", provides };
+        break;
+      }
+      default:
+        prepared = { tag: "typeAlias" };
+        break;
+    }
+    return { index, name, module, kind: prepared };
+  }
+};
+var float64Cells = new Uint32Array(2);
+var float64View = new Float64Array(float64Cells.buffer);
+var littleEndian = new Uint8Array(float64Cells.buffer)[0] === 0 && (() => {
+  float64Cells[0] = 1;
+  const little = new Uint8Array(float64Cells.buffer)[0] === 1;
+  float64Cells[0] = 0;
+  return little;
+})();
+function float32Text(value) {
+  const target = Math.fround(value);
+  if (!Number.isFinite(target) || target === 0) {
+    return String(target);
+  }
+  for (let precision = 1; precision <= 9; precision += 1) {
+    const candidate = Number(target.toPrecision(precision));
+    if (Math.fround(candidate) === target) {
+      return String(candidate);
+    }
+  }
+  return String(target);
+}
+function fail(code, message, context, nodeIndex) {
+  throw new NxIrRuntimeError([diagnostic(code, message, context, nodeIndex)]);
+}
+function failLimit(limit, message, context, nodeIndex) {
+  throw new NxIrRuntimeError([{ ...diagnostic("nx-ir-resource-limit", message, context, nodeIndex), limit }]);
+}
+function diagnostic(code, message, context, nodeIndex) {
+  const output = { severity: "error", code, message };
+  if (context !== void 0) {
+    const identity = context.linked.module.identity;
+    output.declaration = `${identity}::${context.declaration.name}`;
+    const span = nodeIndex === void 0 ? void 0 : context.linked.module.artifact.nodeSpan(nodeIndex);
+    if (span !== void 0) {
+      output.source = { identity, start: span[0], end: span[1] };
+    }
+  }
+  return output;
+}
+
 // dist/src/internals.js
 var internals_exports = {};
 __export(internals_exports, {
@@ -8947,6 +9365,7 @@ export {
   NX_IR_REQUIRED_FEATURE_RANGES_V1,
   NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
   NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
+  NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1,
   NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
   NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
   NX_IR_RUNTIME_ABI,

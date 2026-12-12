@@ -11,6 +11,7 @@
  */
 import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
+import { type Census } from "./live.js";
 import type { NxMeterReport } from "./meter.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
 import { type NxSink } from "./sink.js";
@@ -173,6 +174,7 @@ export declare const sessionInternals: {
     clone: <R>(session: NxSession<R>) => NxSession<R>;
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits) => void;
     liveItems: (session: NxSession<unknown>) => number;
+    census: (session: NxSession<unknown>) => Census;
     identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;

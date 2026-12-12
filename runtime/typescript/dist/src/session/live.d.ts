@@ -111,6 +111,24 @@ export interface Comp extends MarkedComp {
 }
 /** The realized items of an instance that has none. */
 export declare const NO_ITEMS: readonly never[];
+/** The value entries of an instance that has none: never written. */
+export declare const NO_ENTRIES: ValueEntry[];
+/** What the live tree holds, by kind, as the Rust session's `Census` counts it and a script names it. */
+export interface Census {
+    root: number;
+    realized: number;
+    components: number;
+    placements: number;
+    instances: number;
+    blocks: number;
+    rows: number;
+    /** The sum of the seven kinds of slot above. */
+    slots: number;
+    held: number;
+    valueEntries: number;
+    propCells: number;
+    aliases: number;
+}
 export declare const NO_COMP: Comp;
 /** What a fragment gave the instance it was placed as. */
 export interface Made {
@@ -233,6 +251,49 @@ interface RowW extends SlotBase {
     key: NxCanonicalValue | undefined;
     body: Id | undefined;
 }
+/**
+ * A scalar hole of a template instance (`ir-templates`' scalar mark): a computation the instance
+ * holds, with no block or leaf below it. An entry is replaced whole, never changed.
+ */
+export interface ValueEntry {
+    /** The stream hole it gives. */
+    readonly hole: number;
+    readonly comp: Comp;
+    /** What its last run gave, normalized: the value and, for one item, the item placed. */
+    readonly value: NxCanonicalValue;
+    readonly placed: Sv | undefined;
+    /** Whether the value was a list, as a leaf's `listed` is. */
+    readonly listed: boolean;
+    /**
+     * The branch each `if` or `ifIs` took on the way to the value, outermost first, `NONE` for none:
+     * a change of branch writes the field again, as the if block it stands for did.
+     */
+    readonly branches: readonly number[];
+}
+/**
+ * What a construction held directly at a block position keeps of the leaf it stands for: the
+ * computation that made its fragment, which watches the provide scopes around the position, the
+ * fragment, how the position's value is placed and whether it was a list. Replaced whole, never
+ * changed.
+ */
+export interface Held {
+    readonly comp: Comp;
+    readonly value: NxCanonicalValue;
+    readonly ctx: Ctx;
+    readonly listed: boolean;
+    /** The site entered while its computation runs, as the leaf's was. */
+    readonly within: Site | undefined;
+    /** Where the position's node is: its module and declaration, as the leaf's block held them. */
+    readonly linked: LinkedModule;
+    readonly declaration: PreparedDeclaration;
+}
+/** No slot: the entry of an instance's `holes` for a hole that is a value entry. */
+export declare const ENTRY: Id;
+/**
+ * No slot yet: what a parent names as the content of a block position while the construction held
+ * there is being made, before its slot is.
+ */
+export declare const PENDING: Id;
 /** A template instance. */
 interface InstanceW extends SlotBase {
     readonly kind: "instance";
@@ -243,8 +304,12 @@ interface InstanceW extends SlotBase {
     /** The first node id of the instance's run. */
     base: number;
     plain: Plain[];
-    /** The block of each stream hole. */
+    /** The block of each stream hole, or {@link ENTRY} for a hole that is a value entry. */
     holes: Id[];
+    /** The value entries, in the order of the template's hole list. A computation of one is numbered after the plain computations. */
+    entries: ValueEntry[];
+    /** When the instance is held directly at a block position. */
+    held: Held | undefined;
     /**
      * The realized items of the instance's element nodes, in ascending item id: each item's id and
      * its slot. The list is replaced, never changed, so an instance with none holds no list of its own.
@@ -319,8 +384,24 @@ interface ComponentW extends SlotBase {
     plain: Plain[];
     /** The `$env` entries its descriptor carried, which its body reads inside the place's. */
     carried: readonly NxCanonicalValue[];
+    /**
+     * For each prop of an expanded placement given as an alias, the cell its hole's node reads: a
+     * read of the prop reads that cell, and the entry of `props` holds nothing. Replaced, never changed.
+     */
+    aliases: readonly (CellRef | undefined)[];
     body: Id | undefined;
+    /** When the instance or placement is held directly at a block position. */
+    held: Held | undefined;
 }
+/** The cell a read of prop `index` of component `id` reads: an alias's source, or the prop's own cell. */
+export declare function propCell(component: {
+    readonly aliases: readonly (CellRef | undefined)[];
+}, id: Id, index: number): CellRef;
+/** The value entry of stream hole `hole` of an instance, by its index among the entries. */
+export declare function entryOf(instance: {
+    readonly holes: readonly Id[];
+    readonly entries: readonly ValueEntry[];
+}, hole: number): number | undefined;
 type View<T> = {
     readonly [K in keyof T]: RefsW extends T[K] ? Refs : T[K] extends Set<infer U> ? ReadonlySet<U> : T[K] extends (infer U)[] ? readonly U[] : T[K];
 };
@@ -435,6 +516,18 @@ export declare class Live implements MarkedTree {
     /** Sets the value of a cell, whoever reads it. */
     setCell(cell: CellRef, value: NxCanonicalValue): void;
     compOf(at: CompRef): Comp | undefined;
+    /** The computation of a slot held directly at a block position: the one that makes its fragment, numbered after the slot's other computations. */
+    heldComp(id: Id): CompRef | undefined;
+    /** What a slot held directly at a block position keeps of its leaf. */
+    held(id: Id): Held | undefined;
+    /** How many items of the stream the content at a block position is: a block's, a held template instance's one node, or a held component's body's. */
+    lenOf(id: Id | undefined): number;
+    /** Whether the content at a block position is a list whatever it holds: a block's flag, or for a held slot the one its leaf would have had. */
+    listedOf(id: Id | undefined): boolean;
+    /** How many items of the stream stream hole `hole` of `instance` holds: its value entry's item, or its block's. */
+    holeLen(instance: InstanceSlot, hole: number): number;
+    /** Names `child` as the content of block position `parent`: the root's, a row's, a component's body, an if block's branch or a provide scope's body. */
+    setChild(parent: Id, child: Id | undefined): void;
     computations(id: Id): number;
     /**
      * Records what the computation `at` read: it leaves the cells it reads no more and joins those
@@ -459,6 +552,8 @@ export declare function depthOf(live: Live, id: Id, kind: "instance" | "componen
  * instance and the body of a component.
  */
 export declare function environmentOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[];
+/** The environment of a position under slot `start` whose content is `child`: the walk of {@link environmentOf} from `start` up. */
+export declare function environmentUnder(live: Live, start: Id | undefined, child: Id): readonly NxCanonicalValue[];
 /**
  * The overrides written around the position of `child`, which a handler or a fragment made there
  * captures before the provides its own computation evaluates: the around of the fragment whose
@@ -466,4 +561,6 @@ export declare function environmentOf(live: Live, child: Id, own: boolean): read
  * from nothing.
  */
 export declare function aroundOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[];
+/** The overrides written around a position under slot `start` whose content is `child`: the walk of {@link aroundOf} from `start` up. */
+export declare function aroundUnder(live: Live, start: Id | undefined, child: Id): readonly NxCanonicalValue[];
 export {};

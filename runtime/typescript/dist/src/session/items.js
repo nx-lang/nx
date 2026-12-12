@@ -62,10 +62,25 @@ function paramsOf(declaration) {
     return kind.tag === "function" ? kind.params : internal("A realized item names no function.");
 }
 // ------------------------------------------------------------------------------------- reading
-/** The values a hole's block holds, as its computations gave them. */
+/** The construction held directly at a block position by slot `id`, when `id` is one. */
+function heldAt(live, id) {
+    const slot = live.get(id);
+    return slot?.kind === "instance" || slot?.kind === "component" ? slot.held : undefined;
+}
+/**
+ * The values a hole's block holds, as its computations gave them. A construction held directly at
+ * a block position is the one value its leaf held.
+ */
 function blockValues(live, id, out) {
     const content = live.block(id)?.content;
-    switch (content?.kind) {
+    if (content === undefined) {
+        const held = heldAt(live, id);
+        if (held !== undefined) {
+            out.push(held.value);
+        }
+        return;
+    }
+    switch (content.kind) {
         case "leaf":
             for (const item of content.items) {
                 out.push(item.value);
@@ -110,7 +125,9 @@ function holeValues(engine, instance, hole) {
 function blockValue(live, id, position) {
     const content = live.block(id)?.content;
     if (content === undefined) {
-        return 0;
+        // A construction held directly is one value, as `blockValues` reads it.
+        const held = heldAt(live, id);
+        return held === undefined ? 0 : position === 0 ? { value: held.value } : 1;
     }
     let before = 0;
     const inner = (below) => {

@@ -179,6 +179,21 @@ impl Live {
                     steps.push(Step::Component(component.module, component.index));
                 }
                 Kind::Block(block) => steps.push(Step::Node(block.module, block.node)),
+                _ => {}
+            }
+            // A construction held directly at a block position is where the leaf it stands
+            // for held it: the leaf's one item, at the position's node.
+            if let (Some(_), Some(made)) = (self.held(at), self.made(at)) {
+                steps.push(Step::Item {
+                    index: 0,
+                    data: None,
+                    ordinal: slot.ordinal,
+                    creator: self.creator_of(at, placing, depth),
+                });
+                steps.push(Step::Node(made.module, made.node));
+            }
+            match &slot.kind {
+                Kind::Instance(_) | Kind::Component(_) | Kind::Block(_) => {}
                 Kind::Row(row) => steps.push(match &row.key {
                     Some(key) => {
                         let mut text = String::new();

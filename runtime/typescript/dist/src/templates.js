@@ -15,8 +15,9 @@
  * check is linear in the cells it reads, or `n log n` where entries are matched by node, so an
  * image a stranger supplies cannot make opening it quadratic.</para>
  */
-import { FieldDefault, HANDLER_FIELD, ImageModule, ImageSource, ItemKind, Names, NodeClass, RESERVED_FIELD_BIT, Resolver, Unresolved, isFloat32Value, literalIsValue, } from "./construct.js";
-import { constantKinds, declarationKinds, nodeKinds } from "./image.js";
+import { FieldDefault, HANDLER_FIELD, ImageModule, ImageSource, ItemKind, Names, NodeClass, RESERVED_FIELD_BIT, Resolver, Unresolved, fieldCells, isFloat32Value, literalIsValue, } from "./construct.js";
+import { nodeChildren } from "./environment.js";
+import { NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1, componentFlags, constantKinds, declarationKinds, nodeKinds, typeKinds, } from "./image.js";
 /** `none`, as a cell holds it. */
 const NONE = 0xffffffff;
 /** The cells of one template node, one static entry and one hole. */
@@ -36,6 +37,12 @@ export const holeKinds = {
 };
 /** Bit 0 of a default hole's `extra` cell: the default applies only when no spread on the node set the field. */
 const CONDITIONAL = 1;
+/** Bit 0 of a value or items hole's `extra` cell, the *scalar* mark (`template-marks-v1`). */
+export const SCALAR = 1;
+/** Bit 1 of a value hole's `extra` cell, the *alias* mark (`template-marks-v1`). */
+export const ALIAS = 2;
+/** Every mark a value or items hole may carry. */
+const MARKS = SCALAR | ALIAS;
 /** A refusal of the section, thrown by a check and caught where the checks are called. */
 class Refusal {
     message;
@@ -106,7 +113,7 @@ export function readTemplatesSection(cells) {
         if (templates.end !== cells.length) {
             refuse("the section has cells after the template table");
         }
-        return { shapes: shapes.table, templates: templates.table, linked: [] };
+        return { shapes: shapes.table, templates: templates.table, linked: [], aliased: [] };
     }
     catch (error) {
         if (error instanceof Refusal) {
@@ -437,6 +444,15 @@ class Context {
         const slot = this.cell(node, 1);
         return slot !== NONE && slot !== 0;
     }
+    /** Whether the module's own declaration named by string `name` is an external component. */
+    isExternalComponent(name) {
+        const index = this.module.declarationIndex(this.string(name));
+        if (index === undefined) {
+            return false;
+        }
+        const component = componentCells(this.image.entry("declarations", index));
+        return component !== undefined && (component.flags & componentFlags.external) !== 0;
+    }
     classify(index) {
         switch (this.resolver.classify(index)) {
             case NodeClass.NotConstruction:
@@ -555,7 +571,7 @@ export function validateTemplates(image) {
 export function checkLinkedTemplates(module, linked) {
     const image = module.image;
     const section = image.templatesSection;
-    if (section === undefined || section.linked.length === 0) {
+    if (section === undefined || (section.linked.length === 0 && section.aliased.length === 0)) {
         return undefined;
     }
     const failure = check(image, section, module, new ImageSource(module, linked), true);
@@ -622,12 +638,27 @@ function check(image, section, module, source, linking) {
             // The reader checked every template, in order of root, when it opened the image. A node's
             // class is worked out as a check asks for it; no root can be an item of a construction now
             // that was not one then, since a linked declaration only makes fewer nodes constructions.
-            for (const index of section.linked) {
+            // Each template's alias marks are confirmed before its other assumptions are checked again.
+            const aliases = new Aliases(made);
+            const linked = section.linked;
+            const aliased = section.aliased;
+            let nextLinked = 0;
+            let nextAliased = 0;
+            while (nextLinked < linked.length || nextAliased < aliased.length) {
+                const index = Math.min(linked[nextLinked] ?? Infinity, aliased[nextAliased] ?? Infinity);
                 template = undefined;
                 view.load(entryOf(section.templates, index), index);
                 template = index;
                 failed.node = undefined;
-                framed(() => validateTemplate(made, shapes, view, undefined, buffers, failed), (message) => `template ${index}: ${message}`);
+                if (aliased[nextAliased] === index) {
+                    nextAliased += 1;
+                    framed(() => aliases.check(view, failed), (message) => `template ${index}: ${message}`);
+                }
+                if (linked[nextLinked] === index) {
+                    nextLinked += 1;
+                    failed.node = undefined;
+                    framed(() => validateTemplate(made, shapes, view, undefined, buffers, failed), (message) => `template ${index}: ${message}`);
+                }
             }
             return undefined;
         }
@@ -636,6 +667,8 @@ function check(image, section, module, source, linking) {
         const described = takeBytes(nodes);
         covered = described;
         const linked = [];
+        const aliased = [];
+        buffers.marked = false;
         let previousRoot = -1;
         for (let index = 0; index < section.templates.count; index += 1) {
             template = undefined;
@@ -652,6 +685,15 @@ function check(image, section, module, source, linking) {
             if (made.namesLinked(view)) {
                 linked.push(index);
             }
+            if (hasAlias(view)) {
+                aliased.push(index);
+            }
+        }
+        const listed = image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
+        if (buffers.marked !== listed) {
+            refuse(listed
+                ? `the module lists '${NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1}', but no hole carries a mark`
+                : `a hole carries a mark, which requires the feature '${NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1}' the module does not list`);
         }
         const classes = made.classes;
         for (let node = 0; node < nodes; node += 1) {
@@ -668,6 +710,7 @@ function check(image, section, module, source, linking) {
             }
         }
         section.linked = linked;
+        section.aliased = aliased;
         return undefined;
     }
     catch (error) {
@@ -686,6 +729,371 @@ function check(image, section, module, source, linking) {
         if (scratch !== undefined && scratch.kept()) {
             spareScratch = scratch;
         }
+    }
+}
+// ------------------------------------------------------------------------------------------------
+// The alias mark, checked when linking
+// ------------------------------------------------------------------------------------------------
+//
+// An alias mark claims that a prop's argument is a bare read whose source's declared type is the
+// prop's declared type, so the value needs no normalization. Linking confirms the claim from the
+// declared types the images hold: the source is a parameter, prop or state field of the template's
+// frame, or the item or index of a `for` whose iterable is a read of one or a member path from
+// one; its declared type is the parameter's, prop's or state field's, for a loop item the item
+// type of the iterable's declared type or of the declared field the member path ends at, and
+// `int` for an index.
+/** How deeply two types are compared before the comparison gives up and counts them different. */
+const MAX_TYPE_DEPTH = 64;
+/** A component declaration's props and state fields, four cells each, and its flags. */
+function componentCells(cells) {
+    if (cells[0] !== declarationKinds.component) {
+        return undefined;
+    }
+    const props = fieldCells(cells, 2);
+    const state = props === undefined ? undefined : fieldCells(cells, props.end);
+    if (props === undefined || state === undefined) {
+        return undefined;
+    }
+    const flags = cells[state.end + 1];
+    return flags === undefined ? undefined : { props: props.fields, state: state.fields, flags };
+}
+/** Whether a template has a value hole marked alias. */
+function hasAlias(view) {
+    const holes = view.holes;
+    for (let at = 0; at < holes.length; at += HOLE_CELLS) {
+        if (holes[at] === holeKinds.value && (holes[at + 5] & ALIAS) !== 0) {
+            return true;
+        }
+    }
+    return false;
+}
+/** What the alias checks learn, kept across the templates of one module. */
+class Aliases {
+    context;
+    /** For each declaration walked: what binds each slot that a node binds. */
+    #frames = new Map();
+    constructor(context) {
+        this.context = context;
+    }
+    /** Confirms every alias mark of `view`, or refuses naming the component node it failed on. */
+    check(view, failed) {
+        const holes = view.holes;
+        for (let index = 0; index < view.holeCount; index += 1) {
+            const at = index * HOLE_CELLS;
+            if (holes[at] !== holeKinds.value || (holes[at + 5] & ALIAS) === 0) {
+                continue;
+            }
+            const tnode = holes[at + 1];
+            if (tnode >= view.tnodeCount) {
+                continue;
+            }
+            const component = view.tnodes[tnode * TNODE_CELLS];
+            failed.node = component;
+            framed(() => this.#confirm(view.declaration, component, holes[at + 2], holes[at + 4]), (message) => `hole ${index}: ${message}`);
+        }
+        failed.node = undefined;
+    }
+    #confirm(declaration, component, field, read) {
+        const context = this.context;
+        const source = context.resolver.source;
+        const module = source.module;
+        const image = module.image;
+        const names = module.names;
+        const declaring = source.moduleFrom(module, context.cell(component, 1));
+        if (declaring === undefined) {
+            refuse("the component's module is not linked");
+        }
+        const name = module.name(context.cell(component, 2));
+        const componentName = names.text(name);
+        const declarationIndex = declaring.declarationIndex(name);
+        const cells = declarationIndex === undefined ? undefined : componentCells(declaring.image.entry("declarations", declarationIndex));
+        if (cells === undefined) {
+            refuse(`'${componentName}' is not a component`);
+        }
+        if ((cells.flags & componentFlags.external) !== 0) {
+            refuse(`an alias mark on '${componentName}', which is an external component`);
+        }
+        if ((field & HANDLER_FIELD) !== 0 || field >= cells.props.length / 4) {
+            refuse(`an alias mark on no prop of '${componentName}'`);
+        }
+        const prop = names.text(declaring.name(cells.props[field * 4]));
+        const propType = { module: declaring, index: cells.props[field * 4 + 1] };
+        const unconfirmed = (why) => refuse(`the alias mark on prop '${prop}' of '${componentName}' does not hold: ${why}`);
+        if (context.kind(read) !== nodeKinds.slot) {
+            unconfirmed("its node is not a bare read");
+        }
+        if (declaration >= image.entryCount("declarations")) {
+            unconfirmed("its frame is no declaration");
+        }
+        const frame = image.entry("declarations", declaration);
+        const readSlot = context.cell(read, 1);
+        let found = leadingType(module, frame, readSlot);
+        let bindings = this.#frames.get(declaration);
+        if (bindings === undefined) {
+            bindings = frameBindings(image, frame);
+            this.#frames.set(declaration, bindings);
+        }
+        const binders = bindings.get(readSlot);
+        // The engine resolves a slot nearest first, so the claim holds only for a slot with one binder:
+        // a leading slot that no node binds again, or the slot of one node.
+        if (binders !== undefined && (found !== undefined || binders.count > 1)) {
+            unconfirmed("its slot has more than one binder in the declaration");
+        }
+        if (found === undefined) {
+            const binding = binders?.loop;
+            if (binding?.index === true) {
+                if (!isInt(propType)) {
+                    unconfirmed("a loop index is an int, and the prop is not");
+                }
+                return;
+            }
+            if (binding !== undefined) {
+                const iterable = context.cell(binding.node, 5);
+                const path = pathType(source, module, frame, iterable);
+                found = path === undefined ? undefined : itemType(path);
+            }
+        }
+        if (found === undefined) {
+            return unconfirmed("its node reads no parameter, prop, state field, or loop item over a read of one");
+        }
+        if (!typesEqual(source, found, propType, 0)) {
+            unconfirmed("the read's declared type is not the prop's declared type");
+        }
+    }
+}
+/** The declared type of leading slot `slot` of a function or component frame: a parameter, or a prop or state field. */
+function leadingType(module, frame, slot) {
+    const at = (fields, index) => {
+        const type = fields[index * 4 + 1];
+        return type === undefined ? undefined : { module, index: type };
+    };
+    switch (frame[0]) {
+        case declarationKinds.function: {
+            const params = fieldCells(frame, 2);
+            return params !== undefined && slot < params.fields.length / 4 ? at(params.fields, slot) : undefined;
+        }
+        case declarationKinds.component: {
+            const component = componentCells(frame);
+            if (component === undefined) {
+                return undefined;
+            }
+            const props = component.props.length / 4;
+            if (slot < props) {
+                return at(component.props, slot);
+            }
+            return slot - props < component.state.length / 4 ? at(component.state, slot - props) : undefined;
+        }
+        default:
+            return undefined;
+    }
+}
+/**
+ * The binders of a function or component frame, by the slots they bind: each slot to its first
+ * loop, whether it is that loop's index, and how many nodes bind it. Every node the frame's
+ * defaults and body reach is walked once.
+ */
+function frameBindings(image, frame) {
+    const roots = [];
+    const defaults = (fields) => {
+        for (let field = 0; field < fields.length / 4; field += 1) {
+            roots.push(fields[field * 4 + 2]);
+        }
+    };
+    if (frame[0] === declarationKinds.function) {
+        const params = fieldCells(frame, 2);
+        if (params !== undefined) {
+            defaults(params.fields);
+            roots.push(frame[params.end] ?? NONE);
+        }
+    }
+    else if (frame[0] === declarationKinds.component) {
+        const props = fieldCells(frame, 2);
+        const state = props === undefined ? undefined : fieldCells(frame, props.end);
+        if (props !== undefined && state !== undefined) {
+            defaults(props.fields);
+            defaults(state.fields);
+            roots.push(frame[state.end] ?? NONE);
+        }
+    }
+    const bindings = new Map();
+    const bind = (slot, loop) => {
+        if (slot === undefined || slot === NONE) {
+            return;
+        }
+        const binders = bindings.get(slot);
+        if (binders === undefined) {
+            bindings.set(slot, { loop, count: 1 });
+        }
+        else {
+            binders.count += 1;
+            binders.loop ??= loop;
+        }
+    };
+    const seen = new Set();
+    const count = image.entryCount("nodes");
+    const stack = roots.filter((root) => root !== NONE);
+    for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+        if (seen.has(node) || node >= count) {
+            continue;
+        }
+        seen.add(node);
+        const cells = image.entry("nodes", node);
+        if (cells[0] === nodeKinds.for) {
+            bind(cells[1], { node, index: false });
+            bind(cells[3], { node, index: true });
+        }
+        else if (cells[0] === nodeKinds.forRange) {
+            // A range loop's item and index are no source an alias may read, but they bind.
+            bind(cells[1], undefined);
+            bind(cells[3], undefined);
+        }
+        else if (cells[0] === nodeKinds.actionHandler) {
+            bind(cells[6], undefined);
+        }
+        stack.push(...nodeChildren(image, node));
+    }
+    return bindings;
+}
+/**
+ * The declared type of a read of a parameter, prop or state field of `frame`, or of a member path
+ * from one through records, each step's base exactly one record.
+ */
+function pathType(source, module, frame, node) {
+    const image = module.image;
+    const count = image.entryCount("nodes");
+    const members = [];
+    let at = node;
+    let type;
+    for (;;) {
+        if (at >= count) {
+            return undefined;
+        }
+        const cells = image.entry("nodes", at);
+        if (cells[0] === nodeKinds.slot) {
+            type = leadingType(module, frame, cells[1] ?? NONE);
+            break;
+        }
+        if (cells[0] !== nodeKinds.member) {
+            return undefined;
+        }
+        members.push(module.name(cells[2] ?? NONE));
+        at = cells[1] ?? NONE;
+    }
+    for (let member = members.length - 1; member >= 0 && type !== undefined; member -= 1) {
+        const holder = type.module;
+        if (type.index >= holder.image.entryCount("types")) {
+            return undefined;
+        }
+        const entry = holder.image.entry("types", type.index);
+        if (entry[0] !== typeKinds.nominal) {
+            return undefined;
+        }
+        const declaring = source.moduleFrom(holder, entry[1] ?? NONE);
+        const index = declaring?.declarationIndex(holder.name(entry[2] ?? NONE));
+        if (declaring === undefined || index === undefined) {
+            return undefined;
+        }
+        const record = declaring.image.entry("declarations", index);
+        const fields = record[0] === declarationKinds.record ? fieldCells(record, 2) : undefined;
+        if (fields === undefined) {
+            return undefined;
+        }
+        type = undefined;
+        for (let field = 0; field < fields.fields.length / 4; field += 1) {
+            if (declaring.name(fields.fields[field * 4]) === members[member]) {
+                type = { module: declaring, index: fields.fields[field * 4 + 1] };
+                break;
+            }
+        }
+    }
+    return type;
+}
+/** The item type of a type: a `seq`'s item, or the type itself. */
+function itemType(type) {
+    const image = type.module.image;
+    if (type.index < image.entryCount("types")) {
+        const entry = image.entry("types", type.index);
+        if (entry[0] === typeKinds.seq) {
+            return { module: type.module, index: entry[1] ?? NONE };
+        }
+    }
+    return type;
+}
+/** Whether a type is the primitive `int`. */
+function isInt(type) {
+    const image = type.module.image;
+    if (type.index >= image.entryCount("types")) {
+        return false;
+    }
+    const entry = image.entry("types", type.index);
+    return entry[0] === typeKinds.primitive && type.module.name(entry[1] ?? NONE) === type.module.names.int;
+}
+/**
+ * Whether two types, each in its module's type table, are the same type: the same kinds and
+ * operands, with primitives compared by name and nominals by declaring module and name.
+ */
+function typesEqual(source, a, b, depth) {
+    if (a.module === b.module && a.index === b.index) {
+        return true;
+    }
+    if (depth > MAX_TYPE_DEPTH) {
+        return false;
+    }
+    const aImage = a.module.image;
+    const bImage = b.module.image;
+    if (a.index >= aImage.entryCount("types") || b.index >= bImage.entryCount("types")) {
+        return false;
+    }
+    const x = aImage.entry("types", a.index);
+    const y = bImage.entry("types", b.index);
+    const cell = (cells, at) => cells[at] ?? NONE;
+    const same = (p, q) => typesEqual(source, { module: a.module, index: p }, { module: b.module, index: q }, depth + 1);
+    if (cell(x, 0) !== cell(y, 0)) {
+        return false;
+    }
+    switch (cell(x, 0)) {
+        case typeKinds.primitive:
+            return a.module.name(cell(x, 1)) === b.module.name(cell(y, 1));
+        case typeKinds.nominal: {
+            const p = source.moduleFrom(a.module, cell(x, 1));
+            const q = source.moduleFrom(b.module, cell(y, 1));
+            return p !== undefined && p === q && a.module.name(cell(x, 2)) === b.module.name(cell(y, 2));
+        }
+        case typeKinds.seq:
+            return cell(x, 2) === cell(y, 2) && same(cell(x, 1), cell(y, 1));
+        case typeKinds.anyFunction:
+            return same(cell(x, 1), cell(y, 1));
+        case typeKinds.function: {
+            const count = cell(x, 2);
+            if (count !== cell(y, 2) || x.length !== y.length || !same(cell(x, 1), cell(y, 1))) {
+                return false;
+            }
+            for (let param = 0; param < count; param += 1) {
+                const at = 3 + param * 3;
+                if (a.module.name(cell(x, at)) !== b.module.name(cell(y, at)) ||
+                    cell(x, at + 2) !== cell(y, at + 2) ||
+                    !same(cell(x, at + 1), cell(y, at + 1))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case typeKinds.constrained: {
+            const bound = (p, q) => {
+                if (p === NONE || q === NONE) {
+                    return p === q;
+                }
+                if (p >= aImage.entryCount("constants") || q >= bImage.entryCount("constants")) {
+                    return false;
+                }
+                const pc = aImage.entry("constants", p);
+                const qc = bImage.entry("constants", q);
+                return pc.length === qc.length && pc.every((value, at) => value === qc[at]);
+            };
+            return (cell(x, 4) === cell(y, 4) && bound(cell(x, 2), cell(y, 2)) && bound(cell(x, 3), cell(y, 3)) && same(cell(x, 1), cell(y, 1)));
+        }
+        default:
+            return false;
     }
 }
 /**
@@ -748,6 +1156,8 @@ class Scratch {
     defaultNode = NO_CELLS;
     defaultFlags = new Float64Array(0);
     defaultCount = 0;
+    /** Whether some hole checked so far carries a mark. */
+    marked = false;
     /** Whether the buffers are small enough to keep for another check. */
     kept() {
         return (this.entryNode.length <= SPARE_MAX && this.seenField.length <= SPARE_MAX && this.childStart.length <= SPARE_MAX &&
@@ -1120,8 +1530,8 @@ function validateTnode(context, shapes, template, k, scratch) {
             case holeKinds.value:
             case holeKinds.items:
                 checkField(field, shape, declared, isComponent);
-                if (holeNode === NONE || extra !== 0) {
-                    refuse(`hole ${index} has no node or carries flags`);
+                if (holeNode === NONE || (extra & ~MARKS) !== 0) {
+                    refuse(`hole ${index} has no node or carries a bit that is no mark`);
                 }
                 if (context.class(holeNode) === CONSTRUCTION) {
                     refuse(`hole ${index} names node ${holeNode}, a construction, which belongs in a template node`);
@@ -1319,6 +1729,57 @@ function validateTnode(context, shapes, template, k, scratch) {
     const spreadSet = scratch.spread;
     const spreadCount = scratch.spreadCount;
     sortValues(spreadSet, spreadCount);
+    // The marks, where `ir-templates` allows them. A field is set by one property or content entry
+    // at most, and never by a default entry beside one (checked above and below), so the only other
+    // hole that can set a marked field is a spread.
+    for (let index = holeStart; index < holeEnd; index += 1) {
+        const cell = index * HOLE_CELLS;
+        const kind = holeCells[cell];
+        const extra = holeCells[cell + 5];
+        if ((kind !== holeKinds.value && kind !== holeKinds.items) || (extra & MARKS) === 0) {
+            continue;
+        }
+        scratch.marked = true;
+        const field = holeCells[cell + 2];
+        const holeNode = holeCells[cell + 4];
+        const spread = holds(spreadSet, spreadCount, field);
+        if ((extra & SCALAR) !== 0) {
+            if (kind === holeKinds.value && declared !== undefined && declared.field(field)?.many === true) {
+                refuse(`hole ${index} is marked scalar on a field that admits many values`);
+            }
+            if (partsKind !== nodeKinds.element) {
+                refuse(`hole ${index} is marked scalar on a node that is not an element`);
+            }
+            if (spread) {
+                refuse(`hole ${index} is marked scalar on a field a spread can set`);
+            }
+            if (kind === holeKinds.items) {
+                switch (context.kind(holeNode)) {
+                    case nodeKinds.if:
+                    case nodeKinds.ifIs:
+                    case nodeKinds.for:
+                    case nodeKinds.forRange:
+                    case nodeKinds.array:
+                    case nodeKinds.envProvide:
+                        refuse(`items hole ${index} is marked scalar, but its node ${holeNode} forms a block`);
+                }
+            }
+        }
+        if ((extra & ALIAS) !== 0) {
+            if (kind !== holeKinds.value || !isComponent || (field & HANDLER_FIELD) !== 0) {
+                refuse(`hole ${index} is marked alias, but it is not a value hole of a component's prop`);
+            }
+            if (spread) {
+                refuse(`hole ${index} is marked alias on a prop a spread can set`);
+            }
+            if (context.kind(holeNode) !== nodeKinds.slot) {
+                refuse(`hole ${index} is marked alias, but its node ${holeNode} is not a bare read`);
+            }
+            if (partsName !== NONE && context.cell(node, 1) === 0 && context.isExternalComponent(partsName)) {
+                refuse(`hole ${index} is marked alias on an external component`);
+            }
+        }
+    }
     // Every child, value, items and spread hole matched an entry.
     for (let index = 0; index < entryCount; index += 1) {
         const entry = order[index];

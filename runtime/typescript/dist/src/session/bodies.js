@@ -160,6 +160,21 @@ export const irBodies = {
             case "leaf":
             case "content":
                 return evalNode(body.node, context);
+            case "entry": {
+                let node = body.node;
+                for (;;) {
+                    const entry = image.entry("nodes", node);
+                    if (entry[0] !== nodeKinds.if && entry[0] !== nodeKinds.ifIs) {
+                        return evalNode(node, context);
+                    }
+                    const taken = takenBranch(context, entry, node);
+                    body.branches.push(taken ?? NX_IR_NONE);
+                    if (taken === undefined) {
+                        return [];
+                    }
+                    node = taken;
+                }
+            }
             case "default":
                 return defaultValue(engine, context, body.field, body.default, body.construction);
             case "group": {

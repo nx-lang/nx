@@ -1110,6 +1110,26 @@ How to time them is the host's to decide. In a deployed Cloudflare Worker `perfo
 the caller of a request that runs it a known number of times, or from the CPU time the platform
 reports for the request.
 
+**The session engine on the js-framework-benchmark app.** `bench/steps.mjs` times the session
+engine's steps on the keyed app of `packages/web/bench/jfb` with a sink that does nothing, so the
+time is the engine's alone: create, replace, update every tenth row, append and clear 1,000 rows,
+and create 10,000. It runs `app.nx` (`inline`, the row written as a `tr` in the `for` body) and
+`app-rowview.nx` (`rowview`, the row as a stateless `RowView` component), each in a warm tier and
+in a cold one (`--no-opt --no-maglev`, near what a page's first clicks run), and reports the heap
+a session holds with 1,000 rows, its live-tree census and the meter totals of a create. It compiles
+the apps with `cargo run -p nx-cli`, so it needs a Rust toolchain, and `--repository` names another
+checkout to measure that revision's compiler and runtime with the same steps:
+
+```bash
+node bench/steps.mjs                                    # this checkout, after `node build.mjs`
+node bench/steps.mjs --repository /tmp/nx-main          # a worktree of another revision, built
+node bench/steps.mjs --app noclass=bench/steps-noclass.nx --app inline=../../packages/web/bench/jfb/app.nx
+```
+
+`bench/steps-noclass.nx` is `app.nx` with a static row class, which prices the class hole. The
+numbers of the lean live tree (`add-lean-live-tree`) were measured with it; they are for comparing
+two builds on one machine, and the harness in `packages/web` measures what a page costs.
+
 ## Layout
 
 | Path | What it holds |
@@ -1125,7 +1145,7 @@ reports for the request.
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
 | `src/internals.ts` | What the session entries take from the root entry, exported from it as `$internals` |
-| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, reload, undo, failure and dispose), `reload.ts` (the reload rule: the comparison of declarations, the value check, a new instance's kept state and the report), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `dispatch.ts` (running a handler and what it produced), `items.ts` (realized items: realizing and releasing one, matching by key, and an item that fails alone), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
+| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, reload, undo, failure and dispose), `reload.ts` (the reload rule: the comparison of declarations, the value check, a new instance's kept state and the report), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `lean.ts` (the lean live tree: constructions held directly at a block position, value entries for scalar holes, alias props of expanded placements, and the census), `dispatch.ts` (running a handler and what it produced), `items.ts` (realized items: realizing and releasing one, matching by key, and an item that fails alone), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
 | `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing, then the two session bundles, `dist/src/session/index.js` and `dist/src/session/metered.js`, minified, which import the root entry and `@nx-lang/value-stream` |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
@@ -1145,6 +1165,7 @@ reports for the request.
 | `test/cost-runner.mjs` | This runtime's side of the cost validation: run by the harness in `crates/nx-codegen/tests/cost_differential.rs` over generated cases, not by `pnpm test` |
 | `bench/core.mjs` | The steps the performance harness times; runs in any JavaScript engine |
 | `bench/run.mjs`, `bench/compare.mjs` | The Node drivers behind `bench` and `bench:compare`, with `measure.mjs`, `sample.mjs`, `worker.mjs`, `corpus.mjs`, `report.mjs` and `verdict.mjs`, the rule a step is named by |
+| `bench/steps.mjs`, `bench/steps-noclass.nx` | The session engine's steps, heap and census on the js-framework-benchmark app, inline and with a `RowView` component |
 | `bench/core.test.mjs` | Runs every step once against the committed build and checks the counts the corpus records, that the corpus's generated catalog is what its script writes, and the rule a step is named by |
 
 `pnpm test` needs a Rust toolchain as well as Node: `session.test.mjs`, `session-audit.test.mjs`,

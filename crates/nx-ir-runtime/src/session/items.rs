@@ -231,8 +231,12 @@ impl<'p> Engine<'p> {
     // ------------------------------------------------------------------------------ reading
 
     /// The values a hole's block holds, as its computations gave them.
+    /// A construction held directly at a block position is the one value its leaf held.
     fn block_values(&self, live: &Live, id: Id, out: &mut Vec<Value>) {
         let Some(block) = live.block(id) else {
+            if let Some(held) = live.held(id) {
+                out.push(held.value.clone());
+            }
             return;
         };
         match &block.kind {
@@ -272,9 +276,14 @@ impl<'p> Engine<'p> {
 
     /// The value at `position` of a block's content, without reading the others, or how many
     /// values the block holds when it has no such position.
+    /// A construction held directly is one value, as [`Self::block_values`] reads it.
     fn block_value(live: &Live, id: Id, position: usize) -> std::result::Result<Value, usize> {
         let Some(block) = live.block(id) else {
-            return Err(0);
+            return match live.held(id) {
+                Some(held) if position == 0 => Ok(held.value.clone()),
+                Some(_) => Err(1),
+                None => Err(0),
+            };
         };
         let mut before = 0usize;
         let mut inner = |id: Id| match Self::block_value(live, id, position.saturating_sub(before))

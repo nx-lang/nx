@@ -1,5 +1,30 @@
 {
   "images": {
+    "a-mark-with-an-unknown-bit": {
+      "code": "nx-ir-templates",
+      "file": "a-mark-with-an-unknown-bit.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 25): hole 0 has no node or carries a bit that is no mark."
+    },
+    "a-mark-without-the-feature": {
+      "code": "nx-ir-templates",
+      "file": "a-mark-without-the-feature.nxir",
+      "message": "NX IR image's templates section is malformed: a hole carries a mark, which requires the feature 'template-marks-v1' the module does not list."
+    },
+    "alias-on-a-field-a-spread-sets": {
+      "code": "nx-ir-templates",
+      "file": "alias-on-a-field-a-spread-sets.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 10): hole 0 is marked alias on a prop a spread can set."
+    },
+    "alias-on-a-member-path": {
+      "code": "nx-ir-templates",
+      "file": "alias-on-a-member-path.nxir",
+      "message": "NX IR image's templates section is malformed: template 5: template node 0 (node 25): hole 0 is marked alias, but its node 24 is not a bare read."
+    },
+    "alias-on-an-element-hole": {
+      "code": "nx-ir-templates",
+      "file": "alias-on-an-element-hole.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 14): hole 0 is marked alias, but it is not a value hole of a component's prop."
+    },
     "case-of-no-union": {
       "code": "nx-ir-templates",
       "file": "case-of-no-union.nxir",
@@ -145,6 +170,26 @@
       "file": "runs-do-not-follow.nxir",
       "message": "NX IR image's templates section is malformed: template 1: template node 0's runs do not follow the runs before them."
     },
+    "scalar-on-a-component-hole": {
+      "code": "nx-ir-templates",
+      "file": "scalar-on-a-component-hole.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 10): hole 0 is marked scalar on a node that is not an element."
+    },
+    "scalar-on-a-field-a-spread-sets": {
+      "code": "nx-ir-templates",
+      "file": "scalar-on-a-field-a-spread-sets.nxir",
+      "message": "NX IR image's templates section is malformed: template 3: template node 0 (node 17): hole 0 is marked scalar on a field a spread can set."
+    },
+    "scalar-on-a-many-valued-value-hole": {
+      "code": "nx-ir-templates",
+      "file": "scalar-on-a-many-valued-value-hole.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 3): hole 0 is marked scalar on a field that admits many values."
+    },
+    "scalar-on-an-items-hole-of-an-if": {
+      "code": "nx-ir-templates",
+      "file": "scalar-on-an-items-hole-of-an-if.nxir",
+      "message": "NX IR image's templates section is malformed: template 4: template node 0 (node 22): items hole 0 is marked scalar, but its node 21 forms a block."
+    },
     "single-content-first-item-unpositioned": {
       "code": "nx-ir-templates",
       "file": "single-content-first-item-unpositioned.nxir",
@@ -220,6 +265,11 @@
       "file": "templates-out-of-root-order.nxir",
       "message": "NX IR image's templates section is malformed: template 1 is not after the template before it by root."
     },
+    "the-feature-without-a-mark": {
+      "code": "nx-ir-templates",
+      "file": "the-feature-without-a-mark.nxir",
+      "message": "NX IR image's templates section is malformed: the module lists 'template-marks-v1', but no hole carries a mark."
+    },
     "value-hole-on-many-content": {
       "code": "nx-ir-templates",
       "file": "value-hole-on-many-content.nxir",
@@ -227,6 +277,28 @@
     }
   },
   "links": {
+    "alias-declared-types-differ": {
+      "code": "nx-ir-templates-link",
+      "library": "link/alias-declared-types-differ/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Gauge' does not hold: template 0: hole 0: the alias mark on prop 'size' of 'Gauge' does not hold: the read's declared type is not the prop's declared type.",
+      "module": "link/alias-declared-types-differ/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Gauge"
+      ]
+    },
+    "alias-of-a-slot-bound-twice": {
+      "code": "nx-ir-templates-link",
+      "library": "link/alias-of-a-slot-bound-twice/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'V' does not hold: template 0: hole 0: the alias mark on prop 'x' of 'V' does not hold: its slot has more than one binder in the declaration.",
+      "module": "link/alias-of-a-slot-bound-twice/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "V"
+      ]
+    },
     "deferred-markup-content-admits-many": {
       "code": "nx-ir-templates-link",
       "library": "link/deferred-markup-content-admits-many/ui.nx.nxir",

@@ -1,0 +1,48 @@
+{
+  "main.nx::Cards": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Rename",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Card",
+          "title": "card 0"
+        }
+      ]
+    }
+  },
+  "main.nx::Changing": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Gains",
+          "label": "gains 0"
+        },
+        {
+          "$type": "Loses",
+          "label": "loses 0"
+        }
+      ]
+    }
+  }
+}

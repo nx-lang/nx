@@ -1,0 +1,54 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Rows",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Cards",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Changing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Stamped",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Provided",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Spread",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Shown",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Spelled",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Forwarded",
+      "batches": []
+    }
+  ]
+}

@@ -12,6 +12,10 @@
       "batches": [],
       "initial": 226
     },
+    "main.nx::Holding": {
+      "batches": [],
+      "initial": 90
+    },
     "main.nx::Members": {
       "batches": [],
       "initial": 49

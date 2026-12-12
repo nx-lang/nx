@@ -1,5 +1,5 @@
 module main.nx fingerprint 5307305340544657319
-requires conditional-properties-v1 update-records-v1 function-values-v1 constraints-v1
+requires conditional-properties-v1 update-records-v1 function-values-v1 constraints-v1 template-marks-v1
 entrypoints functions [greet root omitted content numeric patch zero bad orderTarget orderIntrinsic orderRecord orderUnion orderComponent orderFunction sequenceComponent] components [Card OrderCard SequenceCard]
 
 record User
@@ -236,7 +236,7 @@ templates
         ...={hole 6: spread @45} sets value
       card=<Card> @53
         ...={hole 7: spread @52} sets title
-      greeting={hole 0: value @60}
+      greeting={hole 0: value scalar @60}
       nested=<notice> @73
         ...={hole 8: spread @72} sets label
   template @80 in omitted
@@ -255,7 +255,7 @@ templates
       ...={hole 0: spread @100} sets note
   template @125 in orderIntrinsic
     <box> @125
-      z={hole 0: value @115}
+      z={hole 0: value scalar @115}
       ...={hole 1: spread @124} sets a
   template @137 in orderRecord
     <OrderData> @137

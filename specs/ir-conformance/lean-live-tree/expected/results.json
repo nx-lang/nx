@@ -1,0 +1,344 @@
+{
+  "main.nx::Cards": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Rename",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Card",
+          "title": "card 0"
+        }
+      ]
+    }
+  },
+  "main.nx::Changing": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Gains",
+          "label": "gains 0"
+        },
+        {
+          "$type": "Loses",
+          "label": "loses 0"
+        }
+      ]
+    }
+  },
+  "main.nx::Forwarded": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Label",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Tone",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Forward",
+          "label": "",
+          "tone": "cool"
+        },
+        {
+          "$type": "Wrap",
+          "onPicked": {
+            "$type": "ActionHandler",
+            "action": "Wrap.Picked",
+            "token": "h1-4"
+          },
+          "row": {
+            "$type": "RowData",
+            "id": 1,
+            "label": "row 1"
+          }
+        },
+        {
+          "$type": "p",
+          "class": "cool",
+          "content": "seen 0"
+        }
+      ]
+    }
+  },
+  "main.nx::Provided": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Relabel",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Label",
+          "text": "seen "
+        },
+        {
+          "$type": "Command",
+          "label": "Look",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::Rows": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Update",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Swap",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Remove",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Clear",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-4"
+          }
+        },
+        {
+          "$type": "table",
+          "content": [
+            {
+              "$type": "RowView",
+              "onPicked": {
+                "$type": "ActionHandler",
+                "action": "RowView.Picked",
+                "token": "h1-5"
+              },
+              "row": {
+                "$type": "RowData",
+                "id": 1,
+                "label": "odd row"
+              },
+              "selected": false
+            },
+            {
+              "$type": "RowView",
+              "onPicked": {
+                "$type": "ActionHandler",
+                "action": "RowView.Picked",
+                "token": "h1-6"
+              },
+              "row": {
+                "$type": "RowData",
+                "id": 2,
+                "label": "even row"
+              },
+              "selected": false
+            },
+            {
+              "$type": "RowView",
+              "onPicked": {
+                "$type": "ActionHandler",
+                "action": "RowView.Picked",
+                "token": "h1-7"
+              },
+              "row": {
+                "$type": "RowData",
+                "id": 3,
+                "label": "odd row"
+              },
+              "selected": false
+            },
+            {
+              "$type": "RowView",
+              "onPicked": {
+                "$type": "ActionHandler",
+                "action": "RowView.Picked",
+                "token": "h1-8"
+              },
+              "row": {
+                "$type": "RowData",
+                "id": 4,
+                "label": "even row"
+              },
+              "selected": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "main.nx::Shown": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Toggle",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Badge",
+          "label": "badge",
+          "tone": "plain"
+        }
+      ]
+    }
+  },
+  "main.nx::Spelled": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "p",
+          "class": "zero zero!",
+          "content": 0
+        }
+      ]
+    }
+  },
+  "main.nx::Spread": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Toggle",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Relabel",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Badge",
+          "label": "badge",
+          "tone": "plain"
+        }
+      ]
+    }
+  },
+  "main.nx::Stamped": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        }
+      ],
+      "extra": {
+        "$env": [
+          {
+            "path": [],
+            "to": "fr-FR",
+            "value": "main.nx::locale"
+          }
+        ],
+        "$type": "DateLabel"
+      },
+      "title": "stamped 0"
+    }
+  }
+}

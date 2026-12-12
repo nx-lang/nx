@@ -19,6 +19,7 @@
     { "module": "main.nx", "component": "Fragile", "batches": [] },
     { "module": "main.nx", "component": "Shaded", "batches": [] },
     { "module": "main.nx", "component": "Solo", "batches": [] },
-    { "module": "main.nx", "component": "Captions", "batches": [] }
+    { "module": "main.nx", "component": "Captions", "batches": [] },
+    { "module": "main.nx", "component": "Holding", "batches": [] }
   ]
 }
