@@ -15,6 +15,9 @@ import { irBodies, type Looped } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted, type CompRef } from "./journal.js";
 import { INEXACT, type ExactCondition, type ExactRead } from "./static-reads.js";
 import { rerunEntry, rerunHeld } from "./lean.js";
+import { NO_SITE, holeSite, type Site } from "./meter.js";
+import { NX_IR_NONE } from "../image.js";
+import type { LinkedModule } from "../link.js";
 import {
   CellKind, ENTRY, ROOT, aroundOf, cellRef, entryOf, environmentOf, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
   type ScopeRef, type Slot,
@@ -112,32 +115,31 @@ const exactFrame: (NxCanonicalValue | undefined)[] = [];
  * read's own defers nothing.</para>
  */
 function runsToSame(engine: Engine, reader: CompRef, cell: CellRef, old: NxCanonicalValue, now: NxCanonicalValue): boolean {
-  if (compIndex(reader) !== 0) {
-    return false;
-  }
   const live = engine.live;
   const id = compSlot(reader);
-  const block = live.block(id);
-  if (block === undefined || live.running === id) {
+  const slot = live.get(id);
+  if (slot === undefined || live.running === id) {
     return false;
   }
-  const content = block.content;
-  let read: ExactRead | undefined;
-  let condition: ExactCondition | undefined;
-  if (content.kind === "if") {
-    condition = engine.statics.condition(block.linked, block.node);
-    read = condition?.read;
-  } else if (content.kind === "leaf" && !block.listed && content.items.length === 1 && content.items[0]!.placed.kind === "inline") {
-    read = engine.statics.exact(block.linked, block.node);
+  switch (slot.kind) {
+    case "block":
+      return compIndex(reader) === 0 && blockRunsToSame(engine, slot, cell, old, now);
+    case "instance":
+      return entryRunsToSame(engine, slot, compIndex(reader) - slot.plain.length, cell, old, now);
+    case "component":
+      return propRunsToSame(engine, slot, compIndex(reader), cell, old, now);
+    default:
+      return false;
   }
-  if (read === undefined) {
-    return false;
-  }
+}
+
+/** What an exact read over the cells of a record answers with `cell` at its old value and at its new, or `undefined` where either is not known. */
+function answers(engine: Engine, read: ExactRead, cells: readonly CellRef[], cell: CellRef, old: NxCanonicalValue, now: NxCanonicalValue): [NxCanonicalValue, NxCanonicalValue] | undefined {
+  const live = engine.live;
   const slots = read.slots;
-  const cells = block.comp.cells;
   const count = slots.length;
   if (count === 0 || cells.length !== count) {
-    return false;
+    return undefined;
   }
   let written = -1;
   let bound = true;
@@ -167,25 +169,110 @@ function runsToSame(engine: Engine, reader: CompRef, cell: CellRef, old: NxCanon
   for (let index = 0; index < count; index += 1) {
     exactFrame[slots[index]!] = undefined;
   }
-  if (before === INEXACT || after === INEXACT) {
-    return false;
-  }
-  if (condition !== undefined && content.kind === "if") {
-    return typeof before === "boolean" && before === after && (before ? condition.then : condition.otherwise) === content.taken;
-  }
-  if (content.kind !== "leaf") {
-    return false;
-  }
+  return before === INEXACT || after === INEXACT ? undefined : [before, after];
+}
+
+/** Whether an exact read answers the one text, boolean or number `held` holds both before and after. */
+function sameAnswer(found: [NxCanonicalValue, NxCanonicalValue], held: NxCanonicalValue): boolean {
+  const [before, after] = found;
   switch (typeof before) {
     case "string":
     case "boolean":
-      return before === after && content.items[0]!.value === before;
+      return before === after && held === before;
     case "number":
       // A NaN is the same as nothing, and `-0` is not `0`.
-      return Object.is(before, after) && before === before && Object.is(content.items[0]!.value, before);
+      return Object.is(before, after) && before === before && Object.is(held, before);
     default:
       return false;
   }
+}
+
+/** {@link runsToSame} for the computation of block `block`: an if block's exact condition, or a one-item leaf's exact read. */
+function blockRunsToSame(engine: Engine, block: Extract<Slot, { kind: "block" }>, cell: CellRef, old: NxCanonicalValue, now: NxCanonicalValue): boolean {
+  const content = block.content;
+  let read: ExactRead | undefined;
+  let condition: ExactCondition | undefined;
+  if (content.kind === "if") {
+    condition = engine.statics.condition(block.linked, block.node);
+    read = condition?.read;
+  } else if (content.kind === "leaf" && !block.listed && content.items.length === 1 && content.items[0]!.placed.kind === "inline") {
+    read = engine.statics.exact(block.linked, block.node);
+  }
+  const found = read === undefined ? undefined : answers(engine, read, block.comp.cells, cell, old, now);
+  if (found === undefined) {
+    return false;
+  }
+  if (condition !== undefined && content.kind === "if") {
+    const [before, after] = found;
+    return typeof before === "boolean" && before === after && (before ? condition.then : condition.otherwise) === content.taken;
+  }
+  return content.kind === "leaf" && sameAnswer(found, content.items[0]!.value);
+}
+
+/**
+ * {@link runsToSame} for value entry `entry` of `instance`: an exact read that gives the one item
+ * the entry holds, or an `if` with an exact condition and literal branches that takes the branch it
+ * took (D5 of add-lean-live-tree).
+ */
+function entryRunsToSame(
+  engine: Engine, instance: Extract<Slot, { kind: "instance" }>, entry: number, cell: CellRef, old: NxCanonicalValue, now: NxCanonicalValue,
+): boolean {
+  const found = entry < 0 ? undefined : instance.entries[entry];
+  const src = found === undefined ? undefined : instance.info.holes[found.hole]?.src;
+  if (found === undefined || src?.kind !== "block") {
+    return false;
+  }
+  const linked = instance.made.linked;
+  const exact = engine.statics.exact(linked, src.node);
+  if (exact !== undefined) {
+    if (found.placed === undefined || found.listed) {
+      return false;
+    }
+    const answer = answers(engine, exact, found.comp.cells, cell, old, now);
+    return answer !== undefined && sameAnswer(answer, found.value);
+  }
+  const condition = engine.statics.condition(linked, src.node);
+  if (condition === undefined || found.branches.length !== 1 || !literal(engine, linked, condition.then) || !literal(engine, linked, condition.otherwise)) {
+    return false;
+  }
+  const answer = answers(engine, condition.read, found.comp.cells, cell, old, now);
+  if (answer === undefined) {
+    return false;
+  }
+  const [before, after] = answer;
+  return typeof before === "boolean" && before === after && (before ? condition.then : (condition.otherwise ?? NX_IR_NONE)) === found.branches[0];
+}
+
+/** Whether a branch is a literal, or none: a value an exact read gives with no slot. */
+function literal(engine: Engine, linked: LinkedModule, node: number | undefined): boolean {
+  if (node === undefined) {
+    return true;
+  }
+  const read = engine.statics.exact(linked, node);
+  return read !== undefined && read.slots.length === 0;
+}
+
+/** {@link runsToSame} for computation `index` of a component's template node: a prop's hole whose node is an exact read that gives the value it holds. */
+function propRunsToSame(
+  engine: Engine, component: Extract<Slot, { kind: "component" }>, index: number, cell: CellRef, old: NxCanonicalValue, now: NxCanonicalValue,
+): boolean {
+  const made = component.made;
+  const plain = component.plain[index];
+  if (made === undefined || plain === undefined) {
+    return false;
+  }
+  const holes = engine.propsOf(made.linked, made.template, made.tnode, made.node);
+  const hole = holes === "whole" ? undefined : holes.holes[index];
+  if (hole === undefined || hole.default || !("prop" in hole.target) || hole.node === NX_IR_NONE) {
+    return false;
+  }
+  const exact = engine.statics.exact(made.linked, hole.node);
+  const held = plain.values[0];
+  if (exact === undefined || held === undefined) {
+    return false;
+  }
+  const answer = answers(engine, exact, plain.comp.cells, cell, old, now);
+  return answer !== undefined && sameAnswer(answer, held);
 }
 
 /**
@@ -197,13 +284,8 @@ export function chargeDeferred(engine: Engine): void {
   if (tables.deferredCount === 0) {
     return;
   }
-  const live = engine.live;
   for (const at of tables.takeDeferred()) {
-    const block = live.block(compSlot(at));
-    if (block === undefined) {
-      return internal("A computation owed a run is gone.");
-    }
-    const site = block.content.kind === "if" ? block.site : leafSite(engine, block);
+    const site = deferredSite(engine, at);
     if (site !== undefined) {
       engine.meter.holeRun(site);
     }
@@ -211,6 +293,34 @@ export function chargeDeferred(engine: Engine): void {
       engine.exactReads += 1;
     }
   }
+}
+
+/** The site the run a computation is owed is charged at: a block's, a value entry's hole or a prop's hole. */
+function deferredSite(engine: Engine, at: CompRef): Site | undefined {
+  const slot = engine.live.get(compSlot(at));
+  switch (slot?.kind) {
+    case "block":
+      return slot.content.kind === "if" ? slot.site : leafSite(engine, slot);
+    case "instance": {
+      const entry = slot.entries[compIndex(at) - slot.plain.length];
+      const src = entry === undefined ? undefined : slot.info.holes[entry.hole]?.src;
+      if (src?.kind !== "block") {
+        break;
+      }
+      return metered ? holeSite(slot.made.module, slot.made.template, src.hole) : NO_SITE;
+    }
+    case "component": {
+      const made = slot.made;
+      const holes = made === undefined ? "whole" : engine.propsOf(made.linked, made.template, made.tnode, made.node);
+      if (made === undefined || holes === "whole") {
+        break;
+      }
+      return metered ? holeSite(made.module, made.template, holes.first + compIndex(at)) : NO_SITE;
+    }
+    default:
+      break;
+  }
+  return internal("A computation owed a run is gone.");
 }
 
 /** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
