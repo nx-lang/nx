@@ -363,6 +363,53 @@ both runtimes render and compare it alike. No existing golden is expected to cha
 as a case where a type names a union. It cannot help under `object`, where no type names one, so the
 runtimes would still differ there.
 
+## As built
+
+- **The call.** `Session.reload` (`session.ts`) runs D3's steps in order: `#reloadStates` runs the
+  update on a fork through `#updated` and always puts back the tables (`undoTo`), the caches and the
+  meter counts, falling back to `now` on an `NxIrRuntimeError`; `#rebuild` builds into a new
+  `Journaled` under a new `Engine` through `#run` and `#write`, which take the program and the tables
+  (and `#write` the engine) as parameters with the session's own as the defaults; `#swap` moves
+  every part named by `Swapped`, Rust's struct of the same name. The `Build` sits in
+  `engine.reload` only inside the build's work, taken in a `finally`.
+- **The dump** gains `program` (the entry identity), `report`, `named` (the meter lines named before
+  a program swap) and, for a reload's slot, the replaced session's points, tables, caches, inputs,
+  epoch, inbound sequence and report. Objects of the programs are numbered per session, the current
+  program first and a reload slot's after, again whenever that list changes: numbering in the order
+  programs were first seen made a session and its copy name one object differently after an undone
+  reload.
+- **The runner's bookkeeping** after an undone reload goes back to the state settled before the
+  reload, not to the dump after the undo: the put-back session may hold pending inputs, so its own
+  settled state, which a later failed or undone flush returns to, is the one before the reload. The
+  stress replay found this (one script of 444).
+- **One more corpus root, `Layers`**, in both programs of the `hot-reload` pair, with a Rust test
+  (`a_changed_child_under_a_changed_parent_is_changed`) and its TypeScript port: under a parent whose
+  declaration changed, a child whose own changed too is in `changed`, and an unchanged one in
+  `below`. D8 asked for it and no script pinned it. 21 `hot-reload` scripts now reload.
+- **The stack tests.** This runtime has no stack budget, so Rust's two stack tests are ported as
+  sweeps: the reload runs on copies with from 0 to 3,000 frames of a small recursion left on the
+  engine's stack, and each either gives the report a reload with stack to spare gives or fails and
+  changes nothing, naming the `engine` limit inside the evaluation or as the engine's own
+  `RangeError` past it. Neither ever starts an instance over. Where on the stack the reload runs out
+  depends on the JIT, so the tests do not require a failure inside the comparison itself. Component
+  state is bounded at 256 levels of nesting (`maxValueNesting`), so a kept value cannot be too deep
+  for the comparison on a stack with room for the rest of the reload.
+- **Not ported:** "a limit reached normalizing a child's values fails the reload" has no corpus
+  program whose normalization spends fuel the build does not; `Build.stateOf` rethrows every error
+  but a type's refusal, as Rust's does, and the limit sweeps of the stress replay cover limits in
+  reloads.
+- **Cost** (this container, Node 22, `bench/run.mjs`, reported only): a same-program reload of the
+  `rows` page is 27 ms at 1,000 rows (its first build 20 ms) and 307 ms at 10,000; the `hot-reload`
+  `Page` reload to `.v2` and back, 124 µs. `bench/compare.mjs` against `bbba4eb` (5 rounds): no step
+  named slower; selecting a row is faster (0.92x); the first build is 1.03x on the byte path and
+  1.06x on a sink, each with rounds from 0.88x/0.92x to 1.06x/1.07x and cold times at 1.00x and
+  0.95x. The session's code on those paths changed only in `engine.seeded`, now a method that reads
+  an empty slot, so these are taken as noise.
+- **Bundle size** of the guarded `session` entry: 162,917 to 173,257 bytes, 52,475 to 55,624 gzipped
+  (+3.1 KB, under the 4 to 7 KB estimate); the metered entry 58,166 to 61,098 gzipped.
+- **No divergence from Rust** was found by the scripts, the stress replay or the ported tests, so
+  nothing went to the runner's expected-differences list (D10).
+
 ## Risks / Trade-offs
 
 - **Two copies of a subtle rule.** The comparison and the value check are the parts a byte test

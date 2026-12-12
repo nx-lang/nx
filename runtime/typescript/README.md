@@ -282,7 +282,8 @@ session.dispose();
 | `flush()` | Runs what the inputs since the last flush changed and writes it, or returns `undefined`. |
 | `reset()` | Flushes with no batch for it and writes the whole output again, in the next epoch, for a host that lost its tree. |
 | `realizeItem(options)`, `releaseItem(item)`, `itemFailures()` | Build one item of a templated list at the host's request, let it go, and read which items the last flush emptied (*Realized items*). |
-| `undoFlush()` | Takes back the last successful flush or reset of a session started with `keepUndo` (*Undoing a flush*). |
+| `reload(program, options?)` | Swaps an edited program into the session, keeping component state where it still fits, and answers with the reset `batch` and the `report` of what started over (*Hot reload*). |
+| `undoFlush()` | Takes back the last successful flush, reset or reload of a session started with `keepUndo` (*Undoing a flush*). |
 | `liveNodes`, `fuelSpent` | The nodes the output holds, and the fuel the last call spent. |
 | `dispose()` | Releases what the session holds: its trees, its tables, its engine, the arguments and environment it was given, its sink and its program, so a host that keeps the disposed object keeps none of them. It may be called again; any other member then throws with `nx-session-disposed`. |
 
@@ -367,16 +368,56 @@ flushed and then those taken since, by the names a failed flush gives them, such
 `["dispatch 3", "realizeItem 2"]`. The sequence numbers of the dispatches stay spent. An undone
 `reset` also gives back the epoch and the dispatch sequence it changed.
 
-It undoes the last successful `flush` or `reset`, once: a second call, a call before the first
+It undoes the last successful `flush`, `reset` or `reload`, once: a second call, a call before the first
 flush, and a call on a session started without `keepUndo: true` fail with `nx-session-undo` and
 change nothing. A flush with no input is not a flush to undo and leaves the one before it to be
 undone, and so does a flush or reset that failed. `keepUndo` costs one more reference to the tree
-the session held before its last flush and that flush's records in the tables' journal; undoing
-copies nothing.
+the session held before its last flush and that flush's records in the tables' journal, and after a
+reload the whole old session; undoing copies nothing. An undone reload puts back the session the
+reload replaced, its program, its epoch, its pending inputs and its report included, and discards
+the inputs taken since the reload. The flush before the reload can then no longer be undone, as in
+Rust.
+
+### Hot reload
+
+`session.reload(program, options?)` is the Rust session's `reload`: it builds the same root again
+under `program`, a prepared program or entry module as `startSession` takes, from the root arguments
+and environment values the host last set and from the state of the session's component instances,
+the inputs not yet flushed included.
+
+```ts
+const edited = linkNxIrProgram(prepareNxIrModule(newBytes), { resolve });
+const { batch, report } = session.reload(edited);
+mirror = new HostMirror();
+mirror.apply(batch); // a reset batch in the next epoch
+for (const entry of report.changed) {
+  console.log(`started over: ${entry.path}`); // such as Page#0/TodoList["a"]#0
+}
+```
+
+An instance keeps its whole state when the new build has the same component (its name and module)
+at the same place, under the same enclosing instance, with the keys of the keyed rows around it,
+the n-th of its component there, and when its state declaration is unchanged (the same field names
+with the same types, in any order) and every value it holds fits the new program. Otherwise it
+starts over, and so does every instance below it. Instances are matched by position unless keyed,
+so key the rows of repeated stateful components (`for item in items key item.id`), such as the
+questions of a survey, for their state to follow them when one is inserted above. A union case held
+where no declared type names its union (an `object` field) is data, as a string is. The report has
+`all`, and `changed`, `below` and `unmatched`, each entry `{ component, module, path }`, as
+`sdk-wasm`'s; `{ resetAll: true }` starts every instance over. Options are read as `sdk-wasm` reads
+them: any other value is no options. The batch and the report are the Rust session's for the same
+programs and inputs (`test/session-scripts.test.mjs`). A reload releases every realized item, and
+a dispatch batch of the epoch before runs nothing and reports its tokens stale.
+
+A reload that fails (the new program lacks the root, fails to build it, refuses its arguments,
+reaches a limit, or has its batch refused) changes nothing, `fuelSpent` included: the session goes
+on with the old program and its pending inputs. With a sink, a reload is a reset frame: `begin`
+with the next epoch, sequence `0` and the reset flag. It mends a session whose sink threw, as
+`reset` does.
 
 ### Sinks
 
-With `sink`, a session writes no bytes. Each call that writes ops (the start, a flush, a reset)
+With `sink`, a session writes no bytes. Each call that writes ops (the start, a flush, a reset, a reload)
 first numbers and checks them as the byte path does, and once the call has succeeded gives them to
 the sink: `begin` with the epoch, the sequence and whether it is a reset, then one call for each op
 in order (`root`, `create`, `createOpen`, `instance`, `set`, `listSplice`, `listSet`, `listMove`,
@@ -395,14 +436,16 @@ as the byte path does, for the sequence, and is told none of them; it is not bou
 sink's output cannot be taken back.
 
 A sink that throws has applied part of a call's ops, so the session is *broken*: the call throws
-with `nx-session-sink`, its `note` the sink's message, and every later call but `reset` and
-`dispose` throws with `nx-session-sink` too. The session itself took the call, so `reset` writes
-the whole output to the sink again in a new epoch, and mends it.
+with `nx-session-sink`, its `note` the sink's message, and every later call but `reset`, `reload`
+and `dispose` throws with `nx-session-sink` too. The session itself took the call, so `reset` or
+`reload` writes the whole output to the sink again in a new epoch, and mends it.
 
 ### Against `@nx-lang/sdk-wasm`
 
-A session started without a sink is assignable to `sdk-wasm`'s `NxSession` without `reload` and
-`itemFailures`, and the options of one start the other. Three things differ:
+A session started without a sink is assignable to `sdk-wasm`'s `NxSession` without `reload`, whose
+program is this runtime's prepared program where `sdk-wasm`'s is its artifact, and `itemFailures`;
+the options of one start the other, and a reload's options, report and result pass between the two.
+Three things differ:
 
 - **The error class.** A failed call throws `NxIrRuntimeError`, where `sdk-wasm` throws
   `NxEvaluationError`. The diagnostics carry the same codes, limits and notes.
@@ -410,7 +453,7 @@ A session started without a sink is assignable to `sdk-wasm`'s `NxSession` witho
 - **`maxStackBytes`.** It is checked as every limit is and then ignored: this runtime has no stack
   budget, and a call nested deeper than the JavaScript engine allows fails with the limit `engine`.
 
-It has no `reload` yet. The metered entry's sessions also have `takeMeterReport()`, which gives what
+The metered entry's sessions also have `takeMeterReport()`, which gives what
 the calls since the last report ran by source site and what each wrote.
 
 ## Environment values
@@ -1082,7 +1125,7 @@ reports for the request.
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
 | `src/internals.ts` | What the session entries take from the root entry, exported from it as `$internals` |
-| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, undo, failure and dispose), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `dispatch.ts` (running a handler and what it produced), `items.ts` (realized items: realizing and releasing one, matching by key, and an item that fails alone), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
+| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, reload, undo, failure and dispose), `reload.ts` (the reload rule: the comparison of declarations, the value check, a new instance's kept state and the report), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `dispatch.ts` (running a handler and what it produced), `items.ts` (realized items: realizing and releasing one, matching by key, and an item that fails alone), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
 | `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing, then the two session bundles, `dist/src/session/index.js` and `dist/src/session/metered.js`, minified, which import the root entry and `@nx-lang/value-stream` |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |

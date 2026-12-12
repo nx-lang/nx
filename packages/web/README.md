@@ -213,8 +213,31 @@ names and no dispatch batch encoded; an int argument is passed as a number.
   Without it the error goes to `reportError` where the platform defines it, and to
   `console.error` where it does not (Node 22). A failed flush leaves the container as the last
   flush left it. A flush whose sink threw (a factory that throws, say) breaks the session; every
-  later flush fails until the host calls `session.reset()`, which builds the container again.
+  later flush fails until the host calls `session.reset()` or `session.reload(program)`, which
+  build the container again.
 - `startSession` runs another entry's `startSession`, such as the metered one, for tests.
+
+### Hot reload of a mounted session
+
+An editor that rebuilds the program on each edit reloads the mount's session; nothing else of the
+mount changes:
+
+```ts
+const { report } = session.reload(prepareNxIrProgram(editedBytes));
+report.changed.forEach((entry) => console.log(`started over: ${entry.path}`));
+```
+
+A reload is a reset frame to the sink: `DomSink` disposes every factory view and builds the
+container again from the new program, with each component's state kept where its state declaration
+is unchanged. So the DOM is new, and focus, selection and scroll inside the container start over. A
+dispatch a factory makes while the reload writes is flushed after it returns, as for a reset. A
+reload that fails changes nothing, the container included. A reload also mends a session whose sink
+threw.
+
+State is matched by place: the same component under the same parent instance, by its position among
+the instances of that component there, unless it stands in a keyed row. Key the rows of repeated
+stateful components (`for item in items key item.id`), such as the questions of a survey, so that
+each one's state follows it when one is inserted above it or the rows move.
 
 `DomSink` renders what `DomApplier` renders from the same session's batches, with the same setter
 table, namespaces, factories and placeholders; the package's tests compare the two, node by node,
@@ -243,7 +266,7 @@ pnpm --filter @nx-lang/web bench:jfb  # js-framework-benchmark's keyed rows, aga
 
 The tests apply every golden stream in `specs/value-stream/` to a `DomApplier` and check that it
 refuses the template-node golden in `refused/`; run every session script of
-`specs/value-stream/runtime/` with no realized item, undo or reload step on a `DomSink` and on the
+`specs/value-stream/runtime/` with no realized item or undo step, reloads included, on a `DomSink` and on the
 byte path with a `DomApplier`, comparing the two containers node by node after every step (and
 the same for a few programs compiled with the SDK: SVG, form properties, sole-content holes, two
 list holes in one parent); test `listen`,

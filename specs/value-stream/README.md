@@ -244,10 +244,8 @@ before the step otherwise, with the inbound sequence one higher after a dispatch
 failed. It runs every script three times, on the metered bundle, on the guarded bundle, and with
 its dispatches sent in process through `dispatchActions`, and replays every sweep of the limit
 probes through the steps. After every undo it compares the session's state with the state it
-held before the undone call. The TypeScript session does not reload, so a script is run up to its
-first `reload` step: the *cut list*, which the test prints with the step each script was cut at.
-Today that is 19 of the 21 scripts of `hot-reload`; every other script runs whole, the 13 of
-`realized-items` and the undo steps of `hot-reload` before a reload among them.
+held before the undone call, and after every reload it compares the batch, the fuel and the
+report with Rust's. Every script runs to its end: no runtime cuts a step.
 
 ### The stress replay
 
@@ -257,7 +255,7 @@ flushes, resets, argument and environment changes, realized and released items, 
 undone flushes, and can write each run as one more script:
 
 ```sh
-NX_SESSION_STRESS_EMIT=/tmp/stress NX_SESSION_STRESS_NO_RELOAD=1 \
+NX_SESSION_STRESS_EMIT=/tmp/stress \
   cargo test -p nx-ir-runtime --features metered --test session_stress
 NX_SESSION_STRESS_DIR=/tmp/stress node runtime/typescript/test/session-stress.test.mjs
 ```
@@ -267,8 +265,9 @@ NX_SESSION_STRESS_DIR=/tmp/stress node runtime/typescript/test/session-stress.te
 runner records for it; the `metered` build records the meter reports too. A tap names its token,
 since the run picked it from the mirror it held; an item names its element among the mirror's; and
 a call the run tried and the session refused is a step that fails. The script's session must end
-holding what the run's session holds, or the Rust test fails. `NX_SESSION_STRESS_NO_RELOAD` leaves
-the reloads out of the runs, so a runtime without `reload` replays each script whole;
+holding what the run's session holds, or the Rust test fails. The runs keep their reloads, with
+inputs pending and undone, and the TypeScript replay compares them as every other step.
+`NX_SESSION_STRESS_NO_RELOAD` leaves the reloads out of the runs, for local use only;
 `NX_SESSION_STRESS_SEEDS`, `NX_SESSION_STRESS_ITERATIONS`, `NX_SESSION_STRESS_BASE_SEED` and
 `NX_SESSION_STRESS_SEED` choose the runs as they do without it. The files are written to be
 replayed and thrown away: none is committed.

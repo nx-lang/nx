@@ -1072,47 +1072,35 @@ block and derived result is a tracked computation with a record of what it read,
 the computations that read it, and a result that comes back the same stops the change there. What
 follows is still open.
 
-### The TypeScript session has no reload
+### The TypeScript session: what stays open
 
-`@nx-lang/ir-runtime` has the session of the Rust runtime but for hot reload. The port is phase 4
-of the template runtime, in stages. The session scripts and meter reports of
-`specs/value-stream/runtime/` and the records of `specs/value-stream/render-once/` are what it
-must match byte for byte: they name no token, node id or string id.
-
-What the TypeScript runtime has:
-
-- **Stage 1** (`add-typescript-render-once`): `renderOnce` of the `session` and `session/metered`
-  entries. It reads and validates the templates section, runs the link checks, and builds what
-  `Session::start` builds.
-- **Stage 2** (`add-typescript-session`): `startSession`, a session that lives across calls, with
-  the members of `@nx-lang/sdk-wasm`'s `NxSession` but `reload`: `dispatch`, `setArguments`,
-  `setEnvironment`, `flush`, `reset`, `realizeItem`, `releaseItem`, `itemFailures` and
-  `undoFlush`, the rollback of a failed call, and a sink in place of bytes. Every session script
-  runs up to its first `reload` step, and the Rust stress test's runs, written without reloads,
-  are replayed in the pull request build and each night
-  (`specs/value-stream/README.md`, *The stress replay*).
-
-What stage 3 (`add-typescript-hot-reload`) adds:
-
-- **`reload(program, options)`**, Rust's `reload.rs`: a new program swapped into the session, each
-  component instance keeping its state where the new program has the same component at the same
-  reload path with an unchanged state declaration, the reset batch, and the report of the
-  instances that changed, are below one that did, or have no place. The session already holds its
-  program behind one field and computes the reload path of every instance
-  (`session/identity.ts`, compared with Rust's in `specs/value-stream/identity/`), so the pass is
-  added and nothing is restructured.
-- **Undo of a reload.** `undoFlush` takes back a flush or a reset today; Rust's also takes back a
-  reload, giving back the program the session had.
-- **The scripts and tests that wait for it.** The 19 scripts of `hot-reload` that the runner cuts
-  at their `reload` step, the 24 tests of Rust's `session/reloading.rs`, the reload cases of
-  `undo.rs`, and the stress replay with reloads: the nightly run writes its scripts with
-  `NX_SESSION_STRESS_NO_RELOAD`, and stage 3 drops that.
-- **`@nx-lang/sdk-wasm` parity.** A session without a sink is then assignable to `NxSession`
-  whole.
+`@nx-lang/ir-runtime` has the whole session of the Rust runtime: `renderOnce` (stage 1,
+`add-typescript-render-once`), `startSession` with every member of `@nx-lang/sdk-wasm`'s `NxSession`
+(stage 2, `add-typescript-session`), and `reload` with its undo (stage 3, `add-typescript-hot-reload`).
+Every session script of `specs/value-stream/runtime/` runs to its end, and the Rust stress test's
+runs, reloads included, are replayed in the pull request build and each night
+(`specs/value-stream/README.md`, *The stress replay*).
 
 Two differences from the Rust runtime stay open (`docs/nx-ir-format.md`, *TypeScript runtime*): no
 stack bound of its own, and number keys that do not tell an `int` from a float. The first is the
 one difference the stress replay expects.
+
+What reload leaves open, in both runtimes alike:
+
+- **A function type's result is not compared on reload.** The Rust runtime's type of a function
+  holds its parameters and no result, so a state field retyped from `(x: int) => int` to
+  `(x: int) => string` counts as unchanged. A function value never passes the value check, so only
+  an optional field that holds nothing could keep its state across such an edit. Compare the
+  result too once the runtime type holds one (add-typescript-hot-reload, open question 3).
+- **New root arguments with a reload.** A reload keeps the root arguments and environment values
+  the host last set, so an edit that changes the root's parameters fails the reload and the host
+  starts a new session. A previewer that passes its conversation state as root arguments would
+  rather give the new arguments with the reload. If it is needed, add it to both runtimes in one
+  change (add-typescript-hot-reload, open question 4; `add-hot-reload`, open question 5).
+- **Keeping the DOM across a reload.** A reload is a reset batch in a new epoch, so a `DomSink`
+  rebuilds its container and the preview's scroll, focus and transitions start over. A same-epoch
+  reload that keeps node ids needs a stream section that frees types and templates and a diff of
+  the new build against the old tree, in both runtimes (add-typescript-hot-reload, open question 2).
 
 ### Hosts still to move
 
