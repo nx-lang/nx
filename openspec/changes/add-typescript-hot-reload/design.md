@@ -188,7 +188,8 @@ tables. The value check's treatment of a union case is D11.
 ### D5. One new instance's state, as `Engine::reload_state` gives it
 
 `place.ts` asks `engine.seeded(id, initial)` after the state's defaults run (they run for every
-field, as today). Outside a reload it returns `initial`. In one, it:
+field, as today). Outside a reload it returns `undefined`, and `place.ts` keeps `initial`
+(`?? state`). In one, it:
 
 1. finds the instance's reload path: the enclosing instance's `Placed` entry and the keys between,
    from `enclosingInstance` on the new tree, and the next ordinal there (`Ordinals.step`);

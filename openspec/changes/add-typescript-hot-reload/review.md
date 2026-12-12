@@ -185,7 +185,7 @@ the report and meter naming with Rust, and found no behavioral divergence. The f
 the coverage gaps by mutating a scratch copy of the built `dist/src/session/metered.js` (outside the repo) and rerunning both test
 files.
 
-### 🟡 Fixed - RF23 No test fails if the reload's `Build` is left on the engine after the build
+### ✅ Verified - RF23 No test fails if the reload's `Build` is left on the engine after the build
 - **Severity:** Medium
 - **Evidence:** RF3's risk is guarded only by the `finally` at `session.ts:1255-1260` (`built.reload = undefined`). With that
   line removed from the metered bundle, all 90 API checks and all 112 session scripts still pass. The test meant to pin it,
@@ -198,8 +198,9 @@ files.
   the first. Then a dispatch places a second one, at the `#1` the stale ordinals would give. It must start from its initial
   state, and `report.unmatched` should list the old `#1`. Check the test against the mutation above.
 - **Fix:** The engine's dump gains `reloading` (whether a build sits in `engine.reload`); a new check, "a reload leaves no build in its engine's slot, after a success or a failure (RF23)", asserts it false on the new engine, on the old one in the undo slot, and after a failed build. Removing `built.reload = undefined` now fails it.
+- **Verification:** `engine.ts`'s dump gives `reloading`, and the new check reads it on the new engine, on the old engine in the undo slot and after a failed build. With `built.reload = undefined` (`session.ts:1259`) removed and the bundle rebuilt, that check fails and the other 91 pass. It reads the slot directly instead of through a later placement at the stale ordinal, but it catches the mutation the finding names.
 
-### 🟡 Fixed - RF24 The D11 `Cases` root never reads the kept union cases after the reload, so the later flushes do not compare how a Rust `Value::Case` and a TypeScript string render
+### ✅ Verified - RF24 The D11 `Cases` root never reads the kept union cases after the reload, so the later flushes do not compare how a Rust `Value::Case` and a TypeScript string render
 - **Severity:** Medium
 - **Evidence:** D11 says each held case "is kept in both runtimes, and its later flushes show both runtimes render and compare
   it alike", since "Rust still holds a `Value::Case` where TypeScript holds a string and the two take different paths after
@@ -215,8 +216,9 @@ files.
   Regenerate the goldens and check that both runtimes agree. Then change "five new roots" to "a root with five
   components" in proposal.md, D11 and task 0.2.
 - **Fix:** `Show extends Node value?:object+` is placed in each `Cases` component with the kept value (`any`, `all`, `box`), in both programs, so the reload batch places `warm`, `dark` (after `Shade` dropped it), `busy` (after `Mood` went), the sequence and the record; goldens regenerated, both runtimes match. The proposal and design say one root, `Cases`, with one component for each way.
+- **Verification:** `Show` is declared in both programs and placed with `any`/`all`/`box` in all five components. `main.nx--Cases.expected.json` now holds `warm`, `dark` and `busy` in its batches, including the reload batch and the flushes after it, where the parent re-renders and `Show`'s kept prop is compared. 112 of 112 scripts and the identity records match Rust. No handler writes the field again, but the re-rendering after the reload already compares the kept value. The proposal, D11 and the proposal's Rust bullet now say one root, `Cases`, with one component for each way.
 
-### 🟡 Fixed - RF25 What `#reloadStates` restores to the old engine's caches is not covered
+### ✅ Verified - RF25 What `#reloadStates` restores to the old engine's caches is not covered
 - **Severity:** Low
 - **Evidence:** `#reloadStates` puts back the old engine's schema and derivations after the update on a fork
   (`session.ts:1227`, `engine.restoreCaches(caches)`). Removing that call passes every test. The `undoTo` and `restoreCounts`
@@ -227,8 +229,9 @@ files.
   type or template the tree has not used yet. Have the reload fail (a division in the new root), and compare the dump's
   `caches` with the dump from before the step. Do the same for an undone reload.
 - **Fix:** New check "a reload's update under the old program puts back the schema it extended (RF25)": a pending `setArguments` on `environment-placed-content` extends the schema (asserted on a flushed copy); after the reload the undo slot's engine caches equal those before, and the undone reload equals the session before. Removing `engine.restoreCaches(caches)` now fails it.
+- **Verification:** The new check fails when `engine.restoreCaches(caches)` (`session.ts:1227`) is removed and the bundle rebuilt; the other 91 pass. It covers the undo slot and an undone reload. A failed reload runs the same line, so it has no separate case.
 
-### 🟡 Fixed - RF26 The tasks mark as done two items that were built differently or not at all
+### ✅ Verified - RF26 The tasks mark as done two items that were built differently or not at all
 - **Severity:** Low
 - **Evidence:** Task 3.2 is checked and lists "a limit in a child's normalization", but *As built* says it is "Not ported"
   (no corpus program spends fuel in a normalization that the build does not). Task 2.1 and D5 say
@@ -239,8 +242,10 @@ files.
 - **Recommendation:** Reword task 3.2 to say the normalization-limit case is not ported, and point to *As built*, or leave
   that part unchecked. Change D5 and task 2.1 to the signature as built.
 - **Fix:** Task 2.1 and D5 now say `seeded(id, initial)` and that `place.ts` is unchanged; task 3.2 notes the case not ported and points to *As built*.
+- **Verification:** Task 2.1 and task 3.2 are fixed. D5 (`design.md:190-191`) now names `seeded(id, initial)`, but it still says "Outside a reload it returns `initial`". (Step 6 is right: in a reload, `reload.ts:424` returns `initial`.) What was built (`engine.ts:1385`) returns `undefined` outside a reload, and `place.ts:1444` falls back with `?? state`. The finding names that sentence. Reword it, for example "Outside a reload it returns `undefined`, and `place.ts` keeps `initial`".
+- **Fix 2:** D5 now says `seeded` returns `undefined` outside a reload and `place.ts` keeps `initial` (`?? state`), as built; the reviewer's only open point, a one-sentence doc fix, checked against `engine.ts:1385` and `place.ts:1444`.
 
-### 🟡 Fixed - RF27 A few docs and comments still describe the runtime before this change
+### ✅ Verified - RF27 A few docs and comments still describe the runtime before this change
 - **Severity:** Low
 - **Evidence:**
   - `runtime/typescript/README.md:1136` (the file table's `test/session-stress.test.mjs` row) still says the scripts are written with "`NX_SESSION_STRESS_EMIT` with `NX_SESSION_STRESS_NO_RELOAD` on the Rust side". Task 3.3 and the rest of the README say CI no longer sets it.
@@ -250,6 +255,7 @@ files.
   say it is the stress oracle's guess of what a same-program reload resets, and that the value check itself takes cases as
   data. Change the counts to 21, or add "(21 with `Cases` and `Layers`)".
 - **Fix:** README file table says the replay takes reloads; Rust's `names_program` now treats a case as data, matching `Compare::value` (comment and code; the full `nx-ir-runtime` suite, the stress test included, passes); the proposal, D8, Risks and task 3.1 say 21 scripts.
+- **Verification:** The README row drops `NX_SESSION_STRESS_NO_RELOAD`. The proposal, D8, Risks and task 3.1 say 21, and 21 of the 23 `hot-reload` scripts do have a `reload` step. The remaining "19" at proposal.md:9 is about Rust before this change. design.md:15 describes the corpus as it stood before this change, so I leave it. `names_program` now takes a case as data, in code and comment. Its only caller is `reload_instances` (the stress oracle), so the change matches `Compare::value` and does not touch the reload itself. `cargo test -p nx-ir-runtime --lib reloading` passes (25).
 
 ## Questions
 - RF1: should the case-under-`object` gap be closed in Rust (D10) or by giving the TS check declared types? It decides whether this change touches Rust goldens.
@@ -268,3 +274,5 @@ files.
   fuel, the undo slot, the report or meter naming. Five findings are open (RF23-RF27): two Medium test gaps, one where the
   RF3 guard is untested (RF23) and one where the D11 root never reads the kept cases (RF24), plus three Low coverage, task
   and doc mismatches.
+- Verification of RF23-RF27 (2026-12-12): RF23, RF24, RF25 and RF27 are ✅ Verified; the RF23 and RF25 checks each fail
+  under their mutation of `session.ts` (restored and rebuilt afterwards). RF26 is reopened because D5 still says `seeded` returns `initial` outside a reload.
