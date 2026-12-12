@@ -1,6 +1,6 @@
 {
   "main.nx::definition": {
-    "fuel": 173,
+    "fuel": 172,
     "meter": {
       "flushes": [
         {
@@ -925,12 +925,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 247
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 365
         },
         {
           "call": 1,

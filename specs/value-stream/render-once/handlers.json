@@ -27,7 +27,7 @@
     }
   },
   "main.nx::root": {
-    "fuel": 6,
+    "fuel": 4,
     "meter": {
       "flushes": [
         {
@@ -55,18 +55,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 20
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 48
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 104
         },
         {
           "component": 1,

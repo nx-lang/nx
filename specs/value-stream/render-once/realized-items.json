@@ -52,7 +52,7 @@
     }
   },
   "main.nx::page": {
-    "fuel": 31,
+    "fuel": 28,
     "meter": {
       "flushes": [
         {
@@ -201,24 +201,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 249
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 251
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 275
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 464
         },
         {
           "component": 1,

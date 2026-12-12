@@ -1,6 +1,6 @@
 {
   "main.nx::heading": {
-    "fuel": 2,
+    "fuel": 1,
     "meter": {
       "flushes": [
         {
@@ -14,12 +14,6 @@
           "kind": "template",
           "module": "main.nx",
           "template": 0
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 2
         }
       ]
     },
@@ -34,7 +28,7 @@
     }
   },
   "main.nx::nothing#label": {
-    "fuel": 4,
+    "fuel": 3,
     "meter": {
       "flushes": [
         {
@@ -62,12 +56,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 3
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 14
         }
       ]
     },
@@ -184,7 +172,7 @@
     }
   },
   "main.nx::single#label": {
-    "fuel": 4,
+    "fuel": 3,
     "meter": {
       "flushes": [
         {
@@ -212,12 +200,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 2
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 11
         }
       ]
     },
@@ -235,7 +217,7 @@
     }
   },
   "main.nx::spliced#label": {
-    "fuel": 4,
+    "fuel": 3,
     "meter": {
       "flushes": [
         {
@@ -263,12 +245,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 1
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 7
         }
       ]
     },

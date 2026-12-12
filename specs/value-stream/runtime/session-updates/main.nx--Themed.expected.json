@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 20,
+    "fuel": 17,
     "liveItems": 11,
     "liveNodes": 6,
     "meter": {
@@ -66,12 +66,6 @@
           "template": 25
         },
         {
-          "holeRun": 2,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 198
-        },
-        {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
@@ -82,12 +76,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 212
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 224
         },
         {
           "component": 2,

@@ -34,7 +34,7 @@
     }
   },
   "main.nx::card": {
-    "fuel": 9,
+    "fuel": 8,
     "meter": {
       "flushes": [
         {
@@ -55,12 +55,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 0
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 14
         },
         {
           "holeRun": 1,

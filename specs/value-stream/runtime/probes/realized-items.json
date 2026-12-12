@@ -12,7 +12,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 10
+          "value": 9
         }
       ],
       "fixed": {
@@ -32,7 +32,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 10
+          "value": 9
         }
       ],
       "fixed": {
@@ -52,7 +52,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 10
+          "value": 9
         }
       ],
       "fixed": {
@@ -72,7 +72,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 2
+          "value": 1
         }
       ],
       "fixed": {
@@ -92,7 +92,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 4
+          "value": 3
         }
       ],
       "fixed": {
@@ -112,7 +112,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 7
+          "value": 6
         }
       ],
       "fixed": {
@@ -132,7 +132,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 8
+          "value": 7
         }
       ],
       "fixed": {
@@ -152,7 +152,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 9
+          "value": 8
         }
       ],
       "fixed": {
@@ -172,7 +172,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 10
+          "value": 9
         }
       ],
       "fixed": {
@@ -371,7 +371,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 10
+          "value": 9
         }
       ],
       "fixed": {
@@ -400,7 +400,7 @@
           "ok",
           "nx-ir-resource-limit:maxFuel"
         ],
-        "value": 10
+        "value": 9
       },
       {
         "outcomes": [
