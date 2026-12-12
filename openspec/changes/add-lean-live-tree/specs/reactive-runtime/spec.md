@@ -1,44 +1,55 @@
 ## ADDED Requirements
 
 ### Requirement: A stateless component is expanded where it is placed
-Placing a fragment of a stateless component SHALL be an *expanded placement*, in both IR runtimes,
-where "An authored component is an instance with prop and state cells" defines stateless. It SHALL create no component
-instance, no scope, no prop cell and no reader list of its own. Its body SHALL be a block position
-in the scope and environment of the template instance or block that placed it, under the nearest
-holder, and its content SHALL be placed where the fragment was placed, as a component instance's
-body content is.
+Placing a fragment of an authored component that declares no state SHALL be an *expanded placement*,
+in both IR runtimes. An expanded placement SHALL be one slot of the live tree that holds what a
+component instance holds except its state: the fragment's creating scope, its captures as cells, its
+stamps and around, the `$env` entries its descriptor carried, its prop and default computations, its
+handler computations as its emit table, and its component's identity. It SHALL hold no state cell. Its
+body SHALL be a block position, as a component instance's body is, whose content is placed where the
+fragment was placed; a body that is one construction SHALL be held directly by the placement, with
+no block between them. It
+SHALL be the owner of the handlers its body makes, a step of reload paths, and a level of the
+component depth.
 
-Each prop SHALL be given to the body in one of three ways:
+Each prop SHALL be given in the form the placement's tnode and the compiler's marks allow:
 
-- an *alias*, when the compiler marked the prop hole an alias (`ir-templates`): a read of the prop
-  SHALL read the cell the hole's node reads, and the prop SHALL be no computation;
+- an *alias*, when the compiler marked the prop hole an alias, the link check of `ir-templates`
+  held, and the engine does not evaluate the tnode whole (below): a read of the prop SHALL read the cell the hole's node reads, the prop SHALL be no computation
+  and SHALL be normalized nowhere, and a change of that cell SHALL mark what read the prop;
 - a *static entry*, read as `ir-templates` says, once;
-- otherwise a *prop entry*: a tracked computation on the placing instance that evaluates the hole's
-  node in the creator's scope, normalizes the value at the prop's declared type and keeps it with the
-  equality cutoff of "Every hole is a tracked computation with an equality cutoff". The body's reads
-  of the prop SHALL read the entry, so an entry whose new value is the same as its last SHALL mark
-  nothing.
+- a *prop computation*: a tracked computation on the placement that evaluates the hole's node in the
+  creating scope, normalizes the value at the prop's declared type and keeps it with the equality
+  cutoff of "Every hole is a tracked computation with an equality cutoff", so a new value that is the
+  same as the last SHALL mark nothing;
+- a *whole evaluation*: when the component's tnode is evaluated whole today (a spread, a conditional
+  default, a default that reads a later slot, or a prop with several entries), one computation on the
+  placement SHALL evaluate the construction as it does for a component instance and give every prop,
+  the emit table and the `$env` entries, charged as it is charged today. An alias mark on such a
+  tnode SHALL have no effect.
 
-A default hole of the component SHALL be an entry of the same kind, in the declaration's frame, after
-the fields before it, and the content prop SHALL be the template's content entries in order, as for
-a component instance. A handler property SHALL be a *handler entry*, the placement's emit table. An
-expanded placement SHALL be kept, with its entries, as long as its fragment stays matched at its
-place, by the rule that keeps a component instance, and SHALL be dropped with its content
-otherwise. An authored component that a descriptor in data names SHALL be expanded by the same rule
-when its component is stateless. A fragment that carries `$env` entries SHALL be placed as a
-component instance, stateless or not.
+The content prop SHALL be built from the template's content entries in order, static items,
+fragments of the content subtrees and the items of its items holes, as for a component instance; an
+items hole on the tnode SHALL be a prop computation that gives its part. A descriptor in data SHALL
+give an expanded placement its fields as static entries, normalized once,
+and its `$env` entries as stamps. A root entrypoint that is a stateless component SHALL be an expanded
+placement under the root whose props are aliases of the root's argument cells, normalized when the
+host gives them, as today. An expanded placement SHALL be kept, with its computations, as long as its
+fragment stays matched at its place, by the rule that keeps a component instance, and SHALL be dropped
+with its content otherwise.
 
-The values a host receives, the diagnostics, the handlers it is sent and what each dispatch does
-SHALL be what a component instance of the same component would give.
+The values, batches, diagnostics, handler tokens, effects and their component names, and what each
+dispatch does SHALL be what a component instance of the same component would give.
 
 #### Scenario: A stateless row keeps no instance
 - **WHEN** a page renders `for row in rows key row.id { <RowView row={row} selected={row.id == selected} /> }`
   with `component <RowView row:RowData selected:boolean /> = <tr class={if selected { "danger" } else { "" }}>…</tr>`
   and 1,000 rows
-- **THEN** the session SHALL hold no component instance for any row
-- **AND** `row` SHALL be an alias of the row's item cell and `selected` one prop entry per row
-- **AND** a selection change SHALL run the 1,000 `selected` entries and the `class` entries of the two
-  rows whose `selected` changed, and write two `SET` ops
+- **THEN** the session SHALL hold no component instance for any row, and each row SHALL hold its
+  expanded placement directly, with `row` an alias of the row's item cell and `selected` a prop
+  computation
+- **AND** a selection change SHALL run the 1,000 `selected` prop computations and the `class` value
+  entries of the two rows whose `selected` changed, and write two `SET` ops
 
 #### Scenario: A stateful component below a stateless one keeps its state
 - **WHEN** a stateless `Card` places a `Counter` whose `count` is `4`, and the `Card`'s `title` prop
@@ -53,60 +64,60 @@ SHALL be what a component instance of the same component would give.
 - **AND** the metered report SHALL hold one handler run at the `RowView` component site and one at
   the page's
 
+#### Scenario: A stamped stateless component reads the stamp
+- **WHEN** an external component's property is `extra={provide env.locale="fr-FR" { <DateLabel /> }}`
+  and `DateLabel` declares no state
+- **THEN** the `DateLabel` placement SHALL hold the stamp and its body SHALL read `"fr-FR"` for
+  `env.locale`
+
 #### Scenario: An expanded placement is dropped with its place
 - **WHEN** an expanded `Badge` is placed in `if shown { <Badge label={label} /> }` and `shown` becomes
   `false`
-- **THEN** the `Badge`'s entries and its content SHALL be dropped and its handler tokens retired
+- **THEN** the placement, its computations and its content SHALL be dropped and its handler tokens
+  retired
 
-### Requirement: A hole is an entry on its instance, and a block only where content changes shape
-A template instance SHALL hold the computations of its holes as *entries* in arrays on the instance,
-in the order of the IR template's hole list: value entries, prop entries, default and spread
-computations, and handler entries. An entry SHALL hold its computation's record and its last value,
-and SHALL NOT be a slot of the live tree. A *value entry* SHALL evaluate a hole the compiler marked
-scalar as ordinary evaluation evaluates its node, an `if`, `ifIs` or `for` inside it included, and
-SHALL write one op when its value changes. A block slot SHALL exist only for a block position as
-"`if`, `for`, `provide` and sequences at a block position are blocks" defines: a branch with content
-that is not scalar, a for block, a provide scope, a sequence and a leaf of items.
+### Requirement: A scalar hole is a value entry of its instance
+A value or items hole on a stream tnode that the compiler marked scalar (`ir-templates`) SHALL be a
+*value entry* of its template instance: a tracked computation held in the instance, in the order of
+the template's hole list, that is no slot of the live tree and has no block or leaf below it. It SHALL
+evaluate the hole's node as ordinary evaluation evaluates it, an `if` or `ifIs` inside it included,
+normalize the value at the field's declared type as a hole's value is, keep it with the equality
+cutoff, and write on a change the op that the block or leaf it stands for would have written: one
+`SET` of the field for a value hole, and one `LIST_SET` at its position for an items hole. A value
+entry whose value is not one scalar of the kind its mark allows SHALL fail the call with
+`nx-ir-templates-scalar`, charged after its hole run.
 
-An entry whose reads are all static, an *exact entry*, SHALL be marked from the cells it names
-through a dirty set kept per holder, and SHALL hold no list of the cells it read. The flush SHALL
-visit marked entries in the order "A flush runs each stale computation once, in tree order" gives,
-however they were marked, so the order of ops in a batch and the event at which fuel runs out SHALL
-be the same in both runtimes. An entry that reads the environment, a kept result or a cell it does
-not name statically SHALL keep its record as a computation does today.
-
-#### Scenario: A row's holes are entries
+#### Scenario: A row's holes are value entries
 - **WHEN** the jfb rows app builds 1,000 rows of `<tr class={…}>…{row.id}…{row.label}…</tr>`
 - **THEN** each `tr` instance SHALL hold three value entries, and the live tree SHALL hold no block
   slot for the `class`, the id or the label
-- **AND** an exact entry of a row SHALL hold no list of cells it read
 
 #### Scenario: A content `if` with elements stays a block
 - **WHEN** a hole's node is `if open { <Panel /> } else { <Empty /> }`
 - **THEN** the compiler SHALL NOT mark it scalar, and it SHALL be an if block whose kept branch keeps
   its `Panel` instance
 
-#### Scenario: Marking order does not change the batch
-- **WHEN** the session corpus is run with marking through per-holder dirty sets
-- **THEN** every batch, failure and fuel count SHALL be the one the corpus golden holds, in both
-  runtimes
+#### Scenario: A false scalar mark fails the call
+- **WHEN** a hand-made image marks scalar a value hole whose node gives an element
+- **THEN** the build SHALL fail with `nx-ir-templates-scalar` in both runtimes, at the same event, and
+  change nothing
 
-### Requirement: Expansion and entries change no batch and are charged by one new rule
-For a well-formed image, expanded placements and entries SHALL NOT change any batch a session or
-`render_once` writes, its values, its diagnostics, its handler tokens or its stale reports, against
-the same session in which every authored component is an instance and every hole a block. They
-SHALL change only fuel and meter counts, and only as follows: a prop read as an alias and a template
-instance a block position holds directly are no event; a value entry is one hole run where an if
-block and its branch's leaf were one each; and a `component` event is charged for each placement,
-expanded or not. The goldens of the session corpus and the render-once records SHALL be written again
-in the change that brings this, from the Rust runtime, and the TypeScript runtime SHALL match them.
-An image whose holes carry no scalar or alias mark SHALL run with blocks and prop entries, and SHALL
-give the same batches.
+### Requirement: Expanded placements and value entries change no batch and are charged by one rule
+For a well-formed image, expanded placements, value entries and slots held directly SHALL NOT change
+any batch a session or `render_once` writes, its values, its diagnostics, its handler tokens, its
+effects, its stale reports or its live item counts, against the session in which every authored
+component is an instance, every hole a block and every construction in a leaf. They SHALL change only
+fuel and meter counts, and only as "The engine is specialized at build time over one Meter" states.
+The session corpus goldens and the render-once records SHALL be written again from the Rust runtime
+in the change that brings this, and the TypeScript runtime SHALL match them. An image whose holes
+carry no mark SHALL run with blocks, prop computations and leaves of non-held positions as it would
+with marks absent, and SHALL give the same batches.
 
 #### Scenario: The corpus writes the same batches
 - **WHEN** every session script of the corpus is run before and after this change
-- **THEN** every batch SHALL be byte-identical, and the scripts whose fuel or meter counts changed
-  SHALL be those whose programs hold a stateless component, a scalar hole or a template held directly
+- **THEN** every batch and every live item count SHALL be the same, and the scripts whose fuel or
+  meter counts changed SHALL be those whose programs hold a stateless component, a scalar mark or a
+  construction held directly
 
 #### Scenario: A fuel limit still stops both runtimes at one event
 - **WHEN** a corpus script that fails under `maxFuel` is run in both runtimes after the goldens are
@@ -119,28 +130,24 @@ give the same batches.
 A session SHALL hold its output as a live tree in an arena, addressed by index and never by pointer.
 The tree SHALL be made of:
 
-- *holders*: the root, each stateful component instance, each row of a `for` block and each realized
-  item. Only a holder SHALL have cells that a host's input, a dispatch or a loop writes; every other
-  slot SHALL be a template instance under a holder, or a block where content changes shape;
 - *template instances*: one instantiation of an IR template (`ir-templates`), with a scope, an
-  environment and the *entries* its holes stand for, held in arrays on the instance as "A hole is an
-  entry on its instance, and a block only where content changes shape" defines;
-- *scopes*: the slots a template's nodes read, each slot a *cell*. A stateful component instance's
-  scope SHALL hold its props and state fields. An expanded placement of a stateless component
-  (defined below) SHALL hold no scope of its own: its props SHALL be read through the entries and
-  aliases its placement gives them. A row of a `for` block SHALL hold the item and the index. A
+  environment and one computation per hole. A hole the compiler marked scalar SHALL be a *value
+  entry* of the instance, as "A scalar hole is a value entry of its instance" defines, and no slot;
+- *expanded placements*: one placement of a stateless component, as "A stateless component is
+  expanded where it is placed" defines: a slot with what its fragment carries and its prop and
+  handler computations, and no state cells;
+- *scopes*: the slots a template's nodes read, each slot a *cell*. A component instance's scope SHALL
+  hold its props and state fields. An expanded placement's scope SHALL hold the cells its fragment
+  carries and the values of its prop computations. A row of a `for` block SHALL hold the item and the index. A
   fragment's scope SHALL hold the slots it captured. A slot a scope does not bind SHALL be read from
   the scope it was created in;
 - *cells*: a value with the revision at which it last changed. A write of a value that is the same as
   the one held, as a host would see it written (the equality cutoff of `reactivity`), SHALL NOT change
   the cell;
-- *blocks*, *component instances* and *provide scopes*, as the requirements below define. A block
-  SHALL be a slot of the tree only where content changes shape.
+- *blocks*, *component instances* and *provide scopes*, as the requirements below define.
 
-Each scope SHALL have an *owner*: the stateful component instance or the expanded placement whose
-body, or a function it called, created it, or the root. An expanded placement is an owner for
-dispatch alone: it names the component that made a handler and the handlers its placement bound, and
-it holds no slot. A fragment SHALL never outlive the scope it was made in: a fragment reaches
+Each scope SHALL have an *owner*: the component instance or expanded placement whose body, or a
+function it called, created it, or the root. A fragment SHALL never outlive the scope it was made in: a fragment reaches
 only content below its maker, since every value that leaves through a state patch, an emitted action
 or a host effect is forced first.
 
@@ -152,14 +159,147 @@ or a host effect is forced first.
 #### Scenario: A keyed row is two slots
 - **WHEN** the jfb rows app renders `for row in table.rows key row.id { <tr class={…}>…{row.id}…{row.label}…</tr> }`
   with 1,000 rows
-- **THEN** each row SHALL be held as its row and one `tr` template instance with three entries, and
-  no block slot
+- **THEN** each row SHALL be held as its row and one `tr` template instance with three value
+  entries, and no block slot
 - **AND** the same app with the row written as `<RowView row={row} selected={row.id == selected} />`,
-  a stateless component, SHALL hold the same two slots per row, with one more entry for `selected`
+  where `RowView` declares no state, SHALL hold three slots per row: the row, the expanded placement
+  and the `tr` instance
+
+### Requirement: A construction that yields a node is a fragment until it is placed
+In the engine, a construction node SHALL yield a *fragment*, and SHALL NOT evaluate any hole, when it is
+the root of an IR template whose derivation (`value-stream`) is a stream template or an authored
+component. A fragment SHALL hold the template, the scope it was made in,
+the values of the slots the template's nodes read that a function call or a loop outside a block
+position bound (its *captures*, in ascending slot index), the overrides written around it where it
+was made (its *around*: the `$env` entries of the provides being evaluated around its node, which
+the handlers its holes make capture), and the overrides stamped on it. A fragment
+SHALL be *placed* when it reaches the result of a computation at a block position, a field of a node
+the session creates, or the root. Placing it SHALL instantiate its template there, in the environment
+of that position, whichever scope made the fragment. A construction
+whose derivation is inline SHALL be evaluated as ordinary evaluation evaluates it, and its value is
+*data*.
+
+An `envContent` node (`nx-ir-format`, "Deferred markup is an `envContent` node behind
+`environment-v4`") SHALL yield the fragment of its body, which is the root of a template of its own
+(`ir-templates`, "An `envContent` node is a hole"). It SHALL NOT be a computation: it is evaluated
+inside the computation that reaches it. Where it is a branch, a loop body, a sequence element or a
+provide body at a block position it SHALL NOT be a block either, as the construction it wraps is
+not. The engine therefore defers every construction that roots a
+template, whether or not the compiler wrapped it, where ordinary evaluation defers only the wrapped
+ones. The two SHALL give the same values, because markup the compiler does not wrap reads no
+environment or is placed where it is written (`environment-values`, "Markup is computed where it is
+placed"). Inside a forced fragment an `envContent` node SHALL capture a markup formula, as ordinary
+evaluation does. A markup formula that data holds, as a host's root argument or forced data can,
+SHALL be placed as the fragment of its markup: its captured locals are the captures, its `$env`
+entries the stamps and its `around` the around.
+
+Any operation that needs what a fragment holds SHALL *force* it first: a member read, a pattern that
+tests fields, a comparison by `==` or `!=`, text conversion and passing it to an external function.
+These are the operations that run a markup formula (`environment-values`, "An operation that reads
+deferred markup computes it where the operation runs"), and the two lists SHALL stay the same. A
+fragment is one item of the type its root constructs, so iteration over a list that holds it,
+counting, indexing, splicing, the presence operators and a pattern that tests no fields SHALL NOT
+force it. A record intrinsic (`apply`, `merge`, `diff`, `changed`) and a pattern compared by
+equality read whole values and run no markup formula. They SHALL force, at every depth, the
+fragments of constructions the compiler did not wrap, which ordinary evaluation evaluates where they
+are written, and SHALL leave the fragment an `envContent` node yielded as it is: `apply` and `merge`
+copy it, and `diff` and such a pattern compare it as markup formulas compare (`value-equality`), by
+computation. Such a fragment SHALL compare as the markup formula ordinary evaluation captures at
+its node, with another such fragment and with a markup formula that forcing captured or a host
+supplied alike, and nothing of either SHALL run. What such a fragment captured SHALL be compared as
+ordinary evaluation holds it: a captured construction the compiler did not wrap is forced first.
+Every value a
+handler returns SHALL be forced at every depth before it is used: a state patch before it is written
+to a state cell, an emitted action before the parent's handler runs, and a host effect before it is
+returned. A state default SHALL be forced the same way when its component instance is created. This
+is the settling `environment-values` requires ("Values written to state, actions and effects are
+settled"), so state, actions and effects hold no fragment and no markup formula. Forcing SHALL
+evaluate the construction as ordinary evaluation does, in the forcing
+computation or handler run, and a computation's record SHALL take its reads. Markup SHALL be forced
+in the environment of the forcing computation, with the fragment's stamps nearer, and the stamps
+SHALL then be put on every fragment and descriptor the result holds, as a run of a markup formula
+applies its stamps. A fragment whose root is a record or a union case SHALL be forced in the
+environment it was made in. A handler made while a fragment is forced SHALL capture the fragment's
+around, as one made by its placed instance does. A forced value is data,
+and a snapshot: it SHALL NOT change when a cell its construction read changes later. Data that holds
+an authored component's descriptor, when it is placed, SHALL place a component instance there, or an
+expanded placement when the component declares no state, with the descriptor's fields as props
+that never change and its `$env` entries as stamps. A check of a fragment against a
+declared type SHALL use the type its root constructs and SHALL NOT force it. A fragment SHALL count
+as one item, SHALL never be empty and SHALL never take a prop's default, which is what
+`environment-values` says of a markup formula ("Markup is computed where it is placed"). Two
+fragments SHALL be
+*the same fragment* when they have the same template of the same module, the same creating scope,
+equal captures compared in ascending slot index, and equal stamped overrides and equal around, each
+compared as two sequences; the engine SHALL use that test, and never forcing, wherever it compares
+cells. A fragment
+that is never placed or forced SHALL never be evaluated, so a failure only its holes would raise is
+not raised.
+
+#### Scenario: Building a fragment reads nothing its holes read
+- **WHEN** a component's items hole is `if open { <Panel text={label} /> }`, and `label` changes while
+  `open` stays `true`
+- **THEN** the `if`'s computation SHALL NOT run again
+- **AND** only the hole that reads `label` SHALL run
+
+#### Scenario: A member read forces a fragment
+- **WHEN** a hole evaluates `pick(<Item label={name} />).label`, where `pick` returns its argument
+- **THEN** the fragment SHALL be forced, the hole's value SHALL be `name`'s value, and the hole's
+  record SHALL hold the read of `name`
+
+#### Scenario: An element carried in an action is a snapshot
+- **WHEN** a row's handler returns `<List.Picked view=<b>{row.name}</b> />`, the parent stores
+  `action.view` in state and places it above the list, and the row's item then gets another `name`
+- **THEN** the stored element SHALL keep the name it had when the handler ran
+- **AND** the flush that follows the item's change SHALL write no op for the stored element
+
+#### Scenario: A fragment that is dropped is not evaluated
+- **WHEN** a hole evaluates `if false { <Item size={1 / zero} /> }`, or builds an `Item` whose `size`
+  hole would fail and returns another value
+- **THEN** the hole SHALL succeed
+
+#### Scenario: A pattern that tests no fields does not force
+- **WHEN** a hole evaluates `present(failing(0))`, where `failing(n)` is
+  `<b tone={env.surface} size={10 / n} />` and `present(piece?: object)` is
+  `if piece is { {} => "none" else => "some" }`
+- **THEN** the hole's value SHALL be `"some"` and the division SHALL NOT run
+
+#### Scenario: A record intrinsic copies deferred markup without running it
+- **WHEN** `tab()` is `<Tab title="t" body={<b>{env.mode}</b>} />`, and a body places
+  `apply(tab(), <Tab.Update title="u" />).body` under `provide env.mode="inner"` from inside
+  `provide env.mode="outer"`
+- **THEN** the `b` SHALL hold `"inner"`, as it does when `tab().body` is placed there
+- **AND** `diff` of two records whose `body` is the same deferred construction with equal captures
+  SHALL report no change, and a hole of that construction that would fail SHALL NOT run
+
+#### Scenario: Deferred markup compares alike in either form
+- **WHEN** `piece()` is `<b>{env.mode}</b>`, `tab()` is a record whose `body` is `piece()`, and
+  `diff` compares a record holding `tab().body`, which forcing `tab()` captured as a markup formula,
+  with one holding `piece()`
+- **THEN** `diff` SHALL report no change, as ordinary evaluation does
+
+#### Scenario: Deferred markup that captured markup written in place compares by what it captured
+- **WHEN** `piece(x)` is `<b class={env.mode}>{x}</b>` and `diff` compares two records that each
+  hold `piece(<i />)`
+- **THEN** `diff` SHALL report no change, as ordinary evaluation does
+
+#### Scenario: A literal pattern runs no deferred markup
+- **WHEN** a list holds `<b tone={env.mode} size={10 / 0} />` and is the scrutinee of
+  `if items is { "a" => "a" else => "other" }`
+- **THEN** the result SHALL be `"other"` and the build SHALL NOT fail
+
+#### Scenario: Equality forces markup where the comparison is
+- **WHEN** `same(piece: Label)` is `provide env.mode="dark" { piece == <Label text="dark" /> }` and a
+  hole evaluates `same(<Label text={env.mode} />)` where `env.mode` is `"light"`
+- **THEN** the hole's value SHALL be `true`
+
+#### Scenario: A state default that holds markup is forced where the component starts
+- **WHEN** a component declares `state { kept:object = <b>{env.mode}</b> }`, is created where
+  `env.mode` is `"light"`, and its body places `kept` inside `provide env.mode="later"`
+- **THEN** the `b` SHALL hold `"light"`
 
 ### Requirement: Every hole is a tracked computation with an equality cutoff
-Each hole of a template instance, other than a prop hole its placement reads as an alias, SHALL be a
-tracked computation (`reactivity`) that evaluates the
+Each hole of a template instance SHALL be a tracked computation (`reactivity`) that evaluates the
 hole's node in the instance's scope and environment with the existing evaluator. It SHALL record the
 cells, environment values and kept derived results it read, at run time, and SHALL run again only when
 one of them changed. A hole's value SHALL be normalized at its field's declared type as the
@@ -169,10 +309,12 @@ write no op and SHALL notify nothing. A hole whose run read no source SHALL neve
 
 The IR holes of one instance SHALL map to computations as follows:
 
-- a value hole or an items hole SHALL be one computation: a *value entry* when the compiler marked
-  it scalar (`ir-templates`), at a block position when its tnode is a stream tnode and it is not
-  scalar, a plain computation that writes a prop cell when its tnode is a stateful authored
-  component, and a *prop entry* or an alias when its tnode is a stateless authored component;
+- on a stream tnode, a value hole or an items hole SHALL be one computation: a value entry when the
+  compiler marked it scalar, and at a block position otherwise;
+- on an authored component's tnode, a value hole or an items hole SHALL be a plain computation that
+  writes a prop cell of the component instance (an items hole giving its part of the content prop),
+  or a prop of the expanded placement as "A stateless component is expanded where it is placed"
+  defines;
 - a spread hole SHALL be one computation that evaluates its bags and gives each field in its field
   list a value or `absent`;
 - a default hole SHALL be one computation in the declaration's frame, after the fields before it. A
@@ -192,15 +334,15 @@ The IR holes of one instance SHALL map to computations as follows:
 - **WHEN** the `rows` corpus program, whose page renders
   `for row in rows { <RowView row={row} selected={row.id == selected} /> }` with `RowView` an authored
   component, holds 1,000 rows, and a dispatch changes `selected` from row `m`'s id to row `n`'s
-- **THEN** the flush SHALL run the 1,000 `selected` prop entries and the `class` value entry of rows
-  `m` and `n`, and no other computation
+- **THEN** the flush SHALL run the 1,000 `selected` prop holes and the `class` hole of rows `m` and
+  `n`, and no other computation
 - **AND** the batch SHALL hold exactly two `SET` ops
 
 #### Scenario: An equal value stops the change
 - **WHEN** a hole `class={if count > 0 { "on" } else { "off" }}` runs again because `count` went from
   `1` to `5`
 - **THEN** it SHALL write no op and SHALL NOT mark anything that read its value
-- **AND** it SHALL be one value entry, since its field is a string, with no if block below it
+- **AND** with the scalar mark it SHALL be one value entry, with no if block below it
 
 #### Scenario: An inline record with two holes is one computation
 - **WHEN** an external component is written `<Chart range=<Range start={lo} end={hi} /> />`, and
@@ -213,7 +355,7 @@ The IR holes of one instance SHALL map to computations as follows:
 
 ### Requirement: `if`, `for`, `provide` and sequences at a block position are blocks
 A *block position* SHALL be: the node of a value or items hole on a stream tnode that the compiler
-did not mark scalar; the body of an authored component, stateful or expanded, or of the root
+did not mark scalar; the body of an authored component, of an expanded placement or of the root
 entrypoint; a branch of an `if` or `ifIs` at a block position; the
 body of a `for` or `forRange` at a block position; the body of an `envProvide` at a block position;
 and each element of an `array` node at a block position. At a block position:
@@ -227,10 +369,15 @@ and each element of an `array` node at a block position. At a block position:
 - a `for` or `forRange` node SHALL be a *for block*, as the next requirement defines;
 - an `envProvide` node SHALL be a *provide scope*, as the requirement on environments defines;
 - an `array` node SHALL be a sequence whose elements' contents follow one another in order;
-- a construction node that the templates section gives a template, alone at the position and not
-  under a branch, SHALL hold its template instance directly as the position's content, with no leaf
-  of its own: the instance SHALL be built when the position is built and dropped when it is dropped,
-  and its own entries SHALL rerun as their inputs change. A row body that is one `tr` is such a node;
+- a construction node whose derivation is a stream template or an authored component, alone at the
+  position (the position is a row body, a component's, expanded placement's or root's body, a
+  branch's body or a provide scope's body, and the node is not an element of an `array`), SHALL be *held directly*: its template instance, component instance or expanded placement
+  SHALL be the position's content, with no leaf, built when the position is built and dropped when
+  it is dropped. The held slot SHALL do what the leaf around it did: when its construction can make
+  a handler or a formula, it SHALL watch the provide scopes around the position and, when one of
+  them changes, write the new around and stamps and mark what captured them, as the leaf's run would
+  have; it SHALL count as the one live item the leaf held. A construction whose derivation is inline
+  (a record or union case built whole) SHALL stay a leaf;
 - any other node SHALL be a *leaf*: one computation whose value is a sequence of items, each a
   fragment or data.
 
@@ -254,6 +401,13 @@ data.
 
 Dropping content SHALL drop its instances, component instances and their state, computations and
 records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
+
+#### Scenario: A held construction follows the provide scope around it
+- **WHEN** a body is `provide env.mode={label} { <Button onTapped=<State.Update seen={env.mode} /> /> }`,
+  so the `Button` construction is held directly, and `label` changes
+- **THEN** the handler SHALL be made again with the new override captured, as it is when a leaf holds
+  the `Button`'s fragment
+- **AND** the batch SHALL be the one a leaf would have written
 
 #### Scenario: A branch that stays selected is kept
 - **WHEN** an items hole is `if items? { <List items={items} /> } else { <Empty /> }`, and `items`
@@ -299,16 +453,14 @@ records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
   `let RowView(row: RowData, selected: boolean) = <tr class={if selected { "danger" } else { "" }}>…</tr>`,
   and `selected` changes
 - **THEN** each row's leaf SHALL run again and give a fragment of the `tr` template, since a call is
-  not a construction node and the leaf is kept
+  not a construction node held directly
 - **AND** every `tr` instance SHALL be kept, and only the two whose `selected` capture changed SHALL
   run their `class` hole, so a selection is 1,000 leaf runs and 2 hole runs
 
 ### Requirement: An authored component is an instance with prop and state cells
-An authored component SHALL be *stateless* when its declaration declares no state, and *stateful*
-otherwise. Placing a fragment of a
-stateless component SHALL be an *expanded placement*, as "A stateless component is expanded where it
-is placed" defines, and SHALL create no component instance. Placing a fragment whose root is a
-stateful authored component SHALL create a *component instance*: a scope
+Placing a fragment whose root is an authored component that declares state SHALL create a *component
+instance*; a component that declares no state is *stateless*, and placing its fragment SHALL be an
+expanded placement ("A stateless component is expanded where it is placed"). A component instance is a scope
 whose prop cells are written by the prop computations of the template that holds it, in the creator's
 scope, and by its own default holes; state cells initialized by the state defaults, evaluated once in
 the instance's scope and environment when it is created and forced at every depth, with nothing they
@@ -327,7 +479,7 @@ component depth of the options, counting itself and every component instance and
 above it, SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth`.
 
 #### Scenario: A prop the body does not read runs nothing
-- **WHEN** `Badge`, which keeps a state field `open`, has a body that reads `label` and not
+- **WHEN** `Badge`, which declares a state field `open`, has a body that reads `label` and not
   `tooltip`, and its parent's `tooltip` hole gives a new value
 - **THEN** the `tooltip` prop cell SHALL change and no computation of `Badge` SHALL run
 - **AND** a handler of `Badge` that captures `tooltip` SHALL be made again, because its computation
@@ -348,11 +500,121 @@ above it, SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth`.
   the value `100`
 
 #### Scenario: A stateless component that renders itself ends at the component depth too
-- **WHEN** `component <Tree n:int /> = <div><Tree n={n + 1} /></div>`, which keeps no state, is the
+- **WHEN** `component <Tree n:int /> = <div><Tree n={n + 1} /></div>`, which declares no state, is the
   root's body under the default options
-- **THEN** the build SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth`,
-  `maxInstanceDepth`, `maxFuel` or `maxStackBytes`, whichever the options reach first, as it does
-  when `Tree` keeps state
+- **THEN** the build SHALL fail at the same event and with the same diagnostic as it does when `Tree`
+  declares a state field it never reads
+
+### Requirement: Every position has an environment, and a provide block is a scope of override cells
+Every computation SHALL run in the environment of its position, which SHALL be, nearest first: the
+overrides of the `envProvide` nodes being evaluated around the read inside the computation itself; the
+provide scopes around the position, inside its instance; the overrides stamped on the instance's
+fragment, last first; then the environment of the position where the fragment was placed, and so on up
+to the root, whose environment is the host's root values, the entry module's provides and the
+declarations' defaults. A read SHALL find its value by the precedence `environment-values` defines,
+with these layers in place of the descriptor chain. All holes of one instance SHALL run in the
+instance's environment, since an `envProvide` is always a hole's node.
+
+A template instance's environment SHALL be its position's whichever scope made its fragment: markup
+reads the environment where it is placed, as `environment-values` requires of ordinary evaluation
+("Markup is computed where it is placed"), and this requirement is that rule for a session. Every
+slot the instance reads SHALL still come from the scope that made the fragment, so a change of the
+maker's state marks only the holes that read it. This is one rule for every fragment whose root is
+an element or a component, however it reached its place: written between a use's tags, held by a
+top-level value, returned by a function, kept in a list or in a record's field, forwarded or
+iterated. A fragment whose root is a record or a union case is data, which is computed where it is
+written: its holes SHALL run in the environment the fragment was made in, wherever it is placed, and
+only the fragments its fields hold SHALL take the environment of the positions they are placed at.
+An expression written in a component use's content or attributes (an `if`, an `if … is`, a `for`, a
+call, a read, text) SHALL be a hole of the scope that wrote the use, evaluated in the environment of
+the use's own position; only the fragments it yields SHALL take the environment of the positions
+they are placed at. No other kind of hole is needed for it.
+
+An `envProvide` at a block position SHALL be a *provide scope*. Each of its overrides SHALL be an
+*override cell* written by a computation of its own that runs outside the scope, in the environment
+and scope of the scope's position, in written order:
+
+- a value override's computation SHALL evaluate the value, check it against the value's type, and
+  write it;
+- a formula override's computation SHALL capture the formula with the locals its node reads, and SHALL
+  read exactly those locals;
+- a bundle override's computation SHALL evaluate the bundle to its entries.
+
+An override cell SHALL change only when the new value, capture or bundle is not the same as the one
+held. A change SHALL mark only the computations under the scope whose last run found a value through
+that cell. A hole of a fragment that another scope made and that is placed under this scope is such
+a computation: it is a reader under the scope around its place, so an override that changes in the
+placing component SHALL mark it, and an override around the position where the fragment was made
+SHALL NOT, since the hole never found a value through that cell. The scope's body SHALL NOT be
+evaluated again because an override changed. An element
+written with `env.` attributes SHALL be a provide scope around the element, as `environment-values`
+defines it.
+
+An `envProvide` that is not at a block position SHALL be evaluated inside its computation as ordinary
+evaluation evaluates it. Its overrides SHALL be stamped, in front of any already there, on every
+fragment its result reaches: the walk SHALL go through sequences and data records and SHALL stop at
+each fragment. A stamped override SHALL be a cell of the instance, component instance or expanded placement when
+the fragment is placed.
+
+A component instance's or expanded placement's body SHALL run in the environment of the place its fragment was placed, with
+the fragment's stamped overrides nearer than the place's. Content a parent built and a child placed
+SHALL therefore read the child's provide scopes around the place, while every slot it reads comes
+from the parent's scope.
+
+#### Scenario: An override that changes runs only its readers
+- **WHEN** `Page` keeps state `mode` and renders
+  `provide env.colorMode={mode} { <Header /> <Body /> }`, only `Header`'s `class` hole reads
+  `env.colorMode`, and a dispatch changes `mode`
+- **THEN** the override's computation SHALL run, and then `Header`'s `class` hole
+- **AND** the provide scope's body, `Body`'s holes and `Header`'s other holes SHALL NOT run
+
+#### Scenario: An override evaluated to the same value stops there
+- **WHEN** a provide scope's override is `env.dense={count > 10}`, and `count` goes from `11` to `12`
+- **THEN** the override's computation SHALL run and the cell SHALL NOT change
+- **AND** no reader of `env.dense` SHALL run
+
+#### Scenario: Content reads the environment where it is placed
+- **WHEN** `Page` renders `<Card><Label text={title} /></Card>`, `Card` renders its content inside
+  `<div env.colorMode=dark>`, and `Label`'s body reads `env.colorMode`, whose default is `light`
+- **THEN** `Label` SHALL read `dark`
+- **AND** a new `title` in `Page` SHALL run the `text` prop hole in `Page`'s scope and nothing of
+  `Card`
+
+#### Scenario: A plain element in content reads the placing component's provide
+- **WHEN** `component <Box content body: Element+ /> = { <div>{provide env.mode="box" { body }}</div> }`
+  and `Page` renders `provide env.mode="page" { <Box><b>{env.mode}</b><Leaf /></Box> }`, where
+  `Leaf`'s body is `<i>{env.mode}</i>`
+- **THEN** the `b` and the `i` SHALL both hold `"box"`
+- **AND** a change of an override of `mode` that `Box` wrote SHALL mark the `b`'s hole, and a change
+  of `Page`'s override SHALL NOT
+
+#### Scenario: A piece held by a top-level value reads each place it is put
+- **WHEN** a module declares `let header = <h1>{env.tone}</h1>` and a body renders
+  `<div>{provide env.tone="a" { header }}{provide env.tone="b" { header }}</div>`
+- **THEN** the two `h1` instances SHALL hold `"a"` and `"b"`
+
+#### Scenario: A record is computed where it is written, and the markup it holds where it is placed
+- **WHEN** `let tab() = <Tab title={env.mode} body=<b>{env.mode}</b> />` is called under
+  `provide env.mode="page"` and its result is placed under `provide env.mode="box"`
+- **THEN** the record's `title` SHALL be `"page"` and its `b` SHALL hold `"box"`
+
+#### Scenario: A choice written in a use's content is the builder's
+- **WHEN** `Page` renders, where `env.mode` is `"page"`,
+  `<Box>{if env.mode == "page" { <b /> } else { <i /> }}</Box>`, and `Box` places its content under
+  `provide env.mode="box"`
+- **THEN** the content SHALL be the `b`
+- **AND** the `if` SHALL be a hole of `Page`'s scope, which runs again when `Page`'s `mode` changes
+  and not when `Box`'s does
+
+#### Scenario: An override written on the use is nearer than the place
+- **WHEN** `Page` renders `<Card><Label env.colorMode=light /></Card>` and `Card` renders its content
+  inside `<div env.colorMode=dark>`
+- **THEN** `Label` SHALL read `light`
+
+#### Scenario: A provide inside an expression stamps the fragments it returns
+- **WHEN** a prop hole is `extra={provide env.locale="fr-FR" { <DateLabel /> }}` and the component
+  places `extra` in its body
+- **THEN** the `DateLabel` instance SHALL read `"fr-FR"` for `env.locale`
 
 ### Requirement: A dispatch runs each handler against its owner and routes what it returns
 `dispatch` SHALL take a dispatch batch (`value-stream`) whole or not at all, and SHALL run its
@@ -369,12 +631,11 @@ nothing. A handler's run SHALL NOT be a tracked computation, and what it reads S
 nowhere. Each value it returns SHALL be handled in order before the next:
 
 - an update record of its owner's state SHALL patch the owner's state cells, field by field, and a
-  field patched to the value it holds SHALL NOT change its cell. An expanded placement has no state:
-  its component declares no state for an update record to name;
+  field patched to the value it holds SHALL NOT change its cell;
 - an action its owner emits, when the owner's emit table holds a handler for it, SHALL run that
   handler to its end, against that handler's own owner, with the action. An expanded placement's emit
-  table SHALL be the handlers its placement bound, read as the placement's handler entries last gave
-  them;
+  table SHALL be the handlers its placement's handler computations last made. An expanded placement
+  holds no state, so no update record names it;
 - any other value SHALL be a host effect, returned with the name of the component that produced it,
   or with none for the root.
 
@@ -425,6 +686,23 @@ with `nx-ir-resource-limit` naming `maxCallDepth`.
   search={action.searchString} /> />` and the host dispatches its token
 - **THEN** `dispatch` SHALL return the `DoSearch` action as an effect with no component name
 
+### Requirement: A component's boundary carries only values, placed output and actions
+A component instance or an expanded placement SHALL exchange with the rest of the session only:
+prop values written to its prop cells or read through its aliases, its body's content placed at one position, emitted actions
+handed to its emit table, and the environment of its place. A component instance SHALL own its state
+cells and its body's computations, and no computation outside it SHALL read its state. The session
+SHALL hold a handler token's side and SHALL write side `0` for every handler. This change SHALL define no transport for a component that lives in
+another process.
+
+#### Scenario: A parent cannot read a child's state
+- **WHEN** a parent's hole runs
+- **THEN** its record SHALL hold no cell of a state field of any component instance other than its
+  own owner
+
+#### Scenario: Handlers are sent with the producer's side
+- **WHEN** a session sends a handler in a field of an external component
+- **THEN** its value SHALL carry side `0`
+
 ### Requirement: Guards are always on
 Every call of the engine that evaluates SHALL run under guards, in every build:
 
@@ -448,9 +726,11 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
   for each row a for block holds, one for each item a leaf holds (a leaf of one value holds one, a
   leaf of a list holds its items, an empty leaf none), realized items' content included; a value
   hole that places several items holds them in its leaf and SHALL count them once, as that leaf's
-  items. A block's own slot, a template instance and a component instance are not counted by it. A
-  value entry SHALL count as the leaf it stands for would: one for each item its value holds, so the
-  counts and where a call meets the limit are as they were before entries.
+  items. A block's own slot, a template instance, a component instance and an expanded placement are not
+  counted by it, except that a slot held directly at a block position counts as the one item its
+  leaf held. A value entry SHALL count the items its value holds, none or one, as the leaf or
+  branch leaf it stands for did, so every count, and the event at which a call meets a limit, is as
+  it was before value entries.
   Each count SHALL rise as the engine creates what it counts and fall as it drops it, and SHALL be
   checked every time it rises, during a build, a flush, a reset or a realization, so that a call
   fails while creating the node, instance or value that takes a count above its limit, and never
@@ -524,9 +804,9 @@ hook, so both builds run the same engine code. The events SHALL be:
 | Event | When | Site |
 | --- | --- | --- |
 | instantiation | a template instance is built | the template |
-| hole run | an entry's, block's, leaf's or override's computation runs, or an `envContent` node is evaluated | the hole, or the node |
+| hole run | a hole's, value entry's, block's, leaf's or override's computation runs, or an `envContent` node is evaluated | the hole, or the node |
 | derived run | a top-level value, default or entry-module provide is evaluated | the declaration |
-| component | a component instance is created, or a stateless component is placed | the component |
+| component | a component instance or an expanded placement is created | the component |
 | call | a `call` or `namedCall` node calls a function | the function |
 | iteration | a `for` or `forRange` body runs once, in a block or not | the for block's own site; else the function whose body holds the loop; else the site of the computation that runs it |
 | key | a for block matches one item's key to a row | the for block's own site |
@@ -536,9 +816,13 @@ A site SHALL be a module identity, a kind (`template`, `hole`, `node`, `componen
 `value`) and an index or name inside the module: the template's index in the templates section, the
 template's index and the hole's index in its hole list, the node's index in the module's node table,
 or the declaration's name. A computation that an IR hole stands for SHALL use the `hole` site: a prop,
-spread, default or handler hole, a value entry or prop entry, and the block or leaf that is the node
-of a value or items hole. A prop that its placement reads as an alias, and a template instance a
-block position holds directly, SHALL be no event beyond the instantiation.
+spread, default or handler hole, a value entry, and the block or leaf that is the node of a value or
+items hole. A value entry's run SHALL be one hole run in place of every hole run today's engine
+charges for the hole's node and every block, leaf and override below it (if blocks, their
+branches' leaves, provide scopes and their overrides); the events its evaluation charges inside (`call`, `iteration`, `derived run`) SHALL be as
+ordinary evaluation charges them. A prop of an expanded placement that it reads as an alias SHALL be no event, and
+a slot held directly at a block position SHALL be no event beyond its own (`instantiation` or
+`component`), for every component, stateful or not, and for the root.
 Every other computation SHALL use the `node` site of its node: a block or leaf nested in a branch, a
 row body or a sequence, the body of a component or of the root entrypoint, an inline record built
 whole, and an override, by its value's node. A check of a record that does
@@ -573,8 +857,8 @@ event, an `envContent` node among them.
 - **THEN** both SHALL write identical batches
 
 #### Scenario: A value-position `if` is one hole run
-- **WHEN** a template holds `class={if row.id == selected { "danger" } else { "" }}` and the
-  selection moves to its row
+- **WHEN** a template holds `class={if row.id == selected { "danger" } else { "" }}`, which the
+  compiler marked scalar, and the selection moves to its row
 - **THEN** the report SHALL hold one hole run at that hole's site and none at a `node` site of either
   branch
 
@@ -616,15 +900,15 @@ built without `metered`.
   report SHALL hold one flush entry for the reload
 
 ### Requirement: A reload keeps a component's state when its state declaration is unchanged
-A reload SHALL match each component instance of the new build to at most one instance of the old
-tree by its *reload path*: from the root, one step for each component instance or expanded placement
-that encloses it and one for itself, each step holding the component's module identity and declared
-name, the keys of every keyed `for` row between the enclosing step and this one, outermost first, and
-the number of instances and expanded placements of the same component with the same keys that come
-before it under the same enclosing step, in tree order. An expanded placement SHALL be a step as a
-stateless component's instance was, so a stateful component keeps the path it had when the
-components above it kept instances, and a component that gains or loses its state block across a
-reload is matched by the same path. Elements, blocks and unkeyed rows between two instances SHALL NOT be part
+In this requirement an *instance* SHALL mean a component instance or an expanded placement. A reload
+SHALL match each instance of the new build to at most one instance of the old
+tree by its *reload path*: from the root, one step for each instance that encloses it and
+one for itself, each step holding the component's module identity and declared name, the keys of
+every keyed `for` row between the enclosing instance and this one, outermost first, and the number
+of instances of the same component with the same keys that come before it under the same enclosing
+instance, in tree order. An expanded placement SHALL be a step exactly where the component instance
+of a stateless component was one, so every path is the one it was before expanded placements, and a
+component that gains or loses its state across a reload is matched by the same path. Elements, blocks and unkeyed rows between two instances SHALL NOT be part
 of the path. Instances under a realized item SHALL take no part: they have no reload path, carry no
 state and count in no ordinal. A matched instance SHALL keep its whole state when its component's
 state declaration is unchanged and every kept value passes the value check; otherwise the instance
@@ -709,3 +993,37 @@ initial state.
 - **WHEN** a `Counter` holding `count` equal to `3` is reloaded with the same program and the reset-all
   option
 - **THEN** the instance SHALL hold its initial state, and the report's `all` SHALL be `true`
+
+### Requirement: A reload reports every instance that started over
+In this requirement an *instance* SHALL mean a component instance or an expanded placement. A
+reload's report SHALL hold `all`, a boolean that is `true` only when the reset-all option was
+given, and three lists, empty when `all` is `true`: `changed`, the matched instances that held state
+whose state declaration changed or whose kept value failed the value check; `below`, the matched
+instances that held state and started over only because an instance above them is in `changed` or
+`below`; and `unmatched`, the old instances that held state and that no new instance took. An
+instance holds state when its component declares at least one state field in the old program or in
+the new one, so the root of every reset is in `changed`. Instances with no state, instances new in
+the new program and instances under a realized item SHALL NOT be listed. `changed` and `below` SHALL
+be in the new build's tree order and `unmatched` in the old tree's. Each entry SHALL be an object `{
+"component", "module", "path" }`: the declared name, the identity of the declaring module, and the
+reload path written out, each step as the component's name (written `module::Name` only when two
+linked modules declare that name), then its keys, if any, in brackets, comma-separated and outermost
+first, each written as `identity::signature` writes a key, then `#` and the ordinal, steps joined by
+`/` from the root's component down, as in `Page#0/TodoList["a"]#0`. The report SHALL be kept with
+the session: it answers for the last successful reload, and an undone reload SHALL restore the
+report the session held before it, or none.
+
+#### Scenario: A note from the report
+- **WHEN** a page's `TodoList` keyed `"a"` under `Page` adds a state field in a reload
+- **THEN** `changed` SHALL hold `{ "component": "TodoList", "module": <its module>, "path":
+  "Page#0/TodoList[\"a\"]#0" }`
+
+#### Scenario: A stateless component that gains state
+- **WHEN** a stateless `Panel` places a `Counter` at `3`, and the program is reloaded with a `Panel`
+  that declares a state field
+- **THEN** the report SHALL name the `Panel` in `changed` and the `Counter` in `below`, and the
+  `Counter` SHALL hold its initial state
+
+#### Scenario: The report after an undone reload
+- **WHEN** a session that was never reloaded is reloaded, and the reload is undone
+- **THEN** the session SHALL report no reload

@@ -31,7 +31,9 @@ created in 5.5 ms against 7.0: about 0.5 KB a block slot.
 **Goals:**
 
 - A `RowView`-style stateless component costs what the same markup written inline costs.
-- The inline row holds two slots (its row and its `tr` instance) and three entries.
+- The inline row holds two slots (its row and its `tr` instance) and three value entries; the
+  `RowView` row holds three (its row, the expanded placement and the `tr` instance), against nine
+  slots and two prop cells today.
 - Batches, values, diagnostics, handler tokens and dispatch results unchanged for every well-formed
   image; fuel and meter counts change by one stated rule, in both runtimes in one change.
 - The owner's Mac gates of D8.
@@ -42,26 +44,30 @@ created in 5.5 ms against 7.0: about 0.5 KB a block slot.
 - A change to NX semantics: state stays immutable values changed by update records.
 - Any host API, C ABI, wasm ABI or value-stream change.
 - The two build variants of D9, which this design leaves room for but does not build.
+- Marking without reader lists (a dirty bitmask per instance or per holder). The review found it
+  undefined for reads that cross rows, which is the jfb selection (the page's `selected` read by
+  1,000 rows), and it adds marks that the journal, rollback and undo would have to carry. It stays
+  under *Later* (D10 of `add-typescript-session`), now with that problem stated.
 
 ## Decisions
 
-### D1. Holders hold cells; everything else hangs off a holder
+### D1. Cells stay with the slots that own them; everything else hangs off them
 
-The root, stateful component instances, loop rows and realized items are *holders*: the only slots
-with cells that inputs, dispatches or loops write. This is Solid's owner model (a `mapArray` row is
+The root, component instances, loop rows and realized items are the slots with cells that inputs,
+dispatches or loops write. (The first draft called them *holders*; the main spec already uses that
+word for the stress oracles, so the deltas do not.) This is Solid's owner model (a `mapArray` row is
 a root, a component is a function call that leaves its bindings with the nearest root), kept inside
 NX's own tree so that fork, journal, reload and undo work as they do. The word *owner* keeps its
-current meaning (the component a handler runs against), so the spec says *holder* for the new idea.
+current meaning (the component instance or expanded placement a handler runs against).
 
 ### D2. Stateless means "declares no state"
 
 A component that declares no state has nothing an instance keeps that its placement does not. The
 other conditions D10 named do not need an instance:
 
-- a `provide` at the body's top level is a provide scope block, which works under any holder;
-- a descriptor that carries `$env` entries is the one case that needs a slot to hold them, and it
-  keeps a component instance (spec: "A fragment that carries `$env` entries SHALL be placed as a
-  component instance");
+- a `provide` at the body's top level is a provide scope block, which works under a placement as it does under an instance;
+- a descriptor that carries `$env` entries needs somewhere to keep them, and the expanded placement
+  is a slot (D3), so it keeps them as a component instance does;
 - NX has no lifecycle handlers; "lifecycle" in the specs is the bare component lifecycle API.
 
 Alternative considered: expand at compile time (inline the body into the caller's template). Rejected:
@@ -70,63 +76,110 @@ second mechanism, and the templates section would grow with every placement. Exp
 keeps one template per declaration, which is what `ir-templates` and the stream's template table
 assume.
 
-### D3. Props: alias, static entry or prop entry
+### D3. An expanded placement is a slot without state
 
-A prop is the cheapest of three forms the compiler and the image allow:
+A first draft gave the placement no slot at all, its props as entries "on the placing instance". The
+review showed there is often no placing instance (a construction that is its own template's root,
+placed by a row's leaf; a fragment a function returns; a descriptor in data) and that a placement
+must keep what its fragment carries: the creating scope, captures as cells, stamps, around, `$env`
+entries, prop computations and the emit table, and be an owner, a reload step and a level of the
+component depth. So it is a slot: a component instance minus its state cells. Its body is a block
+position as a component's is, and a body that is one construction is held directly, with no block
+between (D4). What goes away for `RowView` is the state cells, the body block (its body is one
+`tr`), the row body's leaf and, with the alias, the `row` prop computation and its cell. An alias
+mark on a tnode the engine evaluates whole has no effect, so one prop never has two forms.
+
+### D3a. Props: alias, static entry, prop computation or whole evaluation
+
+A prop is the cheapest form the compiler and the image allow:
 
 - *alias*: the argument is a bare read whose static type is the prop's declared type (the compiler's
   mark, bit 1). No computation; a read of the prop reads the source cell, and the source cell's
-  readers include the body's entries. `row={row}` is this.
+  readers include the body's computations. `row={row}` is this.
 - *static entry*: as today.
-- *prop entry*: a tracked computation with the equality cutoff, which keeps today's semantics where
+- *prop computation*: a tracked computation with the equality cutoff, which keeps today's semantics where
   a prop changed value but the body should not rerun (`selected={row.id == selected}` runs 1,000
   times on a selection and marks only the two rows whose value changed).
+- *whole evaluation*: a tnode the engine evaluates whole today (a spread, a conditional default, a
+  default that reads a later slot, a prop with several entries) stays one computation on the
+  placement that gives every prop, the emits and the `$env` entries, charged as today.
 
-Alternative considered: no prop entries, the argument expression substituted into each hole that
+Alternative considered: no prop computations, the argument expression substituted into each hole that
 reads it (Solid's getters). Rejected: it changes the equality cutoff (a selection would rerun 1,000
-`class` entries' reads of a recomputed boolean rather than 1,000 cheap entries and two real reruns),
+`class` value entries over a recomputed boolean rather than 1,000 cheap prop computations and two
+real reruns),
 and the counts would depend on how many holes read a prop.
 
-An alias skips normalization, which an untrusted image could abuse; both runtimes check the value at
-the prop's type when the cell is first read and when it changes (`nx-ir-templates-alias`). The check
-is a walk only for records and lists; whether its cost eats the gain on large row records is open
-question 2.
+An alias skips normalization, which an untrusted image could abuse. The first draft checked values at
+run time; the review pointed out that the check had no place in the call order and cost about what
+it saved. Decision: the alias claim is a statement about declared types, which the image holds, so
+both runtimes check it when linking (`nx-ir-templates-link`), as `ir-templates` already checks a
+template's assumptions about linked declarations. The mark is limited to sources whose declared type
+the image names: a parameter, prop or state field, or the item or index of a `for` over such a read
+or a member path from one.
 
-### D4. Entries in place of block slots
+### D4. Value entries in place of block slots, and constructions held directly
 
-A template instance holds its holes' computations as entries in arrays, in hole-list order. The
-compiler's *scalar* mark (bit 0) says a hole's value is never placed content, so the runtime can
-evaluate an `if` or `for` inside it as ordinary evaluation does and write one op, with no if block,
-no branch leaf and no content list. A construction alone at a block position (a row body that is one
-`tr`) holds its template instance directly, since the leaf around it would always keep it.
+The compiler's *scalar* mark (bit 0) says a hole's value is one scalar and never placed content. It is
+allowed only on element tnodes, which a reader can tell by their `shape`; whether a record or union
+case tnode is a stream tnode depends on the session's schema, which the readers do not have (review
+RF16), so external components' and records' holes are not marked in this change. A field that a
+spread also sets is not marked, since its value merges several sources, and neither is a value
+hole's field that a second hole sets; items holes at different positions of one content field are
+marked each on its own. The
+mark is narrowed to the shapes where a whole evaluation writes exactly the op a block writes today,
+so batches cannot change (review RF1): a value hole of a single-valued field (every change is one
+`SET`, even when an `if` changes branch), and an items hole whose node is not block-forming and is
+exactly one scalar (a leaf of one item today, every change one `LIST_SET`). A scalar `if` in element
+content is not marked, because today's if block writes a `LIST_SPLICE` when it changes branch, and a
+keyed `for` of strings is not marked, because it writes moves and checks keys. A value entry lives in
+the instance in hole-list order and is no slot.
+
+A construction alone at a block position whose derivation is a stream template or an authored
+component is held directly: its instance or placement is the position's content, with no leaf. The
+leaf did more than keep the instance (review RF8): for a construction that can make a handler or a
+formula it watched the provide scopes around it and carried the new around and stamps on a rerun.
+The held slot takes over that job, and counts as the one live item the leaf held (RF7), so neither
+batches nor live item counts change. Inline derivations (records built whole) stay leaves.
 
 Block slots remain for content that changes shape: content `if`s with elements (a kept branch keeps
 its instances' state), for blocks, provide scopes, sequences and leaves of items.
 
-### D5. Exact entries keep no reader lists
+### D5. Reader lists stay; the TypeScript deferral covers value entries
 
-Part C1 of `add-typescript-session` already derives, per hole, whether its reads are static
-(*exact*). Here an exact entry keeps no list of cells it read and a cell keeps no list of exact
-readers; a write sets a bit in its holder's dirty set for each entry that the derivation says reads
-the cell (one table per template, shared by every instance). The flush still visits marked entries in
-today's pre-order (D10's concern was that a bitmask would change that order; it does not, because
-the bit only marks and the visit order is the tree's), so op order and fuel stop points are pinned by
-the corpus as today. Entries that read the environment, kept results or dynamic cells keep records.
+Cells keep their reader lists (part C3 already made them exact-size short lists). Marking without
+them is left for later (Non-Goals). What the TypeScript engine needs is its part C3 deferral for the
+new shape: today it defers an if block's exact condition and a one-item leaf (`runsToSame`), and the
+jfb `class` becomes a value entry whose node is an `if` with an exact condition and literal branches.
+The engine evaluates the condition over the old and new value, as it does for the block, and charges
+the owed run; counts are those of the run, so this is a TypeScript optimization under "TypeScript
+session optimizations change no output", not a rule change. Rust runs the entry.
 
 ### D6. One counting rule, written again once
 
-Counts change only as the spec's "Expansion and entries change no batch and are charged by one new
-rule" lists: an alias and a directly held instance are no event, a value entry is one hole run where
-an if block and its branch's leaf were two, and `component` is charged per placement, expanded or
-not (it bounds recursion the same way and keeps the event's meaning for tooling). The Rust runtime
+Counts change only as the Meter requirement states, event by event:
+
+| Today | After |
+| --- | --- |
+| a scalar hole's block or leaf run, plus every block, leaf and override run below it (if blocks, branch leaves, provide scopes and their overrides) | one hole run at the hole's site |
+| `call`, `iteration`, `derived run` inside a scalar hole | unchanged (ordinary evaluation; the narrowed mark admits no block-level `for`) |
+| a prop computation of an expanded placement's prop marked alias, on a tnode not evaluated whole | no event |
+| a prop computation of any other prop (a component instance's props included), a whole evaluation | unchanged |
+| the leaf run of a construction alone at a block position (charged today for a component's or the root's body) | no event, for stateful components and the root too |
+| `component` for a component instance | `component` for a component instance or an expanded placement (decision, was open question 1: it bounds recursion the same way and keeps the event's meaning for tooling) |
+| `instantiation`, `key`, `handler run`, live item counts | unchanged |
+
+The Rust runtime
 writes the goldens again; the TypeScript runtime must match them before the change merges. Batches
 are checked byte-identical against the goldens before the rewrite, which is the strongest oracle the
 change has.
 
 ### D7. Order of work
 
-1. The compiler marks and both readers (no behavior change: unmarked and marked images run alike).
-2. Rust engine: holders, expanded placements, entries, dirty sets; goldens written again.
+1. The compiler marks, the required feature `template-marks-v1`, both readers and the link check.
+   Marked images are refused by runtimes released before this change, by the feature's name (review
+   RF13); unmarked images run as today.
+2. Rust engine: expanded placements, value entries, held constructions; goldens written again.
 3. TypeScript engine to match the new goldens.
 4. Bench and gates on the owner's Mac.
 
@@ -142,8 +195,9 @@ Run on the owner's Mac with `bench-jfb.mjs --gate --apps react,solid,nx-wasm,nx-
 2. `nx-sink-rowview` within 5% of `nx-sink` on every row, and on the JS heap.
 3. JS heap after 1,000 rows reported against React's 4.65 MB; expected about 5.3 to 5.8 MB, the rest
    being compiled engine code (stage 5's work). A target, not a gate.
-4. No row of the nine slower than `2026-12-11-2.json` by more than 3%; `nx-wasm` (Rust) gets the
-   same check against its own column.
+4. No row of the nine slower than a baseline run of `main` in the same session, on the same machine,
+   by more than 3% (review RF14: a file from another day drifts more than that); `nx-wasm` (Rust) gets
+   the same check against its own column.
 
 A gate that misses is put to the owner in writing in *As built*, as before.
 
@@ -152,7 +206,7 @@ A gate that misses is put to the owner in writing in *As built*, as before.
 Both are build-time specializations, like the guarded and metered builds, not redesigns:
 
 - *Direct DOM, no stream.* With compiled hole bodies (stage 5), a client-only build can write the
-  DOM from the entries and skip the op log and its replay. The stream stays the specification of what
+  DOM from value entries and holes and skip the op log and its replay. The stream stays the specification of what
   happens; the build is tested as `DomSink` is, node by node against `DomApplier` after every step.
   It applies only to client components: server components, workers and the wasm engine keep the
   stream at their boundary.
@@ -162,19 +216,20 @@ Both are build-time specializations, like the guarded and metered builds, not re
   dispatch that leaves no trace, so it suits production clients and not the previewer or tools.
 
 Nothing in D1 to D6 depends on the stream or on rollback in a way these builds would have to undo:
-entries are what both would run, and holders are where both would keep state.
+value entries and placements are what both would run, and the slots with cells are where both would keep state.
 
 ## Risks / Trade-offs
 
-- [Prop entries add a computation that the component instance had as a prop computation, so
-  `selected`-style props save less than aliases] → measured by the `RowView` gate; the instance,
-  body block and cells are still gone.
-- [A wrong compiler mark] → both marks are checked at run time with their own diagnostics; the
-  corpus gains refused images for each.
+- [`selected`-style props keep their computation, so they save less than aliases] → measured by the
+  `RowView` gate; the state cells, body block, leaf and alias props are still gone.
+- [A wrong compiler mark] → the alias mark is checked at link time, the scalar mark at run time,
+  each with its own diagnostic; the corpus gains refused images for each.
+- [The compiler has no expression types where the extractor runs] → the extractor gets the types
+  it needs from the type checker (task 1.1); where a type is unknown, no mark is set.
 - [Reload paths must count expanded placements] → the spec keeps a step per placement; reload
   scripts in the corpus cover a stateful component under a stateless one, and a component that gains
   state across a reload.
-- [Devtools and Visual lose the stateless component as a live node] → entries keep their sites, and
+- [Devtools and Visual lose the stateless component as a live node] → value entries and placements keep their sites, and
   `sourceTree` and value origins already name the placement; nothing reads component instances for
   stateless components today.
 - [Golden churn] → one rewrite, from Rust, with a script that lists which scripts' counts moved and
@@ -182,19 +237,20 @@ entries are what both would run, and holders are where both would keep state.
 
 ## Migration Plan
 
-No host migration: no API, ABI or stream change. Images built before the change run with blocks and
-prop entries (no marks) and give the same batches; their fuel counts follow the new rule for what
-they do use (instance-free placements apply to them too, since statelessness is read from the
-declaration).
+No host API, ABI or stream change. Images built before the change carry no mark and run with blocks
+and prop computations, with the same batches; expanded placements and held constructions apply to
+them too, since they are read from the declaration and the node, so their fuel counts follow the new
+rule. Images built after the change carry `template-marks-v1` when they have a mark, and runtimes
+released before it refuse them by that name: hosts upgrade the runtime with the compiler, as for
+every earlier required feature.
 
 ## Open Questions
 
-1. Should `component` events for expanded placements be charged (D6 says yes, for recursion and
-   tooling), or should an expanded placement be free, as a function call's fragment is?
-2. Is the alias check (D3) cheap enough on rows with large records, or should a link-time check of
-   the source's declared type replace it where the source is a parameter, prop or state field?
-3. Should a value entry also cover a record-valued hole with no content inside (an inline `Range`),
-   which today is one computation over a whole record? It already has no block of its own; the
-   question is only whether the scalar mark should name it.
-4. Should the `RowView` app stay a permanent column of the jfb harness and the CI DOM performance
-   check, or only for this change's gate?
+Decided after the review (were open questions 1 to 3): `component` is charged per placement (D6);
+the alias claim is checked at link time (D3a); record-valued holes are not scalar in this change
+(an inline record is already one computation with no block of its own; widening the mark would
+change its definition and the goldens again).
+
+1. Should the `RowView` app stay a permanent column of the jfb harness and of the CI DOM performance
+   check, or only for this change's gate? Recommended: permanent, since most real apps write rows as
+   components.
