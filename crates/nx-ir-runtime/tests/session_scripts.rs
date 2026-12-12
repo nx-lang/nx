@@ -383,6 +383,13 @@ fn run_every_session_script() {
     for path in &on_disk {
         let script: Json =
             serde_json::from_str(&fs::read_to_string(path).expect("a script")).expect("a script");
+        // A script tuned to a fuel count is compared once its limit is tuned again.
+        if std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some()
+            && script["options"].get("maxFuel").is_some()
+        {
+            println!("tuned to fuel: {}", path.display());
+            continue;
+        }
         let (stream, expected) = run(&corpus, &script);
         if expected["start"]["batch"] == json!(true) {
             built += 1;
@@ -407,7 +414,15 @@ fn run_every_session_script() {
         );
         let recorded = fs::read_to_string(&expected_path)
             .unwrap_or_else(|error| panic!("{}: {error}", expected_path.display()));
-        if cfg!(feature = "metered") {
+        if std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some() {
+            let recorded: Json = serde_json::from_str(&recorded).expect("the expectations");
+            assert_eq!(
+                pretty(&without_counts(recorded)),
+                pretty(&without_counts(expected.clone())),
+                "{}",
+                expected_path.display()
+            );
+        } else if cfg!(feature = "metered") {
             assert_eq!(recorded, pretty(&expected), "{}", expected_path.display());
         } else {
             let recorded: Json = serde_json::from_str(&recorded).expect("the expectations");
@@ -421,6 +436,21 @@ fn run_every_session_script() {
     }
     println!("{built} session scripts built and {failed} failed as recorded");
     assert!(built >= 15, "only {built} scripts built");
+}
+
+/// What a run recorded, without its fuel and meter counts: what a change of the counting rule
+/// leaves as it was (`NX_COMPARE_WITHOUT_COUNTS`).
+fn without_counts(recorded: Json) -> Json {
+    let mut recorded = without_meter(recorded);
+    if let Some(start) = recorded["start"].as_object_mut() {
+        start.remove("fuel");
+    }
+    for step in recorded["steps"].as_array_mut().into_iter().flatten() {
+        if let Some(step) = step.as_object_mut() {
+            step.remove("fuel");
+        }
+    }
+    recorded
 }
 
 /// A script's batches do not depend on what ran before it in the process.
@@ -495,6 +525,28 @@ fn record_the_identity_paths() {
     for path in scripts_on_disk() {
         let script: Json =
             serde_json::from_str(&fs::read_to_string(&path).expect("a script")).expect("a script");
+        let name = path
+            .file_name()
+            .expect("a script's name")
+            .to_string_lossy()
+            .trim_end_matches(".json")
+            .to_string();
+        let program = script["program"].as_str().expect("program").to_string();
+        // A script tuned to a fuel count is compared once its limit is tuned again.
+        if std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some()
+            && script["options"].get("maxFuel").is_some()
+        {
+            let recorded: Json = serde_json::from_str(
+                &fs::read_to_string(identity_root().join(format!("{program}.json")))
+                    .expect("the identity record"),
+            )
+            .expect("the identity record");
+            programs
+                .entry(program)
+                .or_default()
+                .insert(name.clone(), recorded[&name].clone());
+            continue;
+        }
         let mut entries: Vec<Json> = Vec::new();
         let mut last = None;
         run_watched(&corpus, &script, &mut |step, session| {
@@ -506,14 +558,8 @@ fn record_the_identity_paths() {
                 last = Some(found);
             }
         });
-        let name = path
-            .file_name()
-            .expect("a script's name")
-            .to_string_lossy()
-            .trim_end_matches(".json")
-            .to_string();
         programs
-            .entry(script["program"].as_str().expect("program").to_string())
+            .entry(program)
             .or_default()
             .insert(name, json!(entries));
     }

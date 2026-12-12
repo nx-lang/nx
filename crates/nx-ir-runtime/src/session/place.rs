@@ -9,7 +9,7 @@ use super::engine::{
 use super::identity::signature;
 use super::live::{
     Block, BlockKind, Cell, CellRef, Comp, CompRef, Component, Ctx, FieldRef, Id, Instance, Item,
-    Kind, Made, Placed, Plain, Row, ROOT,
+    Kind, Made, Placed, Plain, Row, PENDING, ROOT,
 };
 use super::meter::{Meter as _, Site, SiteKind};
 use super::options::{MAX_INSTANCE_DEPTH, MAX_LIVE_ITEMS, MAX_LIVE_NODES};
@@ -285,13 +285,8 @@ impl<'p> Engine<'p> {
                         }
                     }
                 }
-                let child = self.new_block(id, self.child_spec(&spec, *body, false));
-                if let Some(block) = self.live.borrow_mut().block_mut(id) {
-                    if let BlockKind::Provide { body, .. } = &mut block.kind {
-                        *body = Some(child);
-                    }
-                }
-                self.fill(machine, child)?;
+                let child =
+                    self.build_position(machine, id, self.child_spec(&spec, *body, false))?;
                 let (len, listed) = (self.block_len(child), self.block_listed(child));
                 if let Some(block) = self.live.borrow_mut().block_mut(id) {
                     block.len = len;
@@ -347,14 +342,13 @@ impl<'p> Engine<'p> {
         spec: &Spec,
         taken: Option<u32>,
     ) -> Result<()> {
-        let body = taken.map(|branch| self.new_block(id, self.child_spec(spec, branch, false)));
         if let Some(block) = self.live.borrow_mut().block_mut(id) {
-            block.kind = BlockKind::If { taken, body };
+            block.kind = BlockKind::If { taken, body: None };
             block.len = 0;
             block.listed = true;
         }
-        if let Some(body) = body {
-            self.fill(machine, body)?;
+        if let Some(branch) = taken {
+            let body = self.build_position(machine, id, self.child_spec(spec, branch, false))?;
             let (len, listed) = (self.block_len(body), self.block_listed(body));
             if let Some(block) = self.live.borrow_mut().block_mut(id) {
                 block.len = len;
@@ -516,11 +510,7 @@ impl<'p> Engine<'p> {
         self.items_alive(1)?;
         let site = spec.site.unwrap_or_else(|| self.metering().site());
         machine.metered(cx, Some(spec.node), |meter| meter.iteration(site))?;
-        let body = self.new_block(row, self.child_spec(spec, for_node.body, true));
-        if let Some(row) = self.live.borrow_mut().row_mut(row) {
-            row.body = Some(body);
-        }
-        self.fill(machine, body)?;
+        self.build_position(machine, row, self.child_spec(spec, for_node.body, true))?;
         Ok(row)
     }
 
@@ -605,23 +595,21 @@ impl<'p> Engine<'p> {
         }
     }
 
+    /// How many items of the stream the content at a block position is.
     pub(crate) fn block_len(&self, id: Id) -> u32 {
-        self.live.borrow().block(id).map_or(0, |block| block.len)
+        self.live.borrow().len_of(id)
     }
 
+    /// Whether the content at a block position is a list whatever it holds.
     pub(crate) fn block_listed(&self, id: Id) -> bool {
-        self.live
-            .borrow()
-            .block(id)
-            .is_none_or(|block| block.listed)
+        self.live.borrow().listed_of(id)
     }
 
     pub(crate) fn row_len(&self, id: Id) -> u32 {
         let live = self.live.borrow();
         live.row(id)
             .and_then(|row| row.body)
-            .and_then(|body| live.block(body))
-            .map_or(0, |block| block.len)
+            .map_or(0, |body| live.len_of(body))
     }
 
     /// The declared field a template names.
@@ -810,8 +798,7 @@ impl<'p> Engine<'p> {
                 let live = self.live.borrow();
                 live.component(*id)
                     .and_then(|component| component.body)
-                    .and_then(|body| live.block(body))
-                    .map_or(0, |block| block.len)
+                    .map_or(0, |body| live.len_of(body))
             }
             _ => 1,
         }
@@ -978,18 +965,33 @@ impl<'p> Engine<'p> {
         }
         let next = {
             let live = self.live.borrow();
-            let Some(block) = live.block(id) else {
+            let Some(slot) = live.get(id) else {
                 return;
             };
-            match &block.kind {
-                BlockKind::Leaf { items } => {
-                    Next::Items(items.iter().map(|item| item.placed.clone()).collect())
+            let block = match &slot.kind {
+                Kind::Block(block) => Some(block),
+                _ => None,
+            };
+            match (&slot.kind, block.map(|block| &block.kind)) {
+                // A construction held directly at the position.
+                (Kind::Instance(instance), _) => {
+                    out.push(Sv::Node(instance.base));
+                    return;
                 }
-                BlockKind::If { body, .. } | BlockKind::Provide { body, .. } => {
-                    Next::Blocks(body.iter().copied().collect())
+                (Kind::Component(component), _) => {
+                    Next::Blocks(component.body.into_iter().collect())
                 }
-                BlockKind::Seq { elements } => Next::Blocks(elements.clone()),
-                BlockKind::For { rows } => Next::Rows(rows.clone()),
+                (_, None) => return,
+                (_, Some(kind)) => match kind {
+                    BlockKind::Leaf { items } => {
+                        Next::Items(items.iter().map(|item| item.placed.clone()).collect())
+                    }
+                    BlockKind::If { body, .. } | BlockKind::Provide { body, .. } => {
+                        Next::Blocks(body.iter().copied().collect())
+                    }
+                    BlockKind::Seq { elements } => Next::Blocks(elements.clone()),
+                    BlockKind::For { rows } => Next::Rows(rows.clone()),
+                },
             }
         };
         match next {
@@ -1310,11 +1312,14 @@ impl<'p> Engine<'p> {
                 base: NONE,
                 plain: Vec::new(),
                 holes: Vec::new(),
+                entries: Vec::new(),
+                held: None,
                 realized: Vec::new(),
                 keyed: Vec::new(),
             })),
         );
         self.number(id, owner);
+        self.adopt(id, owner);
         debug_assert!(!self.holds_mark(id), "new computations of a marked slot");
         if let Some(instance) = self.live.borrow_mut().instance_mut(id) {
             instance.plain = (0..info.plain.len())
@@ -1353,6 +1358,10 @@ impl<'p> Engine<'p> {
                 if at <= first || feeds {
                     run(plain, &mut ran)?;
                 }
+            }
+            if info.holes.get(index).is_some_and(|hole| hole.scalar) {
+                self.build_entry(machine, id, info, index)?;
+                continue;
             }
             let block = self.hole_block(machine, id, info, index)?;
             if let Some(instance) = self.live.borrow_mut().instance_mut(id) {
@@ -1402,6 +1411,9 @@ impl<'p> Engine<'p> {
         let Some(hole) = info.holes.get(index) else {
             return Sv::Absent;
         };
+        if let Some(value) = self.entry_value(instance, hole, index) {
+            return value;
+        }
         let (block, unset) = {
             let live = self.live.borrow();
             let Some(found) = live.instance(instance) else {
@@ -1836,10 +1848,13 @@ impl<'p> Engine<'p> {
                 emits: vec![None; component.emits.len()],
                 plain: Vec::new(),
                 carried: Vec::new(),
+                aliases: Vec::new(),
                 body: None,
+                held: None,
             })),
         );
         self.number(id, owner);
+        self.adopt(id, owner);
         Ok(id)
     }
 
@@ -1898,15 +1913,34 @@ impl<'p> Engine<'p> {
                 self.set_props(machine, id, &descriptor)?;
             }
             Props::Holes(holes) => {
+                // An expanded placement reads each prop the compiler marked an alias from the
+                // cell its hole's node reads: no computation, normalized nowhere.
+                let aliases = self.aliases(machine, id, (module, index), holes, fragment)?;
+                let alias_hole = |hole: usize| {
+                    holes.props.iter().zip(&aliases).any(|(parts, alias)| {
+                        alias.is_some() && parts.only_hole() == Some(hole as u32)
+                    })
+                };
                 // The holes the construction wrote run first, then each default as its prop is
                 // reached, since a default may read the props before it. That is the order of
                 // the IR template's hole list.
+                if let Some(found) = self.live.borrow_mut().component_mut(id) {
+                    found.aliases = aliases.clone();
+                }
                 for index in 0..computations {
-                    if !holes.holes.get(index).is_some_and(|hole| hole.default) {
+                    if !holes.holes.get(index).is_some_and(|hole| hole.default)
+                        && !alias_hole(index)
+                    {
                         self.run_prop(machine, id, holes, index)?;
                     }
                 }
                 for (prop, parts) in holes.props.iter().enumerate() {
+                    if aliases.get(prop).is_some_and(Option::is_some) {
+                        if let Some(found) = self.live.borrow_mut().component_mut(id) {
+                            found.props.push(Cell::new(Value::empty()));
+                        }
+                        continue;
+                    }
                     if let Some(default) = holes.default_of(parts) {
                         self.run_prop(machine, id, holes, default)?;
                     }
@@ -2354,29 +2388,26 @@ impl<'p> Engine<'p> {
         };
         let site = Site::new(module, SiteKind::Component, index);
         machine.metered(cx, None, |meter| meter.component(site))?;
-        let block = self.new_block(
-            id,
-            Spec {
-                module,
-                declaration: index,
-                node: body,
-                site: Some(Site::new(module, SiteKind::Node, body)),
-                within: None,
-                body: true,
-                ctx: Ctx {
-                    hint: Declared::Any,
-                    ns,
-                    field: None,
-                    result: None,
-                    items: false,
-                },
+        let spec = Spec {
+            module,
+            declaration: index,
+            node: body,
+            site: Some(Site::new(module, SiteKind::Node, body)),
+            within: None,
+            body: true,
+            ctx: Ctx {
+                hint: Declared::Any,
+                ns,
+                field: None,
+                result: None,
+                items: false,
             },
-        );
-        if let Some(component) = self.live.borrow_mut().component_mut(id) {
-            component.body = Some(block);
-        }
+        };
+        // The body's position stands named before its content is built, so the state defaults
+        // read the environment of the body.
+        self.live.borrow_mut().set_child(id, Some(PENDING));
         let scope = self.live.borrow().scope_ref(id, true);
-        let environment = self.environment_of(block, false);
+        let environment = self.environment_under(Some(id), PENDING);
         // State is data: every fragment and markup formula a state default holds is evaluated
         // here, in the component's environment, and never at a later place. Nothing the
         // defaults read is recorded.
@@ -2425,7 +2456,8 @@ impl<'p> Engine<'p> {
         if let Some(component) = self.live.borrow_mut().component_mut(id) {
             component.state = state.into_iter().map(Cell::new).collect();
         }
-        self.fill(machine, block)
+        self.build_position(machine, id, spec)?;
+        Ok(())
     }
 
     /// Places the component a descriptor that data held names, with the descriptor's fields as
@@ -2539,7 +2571,8 @@ impl<'p> Engine<'p> {
                 found.args = cells?;
             }
             let body = machine.function(0, index)?.1.body;
-            let block = self.new_block(
+            self.build_position(
+                machine,
                 ROOT,
                 Spec {
                     module: 0,
@@ -2553,12 +2586,7 @@ impl<'p> Engine<'p> {
                         ..ctx
                     },
                 },
-            );
-            if let Some(found) = self.live.borrow_mut().root_mut() {
-                found.child = Some(block);
-            }
-            self.fill(machine, block)?;
-            block
+            )?
         } else if entry
             .entrypoint(&entry.component_entrypoints, root)
             .is_some()
@@ -2601,7 +2629,8 @@ impl<'p> Engine<'p> {
         let body = {
             let live = self.live.borrow();
             match live.get(child).map(|slot| &slot.kind) {
-                Some(Kind::Component(component)) => component.body,
+                // The root component, which is no construction held at the root's position.
+                Some(Kind::Component(component)) if component.held.is_none() => component.body,
                 _ => Some(child),
             }
         };

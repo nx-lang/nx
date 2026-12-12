@@ -159,14 +159,14 @@ fn selecting_a_row_is_counted_in_template_terms() {
         .collect();
     // The `class` hole of the two rows whose selection changed, and every row's `selected`.
     assert_eq!(holes, [2, 1_000], "{report:?}");
-    // Each of the two `class` blocks entered a branch, whose text is a computation of its own
-    // at its node's site.
+    // The `class` holes are marked scalar, so each is one hole run: the branch it entered is
+    // part of it, with no run at its node's site.
     let nodes: Vec<u64> = counts(&report, Event::HoleRun)
         .iter()
         .filter(|line| line.kind == SiteKind::Node)
         .map(|line| line.count)
         .collect();
-    assert_eq!(nodes, [1, 1], "{report:?}");
+    assert_eq!(nodes, [] as [u64; 0], "{report:?}");
     let handlers: Vec<(Option<&str>, u64)> = counts(&report, Event::HandlerRun)
         .iter()
         .map(|line| (line.name.as_deref(), line.count))

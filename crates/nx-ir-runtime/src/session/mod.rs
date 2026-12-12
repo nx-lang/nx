@@ -7,6 +7,7 @@ pub(crate) mod engine;
 mod flush;
 mod identity;
 mod items;
+mod lean;
 mod live;
 pub(crate) mod meter;
 mod options;
@@ -15,6 +16,7 @@ pub(crate) mod probe;
 mod reload;
 mod tables;
 
+pub use lean::Census;
 pub use meter::{ActiveMeter, GuardMeter, Meter, Site, SiteKind};
 #[cfg(feature = "metered")]
 pub use meter::{Event, FlushCount, MeterReport, SiteCount, SiteMeter};
@@ -1335,6 +1337,12 @@ impl Session {
     #[doc(hidden)]
     pub fn counted_live_items(&self) -> u64 {
         self.now.live.counted_items()
+    }
+
+    /// What the session's live tree holds, by kind: slots, value entries and prop cells. For
+    /// tests and tools; it is no part of the session's stream.
+    pub fn census(&self) -> Census {
+        self.now.live.census(&self.program.data)
     }
 
     /// The lowest node id the session has never given out.

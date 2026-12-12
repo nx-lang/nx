@@ -1286,12 +1286,12 @@ let page(n: int) = { provide env.mode="d" { <div>{if n > 0 { page(n - 1) }}</div
             .expect("the root renders")
             .fuel
     };
-    // The root's body and one instantiation.
-    assert_eq!(fuel("plain"), 2);
+    // One instantiation: a construction alone at the root's body is held there, with no run.
+    assert_eq!(fuel("plain"), 1);
     // And the hole, and the top-level value it reads: a derived run.
-    assert_eq!(fuel("derived"), 4);
-    // The root's body, the component, its body, the branch's instantiation, the hole, and the
-    // default of `mode`: a derived run.
+    assert_eq!(fuel("derived"), 3);
+    // The component, its body, the branch's instantiation, the hole, and the default of `mode`: a
+    // derived run.
     assert_eq!(fuel("gated"), fuel("plain") + 4);
     // The root's body, the override's value, the capture of the markup, which reads the
     // environment in a function and so is an `envContent` node, the instantiation and the hole.

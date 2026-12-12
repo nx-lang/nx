@@ -140,6 +140,43 @@ pub(crate) struct Plain {
     pub values: Vec<Option<Value>>,
 }
 
+/// A scalar hole of a template instance (`ir-templates`' scalar mark): a computation the
+/// instance holds, with no block or leaf below it.
+#[derive(Debug, Clone)]
+pub(crate) struct ValueEntry {
+    /// The stream hole it gives.
+    pub hole: u32,
+    pub comp: Comp,
+    /// What its last run gave, normalized: the value and, for one item, the item placed.
+    pub value: Value,
+    pub placed: Option<Sv>,
+    /// Whether the value was a list, as a leaf's `listed` is.
+    pub listed: bool,
+    /// The branch each `if` or `ifIs` took on the way to the value, outermost first, `NONE` for
+    /// none: a change of branch writes the field again, as the if block it stands for did.
+    pub branches: Vec<u32>,
+}
+
+/// What a construction held directly at a block position keeps of the leaf it stands for: the
+/// computation that made its fragment, which watches the provide scopes around the position,
+/// the fragment, how the position's value is placed and whether it was a list.
+#[derive(Debug, Clone)]
+pub(crate) struct Held {
+    pub comp: Comp,
+    pub value: Value,
+    pub ctx: Ctx,
+    pub listed: bool,
+    /// The site entered while its computation runs, as the leaf's was.
+    pub within: Option<Site>,
+}
+
+/// No slot: the entry of [`Instance::holes`] for a hole that is a value entry.
+pub(crate) const ENTRY: Id = Id::MAX;
+
+/// No slot yet: what a parent names as the content of a block position while the construction
+/// held there is being made, before its slot is.
+pub(crate) const PENDING: Id = Id::MAX - 1;
+
 /// One instantiation of a stream template.
 #[derive(Debug, Clone)]
 pub(crate) struct Instance {
@@ -148,8 +185,13 @@ pub(crate) struct Instance {
     pub stream: Arc<Stream>,
     pub base: u32,
     pub plain: Vec<Plain>,
-    /// The block of each stream hole.
+    /// The block of each stream hole, or [`ENTRY`] for a hole that is a value entry.
     pub holes: Vec<Id>,
+    /// The value entries, in the order of the template's hole list. A computation of one is
+    /// numbered after the plain computations.
+    pub entries: Vec<ValueEntry>,
+    /// When the instance is held directly at a block position.
+    pub held: Option<Box<Held>>,
     /// The realized items of the instance's element nodes, in ascending item id: each item's
     /// id and its slot.
     pub realized: Vec<(u32, Id)>,
@@ -175,7 +217,34 @@ pub(crate) struct Component {
     pub plain: Vec<Plain>,
     /// The `$env` entries a descriptor carried: layers of the instance's environment.
     pub carried: Vec<Value>,
+    /// For each prop of an expanded placement given as an alias, the cell its hole's node
+    /// reads: a read of the prop reads that cell, and the entry of `props` holds nothing.
+    pub aliases: Vec<Option<CellRef>>,
     pub body: Option<Id>,
+    /// When the instance or placement is held directly at a block position.
+    pub held: Option<Box<Held>>,
+}
+
+impl Component {
+    /// The cell a read of prop `index` reads: an alias's source, or the prop's own cell.
+    pub(crate) fn prop_cell(&self, id: Id, index: u32) -> CellRef {
+        match self.aliases.get(index as usize) {
+            Some(Some(source)) => *source,
+            _ => CellRef::Prop(id, index),
+        }
+    }
+}
+
+impl Instance {
+    /// The value entry of stream hole `hole`, by its index among the entries.
+    pub(crate) fn entry_of(&self, hole: usize) -> Option<usize> {
+        if self.holes.get(hole).copied() != Some(ENTRY) {
+            return None;
+        }
+        self.entries
+            .iter()
+            .position(|entry| entry.hole as usize == hole)
+    }
 }
 
 /// How a leaf's value becomes items of the stream, and where nested content is placed.
@@ -556,6 +625,15 @@ impl Live {
                     BlockKind::Leaf { items } => items.len() as u64,
                     _ => 0,
                 },
+                Kind::Instance(instance) => {
+                    let entries = instance
+                        .entries
+                        .iter()
+                        .filter(|entry| entry.placed.is_some())
+                        .count() as u64;
+                    entries.saturating_add(u64::from(instance.held.is_some()))
+                }
+                Kind::Component(component) => u64::from(component.held.is_some()),
                 _ => 0,
             })
             .sum()
@@ -845,6 +923,81 @@ impl Live {
         }
     }
 
+    /// How many items of the stream the content at a block position is: a block's, a held
+    /// template instance's one node, or a held component's body's.
+    pub(crate) fn len_of(&self, id: Id) -> u32 {
+        match self.get(id).map(|slot| &slot.kind) {
+            Some(Kind::Block(block)) => block.len,
+            Some(Kind::Instance(_)) => 1,
+            Some(Kind::Component(component)) => component.body.map_or(0, |body| self.len_of(body)),
+            _ => 0,
+        }
+    }
+
+    /// Whether the content at a block position is a list whatever it holds: a block's flag, or
+    /// for a held slot the one its leaf would have had.
+    pub(crate) fn listed_of(&self, id: Id) -> bool {
+        match self.get(id).map(|slot| &slot.kind) {
+            Some(Kind::Block(block)) => block.listed,
+            Some(Kind::Instance(_) | Kind::Component(_)) => {
+                self.held(id).is_none_or(|held| held.listed)
+            }
+            _ => true,
+        }
+    }
+
+    /// Names `child` as the content of block position `parent`: the root's, a row's, a
+    /// component's body, an if block's branch or a provide scope's body.
+    pub(crate) fn set_child(&mut self, parent: Id, child: Option<Id>) {
+        let Some(slot) = self.get_mut(parent) else {
+            return;
+        };
+        match &mut slot.kind {
+            Kind::Root(root) => root.child = child,
+            Kind::Row(row) => row.body = child,
+            Kind::Component(component) => component.body = child,
+            Kind::Realized(realized) => realized.body = child,
+            Kind::Block(block) => match &mut block.kind {
+                BlockKind::If { body, .. } | BlockKind::Provide { body, .. } => *body = child,
+                _ => {}
+            },
+            Kind::Instance(_) => {}
+        }
+    }
+
+    /// The computation of a slot held directly at a block position: the one that makes its
+    /// fragment, numbered after the slot's other computations.
+    pub(crate) fn held_comp(&self, id: Id) -> Option<CompRef> {
+        let index = match &self.get(id)?.kind {
+            Kind::Instance(instance) if instance.held.is_some() => {
+                instance.plain.len().saturating_add(instance.entries.len())
+            }
+            Kind::Component(component) if component.held.is_some() => component.plain.len(),
+            _ => return None,
+        };
+        Some(CompRef {
+            slot: id,
+            index: index as u32,
+        })
+    }
+
+    /// What a slot held directly at a block position keeps of its leaf.
+    pub(crate) fn held(&self, id: Id) -> Option<&Held> {
+        match &self.get(id)?.kind {
+            Kind::Instance(instance) => instance.held.as_deref(),
+            Kind::Component(component) => component.held.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn held_mut(&mut self, id: Id) -> Option<&mut Held> {
+        match &mut self.get_mut(id)?.kind {
+            Kind::Instance(instance) => instance.held.as_deref_mut(),
+            Kind::Component(component) => component.held.as_deref_mut(),
+            _ => None,
+        }
+    }
+
     pub(crate) fn cell(&self, cell: CellRef) -> Option<&Cell> {
         match cell {
             CellRef::Arg(index) => self.root()?.args.get(index as usize).map(|(_, cell)| cell),
@@ -899,14 +1052,33 @@ impl Live {
                 }
                 _ => None,
             },
-            Kind::Instance(instance) => instance
-                .plain
-                .get(at.index as usize)
-                .map(|plain| &plain.comp),
-            Kind::Component(component) => component
-                .plain
-                .get(at.index as usize)
-                .map(|plain| &plain.comp),
+            Kind::Instance(instance) => {
+                let index = at.index as usize;
+                let plain = instance.plain.len();
+                let entries = plain.saturating_add(instance.entries.len());
+                if index < plain {
+                    instance.plain.get(index).map(|plain| &plain.comp)
+                } else if index < entries {
+                    instance
+                        .entries
+                        .get(index.saturating_sub(plain))
+                        .map(|entry| &entry.comp)
+                } else if index == entries {
+                    instance.held.as_ref().map(|held| &held.comp)
+                } else {
+                    None
+                }
+            }
+            Kind::Component(component) => {
+                let index = at.index as usize;
+                if index < component.plain.len() {
+                    component.plain.get(index).map(|plain| &plain.comp)
+                } else if index == component.plain.len() {
+                    component.held.as_ref().map(|held| &held.comp)
+                } else {
+                    None
+                }
+            }
             Kind::Realized(realized) if at.index == 0 => Some(&realized.comp),
             _ => None,
         }
@@ -921,14 +1093,33 @@ impl Live {
                 }
                 _ => None,
             },
-            Kind::Instance(instance) => instance
-                .plain
-                .get_mut(at.index as usize)
-                .map(|plain| &mut plain.comp),
-            Kind::Component(component) => component
-                .plain
-                .get_mut(at.index as usize)
-                .map(|plain| &mut plain.comp),
+            Kind::Instance(instance) => {
+                let index = at.index as usize;
+                let plain = instance.plain.len();
+                let entries = plain.saturating_add(instance.entries.len());
+                if index < plain {
+                    instance.plain.get_mut(index).map(|plain| &mut plain.comp)
+                } else if index < entries {
+                    instance
+                        .entries
+                        .get_mut(index.saturating_sub(plain))
+                        .map(|entry| &mut entry.comp)
+                } else if index == entries {
+                    instance.held.as_mut().map(|held| &mut held.comp)
+                } else {
+                    None
+                }
+            }
+            Kind::Component(component) => {
+                let index = at.index as usize;
+                if index < component.plain.len() {
+                    component.plain.get_mut(index).map(|plain| &mut plain.comp)
+                } else if index == component.plain.len() {
+                    component.held.as_mut().map(|held| &mut held.comp)
+                } else {
+                    None
+                }
+            }
             Kind::Realized(realized) if at.index == 0 => Some(&mut realized.comp),
             _ => None,
         }
@@ -937,8 +1128,15 @@ impl Live {
     /// How many computations a slot holds.
     pub(crate) fn computations(&self, id: Id) -> u32 {
         let count = match self.get(id).map(|slot| &slot.kind) {
-            Some(Kind::Instance(instance)) => instance.plain.len(),
-            Some(Kind::Component(component)) => component.plain.len(),
+            Some(Kind::Instance(instance)) => instance
+                .plain
+                .len()
+                .saturating_add(instance.entries.len())
+                .saturating_add(usize::from(instance.held.is_some())),
+            Some(Kind::Component(component)) => component
+                .plain
+                .len()
+                .saturating_add(usize::from(component.held.is_some())),
             Some(Kind::Block(block)) => match &block.kind {
                 BlockKind::Provide { comps, .. } => comps.len().saturating_add(1),
                 _ => 1,
@@ -965,7 +1163,10 @@ impl Live {
         let Some(slot) = self.get(at.slot) else {
             return (sources, around);
         };
-        let own = matches!(slot.kind, Kind::Instance(_) | Kind::Component(_));
+        // A held slot's own computation stands where the leaf it replaces stood: below its
+        // parent, not inside itself.
+        let own = matches!(slot.kind, Kind::Instance(_) | Kind::Component(_))
+            && self.held_comp(at.slot) != Some(at);
         let mut below = at.slot;
         let mut next = if own { Some(at.slot) } else { slot.parent };
         while let Some(id) = next {

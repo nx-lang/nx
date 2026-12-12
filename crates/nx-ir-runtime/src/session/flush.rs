@@ -8,7 +8,7 @@ use super::engine::{
 };
 use super::identity::signature;
 use super::live::{
-    BlockKind, CellRef, Comp, CompRef, Ctx, Id, Item, Kind, Mark, Placed, Slot, ROOT,
+    BlockKind, CellRef, Comp, CompRef, Ctx, Id, Item, Kind, Mark, Placed, Slot, ENTRY, ROOT,
 };
 use super::place::Spec;
 use crate::error::Result;
@@ -16,6 +16,9 @@ use crate::eval::{Cx, Machine};
 use crate::value::{Fragment, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+
+/// A template instance's stream template and its stream holes in the order a flush visits them.
+type EntryOrder = (Arc<Stream>, Vec<(u32, Id)>);
 
 /// One change to the items of a block's content, at positions counted from the block's start.
 #[derive(Debug)]
@@ -199,18 +202,66 @@ impl<'p> Engine<'p> {
             }
             tables.clear_marked(id)
         };
+        // A template instance's value entries run in hole order among its holes' blocks.
+        let entries = self.entry_order(id);
         if marked {
             self.live.borrow_mut().running = Some(id);
             let ran = self.rerun(machine, id);
             self.live.borrow_mut().running = None;
             ran?;
-            if self.holds_mark(id) {
+            if entries.is_none() && self.holds_mark(id) {
                 return internal("A flush left a computation of a slot it ran marked.");
             }
         }
         let children = self.children(id);
-        for child in &children {
-            self.visit(machine, *child)?;
+        match &entries {
+            Some((stream, order)) => {
+                let Stream::Template(info) = &**stream else {
+                    return internal("A template instance has no stream template.");
+                };
+                for (hole, child) in order {
+                    if *child != ENTRY {
+                        self.visit(machine, *child)?;
+                        continue;
+                    }
+                    if !marked {
+                        continue;
+                    }
+                    let entry = self
+                        .live
+                        .borrow()
+                        .instance(id)
+                        .and_then(|instance| instance.entry_of(*hole as usize));
+                    let Some(entry) = entry else {
+                        return internal("A template instance has no such value entry.");
+                    };
+                    let plain = self
+                        .live
+                        .borrow()
+                        .instance(id)
+                        .map_or(0, |instance| instance.plain.len());
+                    let at = CompRef {
+                        slot: id,
+                        index: plain.saturating_add(entry) as u32,
+                    };
+                    self.live.borrow_mut().running = Some(id);
+                    let ran = match self.take_mark(machine, at) {
+                        Ok(true) => self.rerun_entry(machine, id, info, entry),
+                        Ok(false) => Ok(()),
+                        Err(error) => Err(error),
+                    };
+                    self.live.borrow_mut().running = None;
+                    ran?;
+                }
+                if self.holds_mark(id) {
+                    return internal("A flush left a computation of a slot it ran marked.");
+                }
+            }
+            None => {
+                for child in &children {
+                    self.visit(machine, *child)?;
+                }
+            }
         }
         // The realized items of an instance's elements, after the instance's own content.
         self.visit_items(machine, id)?;
@@ -226,6 +277,25 @@ impl<'p> Engine<'p> {
         }
         tables.clear_below(id);
         Ok(())
+    }
+
+    /// For a template instance with value entries, its stream template and each stream hole in
+    /// the order a flush visits them, with its block or [`ENTRY`].
+    fn entry_order(&self, id: Id) -> Option<EntryOrder> {
+        let live = self.live.borrow();
+        let instance = live.instance(id)?;
+        if instance.entries.is_empty() {
+            return None;
+        }
+        let Stream::Template(info) = &*instance.stream else {
+            return None;
+        };
+        let order = info
+            .order
+            .iter()
+            .filter_map(|hole| Some((*hole, *instance.holes.get(*hole as usize)?)))
+            .collect();
+        Some((Arc::clone(&instance.stream), order))
     }
 
     /// The slots directly under a slot, in the order a flush visits them.
@@ -244,6 +314,7 @@ impl<'p> Engine<'p> {
                     .order
                     .iter()
                     .filter_map(|hole| instance.holes.get(*hole as usize).copied())
+                    .filter(|block| *block != ENTRY)
                     .collect(),
                 Stream::Component => Vec::new(),
             },
@@ -335,6 +406,13 @@ impl<'p> Engine<'p> {
                 _ => What::Other,
             }
         };
+        // A construction held directly runs first, as the leaf it stands for did.
+        let held = self.live.borrow().held_comp(id);
+        if let Some(at) = held {
+            if self.take_mark(machine, at)? {
+                self.rerun_held(machine, id)?;
+            }
+        }
         match what {
             What::Block => self.rerun_block(machine, id),
             What::Instance(stream, count) => {
@@ -817,9 +895,17 @@ impl<'p> Engine<'p> {
         let Value::Fragment(fragment) = new else {
             return None;
         };
+        self.kept_made(id, fragment, ns).then_some(id)
+    }
+
+    /// Whether `fragment` is one of the template instance or component instance `id` was
+    /// placed from: the same template of the same module, made in the same scope.
+    pub(crate) fn kept_made(&self, id: Id, fragment: &Fragment, ns: u32) -> bool {
         let live = self.live.borrow();
-        let made = live.made(id)?;
-        let same = made.module == fragment.module
+        let Some(made) = live.made(id) else {
+            return false;
+        };
+        made.module == fragment.module
             && made.template == fragment.template
             && made.tnode == fragment.tnode
             && made.creator == fragment.scope
@@ -829,13 +915,12 @@ impl<'p> Engine<'p> {
             && made
                 .captures
                 .iter()
-                .all(|(slot, _)| matches!(fragment.frame.get(*slot as usize), Some(Some(_))));
-        same.then_some(id)
+                .all(|(slot, _)| matches!(fragment.frame.get(*slot as usize), Some(Some(_))))
     }
 
     /// Writes what a kept instance's new fragment carries that differs: each capture to its
     /// cell, the stamps and the around.
-    fn carry(&self, machine: &Machine<'p>, id: Id, fragment: &Fragment) -> Result<()> {
+    pub(crate) fn carry(&self, machine: &Machine<'p>, id: Id, fragment: &Fragment) -> Result<()> {
         let slots: Vec<u32> = match self.live.borrow().made(id) {
             Some(made) => made.captures.iter().map(|(slot, _)| *slot).collect(),
             None => return Ok(()),
@@ -1129,8 +1214,7 @@ impl<'p> Engine<'p> {
                             offset = offset.saturating_add(
                                 live.row(*row)
                                     .and_then(|row| row.body)
-                                    .and_then(|body| live.block(body))
-                                    .map_or(0, |block| block.len),
+                                    .map_or(0, |body| live.len_of(body)),
                             );
                         }
                     }
@@ -1171,8 +1255,7 @@ impl<'p> Engine<'p> {
                                 Placed::Component(component) => live
                                     .component(*component)
                                     .and_then(|component| component.body)
-                                    .and_then(|body| live.block(body))
-                                    .map_or(0, |block| block.len),
+                                    .map_or(0, |body| live.len_of(body)),
                                 _ => 1,
                             });
                         }
@@ -1203,11 +1286,7 @@ impl<'p> Engine<'p> {
                     for entry in entries.iter().take(*position) {
                         offset = offset.saturating_add(match entry {
                             Entry::One => 1,
-                            Entry::Hole(other) => instance
-                                .holes
-                                .get(*other as usize)
-                                .and_then(|block| live.block(*block))
-                                .map_or(0, |block| block.len),
+                            Entry::Hole(other) => live.hole_len(instance, *other as usize),
                         });
                     }
                     let Some(Some(node)) = info.offsets.get(found.tnode as usize) else {
@@ -1325,6 +1404,30 @@ impl<'p> Engine<'p> {
         Ok(())
     }
 
+    /// Writes the op for a change of a value entry: the hole's field whole for a value hole,
+    /// and the change as list ops at `offset` for an items hole, as the sink of the block the
+    /// entry stands for wrote it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn write_field(
+        &self,
+        node: u32,
+        field: u32,
+        offset: u32,
+        change: Option<Change>,
+        layout: bool,
+        instance: Id,
+        info: &StreamInfo,
+        hole: usize,
+    ) {
+        self.touch(node, field);
+        if layout {
+            self.list_ops(node, field, offset, change.into_iter().collect());
+        } else {
+            let value = self.hole_value(instance, info, hole);
+            self.ops.borrow_mut().push(SOp::Set { node, field, value });
+        }
+    }
+
     /// Writes changes to the items of a list field as list ops.
     fn list_ops(&self, node: u32, field: u32, offset: u32, changes: Vec<Change>) {
         let mut ops = self.ops.borrow_mut();
@@ -1431,6 +1534,19 @@ impl<'p> Engine<'p> {
         }
     }
 
+    /// Forgets the computation of a slot held directly, numbered `index`, and the one live item
+    /// it counts as.
+    fn forget_held(&self, id: Id, index: usize, comp: &Comp) {
+        self.forget(
+            CompRef {
+                slot: id,
+                index: index as u32,
+            },
+            comp,
+        );
+        self.items_gone(1);
+    }
+
     pub(crate) fn drop_block(&self, id: Id, top: bool) {
         self.drop_slot(id, top);
     }
@@ -1454,6 +1570,9 @@ impl<'p> Engine<'p> {
                 }
             }
             Kind::Component(component) => {
+                if let Some(held) = &component.held {
+                    self.forget_held(id, component.plain.len(), &held.comp);
+                }
                 for (index, plain) in component.plain.iter().enumerate() {
                     self.forget(
                         CompRef {
@@ -1468,6 +1587,10 @@ impl<'p> Engine<'p> {
                 }
             }
             Kind::Instance(instance) => {
+                let plain = instance.plain.len();
+                if let Some(held) = &instance.held {
+                    self.forget_held(id, plain.saturating_add(instance.entries.len()), &held.comp);
+                }
                 for (index, plain) in instance.plain.iter().enumerate() {
                     self.forget(
                         CompRef {
@@ -1490,8 +1613,31 @@ impl<'p> Engine<'p> {
                         );
                     }
                 }
-                for block in instance.holes {
-                    self.drop_slot(block, false);
+                for (hole, block) in instance.holes.iter().enumerate() {
+                    if *block != ENTRY {
+                        self.drop_slot(*block, false);
+                        continue;
+                    }
+                    let Some(entry) = instance
+                        .entries
+                        .iter()
+                        .position(|entry| entry.hole as usize == hole)
+                    else {
+                        continue;
+                    };
+                    if let Some(found) = instance.entries.get(entry) {
+                        self.forget(
+                            CompRef {
+                                slot: id,
+                                index: plain.saturating_add(entry) as u32,
+                            },
+                            &found.comp,
+                        );
+                        if let Some(placed) = &found.placed {
+                            self.items_gone(1);
+                            self.release(placed);
+                        }
+                    }
                 }
                 // The items of its elements are released with it, before its nodes are freed.
                 for (_, item) in instance.realized {
@@ -1634,14 +1780,7 @@ impl<'p> Engine<'p> {
                 Placed::Instance(*id)
             }
             Placed::Component(id) => {
-                let body = self
-                    .live
-                    .borrow()
-                    .component(*id)
-                    .and_then(|found| found.body);
-                if let Some(body) = body {
-                    self.again_block(body)?;
-                }
+                self.again_block(*id)?;
                 Placed::Component(*id)
             }
         })
@@ -1655,8 +1794,26 @@ impl<'p> Engine<'p> {
         }
         let next = {
             let live = self.live.borrow();
-            let Some(block) = live.block(id) else {
+            let Some(slot) = live.get(id) else {
                 return Ok(());
+            };
+            let block = match &slot.kind {
+                Kind::Block(block) => block,
+                // A construction held directly at the position: a template instance, or a
+                // component's body.
+                Kind::Instance(_) => {
+                    drop(live);
+                    return self.again_instance(id);
+                }
+                Kind::Component(component) => {
+                    let body = component.body;
+                    drop(live);
+                    return match body {
+                        Some(body) => self.again_block(body),
+                        None => Ok(()),
+                    };
+                }
+                _ => return Ok(()),
             };
             match &block.kind {
                 BlockKind::Leaf { items } => {
@@ -1713,8 +1870,19 @@ impl<'p> Engine<'p> {
         let Stream::Template(info) = &*stream else {
             return internal("A template instance has no stream template.");
         };
-        for block in holes {
-            self.again_block(block)?;
+        for (hole, block) in holes.into_iter().enumerate() {
+            if block != ENTRY {
+                self.again_block(block)?;
+                continue;
+            }
+            // A value entry's item holds no node: its strings are counted again.
+            let placed = self.live.borrow().instance(id).and_then(|instance| {
+                let entry = instance.entry_of(hole)?;
+                instance.entries.get(entry)?.placed.clone()
+            });
+            if let Some(placed) = placed {
+                self.count_strings(&placed, true);
+            }
         }
         self.emit_instance(id, key, &stream, info)
     }

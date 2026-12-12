@@ -27,7 +27,7 @@ use crate::module::{DeclarationKind, Node, Ref, Type};
 use crate::program::ProgramData;
 use crate::value::ScopeRef;
 use crate::value::{Fragment, Record, Value};
-use nx_ir::kinds::template::{DEFAULT, HANDLER_FIELD, ITEMS, VALUE};
+use nx_ir::kinds::template::{ALIAS, DEFAULT, HANDLER_FIELD, ITEMS, SCALAR, VALUE};
 use nx_ir::{NxIrArtifact, NxIrTemplate, NONE};
 use nx_value_stream::schema::Declared;
 use nx_value_stream::templates::{derive, Derivation, Derived, HoleSource, StreamTemplate};
@@ -473,6 +473,8 @@ pub(crate) struct HoleInfo {
     /// The declared field the hole's value is normalized at, for a node that is not an element.
     pub(crate) field: Option<FieldRef>,
     pub(crate) src: Src,
+    /// Whether the compiler marked the hole scalar: a value entry of the instance, not a block.
+    pub(crate) scalar: bool,
 }
 
 /// One field a spread group gives.
@@ -583,6 +585,8 @@ pub(crate) struct PropHole {
     /// For a default, whether it reads a prop declared before it: it then runs over the props.
     pub(crate) reads: bool,
     pub(crate) target: PropTarget,
+    /// Whether the compiler marked the hole an alias of the cell its node reads.
+    pub(crate) alias: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -787,6 +791,7 @@ impl StreamInfo {
             };
             let declared =
                 declared_field(program, schema, module, construction, tnode.ty, hole.field);
+            let mut scalar = false;
             let src = match &hole.source {
                 HoleSource::Hole { hole: index, .. } => {
                     let found = ir.holes.get(*index)?;
@@ -802,6 +807,9 @@ impl StreamInfo {
                             at: 0,
                         }
                     } else {
+                        scalar = found.extra & SCALAR != 0
+                            && (found.kind == VALUE || found.kind == ITEMS)
+                            && found.node != NONE;
                         Src::Block {
                             hole: *index as u32,
                             node: found.node,
@@ -906,6 +914,7 @@ impl StreamInfo {
                 layout,
                 field: declared,
                 src,
+                scalar,
             });
         }
         let first: Vec<u32> = template
@@ -1073,6 +1082,9 @@ pub(crate) struct Engine<'p> {
     pub(crate) links: RefCell<Vec<Link>>,
     /// The items of leaves being placed, innermost last.
     pub(crate) placing: RefCell<Vec<super::identity::Placing>>,
+    /// The construction being placed to be held directly at a block position: its parent and
+    /// what the slot made for it keeps, which the first slot made under the parent takes.
+    pub(crate) holding: RefCell<Option<(Id, super::live::Held)>>,
     /// For a build of the rebuild model: the state each component instance starts with, by its
     /// identity path, in place of its defaults.
     pub(crate) seed: RefCell<Option<HashMap<Vec<super::identity::Step>, Vec<Value>>>>,
@@ -1154,6 +1166,7 @@ impl<'p> Engine<'p> {
             current: RefCell::new(None),
             links: RefCell::new(Vec::new()),
             placing: RefCell::new(Vec::new()),
+            holding: RefCell::new(None),
             seed: RefCell::new(None),
             fresh: Cell::new(false),
             reload: RefCell::new(None),
@@ -1663,6 +1676,7 @@ impl<'p> Engine<'p> {
                 default: hole.kind == DEFAULT,
                 reads,
                 target,
+                alias: hole.kind == VALUE && !handler && hole.extra & ALIAS != 0,
             });
         }
         let mut fixed = Vec::new();
@@ -1804,12 +1818,16 @@ impl<'p> Engine<'p> {
                 }
                 Kind::Component(component) if scope.body => {
                     for (index, cell) in component.props.iter().enumerate() {
-                        put(
-                            &mut frame,
-                            index as u32,
-                            cell,
-                            CellRef::Prop(id, index as u32),
-                        )?;
+                        // An alias reads the cell its hole's node reads.
+                        let origin = component.prop_cell(id, index as u32);
+                        let cell = match origin {
+                            CellRef::Prop(..) => cell,
+                            source => match live.cell(source) {
+                                Some(found) => found,
+                                None => return internal("An alias's cell is gone."),
+                            },
+                        };
+                        put(&mut frame, index as u32, cell, origin)?;
                     }
                     let first = component.props.len();
                     for (index, cell) in component.state.iter().enumerate() {
@@ -1935,16 +1953,23 @@ impl<'p> Engine<'p> {
     /// instances above it. `own` is whether the layers of `child` itself are among them, as they
     /// are for the holes of an instance and the body of a component.
     pub(crate) fn environment_of(&self, child: Id, own: bool) -> Value {
+        let at = if own {
+            Some(child)
+        } else {
+            self.live.borrow().get(child).and_then(|slot| slot.parent)
+        };
+        self.environment_under(at, child)
+    }
+
+    /// The environment of a position under slot `at` whose content is `below`: the walk of
+    /// [`environment_of`](Self::environment_of) from `at` up.
+    pub(crate) fn environment_under(&self, at: Option<Id>, below: Id) -> Value {
         let live = self.live.borrow();
         // Innermost first, each layer's entries in order.
         let mut layers: Vec<&[Value]> = Vec::new();
         let mut whole: Option<&Value> = None;
-        let mut below = child;
-        let mut at = if own {
-            Some(child)
-        } else {
-            live.get(child).and_then(|slot| slot.parent)
-        };
+        let mut below = below;
+        let mut at = at;
         while let Some(id) = at {
             let Some(slot) = live.get(id) else {
                 break;
@@ -2000,16 +2025,23 @@ impl<'p> Engine<'p> {
     /// fragment whose instance the position is in, then the provide scopes between the two. A
     /// component's body starts from nothing.
     pub(crate) fn around_of(&self, child: Id, own: bool) -> Value {
+        let at = if own {
+            Some(child)
+        } else {
+            self.live.borrow().get(child).and_then(|slot| slot.parent)
+        };
+        self.around_under(at, child)
+    }
+
+    /// The overrides written around a position under slot `at` whose content is `below`: the
+    /// walk of [`around_of`](Self::around_of) from `at` up.
+    pub(crate) fn around_under(&self, at: Option<Id>, below: Id) -> Value {
         let live = self.live.borrow();
         let mut layers: Vec<&[Value]> = Vec::new();
         let mut base: Option<&Value> = None;
         let mut item: Option<Id> = None;
-        let mut below = child;
-        let mut at = if own {
-            Some(child)
-        } else {
-            live.get(child).and_then(|slot| slot.parent)
-        };
+        let mut below = below;
+        let mut at = at;
         while let Some(id) = at {
             let Some(slot) = live.get(id) else {
                 break;
