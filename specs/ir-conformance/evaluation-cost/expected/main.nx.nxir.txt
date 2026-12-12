@@ -1,6 +1,6 @@
 module main.nx fingerprint 3890449845862289337
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires update-records-v1 update-intrinsics-v1 action-handlers-v1 function-values-v1 ranges-v1
+requires update-records-v1 update-intrinsics-v1 action-handlers-v1 function-values-v1 ranges-v1 template-marks-v1
 entrypoints functions [corners one triple through twice greet button sum both Count repeated patterns directCall valueCall spliced forItems forRange content concat defaults valueReference checked compared comparedLists comparedHandlers noted notedHandlers tallied orderedHandlers comparedText written bound updated misaligned patched] components [Button Tally]
 
 union Shape @3:1-6:21
@@ -225,7 +225,7 @@ templates
       #2=false
   template @90 in content
     <item> @90
-      index={hole 0: value @89}
+      index={hole 0: value scalar @89}
   template @92 in content
     <list> @92
       content[0]=<item> @83

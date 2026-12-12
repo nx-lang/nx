@@ -7,7 +7,8 @@ the TypeScript runtime's tests and the Rust runtime's tests each evaluate them, 
 refuse every truncation of them and every cell overwrite of the small ones; another runtime starts
 here. Together the programs cover every node, type,
 constant and declaration kind of the schema, every binary operator and intrinsic, a program
-spanning two images, derived declarations, a snippet compiled against an implicitly imported
+spanning two images (one template of which places a component of the other with an alias prop
+linking confirms), derived declarations, a snippet compiled against an implicitly imported
 catalog, a document that is a single trailing element, components that bind action handlers,
 `held-records`, a component that holds records it built in its state and renders one, whose origins
 must survive every dispatch and which takes a record from the host in an action (the program

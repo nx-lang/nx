@@ -1,6 +1,6 @@
 module main.nx fingerprint 1914133635311164012
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires update-records-v1 action-handlers-v1 ranges-v1
+requires update-records-v1 action-handlers-v1 ranges-v1 template-marks-v1
 entrypoints functions [label make RowView fourRows] components [Command Page]
 
 component Command external
@@ -116,15 +116,15 @@ templates
       label={hole 1: value @24}
   template @43 in RowView
     <tr> @43
-      class={hole 0: value @30}
+      class={hole 0: value scalar @30}
       content[0]=<td> @34
         class="col-md-1"
-        content[0]={hole 1: items @33}
+        content[0]={hole 1: items scalar @33}
       content[1]=<td> @40
         class="col-md-4"
         content[0]=<a> @39
           class="lbl"
-          content[0]={hole 2: items @38}
+          content[0]={hole 2: items scalar @38}
       content[2]=<td> @42
         class="col-md-6"
   template @49 in Page

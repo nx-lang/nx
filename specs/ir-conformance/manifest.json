@@ -823,7 +823,8 @@
         "rows-function",
         "session-audit",
         "session-updates",
-        "templates"
+        "templates",
+        "two-module"
       ],
       "envContent": [
         "design-tokens-theme",

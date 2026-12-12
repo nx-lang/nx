@@ -1,5 +1,5 @@
 module main.nx fingerprint 9587424579102396325
-requires constraints-v1
+requires constraints-v1 template-marks-v1
 entrypoints functions [two heading spliced single nothing panelSpliced one tags swatch ramp] components []
 
 record Panel @4:1-4:40
@@ -72,18 +72,18 @@ templates
       content[0]="NX rows"
   template @7 in spliced
     <i> @7
-      title={hole 0: value @3}
+      title={hole 0: value scalar @3}
       content[0]=true
       content[1]={hole 1: items @5}
       content[2]=3
   template @11 in single
     <div> @11
-      title={hole 0: value @8}
+      title={hole 0: value scalar @8}
       content[0]="x"
       content[1]={hole 1: items @10}
   template @14 in nothing
     <div> @14
-      title={hole 0: value @12}
+      title={hole 0: value scalar @12}
       content[0]={hole 1: items @13}
   template @17 in panelSpliced
     <Panel> @17

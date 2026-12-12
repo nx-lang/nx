@@ -572,7 +572,7 @@ export class ImageModule {
 export type LinkedImages = (module: ImageModule, slot: number) => ImageModule | undefined;
 
 /** A counted field list at `at`: its fields, four cells each, and the cell after them. */
-function fieldCells(cells: Uint32Array, at: number): { fields: Uint32Array; end: number } | undefined {
+export function fieldCells(cells: Uint32Array, at: number): { fields: Uint32Array; end: number } | undefined {
   const count = cells[at];
   if (count === undefined) {
     return undefined;
@@ -606,6 +606,10 @@ export class ImageSource implements ConstructionSource {
   }
 
   /** The module in `slot` of `module`'s own table, which is where a type of one of its declarations names a nominal. */
+  moduleFrom(module: ImageModule, slot: number): ImageModule | undefined {
+    return this.#moduleFrom(module, slot);
+  }
+
   #moduleFrom(module: ImageModule, slot: number): ImageModule | undefined {
     if (slot === 0) {
       return module;

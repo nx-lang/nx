@@ -254,3 +254,52 @@ change its definition and the goldens again).
 1. Should the `RowView` app stay a permanent column of the jfb harness and of the CI DOM performance
    check, or only for this change's gate? Recommended: permanent, since most real apps write rows as
    components.
+
+## As built
+
+### Part 1: marks, feature, readers and link check
+
+- The emitter records the checker's static type of each node an expression writes
+  (`ModuleEmitter::node_types` in `crates/nx-codegen/src/ir.rs`) and hands it to the extractor,
+  which sets the marks after it has every spread's field list for a tnode. The alias decision reads
+  the node table (a `slot` node, the frame's leading slots, the `for` nodes that bind loop slots)
+  and the compiler's resolved declared types, which are what the image's type table is written
+  from, so the compiler and both link checks decide over the same facts.
+- A constant union case is recognised for *scalar* from the static type's declaring origin: a
+  `UnionCase` of a constant case, or a `Union` or named union whose cases are all constant.
+- Both readers refuse a mark where the validation list allows none, and both runtimes confirm every
+  alias mark at link, local components' included, so a module with an alias is checked at link
+  even when it links nothing. The TypeScript reader keeps the templates with an alias in
+  `TemplatesSection.aliased` beside `linked`; linking walks both lists in template order, alias
+  marks first, so the two runtimes refuse with the same message.
+- The `two-module` corpus program gained a `Badge` component in `shared/model.nx` placed from
+  `app/main.nx` with `who={u}`, so both runtimes' corpus suites confirm an alias across two images.
+  Its values and operation counts are unchanged, as are every other program's, and no session
+  golden moved.
+
+Deviations from the specs:
+
+1. The explain scenario "A template prints as a tree" still expects `class={hole 0: value @n}` on
+   the `RowView` `tr`. With the marks that hole is scalar (its `if` yields a `string`), so explain
+   prints `class={hole 0: value scalar @n}`, as the same requirement's first sentence says it must.
+   The scenario should read `value scalar` when the delta is synced.
+2. The alias scenarios name `size:float`; NX has no `float` type, so the tests use `float64`.
+3. The reader refuses a scalar mark on a value hole of a declared field that admits many values
+   with its own message, before the "not an element" refusal, so the refused image *scalar on a
+   many-valued value hole* differs from *scalar on a hole of a component or record tnode*. NX
+   source cannot set a field both plainly and through a spread, so the two *field a spread sets*
+   images are made by renaming a bag's property in the node table, which the reader otherwise
+   accepts.
+4. The validation list says the alias node "reads a parameter, loop item, loop index, prop or state
+   field and nothing else". The reader can see only that the node is a `slot` node; which source
+   the slot is, and its declared type, is confirmed at link with the types, and a slot that is no
+   such source fails linking with `nx-ir-templates-link`.
+5. The link check of an alias walks the frame's defaults and body once per declaration to find
+   the `for` that binds a loop slot. That walk is linear in the declaration's nodes for every
+   image the compiler writes; an image that shares nodes between many declarations could make it
+   quadratic at link time (opening the image stays linear).
+
+For part 2: the marks have no runtime effect yet in either engine. An alias bypasses
+normalization only; the engine must still apply a prop's declared default where its rules apply
+one to a present but empty argument (check `normalize` before treating an alias as a plain read of
+the source cell). `nx-ir-templates-scalar` is not raised anywhere yet.

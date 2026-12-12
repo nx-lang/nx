@@ -8,18 +8,20 @@
 //! its one implementation in Rust.</para>
 
 use crate::construct::{
-    is_float32_value, literal_is_value, FieldDefault, ImageModule, ImageSource, LinkedImages,
-    Literal, NodeClass, Resolver, Target, Unresolved, BINDINGS_TAG, SPREAD_PROPERTY,
+    component_cells, field_cells, is_float32_value, literal_is_value, FieldDefault, ImageModule,
+    ImageSource, LinkedImages, Literal, NodeClass, Resolver, Target, Unresolved, BINDINGS_TAG,
+    SPREAD_PROPERTY,
 };
 use crate::image::{
     read_cell_table, Cells, NxIrImage, NxIrImageError, Table, TemplatesSection, NONE,
 };
 use crate::model::{
     kinds, IrItem, NxIrElementShape, NxIrHole, NxIrStaticEntry, NxIrTemplate, NxIrTemplateNode,
-    NxIrTemplates,
+    NxIrTemplates, NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1,
 };
 use kinds::template::{
-    CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, RESERVED_FIELD_BIT, SPREAD, VALUE,
+    ALIAS, CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, MARKS, RESERVED_FIELD_BIT, SCALAR, SPREAD,
+    VALUE,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -559,6 +561,16 @@ impl<'i, 'a> Context<'i, 'a> {
             || template.statics.iter().any(|entry| linked(entry.node))
     }
 
+    /// Whether the module's own declaration named by string `name` is an external component.
+    fn is_external_component(&self, name: u32) -> bool {
+        let module = self.resolver.source().module();
+        module
+            .declaration_index(self.string(name))
+            .and_then(|index| self.image.entry(Table::Declarations, index))
+            .and_then(component_cells)
+            .is_some_and(|component| i64::from(component.flags) & kinds::component::EXTERNAL != 0)
+    }
+
     fn classify(&mut self, index: u32) -> u8 {
         match self.resolver.classify(index) {
             NodeClass::NotConstruction => NOT_CONSTRUCTION,
@@ -783,12 +795,22 @@ fn check<'i, 'a>(
     let mut previous_root = None;
     let mut scratch = Scratch::default();
     let mut template = TemplateView::default();
+    let mut aliases = Aliases::default();
     for index in 0..section.templates.count() {
         let cells = section
             .templates
             .entry(index)
             .ok_or_else(|| templates_error(format!("template {index} lies outside its pool")))?;
         template.load(cells, index)?;
+        if linking {
+            aliases
+                .check(&context, &template)
+                .map_err(|(node, message)| Failure {
+                    template: Some(index),
+                    node: Some(node),
+                    error: templates_error(format!("template {index}: {message}")),
+                })?;
+        }
         if linking && !context.names_linked(&template) {
             continue;
         }
@@ -816,6 +838,23 @@ fn check<'i, 'a>(
     }
     if linking {
         return Ok(());
+    }
+    let listed = image
+        .required_features()
+        .any(|feature| feature == NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
+    if scratch.marked != listed {
+        return Err(templates_error(if listed {
+            format!(
+                "the module lists '{NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1}', but no hole \
+                 carries a mark"
+            )
+        } else {
+            format!(
+                "a hole carries a mark, which requires the feature \
+                 '{NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1}' the module does not list"
+            )
+        })
+        .into());
     }
     for (node, count) in covered.iter().enumerate() {
         match (context.classes[node] & CLASS, count) {
@@ -858,6 +897,8 @@ struct Scratch {
     spread: Vec<u32>,
     /// A template node's default entries: `(field, node, flags)`, flags `None` for a static.
     defaults: Vec<(u32, u32, Option<u32>)>,
+    /// Whether some hole checked so far carries a mark.
+    marked: bool,
 }
 
 /// One entry of a template node, for matching against the node's properties and content.
@@ -1097,8 +1138,10 @@ fn validate_tnode<'a>(
         match hole.kind {
             VALUE | ITEMS => {
                 check_field(hole.field)?;
-                if hole.node == NONE || hole.extra != 0 {
-                    return Err(format!("hole {index} has no node or carries flags"));
+                if hole.node == NONE || hole.extra & !MARKS != 0 {
+                    return Err(format!(
+                        "hole {index} has no node or carries a bit that is no mark"
+                    ));
                 }
                 if context.class(hole.node) == CONSTRUCTION {
                     return Err(format!(
@@ -1356,6 +1399,82 @@ fn validate_tnode<'a>(
         return Err(format!("field {:#x} is set twice", pair[0]));
     }
     spread_set.sort_unstable();
+    // The marks, where `ir-templates` allows them. A field is set by one property or content
+    // entry at most, and never by a default entry beside one (checked above and below), so the
+    // only other hole that can set a marked field is a spread.
+    for index in hole_range.clone() {
+        let hole = template.hole(index);
+        if !matches!(hole.kind, VALUE | ITEMS) || hole.extra & MARKS == 0 {
+            continue;
+        }
+        scratch.marked = true;
+        let spread = spread_set.binary_search(&hole.field).is_ok();
+        if hole.extra & SCALAR != 0 {
+            let many = match &target {
+                Target::Declared(declared) => declared
+                    .field(hole.field)
+                    .is_some_and(|field| field.ty.many),
+                _ => false,
+            };
+            if hole.kind == VALUE && many {
+                return Err(format!(
+                    "hole {index} is marked scalar on a field that admits many values"
+                ));
+            }
+            if !is_element {
+                return Err(format!(
+                    "hole {index} is marked scalar on a node that is not an element"
+                ));
+            }
+            if spread {
+                return Err(format!(
+                    "hole {index} is marked scalar on a field a spread can set"
+                ));
+            }
+            if hole.kind == ITEMS
+                && matches!(
+                    context.kind(hole.node),
+                    kinds::node::IF
+                        | kinds::node::IF_IS
+                        | kinds::node::FOR
+                        | kinds::node::FOR_RANGE
+                        | kinds::node::ARRAY
+                        | kinds::node::ENV_PROVIDE
+                )
+            {
+                return Err(format!(
+                    "items hole {index} is marked scalar, but its node {} forms a block",
+                    hole.node
+                ));
+            }
+        }
+        if hole.extra & ALIAS != 0 {
+            if hole.kind != VALUE || !is_component || hole.field & HANDLER_FIELD != 0 {
+                return Err(format!(
+                    "hole {index} is marked alias, but it is not a value hole of a component's prop"
+                ));
+            }
+            if spread {
+                return Err(format!(
+                    "hole {index} is marked alias on a prop a spread can set"
+                ));
+            }
+            if context.kind(hole.node) != kinds::node::SLOT {
+                return Err(format!(
+                    "hole {index} is marked alias, but its node {} is not a bare read",
+                    hole.node
+                ));
+            }
+            if parts.name != NONE
+                && context.node(tnode.node).get(1) == Some(0)
+                && context.is_external_component(parts.name)
+            {
+                return Err(format!(
+                    "hole {index} is marked alias on an external component"
+                ));
+            }
+        }
+    }
     // Every child, value, items and spread hole matched an entry.
     for (_, entry, used) in entries.iter() {
         match entry {
@@ -1492,6 +1611,356 @@ fn validate_tnode<'a>(
         }
     }
     Ok(())
+}
+
+// ------------------------------------------------------------------------------------------------
+// The alias mark, checked when linking
+// ------------------------------------------------------------------------------------------------
+//
+// An alias mark claims that a prop's argument is a bare read whose source's declared type is the
+// prop's declared type, so the value needs no normalization. Linking confirms the claim from the
+// declared types the images hold: the source is a parameter, prop or state field of the template's
+// frame, or the item or index of a `for` whose iterable is a read of one or a member path from
+// one; its declared type is the parameter's, prop's or state field's, for a loop item the item
+// type of the iterable's declared type or of the declared field the member path ends at, and
+// `int` for an index.
+
+/// How deeply two types are compared before the comparison gives up and counts them different.
+const MAX_TYPE_DEPTH: u32 = 64;
+
+/// A type: the module whose type table holds it, and its index there.
+type TypeAt<'s, 'a> = (&'s ImageModule<'a>, u32);
+
+/// What the alias checks learn, kept across the templates of one module.
+#[derive(Default)]
+struct Aliases {
+    /// For each declaration walked: the `for` node that binds each slot, and whether the slot is
+    /// the loop's index.
+    frames: HashMap<u32, HashMap<u32, (u32, bool)>>,
+}
+
+impl Aliases {
+    /// Confirms every alias mark of `template`, or names the component node and what failed.
+    fn check(
+        &mut self,
+        context: &Context<'_, '_>,
+        template: &TemplateView<'_>,
+    ) -> Result<(), (u32, String)> {
+        for (index, hole) in template.holes.iter().enumerate() {
+            if hole.kind != VALUE || hole.extra & ALIAS == 0 {
+                continue;
+            }
+            let Some(tnode) = template.tnodes.get(hole.tnode as usize) else {
+                continue;
+            };
+            self.confirm(context, template.declaration, tnode.node, hole)
+                .map_err(|message| (tnode.node, format!("hole {index}: {message}")))?;
+        }
+        Ok(())
+    }
+
+    fn confirm(
+        &mut self,
+        context: &Context<'_, '_>,
+        declaration: u32,
+        component: u32,
+        hole: &NxIrHole,
+    ) -> Result<(), String> {
+        let source = context.resolver.source();
+        let module = source.module();
+        let image = context.image;
+        let node = context.node(component);
+        let (slot, name) = (node.get(1).unwrap_or(NONE), node.get(2).unwrap_or(NONE));
+        let declaring = source
+            .module_from(module, slot)
+            .ok_or("the component's module is not linked")?;
+        let component_name = String::from_utf8_lossy(module.string(name)).into_owned();
+        let cells = declaring
+            .declaration_index(module.string(name))
+            .and_then(|index| declaring.image().entry(Table::Declarations, index))
+            .and_then(component_cells)
+            .ok_or_else(|| format!("'{component_name}' is not a component"))?;
+        if i64::from(cells.flags) & kinds::component::EXTERNAL != 0 {
+            return Err(format!(
+                "an alias mark on '{component_name}', which is an external component"
+            ));
+        }
+        let field = hole.field as usize;
+        if hole.field & HANDLER_FIELD != 0 || field >= cells.props.len() / 4 {
+            return Err(format!("an alias mark on no prop of '{component_name}'"));
+        }
+        let prop =
+            String::from_utf8_lossy(declaring.string(cells.props.get(field * 4).unwrap_or(NONE)))
+                .into_owned();
+        let prop_type = (declaring, cells.props.get(field * 4 + 1).unwrap_or(NONE));
+        let unconfirmed = |why: &str| {
+            format!("the alias mark on prop '{prop}' of '{component_name}' does not hold: {why}")
+        };
+        let read = image
+            .entry(Table::Nodes, hole.node)
+            .filter(|cells| cells.get(0).map(i64::from) == Some(kinds::node::SLOT))
+            .ok_or_else(|| unconfirmed("its node is not a bare read"))?;
+        let frame = image
+            .entry(Table::Declarations, declaration)
+            .ok_or_else(|| unconfirmed("its frame is no declaration"))?;
+        let read_slot = read.get(1).unwrap_or(NONE);
+        let found = match leading_type(module, frame, read_slot) {
+            Some(ty) => Some(ty),
+            None => {
+                let bindings = self
+                    .frames
+                    .entry(declaration)
+                    .or_insert_with(|| frame_bindings(image, frame));
+                match bindings.get(&read_slot) {
+                    Some((_, true)) => {
+                        return if is_int(prop_type) {
+                            Ok(())
+                        } else {
+                            Err(unconfirmed("a loop index is an int, and the prop is not"))
+                        };
+                    }
+                    Some((for_node, false)) => {
+                        let iterable = image
+                            .entry(Table::Nodes, *for_node)
+                            .and_then(|cells| cells.get(5))
+                            .unwrap_or(NONE);
+                        path_type(source, module, frame, iterable).map(item_type)
+                    }
+                    None => None,
+                }
+            }
+        };
+        let source_type = found.ok_or_else(|| {
+            unconfirmed(
+                "its node reads no parameter, prop, state field, or loop item over a read of one",
+            )
+        })?;
+        if types_equal(source, source_type, prop_type, 0) {
+            Ok(())
+        } else {
+            Err(unconfirmed(
+                "the read's declared type is not the prop's declared type",
+            ))
+        }
+    }
+}
+
+/// The declared type of leading slot `slot` of a function or component frame: a parameter, or a
+/// prop or state field.
+fn leading_type<'s, 'a>(
+    module: &'s ImageModule<'a>,
+    frame: Cells<'a>,
+    slot: u32,
+) -> Option<TypeAt<'s, 'a>> {
+    let slot = slot as usize;
+    let at = |fields: Cells<'a>, index: usize| fields.get(index * 4 + 1).map(|ty| (module, ty));
+    match frame.get(0).map(i64::from)? {
+        kinds::declaration::FUNCTION => {
+            let (params, _) = field_cells(frame, 2)?;
+            (slot < params.len() / 4)
+                .then(|| at(params, slot))
+                .flatten()
+        }
+        kinds::declaration::COMPONENT => {
+            let component = component_cells(frame)?;
+            let props = component.props.len() / 4;
+            if slot < props {
+                at(component.props, slot)
+            } else if slot - props < component.state.len() / 4 {
+                at(component.state, slot - props)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The `for` nodes of a function or component frame, by the slots they bind: each slot to its
+/// loop, and whether it is the index. Every node the frame's defaults and body reach is walked once.
+fn frame_bindings(image: &NxIrImage<'_>, frame: Cells<'_>) -> HashMap<u32, (u32, bool)> {
+    let mut roots = Vec::new();
+    let mut defaults = |fields: Cells<'_>| {
+        for field in 0..fields.len() / 4 {
+            roots.extend(fields.get(field * 4 + 2));
+        }
+    };
+    match frame.get(0).map(i64::from) {
+        Some(kinds::declaration::FUNCTION) => {
+            if let Some((params, end)) = field_cells(frame, 2) {
+                defaults(params);
+                roots.extend(frame.get(end));
+            }
+        }
+        Some(kinds::declaration::COMPONENT) => {
+            if let Some((props, end)) = field_cells(frame, 2) {
+                defaults(props);
+                if let Some((state, end)) = field_cells(frame, end) {
+                    defaults(state);
+                    roots.extend(frame.get(end));
+                }
+            }
+        }
+        _ => {}
+    }
+    let mut bindings = HashMap::new();
+    let mut seen = HashSet::new();
+    let mut stack: Vec<u32> = roots.into_iter().filter(|root| *root != NONE).collect();
+    while let Some(node) = stack.pop() {
+        if !seen.insert(node) {
+            continue;
+        }
+        let Some(cells) = image.entry(Table::Nodes, node) else {
+            continue;
+        };
+        if cells.get(0).map(i64::from) == Some(kinds::node::FOR) {
+            if let Some(item) = cells.get(1) {
+                bindings.entry(item).or_insert((node, false));
+            }
+            if let Some(index) = cells.get(3).filter(|index| *index != NONE) {
+                bindings.entry(index).or_insert((node, true));
+            }
+        }
+        if let IrItem::List(entry) = crate::image::decode_entry(Table::Nodes, cells) {
+            stack.extend(crate::image::node_operands(&entry));
+        }
+    }
+    bindings
+}
+
+/// The declared type of a read of a parameter, prop or state field of `frame`, or of a member path
+/// from one through records, each step's base exactly one record.
+fn path_type<'s, 'a>(
+    source: &ImageSource<'s, 'a>,
+    module: &'s ImageModule<'a>,
+    frame: Cells<'a>,
+    node: u32,
+) -> Option<TypeAt<'s, 'a>> {
+    let image = module.image();
+    let mut members = Vec::new();
+    let mut at = node;
+    let base = loop {
+        let cells = image.entry(Table::Nodes, at)?;
+        match cells.get(0).map(i64::from)? {
+            kinds::node::SLOT => break leading_type(module, frame, cells.get(1)?)?,
+            kinds::node::MEMBER => {
+                members.push(module.string(cells.get(2)?));
+                at = cells.get(1)?;
+            }
+            _ => return None,
+        }
+    };
+    let mut ty = base;
+    for member in members.into_iter().rev() {
+        let (holder, index) = ty;
+        let entry = holder.image().entry(Table::Types, index)?;
+        if entry.get(0).map(i64::from)? != kinds::ty::NOMINAL {
+            return None;
+        }
+        let declaring = source.module_from(holder, entry.get(1)?)?;
+        let record = declaring
+            .declaration_index(holder.string(entry.get(2)?))
+            .and_then(|index| declaring.image().entry(Table::Declarations, index))
+            .filter(|cells| cells.get(0).map(i64::from) == Some(kinds::declaration::RECORD))?;
+        let (fields, _) = field_cells(record, 2)?;
+        let field = (0..fields.len() / 4)
+            .find(|field| declaring.string(fields.get(field * 4).unwrap_or(NONE)) == member)?;
+        ty = (declaring, fields.get(field * 4 + 1)?);
+    }
+    Some(ty)
+}
+
+/// The item type of a type: a `seq`'s item, or the type itself.
+fn item_type<'s, 'a>((module, index): TypeAt<'s, 'a>) -> TypeAt<'s, 'a> {
+    match module.image().entry(Table::Types, index) {
+        Some(entry) if entry.get(0).map(i64::from) == Some(kinds::ty::SEQ) => {
+            (module, entry.get(1).unwrap_or(NONE))
+        }
+        _ => (module, index),
+    }
+}
+
+/// Whether a type is the primitive `int`.
+fn is_int((module, index): TypeAt<'_, '_>) -> bool {
+    module
+        .image()
+        .entry(Table::Types, index)
+        .is_some_and(|entry| {
+            entry.get(0).map(i64::from) == Some(kinds::ty::PRIMITIVE)
+                && module.string(entry.get(1).unwrap_or(NONE)) == b"int"
+        })
+}
+
+/// Whether two types, each in its module's type table, are the same type: the same kinds and
+/// operands, with primitives compared by name and nominals by declaring module and name.
+fn types_equal<'s, 'a>(
+    source: &ImageSource<'s, 'a>,
+    (a_module, a): TypeAt<'s, 'a>,
+    (b_module, b): TypeAt<'s, 'a>,
+    depth: u32,
+) -> bool {
+    if std::ptr::eq(a_module, b_module) && a == b {
+        return true;
+    }
+    if depth > MAX_TYPE_DEPTH {
+        return false;
+    }
+    let (Some(x), Some(y)) = (
+        a_module.image().entry(Table::Types, a),
+        b_module.image().entry(Table::Types, b),
+    ) else {
+        return false;
+    };
+    let cell = |cells: Cells<'_>, at: usize| cells.get(at).unwrap_or(NONE);
+    let same = |p: u32, q: u32| types_equal(source, (a_module, p), (b_module, q), depth + 1);
+    if cell(x, 0) != cell(y, 0) {
+        return false;
+    }
+    match i64::from(cell(x, 0)) {
+        kinds::ty::PRIMITIVE => a_module.string(cell(x, 1)) == b_module.string(cell(y, 1)),
+        kinds::ty::NOMINAL => {
+            let (p, q) = (
+                source.module_from(a_module, cell(x, 1)),
+                source.module_from(b_module, cell(y, 1)),
+            );
+            matches!((p, q), (Some(p), Some(q)) if std::ptr::eq(p, q))
+                && a_module.string(cell(x, 2)) == b_module.string(cell(y, 2))
+        }
+        kinds::ty::SEQ => cell(x, 2) == cell(y, 2) && same(cell(x, 1), cell(y, 1)),
+        kinds::ty::ANY_FUNCTION => same(cell(x, 1), cell(y, 1)),
+        kinds::ty::FUNCTION => {
+            let count = cell(x, 2);
+            count == cell(y, 2)
+                && x.len() == y.len()
+                && same(cell(x, 1), cell(y, 1))
+                && (0..count as usize).all(|param| {
+                    let at = 3 + param * 3;
+                    a_module.string(cell(x, at)) == b_module.string(cell(y, at))
+                        && cell(x, at + 2) == cell(y, at + 2)
+                        && same(cell(x, at + 1), cell(y, at + 1))
+                })
+        }
+        kinds::ty::CONSTRAINED => {
+            let bound = |p: u32, q: u32| match (p, q) {
+                (NONE, NONE) => true,
+                (NONE, _) | (_, NONE) => false,
+                (p, q) => {
+                    match (
+                        a_module.image().entry(Table::Constants, p),
+                        b_module.image().entry(Table::Constants, q),
+                    ) {
+                        (Some(p), Some(q)) => p.iter().eq(q.iter()),
+                        _ => false,
+                    }
+                }
+            };
+            cell(x, 4) == cell(y, 4)
+                && bound(cell(x, 2), cell(y, 2))
+                && bound(cell(x, 3), cell(y, 3))
+                && same(cell(x, 1), cell(y, 1))
+        }
+        _ => false,
+    }
 }
 
 /// A static entry's node is a `bool`, `string` or `number` literal, an empty `array`, or a

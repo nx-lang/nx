@@ -153,14 +153,15 @@ let root(flag: boolean) = <a x=1 if flag { y=<b /> } else { y=<c /> }><d /><e><f
 fn literal_properties_are_static_and_content_reads_are_items_holes() {
     let text = block(&entry(ROW_VIEW));
     let row = template_lines(&text, "<tr>");
+    // The `class` string and the row's text are scalars, so their holes carry the mark.
     assert!(row
         .iter()
-        .any(|line| line.starts_with("class={hole 0: value @")));
+        .any(|line| line.starts_with("class={hole 0: value scalar @")));
     assert!(row
         .iter()
         .any(|line| *line == "content[0]=<td> @0" || line.starts_with("content[0]=<td>")));
     assert_line(&text, "class=\"col-md-1\"");
-    assert!(hole_kinds(&text, "content[0]").contains(&"items @n".to_string()));
+    assert!(hole_kinds(&text, "content[0]").contains(&"items scalar @n".to_string()));
 }
 
 #[test]
@@ -573,9 +574,13 @@ fn other_sections_keep_their_indices() {
         assert!(without.templates.is_none());
         // Every table but the string table is the one compiling without templates gives, and the
         // string table only grows at its end.
+        // A module whose holes carry a mark lists `template-marks-v1` as well, last.
         let mut tables = with.clone();
         tables.templates = None;
         tables.strings.truncate(without.strings.len());
+        tables
+            .required_features
+            .retain(|feature| feature != nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
         assert_eq!(tables, without);
         assert!(with.strings.len() >= without.strings.len());
     }
@@ -589,12 +594,19 @@ fn compilation_is_deterministic_and_appends_template_strings_last() {
         write_nx_ir_image(&first).unwrap(),
         write_nx_ir_image(&second).unwrap()
     );
-    // `content` is named only by the shapes, so it is the last string, and dropping it with the
-    // section leaves the image the other sections describe.
-    assert_eq!(first.strings.last().map(String::as_str), Some("content"));
+    // `content` is named only by the shapes, and `template-marks-v1` only by the feature list
+    // because a hole carries a mark, so they are the last strings, and dropping them with the
+    // section and the feature leaves the image the other sections describe.
+    assert_eq!(
+        &first.strings[first.strings.len() - 2..],
+        ["content", nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1]
+    );
     let mut without = first.clone();
     without.templates = None;
-    without.strings.pop();
+    without.strings.truncate(without.strings.len() - 2);
+    without
+        .required_features
+        .retain(|feature| feature != nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
     let bytes = write_nx_ir_image(&without).expect("image");
     let image = NxIrImage::open(&bytes).expect("the image without its templates opens");
     assert!(!image.has_templates());
@@ -721,6 +733,18 @@ impl Refusals {
         declaration: &'static str,
     ) {
         let (module, library) = link_pair(app, ui, other);
+        self.link_refused_images(name, module, library, declaration);
+    }
+
+    /// Asserts that linking the image `module` of `app.nx` with the image `library` of `ui.nx`
+    /// fails with `nx-ir-templates-link`, naming `app.nx`, a template and `declaration`.
+    fn link_refused_images(
+        &mut self,
+        name: &'static str,
+        module: Vec<u8>,
+        library: Vec<u8>,
+        declaration: &'static str,
+    ) {
         let error = link_images(&module, &library).expect_err("linking is refused");
         let message = templates_link_message(name, &error, declaration);
         self.links.push(RefusedLink {
@@ -774,6 +798,9 @@ refusal_tests!(
     a_linked_content_field_that_moved_or_admits_many_is_refused_at_link,
     deferred_markup_is_checked_at_link_like_any_template,
     a_linked_emit_list_that_changed_is_refused_at_link,
+    the_reader_refuses_a_mark_where_ir_templates_allows_none,
+    the_reader_checks_the_marks_against_the_feature,
+    a_false_alias_mark_fails_linking,
 );
 
 const READER: &str = r#"
@@ -2060,6 +2087,415 @@ let root() = <Frame header=<Banner tone={env.surface} /> />
             .iter()
             .all(|tnode| tnode.node as usize != formula));
     }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The marks
+// ------------------------------------------------------------------------------------------------
+
+/// The rows of the js-framework-benchmark page, with the row a stateless component.
+const ROWS: &str = r#"
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+component <RowView row:RowData selected:boolean /> = {
+  <tr class={if selected { "danger" } else { "" }}>
+    <td class="col-md-1">{row.id}</td>
+    <td class="col-md-4"><a class="lbl">{row.label}</a></td>
+  </tr>
+}
+
+component <Main rows?:RowData+ /> = {
+  state { table:Table = <Table rows={rows} /> selected:int = 0 }
+  <tbody>
+    {for row in table.rows key row.id {
+      <RowView row={row} selected={row.id == selected} />
+    }}
+  </tbody>
+}
+"#;
+
+/// Links the one image of a program that imports nothing.
+fn link_alone(bytes: &[u8]) -> Result<nx_ir_runtime::Program, nx_ir_runtime::NxIrRuntimeError> {
+    use nx_ir_runtime::{LinkOptions, PreparedModule, Program};
+
+    Program::link(
+        &PreparedModule::prepare(bytes.to_vec())?,
+        |_| None,
+        &LinkOptions::default(),
+    )
+}
+
+/// The holes of the template node whose line is `root`, each `label={hole k: kind marks @n}` as
+/// its line prints it, with the node index replaced by `n`.
+fn holes_under(text: &str, root: &str) -> Vec<String> {
+    template_lines(text, root)
+        .into_iter()
+        .filter(|line| line.contains("={hole "))
+        .map(|line| {
+            line.split(' ')
+                .map(|word| if word.starts_with('@') { "@n}" } else { word })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+fn has_marks_feature(artifact: &NxIrArtifact) -> bool {
+    artifact
+        .required_features
+        .iter()
+        .any(|feature| feature == nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1)
+}
+
+#[test]
+fn attributes_and_text_of_a_row_are_scalar() {
+    let artifact = entry(ROWS);
+    let text = block(&artifact);
+    assert_eq!(
+        holes_under(&text, "<tr>"),
+        vec![
+            "class={hole 0: value scalar @n}",
+            "content[0]={hole 1: items scalar @n}",
+            "content[0]={hole 2: items scalar @n}",
+        ],
+        "{text}"
+    );
+    assert!(has_marks_feature(&artifact));
+    let explained = explain_nx_ir(&artifact).expect("explain");
+    assert!(
+        explained
+            .lines()
+            .any(|line| line.starts_with("requires ") && line.ends_with(" template-marks-v1")),
+        "{explained}"
+    );
+}
+
+#[test]
+fn a_content_if_is_not_scalar_in_an_items_hole() {
+    let artifact = entry(
+        r#"let root(done: boolean, count: int) = <tr><td>{if done { "yes" } else { "no" }}</td><td>{count}</td></tr>"#,
+    );
+    let text = block(&artifact);
+    assert_eq!(
+        hole_kinds(&text, "content[0]"),
+        vec!["items @n".to_string(), "items scalar @n".to_string()],
+        "{text}"
+    );
+}
+
+#[test]
+fn a_prop_passed_straight_through_is_an_alias() {
+    let artifact = entry(ROWS);
+    let text = block(&artifact);
+    assert_eq!(
+        holes_under(&text, "<RowView>"),
+        vec![
+            "row={hole 0: value alias @n}",
+            "selected={hole 1: value @n}"
+        ],
+        "{text}"
+    );
+    link_alone(&write_nx_ir_image(&artifact).expect("image")).expect("linking confirms the mark");
+}
+
+#[test]
+fn a_prop_passed_from_another_module_is_an_alias_linking_confirms() {
+    let ui = "export type RowData = { id:int label:string }\n\
+              export component <RowView row:RowData index:int /> = { <tr><td>{row.label}</td></tr> }\n";
+    let app = "import \"./ui.nx\"\n\
+               let page(rows?:RowData+) = <tbody>{for row, i in rows { <RowView row={row} index={i} /> }}</tbody>\n";
+    let images = program_images(app, ui);
+    let module = &images["app.nx"];
+    let explained = nx_ir::explain_nx_ir_image(module).expect("explain");
+    // A linked declaration's fields print by index.
+    assert!(
+        explained.contains("#0={hole 0: value alias @"),
+        "{explained}"
+    );
+    assert!(
+        explained.contains("#1={hole 1: value alias @"),
+        "{explained}"
+    );
+    link_images(module, &images["ui.nx"]).expect("linking confirms both marks");
+}
+
+#[test]
+fn a_widened_prop_is_not_an_alias() {
+    let artifact = entry(
+        r#"
+component <Gauge size:float64 /> = { <div>{size}</div> }
+let root(count:int) = <Gauge size={count} />
+"#,
+    );
+    let text = block(&artifact);
+    assert_eq!(
+        holes_under(&text, "<Gauge>"),
+        vec!["size={hole 0: value @n}"],
+        "{text}"
+    );
+}
+
+#[test]
+fn a_module_with_no_mark_lists_no_feature() {
+    // A record's holes and an element's object-valued content carry no mark.
+    let artifact = entry(
+        r#"
+type Item = { label: string size: int = 2 }
+let root(text: string, more: boolean) = <box><Item label={text} if more { size=5 } />{if more { <i /> }}</box>
+"#,
+    );
+    assert!(!has_marks_feature(&artifact));
+    for template in &templates(&artifact).templates {
+        for hole in &template.holes {
+            if matches!(hole.kind, VALUE | ITEMS) {
+                assert_eq!(hole.extra, 0);
+            }
+        }
+    }
+}
+
+const MARK_RULES: &str = r#"
+type Tags = { names: string+ }
+component <Badge size:int tone?:int /> = { <b>{size}</b> }
+type Holder = { cell: int }
+let tags(names: string+) = <Tags names={names} />
+let badge(size: int, big: boolean) = <Badge size={size} if big { tone=1 } />
+let attribute(c: string, wide: boolean) = <div title={c} if wide { class="wide" } />
+let pick(done: boolean) = <td>{if done { "yes" } else { "no" }}</td>
+let path(holder: Holder) = <Badge size={holder.cell} />
+"#;
+
+/// `artifact` with the bag of declaration `name`'s spread setting `to` where it set `from`, and
+/// its spread hole listing the field of `to`: NX source cannot set one field both plainly and
+/// through a spread, and an image can.
+fn spread_over(artifact: &NxIrArtifact, name: &str, from: &str, to: &str) -> NxIrArtifact {
+    let mut artifact = artifact.clone();
+    let index = |value: &str| artifact.strings.iter().position(|s| s == value).unwrap() as i64;
+    let (from, to) = (index(from), index(to));
+    let template = template_in(&artifact, name);
+    let bag = artifact
+        .nodes
+        .iter()
+        .position(|node| {
+            let node = node.as_list().unwrap();
+            node[0].as_int() == Some(nx_ir::kinds::node::ELEMENT)
+                && artifact.strings[node[2].as_int().unwrap() as usize] == "$bindings"
+                && node[3]
+                    .as_list()
+                    .unwrap()
+                    .iter()
+                    .any(|property| property.as_list().unwrap()[0].as_int() == Some(from))
+        })
+        .expect("the bag");
+    let IrItem::List(node) = &mut artifact.nodes[bag] else {
+        unreachable!()
+    };
+    let IrItem::List(properties) = &mut node[3] else {
+        unreachable!()
+    };
+    for property in properties {
+        let IrItem::List(property) = property else {
+            unreachable!()
+        };
+        if property[0].as_int() == Some(from) {
+            property[0] = IrItem::Int(to);
+        }
+    }
+    let t = &mut artifact.templates.as_mut().unwrap().templates[template];
+    let field = t
+        .holes
+        .iter()
+        .find(|hole| hole.kind == VALUE)
+        .unwrap()
+        .field;
+    t.spread_fields[0] = vec![field];
+    artifact
+}
+
+fn the_reader_refuses_a_mark_where_ir_templates_allows_none(sink: &mut Refusals) {
+    let rows = entry(ROWS);
+    let row = templates(&rows)
+        .templates
+        .iter()
+        .position(|template| {
+            template
+                .holes
+                .iter()
+                .any(|hole| hole.extra & nx_ir::kinds::template::ALIAS != 0)
+        })
+        .expect("the RowView template");
+    let tr = templates(&rows)
+        .templates
+        .iter()
+        .position(|template| {
+            template
+                .holes
+                .iter()
+                .any(|hole| hole.extra & nx_ir::kinds::template::SCALAR != 0)
+        })
+        .expect("the tr template");
+    let rules = entry(MARK_RULES);
+    let mark = |name: &str, kind: u32, extra: u32| {
+        let template = template_in(&rules, name);
+        let hole = templates(&rules).templates[template]
+            .holes
+            .iter()
+            .position(|hole| hole.kind == kind)
+            .unwrap_or_else(|| panic!("{name}: no hole of kind {kind}"));
+        move |t: &mut NxIrTemplates| t.templates[template].holes[hole].extra = extra
+    };
+    let with_feature = |artifact: &NxIrArtifact| {
+        let mut artifact = artifact.clone();
+        if !has_marks_feature(&artifact) {
+            artifact
+                .required_features
+                .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+            artifact
+                .strings
+                .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+        }
+        artifact
+    };
+    let rules = with_feature(&rules);
+    use nx_ir::kinds::template::{ALIAS, SCALAR};
+    sink.refused(
+        "scalar-on-a-many-valued-value-hole",
+        &rules,
+        "is marked scalar on a field that admits many values",
+        mark("tags", VALUE, SCALAR),
+    );
+    sink.refused(
+        "scalar-on-a-component-hole",
+        &rules,
+        "is marked scalar on a node that is not an element",
+        mark("badge", VALUE, SCALAR),
+    );
+    sink.refused(
+        "scalar-on-a-field-a-spread-sets",
+        &spread_over(&rules, "attribute", "class", "title"),
+        "is marked scalar on a field a spread can set",
+        mark("attribute", VALUE, SCALAR),
+    );
+    sink.refused(
+        "scalar-on-an-items-hole-of-an-if",
+        &rules,
+        "is marked scalar, but its node",
+        mark("pick", ITEMS, SCALAR),
+    );
+    sink.refused(
+        "alias-on-a-field-a-spread-sets",
+        &spread_over(&rules, "badge", "tone", "size"),
+        "is marked alias on a prop a spread can set",
+        mark("badge", VALUE, ALIAS),
+    );
+    sink.refused(
+        "alias-on-a-member-path",
+        &rules,
+        "is marked alias, but its node",
+        mark("path", VALUE, ALIAS),
+    );
+    sink.refused(
+        "alias-on-an-element-hole",
+        &rows,
+        "is marked alias, but it is not a value hole of a component's prop",
+        |t| {
+            let hole = t.templates[tr]
+                .holes
+                .iter()
+                .position(|hole| hole.kind == VALUE)
+                .unwrap();
+            t.templates[tr].holes[hole].extra = ALIAS;
+        },
+    );
+    sink.refused(
+        "a-mark-with-an-unknown-bit",
+        &rows,
+        "carries a bit that is no mark",
+        |t| {
+            let hole = t.templates[row]
+                .holes
+                .iter()
+                .position(|hole| hole.extra & ALIAS != 0)
+                .unwrap();
+            t.templates[row].holes[hole].extra |= 4;
+        },
+    );
+}
+
+fn the_reader_checks_the_marks_against_the_feature(sink: &mut Refusals) {
+    let rows = entry(ROWS);
+    let mut without = rows.clone();
+    without
+        .required_features
+        .retain(|feature| feature != nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
+    sink.refused_image(
+        "a-mark-without-the-feature",
+        write_nx_ir_image(&without).expect("image"),
+        "requires the feature 'template-marks-v1' the module does not list",
+    );
+    let mut unmarked = rows.clone();
+    for template in &mut unmarked.templates.as_mut().unwrap().templates {
+        for hole in &mut template.holes {
+            if matches!(hole.kind, VALUE | ITEMS) {
+                hole.extra = 0;
+            }
+        }
+    }
+    sink.refused_image(
+        "the-feature-without-a-mark",
+        write_nx_ir_image(&unmarked).expect("image"),
+        "but no hole carries a mark",
+    );
+}
+
+fn a_false_alias_mark_fails_linking(sink: &mut Refusals) {
+    // The scenario of `ir-templates`: a hand-made image marks alias a prop `size:float64` given
+    // an `int` parameter.
+    let app = "import \"./ui.nx\"\nlet root(count:int) = <Gauge size={count} />\n";
+    let ui = "export component <Gauge size:float64 /> = { <div>{size}</div> }\n";
+    let modules = [("app.nx", app), ("ui.nx", ui)]
+        .iter()
+        .map(|(identity, source)| {
+            NxWorkspaceModule::from_source(*identity, *source).expect("workspace module")
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let program =
+        build_workspace_program_artifact(&workspace, "app.nx", &ProgramBuildContext::empty())
+            .unwrap_or_else(|diagnostics| panic!("workspace artifact: {diagnostics:?}"));
+    let mut images = artifacts(&program, Some(Vec::new()));
+    let library = images
+        .iter()
+        .find(|artifact| artifact.modules[0].identity == "ui.nx")
+        .map(|artifact| write_nx_ir_image(artifact).expect("image"))
+        .expect("ui.nx");
+    let module = images
+        .iter_mut()
+        .find(|artifact| artifact.modules[0].identity == "app.nx")
+        .expect("app.nx");
+    assert!(!has_marks_feature(module));
+    let hole = templates(module).templates[0]
+        .holes
+        .iter()
+        .position(|hole| hole.kind == VALUE)
+        .expect("the size hole");
+    module.templates.as_mut().unwrap().templates[0].holes[hole].extra =
+        nx_ir::kinds::template::ALIAS;
+    module
+        .required_features
+        .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+    module
+        .strings
+        .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+    let module = write_nx_ir_image(module).expect("image");
+    NxIrImage::open(&module).expect("the reader accepts the mark");
+    sink.link_refused_images("alias-declared-types-differ", module, library, "Gauge");
+    let message = &sink.links.last().unwrap().message;
+    assert!(
+        message.contains("prop 'size'") && message.contains("is not the prop's declared type"),
+        "{message}"
+    );
 }
 
 // ------------------------------------------------------------------------------------------------

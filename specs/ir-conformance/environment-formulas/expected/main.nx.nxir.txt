@@ -1,6 +1,6 @@
 module main.nx fingerprint 9669964192548133085
 links design.nx version "" fingerprint 5107991466796297217
-requires environment-v1 environment-v2
+requires environment-v1 environment-v2 template-marks-v1
 entrypoints functions [appRadius darkAccent patched denseGap inline stepped nearer scales scaled section passed renamed card] components [Card]
 
 value theme: object @5:1-5:113 =
@@ -110,6 +110,6 @@ provide theme
 templates
   template @14 in Card
     <span> @14
-      gap={hole 0: value @13}
+      gap={hole 0: value scalar @13}
   template @73 in card
     <Card> @73

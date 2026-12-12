@@ -1,5 +1,5 @@
 module main.nx fingerprint 5616894957214432874
-requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
+requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1 template-marks-v1
 entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template BrittleRow page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Brittle Fragile Shaded Solo Captions]
 
 component Node abstract external
@@ -514,7 +514,7 @@ templates
     <Panel> @75
       title={hole 0: value @72}
       children[0]=<Counter> @74
-        start={hole 1: value @73}
+        start={hole 1: value alias @73}
   template @83 in ThingRow
     <Label> @83
       text={hole 0: value @82}

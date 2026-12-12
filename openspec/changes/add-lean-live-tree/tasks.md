@@ -1,25 +1,25 @@
 ## 1. Compiler marks, format and readers
 
-- [ ] 1.1 Bring static types to the template extractor (`crates/nx-codegen/src/ir_templates.rs` works
+- [x] 1.1 Bring static types to the template extractor (`crates/nx-codegen/src/ir_templates.rs` works
       from the node table, which holds no expression types): pass the type checker's type for each
       hole's node, and set no mark where it is unknown.
-- [ ] 1.2 Set bit 0 (*scalar*) and bit 1 (*alias*) as `ir-templates` defines; list
+- [x] 1.2 Set bit 0 (*scalar*) and bit 1 (*alias*) as `ir-templates` defines; list
       `template-marks-v1` exactly when a module has a mark (`nx-ir` required features, explain's
       `requires` line).
-- [ ] 1.3 Rust and TypeScript templates readers: accept the marks only where the validation list
+- [x] 1.3 Rust and TypeScript templates readers: accept the marks only where the validation list
       allows them, refuse every other bit or place with `nx-ir-templates`, and check the feature
       against the marks.
-- [ ] 1.4 Link check of each alias mark from declared types in both runtimes, failing with
+- [x] 1.4 Link check of each alias mark from declared types in both runtimes, failing with
       `nx-ir-templates-link` naming the template and the prop.
-- [ ] 1.5 `nxlang ir explain` prints `scalar` and `alias` after a hole's kind.
-- [ ] 1.6 Refused images under `specs/ir-templates/refused/` (and `refused/link/`): scalar on a many-valued
+- [x] 1.5 `nxlang ir explain` prints `scalar` and `alias` after a hole's kind.
+- [x] 1.6 Refused images under `specs/ir-templates/refused/` (and `refused/link/`): scalar on a many-valued
       value hole, scalar on a hole of a component or record tnode, scalar on a field a spread sets, scalar on an items hole whose node is an
       `if`, alias on a stream tnode, alias on a field a spread sets, alias on a prop read from a
       member path, an unknown bit, a mark without the feature, and an alias whose declared types
       differ.
-- [ ] 1.7 Regenerate the IR corpus images; check that every value and operation count of the
+- [x] 1.7 Regenerate the IR corpus images; check that every value and operation count of the
       value-evaluation APIs is unchanged.
-- [ ] 1.8 `docs/nx-ir-format.md`: the marks and `template-marks-v1`.
+- [x] 1.8 `docs/nx-ir-format.md`: the marks and `template-marks-v1`.
 
 ## 2. Rust engine
 

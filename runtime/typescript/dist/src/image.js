@@ -58,6 +58,11 @@ export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
  * runtime validates the list and keys nothing by it.
  */
 export const NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
+/**
+ * Template marks: a value or items hole's `extra` cell may set the *scalar* and *alias* marks of
+ * `ir-templates`. This runtime checks them and gives them no effect.
+ */
+export const NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1 = "template-marks-v1";
 /** The cell of a `for` or `forRange` entry that holds its key, when it has one. */
 const FOR_KEY_CELL = 7;
 /** The bit a flagged list's count cell sets when each element is followed by a flag cell. */
@@ -81,6 +86,7 @@ const knownFeatures = new Set([
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4,
+    NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1,
 ]);
 // ------------------------------------------------------------------------------------------------
 // The image as the compiler writes it
@@ -670,7 +676,7 @@ export const binaryOperators = [
 export const unaryOperators = ["neg", "not"];
 export const intrinsicNames = ["apply", "merge", "diff", "changed"];
 const fieldFlags = { content: 1, required: 2 };
-const componentFlags = { abstract: 1, external: 2 };
+export const componentFlags = { abstract: 1, external: 2 };
 export class NxIrRuntimeError extends Error {
     diagnostics;
     constructor(diagnostics) {

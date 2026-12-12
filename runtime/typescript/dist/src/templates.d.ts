@@ -28,6 +28,10 @@ export declare const holeKinds: {
     /** A hole that applies a `$spread` binding bag. */
     readonly spread: 3;
 };
+/** Bit 0 of a value or items hole's `extra` cell, the *scalar* mark (`template-marks-v1`). */
+export declare const SCALAR = 1;
+/** Bit 1 of a value hole's `extra` cell, the *alias* mark (`template-marks-v1`). */
+export declare const ALIAS = 2;
 /**
  * The templates section: the shape table, then the template table, each an offset array over a
  * pool of cells.
@@ -40,6 +44,11 @@ export interface TemplatesSection {
      * again. Set when the section is validated.
      */
     linked: readonly number[];
+    /**
+     * The templates with a hole marked alias, whose marks linking confirms. Set when the section is
+     * validated.
+     */
+    aliased: readonly number[];
 }
 /**
  * Reads the two offset arrays of the section, or returns what is wrong with them as a message.

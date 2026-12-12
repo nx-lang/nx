@@ -1,5 +1,6 @@
-module shared/model.nx fingerprint 14674601980650906756
-entrypoints functions [answer makeUser] components [Card Control]
+module shared/model.nx fingerprint 12802433270399021142
+requires template-marks-v1
+entrypoints functions [answer makeUser] components [Card Control Badge]
 
 record Base abstract @2:1-2:43
   id: int = 7
@@ -29,8 +30,19 @@ component Control abstract external @8:1-8:68
 
 record Control.Tapped @8:53-8:63
 
+component Badge @11:1-11:60
+  props
+    who: User required
+  body =
+    <b>
+      who.name
+    </b>
+
 templates
   template @6 in makeUser
     <User> @6
       id={hole 0: value @4}
       name={hole 1: value @5}
+  template @9 in Badge
+    <b> @9
+      content[0]={hole 0: items scalar @8}
