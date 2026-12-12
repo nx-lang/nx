@@ -6,6 +6,17 @@
       {"path": "/children/0", "module": "main.nx", "start": 8123, "end": 8180}
     ]
   },
+  "main.nx::Cases": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 10687, "end": 10761},
+      {"path": "/children/0", "module": "main.nx", "start": 10708, "end": 10717},
+      {"path": "/children/1", "module": "main.nx", "start": 10717, "end": 10727},
+      {"path": "/children/2", "module": "main.nx", "start": 10727, "end": 10736},
+      {"path": "/children/3", "module": "main.nx", "start": 10736, "end": 10745},
+      {"path": "/children/4", "module": "main.nx", "start": 10745, "end": 10753}
+    ]
+  },
   "main.nx::Fields": {
     "batches": [],
     "initial": [

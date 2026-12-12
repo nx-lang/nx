@@ -222,3 +222,41 @@ component <Nested extends Node /> = {
 }
 
 let page() = { <Label text="hot reload" /> }
+
+// `Tone` gained `neutral`, `Shade` calls `dark` `dim`, and `Mood` is gone. The labels changed.
+type Tone = warm | cool | neutral
+type Shade = light | dim
+type Holder2 = { held: object }
+
+let warmTone(): Tone = warm
+let coolTone(): Tone = cool
+let darkShade(): Shade = dim
+
+component <Toned extends Node /> = {
+  state { any:object = {warmTone()} seen:int = 0 }
+  <Panel title={"toned " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Shaded extends Node /> = {
+  state { any:object = {darkShade()} seen:int = 0 }
+  <Panel title={"shaded " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Moody extends Node /> = {
+  state { any:object = 0 seen:int = 0 }
+  <Panel title={"moody " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Tones extends Node /> = {
+  state { all:object+ = {warmTone() coolTone()} seen:int = 0 }
+  <Panel title={"tones " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Kept extends Node /> = {
+  state { box:Holder2 = <Holder2 held={warmTone()} /> seen:int = 0 }
+  <Panel title={"kept " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Cases extends Node /> = {
+  <Panel title="cases after"><Toned /><Shaded /><Moody /><Tones /><Kept /></Panel>
+}

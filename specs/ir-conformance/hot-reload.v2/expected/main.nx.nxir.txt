@@ -1,6 +1,6 @@
-module main.nx fingerprint 9817811887156388943
+module main.nx fingerprint 12442316403372518826
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow wrap page] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells New Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested]
+entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells New Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases]
 
 component Node abstract external @3:1-3:37
 
@@ -446,6 +446,102 @@ component Nested state Nested.State @217:1-222:2
 function page() @224:1-224:45 =
   <Label text="hot reload" />
 
+union Tone @227:1-227:34
+  case warm constant
+  case cool constant
+  case neutral constant
+
+union Shade @228:1-228:25
+  case light constant
+  case dim constant
+
+record Holder2 @229:1-229:32
+  held: object required
+
+function warmTone(): Tone @231:1-231:28 =
+  Tone.warm
+
+function coolTone(): Tone @232:1-232:28 =
+  Tone.cool
+
+function darkShade(): Shade @233:1-233:29 =
+  Shade.dim
+
+component Toned state Toned.State @235:1-238:2
+  state
+    any: object = warmTone()
+    seen: int = 0
+  body =
+    <Panel title=("toned " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Toned =>
+          <Toned.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Shaded state Shaded.State @240:1-243:2
+  state
+    any: object = darkShade()
+    seen: int = 0
+  body =
+    <Panel title=("shaded " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Shaded =>
+          <Shaded.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Moody state Moody.State @245:1-248:2
+  state
+    any: object = 0
+    seen: int = 0
+  body =
+    <Panel title=("moody " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Moody =>
+          <Moody.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Tones state Tones.State @250:1-253:2
+  state
+    all: object+ = [warmTone(), coolTone()]
+    seen: int = 0
+  body =
+    <Panel title=("tones " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Tones =>
+          <Tones.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Kept state Kept.State @255:1-258:2
+  state
+    box: Holder2 = <Holder2 held=warmTone() />
+    seen: int = 0
+  body =
+    <Panel title=("kept " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Kept =>
+          <Kept.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Cases @260:1-262:2
+  body =
+    <Panel title="cases after">
+      <Toned />
+      <Shaded />
+      <Moody />
+      <Tones />
+      <Kept />
+    </Panel>
+
 record Counter.State @37:1-42:2
   count: int required
 
@@ -569,6 +665,46 @@ record Nested.State @217:1-222:2
 
 record Nested.State.Update update of Nested.State @217:1-222:2
   chain: Chain
+
+record Toned.State @235:1-238:2
+  any: object required
+  seen: int required
+
+record Toned.State.Update update of Toned.State @235:1-238:2
+  any: object
+  seen: int
+
+record Shaded.State @240:1-243:2
+  any: object required
+  seen: int required
+
+record Shaded.State.Update update of Shaded.State @240:1-243:2
+  any: object
+  seen: int
+
+record Moody.State @245:1-248:2
+  any: object required
+  seen: int required
+
+record Moody.State.Update update of Moody.State @245:1-248:2
+  any: object
+  seen: int
+
+record Tones.State @250:1-253:2
+  all: object+ required
+  seen: int required
+
+record Tones.State.Update update of Tones.State @250:1-253:2
+  all: object+
+  seen: int
+
+record Kept.State @255:1-258:2
+  box: Holder2 required
+  seen: int required
+
+record Kept.State.Update update of Kept.State @255:1-258:2
+  box: Holder2
+  seen: int
 
 templates
   template @3 in entry
@@ -910,3 +1046,59 @@ templates
   template @474 in page
     <Label> @474
       text="hot reload"
+  template @489 in Toned handler @490
+    <Toned.State.Update> @489
+      seen={hole 0: value @488}
+  template @492 in Toned
+    <Panel> @492
+      title={hole 0: value @484}
+      children[0]=<Button> @491
+        label="See"
+        onTapped={hole 1: value @490}
+  template @504 in Shaded handler @505
+    <Shaded.State.Update> @504
+      seen={hole 0: value @503}
+  template @507 in Shaded
+    <Panel> @507
+      title={hole 0: value @499}
+      children[0]=<Button> @506
+        label="See"
+        onTapped={hole 1: value @505}
+  template @518 in Moody handler @519
+    <Moody.State.Update> @518
+      seen={hole 0: value @517}
+  template @521 in Moody
+    <Panel> @521
+      title={hole 0: value @513}
+      children[0]=<Button> @520
+        label="See"
+        onTapped={hole 1: value @519}
+  template @536 in Tones handler @537
+    <Tones.State.Update> @536
+      seen={hole 0: value @535}
+  template @539 in Tones
+    <Panel> @539
+      title={hole 0: value @531}
+      children[0]=<Button> @538
+        label="See"
+        onTapped={hole 1: value @537}
+  template @542 in Kept
+    <Holder2> @542
+      held={hole 0: value @541}
+  template @552 in Kept handler @553
+    <Kept.State.Update> @552
+      seen={hole 0: value @551}
+  template @555 in Kept
+    <Panel> @555
+      title={hole 0: value @547}
+      children[0]=<Button> @554
+        label="See"
+        onTapped={hole 1: value @553}
+  template @562 in Cases
+    <Panel> @562
+      title="cases after"
+      children[0]=<Toned> @557
+      children[1]=<Shaded> @558
+      children[2]=<Moody> @559
+      children[3]=<Tones> @560
+      children[4]=<Kept> @561

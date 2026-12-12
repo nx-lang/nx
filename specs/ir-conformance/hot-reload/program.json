@@ -97,6 +97,11 @@
       "module": "main.nx",
       "component": "Nested",
       "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Cases",
+      "batches": []
     }
   ]
 }

@@ -1,8 +1,8 @@
 ## 0. Rust first: a union case under `object` is data (D11)
 
-- [ ] 0.1 `crates/nx-ir-runtime/src/session/reload.rs`: `Compare::value` takes a `Value::Case` as it
+- [x] 0.1 `crates/nx-ir-runtime/src/session/reload.rs`: `Compare::value` takes a `Value::Case` as it
       takes a string; the comment says why. A unit test in `reloading.rs`.
-- [ ] 0.2 New roots in `specs/ir-conformance/hot-reload` and `hot-reload.v2` (D11): an `object` state
+- [x] 0.2 New roots in `specs/ir-conformance/hot-reload` and `hot-reload.v2` (D11): an `object` state
       field holding a case whose union `.v2` gains a case in, loses the held case from, or removes;
       a case in a sequence of `object`; a case in an open record. Each script reloads, then
       dispatches and flushes so later batches use the kept case; regenerate with

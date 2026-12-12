@@ -1,6 +1,6 @@
-module main.nx fingerprint 12251889201262031835
+module main.nx fingerprint 11883098914098436282
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow wrap page] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested]
+entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases]
 
 component Node abstract external
 
@@ -418,6 +418,108 @@ component Nested state Nested.State
 function page() =
   <Label text="hot reload" />
 
+union Tone
+  case warm constant
+  case cool constant
+
+union Shade
+  case light constant
+  case dark constant
+
+union Mood
+  case calm constant
+  case busy constant
+
+record Holder2
+  held: object required
+
+function warmTone(): Tone =
+  Tone.warm
+
+function coolTone(): Tone =
+  Tone.cool
+
+function darkShade(): Shade =
+  Shade.dark
+
+function busyMood(): Mood =
+  Mood.busy
+
+component Toned state Toned.State
+  state
+    any: object = warmTone()
+    seen: int = 0
+  body =
+    <Panel title=("toned " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Toned =>
+          <Toned.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Shaded state Shaded.State
+  state
+    any: object = darkShade()
+    seen: int = 0
+  body =
+    <Panel title=("shaded " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Shaded =>
+          <Shaded.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Moody state Moody.State
+  state
+    any: object = busyMood()
+    seen: int = 0
+  body =
+    <Panel title=("moody " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Moody =>
+          <Moody.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Tones state Tones.State
+  state
+    all: object+ = [warmTone(), coolTone()]
+    seen: int = 0
+  body =
+    <Panel title=("tones " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Tones =>
+          <Tones.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Kept state Kept.State
+  state
+    box: Holder2 = <Holder2 held=warmTone() />
+    seen: int = 0
+  body =
+    <Panel title=("kept " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Kept =>
+          <Kept.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Cases
+  body =
+    <Panel title="cases">
+      <Toned />
+      <Shaded />
+      <Moody />
+      <Tones />
+      <Kept />
+    </Panel>
+
 record Counter.State
   count: int required
 
@@ -537,6 +639,46 @@ record Nested.State
 
 record Nested.State.Update update of Nested.State
   chain: Chain
+
+record Toned.State
+  any: object required
+  seen: int required
+
+record Toned.State.Update update of Toned.State
+  any: object
+  seen: int
+
+record Shaded.State
+  any: object required
+  seen: int required
+
+record Shaded.State.Update update of Shaded.State
+  any: object
+  seen: int
+
+record Moody.State
+  any: object required
+  seen: int required
+
+record Moody.State.Update update of Moody.State
+  any: object
+  seen: int
+
+record Tones.State
+  all: object+ required
+  seen: int required
+
+record Tones.State.Update update of Tones.State
+  all: object+
+  seen: int
+
+record Kept.State
+  box: Holder2 required
+  seen: int required
+
+record Kept.State.Update update of Kept.State
+  box: Holder2
+  seen: int
 
 templates
   template @1 in entry
@@ -863,3 +1005,59 @@ templates
   template @456 in page
     <Label> @456
       text="hot reload"
+  template @472 in Toned handler @473
+    <Toned.State.Update> @472
+      seen={hole 0: value @471}
+  template @475 in Toned
+    <Panel> @475
+      title={hole 0: value @467}
+      children[0]=<Button> @474
+        label="See"
+        onTapped={hole 1: value @473}
+  template @487 in Shaded handler @488
+    <Shaded.State.Update> @487
+      seen={hole 0: value @486}
+  template @490 in Shaded
+    <Panel> @490
+      title={hole 0: value @482}
+      children[0]=<Button> @489
+        label="See"
+        onTapped={hole 1: value @488}
+  template @502 in Moody handler @503
+    <Moody.State.Update> @502
+      seen={hole 0: value @501}
+  template @505 in Moody
+    <Panel> @505
+      title={hole 0: value @497}
+      children[0]=<Button> @504
+        label="See"
+        onTapped={hole 1: value @503}
+  template @520 in Tones handler @521
+    <Tones.State.Update> @520
+      seen={hole 0: value @519}
+  template @523 in Tones
+    <Panel> @523
+      title={hole 0: value @515}
+      children[0]=<Button> @522
+        label="See"
+        onTapped={hole 1: value @521}
+  template @526 in Kept
+    <Holder2> @526
+      held={hole 0: value @525}
+  template @536 in Kept handler @537
+    <Kept.State.Update> @536
+      seen={hole 0: value @535}
+  template @539 in Kept
+    <Panel> @539
+      title={hole 0: value @531}
+      children[0]=<Button> @538
+        label="See"
+        onTapped={hole 1: value @537}
+  template @546 in Cases
+    <Panel> @546
+      title="cases"
+      children[0]=<Toned> @541
+      children[1]=<Shaded> @542
+      children[2]=<Moody> @543
+      children[3]=<Tones> @544
+      children[4]=<Kept> @545

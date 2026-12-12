@@ -17,6 +17,30 @@
       "title": "broken 10"
     }
   },
+  "main.nx::Cases": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Toned"
+        },
+        {
+          "$type": "Shaded"
+        },
+        {
+          "$type": "Moody"
+        },
+        {
+          "$type": "Tones"
+        },
+        {
+          "$type": "Kept"
+        }
+      ],
+      "title": "cases"
+    }
+  },
   "main.nx::Fields": {
     "batches": [],
     "initial": {
