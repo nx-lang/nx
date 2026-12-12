@@ -124,6 +124,7 @@ function unfit(message) {
 }
 const dispatchError = (message) => fail("nx-ir-dispatch", message);
 /** The objects of a program, numbered: what a dump names and does not write out. Used by the metered build alone. */
+/** Numbers the objects of `program` in `opaque` after those it holds. */
 function opaqueOf(program, opaque = new Map()) {
     const pending = [program];
     while (pending.length > 0) {
@@ -250,6 +251,11 @@ class Session {
     #first;
     /** The ops and cells of each batch written since the report was last taken. */
     #flushes = [];
+    /**
+     * The objects of the programs the session holds, which a dump names and does not write out, with
+     * the programs they were numbered for; made by a dump, in the metered build.
+     */
+    #opaque;
     /** The report of the last successful reload, or `undefined` for a session that was not reloaded. */
     #report;
     /**
@@ -1105,7 +1111,6 @@ class Session {
         this.#flushes = [];
         this.#named = [];
         this.#opaque = undefined;
-        this.#opaqueHolds = undefined;
     }
     [Symbol.dispose]() {
         this.dispose();
@@ -1135,15 +1140,17 @@ class Session {
                     environment: held.environment.roots,
                     live: Live.internals.dump(held.live),
                 });
-                // The objects of every program the session has held are named, not written out.
-                session.#opaque ??= new Map();
-                session.#opaqueHolds ??= new WeakSet();
+                // The objects of every program the session holds are named, not written out: the
+                // program's first, then a reload's undo slot's, numbered again when either changes, so
+                // that a session names its objects as a session that holds the same programs does.
                 const programs = [session.#program, ...(session.#undo?.kind === "reload" ? [session.#undo.replaced.program] : [])];
-                for (const held of programs) {
-                    if (!session.#opaqueHolds.has(held)) {
-                        session.#opaqueHolds.add(held);
-                        opaqueOf(held, session.#opaque);
+                const named = session.#opaque;
+                if (named === undefined || named.programs.length !== programs.length || named.programs.some((held, index) => held !== programs[index])) {
+                    let opaque;
+                    for (const held of programs) {
+                        opaque = opaqueOf(held, opaque);
                     }
+                    session.#opaque = { programs, opaque: opaque };
                 }
                 const tablesOf = (tables) => Journaled.internals.dump(tables, (handler) => ({
                     action: handler.action.declaration.name,
@@ -1152,7 +1159,7 @@ class Session {
                     written: handler.environment === undefined ? null : writtenOf(handler.environment),
                 }));
                 const undo = session.#undo;
-                return plain(session.#opaque, {
+                return plain(session.#opaque.opaque, {
                     program: session.#program.entry.module.identity,
                     report: session.#report ?? null,
                     named: session.#named,
@@ -1221,10 +1228,6 @@ class Session {
             },
         }
         : undefined;
-    /** The objects of the program, which a dump names and does not write out; made by the first dump, in the metered build. */
-    #opaque;
-    /** The programs whose objects `#opaque` names. */
-    #opaqueHolds;
 }
 _a = Session;
 export function startSession(program, options) {

@@ -92,6 +92,13 @@
       {"path": "/children/0", "module": "main.nx", "start": 1732, "end": 1751}
     ]
   },
+  "main.nx::Layers": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 11343, "end": 11382},
+      {"path": "/children/0", "module": "main.nx", "start": 11365, "end": 11374}
+    ]
+  },
   "main.nx::Listed": {
     "batches": [],
     "initial": [

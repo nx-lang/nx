@@ -270,3 +270,21 @@ component <Kept extends Node /> = {
 component <Cases extends Node /> = {
   <Panel title="cases"><Toned /><Shaded /><Moody /><Tones /><Kept /></Panel>
 }
+
+// Under a parent whose declaration changes, a child whose own declaration changes too is listed as
+// changed, and one whose declaration does not as below it.
+component <Inner extends Node /> = {
+  state { n:int = 0 }
+  <Panel title={"inner " + n}><Button label="In" onTapped=<State.Update n={n + 1} /> /></Panel>
+}
+
+component <Outer extends Node /> = {
+  state { step:int = 0 }
+  <Panel title={"outer " + step}>
+    <Button label="Out" onTapped=<State.Update step={step + 1} /> />
+    <Inner />
+    <Counter label="kept" />
+  </Panel>
+}
+
+component <Layers extends Node /> = { <Panel title="layers"><Outer /></Panel> }

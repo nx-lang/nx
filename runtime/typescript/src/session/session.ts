@@ -325,6 +325,7 @@ function unfit(message: string): never {
 const dispatchError = (message: string): never => fail("nx-ir-dispatch", message);
 
 /** The objects of a program, numbered: what a dump names and does not write out. Used by the metered build alone. */
+/** Numbers the objects of `program` in `opaque` after those it holds. */
 function opaqueOf(program: NxPreparedProgram, opaque = new Map<object, number>()): Map<object, number> {
   const pending: unknown[] = [program];
   while (pending.length > 0) {
@@ -351,7 +352,7 @@ function opaqueOf(program: NxPreparedProgram, opaque = new Map<object, number>()
  * object written once and named by its number where it is held again. Used by the metered build
  * alone.
  */
-function plain(program: ReadonlyMap<object, number>, value: unknown): unknown {
+function plain(program: Pick<ReadonlyMap<object, number>, "get">, value: unknown): unknown {
   const seen = new Map<object, number>();
   const write = (held: unknown): unknown => {
     switch (typeof held) {
@@ -450,6 +451,11 @@ class Session<R> implements NxSession<R> {
   #first: R | undefined;
   /** The ops and cells of each batch written since the report was last taken. */
   #flushes: { ops: number; cells: number }[] = [];
+  /**
+   * The objects of the programs the session holds, which a dump names and does not write out, with
+   * the programs they were numbered for; made by a dump, in the metered build.
+   */
+  #opaque: { readonly programs: readonly NxPreparedProgram[]; readonly opaque: Map<object, number> } | undefined;
   /** The report of the last successful reload, or `undefined` for a session that was not reloaded. */
   #report: NxReloadReport | undefined;
   /**
@@ -1350,7 +1356,6 @@ class Session<R> implements NxSession<R> {
     this.#flushes = [];
     this.#named = [];
     this.#opaque = undefined;
-    this.#opaqueHolds = undefined;
   }
 
   [Symbol.dispose](): void {
@@ -1383,15 +1388,17 @@ class Session<R> implements NxSession<R> {
           environment: held.environment.roots,
           live: Live.internals!.dump(held.live),
         });
-        // The objects of every program the session has held are named, not written out.
-        session.#opaque ??= new Map();
-        session.#opaqueHolds ??= new WeakSet();
+        // The objects of every program the session holds are named, not written out: the
+        // program's first, then a reload's undo slot's, numbered again when either changes, so
+        // that a session names its objects as a session that holds the same programs does.
         const programs = [session.#program, ...(session.#undo?.kind === "reload" ? [session.#undo.replaced.program] : [])];
-        for (const held of programs) {
-          if (!session.#opaqueHolds.has(held)) {
-            session.#opaqueHolds.add(held);
-            opaqueOf(held, session.#opaque);
+        const named = session.#opaque;
+        if (named === undefined || named.programs.length !== programs.length || named.programs.some((held, index) => held !== programs[index])) {
+          let opaque: Map<object, number> | undefined;
+          for (const held of programs) {
+            opaque = opaqueOf(held, opaque);
           }
+          session.#opaque = { programs, opaque: opaque! };
         }
         const tablesOf = (tables: Journaled<ActionHandlerValue>): unknown => Journaled.internals!.dump(tables, (handler) => ({
           action: handler.action.declaration.name,
@@ -1400,7 +1407,7 @@ class Session<R> implements NxSession<R> {
           written: handler.environment === undefined ? null : writtenOf(handler.environment),
         }));
         const undo = session.#undo;
-        return plain(session.#opaque, {
+        return plain(session.#opaque!.opaque, {
           program: session.#program.entry.module.identity,
           report: session.#report ?? null,
           named: session.#named,
@@ -1471,10 +1478,6 @@ class Session<R> implements NxSession<R> {
     }
     : undefined;
 
-  /** The objects of the program, which a dump names and does not write out; made by the first dump, in the metered build. */
-  #opaque: Map<object, number> | undefined;
-  /** The programs whose objects `#opaque` names. */
-  #opaqueHolds: WeakSet<NxPreparedProgram> | undefined;
 }
 
 /**

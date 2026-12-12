@@ -18,7 +18,7 @@ import { commit } from "../dist/src/session/commit.js";
 import { sameWritten } from "../dist/src/session/engine.js";
 import { Journaled } from "../dist/src/session/journal.js";
 import * as identity from "../dist/src/session/identity.js";
-import { nodesWithField } from "./session-runner.mjs";
+import { firstDifference, nodesWithField } from "./session-runner.mjs";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
 const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
@@ -2135,6 +2135,630 @@ check("mod.rs: a one-hole dispatch and flush copy the same with keepUndo, and th
   equal(kept.flushed, plain.flushed, "what the flush copies with keepUndo");
   equal([plain.dispatched[0], plain.flushed[0]], [1, 1], "the pages the dispatch and the flush copied");
   equal(kept.undone.slice(0, 3), [0, 0, 0], "the undo copies no page, no slot and no part of the tree");
+});
+
+// ------------------------------------------------ stage 3: Rust's reload tests, `reloading.rs`
+
+/** Rust's `started`: a session on a root of `hot-reload`. */
+const started = (root, keepUndo = false, args = {}) => open("hot-reload", root, args, keepUndo ? { keepUndo: true } : {});
+const edited = () => program("hot-reload.v2");
+
+/** Rust's `taps`: taps the `handler`-th handler `times` times, flushing after each. */
+function taps(session, mirror, handler, times) {
+  for (let count = 0; count < times; count += 1) {
+    session.dispatch(tap(session, mirror, handler));
+    assert(flushInto(session, mirror) !== undefined, "the tap's flush writes a batch");
+  }
+}
+
+/** Rust's `reload`: reloads, and gives the report and a fresh mirror that applied the batch, which reads as the session's own output. */
+function reloaded(session, into, options) {
+  const done = session.reload(into, options);
+  const mirror = new HostMirror();
+  applyTo(mirror, done.batch);
+  reads(session, mirror);
+  equal($session.dump(session).report, done.report, "the report the session keeps");
+  return { report: done.report, mirror };
+}
+
+/** Rust's `titles`: the titles and texts of the output, in document order. */
+function titles(mirror) {
+  const out = [];
+  const walk = (value) => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+    } else if (typeof value === "object" && value !== null) {
+      const fields = value.fields;
+      if (typeof fields === "object" && fields !== null && !Array.isArray(fields)) {
+        for (const name of ["title", "text"]) {
+          const text = fields[name]?.string;
+          if (typeof text === "string") {
+            out.push(text);
+          }
+        }
+        for (const [name, held] of Object.entries(fields)) {
+          if (name !== "title" && name !== "text") {
+            walk(held);
+          }
+        }
+      } else {
+        Object.values(value).forEach(walk);
+      }
+    }
+  };
+  walk(mirror.readTagged());
+  return out;
+}
+
+const paths = (entries) => entries.map((entry) => entry.path);
+const NO_REPORT = { all: false, changed: [], below: [], unmatched: [] };
+
+/** Rust's `assert_unchanged`: the session holds what it held before the call, and spent no fuel the host can see. */
+function assertUnchanged(session, before, what) {
+  equal(dump(session), before.dump, `${what}: the session`);
+  equal([session.fuelSpent, session.nextDispatchSequence], [before.fuel, before.inbound], `${what}: the fuel and the inbound sequence`);
+}
+const held = (session) => ({ dump: dump(session), fuel: session.fuelSpent, inbound: session.nextDispatchSequence });
+
+check("reloading.rs: a_label_edit_keeps_the_count", () => {
+  const { session, mirror } = started("Labeled");
+  taps(session, mirror, 0, 2);
+  equal(titles(mirror), ["before", "count 5"]);
+  const done = session.reload(edited());
+  const header = decodeBatch(done.batch).header;
+  equal([header.reset, header.epoch, header.sequence], [true, 1, 0], "the batch's frame");
+  equal(done.report, NO_REPORT);
+  const after = new HostMirror();
+  applyTo(after, done.batch);
+  equal(titles(after), ["after", "count 5"]);
+  equal([$session.dump(session).epoch, session.nextDispatchSequence, $session.dump(session).now.live.sequence], [1, 0, 1]);
+  equal(session.flush(), undefined, "nothing to flush");
+  taps(session, after, 0, 1);
+  equal(titles(after), ["after", "count 6"]);
+  reads(session, after);
+});
+
+check("reloading.rs: a_reload_takes_the_pending_inputs", () => {
+  const { session, mirror } = started("Labeled");
+  session.dispatch(tap(session, mirror, 0));
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(report, NO_REPORT);
+  equal(titles(after), ["after", "count 4"]);
+  equal(session.flush(), undefined, "nothing to flush");
+});
+
+check("reloading.rs: a_pending_input_that_removes_an_instance_is_seen", () => {
+  const { session, mirror } = started("Gate");
+  taps(session, mirror, 2, 2);
+  equal(titles(mirror), ["gate", "first 0", "second 2"]);
+  session.dispatch(tap(session, mirror, 0));
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(report, NO_REPORT);
+  equal(titles(after), ["gate v2", "second 2"]);
+});
+
+check("reloading.rs: a_token_from_before_a_reload_is_stale", () => {
+  const { session, mirror } = started("Labeled");
+  const old = tap(session, mirror, 0);
+  const { mirror: after } = reloaded(session, edited());
+  const outcome = session.dispatch(old);
+  equal([outcome.stale.length, outcome.effects.length, session.nextDispatchSequence], [1, 0, 0]);
+  equal(session.flush(), undefined, "nothing to flush");
+  equal(titles(after), ["after", "count 3"]);
+});
+
+check("reloading.rs: a_reload_releases_the_realized_items", () => {
+  const { session, mirror } = started("Listed");
+  realize(session, mirror, 0);
+  realize(session, mirror, 1);
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  taps(session, mirror, 0, 1);
+  equal(itemsOf(session), [0, 1]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(report, NO_REPORT);
+  equal(itemsOf(session), []);
+  equal(after.readItemsTagged(), []);
+  equal(titles(after), ["listed v2"]);
+  equal(realize(session, after, 1), 0, "the first item after the reload");
+});
+
+check("reloading.rs: a_reload_leaves_the_tables_of_a_first_build", () => {
+  for (const keepUndo of [false, true]) {
+    const fresh = startSession(edited(), { root: "Labeled" });
+    const { session } = started("Labeled", keepUndo);
+    reloaded(session, edited());
+    const [found, wanted] = [$session.dump(session).tables, $session.dump(fresh).tables];
+    equal(found, wanted, `with keepUndo ${keepUndo}: the tables against a session started on the new program`);
+    equal(found.journal, [0, 0], "no journal");
+    equal($session.dump(session).undo !== null, keepUndo, "the undo slot");
+    // The larger tree's tables shrink to what the new output uses.
+    const { session: larger, mirror } = started("Fields", keepUndo);
+    taps(larger, mirror, 0, 1);
+    const strings = $session.dump(larger).tables.strings.length;
+    reloaded(larger, edited());
+    assert($session.dump(larger).tables.strings.length <= strings + 8, "the strings after the reload");
+    equal($session.dump(larger).tables.journal, [0, 0], "no journal");
+  }
+});
+
+check("reloading.rs: an_unchanged_component_keeps_its_state_beside_a_changed_one", () => {
+  const { session, mirror } = started("Forms");
+  taps(session, mirror, 0, 3);
+  taps(session, mirror, 1, 2);
+  equal(titles(mirror), ["forms", "count 3", "form xx"]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["forms", "count 3", "form ", "clean"]);
+  equal(report, { all: false, changed: [{ component: "Form", module: "main.nx", path: "Forms#0/Form#0" }], below: [], unmatched: [] });
+});
+
+check("reloading.rs: a_union_case_held_in_an_object_is_data", () => {
+  const { session, mirror } = started("Cases");
+  for (let handler = 0; handler < 5; handler += 1) {
+    taps(session, mirror, handler, 1);
+  }
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(report, NO_REPORT);
+  equal(titles(after), ["cases after", "toned 1", "shaded 1", "moody 1", "tones 1", "kept 1"]);
+});
+
+check("reloading.rs: a_reset_parent_resets_its_children", () => {
+  const { session, mirror } = started("Wizards");
+  for (let handler = 0; handler < 3; handler += 1) {
+    taps(session, mirror, handler, 2);
+  }
+  equal(titles(mirror), ["wizards", "step 2", "answer 2", "beside 2"]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["wizards", "step 0", "open", "answer 0", "beside 2"]);
+  equal([paths(report.changed), paths(report.below), report.unmatched], [["Wizards#0/Wizard#0"], ["Wizards#0/Wizard#0/Counter#0"], []]);
+});
+
+check("reloading.rs: a_changed_child_under_a_changed_parent_is_changed", () => {
+  const { session, mirror } = started("Layers");
+  for (let handler = 0; handler < 3; handler += 1) {
+    taps(session, mirror, handler, 1);
+  }
+  equal(titles(mirror), ["layers", "outer 1", "inner 1", "kept 1"]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["layers after", "outer 0", "inner ", "kept 0"]);
+  equal([paths(report.changed), paths(report.below), report.unmatched], [
+    ["Layers#0/Outer#0", "Layers#0/Outer#0/Inner#0"], ["Layers#0/Outer#0/Counter#0"], [],
+  ]);
+});
+
+check("reloading.rs: a_changed_state_declaration_resets_and_a_reordered_one_keeps", () => {
+  const { session, mirror } = started("Fields");
+  for (let handler = 0; handler < handlersOf(mirror).length; handler += 1) {
+    taps(session, mirror, handler, 1);
+  }
+  equal(titles(mirror), ["fields", "removed 2 2", "renamed 1", "retyped 1", "reordered 2 xx", "plotted 2 2", "aliased 1", "holder 2", "boxed 1"]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["fields", "removed 1", "renamed 0", "retyped ", "reordered 2 xx", "plotted 1 2", "aliased ", "holder 1", "boxed 0"]);
+  equal(paths(report.changed), [
+    "Fields#0/Removed#0", "Fields#0/Renamed#0", "Fields#0/Retyped#0", "Fields#0/Plotted#0", "Fields#0/Aliased#0", "Fields#0/Holder#0", "Fields#0/Boxed#0",
+  ]);
+  equal([report.below, report.unmatched], [[], []]);
+  // Reloaded with itself, the new program keeps every one of them.
+  for (let handler = 0; handler < handlersOf(after).length; handler += 1) {
+    taps(session, after, handler, 1);
+  }
+  const before = titles(after);
+  const again = reloaded(session, edited());
+  equal(again.report, NO_REPORT);
+  equal(titles(again.mirror), before);
+});
+
+check("reloading.rs: a_stateless_component_that_gains_state_resets_its_subtree", () => {
+  const { session, mirror } = started("Shells");
+  taps(session, mirror, 0, 3);
+  taps(session, mirror, 1, 1);
+  equal(titles(mirror), ["shells", "shell", "inside 3", "outside 1"]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["shells", "shell open", "inside 0", "outside 1"]);
+  equal([paths(report.changed), paths(report.below), report.unmatched], [["Shells#0/Shell#0"], ["Shells#0/Shell#0/Counter#0"], []]);
+});
+
+check("reloading.rs: a_renamed_component_starts_over", () => {
+  const { session, mirror } = started("Renames");
+  taps(session, mirror, 0, 3);
+  taps(session, mirror, 1, 1);
+  equal(titles(mirror), ["renames", "tally 3", "count 1"]);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["renames", "tally 0", "count 1"]);
+  equal(report, { all: false, changed: [], below: [], unmatched: [{ component: "Old", module: "main.nx", path: "Renames#0/Old#0" }] });
+});
+
+check("reloading.rs: elements_do_not_count_and_the_order_of_instances_does", () => {
+  const wrapped = started("Wrapped");
+  taps(wrapped.session, wrapped.mirror, 0, 3);
+  const first = reloaded(wrapped.session, edited());
+  equal([first.report, titles(first.mirror)], [NO_REPORT, ["wrapped", "inner", "count 3"]]);
+  const inserted = started("Inserted");
+  taps(inserted.session, inserted.mirror, 0, 3);
+  equal(titles(inserted.mirror), ["inserted", "b 3"]);
+  const second = reloaded(inserted.session, edited());
+  equal([second.report, titles(second.mirror)], [NO_REPORT, ["inserted", "a 3", "b 0"]]);
+});
+
+check("reloading.rs: keyed_rows_keep_their_state_by_key", () => {
+  const keyed = started("Keyed");
+  taps(keyed.session, keyed.mirror, 2, 2);
+  taps(keyed.session, keyed.mirror, 0, 1);
+  equal(titles(keyed.mirror), ["keyed", "row 4", "row 3", "row 1"]);
+  const first = reloaded(keyed.session, edited());
+  equal([first.report, titles(first.mirror)], [NO_REPORT, ["keyed rows", "row 4", "row 3", "row 1"]]);
+  const grid = started("Grid");
+  taps(grid.session, grid.mirror, 2, 5);
+  taps(grid.session, grid.mirror, 6, 7);
+  taps(grid.session, grid.mirror, 0, 1);
+  const cells = ["cell 21", "cell 22", "cell 30", "cell 11", "cell 17", "cell 13"];
+  equal(titles(grid.mirror).slice(1), cells);
+  const second = reloaded(grid.session, edited());
+  equal(second.report, NO_REPORT);
+  equal(titles(second.mirror), ["grid cells", ...cells]);
+});
+
+check("reloading.rs: the_report_names_an_instance_by_its_path", () => {
+  const { session, mirror } = started("Page");
+  taps(session, mirror, 1, 2);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(titles(after), ["page", "a 0", "b 0"]);
+  equal(JSON.stringify(report), "{\"all\":false,\"changed\":["
+    + "{\"component\":\"TodoList\",\"module\":\"main.nx\",\"path\":\"Page#0/TodoList[\\\"a\\\"]#0\"},"
+    + "{\"component\":\"TodoList\",\"module\":\"main.nx\",\"path\":\"Page#0/TodoList[\\\"b\\\"]#0\"}"
+    + "],\"below\":[],\"unmatched\":[]}", "the report as JSON, as Rust's to_json writes it");
+});
+
+check("reloading.rs: reset_all_starts_every_instance_over", () => {
+  const { session, mirror } = started("Labeled");
+  taps(session, mirror, 0, 2);
+  const same = program("hot-reload");
+  const all = reloaded(session, same, { resetAll: true });
+  equal(all.report, { all: true, changed: [], below: [], unmatched: [] });
+  equal(titles(all.mirror), ["before", "count 3"]);
+  taps(session, all.mirror, 0, 2);
+  const kept = reloaded(session, same);
+  equal([kept.report, titles(kept.mirror)], [NO_REPORT, ["before", "count 5"]]);
+});
+
+check("reloading.rs: a_failed_reload_changes_nothing", () => {
+  for (const keepUndo of [false, true]) {
+    // The new body divides by zero.
+    const broken = started("Broken", keepUndo);
+    taps(broken.session, broken.mirror, 0, 1);
+    broken.session.dispatch(tap(broken.session, broken.mirror, 0));
+    let before = held(broken.session);
+    equal(codeOf(() => broken.session.reload(edited())), "nx-ir-division-by-zero");
+    assertUnchanged(broken.session, before, "a body that fails");
+    equal($session.dump(broken.session).inputs.length, 1, "the dispatch is still pending");
+    assert(flushInto(broken.session, broken.mirror) !== undefined, "the old program's batch");
+    equal(titles(broken.mirror), ["broken 3"]);
+    reads(broken.session, broken.mirror);
+
+    // The new root takes a string where the session holds an int.
+    const sized = started("Sized", keepUndo, { size: 2 });
+    taps(sized.session, sized.mirror, 0, 1);
+    sized.session.dispatch(tap(sized.session, sized.mirror, 0));
+    before = held(sized.session);
+    equal(codeOf(() => sized.session.reload(edited())), "nx-ir-boundary-type");
+    assertUnchanged(sized.session, before, "a refused argument");
+    assert(flushInto(sized.session, sized.mirror) !== undefined, "the old program's batch");
+    equal(titles(sized.mirror), ["sized 2", "count 2"]);
+
+    // A root the new program lacks.
+    const labeled = started("Labeled", keepUndo);
+    before = held(labeled.session);
+    assert(codeOf(() => labeled.session.reload(program("rows"))) !== undefined, "a root the program lacks fails");
+    assertUnchanged(labeled.session, before, "a missing root");
+
+    // The fuel, the live nodes and the batch's cells.
+    for (const limit of ["maxFuel", "maxLiveNodes", "maxBatchCells"]) {
+      const { session, mirror } = started("Wizards", keepUndo);
+      taps(session, mirror, 0, 1);
+      session.dispatch(tap(session, mirror, 1));
+      before = held(session);
+      $session.setLimits(session, { [limit]: limit === "maxFuel" ? 3 : 1 });
+      equal(failure(() => session.reload(edited())).limit?.name, limit, `${limit}: the limit named`);
+      $session.setLimits(session, {
+        maxFuel: guarded.NX_DEFAULT_MAX_FUEL, maxLiveNodes: guarded.NX_DEFAULT_MAX_LIVE_NODES, maxBatchCells: guarded.NX_DEFAULT_MAX_BATCH_CELLS,
+      });
+      assertUnchanged(session, before, limit);
+      assert(flushInto(session, mirror) !== undefined, "the old program's batch");
+      reads(session, mirror);
+    }
+  }
+});
+
+/**
+ * Runs `run` with `left` frames of a small recursion between it and the end of the stack: the
+ * recursion goes down until the engine refuses another frame, and `run` is called on the way back
+ * up. Gives what `run` returned or threw.
+ */
+function withFramesLeft(left, run) {
+  let deepest = -1;
+  let out;
+  const overflowed = { error: new RangeError("the stack ran out as the call's error was caught") };
+  // The frame that found the end calls nothing more: it only notes its depth.
+  const down = (depth) => {
+    try {
+      down(depth + 1);
+    } catch (error) {
+      if (deepest < 0) {
+        deepest = depth;
+        return;
+      }
+      if (out !== undefined) {
+        throw error;
+      }
+      // What `run` threw overflowed the stack again in the frame below, as it was caught.
+      out = overflowed;
+    }
+    if (out === undefined && depth + left <= deepest) {
+      try {
+        out = { value: run() };
+      } catch (error) {
+        out = { error };
+      }
+    }
+  };
+  down(0);
+  if (out === undefined) {
+    try {
+      out = { value: run() };
+    } catch (error) {
+      out = { error };
+    }
+  }
+  return out;
+}
+
+/**
+ * Rust's stack tests, by what this runtime has in place of a stack budget: the engine's own stack.
+ * `session` is reloaded with `same` on copies at every depth of the stack, from none left to
+ * plenty, and each reload either gives `expected` or fails and changes nothing. A failure inside
+ * the evaluation names the `engine` limit; one past it, where no program runs, is the engine's
+ * `RangeError`, a fault of the runtime. Neither is a verdict on a kept value: no depth makes a
+ * reload start an instance over that a reload with stack to spare keeps. Returns how many reloads
+ * went through and how many failed.
+ */
+function reloadsAtEveryDepth(session, same, expected) {
+  const before = dump(session);
+  let [done, failed] = [0, 0];
+  for (let left = 0; left <= 3000; left += 5) {
+    const tried = $session.clone(session);
+    const outcome = withFramesLeft(left, () => tried.reload(same).report);
+    if (outcome.error === undefined) {
+      equal(outcome.value, expected, `with ${left} frames left: the report`);
+      done += 1;
+      continue;
+    }
+    const { error } = outcome;
+    if (error?.diagnostics !== undefined) {
+      equal(error.diagnostics[0].limit, { name: "engine" }, `with ${left} frames left: the limit`);
+    } else {
+      assert(error instanceof RangeError, `with ${left} frames left: ${error}`);
+    }
+    equal(dump(tried), before, `with ${left} frames left: the session`);
+    failed += 1;
+  }
+  assert(done > 0 && failed > 0, `${done} reloaded, ${failed} failed`);
+  return { done, failed };
+}
+
+check("reloading.rs: a_reload_out_of_stack_fails_and_resets_nothing", () => {
+  const { session, mirror } = started("Fields");
+  for (let handler = 0; handler < handlersOf(mirror).length; handler += 1) {
+    taps(session, mirror, handler, 1);
+  }
+  const same = program("hot-reload");
+  const expected = $session.clone(session).reload(same).report;
+  equal(expected, NO_REPORT);
+  reloadsAtEveryDepth(session, same, expected);
+  // What a type refuses is: the error a boundary gives for a value of another type.
+  const sized = started("Sized", false, { size: 2 }).session;
+  equal(codeOf(() => sized.reload(edited())), "nx-ir-boundary-type");
+});
+
+check("reloading.rs: a_kept_value_too_deep_to_check_fails_the_reload", () => {
+  // `Nested` holds a chain of a type that names itself, grown long: each tap wraps it four deep,
+  // and fifty make two hundred links, near the depth a value may nest to. The chain is no part of
+  // the output, so the flush writes nothing.
+  const same = program("hot-reload");
+  const { session, mirror } = started("Nested");
+  for (let count = 0; count < 50; count += 1) {
+    session.dispatch(tap(session, mirror, 0));
+  }
+  equal(session.flush(), undefined, "the chain is no part of the output");
+  const before = held(session);
+  const instances = stable($session.identity(session).instances);
+  reloadsAtEveryDepth(session, same, NO_REPORT);
+  assertUnchanged(session, before, "the session the copies were made of");
+  // With the stack for it the same reload keeps the chain: nothing started over.
+  const { report } = reloaded(session, same);
+  equal(report, NO_REPORT);
+  equal(stable($session.identity(session).instances), instances, "the state of every instance");
+});
+
+check("reloading.rs: a_reload_goes_on_when_the_old_program_fails_to_update", () => {
+  const { session, mirror } = started("Fixed");
+  session.dispatch(tap(session, mirror, 0));
+  equal(codeOf(() => $session.clone(session).flush()), "nx-ir-division-by-zero");
+  const { report, mirror: after } = reloaded(session, edited());
+  equal(report, NO_REPORT);
+  equal(titles(after), ["fixed 0"]);
+  equal(session.flush(), undefined, "nothing to flush");
+});
+
+check("reloading.rs: a_reload_that_panics_changes_nothing", () => {
+  for (const keepUndo of [false, true]) {
+    const { session, mirror } = started("Wizards", keepUndo);
+    taps(session, mirror, 0, 2);
+    session.dispatch(tap(session, mirror, 1));
+    const before = held(session);
+    const into = edited();
+    const faulted = (run) => {
+      try {
+        run();
+      } catch (error) {
+        return error.diagnostics === undefined && error.name === "ProbeFault";
+      }
+      return false;
+    };
+    $session.probe.faultAtCall = true;
+    assert(faulted(() => session.reload(into)), "the call's entry faults");
+    $session.probe.faultAtCall = false;
+    assertUnchanged(session, before, "the entry");
+    // The writes of the update under the old program, and those of the new build after them.
+    $session.probe.tableWrites = 0;
+    $session.clone(session).flush();
+    const update = $session.probe.tableWrites;
+    $session.probe.tableWrites = 0;
+    $session.clone(session).reload(into);
+    const build = $session.probe.tableWrites;
+    assert(update > 0 && build > update, `${update} writes of the update, ${build} in all`);
+    const points = [];
+    for (let point = 1; point <= build; point += 3) {
+      points.push(point);
+    }
+    points.push(update, build);
+    for (const point of points) {
+      const copy = $session.clone(session);
+      $session.probe.faultAfterWrites = point;
+      const hit = faulted(() => copy.reload(into));
+      $session.probe.faultAfterWrites = undefined;
+      assert(hit, `write ${point} of ${build} faults`);
+      assertUnchanged(copy, before, `write ${point} of ${build}`);
+      // The session is whole: its flush is the old program's, and it reloads.
+      const flushed = $session.clone(copy);
+      const applied = copyMirror(mirror);
+      assert(flushInto(flushed, applied) !== undefined, "a batch");
+      reads(flushed, applied);
+      equal(paths(reloaded(copy, into).report.changed), ["Wizards#0/Wizard#0"], `write ${point}: the reload after`);
+    }
+    assert(points.length > 4, "the fault points");
+  }
+});
+
+check("reloading.rs: an_undone_reload_brings_back_the_old_session", () => {
+  const { session, mirror } = started("Labeled", true);
+  taps(session, mirror, 0, 1);
+  session.dispatch(tap(session, mirror, 0));
+  const before = held(session);
+  const old = tap(session, mirror, 0);
+  const { report, mirror: after } = reloaded(session, edited());
+  equal([report, titles(after)], [NO_REPORT, ["after", "count 5"]]);
+  // An input taken since the reload is discarded with it.
+  session.dispatch(tap(session, after, 0));
+  equal(session.undoFlush(), ["dispatch 0"], "the discarded inputs");
+  // The counts of the undone reload are named, for the next report: the dump holds them till then.
+  session.takeMeterReport();
+  const found = JSON.parse(dump(session));
+  equal(found, { ...JSON.parse(before.dump), undo: null }, "the session the reload replaced");
+  equal([found.epoch, session.nextDispatchSequence, found.report], [0, 2, null]);
+  equal(codeOf(() => session.undoFlush()), "nx-session-undo", "one call is undone");
+  // A token the host read before the reload runs, and the flush is the old program's.
+  equal(session.dispatch(old).stale, []);
+  assert(flushInto(session, mirror) !== undefined, "a batch");
+  equal(titles(mirror), ["before", "count 6"]);
+  reads(session, mirror);
+  // A second reload's undo puts back the first one's report.
+  const first = reloaded(session, program("hot-reload")).report;
+  assert(session.reload(edited(), { resetAll: true }).report.all, "reset all");
+  session.undoFlush();
+  equal($session.dump(session).report, first, "the first reload's report");
+});
+
+check("reloading.rs: a_flush_after_an_undone_reload_is_undone", () => {
+  const { session, mirror } = started("Labeled", true);
+  taps(session, mirror, 0, 1);
+  const before = $session.clone(session);
+  session.dispatch(tap(session, mirror, 0));
+  reloaded(session, edited());
+  equal(session.undoFlush(), [], "nothing taken since the reload");
+  const found = $session.dump(session);
+  equal([found.undo, found.inputs], [null, ["dispatch 1"]]);
+  assert(session.flush() !== undefined, "a batch");
+  equal(session.undoFlush(), ["dispatch 1"], "the flush's input");
+  session.takeMeterReport();
+  assertUndone(session, before, "a flush after an undone reload");
+  equal(session.flush(), undefined, "nothing to flush");
+  reads(session, mirror);
+  taps(session, mirror, 0, 1);
+  equal(titles(mirror), ["before", "count 5"]);
+  reads(session, mirror);
+});
+
+check("reloading.rs: a_reload_keeps_no_undo_by_default", () => {
+  const { session } = started("Labeled");
+  reloaded(session, edited());
+  equal($session.dump(session).undo, null);
+  equal(codeOf(() => session.undoFlush()), "nx-session-undo");
+});
+
+check("reloading.rs: counts_taken_after_a_reload_keep_their_names", () => {
+  const { session, mirror } = started("Renames", true);
+  session.takeMeterReport();
+  // `Old` is not a component of the new program: its handler ran under the old one.
+  taps(session, mirror, 0, 1);
+  reloaded(session, edited());
+  let report = session.takeMeterReport();
+  equal(report.sites.find((line) => (line.handlerRun ?? 0) > 0)?.name, "Old", "the handler run's name");
+  let named = report.sites.filter((line) => (line.component ?? 0) > 0).map((line) => line.name);
+  assert(named.includes("New"), JSON.stringify(named));
+  // The dispatch's flush, and the reload.
+  equal(report.flushes.length, 2, "the flushes");
+  equal(session.takeMeterReport().sites, [], "nothing left");
+  // An undone reload's counts stay, named from the program that was undone.
+  reloaded(session, program("hot-reload"));
+  session.takeMeterReport();
+  reloaded(session, edited());
+  session.undoFlush();
+  report = session.takeMeterReport();
+  named = report.sites.filter((line) => (line.component ?? 0) > 0).map((line) => line.name);
+  assert(named.includes("New"), JSON.stringify(named));
+  equal(report.flushes.length, 1, "the reload's flush entry");
+});
+
+check("a reload's slot is gone after its build: a new instance at an untaken seed's path starts from its defaults", () => {
+  // `Gate` with the first counter removed by a pending tap: its seed is not taken by the build.
+  const { session, mirror } = started("Gate");
+  taps(session, mirror, 2, 2);
+  session.dispatch(tap(session, mirror, 0));
+  const { mirror: after } = reloaded(session, program("hot-reload"));
+  equal(titles(after), ["gate", "second 2"]);
+  // The gate opens again: the first counter is placed where its seed stood, and starts over.
+  taps(session, after, 0, 1);
+  equal(titles(after), ["gate", "first 0", "second 2"]);
+});
+
+check("reload options are read as sdk-wasm reads them, and a disposed session refuses", () => {
+  for (const options of [{ resetAll: false, other: 1 }, "all", 1, null, [], { resetAll: "yes" }]) {
+    const { session, mirror } = started("Labeled");
+    taps(session, mirror, 0, 1);
+    equal(reloaded(session, edited(), options).report, NO_REPORT, `${JSON.stringify(options)}: read as no options`);
+  }
+  const { session } = started("Labeled");
+  session.dispose();
+  equal(codeOf(() => session.reload(edited())), "nx-session-disposed");
+});
+
+check("a reload mends a session whose sink threw, and a sink session's reload is a reset frame", () => {
+  const log = [];
+  const failAt = { op: undefined };
+  const session = startSession(program("hot-reload"), { root: "Labeled", sink: recordingSink(log, failAt) });
+  const mirror = new HostMirror();
+  const bytes = startSession(program("hot-reload"), { root: "Labeled" });
+  applyTo(mirror, bytes.firstBatch);
+  session.dispatchActions([{ token: handlersOf(mirror)[0], action: TAPPED }]);
+  failAt.op = "set";
+  equal(codeOf(() => session.flush()), "nx-session-sink");
+  equal(codeOf(() => session.flush()), "nx-session-sink", "the broken session refuses a flush");
+  failAt.op = undefined;
+  const frames = log.length;
+  const done = session.reload(edited());
+  equal(done.report, NO_REPORT);
+  const begin = log.slice(frames).find((entry) => entry.begin !== undefined)?.begin;
+  equal([begin?.epoch, begin?.sequence, begin?.reset], [1, 0, true], "the reload's frame");
+  equal(session.flush(), undefined, "the session is mended");
 });
 
 if (failures > 0) {

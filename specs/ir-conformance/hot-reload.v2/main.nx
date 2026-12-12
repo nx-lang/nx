@@ -260,3 +260,20 @@ component <Kept extends Node /> = {
 component <Cases extends Node /> = {
   <Panel title="cases after"><Toned /><Shaded /><Moody /><Tones /><Kept /></Panel>
 }
+
+// `Outer` gained the state field `open`, and `Inner` holds a string.
+component <Inner extends Node /> = {
+  state { n:string = "" }
+  <Panel title={"inner " + n}><Button label="In" onTapped=<State.Update n={n + "x"} /> /></Panel>
+}
+
+component <Outer extends Node /> = {
+  state { step:int = 0 open:boolean = true }
+  <Panel title={"outer " + step}>
+    <Button label="Out" onTapped=<State.Update step={step + 1} /> />
+    <Inner />
+    <Counter label="kept" />
+  </Panel>
+}
+
+component <Layers extends Node /> = { <Panel title="layers after"><Outer /></Panel> }

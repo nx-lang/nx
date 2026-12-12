@@ -102,6 +102,11 @@
       "module": "main.nx",
       "component": "Cases",
       "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Layers",
+      "batches": []
     }
   ]
 }

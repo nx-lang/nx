@@ -246,6 +246,18 @@
       "title": "before"
     }
   },
+  "main.nx::Layers": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Outer"
+        }
+      ],
+      "title": "layers"
+    }
+  },
   "main.nx::Listed": {
     "batches": [],
     "initial": {

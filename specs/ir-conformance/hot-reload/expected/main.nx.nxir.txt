@@ -1,6 +1,6 @@
-module main.nx fingerprint 11883098914098436282
+module main.nx fingerprint 9532713696127144720
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases]
+entrypoints functions [entry entries first rest tags EntryRow wrap page warmTone coolTone darkShade busyMood] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested Toned Shaded Moody Tones Kept Cases Inner Outer Layers]
 
 component Node abstract external @5:1-5:37
 
@@ -520,6 +520,38 @@ component Cases @270:1-272:2
       <Kept />
     </Panel>
 
+component Inner state Inner.State @276:1-279:2
+  state
+    n: int = 0
+  body =
+    <Panel title=("inner " concat text<int>(n))>
+      <Button label="In"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Inner =>
+          <Inner.State.Update n=(n add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Outer state Outer.State @281:1-288:2
+  state
+    step: int = 0
+  body =
+    <Panel title=("outer " concat text<int>(step))>
+      <Button label="Out"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Outer =>
+          <Outer.State.Update step=(step add 1) />
+      >
+      </Button>
+      <Inner />
+      <Counter label="kept" />
+    </Panel>
+
+component Layers @290:1-290:80
+  body =
+    <Panel title="layers">
+      <Outer />
+    </Panel>
+
 record Counter.State @39:1-44:2
   count: int required
 
@@ -679,6 +711,18 @@ record Kept.State @265:1-268:2
 record Kept.State.Update update of Kept.State @265:1-268:2
   box: Holder2
   seen: int
+
+record Inner.State @276:1-279:2
+  n: int required
+
+record Inner.State.Update update of Inner.State @276:1-279:2
+  n: int
+
+record Outer.State @281:1-288:2
+  step: int required
+
+record Outer.State.Update update of Outer.State @281:1-288:2
+  step: int
 
 templates
   template @1 in entry
@@ -1061,3 +1105,29 @@ templates
       children[2]=<Moody> @543
       children[3]=<Tones> @544
       children[4]=<Kept> @545
+  template @556 in Inner handler @557
+    <Inner.State.Update> @556
+      n={hole 0: value @555}
+  template @559 in Inner
+    <Panel> @559
+      title={hole 0: value @551}
+      children[0]=<Button> @558
+        label="In"
+        onTapped={hole 1: value @557}
+  template @569 in Outer handler @570
+    <Outer.State.Update> @569
+      step={hole 0: value @568}
+  template @575 in Outer
+    <Panel> @575
+      title={hole 0: value @564}
+      children[0]=<Button> @571
+        label="Out"
+        onTapped={hole 1: value @570}
+      children[1]=<Inner> @572
+      children[2]=<Counter> @574
+        label="kept"
+        start=0
+  template @578 in Layers
+    <Panel> @578
+      title="layers"
+      children[0]=<Outer> @577
