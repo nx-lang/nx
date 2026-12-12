@@ -23,34 +23,34 @@
 
 ## 2. Rust engine
 
-- [ ] 2.1 `live.rs`: expanded placement slots (creating scope, capture and stamp cells, around,
+- [x] 2.1 `live.rs`: expanded placement slots (creating scope, capture and stamp cells, around,
       carried `$env`, prop and default computations, whole evaluation, emit table, component
       identity; no state cells; the body a block position, held directly when it is one construction); value entries held in template instances.
-- [ ] 2.2 `place.rs`: classify components by "declares state"; place expanded placements for template
+- [x] 2.2 `place.rs`: classify components by "declares state"; place expanded placements for template
       constructions, leaf items, descriptors in data and a stateless root component; aliases with no
       computation; component depth counts placements (`place.rs:1813` walks slots).
-- [ ] 2.3 Constructions held directly at a block position: the held slot watches the provide scopes
+- [x] 2.3 Constructions held directly at a block position: the held slot watches the provide scopes
       around it and carries around and stamps as the leaf did (`flush.rs:838-888`); one live item.
-- [ ] 2.4 Value entries: evaluate as ordinary evaluation does; the op the block or leaf would write;
+- [x] 2.4 Value entries: evaluate as ordinary evaluation does; the op the block or leaf would write;
       `nx-ir-templates-scalar` after the entry's hole run.
-- [ ] 2.5 Dispatch: expanded placements as owners for emit routing, effects' component names, provide
+- [x] 2.5 Dispatch: expanded placements as owners for emit routing, effects' component names, provide
       scope matching by owner and handler-run sites.
-- [ ] 2.6 Reload: paths with a step per expanded placement; matching and the report over component
+- [x] 2.6 Reload: paths with a step per expanded placement; matching and the report over component
       instances and expanded placements; a component that gains or loses its state.
-- [ ] 2.7 Meter: the table of design D6, and live item counts as before.
-- [ ] 2.8 Before rewriting goldens: run every session script and check that batches and live item
+- [x] 2.7 Meter: the table of design D6, and live item counts as before.
+- [x] 2.8 Before rewriting goldens: run every session script and check that batches and live item
       counts are the same as the current goldens; then write the goldens and render-once records
       again under `NX_UPDATE_CORPUS=1`, with a generated list of the scripts whose counts moved and
       the reason for each.
-- [ ] 2.9 New session scripts: the `RowView` rows page (selection, update, swap, remove, clear); a
+- [x] 2.9 New session scripts: the `RowView` rows page (selection, update, swap, remove, clear); a
       stateful component under a stateless one, through a reload; a component that gains state and
       one that loses it across a reload; a stateless component that renders itself; a stamped
       stateless component; a held construction under a changing provide; a stateless component with
       a spread and an alias-marked prop on the same tnode; an expanded placement dropped with its branch; a fuel limit that stops inside a
       value entry; a false scalar mark.
-- [ ] 2.10 A structure census both runtimes expose to their tests (slots by kind, value entries,
+- [x] 2.10 A structure census both runtimes expose to their tests (slots by kind, value entries,
       prop cells), checked by the scripts of 2.9 against the counts the spec scenarios state.
-- [ ] 2.11 Stress test and nightly thorough run pass with the new goldens.
+- [x] 2.11 Stress test and nightly thorough run pass with the new goldens.
 
 ## 3. TypeScript engine
 

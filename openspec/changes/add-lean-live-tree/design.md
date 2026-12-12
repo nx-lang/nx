@@ -303,3 +303,107 @@ For part 2: the marks have no runtime effect yet in either engine. An alias bypa
 normalization only; the engine must still apply a prop's declared default where its rules apply
 one to a present but empty argument (check `normalize` before treating an alias as a plain read of
 the source cell). `nx-ir-templates-scalar` is not raised anywhere yet.
+
+### Part 2: the Rust engine
+
+- `crates/nx-ir-runtime/src/session/lean.rs` holds what is new: held constructions
+  (`holds_directly`, `build_position`, `run_held`, `rerun_held`, `adopt`), alias resolution
+  (`aliases`, `origin_of`), value entries (`build_entry`, `run_entry`, `rerun_entry`,
+  `entry_changed`, `entry_value`) and the census (`Live::census`). `live.rs` adds `ValueEntry` and
+  `Held` to template instances and components, and `aliases` to components; `place.rs`, `flush.rs`
+  and `identity.rs` route through them.
+- An expanded placement is the existing `Kind::Component` slot of a component that declares no
+  state: it has no state cells, so the census counts it as a placement, and dispatch, reload,
+  effects and the component depth treat it as they treat a component instance, unchanged. A
+  component that gains or loses state across a reload is matched as before; the census moves it
+  between `components` and `placements` (`lean-live-tree/main.nx--Changing.reload`).
+- A held construction is the computation at index `plain.len() + entries.len()` of the instance
+  (`plain.len()` of a component) whose leaf it replaces; it reads the environment around the
+  position and is run again when an override it read changes, as the leaf was. While it runs, the
+  owning slot names a placeholder child (`PENDING`), which `adopt` replaces with the instance or
+  component the construction makes. Identity paths keep the `Item` and `Node` steps a leaf gave,
+  synthesized from the held slot, so the recorded identity and reload paths are unchanged.
+- A value entry is held in its instance at the computation index `plain.len() + entry`, with the
+  hole's slot in `holes` set to a sentinel; a flush visits entries in the template's hole order,
+  interleaved with blocks. It writes a `SET` for a value hole and the list ops the leaf or if block
+  wrote for an items hole: when the branch taken changed, it writes when the old or new item count
+  is not zero, and otherwise when the item changed or its listed form flipped.
+- Batches and live item counts are unchanged: before the goldens were written again, every session
+  script and render-once record was compared without fuel and meter
+  (`NX_COMPARE_WITHOUT_COUNTS=1`), and all matched except the scripts tuned to a fuel value.
+  `golden-moves.md` lists each moved golden (182, by reason: held construction -478 hole runs,
+  value entry -70, alias prop -43) and is written by `tests/golden_moves.rs`, which fails on a move
+  that D6 does not explain.
+- `rows/main.nx--Page.deferred-fuel` ran under `maxFuel` 130 in the window 70 to 149 in which its
+  two flushes fail; the window is now 60 to 112, and the script runs under 93, the same 19 below
+  the top. `session-audit` `Owed`'s edges did not move (Rust fails the flush with `maxFuel` up to
+  116 and with the repeated key from 117), so `Owed.fuel-96`, `fuel-97`, `fuel-116` and `fuel-117`
+  keep their names.
+- The census (`Session::census`, `nx_ir_runtime::Census`) counts slots by kind (`root`,
+  `realized`, `components`, `placements`, `instances`, `blocks`, `rows`, with `slots()` their sum)
+  and `held`, `value_entries`, `prop_cells` and `aliases`. Scripts name the counts in camel case
+  (`specs/value-stream/README.md`); the Rust runner checks a script's or a step's `census`.
+- The jfb apps with 1,000 rows passed as `rows` to `Main`: `app.nx` holds 2,011 slots (1 root,
+  1 component, 1,001 instances, 8 blocks, 1,000 rows) and 3,000 value entries, three per row; its
+  build is 6,010 events (7,011 before). `app-rowview.nx` holds 3,011 slots (1,000 placements more),
+  3,000 value entries, 1,000 aliases and 1,001 prop cells (each row's `selected`, and `rows`); its
+  build is 8,010 events (11,011 before).
+- Three hand-written count assertions of `nx-api` moved with D6:
+  `fuel_counts_derived_runs_bodies_and_overrides` (`plain` 2 to 1, `derived` 4 to 3: the root's
+  body is held), `selecting_a_row_is_counted_in_template_terms` (the `class` branch texts are part
+  of the value entry, so no node-site runs) and `a_components_props_run_hole_by_hole` (a `b` change
+  is 6 events, not 7: the row's label is held).
+
+Deviations from the specs:
+
+1. An alias prop keeps an empty cell in the component's prop list, so a prop's index stays its
+   declaration index; `aliases` names the source cell. An alias whose source has no cell (a value
+   computed in place, not a slot of a scope) falls back to a prop computation.
+2. A tnode evaluated whole (one with a spread or another condition D3a lists) ignores its alias
+   marks: every prop is part of the one computation, as D6's row says ("on a tnode not evaluated
+   whole"). `lean-live-tree/main.nx--Spread` records `aliases` 0 there.
+3. The part 1 note on normalization needs no special case: a session's prop computation only
+   normalizes a present argument and never applied a declared default to a present but empty one,
+   so an alias read of the source cell gives what the computation gave.
+4. A held position falls back to a leaf when its construction does not give its own fragment (a
+   construction evaluated whole inside a forcing), as it was before.
+5. An `envProvide` inside a value entry is ordinary evaluation, with no provide scope of its own
+   to track; the reader's rules keep provides out of items entries, and a value entry's provide is
+   evaluated again with the entry.
+6. The stateless and stateful self-recursion scripts (`tree`, `statefulTree`) raise
+   `maxStackBytes` to 128 MiB: under the runner's defaults both fail at `maxStackBytes` first,
+   alike; with the stack raised both fail at `maxComponentDepth`, as the scenario states.
+7. The rows page of the corpus has no remove command, so the `RowView` rows script is a new
+   program, `lean-live-tree`, with its own page (select, update, swap, remove, clear).
+8. The false scalar mark is not a session script, since session scripts run compiled corpus
+   programs: it is a hand-made image under `specs/ir-templates/run/` with `run.json`, written and
+   checked by `a_false_scalar_mark_fails_the_build` in `crates/nx-codegen/src/ir_templates_tests.rs`.
+   `render_once` and a session's start fail alike with `nx-ir-templates-scalar` ("Template 1 marks
+   hole 0 scalar, but its value is not one scalar.").
+9. `Spelled.fuel-10` stops a flush inside a value entry's calls: the flush is the class entry's hole
+   run, 13 calls and the id entry, and fails at every `maxFuel` from 8 to 14. It pins the outcome,
+   not the event; the probes of `rows`, `session-updates` and `realized-items` pin event counts.
+10. The damage sweep leaves `lean-live-tree` and `.v2` out: their images are above its 20 KiB
+    limit.
+
+For part 3, the TypeScript engine (`runtime/typescript/src/session/`) must match the goldens:
+
+- `live.ts`: value entries and a held construction on template instances, a held construction and
+  alias sources on components, the computation indices above, and the census with the same counts.
+- `place.ts`: build a block position through the held path when its node is a construction
+  (element, component, record or union case) of the lazy class, with the placeholder child and
+  adoption; scalar holes as value entries in hole order; alias props read from the source cell
+  (`originOf`: captures, then the creator's scope chain) on stateless placements of tnodes not
+  evaluated whole; no leaf charge for a held position, one hole run per entry, none for an alias.
+- `flush.ts`: visit entries interleaved with blocks in the template's hole order, write `SET` or the
+  list ops by the rules above, run a held construction again before an instance's holes, drop held
+  slots and entries with their tokens and items, and count entry strings and held slots as live
+  items as the leaf and block did.
+- `identity.ts`: synthesize the `Item` and `Node` steps of a held slot.
+- Fail an entry whose value is not one scalar with `nx-ir-templates-scalar` and the same message,
+  after its hole run; run `specs/ir-templates/run/run.json` in `templates.test.mjs`.
+- Test runners: skip (and then check) a step's `census` key, which the Rust runner writes before
+  the step's own key since it sorts a step's keys; `session-api.test.mjs` takes a step's first key
+  that is not `epoch` as its kind and fails on `lean-live-tree/main.nx--Cards.json` step 4, and
+  `render-once.test.mjs` compares the start failure of `tree` and `statefulTree` as a string
+  against the recorded object.
