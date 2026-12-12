@@ -610,7 +610,7 @@ below are what did not. Nothing was changed in the tree.
 
 ### Findings
 
-### 🟡 Fixed - RF22 The Rust engine reads an empty value for an alias whose source is another placement's prop cell
+### ✅ Verified - RF22 The Rust engine reads an empty value for an alias whose source is another placement's prop cell
 - **Severity:** High
 - **Confidence:** High (reproduced; the TypeScript engine gives the right output for the same image)
 - **Evidence:** `crates/nx-ir-runtime/src/session/engine.rs:1820-1830` builds a body's frame from
@@ -651,8 +651,9 @@ below are what did not. Nothing was changed in the tree.
   scalar prop and a computed record prop to a nested stateless component, with a handler that
   reads the forwarded prop.
 - **Fix:** `frame_under` in `crates/nx-ir-runtime/src/session/engine.rs` now picks the source cell whenever `component.aliases[index]` is set, whatever the source's kind, as `engine.ts` does (the rebuild model shares the path). New script `lean-live-tree/main.nx--Forwarded`: `Forward` forwards a computed `tone` to `Tag` (`class` `"cool"`, then `"warm"`), and `Wrap` forwards a computed `row` record to `RowLabel`, whose handler reads `row.id` (the page's `seen` follows `n`); census 4 aliases, 4 placements, 3 prop cells. Rust writes the golden; the TypeScript session matches it.
+- **Verification:** `frame_under` picks the source cell from `component.aliases[index]`, whatever the source's kind. The review's program run again in a session on this tree and in the `c76ec31` extract gives the same batches and live item counts (`class` `"cool"`, then `SET` `"warm"`), and so does a record forwarded through one and through two stateless components (`Wrap` and `Deep` over `RowV`, read as `row.label`); each flush also matches the rebuild. `lean-live-tree/main.nx--Forwarded` passes in both runtimes with its census step.
 
-### 🟡 Fixed - RF23 A realized list does not see items that are constructions held directly, in both runtimes
+### ✅ Verified - RF23 A realized list does not see items that are constructions held directly, in both runtimes
 - **Severity:** High
 - **Confidence:** High (reproduced in Rust against `c76ec31`; the TypeScript code has the same shape)
 - **Evidence:** `block_values` and `block_value` in `crates/nx-ir-runtime/src/session/items.rs:234`
@@ -676,8 +677,9 @@ below are what did not. Nothing was changed in the tree.
   constructions and over a stateless component, with a change of the list after items are
   realized.
 - **Fix:** `block_values` and `block_value` (`items.rs`) and `blockValues` and `blockValue` (`items.ts`) read a slot held directly at a block position as the one item its leaf held (`Held.value`). New script `realized-items/main.nx--Holding`: realize items of a `for` of constructions and of an `if` (a construction and a stateless `Tagline`) beside a construction, append to the `for` and realize the new item, flip the branch twice (the realized item is rebuilt), release two items. Without the fix both runtimes fail it at the first `realizeItem` or release (checked).
+- **Verification:** `block_values`/`block_value` and `blockValues`/`blockValue` read a held slot as one item. The two programs of the finding run again against `c76ec31`: realize, append and realize, reset, and two branch flips give identical ops and counts. Also tried, with identical results: a list whose `for` rows are a stateless component with an `if` body (not held), a stateless component forwarding to another, and an items hole that is one stateless component. `realized-items/main.nx--Holding` passes in both runtimes.
 
-### 🟡 Fixed - RF24 The alias link check does not hold for an image that binds a slot twice, so an unnormalized value of another type reaches a prop
+### ✅ Verified - RF24 The alias link check does not hold for an image that binds a slot twice, so an unnormalized value of another type reaches a prop
 - **Severity:** Medium
 - **Confidence:** High (hand-made image linked and run in Rust; the TypeScript check mirrors it)
 - **Evidence:** Linking decides the source's declared type from the slot number alone:
@@ -705,8 +707,9 @@ below are what did not. Nothing was changed in the tree.
   node otherwise) and fall back to a prop computation when it is not. Add a refused image under
   `specs/ir-templates/refused/link/` for a rebound slot.
 - **Fix:** Format kept. Both link checks (`frame_bindings` in `crates/nx-ir/src/templates.rs`, `frameBindings` in `runtime/typescript/src/templates.ts`) count each slot's binders (`for`/`forRange` item and index, handler action slot) and refuse with `nx-ir-templates-link` an alias whose slot has more than one binder or is a leading slot a node binds again ("its slot has more than one binder in the declaration"). New link pair `specs/ir-templates/refused/link/alias-of-a-slot-bound-twice` (the review's image), written by `an_alias_of_a_slot_bound_twice_fails_linking`, which also checks that the compiled pair links; both runtimes refuse it. Recorded in *As built* part 5, the `ir-templates` delta (rule and scenario) and `docs/nx-ir-format.md`.
+- **Verification:** Both checks count the binders of the read's slot over the whole declaration and refuse a slot with more than one, or a leading slot a node binds again. The node kinds counted (`for`, `forRange` item and index, `actionHandler` cell 6) are all the kinds of the format that bind a slot (`ifIs` binds none), and a slot only a range loop or a handler binds has no source type and is refused as before. The refused pair `alias-of-a-slot-bound-twice` is refused by Rust and by the TypeScript corpus test, and its unedited pair links. No compiled program was refused: a page with sibling and nested loops over different item types, loops with indexes, and handlers inside and outside loops, each with alias props, links and runs with the batches of `c76ec31`.
 
-### 🟡 Fixed - RF25 The scripts of task 2.9 miss the shapes RF22 and RF23 live in, and a few others the change added
+### ✅ Verified - RF25 The scripts of task 2.9 miss the shapes RF22 and RF23 live in, and a few others the change added
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The oracle for "batches unchanged" is the corpus compared before the goldens were
@@ -720,8 +723,9 @@ below are what did not. Nothing was changed in the tree.
 - **Recommendation:** Add the scripts named under RF22 and RF23, one with a `class` hole of a
   constant-case type, and a census check on the forwarded-prop case (`aliases`, `propCells`).
 - **Fix:** Added `Forwarded` (RF22, with a `class={shade}` hole of the constant-case type `Shade`, marked scalar, changing `cool` to `warm`, and a census step) and `Holding` (RF23). The new declarations are appended to `lean-live-tree` and `.v2` alike, so no earlier golden moved. The reload scripts stay Rust-only until `add-typescript-hot-reload` (its own unmerged PR) lands, as *As built* part 5 now says; `Spelled.fuel-10` stays as part 2's deviation 9 records.
+- **Verification:** `Forwarded` (computed scalar and record forwarded, handler reading the forwarded record, a `class` hole of the constant-case type `Shade`, census 4 aliases, 4 placements, 3 prop cells) and `Holding` are in the manifest and pass in Rust and TypeScript, with debug and stripped. No earlier golden changed in the fix commit. The reload scripts staying Rust-only and `Spelled.fuel-10` are recorded in *As built* part 5; accepted.
 
-### 🟡 Fixed - RF26 A held computation's record is checked in the slot's own environment, not the position's
+### ✅ Verified - RF26 A held computation's record is checked in the slot's own environment, not the position's
 - **Severity:** Low
 - **Confidence:** Medium (no differing output found)
 - **Evidence:** `Live::sources` was taught that a held slot's computation stands below its parent
@@ -736,8 +740,9 @@ below are what did not. Nothing was changed in the tree.
 - **Recommendation:** In `take_mark` and `recordHolds`, use `own = false` when `at` is the slot's
   held computation, as `sources` does.
 - **Fix:** `take_mark` (`flush.rs`) and `recordHolds` (`engine.ts`) now use `own = false` for a held slot's own computation, the environment and around under its parent, as `run_held`/`runHeld` run it and `sources_of` walks it. No golden moved; recorded in *As built* part 5.
+- **Verification:** `take_mark` and `recordHolds` take `own = false` when `at` is the slot's held computation (`held_comp(at.slot) == Some(at)`, `heldComp(id) === at`, both compared by computation reference), which is the test `sources_of`/`sources` uses. No golden moved and all three suites pass; verified by reading and by the suites, since the first review found no program whose output depends on it.
 
-### 🟡 Fixed - RF27 A stateless root component keeps prop cells, where the spec says aliases of the root's argument cells
+### ✅ Verified - RF27 A stateless root component keeps prop cells, where the spec says aliases of the root's argument cells
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** "A stateless component is expanded where it is placed" says a root entrypoint that
@@ -749,8 +754,9 @@ below are what did not. Nothing was changed in the tree.
 - **Recommendation:** Record the deviation in *As built* and change the delta's sentence to what
   is built (prop cells written from the host's arguments), or build the aliases.
 - **Fix:** Recorded as a deviation in *As built* part 5 and the `reactive-runtime` delta sentence changed to what is built (the placement's prop cells hold the host's arguments). A component root has no argument cells of its own: the host's normalized arguments are written to the component's prop cells, the only cells holding them, so an alias would only move them; output is the same.
+- **Verification:** The `reactive-runtime` delta now says the placement's prop cells hold the host's arguments, and *As built* part 5 records the deviation with its reason. Accepted as resolved by the spec change.
 
-### 🟡 Fixed - RF28 `golden_moves.rs` explains any fall at a non-construction node site as a value entry
+### ✅ Verified - RF28 `golden_moves.rs` explains any fall at a non-construction node site as a value entry
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `crates/nx-ir-runtime/tests/golden_moves.rs:79-83`: a `holeRun` count that fell at
@@ -762,8 +768,9 @@ below are what did not. Nothing was changed in the tree.
 - **Recommendation:** Walk from the node up to the hole whose node encloses it and require the
   scalar mark, or say in `golden-moves.md` that node-site falls are attributed by node kind only.
 - **Fix:** `golden_moves.rs` collects the nodes of every value or items hole marked scalar and the nodes below them, and attributes a node-site fall at a non-construction node to *value entry* only when the node is in that set; anything else is unexplained. Rerun against `882c385`: passes and `golden-moves.md` is unchanged (all 70 such moves qualify).
+- **Verification:** `under_scalar` collects the node of every value or items hole marked scalar and all nodes below, and a non-construction node-site fall outside that set is `Unexplained`. Run with `NX_GOLDEN_MOVES=882c385` on this tree: passes and leaves `golden-moves.md` unchanged.
 
-### 🟡 Fixed - RF29 The session reference page says more than the engine does
+### ✅ Verified - RF29 The session reference page says more than the engine does
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `sites/website/src/content/docs/reference/concepts/sessions.md`, "Stateless
@@ -776,6 +783,7 @@ below are what did not. Nothing was changed in the tree.
   straight through is read from its source, and that any other prop is still computed once per
   change.
 - **Fix:** `sessions.md`, "Stateless components": it keeps no state and no instance to inspect, holds a light placement, a prop passed straight through is read from its source, any other prop is still computed once per change, a body of one construction is held directly; the closing bullet names those two as what no longer runs.
+- **Verification:** The section now says a stateless component keeps no state and no instance to inspect, holds a light placement, reads a prop passed straight through from its source and still computes any other prop once per change. It matches D3 and *As built*.
 
 ### Questions
 
@@ -794,3 +802,18 @@ below are what did not. Nothing was changed in the tree.
 - RF24 is the one untrusted-image gap found: the alias claim can be made false without linking
   noticing. The scalar mark's run-time check and the readers' placement rules held up.
 - 8 findings opened: 2 High, 2 Medium, 4 Low.
+
+## Verification of RF22 to RF29 (2026-12-12 09:08)
+
+Verified at `a4db92d`. `cargo test -p nx-ir-runtime`, `cargo test -p nx-api` and `pnpm test` in
+`runtime/typescript` (3,284 checks) all pass, and the tree is clean after the TypeScript build. The
+probes of the first implementation review were run again in this tree and in the `c76ec31` extract,
+with new ones for the shapes the fixes touch; every one gives the same batches, values and live
+item counts on both sides, and each flush matches the rebuild.
+
+- Verified: RF22, RF23, RF24, RF25, RF26, RF27, RF28, RF29 (8).
+- Reopened: none.
+- New findings: none. One wording note, not a finding: the `ir-templates` delta names "the slot
+  of one `for`, `forRange` or handler node" as a slot with one binder; only a `for`'s item or index
+  can be confirmed, the other two are refused for having no source type.
+- Still open outside this loop: task 4.3 (the gate run on the owner's Mac).
