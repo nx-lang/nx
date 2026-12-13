@@ -1951,6 +1951,68 @@ export class Engine implements EngineHooks {
     return value;
   }
 
+  /**
+   * The fragment the construction `node`, held directly at a block position, makes in `scope`, in
+   * the environment `environment` with the overrides `around`, at namespace `ns`, made with no run,
+   * and leaves its reads as {@link run} would: it reads no cell and no environment value, and it
+   * captures no slot, since every slot it reads is a cell of the scope. Returns {@link INEXACT},
+   * with nothing changed, where ordinary evaluation must decide (a forcing, an operation budget,
+   * the nesting limit, a node that is no lazy construction); the caller then runs the node with
+   * {@link run}.
+   */
+  heldFragment(
+    scope: ScopeRef, linked: LinkedModule, declaration: PreparedDeclaration, node: number, environment: readonly NxCanonicalValue[],
+    around: readonly NxCanonicalValue[], ns: number,
+  ): NxCanonicalValue | typeof INEXACT {
+    const evaluation = this.evaluation;
+    if (
+      this.forcing !== 0 || evaluation.engine === undefined || evaluation.remaining !== Infinity
+      || evaluation.nesting >= MAX_EXPRESSION_NESTING
+    ) {
+      return INEXACT;
+    }
+    const table = this.statics.classes(linked);
+    if (table.kind[node] !== Class.lazy) {
+      return INEXACT;
+    }
+    const image = linked.module.artifact;
+    const entry = image.entry("nodes", node);
+    let typeName: string;
+    let isData = false;
+    switch (entry[0]) {
+      case nodeKinds.element:
+      case nodeKinds.component:
+        typeName = image.string(entry[2]!);
+        break;
+      case nodeKinds.record:
+        typeName = image.string(entry[2]!);
+        isData = true;
+        break;
+      case nodeKinds.unionCase:
+        typeName = `${image.string(entry[2]!)}.${image.string(entry[3]!)}`;
+        isData = true;
+        break;
+      default:
+        return INEXACT;
+    }
+    // A run moves the build to its place and back, which forgets what was found valid at another,
+    // as `exact` does.
+    if (this.#memo !== NO_MEMO && (!samePlace(this.#place, environment) || !samePlace(this.#around, around))) {
+      this.#memo = NO_MEMO;
+    }
+    const tnode = table.tnode[node]!;
+    // Data holds the whole environment it was made in, which is the place's: the run's overrides
+    // are the ones it was given, so none is its own.
+    const fragment = new NxFragment(
+      linked, declaration, 0, node, table.template[node]!, tnode, typeName, isData, EMPTY, around, isData ? environment : EMPTY, EMPTY,
+      tnode !== 0 ? ns : undefined, undefined, scope, true,
+    ).value;
+    this.reads = isData || this.statics.captures(linked, node)
+      ? { cells: NO_CELLS, inputs: NO_INPUTS, overridden: isData, captured: this.statics.captures(linked, node) }
+      : NO_READS;
+    return fragment;
+  }
+
   run<T>(
     where: { readonly linked: LinkedModule; readonly declaration: PreparedDeclaration; readonly node: number },
     scope: ScopeRef,

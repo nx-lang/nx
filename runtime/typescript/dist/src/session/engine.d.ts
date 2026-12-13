@@ -434,6 +434,16 @@ export declare class Engine implements EngineHooks {
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
     exact(read: ExactRead, scope: ScopeRef, block: Id, own?: boolean): NxCanonicalValue | typeof INEXACT;
+    /**
+     * The fragment the construction `node`, held directly at a block position, makes in `scope`, in
+     * the environment `environment` with the overrides `around`, at namespace `ns`, made with no run,
+     * and leaves its reads as {@link run} would: it reads no cell and no environment value, and it
+     * captures no slot, since every slot it reads is a cell of the scope. Returns {@link INEXACT},
+     * with nothing changed, where ordinary evaluation must decide (a forcing, an operation budget,
+     * the nesting limit, a node that is no lazy construction); the caller then runs the node with
+     * {@link run}.
+     */
+    heldFragment(scope: ScopeRef, linked: LinkedModule, declaration: PreparedDeclaration, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], ns: number): NxCanonicalValue | typeof INEXACT;
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;

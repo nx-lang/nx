@@ -131,9 +131,20 @@ function runHeld(
   within: Site | undefined,
 ): NxCanonicalValue {
   const live = engine.live;
+  const scope = scopeAt(live, parent);
+  const environment = environmentUnder(live, parent, below);
+  const around = aroundUnder(live, parent, below);
+  // The leaf's run evaluates the construction, which makes its fragment and reads nothing: made
+  // here with no run where ordinary evaluation would make the same.
+  if (engine.bodies === irBodies) {
+    const made = engine.heldFragment(scope, linked, declaration, node, environment, around, ctx.ns);
+    if (made !== INEXACT) {
+      return made;
+    }
+  }
   const module = engine.module(linked);
   return engine.run(
-    { linked, declaration, node }, scopeAt(live, parent), environmentUnder(live, parent, below), aroundUnder(live, parent, below),
+    { linked, declaration, node }, scope, environment, around,
     within, ctx.ns, (context) => engine.bodies.run({ what: "leaf", module, node, sites: [] }, context, engine),
   ) as NxCanonicalValue;
 }
