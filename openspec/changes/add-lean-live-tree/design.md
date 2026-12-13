@@ -2035,3 +2035,123 @@ and `runtime/typescript/README.md` (the bench) list the census keys.
 
 Commits: `5545d669` (the TypeScript fold), `a4d0f1da` (the abstract-component image), `df0bb3d6`
 (docs), `b966da08` (the level lookups, the `select` step and the two pages).
+
+### Part 10: slimming the fold
+
+Parts 8 and 9 kept deviations 1 and 2 of part 8, so a folded placement saved its slot's shell and
+nothing else: in TypeScript `RowView` create was 3 to 8% slower warm and 10 to 20% slower cold than
+before the fold, inline create about 3% slower warm and 9% cold, and the heap about even. This part
+makes the fold pay what D10 meant, in both runtimes, and moves no batch, count, identity path,
+render-once record or census.
+
+**Profile (TypeScript).** A CPU profile of `steps.mjs`'s create (cold tier, `--no-opt
+--no-maglev`, where the time follows the calls) and heap snapshots of 1k rows, read by object
+shape. Inline create paid for the `At` arithmetic and level tests on every upward walk
+(`scopeAtPlace`, `up`, `atId`, `isLevel`, `levelOf`), two slot lookups per step of a walk,
+`buildInto`'s owner lookup, and `writableInstance`; nothing of it was a fold. `RowView` create also
+paid `level()`, `writableLevel`, `creatorAt`, `addLevel` and the level lookups. Per row, the
+snapshot of the as-built fold held for `RowView`, beyond inline: the level object (160 B, 18
+fields), a second `Made` (136 B) and its `ScopeRef` (56 B) for the `tr`, two fragments (the
+`RowView` placement's and the `tr`'s held `value`, 152 B each), the level's held record (80 B), a
+body `Ctx` per row (64 B) and the prop cell, computation and arrays; every instance and component
+object carried 16 B more (`ownGeneration`, `levels`). Snapshot totals, bytes per row: inline 4,656
+before the fold, `RowView` 5,941 before and 6,091 as built.
+
+**What changed, in both runtimes:**
+
+1. *A derived `Made` (deviation 1 of part 8 withdrawn).* A construction held at the body of a level
+   whose fragment gives what that position gives by construction (no data, made through the
+   level's body scope, no capture, stamp, around or data environment) takes the `Made` derived for
+   that body: one per declaration and namespace, kept in the statics beside the fold cache
+   (TypeScript `Statics.levelInfo`, `LevelInfo.body`; Rust `Statics::decl`, `Decl.body`, a
+   `OnceLock`), whose creator is the sentinel `BODY`. Every reader of a creator goes through
+   `creatorAt` / `Live::creator_at`, which reads `BODY` as the body scope of the level just above
+   the place. In Rust `Made` is behind an `Arc` (`Instance.made`, `Component.made`), so the
+   derived one is shared, and a write of a capture or the stamps copies it for that place only.
+2. *No kept fragment.* A held position whose fragment its `Made` gives again (call depth 0, no
+   deferred node, made through, no capture and no stamp, and the namespace its template node
+   names) keeps none: `Held.value` is `undefined` / `None`, and `heldValue` /
+   `Engine::held_value` makes it again where a hole's values are read (`heldAt`, `block_values`,
+   `block_value`) from the `Made` and the node's type name. The metered builds check, at every
+   such placement, that the fragment made again is the one placed. The rerun of a held
+   computation applies the same rule to its new fragment.
+3. *Shared held records.* A held record that keeps no fragment and has read nothing is shared with
+   an alike one given in the last four (`Engine.shareHeld` / `Engine::share_held`). In Rust the
+   record is an `Arc<Held>` written through `Arc::make_mut`, and `Live::record` no longer writes a
+   record that would be written as it was, so a shared record stays shared.
+4. *Shared declaration data.* The declaration, name and namespace of a component placement are one
+   record per declaration and namespace (TypeScript `LevelInfo`, which a level reads through
+   getters; Rust `Decl`, which a `Component` holds as `decl`, read through `module()`, `index()`,
+   `name()`, `ns()`). TypeScript's level is a class of its own (`LevelW`) holding only what varies
+   per row: generation, watchers, `Made`, props, emits, computations, aliases, carried entries,
+   held record and its first cell and computation numbers. Rust's level keeps the `Component`
+   shape, whose `state` and `body` stay empty: an empty `Vec` allocates nothing, so a separate
+   level type would save 32 inline bytes per level against a view type over about 40 call sites.
+   The bound counts are unchanged in both: a level still numbers its captures and every declared
+   prop, an alias's placeholder included.
+
+TypeScript only: once a level's body gave its derived `Made`, a later construction held there is
+placed from it with no run and no fragment (`Engine.heldBody`, `holdBody`, `placeBody`), guarded as
+`heldFragment` is; the walks upward read the slot they hold (`upFrom`), `scopeAt` walks ids, the
+level lookups and the write barriers of a level or an instance have single-level fast paths,
+`buildInto` looks up no owner until a slot was reserved, and a component body's `Ctx` is one per
+namespace. Rust places each body construction by its run as before; it has no steps bench to show
+a need.
+
+Struct sizes in Rust (`size_of`, 64-bit): `Component` 176 B (about 328 before: an inline
+`Option<Made>` of 136 B and the names), so a level 216 B (about 368), `Instance` 168 B (296),
+`Held` 184 B. Per `RowView` row the `tr` keeps no `Made`, no held record and no fragment of its
+own, about 650 bytes less with the smaller level and instance; inline rows lose the `tr`'s
+fragment and held record. Rust heap per row was not measured: the crate has no steps bench.
+
+**Bench (TypeScript, `bench/steps.mjs`, two runs of each build in one session, least of the
+runs; ms warm / cold; heap of 1k rows, both runs).** Before is the build of 5.1 (`d8f5444a`),
+as built is part 9's (`3408e1c6`), after is this one.
+
+| step | before | as built | after |
+| --- | --- | --- | --- |
+| inline create 1k | 7.48 / 43.45 | 7.25 / 47.52 | 7.34 / 44.30 |
+| inline replace 1k | 9.88 / 55.57 | 9.61 / 58.70 | 9.52 / 57.61 |
+| inline create 10k | 97.43 / 481.82 | 99.57 / 527.11 | 94.10 / 528.63 |
+| inline heap (MB) | 2.15, 2.26 | 2.31, 2.14 | 1.97, 1.88 |
+| `RowView` create 1k | 9.43 / 60.70 | 10.27 / 68.99 | 9.60 / 61.27 |
+| `RowView` replace 1k | 12.60 / 78.10 | 13.73 / 84.65 | 12.30 / 77.12 |
+| `RowView` select | 0.72 / 3.00 | 0.80 / 3.39 | 0.72 / 3.26 |
+| `RowView` append 1k | 10.96 / 63.88 | 12.15 / 72.69 | 11.09 / 66.13 |
+| `RowView` create 10k | 128.79 / 671.74 | 145.47 / 761.50 | 126.17 / 693.20 |
+| `RowView` heap (MB) | 3.19, 3.32 | 3.16, 3.20 | 2.41, 2.50 |
+| external body create 1k | 9.72 / 65.32 | 10.93 / 74.41 | 10.25 / 68.04 |
+| external body heap (MB) | 3.95, 4.17 | 4.11, 3.94 | 3.34, 3.12 |
+| `if` body create 1k | 9.70 / 58.83 | 10.88 / 70.31 | 9.95 / 65.39 |
+| `if` body heap (MB) | 3.28, 3.35 | 3.40, 3.42 | 2.71, 2.95 |
+
+The census is unchanged (`RowView`: slots 2,011, held 2,001, propCells 1,001, aliases 1,000,
+folded 1,000). Snapshot totals after, bytes per row: inline 4,468, `RowView` 5,326.
+
+Against the targets: inline create is back within the noise of before (warm -2%, cold +2%);
+`RowView` create is back to before warm (+2%, inside the ±10% noise) and cold (+1%), and replace
+and create 10k are at or below before; `RowView`'s heap falls from 3.25 to 2.45 MB (-24%). Not
+reached: `RowView`'s heap within about 10% of inline. Inline fell too (2.21 to 1.93 MB, since the
+rule of a held position with no fragment and a shared record applies to every plain held position),
+so the gap is 0.53 MB (+27%), about 850 bytes per row in the snapshots: the `RowView` placement
+itself, which captures `row` and so keeps its own `Made` with the capture cell, its held record and
+its fragment, the level record, and its prop's computation, cell, readers and arrays. D10's merged
+prop entries would remove the prop's computation and cell (about 150 bytes per row); they are not
+built, because they change the cell and computation numbering both runtimes and the bounds share,
+for a gain that leaves most of the gap. Also not reached: the `if` body page's cold create (+11%
+against before) and `RowView`'s cold select (+9%), which pay the cold tier's larger code.
+
+**Bundle.** The guarded session bundle (`dist/src/session/index.js`) is 205,391 bytes, 65,900
+gzipped (`gzip -9`): +5,281 (+8.7%) against before's 60,619 and +1,518 against part 9's 64,382.
+The metered one is 226,262 bytes, 72,762 gzipped (66,982 before).
+
+**Tests.** Rust: `cargo test -p nx-ir-runtime`, default and `--features metered`, all pass (lib 106
+and 108, `session_scripts` 6, `session_stress` and the rest); a probe run of `session_scripts`
+placed 1,506 constructions from a derived `Made`; `NX_UPDATE_CORPUS=1` runs of the metered crate
+and of `nx-api codegen_parity ir_corpus` write nothing; clippy and fmt clean. TypeScript: `pnpm
+test` in `runtime/typescript` all green (165 of 165 session scripts, 4,257 steps, 3,154 identity
+comparisons, 898 render-once records, 92 session API checks; `session-shortcuts` compares 8,473
+held fragments and 3,118 exact props). The replay of 5.1's stress emit passes 600 of 600 (90,486
+steps); `session-shortcuts` over a quarter of it compares 12,957 held fragments (14,457 as built:
+a construction placed from a body's derived `Made` makes no fragment to compare) and 3,570 exact
+props.
