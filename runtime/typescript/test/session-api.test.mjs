@@ -16,6 +16,7 @@ import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
 import { cellsFit, sameData, sameWritten } from "../dist/src/session/engine.js";
+import { folds } from "../dist/src/session/place.js";
 import { Journaled, Mark, compRef } from "../dist/src/session/journal.js";
 import { Live, NO_COMP, NO_WATCHERS } from "../dist/src/session/live.js";
 import * as identity from "../dist/src/session/identity.js";
@@ -2872,6 +2873,27 @@ check("the cell bound counts a later level's captures (RF86)", () => {
   }
   const every = { levels: 0xff, cells: 0x10000, comps: 0x80000 };
   equal([cellsFit(every, 0, 0, 0x10000), cellsFit(every, 1, 0, 0x10000)], [true, false], "the bound of every build");
+});
+
+// `folds` asks the cell bound again of a placement under a reserved slot, with the cells the levels
+// before it took and its own captures (review RF86, RF92). No program reaches a later level that
+// does not fit (a later level's fragment is the body construction's, with no captures), so a
+// reserved slot is made by hand here, with one level that took cells 3 to 4, under a declaration
+// whose walk declares 2 props.
+check("a placement under a reserved slot folds only when its cells fit (RF86)", () => {
+  const fold = { levels: 1, props: 2, comps: 0 };
+  const level = { cells: 3, cellCount: 2 };
+  const engineWith = (cells, levels) => ({
+    statics: { fold: () => fold },
+    live: { get: () => ({ kind: "reserved", levels }) },
+    foldBounds: { levels: 0xff, cells, comps: 0x80000 },
+  });
+  const cases = [[8, level, 1, true], [7, level, 1, false], [7, level, 0, true], [6, level, 0, false], [7, [level, { cells: 5, cellCount: 1 }], 0, false],
+    [8, [level, { cells: 5, cellCount: 1 }], 0, true]];
+  for (const [cells, levels, captures, fits] of cases) {
+    const taken = Array.isArray(levels) ? levels.length : 1;
+    equal(folds(engineWith(cells, levels), 0, undefined, undefined, undefined, captures), fits, `a bound of ${cells} cells, ${taken} level(s), ${captures} captures`);
+  }
 });
 
 if (failures > 0) {

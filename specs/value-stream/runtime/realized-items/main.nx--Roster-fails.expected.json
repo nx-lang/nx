@@ -591,6 +591,36 @@
     },
     {
       "batch": false,
+      "failedRun": {
+        "fuel": 4,
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 51
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RatioRow"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },

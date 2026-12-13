@@ -231,18 +231,23 @@ pub fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
 /// a run that ended.
 fn failed(at: &str, session: &Session, fuel: u64, failure: &FlushFailure) -> Json {
     let limit = failure.error.diagnostics[0].limit.map(|limit| limit.name);
-    if limit != Some("maxBatchCells") {
+    let mut recorded = json!({
+        "batch": false,
+        "failure": code(&failure.error),
+        "discarded": discarded(&failure.discarded),
+    });
+    if limit == Some("maxBatchCells") {
+        // The run ended and set the fuel before its batch was refused: what the session reports
+        // then is recorded, and TypeScript's runner compares its own with it (review RF92).
+        recorded["fuel"] = json!(session.fuel_spent());
+    } else {
         assert_eq!(
             session.fuel_spent(),
             fuel,
             "{at}: the failed call moved fuelSpent"
         );
     }
-    json!({
-        "batch": false,
-        "failure": code(&failure.error),
-        "discarded": discarded(&failure.discarded),
-    })
+    recorded
 }
 
 pub fn discarded(inputs: &[DiscardedInput]) -> Json {
@@ -274,6 +279,30 @@ pub fn with_meter(_session: &mut Session, recorded: Json) -> Json {
     recorded
 }
 
+/// Adds to a step whose call failed what its run charged before it failed (`failedRun`: its fuel
+/// and its meter sites), which the step's meter report holds nothing of (review RF92): the session
+/// keeps it only for the metered build's `take_failed_call`, and TypeScript's runner compares it
+/// with `$session.takeFailedCall`. A call that failed before its run charged anything has none,
+/// as TypeScript's runner reads an empty one. A call that ended has none either, though a run
+/// inside it may have failed and been made again.
+#[cfg(feature = "metered")]
+fn with_failed_run(session: &mut Session, recorded: &mut Json) {
+    let failed = session.take_failed_call();
+    if recorded.get("failure").is_none() {
+        return;
+    }
+    if let Some((fuel, report)) = failed {
+        let report: Json = serde_json::from_str(&report.to_json()).expect("a report");
+        let sites = &report["sites"];
+        if fuel > 0 || sites.as_array().is_some_and(|sites| !sites.is_empty()) {
+            recorded["failedRun"] = json!({ "fuel": fuel, "sites": sites });
+        }
+    }
+}
+
+#[cfg(not(feature = "metered"))]
+fn with_failed_run(_session: &mut Session, _recorded: &mut Json) {}
+
 /// What is recorded without its meter reports, which the default build does not count.
 pub fn without_meter(mut recorded: Json) -> Json {
     if let Some(start) = recorded["start"].as_object_mut() {
@@ -282,6 +311,7 @@ pub fn without_meter(mut recorded: Json) -> Json {
     for step in recorded["steps"].as_array_mut().into_iter().flatten() {
         if let Some(step) = step.as_object_mut() {
             step.remove("meter");
+            step.remove("failedRun");
         }
     }
     recorded
@@ -375,7 +405,11 @@ impl Runner<'_> {
             session.next_sequence(),
         );
         let length = self.stream.len();
+        // What a run that failed before this step charged is no part of it.
+        #[cfg(feature = "metered")]
+        let _ = session.take_failed_call();
         let (mut recorded, undone) = self.run_step(at, session, step);
+        with_failed_run(session, &mut recorded);
         // The sequence number the next dispatch batch must carry, after every step: a failed
         // dispatch that was taken spends one, and an undone reset gives its own back.
         recorded["nextDispatchSequence"] = json!(session.next_dispatch_sequence());

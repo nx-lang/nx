@@ -1043,6 +1043,7 @@
         "lean-live-tree",
         "lean-live-tree-cases",
         "lean-live-tree-cases.v2",
+        "lean-live-tree-fixes",
         "lean-live-tree.v2",
         "ranges",
         "rows",

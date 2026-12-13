@@ -1401,9 +1401,10 @@ function newComponent(
  * 0's captures and computations from the fragment, and the rest from the declaration's walk. A
  * later level is checked again against the cell bound with the cells the levels before it took and
  * its own captures (review RF86): one that does not fit ends the chain as the reserved slot's own
- * part.
+ * part. Exported for the session API test, which drives it with a reserved slot made by hand
+ * (review RF92).
  */
-function folds(
+export function folds(
   engine: Engine, owner: Id, linked: LinkedModule, declaration: PreparedDeclaration, fragment: Pick<NxFragment, "linked" | "template" | "tnode">,
   captures: number,
 ): boolean {

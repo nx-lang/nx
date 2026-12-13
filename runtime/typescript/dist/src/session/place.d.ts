@@ -2,6 +2,7 @@
  * Building the live tree: blocks, items, template instances and component instances, and the ops
  * that create what they place, as the Rust session's `place.rs` builds them.
  */
+import { NxFragment } from "../evaluate.js";
 import { type NxCanonicalValue, type NxHostRecord } from "../host.js";
 import { type PreparedDeclaration } from "../image.js";
 import type { LinkedModule } from "../link.js";
@@ -126,6 +127,17 @@ export declare function holeFragment(engine: Engine, id: Id, src: {
 }): NxCanonicalValue;
 /** Runs a plain computation of a template instance: a default, or a spread group. */
 export declare function runPlain(engine: Engine, id: Id, info: StreamInfo, index: number): (NxCanonicalValue | undefined)[];
+/**
+ * Whether a placement of component `declaration` of `linked` from `fragment` under `owner` folds
+ * (D10): its declaration folds, and, when it would start a chain (its owner is no reserved slot),
+ * the chain passes none of the per-slot bounds of *References to a level*. The bounds count level
+ * 0's captures and computations from the fragment, and the rest from the declaration's walk. A
+ * later level is checked again against the cell bound with the cells the levels before it took and
+ * its own captures (review RF86): one that does not fit ends the chain as the reserved slot's own
+ * part. Exported for the session API test, which drives it with a reserved slot made by hand
+ * (review RF92).
+ */
+export declare function folds(engine: Engine, owner: Id, linked: LinkedModule, declaration: PreparedDeclaration, fragment: Pick<NxFragment, "linked" | "template" | "tnode">, captures: number): boolean;
 /** How the template node of the component instance or level `id` gives its props. */
 export declare function propsAt(engine: Engine, id: At): PropHoles | "whole";
 /**

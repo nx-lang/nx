@@ -4398,6 +4398,17 @@
     },
     {
       "batch": false,
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Linked"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxValueNesting"
@@ -4423,6 +4434,17 @@
     },
     {
       "batch": false,
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Linked"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxValueNesting"

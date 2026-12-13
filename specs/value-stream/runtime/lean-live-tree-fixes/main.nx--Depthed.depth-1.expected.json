@@ -127,6 +127,18 @@
           "dispatch": 0
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 27
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxInstanceDepth"
@@ -161,6 +173,18 @@
           "dispatch": 1
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 27
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxInstanceDepth"

@@ -1,6 +1,7 @@
-module main.nx fingerprint 12762795016919523183
-requires update-records-v1 action-handlers-v1 environment-v1 environment-v4 template-marks-v1
-entrypoints functions [wrapped shown tapper bold heldTapper] components [Command Label Holding Shows Divides Stamping Tapper Equaling DepthEnd DepthChain DepthHeld DepthHeldChain Depthed]
+module main.nx fingerprint 17145329149382410303
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires update-records-v1 action-handlers-v1 ranges-v1 environment-v1 environment-v4 template-marks-v1
+entrypoints functions [wrapped shown tapper bold heldTapper counted capMade] components [Command Label Holding Shows Divides Stamping Tapper Equaling DepthEnd DepthChain DepthHeld DepthHeldChain Depthed SShows StampingStateful CapEnd CapMid CapTop Capped Growing]
 
 component Command external
   props
@@ -232,6 +233,131 @@ component Depthed state Depthed.State
       </table>
     </div>
 
+component SShows
+  props
+    q: int required
+  state
+    z: int = 0
+  body =
+    <p>
+      (q add z)
+    </p>
+
+function counted(k: int): object =
+  content {
+    <SShows
+      q=if (env.mode eq "use") then
+        k
+      else
+        0
+    >
+    </SShows>
+  }
+
+component StampingStateful state StampingStateful.State
+  state
+    m: string = "use"
+    p: int = 1
+    bad: int = 1
+  body =
+    <div>
+      <Command label="Mode"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner StampingStateful =>
+          <StampingStateful.State.Update
+            m=if (m eq "use") then
+              "skip"
+            else
+              "use"
+          >
+          </StampingStateful.State.Update>
+      >
+      </Command>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@4:Command.Tapped owner StampingStateful =>
+          <StampingStateful.State.Update p=(p add 1) />
+      >
+      </Command>
+      <Command label="Fail"
+        onTapped=handler Command.Tapped action@5:Command.Tapped owner StampingStateful =>
+          <StampingStateful.State.Update m="skip" bad=0 />
+      >
+      </Command>
+      <Command label="Mend"
+        onTapped=handler Command.Tapped action@6:Command.Tapped owner StampingStateful =>
+          <StampingStateful.State.Update bad=1 />
+      >
+      </Command>
+      <Holding
+        content=provide env.mode=m {
+          counted(p)
+        }
+      >
+      </Holding>
+      <Divides d=bad />
+    </div>
+
+component CapEnd
+  props
+    v: int required
+    w: int required
+  body =
+    <td>
+      (v add w)
+    </td>
+
+function capMade(k: int): object =
+  <CapEnd v=k w=k />
+
+component CapMid
+  props
+    x: int required
+  body =
+    capMade(x)
+
+component CapTop
+  props
+    x: int required
+  body =
+    <CapMid x=x />
+
+component Capped state Capped.State
+  state
+    n: int = 1
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Capped =>
+          <Capped.State.Update n=(n add 1) />
+      >
+      </Command>
+      <table>
+        <tr>
+          <CapTop x=n />
+        </tr>
+      </table>
+    </div>
+
+component Growing state Growing.State
+  state
+    n: int = 0
+  body =
+    <div>
+      <Command label="Grow"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Growing =>
+          <Growing.State.Update n=(n add 40) />
+      >
+      </Command>
+      <Command label="Bump"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Growing =>
+          <Growing.State.Update n=(n add 1) />
+      >
+      </Command>
+      for i in <@nx/prelude.nx:Range start=1 end=(1 add n) endInclusive=false /> yield
+        <p>
+          i
+        </p>
+    </div>
+
 record Stamping.State
   m: string required
   p: int required
@@ -262,6 +388,28 @@ record Depthed.State
 record Depthed.State.Update update of Depthed.State
   on: boolean
   inner: boolean
+  n: int
+
+record StampingStateful.State
+  m: string required
+  p: int required
+  bad: int required
+
+record StampingStateful.State.Update update of StampingStateful.State
+  m: string
+  p: int
+  bad: int
+
+record Capped.State
+  n: int required
+
+record Capped.State.Update update of Capped.State
+  n: int
+
+record Growing.State
+  n: int required
+
+record Growing.State.Update update of Growing.State
   n: int
 
 templates
@@ -388,3 +536,85 @@ templates
         content[0]=<tr> @160
           content[0]={hole 2: items @155}
           content[1]={hole 3: items @159}
+  template @167 in SShows
+    <p> @167
+      content[0]={hole 0: items scalar @166}
+  template @174 in counted
+    <SShows> @174
+      q={hole 0: value @173}
+  template @186 in StampingStateful handler @187
+    <StampingStateful.State.Update> @186
+      m={hole 0: value @185}
+  template @193 in StampingStateful handler @194
+    <StampingStateful.State.Update> @193
+      p={hole 0: value @192}
+  template @199 in StampingStateful handler @200
+    <StampingStateful.State.Update> @199
+      m={hole 0: value @197}
+      bad={hole 1: value @198}
+  template @204 in StampingStateful handler @205
+    <StampingStateful.State.Update> @204
+      bad={hole 0: value @203}
+  template @215 in StampingStateful
+    <div> @215
+      content[0]=<Command> @188
+        label="Mode"
+        onTapped={hole 0: value @187}
+      content[1]=<Command> @195
+        label="Next"
+        onTapped={hole 1: value @194}
+      content[2]=<Command> @201
+        label="Fail"
+        onTapped={hole 2: value @200}
+      content[3]=<Command> @206
+        label="Mend"
+        onTapped={hole 3: value @205}
+      content[4]=<Holding> @212
+        content={hole 4: value @211}
+      content[5]=<Divides> @214
+        d={hole 5: value alias @213}
+  template @219 in CapEnd
+    <td> @219
+      content[0]={hole 0: items scalar @218}
+  template @222 in capMade
+    <CapEnd> @222
+      v={hole 0: value alias @220}
+      w={hole 1: value alias @221}
+  template @227 in CapTop
+    <CapMid> @227
+      x={hole 0: value alias @226}
+  template @233 in Capped handler @234
+    <Capped.State.Update> @233
+      n={hole 0: value @232}
+  template @240 in Capped
+    <div> @240
+      content[0]=<Command> @235
+        label="Next"
+        onTapped={hole 0: value @234}
+      content[1]=<table> @239
+        content[0]=<tr> @238
+          content[0]=<CapTop> @237
+            x={hole 1: value alias @236}
+  template @246 in Growing handler @247
+    <Growing.State.Update> @246
+      n={hole 0: value @245}
+  template @253 in Growing handler @254
+    <Growing.State.Update> @253
+      n={hole 0: value @252}
+  template @261 in Growing
+    <@nx/prelude.nx:Range> @261
+      #0=1
+      #1={hole 0: value @259}
+      #2=false
+  template @263 in Growing
+    <p> @263
+      content[0]={hole 0: items scalar @262}
+  template @265 in Growing
+    <div> @265
+      content[0]=<Command> @248
+        label="Grow"
+        onTapped={hole 1: value @247}
+      content[1]=<Command> @255
+        label="Bump"
+        onTapped={hole 2: value @254}
+      content[2]={hole 0: items @264}

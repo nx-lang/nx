@@ -747,10 +747,17 @@ declared type SHALL use the type its root constructs and SHALL NOT force it. A f
 as one item, SHALL never be empty and SHALL never take a prop's default, which is what
 `environment-values` says of a markup formula ("Markup is computed where it is placed"). Two
 fragments SHALL be
-*the same fragment* when they have the same template of the same module, the same creating scope,
-equal captures compared in ascending slot index, and equal stamped overrides and equal around, each
-compared as two sequences; the engine SHALL use that test, and never forcing, wherever it compares
-cells. A fragment
+*the same fragment* when they were made by the same construction (the same declaration of the same
+module, the same construction node, the same template and template node, the same namespace, the
+same deferred formula and the same `through`) in the same creating scope, with equal captures
+compared in ascending slot index, equal stamped overrides and equal around, each compared as two
+sequences, and an equal data environment (the environment a fragment whose root is a record or a
+union case is forced in); the engine SHALL use that test, and never forcing, wherever it compares
+cells. The call depth a fragment was made at SHALL NOT be compared: it is no part of the fragment's
+value, only where the calls of its holes start counting toward the call depth, and a held fragment
+the engine makes again from its construction has depth 0. A fragment kept for a same one SHALL keep
+its own depth, so the two can differ only where `maxCallDepth` is met, and only for a recursive
+function that makes one construction at two depths in one scope; no value they give differs. A fragment
 that is never placed or forced SHALL never be evaluated, so a failure only its holes would raise is
 not raised.
 

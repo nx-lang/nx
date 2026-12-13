@@ -19,6 +19,21 @@
       "module": "main.nx",
       "component": "Depthed",
       "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "StampingStateful",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Capped",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Growing",
+      "batches": []
     }
   ]
 }

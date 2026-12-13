@@ -404,7 +404,10 @@
       descriptor in data, a cycle), and what still names it (reload paths, effects, the metered
       report). Also `crates/nx-ir-runtime` and `runtime/typescript` READMEs where they list the
       census.
-- [ ] 5.13 Independent review loop on section 5 (`/openspecex-review`, fix, verify).
+- [x] 5.13 Independent review loop on section 5 (`/openspecex-review`, fix, verify). Done through
+      RF92: every finding is verified or deferred (RF80, RF83) but RF90 to RF92, which are fixed
+      (part 13 of *As built*) and await the verifier's check, all three Low and none a defect of an
+      engine.
 - [ ] 5.14 The Mac re-gate: task 4.3 is run once, after 5.1 to 5.13 and after the owner has answered
       open question 3 if the container shows select still above 5%, with D8's gates unchanged, a
       baseline run of `main` in the same session, and the engine steps on the same machine. The

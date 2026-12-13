@@ -1,4 +1,14 @@
 {
+  "main.nx::Capped": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 5158, "end": 5282},
+      {"path": "/content/0", "module": "main.nx", "start": 5168, "end": 5228},
+      {"path": "/content/1", "module": "main.nx", "start": 5233, "end": 5273},
+      {"path": "/content/1/content", "module": "main.nx", "start": 5240, "end": 5265},
+      {"path": "/content/1/content/content", "module": "main.nx", "start": 5244, "end": 5260}
+    ]
+  },
   "main.nx::Depthed": {
     "batches": [],
     "initial": [
@@ -25,6 +35,14 @@
       {"path": "/content/3/content/content", "module": "main.nx", "start": 2141, "end": 2161}
     ]
   },
+  "main.nx::Growing": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 5506, "end": 5692},
+      {"path": "/content/0", "module": "main.nx", "start": 5516, "end": 5577},
+      {"path": "/content/1", "module": "main.nx", "start": 5582, "end": 5642}
+    ]
+  },
   "main.nx::Stamping": {
     "batches": [],
     "initial": [
@@ -38,6 +56,19 @@
       {"path": "/content/5", "module": "main.nx", "start": 1627, "end": 1682},
       {"path": "/content/5/content", "module": "main.nx", "start": 1125, "end": 1176},
       {"path": "/content/6", "module": "main.nx", "start": 1687, "end": 1706}
+    ]
+  },
+  "main.nx::StampingStateful": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 4102, "end": 4497},
+      {"path": "/content/0", "module": "main.nx", "start": 4112, "end": 4206},
+      {"path": "/content/1", "module": "main.nx", "start": 4211, "end": 4271},
+      {"path": "/content/2", "module": "main.nx", "start": 4276, "end": 4341},
+      {"path": "/content/3", "module": "main.nx", "start": 4346, "end": 4402},
+      {"path": "/content/4", "module": "main.nx", "start": 4407, "end": 4464},
+      {"path": "/content/4/content", "module": "main.nx", "start": 3958, "end": 4010},
+      {"path": "/content/5", "module": "main.nx", "start": 4469, "end": 4488}
     ]
   }
 }

@@ -1264,9 +1264,10 @@ function newComponent(engine, owner, made, linked, declaration, name, ns, fold) 
  * 0's captures and computations from the fragment, and the rest from the declaration's walk. A
  * later level is checked again against the cell bound with the cells the levels before it took and
  * its own captures (review RF86): one that does not fit ends the chain as the reserved slot's own
- * part.
+ * part. Exported for the session API test, which drives it with a reserved slot made by hand
+ * (review RF92).
  */
-function folds(engine, owner, linked, declaration, fragment, captures) {
+export function folds(engine, owner, linked, declaration, fragment, captures) {
     const fold = engine.statics.fold(linked, declaration);
     if (fold === undefined) {
         return false;

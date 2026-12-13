@@ -80,3 +80,57 @@ component <Depthed /> = {
     </tr></table>
   </div>
 }
+
+// RF82's fix for a stateful component placed from a kept fragment (review RF90): `Stamping`'s
+// capture read under one stamp, where the end of the placement is a component instance of its own.
+// A failed flush and an undone one after a change of the stamp alone must leave its readers as they
+// were.
+component <SShows q:int /> = {
+  state { z:int = 0 }
+  <p>{q + z}</p>
+}
+
+let counted(k:int): object = { <SShows q={if env.mode == "use" { k } else { 0 }} /> }
+
+component <StampingStateful /> = {
+  state { m:string = "use" p:int = 1 bad:int = 1 }
+  <div>
+    <Command label="Mode" onTapped=<State.Update m={if m == "use" { "skip" } else { "use" }} /> />
+    <Command label="Next" onTapped=<State.Update p={p + 1} /> />
+    <Command label="Fail" onTapped=<State.Update m="skip" bad=0 /> />
+    <Command label="Mend" onTapped=<State.Update bad=1 /> />
+    <Holding content={provide env.mode={m} { counted(p) }} />
+    <Divides d={bad} />
+  </div>
+}
+
+// A component whose fragment a run made below a folded chain (review RF92, 3): `CapMid`'s body is a
+// call, so the chain `CapTop`, `CapMid` ends at that call, and its fragment of `CapEnd` captures `k`.
+// `CapEnd` is not a later level of the chain: it is placed under the call's own part and starts a
+// chain of its own, whose cells count its capture. Under a cell bound of 2 it keeps its slot.
+component <CapEnd v:int w:int /> = { <td>{v + w}</td> }
+
+let capMade(k:int): object = { <CapEnd v={k} w={k} /> }
+
+component <CapMid x:int /> = { capMade(x) }
+
+component <CapTop x:int /> = { <CapMid x={x} /> }
+
+component <Capped /> = {
+  state { n:int = 1 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <table><tr><CapTop x={n} /></tr></table>
+  </div>
+}
+
+// A flush whose batch is refused for its size (review RF92): the run ended and set the fuel, so
+// the fuel the session reports after it is the run's, in both runtimes.
+component <Growing /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Grow" onTapped=<State.Update n={n + 40} /> />
+    <Command label="Bump" onTapped=<State.Update n={n + 1} /> />
+    {for i in 1..(1 + n) { <p>{i}</p> }}
+  </div>
+}

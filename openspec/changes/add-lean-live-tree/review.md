@@ -3392,7 +3392,7 @@ TypeScript. Nothing in the tree was changed but this file.
 
 ## New Findings Discovered During 2026-12-13 22:20 Verification
 
-### 🔴 Open - RF90 RF82's fix of a stateful component's own part is pinned by no script
+### 🟡 Fixed - RF90 RF82's fix of a stateful component's own part is pinned by no script
 - **Severity:** Low (a test gap; the code is right)
 - **Confidence:** High (run)
 - **Evidence:** `carry` writes the new `Made` to one of three parts (`flush.ts:1054-1065`).
@@ -3408,8 +3408,17 @@ TypeScript. Nothing in the tree was changed but this file.
   fix mends it.
 - **Recommendation:** Add the stateful placement to `Stamping` (or a root beside it) with the two
   scripts.
+- **Fix:** `lean-live-tree-fixes` has the verifier's probe as a root beside `Stamping`:
+  `StampingStateful` places `counted(p)`, a fragment of the stateful `SShows`, under
+  `provide env.mode={m}`, with `Divides` beside it, and `StampingStateful.fail` and
+  `StampingStateful.undo` run `Stamping.fail`'s and `Stamping.undo`'s steps (Rust wrote the goldens,
+  TypeScript replays them). With the component branch of `carry` put back to the old assignment
+  (`component.made = { ...made, … }`, `flush.ts:1064`) both fail in TypeScript, as the verifier
+  found: `StampingStateful.fail` step 1 at `/flushed/live/slots/6/made/6/0/1/1/0: found undefined,
+  expected 6291456`, and `StampingStateful.undo` at the same path after its undo. No engine source
+  changed.
 
-### 🔴 Open - RF91 The TypeScript replay's state after a failed flush is spliced from two dumps whose object numbers differ
+### 🟡 Fixed - RF91 The TypeScript replay's state after a failed flush is spliced from two dumps whose object numbers differ
 - **Severity:** Low (the runner's model; the engines agree. A thorough replay reports a script as
   differing that does not)
 - **Confidence:** High (run, and the same on the builds of `a9f28e4e` and `d8f5444a`)
@@ -3431,8 +3440,18 @@ TypeScript. Nothing in the tree was changed but this file.
 - **Recommendation:** Compare what is spliced apart from the rest (dump `caches` and
   `itemFailures` with numbers of their own, or walk them last), or number the expected state again
   after the splice. Then run the thorough replay from more than one base seed.
+- **Fix:** The runner numbers no object any more: `seenByPath` (`session-runner.mjs`) rewrites
+  every dump it takes, as it parses it, with each `{ $seen: n }` naming the path of the object it
+  holds again (the dump's own walk: an array, a map, a set, bytes and an object take a number when
+  first met, `{ $program: n }` none), so a state spliced from two dumps names each object as the
+  dump after the step does whatever the spliced sections hold. `$session.dump` is unchanged. The
+  failed script, `realized-items/main.nx--Shaded.seed-9003` of 6 seeds of 60 steps from seed 9001,
+  differed at step 72 on the head as the finding says and passes with the fix. The thorough replay
+  then ran from two base seeds, each emitted by the metered release build with every fix here in:
+  6 seeds of 60 steps from 9001 and from 5001, 1,206 scripts each, all pass in TypeScript (2,412
+  scripts, 574,650 steps on three runs). No engine source changed.
 
-### 🔴 Open - RF92 Small points left by RF82 to RF89
+### 🟡 Fixed - RF92 Small points left by RF82 to RF89
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) *The spec's definition is narrower than the test.* "Two fragments SHALL be
@@ -3459,3 +3478,34 @@ TypeScript. Nothing in the tree was changed but this file.
   `maxBatchCells` below a flush's batch and have the runners check the fuel there against the
   failed run's. (5) Add the `Depthed.depth-1` failures to `failed-call.json`, or record what a
   failed step's run charged in the metered goldens.
+- **Fix:** (1) The requirement now names every part both engines compare: the same declaration
+  of the same module, construction node, template and template node, namespace, deferred formula
+  and `through`, the same creating scope, equal captures, stamped overrides and around, and an
+  equal data environment. (2) The call depth is left out, and the requirement says why: it is no
+  part of the fragment's value, only where its holes' calls start counting toward the call depth;
+  a held fragment the lean tree makes again already has depth 0 (design, part 10); a fragment kept
+  for a same one keeps its own depth, so the two differ only where `maxCallDepth` is met, for a
+  recursive function that makes one construction at two depths in one scope, and no value differs.
+  Comparing it would also need `kept_made` / `keptMade` and the `Made` to carry it, an engine
+  change for a guard's boundary alone, so neither runtime changed. (3) `folds` (`place.ts`) is
+  exported, and a session API test drives it with a reserved slot made by hand (one or two levels
+  that took cells, a lowered cell bound, 0 or 1 captures): with `folds` made to return `true` under
+  a reserved slot it fails (`a bound of 7 cells, 1 level(s), 1 captures: found true, expected
+  false`). No program reaches that branch with a level that does not fit: a later level's fragment
+  is its level's body construction, with no captures. The corpus root `Capped` shows the case
+  nearest it: a run's fragment with a capture below a chain (`CapMid`'s body is a call) starts a
+  chain of its own and, under `foldBounds.levelCells` 2, keeps its slot (census `folded` 2,
+  `placements` 1, against 3 and 0 unbounded, the same in both runtimes). (4) `Growing.cap` sets
+  `maxBatchCells` 200 below a flush's batch (the verifier's probe). Rust's runner records the fuel
+  after a batch refused for its size in the failed step (`fuel` 121, the run's), and TypeScript's
+  runner compares its own with it in place of skipping the check. (5) Both runners record and
+  compare what the run of a failed step charged: Rust's metered runner writes it as the step's
+  `failedRun` (`take_failed_call`: fuel and meter sites; none when the run charged nothing, and
+  none for a call that ended, though a run inside it may have failed and been made again), and
+  TypeScript's metered runner compares `$session.takeFailedCall` with it. `Depthed.depth-1`'s two
+  failed flushes record 1 fuel, one hole run of `Depthed`'s template, with no prop run and no
+  `component` event, and its `.unfolded` twin is still byte for byte the same; a site added to the
+  golden fails the replay. 22 goldens gain `failedRun` on their failed steps, nothing else in them
+  moved. Engine source: only the `export` of `folds` (no behaviour change). With the three new roots
+  the program's stripped image (24,460 bytes) is above the damage sweep's limit, so
+  `lean-live-tree-fixes` joins `LEFT_OUT_OF_THE_SWEEP` (`damage.rs`).

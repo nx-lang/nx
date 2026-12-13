@@ -2062,6 +2062,24 @@
           "dispatch": 4
         }
       ],
+      "failedRun": {
+        "fuel": 6,
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "key": 5,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ContactRow"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-duplicate-key"
       },

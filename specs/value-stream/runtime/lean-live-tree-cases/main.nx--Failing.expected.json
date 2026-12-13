@@ -280,6 +280,18 @@
           "dispatch": 0
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 21
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },
@@ -313,6 +325,18 @@
           "dispatch": 1
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 30
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },
@@ -346,6 +370,17 @@
           "dispatch": 2
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 192
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },
@@ -379,6 +414,18 @@
           "dispatch": 3
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 30
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },
@@ -603,6 +650,18 @@
           "dispatch": 5
         }
       ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 21
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },

@@ -246,6 +246,191 @@
           "dispatch": 0
         }
       ],
+      "failedRun": {
+        "fuel": 97,
+        "sites": [
+          {
+            "instantiation": 24,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 265
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 266
+          },
+          {
+            "hole": 0,
+            "holeRun": 24,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 265
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 25,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 266
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 11,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 12,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 13,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 14,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 15,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 16,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 17,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 18,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 19,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "hole": 21,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 270
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1605
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxFuel"

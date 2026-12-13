@@ -114,6 +114,24 @@
           "dispatch": 0
         }
       ],
+      "failedRun": {
+        "fuel": 10,
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 43
+          },
+          {
+            "call": 9,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "spelled"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxFuel"

@@ -301,6 +301,53 @@
           "dispatch": 1
         }
       ],
+      "failedRun": {
+        "fuel": 27,
+        "sites": [
+          {
+            "instantiation": 3,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 91
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 91
+          },
+          {
+            "hole": 1,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 91
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 98
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 3,
+            "key": 8,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 99
+          },
+          {
+            "component": 3,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxLiveNodes"
