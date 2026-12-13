@@ -1244,11 +1244,10 @@ export function runProp(engine, id, holes, index, build = false) {
     const hole = holes.holes[index];
     // A default that reads the props before it runs over the instance's props.
     const scope = live.scopeRef(id, hole !== undefined && hole.default && hole.reads);
-    const environment = environmentOf(live, id, true);
     let values;
     if (hole === undefined) {
         const body = { what: "fixed", module: made.module, node: made.node, sites: [], nodes: holes.fixed };
-        values = engine.run(made, scope, environment, made.around, undefined, made.ns, (context) => engine.bodies.run(body, context, engine));
+        values = engine.run(made, scope, environmentOf(live, id, true), made.around, undefined, made.ns, (context) => engine.bodies.run(body, context, engine));
     }
     else {
         const at = holeAt(made.module, made.template, holes.first + index);
@@ -1265,7 +1264,7 @@ export function runProp(engine, id, holes, index, build = false) {
                 target: { linked: slot.linked, declaration: slot.declaration },
             };
             values = [
-                engine.run(made, scope, environment, made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)),
+                engine.run(made, scope, environmentOf(live, id, true), made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)),
             ];
         }
     }

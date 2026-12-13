@@ -17,7 +17,7 @@ import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../im
 import { isActionHandler } from "../lifecycle.js";
 import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, } from "./live.js";
+import { CellKind, Live, aroundOf, cellRef, environmentOf, environmentUnder, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { INEXACT, exactCondition, exactRead } from "./static-reads.js";
@@ -1679,15 +1679,15 @@ export class Engine {
         return value;
     }
     /**
-     * The fragment the construction `node`, held directly at a block position, makes in `scope`, in
-     * the environment `environment` with the overrides `around`, at namespace `ns`, made with no run,
+     * The fragment the construction `node`, held directly at a block position under `parent` whose
+     * content is `below`, makes in `scope`, with the overrides `around`, at namespace `ns`, made with no run,
      * and leaves its reads as {@link run} would: it reads no cell and no environment value, and it
      * captures no slot, since every slot it reads is a cell of the scope. Returns {@link INEXACT},
      * with nothing changed, where ordinary evaluation must decide (a forcing, an operation budget,
      * the nesting limit, a node that is no lazy construction); the caller then runs the node with
      * {@link run}.
      */
-    heldFragment(scope, linked, declaration, node, environment, around, ns) {
+    heldFragment(scope, linked, declaration, node, parent, below, around, ns) {
         const evaluation = this.evaluation;
         if (this.forcing !== 0 || evaluation.engine === undefined || evaluation.remaining !== Infinity
             || evaluation.nesting >= MAX_EXPRESSION_NESTING) {
@@ -1718,14 +1718,21 @@ export class Engine {
                 return INEXACT;
         }
         // A run moves the build to its place and back, which forgets what was found valid at another,
-        // as `exact` does.
-        if (this.#memo !== NO_MEMO && (!samePlace(this.#place, environment) || !samePlace(this.#around, around))) {
-            this.#memo = NO_MEMO;
+        // as `exact` does. The place is looked up only where it is needed.
+        let environment;
+        if (this.#memo !== NO_MEMO) {
+            environment = environmentUnder(this.live, parent, below);
+            if (!samePlace(this.#place, environment) || !samePlace(this.#around, around)) {
+                this.#memo = NO_MEMO;
+            }
+        }
+        if (isData) {
+            environment ??= environmentUnder(this.live, parent, below);
         }
         const tnode = table.tnode[node];
         // Data holds the whole environment it was made in, which is the place's: the run's overrides
         // are the ones it was given, so none is its own.
-        const fragment = new NxFragment(linked, declaration, 0, node, table.template[node], tnode, typeName, isData, EMPTY, around, isData ? environment : EMPTY, EMPTY, tnode !== 0 ? ns : undefined, undefined, scope, true).value;
+        const fragment = new NxFragment(linked, declaration, 0, node, table.template[node], tnode, typeName, isData, EMPTY, around, environment ?? EMPTY, EMPTY, tnode !== 0 ? ns : undefined, undefined, scope, true).value;
         this.reads = isData || this.statics.captures(linked, node)
             ? { cells: NO_CELLS, inputs: NO_INPUTS, overridden: isData, captured: this.statics.captures(linked, node) }
             : NO_READS;
