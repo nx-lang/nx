@@ -88,9 +88,11 @@
 - [ ] 5.1 Before any engine change, record the baseline: run every session script, render-once
       record and identity golden in both runtimes, and save a stress emit
       (`NX_SESSION_STRESS_EMIT`) and the review's differential traces at the commit before the fold.
-- [ ] 5.2 Rust `live.rs`: a template instance holds its folded levels, outermost first, each copied
-      apart from the instance's own parts on a write (each level behind its own `Arc`; D10,
-      *Copying a written slot*). Each level holds the component identity and `ns`, its `Made` (level
+- [ ] 5.2 Rust `live.rs`: a template instance holds its folded levels, outermost first. The slot
+      is a shell over two kinds of handle, each level behind its own `Arc` and the instance's own
+      parts (`made`, `plain`, `holes`, `entries`, `held`, `realized`, `keyed` and the rest) behind
+      one, so that a level's write copies the shell and that level and no instance part (D10,
+      *Copying a written slot*; every instance slot has that shape). Each level holds the component identity and `ns`, its `Made` (level
       0's stored; every other level's and the instance's derived as D10 lists, with an empty
       around), carried `$env`, the emit table, the alias source list, prop entries (value, readers
       and computation record in one; no entry for an alias), its own watcher set, and the held
@@ -104,11 +106,13 @@
       (element, chain or none; a visited set makes a cycle none; an unresolved, abstract or
       bodyless target makes it none; nothing fails), and fold only placements made from a fragment
       (the root and a descriptor in data keep their slots). Keep the order of D10's *Building*:
-      resolve, `Made`, the body check and the `maxComponentDepth` check, then reserve the slot (for
+      `instantiate`'s stream lookup and `maxInstanceDepth` check for every level and the instance,
+      then resolve, `Made`, the body check and the `maxComponentDepth` check, then reserve the slot (for
       level 0) or add the level, then the prop, default and handler hole runs, the emit table, the
       `component` event, the state defaults' run, the reload seed's lookup and the body position.
-      `depth` counts the levels of a slot as component steps, and the instance's
-      `maxInstanceDepth` check does not count the reserved slot. A held body that gives no fragment
+      `depth` counts the levels of a slot as component steps, and the `maxInstanceDepth` checks of
+      the inner levels and the instance count the reserved slot as no instance (so each counts what
+      level 0's counts), while what is placed under the instance counts it as one. A held body that gives no fragment
       fails with an internal error. A build that fails between levels leaves a slot with levels and
       no instance, which a drop handles.
 - [ ] 5.4 Rust `flush.rs` and `tables.rs`: run a folded instance's computations in the order of the
@@ -144,8 +148,8 @@
       other that names it) with what each does after the fold.
 - [ ] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
       `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6, including levels as
-      environment sources (`aroundUnder`, watchers), `cloneSlot` copying the level list shallowly
-      and a level on its first write, and the metered `dump`'s levels. `heldFragment`, `exactProp`
+      environment sources (`aroundUnder`, watchers), `cloneSlot` copying the shell and the level
+      list shallowly, and a level or the instance's own parts on its first write in the call, and the metered `dump`'s levels. `heldFragment`, `exactProp`
       and part C3's deferral reach levels: the level's case of `runsToSame` reads the level's entry
       directly and costs what `entryRunsToSame` does, with no `propsOf` lookup per reader.
       `session-shortcuts.test.mjs` still compares every held fragment, derived `Made` and exact
@@ -160,7 +164,10 @@
       with element bodies so that one side folds. Also, for the cases of D10 and review RF45: a
       body that is a construction of its own component, and a two-declaration cycle (slots kept,
       `maxComponentDepth` at the same event); a body naming an abstract component (fails where it
-      did); a folded placement held as a provide's body whose override changes, whose `tr` makes a
+      did); the self-construction and cycle scripts with `maxStackBytes` raised as `tree` runs;
+      a folded chain of two placed where the instances above it number `maxInstanceDepth` (fails
+      at the outer placement's check, before its resolve) and one less (builds; a template
+      instance placed in a hole of the `td` fails there); a folded placement held as a provide's body whose override changes, whose `tr` makes a
       handler and places a stateless component from its template (only the level's own
       computations run; nothing carried to the template's component); a folded placement an
       element's template places, whose instance's around changes (`carry_around`); a stamped

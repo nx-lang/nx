@@ -118,7 +118,11 @@ A folded placement SHALL be, as a placement slot is: the owner of the handlers i
 `component` event at the point at which the placement slot's `component` event was charged, after
 its prop, default and handler hole runs; one step of identity paths and reload paths, written as
 the slot's steps were; one step of the component depth, checked where the slot's was; and the
-target of the reload seed's lookup. Each held position, a level's body position among them, SHALL
+target of the reload seed's lookup. Each level and the instance SHALL be checked against
+`maxInstanceDepth` where their fragments were checked before folded placements, before the
+resolve of their target, and each such check SHALL count the instances above the chain's outer
+position: the slot that holds the levels SHALL count as no instance for the checks of its own
+levels and instance, and as one instance for what is placed under the instance. Each held position, a level's body position among them, SHALL
 count the one live item its leaf held. Folding SHALL change no batch, value, diagnostic, handler
 token, dispatch result, effect, stale report, live item count, identity path, reload path, reload
 report, fuel count or meter count, except where the outcome is decided by the host-defined stack
@@ -180,9 +184,22 @@ and not among its slots or its `placements`, and SHALL count `held` by held posi
 #### Scenario: A self-construction and a cycle of two keep their slots
 - **WHEN** `component <Loop /> = <Loop />` is placed, and in another script `component <A /> = <B />`
   with `component <B /> = <A />` is placed as `<A />`
+- **AND** each script runs with `maxStackBytes` raised (128 MiB, as `tree` runs), so that the
+  stack budget is not met first
 - **THEN** neither declaration SHALL fold, every placement SHALL be a placement slot, and each
   script SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth` at the event at which it
   failed before folded placements
+
+#### Scenario: A folded chain at the instance depth limit
+- **WHEN** a chain of two stateless components that folds into one `td` is placed where the
+  instances above its outer position number `maxInstanceDepth`, and in another run where they
+  number one less
+- **THEN** the first SHALL fail with `nx-ir-resource-limit` naming `maxInstanceDepth` at the outer
+  placement's check, before its target is resolved and before any of its prop runs or `component`
+  events, as it failed before folded placements
+- **AND** the second SHALL build both levels and the `td` instance, the slot that holds them SHALL
+  count as no instance for their checks, and a template instance placed in a hole of the `td`
+  SHALL fail naming `maxInstanceDepth` as it did before folded placements
 
 #### Scenario: A body that names a bodyless component fails where it failed
 - **WHEN** a stateless `Shell` whose body is `<Missing />` is placed, and `Missing` is abstract

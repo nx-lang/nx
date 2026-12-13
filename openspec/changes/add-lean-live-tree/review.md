@@ -1512,7 +1512,7 @@ the text only; no engine code for D10 exists yet.
 
 ## New Findings Discovered During 2026-12-13 05:13 Verification
 
-### 🔴 Open - RF46 The instance depth is checked for every placed fragment, a component's too, and *Building* leaves that check out
+### 🟡 Fixed - RF46 The instance depth is checked for every placed fragment, a component's too, and *Building* leaves that check out
 - **Severity:** Medium
 - **Confidence:** High on the code; Medium that an implementation following D10 alone gets it wrong
 - **Evidence:** D10, *Building*, gives the order "per placement" as: resolve the target, make the
@@ -1536,8 +1536,23 @@ the text only; no engine code for D10 exists yet.
   instance in any instance depth check made while it is being built (each inner level's and the
   instance's own), and as one instance for everything placed under it afterwards. Add to task 5.9
   a chain of two placed at the instance limit and one below it.
+- **Fix:** D10 *Building* now starts with `instantiate`'s two steps (the stream lookup, which can
+  fail, then the `maxInstanceDepth` check counting instance slots from the owner, the owner
+  included, no component slot), for every level and the instance, before each resolve. It says
+  which owner each check counts: level 0's from the slot's parent as today; each inner level's and
+  the instance's from the reserved slot, counted as no instance whenever such a check is made (today
+  their owner is a component slot, which the count skips); what is placed under the instance counts
+  the reserved slot as one. So every check of a chain counts what level 0's counts, a chain fails
+  at level 0's check before its resolve, as today, and no inner check can fail where level 0's
+  passed. The counting table's `maxInstanceDepth` row says the same. The spec requirement gains the
+  rule, and a scenario "A folded chain at the instance depth limit" (at the limit: fails at the
+  outer placement's check, before resolve, prop runs or `component`; one below: builds, and a
+  template instance in a hole of the `td` fails); tasks 5.3 and 5.9 carry both.
+- **Self-check:** Checked by the fixer against `place.rs:1232-1287` (`depth`, `instantiate`),
+  `place.ts:993-1004`, `component_fragment` (`place.rs:1864`) and `start`, whose body position is
+  built with the component slot as owner; not independently verified.
 
-### 🔴 Open - RF47 Copying the levels apart does not remove the copy RF40 named
+### 🟡 Fixed - RF47 Copying the levels apart does not remove the copy RF40 named
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D10, *Copying a written slot*, says a level's write "would copy the instance with
@@ -1555,8 +1570,21 @@ the text only; no engine code for D10 exists yet.
 - **Recommendation:** Say what the shell is. Either hold the instance's own lists behind their own
   share as well (so a level's write copies a few references and the level), or say that a level's
   write copies the instance's own lists and that task 5.11 decides whether that is acceptable.
+- **Fix:** D10 *Copying a written slot* now says what an instance slot's copy holds (Rust:
+  `made`, `plain`, `holes`, `entries`, `held`, `realized`, `keyed`; TypeScript: `made`, `plain`,
+  `holes`, `entries`, watchers), and that holding the levels apart alone saves nothing for one
+  level per row. It takes the first option, as the recommended one: the slot is a shell (its own
+  fields, the instance part's watchers, the list of level handles) over the instance's own parts
+  behind one handle and each level behind its own (Rust `Arc`s; TypeScript copied on first write
+  in the call, as a cell is). A level's write copies the shell, the handle list and that level; a
+  write to the instance's parts copies no level. Every instance slot has this shape, so an
+  unfolded instance's write copies the shell too, a few words more; task 5.11 stays the guard and
+  now names the inline app as well as `RowView`. The risk entry and tasks 5.2 and 5.8 follow.
+  Owner decision, if wanted: the alternative (accept the copy, 5.11 decides) is named as not taken.
+- **Self-check:** Checked by the fixer against `live.rs:181-200` (`Instance`), `live.rs:716`
+  (`get_mut`) and `cloneSlot` (`live.ts:570-590`); not independently verified.
 
-### 🔴 Open - RF48 Small inaccuracies the rewrite left or brought
+### 🟡 Fixed - RF48 Small inaccuracies the rewrite left or brought
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) Identity row (the fix of RF44, 6): "the `Item` of the leaf that placed it, or
@@ -1584,3 +1612,20 @@ the text only; no engine code for D10 exists yet.
   the six forcings, say "fails with an internal error where an unfolded held position makes a
   leaf", and that the outer position keeps the fallback. (4) Give the scenario the options it
   needs (`maxStackBytes` raised, as `tree` runs) or the stack exception.
+- **Fix:** (1) The identity row gives a leaf-placed level 0 the leaf's `Item` (index, data, the
+  slot's `ordinal`, creator) and `Component`, a held one the construction's `Node`, an `Item`
+  (index 0, no data, the slot's `ordinal`, creator) and `Component`; each inner level and the
+  instance a `Node` and an `Item` with ordinal 0, and says the folded slot's one `ordinal` is level
+  0's. (2) The fragment row is limited to `Held.value` (read by `block_values` and `block_value`),
+  and says a leaf's item keeps its own fragment, call depth and `deferred` included, read by
+  `carry_around` and matched through `kept_made`. (3) The fallback paragraph lists Rust's six
+  forcings; TypeScript has five, since `runIfContent` reads markup content with no forcing (the
+  earlier verification's "the same six" is not quite so). It says a folded build that meets the
+  fallback at a level's body fails with an internal error where an unfolded held position makes a
+  leaf, and that level 0's outer position keeps the fallback, the leaf then placing the folded
+  slot. (4) The cycle scenario now runs with `maxStackBytes` raised to 128 MiB, as `tree` runs;
+  task 5.9 says so.
+- **Self-check:** Checked by the fixer against `identity.rs:168-260` (`path_within`: a held slot
+  pushes `Item` then `Node` innermost first, so `Node`, `Item`, `Component` outermost first),
+  `flush.rs:1721` (`number`), `items.rs:238,283`, `flush.rs:907` and `:1004-1030`, the forcing
+  sites in both runtimes, and `build_position` (`lean.rs:103-175`); not independently verified.
