@@ -613,3 +613,124 @@ Deviations and notes:
   (+13,372 / +4,100 against `main`). The metered build: `main` 189,381 / 61,118, before the merge
   194,365 / 62,591, after 204,092 / 65,545. Part 3's figures were taken with another gzip, so they
   differ from these by some tens of bytes.
+
+### Part 7: speed pass
+
+The owner chose a speed pass after the Mac gate run (`packages/web/bench/jfb/results/
+2026-12-12-mac-lean.json`) missed gate 1 (create, replace and append 1k at 1.09, 1.06 and 1.10x
+React) and gate 2 (`nx-sink-rowview` 11 to 13% slower than `nx-sink` on six rows, its heap 20%
+above). Every change is a TypeScript session optimization under "TypeScript session optimizations
+change no output": no batch, value, diagnostic, handler token, dispatch result, live item count,
+fuel or meter count moved, no golden was written again, and the Rust engine is unchanged. The
+census and the meter totals of one create that `bench/steps.mjs` reports are the same before and
+after, for both apps.
+
+Where the time went (development container, x86-64, 4 cores, Node 22.23, headless Chromium 158;
+`node --cpu-prof` over the readable bundle, `NX_SESSION_READABLE=1`, and CDP profiles of the
+DomSink page):
+
+- A `RowView` row ran four full engine runs where the inline row ran one: the held `RowView`
+  construction, the state run of a component that declares no state, the `selected={row.id ==
+  selected}` prop and the held `tr`, against the held `tr` alone; each value entry was already an
+  exact read. A run builds a frame from a walk of the scopes, a context, the environment of its
+  position (a walk to the root) and the evaluator's environment state, for a construction that
+  only makes a fragment, or a prop that is an exact read.
+- `exact` spent most of its own time in `Array.prototype.fill` over a range, clearing the two lists
+  the scope walk binds into.
+- A placement held lists grown by pushes, each with room for sixteen more (its props, its plain
+  computations, an instance's value entries), fresh empty state and emits lists, an empty values
+  list per plain computation not run, and an alias's placeholder cell: about 650 bytes a `RowView`
+  row in Node, 150 an inline row.
+- Every instance built its stream key twice and looked its stream up by that new string, and every
+  placement built another key to find its props.
+- After the changes below, in Chromium a create of 1k inline rows (CDP profile, about 15.6 ms of
+  flush with the profiler on) is engine 8.6 ms and the DomSink replay 7.1 ms: the template clone
+  3.2, the instance's node walk and text writes 1.9, the row inserts 1.1. The DomSink side is close
+  to what a cloning renderer must do; the dispatch, 2.0 ms, makes the handler's 1,000 `RowData`
+  records (`normalizeFields`, including one `WeakMap` insert per record into `settledAs`).
+
+The changes, in commit order. *Before* and *after* are the least ms of a create 1k in Node
+(a scratch script running the two bundles in turn, several runs of 200 creates each, the least
+of each run; cloud numbers, only indicative):
+
+| Change | `RowView` create | Inline create |
+| --- | --- | --- |
+| A component that declares no state skips its state run at start (the reload seed is still asked) | 14.5-15.0 to 12.8-14.1 | |
+| A prop hole whose node is an exact read giving a boolean, number or string is read from the cells at build (`exactProp`), normalized as the prop body normalizes it; a run again still runs the body | 12.6-14.2 to 11.7-13.1 | |
+| A held construction's fragment is made with no run (`Engine.heldFragment`): it reads no cell and no environment value and captures nothing, since every slot it reads is a cell of the scope; it falls back to the run under a forcing, a budget or the nesting limit. Checked field by field against the run on 8,332 fragments of the session scripts and 47,559 of the Rust stress replay before the check was taken out | 11.8-12.3 to 10.0-10.4 | 7.6-7.8 to 6.7-7.0 |
+| Exact-size props, plain computations and value entries; one shared empty list for a slot with none, one shared record for a plain computation not run, one shared placeholder cell for an alias | median 15.0-15.4 to 13.6-14.2 | |
+| The scope walk's lists cleared by a loop, not `fill` | | 6.8-6.9 to 6.5-6.8 |
+| The environment of a held construction's position walked only when it is data or the build holds kept results found at another place, and none for an exact prop | 9.7-10.8 to 9.1-9.4 | |
+| The program's own streams with their keys, and each node's props, kept by module, template and node: no key built, one key string for every instance of a template | 9.1-9.2 to 8.5-8.8 | 6.4-6.5 to 6.0-6.3 |
+| `live.record` writes nothing for a computation that read nothing again, and writes an entry's or a held slot's record whole rather than spread | 8.5-8.8 to 8.3-8.6 (six runs of 300) | |
+
+Tried and dropped, as no measurable gain: the string table's records written whole rather than
+spread (`holdString`), and the alias candidates of a template node computed once per node.
+
+Engine steps (`node runtime/typescript/bench/steps.mjs`), the runtime at `cd65b7b` (its `dist`
+under `bench/out/`, with `--runtime`) against this part, two runs of each side taken in turn: ms,
+least (median) of 40 warm rounds and the least of 15 cold-tier ones, and the heap a session holds
+with 1k rows.
+
+| Step | Inline warm | `RowView` warm | Inline cold-tier | `RowView` cold-tier |
+| --- | --- | --- | --- | --- |
+| create 1k | 8.1-8.9 (10.4-11.3) to 6.6-6.7 (8.7-8.9) | 15.1-15.3 (17.4-18.1) to 9.1-9.2 (11.4-11.5) | 47.5-47.6 to 41.5-42.2 | 82.9-85.3 to 57.1-58.2 |
+| replace 1k | 10.2-10.9 to 8.8-8.9 | 18.2-18.8 to 12.0-12.9 | 58.5-59.1 to 53.8-54.9 | 97.7-98.8 to 73.4-74.6 |
+| update every 10th | 2.2 to 2.1-2.3 | 2.2-2.3 to 2.2-2.3 | 9.8 to 9.7-9.9 | 10.2-10.4 to 10.1-10.2 |
+| append 1k | 9.3-9.4 to 7.9 | 16.7 to 10.4-11.6 | 51.2-52.0 to 46.5-47.2 | 87.9-89.5 to 63.4 |
+| clear | 3.5-3.7 to 3.5-3.6 | 4.7-5.0 to 4.2-4.4 | 18.9-19.7 to 19.5 | 24.3-25.0 to 23.6-26.0 |
+| create 10k | 100-105 to 85-87 | 183 to 117 | 489-495 to 448-451 | 877-886 to 622-637 |
+| heap, 1k rows | 2.35-2.41 to 2.11-2.12 MB | 4.07-4.17 to 3.32 MB | | |
+
+`RowView` against inline, create warm least: 1.73 to 1.87x before, 1.38 to 1.40x after; heap 1.72
+to 1.57x.
+
+The jfb harness in headless Chromium (`bench-jfb.mjs --apps react,nx-sink,nx-sink-rowview --rows
+01,02,03,04,08,09`, 15 iterations, one run each, four runs alternated: before, after, before,
+after, with the session bundle swapped): ratio to React of the median ms from click to paint, the
+two runs of each side, and the script ms in brackets.
+
+| Row | React script | `nx-sink` before | `nx-sink` after | `nx-sink-rowview` before | `nx-sink-rowview` after |
+| --- | --- | --- | --- | --- | --- |
+| create 1k | 16.6-17.2 | 1.13, 1.08 (25.3, 24.6) | 1.05, 1.05 (20.1, 20.0) | 1.26, 1.23 (35.8, 35.3) | 1.06, 1.08 (23.3, 23.0) |
+| replace 1k | 28.6-30.0 | 1.07, 1.06 (35.3, 34.3) | 0.98, 1.00 (28.8, 27.9) | 1.21, 1.18 (47.4, 44.7) | 1.01, 1.01 (33.2, 31.5) |
+| update every 10th | 11.2-13.2 | 1.30, 1.20 (31.5, 28.7) | 1.23, 1.26 (27.5, 26.9) | 1.24, 1.17 (29.7, 27.9) | 1.22, 1.26 (27.4, 26.2) |
+| select a row | 7.1-8.1 | 1.44, 1.44 (15.9, 14.6) | 1.40, 1.35 (15.0, 13.5) | 1.48, 1.53 (16.7, 16.5) | 1.53, 1.48 (16.0, 15.2) |
+| append 1k to 1k | 17.1-21.1 | 1.09, 1.08 (30.7, 29.5) | 1.04, 1.09 (29.0, 24.9) | 1.22, 1.20 (43.8, 42.4) | 1.11, 1.21 (34.8, 31.4) |
+| clear 1k | 45.5-51.9 | 0.95, 0.91 | 0.96, 0.95 | 1.09, 1.08 | 1.03, 0.99 |
+| JS heap, 1k rows | 4.68 MB | 5.98 MB | 5.85 MB | 7.16 MB | 6.58 MB |
+
+React's own medians moved by up to 15% between these runs (append 87.3 to 101.5 ms), so a ratio
+moves by several hundredths; the script times move less. After the pass, `nx-sink-rowview` against
+`nx-sink`: create 1.01 and 1.02, replace 1.04 and 1.01, update 1.00 and 1.00, select 1.09 and 1.10,
+append 1.06 and 1.11, clear 1.07 and 1.05, heap 1.12. Swap, remove one and create 10k were not run
+here.
+
+Bundle size (minified, gzip level 9) of `dist/src/session/index.js`, the guarded build: 186,629 /
+59,735 bytes before, 188,856 / 60,506 after (+2,227 / +771); the metered build 204,092 / 65,550 to
+206,319 / 66,305.
+
+Tests: `pnpm test` in `runtime/typescript` and in `packages/web`, and the TypeScript replay of the
+Rust stress scripts with reloads (`NX_SESSION_STRESS_EMIT`, then `NX_SESSION_STRESS_DIR`: 512 of
+512 pass). One check changed with the exact prop path: `session-api`'s RF62 check makes the prop
+`start={Item.weight}` overflow the stack from a wrapped `bodies.run`, which only a run reaches, so
+the exact path is taken at build and not on a run again (a changed exact prop is run, as part C3's
+deferral already decides), and the check is unchanged.
+
+What is left for the gates, to be judged on the Mac:
+
+1. Gate 1: in this container create and append are 1.04 to 1.09x React and replace about 1.00x.
+   The rest of the engine's time is spread out (`live.record`, the scope walk, the string table's
+   journal, which writes two records for each string a row holds), and the dispatch's 1,000
+   `RowData` records cost a `WeakMap` insert each in the evaluator's `settledAs`, which a marker
+   on the record could replace but which is shared with ordinary evaluation.
+2. Gate 2 on time: create, replace and update are within 5% of `nx-sink`; select (1.09 to 1.10x)
+   still runs 1,000 `selected` prop computations through the deferral and two real reruns, and
+   append and clear move with the noise.
+3. Gate 2 on heap: `RowView` still holds, per row, a component slot, its `Made` with the creator's
+   scope reference, the `RowView` fragment its `Held` keeps, the `Held` record, and the `selected`
+   prop's computation record, plain entry and cell: 1.21 MB per 1k rows in Node over inline (3.32
+   against 2.11), 0.73 MB in Chromium (6.58 against 5.85, +12%). Within 5% needs a placement that
+   is not a component slot with a `Made` and a kept fragment (the fragment rebuilt from `Made` on
+   demand, `Made` and `Held` folded into the placement, prop computations kept like value
+   entries), a structural change past a speed pass.
