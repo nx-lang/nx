@@ -1,0 +1,207 @@
+// `lean-live-tree-cases` after an edit, for its reload scripts: `SplitMid`, a level between two,
+// declares a state field, so the chain through it splits, and `JoinEnd`, a stateful end, declares
+// none, so the chain over it grows by a level.
+external component <Command label:string emits { Tapped { } } />
+external component <Label text:string />
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+let make(first:int, count:int): RowData* = { for i in first..(first + count) { <RowData id={i} label={"row " + i} /> } }
+let at(position:int, rows?:RowData+): RowData* = { for row, i in rows { if i == position { row } } }
+let swapped(a:int, b:int, rows?:RowData+): RowData* = {
+  for row, i in rows { if i == a { at(b, rows) } else { if i == b { at(a, rows) } else { row } } }
+}
+let without(id:int, rows?:RowData+): RowData* = { for row in rows { if row.id != id { row } } }
+
+// Three levels on each keyed row: `row` is an alias through each, `sel` an alias through the first
+// two and a prop computation of the third, whose `tr` reads it exactly; a default reads `sel`; and
+// each level binds the pick of the one below.
+component <Deep3 row:RowData sel:int tag:string = {"tag " + sel} emits { Picked { id:int } } /> = {
+  <tr class={if row.id == sel { "on" } else { "off" }}>
+    <td>{row.label} {tag}</td>
+    <td><Command label="pick" onTapped=<Deep3.Picked id={row.id} /> /></td>
+  </tr>
+}
+
+component <Deep2 row:RowData sel:int emits { Picked { id:int } } /> = {
+  <Deep3 row={row} sel={sel + 0} onPicked=<Deep2.Picked id={action.id} /> />
+}
+
+component <Deep1 row:RowData sel:int emits { Picked { id:int } } /> = {
+  <Deep2 row={row} sel={sel} onPicked=<Deep1.Picked id={action.id} /> />
+}
+
+component <Deep /> = {
+  state { table:Table = <Table rows={make(1, 4)} /> sel:int = 0 }
+  <div>
+    <Command label="Swap" onTapped=<State.Update table=<Table rows={swapped(0, 3, table.rows)} /> /> />
+    <Command label="Remove" onTapped=<State.Update table=<Table rows={without(sel, table.rows)} /> /> />
+    <Command label="Clear" onTapped=<State.Update table=<Table /> sel=0 /> />
+    <Command label="Refill" onTapped=<State.Update table=<Table rows={make(1, 4)} /> /> />
+    <table>
+      {for row in table.rows key row.id { <Deep1 row={row} sel={sel} onPicked=<State.Update sel={action.id} /> /> }}
+    </table>
+  </div>
+}
+
+// An outer level's prop computation `sel + 0` whose write leaves the inner level's exact read
+// `id == sel` as it was: the read is deferred though its slot is the one running (RF70).
+component <Lit on:boolean /> = { <p class={if on { "on" } else { "off" }}>lit</p> }
+
+component <Picker id:int sel:int /> = { <Lit on={id == sel} /> }
+
+component <Deferring /> = {
+  state { sel:int = 0 }
+  <div>
+    <Command label="Select" onTapped=<State.Update sel={sel + 5} /> />
+    <Picker id={1} sel={sel + 0} />
+    <Picker id={10} sel={sel + 0} />
+  </div>
+}
+
+// Divisions by zero after the build, each behind its own state field: in an inner level's prop, in
+// a default, in a block end's condition and in an outer level's prop.
+component <Shows q:int /> = { <p>{q}</p> }
+
+component <Divides d:int /> = { <Shows q={12 / d} /> }
+
+component <Defaulted d:int shown:int = {12 / d} /> = { <p>{shown}</p> }
+
+component <Signed d:int /> = { if 12 / d > 0 { <Label text="positive" /> } else { <Label text="negative" /> } }
+
+component <Failing /> = {
+  state { a:int = 1 b:int = 1 c:int = 1 e:int = 1 }
+  <div>
+    <Command label="Inner" onTapped=<State.Update a=0 /> />
+    <Command label="Default" onTapped=<State.Update b=0 /> />
+    <Command label="Condition" onTapped=<State.Update c=0 /> />
+    <Command label="Outer" onTapped=<State.Update e=0 /> />
+    <Command label="Mend" onTapped=<State.Update a=2 b=2 c=-2 e=3 /> />
+    <Divides d={a} />
+    <Defaulted d={b} />
+    <Signed d={c} />
+    <Shows q={12 / e} />
+  </div>
+}
+
+// One declaration folded in HTML and inside an `svg`.
+component <Dot r:int /> = { <circle r={r} /> }
+
+component <Namespaced /> = {
+  state { n:int = 1 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Dot r={n} />
+    <svg><Dot r={n + 1} /></svg>
+  </div>
+}
+
+// One declaration placed outside a provide, under one and under two, alone, in a chain and from an
+// element's template; and content passed through a level whose body is a provide.
+environment mode: string = "plain"
+
+component <Moded /> = { <Label text={"mode " + env.mode} /> }
+
+component <ModedChain /> = { <Moded /> }
+
+component <Through content:object /> = { provide env.mode="through" { <div>{content}</div> } }
+
+component <Placing /> = {
+  state { m:string = "a" n:int = 0 }
+  <div>
+    <Command label="Mode" onTapped=<State.Update m={m + "!"} /> />
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Moded />
+    {provide env.mode={m} { <Moded /> }}
+    {provide env.mode={m} { <section>{provide env.mode={m + "?"} { <ModedChain /> }}</section> }}
+    <p><Moded /></p>
+    <Through content={<Label text={"n " + n} />} />
+    <Through content={<ModedChain />} />
+  </div>
+}
+
+// A leaf in a list sink, between a static sibling on each side, whose item goes from markup to a
+// chain over a stateful end, to a level on a `for` of no rows and of three, to a chain of two
+// over an element, to a stateful component, and back.
+component <Counted n:int /> = {
+  state { taps:int = 0 }
+  <span><Command label={"counted " + n + " " + taps} onTapped=<State.Update taps={taps + 1} /> /></span>
+}
+
+component <OverCounted n:int /> = { <Counted n={n} /> }
+
+component <RowsOf n:int /> = { for row in make(1, n) { <p>{row.label}</p> } }
+
+component <Cell1 v:int /> = { <b>{v}</b> }
+
+component <Cell2 v:int /> = { <Cell1 v={v} /> }
+
+component <Sink content:object /> = { <div><p>head</p>{content}<p>tail</p></div> }
+
+component <Sinking /> = {
+  state { mode:int = 0 }
+  <section>
+    <Command label="Next" onTapped=<State.Update mode={(mode + 1) % 6} /> />
+    <Sink content={if mode == 0 { <b>bold</b> } else { if mode == 1 { <OverCounted n={mode} /> } else {
+      if mode == 2 { <RowsOf n=0 /> } else { if mode == 3 { <RowsOf n=3 /> } else {
+        if mode == 4 { <Cell2 v={mode} /> } else { <Counted n={mode} /> }
+      } }
+    } }} />
+  </section>
+}
+
+// Branches exchanged in one flush between chains of different end kinds.
+component <Exchanging /> = {
+  state { a:boolean = true n:int = 0 }
+  <div>
+    <Command label="Both" onTapped=<State.Update a={!a} n={n + 1} /> />
+    {if a { <Cell2 v={n} /> } else { <OverCounted n={n} /> }}
+    {if a { <RowsOf n={n} /> } else { <Cell2 v={n} /> }}
+  </div>
+}
+
+// Descriptors in data: one whose prop holds markup (RF72), placed and replaced by another, and a
+// fragment of a chain compared with `==` and held as a state default.
+component <Holding content:object /> = { <div>{content}</div> }
+
+component <Described /> = {
+  state { on:boolean = true held:object = <Holding content={<b>held</b>} /> }
+  <div>
+    <Command label="Flip" onTapped=<State.Update on={!on} /> />
+    <Command label="Swap" onTapped=<State.Update held=<Holding content={<i>swapped</i>} /> /> />
+    <Holding content={<Holding content={if on { <b>a</b> } else { <i>b</i> }} />} />
+    {held}
+  </div>
+}
+
+component <Compared /> = {
+  state { held:object = <Cell2 v=1 /> n:int = 1 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <p>{if held == <Cell2 v={n} /> { "same" } else { "differs" }}</p>
+    {held}
+  </div>
+}
+
+// A chain split and a chain joined by the reload to `lean-live-tree-cases.v2`: `SplitMid`, a level
+// between two, gains state there, and `JoinEnd`, a stateful end, loses it; in keyed rows too.
+component <SplitEnd v:int /> = { <td>{v}</td> }
+
+component <SplitMid v:int /> = {
+  state { s:int = 0 }
+  <SplitEnd v={v + 1 + s} />
+}
+
+component <SplitTop v:int /> = { <SplitMid v={v + 1} /> }
+
+component <JoinEnd v:int /> = { <td><Label text={"joined " + v} /></td> }
+
+component <JoinTop v:int /> = { <JoinEnd v={v + 1} /> }
+
+component <Splitting /> = {
+  state { n:int = 0 rows:int = 2 }
+  <table>
+    <tr><td><Command label="Next" onTapped=<State.Update n={n + 1} rows={rows + 1} /> /></td><SplitTop v={n} /><JoinTop v={n} /></tr>
+    {for row in make(1, rows) key row.id { <tr><SplitTop v={row.id + n} /><JoinTop v={row.id} /></tr> }}
+  </table>
+}

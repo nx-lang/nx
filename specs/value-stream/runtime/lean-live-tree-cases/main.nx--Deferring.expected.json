@@ -1,0 +1,402 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 15,
+    "liveItems": 10,
+    "liveNodes": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 175,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 16
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 16
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Deferring"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Lit"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Picker"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Select"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "element": "p",
+              "fields": {
+                "class": {
+                  "string": "off"
+                },
+                "content": {
+                  "string": "lit"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "p",
+              "fields": {
+                "class": {
+                  "string": "off"
+                },
+                "content": {
+                  "string": "lit"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Deferring"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          }
+        ]
+      },
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Deferring"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 10,
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 19,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 16
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Select"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "off"
+                  },
+                  "content": {
+                    "string": "lit"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "on"
+                  },
+                  "content": {
+                    "string": "lit"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Deferring"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 10,
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 18,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 16
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Select"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "off"
+                  },
+                  "content": {
+                    "string": "lit"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "off"
+                  },
+                  "content": {
+                    "string": "lit"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

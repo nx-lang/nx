@@ -2802,32 +2802,35 @@ check("a reload mends a session whose sink threw, and a sink session's reload is
   equal(session.flush(), undefined, "the session is mended");
 });
 
-check("an inner level's exact read of an outer level's prop is deferred while the slot runs, as with deferral off (RF70)", () => {
-  // `Selecting`: each `Outer2` row is one slot whose `Inner` level reads `on={id == sel}` of the
-  // outer level's `sel`. With deferral on a tap that leaves `on` as it was defers the inner read,
-  // though its slot is the one running; with it off the read is marked and run. The batches, the
-  // fuel and the meter are the same either way.
-  const runs = [true, false].map((on) => {
-    $session.setDeferral(on);
-    try {
-      const { session, mirror } = open("lean-live-tree", "Selecting");
-      session.takeMeterReport();
-      const before = $session.exactReads(session);
-      const batches = [];
-      for (let step = 0; step < 3; step += 1) {
-        session.dispatch(tap(session, mirror, 0));
-        batches.push(hex(flushInto(session, mirror)));
+check("an exact read in another position of the running slot is deferred, as with deferral off (RF70)", () => {
+  // `Deferring`: each `Picker` is one slot whose `Lit` level reads `on={id == sel}` of the outer
+  // level's prop computation `sel + 0`; `sel` goes 0, 5, 10, 15, so the taps leave `on` as it was
+  // in two rows, then one, then one. `Deep`: each row's own part (`tr`) reads `sel` of its `Deep3`
+  // level, a prop computation; a pick of the second row leaves three rows' class as it was. With
+  // deferral on those reads are deferred, though their slot is the one running; with it off they
+  // are marked and run. The batches, the fuel and the meter are the same either way.
+  for (const [root, taps, deferred] of [["Deferring", [0, 0, 0], 4], ["Deep", [5], 3]]) {
+    const runs = [true, false].map((on) => {
+      $session.setDeferral(on);
+      try {
+        const { session, mirror } = open("lean-live-tree-cases", root);
+        session.takeMeterReport();
+        const before = $session.deferredRuns(session);
+        const batches = [];
+        for (const handler of taps) {
+          session.dispatch(tap(session, mirror, handler));
+          batches.push(hex(flushInto(session, mirror)));
+        }
+        return { batches, fuel: session.fuelSpent, meter: session.takeMeterReport(), exact: $session.deferredRuns(session) - before };
+      } finally {
+        $session.setDeferral(true);
       }
-      return { batches, fuel: session.fuelSpent, meter: session.takeMeterReport(), exact: $session.exactReads(session) - before };
-    } finally {
-      $session.setDeferral(true);
-    }
-  });
-  equal(runs[0].batches, runs[1].batches, "the batches with deferral on and off");
-  equal(runs[0].fuel, runs[1].fuel, "the fuel with deferral on and off");
-  equal(runs[0].meter, runs[1].meter, "the meter with deferral on and off");
-  // `sel` goes 0, 5, 10, 15: the taps leave `on` as it was in two rows, then one, then one.
-  equal(runs[0].exact - runs[1].exact, 4, "the runs deferred with deferral on, over those with it off");
+    });
+    equal(runs[0].batches, runs[1].batches, `${root}: the batches with deferral on and off`);
+    equal(runs[0].fuel, runs[1].fuel, `${root}: the fuel with deferral on and off`);
+    equal(runs[0].meter, runs[1].meter, `${root}: the meter with deferral on and off`);
+    equal([runs[0].exact, runs[1].exact], [deferred, 0], `${root}: the runs deferred with deferral on and off`);
+  }
 });
 
 if (failures > 0) {

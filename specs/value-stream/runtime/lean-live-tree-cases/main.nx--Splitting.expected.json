@@ -1,0 +1,1043 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 56,
+    "liveItems": 36,
+    "liveNodes": 15,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 295,
+          "ops": 10
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 75
+        },
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 75
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 76
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "hole": 1,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "JoinEnd"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "JoinTop"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SplitEnd"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SplitMid"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SplitTop"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Splitting"
+        },
+        {
+          "call": 1,
+          "iteration": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "make"
+        }
+      ]
+    },
+    "value": {
+      "element": "table",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "element": "tr",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "label": {
+                              "string": "Next"
+                            },
+                            "onTapped": {
+                              "action": "Command.Tapped",
+                              "handler": 0,
+                              "side": 0
+                            }
+                          },
+                          "record": "Command"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "2"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "label": {
+                              "string": "join 1 0"
+                            },
+                            "onTapped": {
+                              "action": "Command.Tapped",
+                              "handler": 1,
+                              "side": 0
+                            }
+                          },
+                          "record": "Command"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "tr",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "3"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "label": {
+                              "string": "join 2 0"
+                            },
+                            "onTapped": {
+                              "action": "Command.Tapped",
+                              "handler": 2,
+                              "side": 0
+                            }
+                          },
+                          "record": "Command"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "tr",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "4"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "label": {
+                              "string": "join 3 0"
+                            },
+                            "onTapped": {
+                              "action": "Command.Tapped",
+                              "handler": 3,
+                              "side": 0
+                            }
+                          },
+                          "record": "Command"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "JoinEnd"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 36,
+      "liveNodes": 15,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "table",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "Next"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 0,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "2"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 1 1"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "3"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 2 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "4"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 3 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 3,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Splitting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 38,
+      "liveItems": 48,
+      "liveNodes": 19,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 62,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 75
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 75
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 76
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 77
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 80
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 83
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "JoinEnd"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "JoinTop"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "SplitEnd"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "SplitMid"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "SplitTop"
+          },
+          {
+            "call": 1,
+            "iteration": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "table",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "Next"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 0,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "3"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 2 1"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "4"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 2 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "5"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 3 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 3,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "6"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 4 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 4,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "JoinEnd"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 48,
+      "liveNodes": 19,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 18,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "table",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "Next"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 0,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "3"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 2 1"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "4"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 2 1"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "5"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 3 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 3,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "6"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "join 4 0"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 4,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

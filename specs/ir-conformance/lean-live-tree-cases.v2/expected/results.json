@@ -1,0 +1,61 @@
+{
+  "main.nx::Splitting": {
+    "batches": [],
+    "initial": {
+      "$type": "table",
+      "content": [
+        {
+          "$type": "tr",
+          "content": [
+            {
+              "$type": "td",
+              "content": {
+                "$type": "Command",
+                "label": "Next",
+                "onTapped": {
+                  "$type": "ActionHandler",
+                  "action": "Command.Tapped",
+                  "token": "h1-1"
+                }
+              }
+            },
+            {
+              "$type": "SplitTop",
+              "v": 0
+            },
+            {
+              "$type": "JoinTop",
+              "v": 0
+            }
+          ]
+        },
+        {
+          "$type": "tr",
+          "content": [
+            {
+              "$type": "SplitTop",
+              "v": 1
+            },
+            {
+              "$type": "JoinTop",
+              "v": 1
+            }
+          ]
+        },
+        {
+          "$type": "tr",
+          "content": [
+            {
+              "$type": "SplitTop",
+              "v": 2
+            },
+            {
+              "$type": "JoinTop",
+              "v": 2
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -106,6 +106,13 @@ runtime's reload tests drive them.
 a static sibling (`Picked`), as an element's only child and among an external component's children,
 with an `if` block beside a static sibling for contrast (`Shapes`). Its session scripts drive it.
 
+`lean-live-tree-cases` holds the cases the fold of stateless placements is most exposed in (one
+root each, see `specs/value-stream/README.md`): chains of levels in keyed rows, deferral within a
+slot, failures inside a level, one declaration folded in two namespaces and at several places, a
+leaf in a list sink whose item changes kind, descriptors in data, and chains that
+`lean-live-tree-cases.v2` splits and joins by giving a middle level state and taking a stateful
+end's away. Their session scripts drive them.
+
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,
 returned by a function, held by a top-level value, in a record field and in a list, each placed

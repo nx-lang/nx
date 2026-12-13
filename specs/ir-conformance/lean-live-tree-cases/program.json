@@ -1,0 +1,59 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Deep",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Deferring",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Failing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Namespaced",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Placing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Sinking",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Exchanging",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Described",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Compared",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Splitting",
+      "batches": []
+    }
+  ]
+}

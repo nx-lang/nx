@@ -1,0 +1,86 @@
+{
+  "arguments": {},
+  "census": {
+    "folded": 6,
+    "placements": 6
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "foldBounds": {
+      "levels": 1
+    }
+  },
+  "program": "lean-live-tree-cases",
+  "root": "Splitting",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "reload": "lean-live-tree-cases.v2"
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "undoFlush": true
+    },
+    {
+      "flush": true
+    }
+  ]
+}

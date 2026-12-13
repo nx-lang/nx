@@ -190,7 +190,22 @@ component that renders itself and the same with an unread state field, which end
 `maxComponentDepth` alike (`tree`, `statefulTree`), a stamped stateless component (`Stamped`), a
 held construction under a changing provide (`Provided`), a spread and an alias-marked prop on one
 tnode (`Spread`), an expanded placement dropped with its branch (`Shown`), and a `maxFuel` that stops
-a flush inside a value entry's calls (`Spelled.fuel-10`). The scripts of `leaf-listed-body`
+a flush inside a value entry's calls (`Spelled.fuel-10`). The scripts of `lean-live-tree-cases`
+pin the cases the fold is most exposed in: keyed rows of three levels, with an alias through each,
+a default and a handler at each, picked, swapped, removed, cleared and refilled (`Deep`), an outer
+level's prop write that leaves an inner level's exact read as it was (`Deferring`), divisions by
+zero in a flush inside an inner level's prop, a default, a block end's condition and an outer
+level's prop, each rolled back (`Failing`), one declaration folded in HTML and inside an `svg`
+(`Namespaced`) and placed outside a provide, under one and under two, alone, in a chain and through
+a level whose body is a provide (`Placing`), a leaf in a list sink whose item goes through every end
+kind and back (`Sinking`), branches exchanged in one flush between chains of different ends
+(`Exchanging`), a descriptor in data whose prop holds markup and one replaced by another
+(`Described`), a chain's fragment compared with `==` and held as a state default (`Compared`), and
+chains in keyed rows that the reload to `lean-live-tree-cases.v2` splits (a level between two
+gains state) and joins (a stateful end loses it), with the reload undone (`Splitting.reload`).
+`Deep`, `Sinking`, `Exchanging` and `Splitting.reload` also run under lowered fold bounds
+(`.fold-levels-1`, `.fold-comps-4`, `.fold-cells-1`), so a kept outer slot over a folded chain
+meets prop writes, row moves, branch switches, drops and a reload. The scripts of `leaf-listed-body`
 replace a leaf's one item with a placement whose body is a `for` block, with one row and with two
 and back: beside a static sibling (`Picked`), as an element's only child and among an external
 component's children, beside an `if` block that does the same (`Shapes`); with one row the
