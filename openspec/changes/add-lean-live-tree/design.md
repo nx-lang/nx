@@ -34,7 +34,8 @@ created in 5.5 ms against 7.0: about 0.5 KB a block slot.
 - A `RowView`-style stateless component costs what the same markup written inline costs.
 - The inline row holds two slots (its row and its `tr` instance) and three value entries; the
   `RowView` row holds three (its row, the expanded placement and the `tr` instance), against nine
-  slots and two prop cells today.
+  slots and two prop cells today. With the amendment of D10, the `RowView` row holds two, like the
+  inline row: the placement is folded into its `tr` instance.
 - Batches, values, diagnostics, handler tokens and dispatch results unchanged for every well-formed
   image; fuel and meter counts change by one stated rule, in both runtimes in one change.
 - The owner's Mac gates of D8.
@@ -219,6 +220,181 @@ Both are build-time specializations, like the guarded and metered builds, not re
 Nothing in D1 to D6 depends on the stream or on rollback in a way these builds would have to undo:
 value entries and placements are what both would run, and the slots with cells are where both would keep state.
 
+### D10. A stateless placement whose body is one element construction is folded into its instance
+
+*Amendment, after part 7.* Part 7's third finding is where `RowView`'s remaining cost is. Per row,
+`RowView` still holds a component slot, its `Made` with the creator's scope reference, the
+`RowView` fragment its `Held` keeps, the `Held` record, and the `selected` prop's computation
+record, plain entry and cell. That is 1.21 MB per 1k rows in Node over the inline row (3.32 MB
+against 2.11) and 0.73 MB in Chromium (6.58 against 5.85, +12%). On the owner's Mac, before part 7
+(`results/2026-12-12-mac-lean.json`, at `5d2ac61`), `nx-sink-rowview` was 1.11 to 1.13x `nx-sink`
+on create, replace, append, select, clear and create 10k, and its heap was 1.20x (7.10 MB against
+5.93). Gate 2 asks for 5%. Part 7 concluded that this needs a placement that is not a component
+slot. This decision gives it one.
+
+**Which placements fold.** An expanded placement (D3) is *folded* when its body position holds a
+construction directly (D4) and that construction is one of these:
+
+1. an element construction whose derivation is a stream template (a tnode whose `shape` says
+   element, as D4's scalar mark requires). The placement folds into that construction's template
+   instance;
+2. the placement of another stateless authored component that is itself folded by this rule. A
+   chain such as `RowView` → `Cell` → `tr` folds all the way down: one template instance holds
+   both placements as *levels*, outermost first.
+
+Whether a placement folds is decided from its component's declaration and its body's node, the
+same way in both runtimes, with no schema and before any prop runs. So every computation and cell
+of the level can name the slot the instance will occupy from the start (*Building* below).
+
+A placement **keeps its slot** (it is an expanded placement as D3 defines, with its body held or
+in a block) when its body is any of these:
+
+- a sequence of several roots, or empty;
+- an `if` or `ifIs`, a `for` or `forRange`, or any other leaf (a call, a read, text);
+- an `envProvide` at its top, which is a provide scope block (D2). Folding a provide scope's body
+  would put override cells inside an instance;
+- a construction of a component that declares state. That component is an instance slot, and
+  folding into a component instance would make component instances carry levels. Not in this
+  change;
+- a construction of an external component, or of a record or union case. For records and union
+  cases, whether the tnode is a stream tnode depends on the session's schema (review RF16). An
+  external component's tnode is a stream tnode, but it is left out of this change so that the fold
+  has one tested target (open question 2);
+- the placement of a stateless component that does not fold. Then no placement of that chain
+  folds: a level is only ever a level of a template instance;
+- a construction that, when the body is built, gives no fragment of its own (the leaf fallback of
+  part 2's deviation 4). The slot reserved for the fold is then the placement's slot, and holds
+  that one placement.
+
+A component that declares state is never folded. The body of a component that declares state is
+never a fold target in its own right. A stateless placement inside that body folds by the same
+rule as anywhere else.
+
+**What a level holds, and where each part goes.** A level is everything D3 gives an expanded
+placement except the slot:
+
+| Part | Placement slot today | Folded |
+| --- | --- | --- |
+| component identity (module, declaration, name) | `Component.module`, `index`, `name` | the level. It names the `component` event's site, a handler run's site, an effect's component name and the reload step |
+| owner of the handlers its body makes (emit routing, effects, handler runs) | the slot | the level, named by the instance and the level's position. `owner_of` and `ownerOf` stop at a level as they stop at a placement slot's body scope |
+| creating scope, captures as cells, stamps, around | the slot's `Made` | the level's `Made`. An inner level's `Made`, and the instance's own, is derived rather than stored when it is what a held body gives by construction: creator the level above's body scope, no captures, no stamps, the level above's around |
+| the fragment the position holds (`Held.value`) | kept | rebuilt from the outermost level's `Made` where it is read (a realized list's item, the leaf match of a placement a leaf placed, `kept_made`), since it is *the same fragment* by the fragment test. It is kept only where rebuilding it is not exact (a `Made` that holds data's environment) |
+| the held position's computation (watching the provide scopes, carrying around and stamps) | the slot's `Held.comp` | one held record per held position, outermost first: the outer position's, then each level's body position. A record whose computation read nothing and captured nothing is the shared empty one. Each held position still counts its one live item |
+| carried `$env` entries | `Component.carried` | the level. They are layers of the instance's environment |
+| props | `props` cells and `plain` computations | *prop entries* of the level (below) |
+| emit table | `Component.emits` | the level |
+| scope references | `ScopeRef { id, generation, body }` | the same with a level: a level's fragment scope reads its captures and its body scope its props. The instance's own template reads its creator, the innermost level's body scope |
+| cell references | `CellRef::Prop(slot, i)`, `Capture(slot, i)` | a prop or capture of a level of the instance: a level index next to the slot, or the level's offset added to the index |
+| component depth | one component slot per level of nesting | each level counts one, so `maxComponentDepth` is checked and fails where it did |
+| identity path | `Item`, `Node`, `Component` steps of the slot | the same steps, built from the levels: for each level, outermost first, the `Item` and `Node` of its held position and its `Component` step, then the instance's `Item`, `Node` and `Instance`. A `creator` of an inner step is the path to the level above |
+| reload path and report | one step per placement slot | one step per level. The reload walk treats each level as an enclosing instance in turn, and asks the reload seed for each level where the placement slot asked it, so matching, `unmatched` and the report are unchanged |
+| devtools, `sourceTree`, value origins | name the placement's site | unchanged: they read sites, not slots. The metered TypeScript `dump` lists the levels on the instance, and it is compared only within one runtime (undo) |
+
+**Prop entries.** A prop of a level is a *prop entry*: one record of the level that holds the
+value, its readers and, when the prop has a computation, that computation's record. Today the
+cell and the plain computation are two records. The forms are those of D3a:
+
+- an *alias* is no entry at all. There is no placeholder cell: a read of the prop reads the source
+  cell, and part 2's deviation 1 (an empty cell kept so that a prop's index stays its declaration
+  index) becomes an index into the level's entries that skips aliases;
+- a *static entry* holds its value and readers, with no computation;
+- a *prop computation*, a default hole or an items hole's part of the content prop holds its
+  computation record with the value. The equality cutoff is kept: a run whose normalized value is
+  the same as the one held writes nothing and marks nothing. Each run is one hole run at the
+  prop's hole site, as today. Part C3's deferral and `exactProp` apply unchanged;
+- a *whole evaluation* is one computation of the level that gives every prop, the emit table and
+  the `$env` entries, charged as today. Its props are entries with no computation of their own;
+- a handler property hole is a computation of the level that writes the level's emit table.
+
+For every other purpose a prop entry is a cell: a change marks its readers, an alias of a nested
+level may name it as its source (review RF22), and the census counts it in `propCells`.
+
+**Building.** When a placement that folds is made, the engine reserves one slot for it. This
+happens before the `maxComponentDepth` check and the `component` event, at the point where the
+placement slot was inserted. Each level of the chain is added to that slot as it is reached, and
+the innermost body's held construction builds its template instance into the same slot instead of
+inserting a new one. The events come in the order they came before: the level's `component`, its
+prop, default and handler hole runs in hole order, the next level's `component` and so on, then
+the `instantiation` and the instance's holes. Slot ids move (one slot where there were two or
+more), and no output carries a slot id: handler tokens and node ids come from their own counters
+and runs.
+
+**Flushing.** The computations of a folded instance run in the order of the slots they replace:
+the outer held record, level 0's prop and handler computations, the next level's held record and
+computations, and so on, then the instance's own held record, plain computations, and value
+entries interleaved with blocks in hole order. When a level's prop write marks a computation of
+the instance itself, that computation runs in the same visit, after the level, as it ran when the
+instance was a child slot. A level never marks the computations of a level above it, since an
+outer level reads no inner prop.
+
+**Dropping.** Dropping the instance drops its levels with it. Tokens are retired, nodes freed and
+live item counts lowered in the order that dropping the placement slots and the instance used.
+
+**Counting.** The aim, and the decision: no count moves. Batches, values, diagnostics, handler
+tokens, dispatch results, effects and their component names, stale reports, live item counts,
+identity paths (`specs/value-stream/identity/`), reload paths and reports, and every fuel and meter
+count are the same. The goldens are not written again. Event by event, in D6's form:
+
+| Event or count | Expanded placement slot (D6) | Folded placement |
+| --- | --- | --- |
+| `component` | one per placement, at the component site | one per level, at the same point and site |
+| hole run of a prop computation, default, items part, handler property or whole evaluation | one per run at the hole site | unchanged |
+| alias prop | no event | unchanged |
+| held construction, at the outer position or a level's body | no event; one live item each | unchanged |
+| `instantiation`, `key`, `call`, `iteration`, `derived run`, `handler run` | as D6 | unchanged |
+| `maxComponentDepth` | each placement slot a level | each level a level; fails at the same event |
+| `maxInstanceDepth` | counts template instances | unchanged: a level is no instance |
+| `maxLiveItems`, `maxLiveNodes` | as D6 | unchanged |
+
+Only these change: the census (`slots` and `placements` fall by the number of folded placements,
+and a new `folded` count rises by it; `held`, `propCells` and `aliases` stay), the metered dump's
+shape, and the TypeScript package's own `Rendered.heldFragments`. That last count falls if the
+inner levels' fragments are no longer made; no meter report holds it, as with part 7's
+`exactReads`. Native stack use per placement falls. It is no count, and the scripts that reach
+`maxStackBytes` (`tree` and `statefulTree` run at 128 MiB so as to fail at `maxComponentDepth`)
+pin no byte value. If an implementation finds an event that has to move, it stops, and the move is
+added here as a D6 row with its reason before any golden is written.
+
+**Census.** `folded` counts folded placements, the levels of template instances. `placements`
+counts placement slots only, and `slots()` counts no level. For the jfb `RowView` app with 1,000
+rows, after the fold: root 1, components 1, placements 0, instances 1,001, blocks 8, rows 1,000,
+slots 2,011 (3,011 before), held 2,001, folded 1,000, value entries 3,000, prop cells 1,001 and
+aliases 1,000. That is two slots per row, as `app.nx` has.
+
+Alternatives considered:
+
+- *A. A memory-only TypeScript pass*: keep the placement slot, but share or drop what it holds
+  (a smaller `Component`, the kept fragment rebuilt from `Made`, cell and computation merged per
+  prop). Rejected as a separate step. Each of those edits rewrites the same records the fold
+  rewrites (the `Component` object, `Held`, the prop cells and plain computations), so doing it
+  first would mean writing that code twice. Its two parts that do not need the fold are absorbed:
+  the fragment rebuilt from `Made`, and prop entries.
+- *B. Inline the body at compile time.* Already rejected in D2: recursion, descriptors in data and
+  components across modules would need a second mechanism, and the templates section would grow
+  with every placement. The fold gets the runtime effect of inlining while keeping one template
+  per declaration and the placement's identity.
+
+**Expected gains**, grounded in part 7's numbers (Node, development container):
+
+- Heap. What goes per `RowView` row is the component slot and its `Component` object with its
+  lists, the second `Held` record, the kept `RowView` fragment, and the separate `selected` cell
+  and plain entry (merged into one prop entry). What stays over the inline row is the level's
+  `Made` (creator reference, around), the `selected` prop entry with its computation record and
+  readers, and the level's identity. Expected: the gap over inline falls from 1.21 MB to about
+  0.3 to 0.5 MB per 1k rows in Node (heap ratio 1.57x to about 1.15 to 1.25x), and from 0.73 MB to
+  about 0.2 to 0.35 MB in Chromium (+12% to about +3 to 6%). Gate 2's 5% on the heap is likely
+  but not certain: the `selected` prop entry is the price of D3a's cutoff and stays.
+- Time. The fold removes one slot insert, a `Component` object, one adoption and one props
+  lookup per row. It does not remove the `selected` prop's run, which is a counted hole run.
+  Expected: create 1k warm, `RowView` against inline, from 1.38x to about 1.2 to 1.25x in Node.
+  In Chromium, create, replace and update were already within 5% after part 7. Select (1.09 to
+  1.10x) is 1,000 `selected` prop runs, which the fold does not change (open question 3).
+
+**Gates.** D8 is unchanged. Task 4.3, the gate run on the owner's Mac, is taken once after
+section 5 of the tasks, with a baseline of `main` in the same session. It measures part 7 and the
+fold together, so there is no separate re-gate for part 7. The engine steps are recorded on the
+Mac in the same session, as `results/2026-12-12-mac-steps.md` was.
+
 ## Risks / Trade-offs
 
 - [`selected`-style props keep their computation, so they save less than aliases] → measured by the
@@ -235,6 +411,14 @@ value entries and placements are what both would run, and the slots with cells a
   stateless components today.
 - [Golden churn] → one rewrite, from Rust, with a script that lists which scripts' counts moved and
   why (D6), reviewed by the owner.
+- [The fold reorders a flush or a drop] (D10) → it must change no golden at all. Every session
+  script, render-once record, identity golden and stress replay is compared before and after the
+  fold, first without counts (`NX_COMPARE_WITHOUT_COUNTS=1`) and then whole, with nothing written
+  again. A golden that moves stops the work until D10 states the move.
+- [Scopes and cells gain a level] (D10) → each runtime keeps the level inside its existing
+  `ScopeRef` and `CellRef` forms. The differential driver of the review and
+  `session-shortcuts.test.mjs` check the TypeScript engine against the run, held fragments and
+  exact props of folded levels included.
 
 ## Migration Plan
 
@@ -257,6 +441,21 @@ change its definition and the goldens again).
    components. Until the owner answers, `nx-sink-rowview` stays opt-in (`testOnly`: it runs only
    when `--apps` names it, so CI's default run leaves it out), and the engine-steps bench runs the
    `RowView` app by default beside the inline one.
+2. (D10) Should a stateless placement also fold into the instance of an external component's
+   construction? Its tnode is a stream tnode, so the mechanism would be the same.
+   `lean-live-tree`'s `Card` (body `<Panel>`) and `RowLabel` (body `<Command>`) would fold.
+   Recommended: not in this change. One fold target keeps the test surface to elements, and
+   widening it later moves no count, since D10 moves none.
+3. (D10) The `selected={row.id == selected}` prop still runs 1,000 times on a selection, so gate 2's
+   select row may stay near 1.09x after the fold. Should part C3's TypeScript deferral also cover a
+   prop whose node compares two exact reads, as it covers an `if` entry with an exact condition
+   (D5)? Its counts would be those of the run. Recommended: yes, as a TypeScript optimization
+   that changes no output, added to section 5 before the re-gate if the owner agrees. It is not in
+   the tasks yet.
+4. (D10) Should a stateless placement whose body is a stateful component's construction fold into
+   that component instance? Recommended: no. Component instances would carry levels, and
+   reload's state matching would then mix levels and state cells on one slot. The common row
+   pattern is an element body.
 
 ## As built
 

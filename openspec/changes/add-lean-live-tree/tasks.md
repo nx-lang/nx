@@ -82,3 +82,68 @@
       `pnpm test` in `runtime/typescript` and `packages/web`, the stress replay, and
       `session-shortcuts.test.mjs`, which holds each held fragment and exact prop made with no run
       to the run over every session script and the stress runs (review RF30 to RF33).
+
+## 5. Fold stateless placements (design D10)
+
+- [ ] 5.1 Before any engine change, record the baseline: run every session script, render-once
+      record and identity golden in both runtimes, and save a stress emit
+      (`NX_SESSION_STRESS_EMIT`) and the review's differential traces at the commit before the fold.
+- [ ] 5.2 Rust `live.rs`: a template instance holds its folded levels, outermost first. Each level
+      holds the component identity, its `Made` (an inner level's derived, not stored), carried
+      `$env`, the emit table, prop entries (value, readers and computation record in one; no entry
+      for an alias), and the held record of its position (the shared empty one when it read and
+      captured nothing). `ScopeRef` and `CellRef` name a level's scopes and cells. The kept fragment
+      is rebuilt from the outermost level's `Made` where it is read.
+- [ ] 5.3 Rust `place.rs` and `lean.rs`: decide the fold from the declaration and the body's node.
+      Reserve the slot at the point where the placement slot was inserted, add each level of a
+      chain to it, and build the innermost body's template instance into that slot. Keep the
+      `maxComponentDepth` check, the `component` event, the prop, default and handler hole runs, and
+      the reload seed's lookup at their current points and order. If the body gives no fragment of
+      its own, leave the slot as a placement slot (part 2's deviation 4).
+- [ ] 5.4 Rust `flush.rs`: run a folded instance's computations in the order of the slots they
+      replace (each level's held record and computations, then the instance's own), including marks
+      a level puts on the instance in the same visit. Drop the levels with the instance, in the
+      order tokens were retired, nodes freed and counts lowered before. Update `items.rs`'s reading
+      of held items, `kept_made`, `carry` and the leaf match of a folded placement a leaf placed.
+- [ ] 5.5 Rust `dispatch.rs`, `identity.rs`, `reload.rs` and `reloading.rs`: the owner as an
+      instance and a level (emit routing, effects' component names, handler-run sites, the
+      environment of the owner's place); identity paths built with the `Item`, `Node` and
+      `Component` steps of each level; one reload step per level, with the walk treating each level
+      as an enclosing instance in turn.
+- [ ] 5.6 Census: a `folded` count in Rust's `Census` and TypeScript's `censusOf`. `placements` and
+      `slots()` count slots only. Update the `census` keys of the `lean-live-tree` scripts by the
+      fold and nothing else: `placements` and `slots` fall by the number folded, and `folded` rises
+      by it.
+- [ ] 5.7 Goldens stay unchanged: run every session script and render-once record, default and
+      `--features metered`, first with `NX_COMPARE_WITHOUT_COUNTS=1` and then whole, with no
+      `NX_UPDATE_CORPUS`. `golden_moves.rs` reports no move, the identity goldens under
+      `specs/value-stream/identity/` match, and `git status` shows no golden written. A move is a
+      D10 question for the owner, not a rewrite.
+- [ ] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
+      `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6, including the
+      metered `dump`'s levels. `heldFragment`, `exactProp` and part C3's deferral reach levels, and
+      `session-shortcuts.test.mjs` still compares every held fragment and exact prop of a level with
+      the run (state any fall of `Rendered.heldFragments` in *As built*).
+- [ ] 5.9 New session scripts in `lean-live-tree` (and the `.v2` twin, appended so no earlier golden
+      moves), each with its `census`: a `RowView` row of two slots; a handler in a folded placement
+      whose emit reaches the page; a folded `Frame` over a stateful `Counter` through a reload, its
+      report and paths unchanged; a chain of two stateless components folded into one `td`; a
+      stateless component whose body is an `if` (placement slot kept); a folded row removed; a
+      stateless component that renders itself through a folded `div` (`maxComponentDepth` at the
+      same event); a stateless component that gains state, and one that loses it, across a reload,
+      with element bodies so that one side folds. Write their goldens from Rust once
+      (`NX_UPDATE_CORPUS=1`), then check that they are the same with the fold switched off (a test
+      only switch, or the commit of 5.1).
+- [ ] 5.10 Stress: the Rust stress test and its TypeScript replay with reloads, and the nightly
+      thorough run, all pass. The replay of 5.1's emit gives the same results after the fold.
+- [ ] 5.11 Bench: `runtime/typescript/bench/steps.mjs` before and after the fold, inline and
+      `RowView`, warm and cold tier, heap and census, and the jfb harness in Chromium for
+      `nx-sink` and `nx-sink-rowview`, recorded in *As built* against D10's expected gains.
+- [ ] 5.12 Docs: the session reference page says that a stateless component whose body is one
+      element keeps no slot of its own and what still names it (reload paths, effects, the
+      metered report). Also `crates/nx-ir-runtime` and `runtime/typescript` READMEs where they list
+      the census.
+- [ ] 5.13 Independent review loop on section 5 (`/openspecex-review`, fix, verify).
+- [ ] 5.14 The Mac re-gate: task 4.3 is run once, after 5.1 to 5.13, with D8's gates unchanged, a
+      baseline run of `main` in the same session, and the engine steps on the same machine. The
+      results go in `packages/web/bench/jfb/results/`, with a written account of any miss.

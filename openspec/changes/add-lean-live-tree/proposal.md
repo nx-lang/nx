@@ -39,7 +39,7 @@ lean session for benchmark rows").
   row body that is one `tr`) is the position's content, with no leaf; it watches the provide scopes
   around it as the leaf did and counts as the leaf's one live item.
 - **The result:** the inline jfb row goes from 7 slots to 2, and the `RowView` row from 9 slots and
-  2 prop cells to 3 slots.
+  2 prop cells to 3 slots, and to 2 with the amendment below.
 - **Compiler marks** (`ir-templates`): bit 0 *scalar* and bit 1 *alias* in a value or items hole's
   `extra` cell, behind the required feature `template-marks-v1`. The alias mark is checked at link
   time and the scalar mark at run time. Unmarked images run as today.
@@ -49,6 +49,15 @@ lean session for benchmark rows").
 - **Gates** on the owner's Mac (design D8): create, replace and append at or under 1.05x React for
   the inline row, the `RowView` row within 5% of the inline row, and the JS heap after 1,000 rows
   reported against 4.65 MB.
+
+**Amendment (design D10): fold stateless placements.** After the speed pass (design *As built*,
+part 7), a `RowView` row still holds a placement slot of its own, and that slot is most of its
+heap over the inline row. A stateless placement whose body is one element construction (or another
+stateless placement that folds) is therefore folded into that construction's template instance,
+as a *level* of the instance. The `RowView` row becomes two slots, like the inline row. Owners,
+emits, effects, reload paths and reports, identity paths, component depth and every fuel and meter
+count are unchanged, so no golden is written again. Only the census changes (`slots`,
+`placements`, and a new `folded`). The Mac gate of D8 is then run once, after the fold.
 
 Not in this change, kept possible by the design (D9): a client-only build that writes the DOM from
 compiled hole bodies with no op log, and an unguarded build with no fork, journal or fuel. Compiled
@@ -63,7 +72,8 @@ None.
 
 ### Modified Capabilities
 
-- `reactive-runtime`: expanded placements of stateless components, value entries for
+- `reactive-runtime`: expanded placements of stateless components (folded into their body's
+  instance where the body is one element), value entries for
   scalar holes, constructions held directly, and the fuel and meter rule that follows; batches and
   live item counts unchanged.
 - `ir-templates`: the scalar and alias marks on value and items holes, their layout, validation,
