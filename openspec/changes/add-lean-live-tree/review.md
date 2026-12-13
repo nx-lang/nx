@@ -817,3 +817,188 @@ item counts on both sides, and each flush matches the rebuild.
   of one `for`, `forRange` or handler node" as a slot with one binder; only a `for`'s item or index
   can be confirmed, the other two are refused for having no source type.
 - Still open outside this loop: task 4.3 (the gate run on the owner's Mac).
+
+## New Findings Discovered During 2026-12-13 02:15 Review
+
+### Scope (the TypeScript speed pass, part 7)
+
+**Reviewed artifacts:** `design.md` *As built*, part 7, and the requirement it works under,
+`typescript-ir-runtime`'s "TypeScript session optimizations change no output".
+
+**Reviewed code:** commits `cd65b7b..928296a` only: `runtime/typescript/src/session/engine.ts`
+(`heldFragment`, `streamOf`, the `propsOf` cache, `clearScratch`), `lean.ts` (`runHeld`), `live.ts`
+(`record`, `#setComp`), `place.ts` (`start`, `runProp`, `exactProp`, `componentFragment`,
+`setProps`, `setEmits`, `noPlain`, the shared empty lists and the alias placeholder), and the
+checked-in `dist`. Nothing else of the change was read again.
+
+**How it was checked.** Nothing was changed in the tree; every build below is a copy under `/tmp`.
+
+- `pnpm test` in `runtime/typescript` passes at `928296a` (3,329 `ok`, none failing), and the tree
+  is clean after the build.
+- The Rust stress test was run with `NX_SESSION_STRESS_EMIT` (metered, reloads included) and the
+  TypeScript replay run over it: 512 of 512 scripts pass.
+- A differential driver ran the metered entry of `cd65b7b` and of `928296a` over one new NX
+  program (compiled with `nxlang codegen --target nx-ir`, in two revisions for reloads) with
+  seeded random taps, flushes, undone flushes, resets, reloads both ways, `setEnvironment`, and
+  limits (`maxFuel` 40 to 2,000, `maxLiveNodes`, `maxLiveItems`, `maxInstanceDepth`, the default
+  `maxComponentDepth` under a self-placing component). The program holds exact props of each scalar
+  kind beside an alias and a default that reads an earlier prop, stateless components nested in
+  and outside provide scopes, a derived value read in several places, constructions held as a
+  provide's body, and a stateless component beside a stateful one. Compared after every step:
+  batch bytes, dispatch results, failures (code, message, limit, note), `fuelSpent`, live nodes,
+  live items, the meter report, the census and the identity record. 480 runs and 12,480 steps (of
+  them 1,585 failed steps, 806 reloads, 462 undone flushes) are the same byte for byte on both
+  sides.
+- 72 of those runs again with `$session.dump` compared after every step: the dumps differ only in
+  the marks of shared objects (`$seen`), as the pass intends, and in RF30's field.
+- A copy with `runHeld` making the fragment both ways and comparing every field and the reads
+  (the check part 7 says was taken out) gave the numbers part 7 records, 8,332 fragments over the
+  session scripts and 47,559 over the stress replay, none differing, and RF30 on the new program.
+- A copy with every shared object of the pass frozen (`UNRUN` and its values, `NO_PLAIN`,
+  `NO_CELLS`, `NO_EMITS`, `NO_STATE`, `NO_ALIASES`, `ALIASED` with its value and readers) passes
+  every session test, the 512 stress scripts and the driver: nothing writes to one.
+
+**What was found sound**, point by point as asked:
+
+- *The state run skipped for a component with no state* (`place.ts:1567`): the skipped run
+  charged nothing, read nothing and gave `[]`; the reload seed is still asked. The run also moved
+  the build to the body's place and back, which forgets kept results found elsewhere; the body's
+  first computation (a run, `exact` or `heldFragment`) is at that same place and forgets them
+  the same, and the driver's meter reports agree.
+- *`exactProp`* (`place.ts:1412`): the same `FieldRef` and `normalized` call as the `prop` body's
+  `finishProp` for a prop with one non-content hole; anything else, and any value that is no
+  boolean, number or string, falls to the run. The hole run is charged before either.
+- *The lazy environment walk*: the walk has no effect of its own, and the entries a run would have
+  layered are the engine's own or were checked where a host's descriptor was placed
+  (`place.ts:1620`), so the skipped `bundleEntriesOf` could not have failed.
+- *Streams, keys and props by number* (`engine.ts:1843`, `1887`): the lists belong to one `Engine`,
+  which is made new for each program (`session.ts:534`, `1245`), so a reload or an undone reload
+  never reads another program's; the module index is the statics' own; `tnode * 3 + ns` is unique
+  while `Namespace` has three values (`0..2`); only streams of the program's statics are kept, so
+  a derived stream taken back with a failed call is never kept.
+- *`live.record` writing nothing* (`live.ts:1320`): reached only when the old record is `NO_COMP`
+  and the new one would be, where both loops over cells and sources did nothing. Every caller that
+  writes the slot afterwards asks for the writable slot itself. The only thing lost is a copy of
+  an unchanged slot into the current generation (the metered `slotCopies` probe counts fewer); the
+  462 undone flushes and 806 reloads of the driver restore the same state on both sides.
+- *Shared objects*: see the frozen copy above, and RF33 for how the rule is held.
+
+### Findings
+
+- 4 findings opened: 1 Medium, 3 Low.
+
+### 🔴 Open - RF30 `Engine.heldFragment` gives markup the place's environment where the run gives none
+- **Severity:** Low (no batch, fuel or meter count differs today; the fragment is not the run's)
+- **Confidence:** High (reproduced and counted; a one-line change removes it)
+- **Evidence:** `engine.ts:2034-2047`. When kept results stand (`#memo !== NO_MEMO`) the place's
+  environment is looked up for the comparison, and the same variable is then passed as the
+  fragment's `environment` (`environment ?? EMPTY`) whether or not the construction is data. The
+  run's `#fragment` gives markup `EMPTY` and only data the place's list (`engine.ts:1187-1194`).
+  So the doc comment's and part 7's claim that the fragment is the run's does not hold in every
+  case. The instrumented copy: 0 of 8,332 (scripts) and 0 of 47,559 (stress) differ, because there
+  the branch is taken 42 and 444 times and never under a non-empty environment; on the new program
+  604 of 62,544 held fragments differ, all markup, all in `environment` alone (2 entries against
+  none). The shape is a construction held as a provide's body after a kept result was read at the
+  outer place:
+
+  ```nx
+  let greeting: string = { "hi " + env.locale }
+  component <Greeter name:string /> = { <Label text={greeting + ", " + name} /> }
+  // in a stateful component's body:
+  <Greeter name="outer" />
+  {provide env.locale={loc} env.mode="fancy" { <div>…</div> }}
+  ```
+
+  What it changes: (1) `Held.value` and `Made.environment` of each such slot keep a list of the
+  place's entries (the only difference `$session.dump` shows against `cd65b7b` besides sharing
+  marks), which is heap the pass set out to save. (2) On a run again, `carry` compares
+  `made.environment` with the new fragment's (`flush.ts:965`) and finds them different (66 of 218
+  carries of the `HeldPage` runs: 2 entries against none), so `sameStamps` is false and
+  `markEntries` marks every watcher of the slot that reads the environment. Today that marks
+  nothing new: the held computation runs again only when a provide around it changed, the around
+  differs too, and that provide already marked the same watchers because `entryKeys` always
+  answers `false` (`engine.ts:1338`). Once `entryKeys` knows keys, or anything runs a held
+  computation again under unchanged overrides, the extra marks are hole runs the Rust session
+  does not make.
+- **Recommendation:** pass `isData ? environment : EMPTY` (tried in a copy: 0 of 34,606 fragments
+  differ, every carry finds the environments the same, and the driver's traces stay those of
+  `cd65b7b`). Add the shape above to the corpus (RF31).
+
+### 🔴 Open - RF31 No test holds the new paths to the run, and no script reaches the branches where they could differ
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** Part 7 says the field-by-field check of `heldFragment` against the run "was taken
+  out"; no test in `runtime/typescript/test` names `heldFragment`, `exactProp` or `streamOf`. What
+  is left is the goldens. Counted in an instrumented copy, over all session scripts and all 512
+  stress scripts: `heldFragment`'s kept-results branch is taken 486 times, never under a
+  non-empty environment, never forgetting anything (0 resets), and never for data; so the line
+  that forgets kept results and the data case under kept results are run by no test, and RF30
+  sits in exactly that branch. The with-and-without check of `session-static-reads.test.mjs`
+  renders the render-once entrypoints only (no flush, so no `rerunHeld`, no reload, no undo) and
+  compares batches and counts, not fragments, so it would not see RF30 either. The corpus program
+  `lean-live-tree` has one construction held under a provide (`Provided`) and no kept result read
+  before it, no exact prop of a number or a string next to a default that reads an earlier prop,
+  and no stateless component under a provide next to a derived value.
+- **Recommendation:** (1) add a `lean-live-tree` root (and Rust recording) with: a derived value
+  read at the outer place, then constructions held as a provide's body, one of them with a
+  handler that reads the environment, a record held under the same provide, and a stateless
+  component with exact props of each scalar kind, an alias, and a default that reads an earlier
+  prop; step it through an override change, a reload and an undone flush. The program used here
+  gives identical output on `cd65b7b` and `928296a`, so it records cleanly. (2) Keep the
+  comparison of `heldFragment` and of `exactProp` against the run as a test: for example a hook of
+  the metered build that makes both and throws on a difference, run over the session scripts.
+
+### 🔴 Open - RF32 `Rendered.exactReads` moved, and held fragments are counted nowhere
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `exactProp` goes through `Engine.exact`, which counts in the metered build
+  (`engine.ts:1982`), so `$session.render`'s `exactReads` rises with every exact prop: 44 at
+  `cd65b7b` and 76 at `928296a` for the same render of the new program's `Page` (fuel 182 and the
+  batch the same). Part 7 says no meter count moved; the meter report did not, this count did. The
+  count also rises when `exactProp` reads a value that is no scalar and then runs the hole
+  anyway. `heldFragment` counts nothing, so no test can require that it ran.
+- **Recommendation:** say in part 7 that `exactReads` includes exact props, and count fragments
+  made with no run beside it (metered only), so that the with-and-without check can require both
+  as it requires exact reads today.
+
+### 🔴 Open - RF33 The shared "never written" objects are held by comment only, and small defects
+- **Severity:** Low
+- **Confidence:** High (nothing writes to one today; the frozen copy passes everything)
+- **Evidence:** `UNRUN`, `NO_PLAIN`, `NO_CELLS`, `NO_EMITS`, `NO_STATE` (`place.ts:1010`, `1012`,
+  `1278`, `1279`, `1582`) are typed as ordinary mutable lists and stored in fields other code
+  writes in place (`slot.plain[index] = …`, `slot.entries.push`); `ALIASED` (`place.ts:1284`) is a
+  `Cell` that `Live.#cellW` would hand out as writable. One later `push` or `setCell` on any of
+  them changes every placement of the session, and every session of the process, with no failure.
+  Also:
+  - `place.ts` now has `NO_CELLS` (`Cell[]`) and `NO_STATE` (`NxCanonicalValue[]`) where
+    `engine.ts:893` and `engine.ts:2198` have constants of the same names and other types and
+    meanings.
+  - `engine.ts:1837`: the doc comment of `stream` now sits above `streamOf`'s own, so `streamOf`
+    has two and `stream` none; `heldFragment` was put between `exact` and `run`, after the
+    orphaned comment that describes `run`.
+  - `engine.ts:1846`: `tnode * 3 + ns` holds the number of namespaces as a bare `3`; a fourth
+    value of `Namespace` would make two nodes share an entry with no failure.
+  - `tasks.md` has no task for part 7, so nothing there says the speed pass happened or what
+    checked it.
+- **Recommendation:** freeze the shared objects (at least in the metered build, which the tests
+  run) or type the fields `readonly`; rename the two `place.ts` constants; move the comments;
+  derive the `3` from `Namespace` or assert `ns < 3`; add the part 7 task with its checks.
+
+### Questions
+
+- RF30: is `Made.environment` of markup meant to be read anywhere? If not, `carry` could compare it
+  for data only, which would make the comparison independent of how the fragment was made.
+- The run's `inEnvironment` raised `nextId` of the environment state for each entry layered, and
+  `heldFragment`, `exactProp` and the skipped state run do not. Layer ids are only compared within
+  one evaluation, so nothing was found that could see it; confirm none is kept across runs.
+
+### Summary
+
+- For every case probed, on failure, rollback, undo, reload, limits and the stress replay, the
+  speed pass changes no batch, value, diagnostic, handler token, dispatch result, live count, fuel
+  or meter report: 12,480 differential steps and 512 stress scripts agree, and nothing writes to a
+  shared object.
+- One real difference from the run was found, RF30: a markup fragment made by `heldFragment`
+  carries the place's environment when kept results stand. It reaches no output today and is a
+  one-line fix; RF31 is why the existing checks did not see it.
+- 4 findings opened: 1 Medium (RF31), 3 Low (RF30, RF32, RF33).
