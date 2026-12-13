@@ -2967,7 +2967,7 @@ changed but this file.
 
 ## New Findings Discovered During 2026-12-13 18:45 Verification
 
-### 🔴 Open - RF80 A handler with no live owner gives its owner's state update to the host
+### ⏭️ Deferred - RF80 A handler with no live owner gives its owner's state update to the host
 - **Severity:** Medium (an update is lost without a diagnostic and an internal record reaches the
   host; older than this change, and RF79's fix puts component descriptors on this path)
 - **Confidence:** High (run in both runtimes, on the head and on the build before RF79's fix)
@@ -3005,6 +3005,10 @@ changed but this file.
   carry a state-held handler's owner (or exempt such handlers from its tap), and pin (1) to (3).
   It predates the fold; under the owner's preference to fix small known gaps here it fits this
   change, otherwise raise it on its own.
+- **Decision:** The owner chose a separate change (2026-12-13): the rule is older than this
+  change and the fold does not touch it. Filed in `specs/future.md` under *A handler with no live
+  owner*, with this finding's probes and recommendation. Codex's implementation review reports the
+  same defect (its finding 2).
 
 ### 🟡 Fixed - RF81 Small points left by RF77 to RF79
 - **Severity:** Low
