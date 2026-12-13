@@ -625,11 +625,16 @@ export class Live {
             }
             const at = index - slot.plain.length;
             const entries = slot.kind === "instance" ? slot.entries : NO_ENTRIES;
+            // Each record written whole, in its one shape: a spread costs several times more.
             if (at < entries.length) {
-                entries[at] = { ...entries[at], comp };
+                const entry = entries[at];
+                entries[at] = { hole: entry.hole, comp, value: entry.value, placed: entry.placed, listed: entry.listed, branches: entry.branches };
             }
             else if (at === entries.length && slot.held !== undefined) {
-                slot.held = { ...slot.held, comp };
+                const held = slot.held;
+                slot.held = {
+                    comp, value: held.value, ctx: held.ctx, listed: held.listed, within: held.within, linked: held.linked, declaration: held.declaration,
+                };
             }
         }
         else if (slot.kind === "realized" && index === 0) {
@@ -845,6 +850,10 @@ export class Live {
         // The record of a computation that read nothing, at the revision a session starts at, is the
         // one every computation starts with.
         const nothing = cells.length === 0 && inputs.length === 0 && verified === 0 && !overridden && !captured && sources.length === 0;
+        if (nothing && old === NO_COMP) {
+            // A computation that read nothing again keeps its record: nothing is written.
+            return;
+        }
         this.#setComp(at, nothing ? NO_COMP : { cells, inputs, verified, overridden, captured, sources, around });
     }
     /** Marks the record of `at` as found to hold at revision `verified`. */
