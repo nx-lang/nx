@@ -75,6 +75,20 @@
     },
     {
       "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "flush": true
     }
   ]
 }

@@ -1616,9 +1616,10 @@ function componentNamed(engine, name) {
 }
 /**
  * Places the component a descriptor that data held names, with the descriptor's fields as props
- * that never change, in the environment of its place with the descriptor's `$env` entries inside
- * it. The descriptor may be a host's, so its props are normalized as a component's props are at
- * the boundary and its `$env` entries are checked to be this program's.
+ * that never change and the handlers it binds for emits as its emit table, in the environment of
+ * its place with the descriptor's `$env` entries inside it. The descriptor may be a host's, so its
+ * props are normalized as a component's props are at the boundary and its `$env` entries are
+ * checked to be this program's.
  */
 function descriptor(engine, owner, record, name, ns) {
     const found = componentNamed(engine, name);
@@ -1648,14 +1649,21 @@ function descriptor(engine, owner, record, name, ns) {
         }
     }
     // An `ActionHandler` record names a handler only through a parent instance, and a descriptor
-    // placed as data has none.
-    const { fields } = splitHandlerProperties(linked, declaration, resolveParentHandlersInProps(supplied, undefined, path), path);
+    // placed as data has none. A handler the descriptor's construction bound for an emit stays bound:
+    // it runs against the instance whose body wrote it, as it would with the construction placed
+    // where it is written.
+    const resolved = resolveParentHandlersInProps(supplied, undefined, path);
+    const { fields } = splitHandlerProperties(linked, declaration, resolved, path);
     const frame = [];
     engine.outside(() => engine.inEnvironment(context, node, environment, EMPTY, () => normalizeFields(engine.program, linked, declaration, component.props, fields, frame, path, false, engine.evaluation)));
     const id = newComponent(engine, owner, undefined, linked, declaration, name, ns, false);
     const slot = engine.live.writableComponent(atId(id));
     slot.props = component.props.map((_, index) => newCell(frame[index] ?? []));
     slot.carried = Array.isArray(carried) ? carried : EMPTY;
+    slot.emits = component.emits.length === 0 ? NO_EMITS : component.emits.map((emit) => {
+        const handler = resolved[`on${emit.name}`];
+        return handler !== undefined && isActionHandler(handler) ? handler : undefined;
+    });
     start(engine, id);
     return { kind: "component", id: atId(id) };
 }

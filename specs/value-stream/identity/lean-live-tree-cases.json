@@ -3001,6 +3001,354 @@
         ]
       },
       "step": 5
+    },
+    {
+      "instances": [
+        [
+          "Described#0",
+          [
+            "false",
+            "Holding{content=i{content=\"swapped\",},}"
+          ]
+        ],
+        [
+          "Described#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#1",
+          []
+        ],
+        [
+          "Described#0/Holding#1/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#3",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=<0.70.0()>,}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Inner\\\",onGo=h main.nx::443,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(3), Node(0, 454), Item { index: 0, data: Some(\"Holding{content=i{content=\\\"swapped\\\",},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42)]": [
+          "false",
+          "Holding{content=i{content=\"swapped\",},}"
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Described#0",
+          [
+            "false",
+            "Holding{content=i{content=\"swapped\",},}"
+          ]
+        ],
+        [
+          "Described#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#1",
+          []
+        ],
+        [
+          "Described#0/Holding#1/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#3",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=<0.71.0()>,}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Inner\\\",onGo=h main.nx::443,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(3), Node(0, 454), Item { index: 0, data: Some(\"Holding{content=i{content=\\\"swapped\\\",},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42)]": [
+          "false",
+          "Holding{content=i{content=\"swapped\",},}"
+        ]
+      },
+      "step": 7
+    },
+    {
+      "instances": [
+        [
+          "Described#0",
+          [
+            "true",
+            "Holding{content=i{content=\"swapped\",},}"
+          ]
+        ],
+        [
+          "Described#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#1",
+          []
+        ],
+        [
+          "Described#0/Holding#1/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#3",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=<0.71.0()>,}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Inner\\\",onGo=h main.nx::443,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(3), Node(0, 454), Item { index: 0, data: Some(\"Holding{content=i{content=\\\"swapped\\\",},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42)]": [
+          "true",
+          "Holding{content=i{content=\"swapped\",},}"
+        ]
+      },
+      "step": 8
+    },
+    {
+      "instances": [
+        [
+          "Described#0",
+          [
+            "true",
+            "Holding{content=i{content=\"swapped\",},}"
+          ]
+        ],
+        [
+          "Described#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#1",
+          []
+        ],
+        [
+          "Described#0/Holding#1/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#3",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=<0.70.0()>,}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Inner\\\",onGo=h main.nx::443,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(3), Node(0, 454), Item { index: 0, data: Some(\"Holding{content=i{content=\\\"swapped\\\",},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42)]": [
+          "true",
+          "Holding{content=i{content=\"swapped\",},}"
+        ]
+      },
+      "step": 9
+    },
+    {
+      "instances": [
+        [
+          "Described#0",
+          [
+            "false",
+            "Holding{content=i{content=\"swapped\",},}"
+          ]
+        ],
+        [
+          "Described#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#1",
+          []
+        ],
+        [
+          "Described#0/Holding#1/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#3",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=<0.70.0()>,}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Inner\\\",onGo=h main.nx::443,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(3), Node(0, 454), Item { index: 0, data: Some(\"Holding{content=i{content=\\\"swapped\\\",},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42)]": [
+          "false",
+          "Holding{content=i{content=\"swapped\",},}"
+        ]
+      },
+      "step": 10
+    },
+    {
+      "instances": [
+        [
+          "Described#0",
+          [
+            "false",
+            "Holding{content=i{content=\"swapped\",},}"
+          ]
+        ],
+        [
+          "Described#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#0/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#1",
+          []
+        ],
+        [
+          "Described#0/Holding#1/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0",
+          []
+        ],
+        [
+          "Described#0/Holding#2/Holding#0/Btn#0",
+          []
+        ],
+        [
+          "Described#0/Holding#3",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=<0.71.0()>,}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Inner\\\",onGo=h main.nx::443,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,}\"), ordinal: 0, creator: None }, Component(0, 40)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39), Node(0, 409), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]) }, Instance(0, 64, 0), Hole(0), Node(0, 408), Item { index: 0, data: Some(\"Holding{content=Btn{label=\\\"Deeper\\\",onGo=h main.nx::450,},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(2), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0)]) }, Component(0, 39)]": [],
+        "[Component(0, 42), Node(0, 455), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 42)]) }, Instance(0, 74, 0), Hole(3), Node(0, 454), Item { index: 0, data: Some(\"Holding{content=i{content=\\\"swapped\\\",},}\"), ordinal: 0, creator: None }, Component(0, 39)]": [],
+        "[Component(0, 42)]": [
+          "false",
+          "Holding{content=i{content=\"swapped\",},}"
+        ]
+      },
+      "step": 11
     }
   ],
   "main.nx--Exchanging": [

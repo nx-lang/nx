@@ -1688,6 +1688,38 @@ mod tests {
         assert_eq!(counts, probe::Counts::default());
     }
 
+    /// A component use held in data keeps the handler written on it for its emit: `Described`
+    /// writes `<Btn onGo=<State.Update on={!on} /> />` as `Holding`'s `content` (and, one level
+    /// deeper, as the content of a `Holding` in a `Holding`), which places it as a descriptor.
+    /// Tapping the `Command` in `Btn` runs `onGo` against `Described`, as it would with the `Btn`
+    /// placed where it is written, rather than giving `Btn.Go` to the host (review RF79 of
+    /// `add-lean-live-tree`).
+    #[test]
+    fn a_handler_on_a_component_use_held_in_data_runs_when_the_use_is_placed() {
+        let (mut session, mut mirror) = corpus_session("lean-live-tree-cases", "Described", &[]);
+        // `Flip`, `Swap`, then `Inner` (`Btn` in `Holding`), then `Deeper`.
+        let mut tap_and_flush = |handler: usize| {
+            let bytes = tap(&session, &mirror, handler);
+            let dispatched = session.dispatch(&bytes).expect("the dispatch runs");
+            assert!(dispatched.effects.is_empty(), "{:?}", dispatched.effects);
+            let batch = session
+                .flush()
+                .expect("the flush succeeds")
+                .expect("the flush writes a batch");
+            mirror.apply(&batch).expect("the mirror applies the flush");
+            format!("{:?}", mirror.read_value())
+        };
+        // `on` starts `true`, so the first `Holding` shows `<b>a</b>`; each tap flips it.
+        let off = r#"Some("i"), properties: {"content": String("b")"#;
+        let on = r#"Some("b"), properties: {"content": String("a")"#;
+        let shown = tap_and_flush(2);
+        assert!(shown.contains(off) && !shown.contains(on), "{shown}");
+        let shown = tap_and_flush(3);
+        assert!(shown.contains(on) && !shown.contains(off), "{shown}");
+        let shown = tap_and_flush(2);
+        assert!(shown.contains(off) && !shown.contains(on), "{shown}");
+    }
+
     /// A leaf beside a static sibling replaces its one item with `Items`, a placement whose body
     /// is a `for` block: with one row the replacement is one item for one, and its `LIST_SET`
     /// holds the row's node, not a list of one node, which no decoder accepts (review RF68 of

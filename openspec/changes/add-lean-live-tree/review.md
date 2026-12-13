@@ -2827,9 +2827,10 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
 - **Fix:** The file is removed from the tree (`git rm`). Nothing else writes or reads it; a build
   with `NX_SESSION_READABLE=1` writes it as an ignored file (`dist/` is ignored; it had been force-added).
 
-### 🔴 Open - RF79 A handler prop of a stateless component held in data escapes to the host
-- **Severity:** Unknown (to be checked)
-- **Confidence:** Low (seen in the goldens of RF77's script, not traced)
+### 🟡 Fixed - RF79 A handler prop of a stateless component held in data escapes to the host
+- **Severity:** Medium (the handler is dropped without a diagnostic and its action reaches the host;
+  older than this change)
+- **Confidence:** High (traced to `descriptor` in both engines; probed at `main` and `d8f5444a`)
 - **Evidence:** In `Described`, `<Holding content={<Btn label="Inner" onGo=<State.Update on={!on} /> />} />`:
   tapping the `Command` inside `Btn` (which emits `Btn.Go`) gives, in both runtimes, an effect
   `{ action: Btn.Go, component: Btn }` and no batch, so `onGo`'s update does not run
@@ -2837,4 +2838,34 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
   keeps the handlers written on it, and whether this predates the fold, is not checked.
 - **Recommendation:** Compare with the same `Btn` placed directly and with the build at `d8f5444a`
   and `main`; if it predates the fold, raise it on its own; if the fold changed it, fix it here.
+- **Analysis:** A defect, older than the fold and this change. The semantics are not open: data that
+  holds a descriptor places "a component instance there … with the descriptor's fields as props"
+  (`reactive-runtime`, "A construction that yields a node is a fragment until it is placed"), and
+  of every instance "a handler property SHALL NOT be a prop: the instance SHALL hold it in a table by
+  emit" ("An authored component is an instance with prop and state cells"); a dispatch runs an
+  emitted action through that table "against that handler's own owner" ("A dispatch runs each
+  handler against its owner and routes what it returns"). A handler keeps where it was written, whoever places the markup (`environment-values`, "A handler
+  placed by another body sees where it is written"; `component-action-handlers`, "A handler made by
+  deferred markup captures the overrides where the markup was written"), and nothing says a
+  descriptor drops it. Both engines' `descriptor` placement (`place.rs`, `place.ts`) split the
+  handler properties off the descriptor's fields and discarded them, so the placed instance's emit
+  table stayed empty and `Btn.Go` fell through to the host. The same `Btn` placed where it is written
+  runs `onGo` (the `Deep` chain of this program is that shape and pins it). A probe program with a
+  `Btn` placed directly and one held by `Holding`, run in scratch worktrees, gives at `origin/main`
+  (`9f4dfd16`) and at `d8f5444a` an update for the direct one and the `Btn.Go` effect for the held one,
+  as at this change's head before the fix; the code is the same at all three. `renderOnce` and
+  `evaluate` dispatch nothing, and the instance lifecycle (`initialize_component`) keeps the handler
+  in the descriptor it reports, as an `ActionHandler` token the host resolves through the parent
+  (`results.json`: `Btn … onGo: { $type: ActionHandler, token: h1-3 }`), so only the session was
+  affected.
+- **Fix:** On the owner's standing preference to fix small known gaps here, both engines' `descriptor`
+  placement now writes the placed instance's emit table from the handlers the descriptor's
+  construction bound (`place.rs`: from `split_handler_properties`; `place.ts`: from the resolved
+  props, as `setProps` does), so the handler runs against the instance whose body wrote it, reading
+  its state live. `Described`'s script taps `Inner` once more after `Deeper`: its goldens now show the
+  update and the `Holding` flipping between `<b>a</b>` and `<i>b</i>` on each tap, with no effect; Rust
+  wrote them and TypeScript writes them byte for byte (182 of 182). Only `Described`'s goldens and its
+  entries in `identity/lean-live-tree-cases.json` moved. The unit test
+  `a_handler_on_a_component_use_held_in_data_runs_when_the_use_is_placed` (`session/mod.rs`) taps
+  `Inner`, `Deeper`, `Inner` and fails without the fix with the `Btn.Go` effect.
 

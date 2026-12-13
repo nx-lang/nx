@@ -744,14 +744,7 @@
     },
     {
       "batch": false,
-      "effects": [
-        {
-          "action": {
-            "$type": "Btn.Go"
-          },
-          "component": "Btn"
-        }
-      ],
+      "effects": [],
       "meter": {
         "flushes": [],
         "sites": [
@@ -760,6 +753,12 @@
             "kind": "component",
             "module": "main.nx",
             "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Described"
           }
         ]
       },
@@ -767,28 +766,166 @@
       "stale": 0
     },
     {
-      "batch": false,
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 25,
+      "liveNodes": 13,
       "meter": {
         "flushes": [
           {
-            "cells": 0,
-            "ops": 0
+            "cells": 26,
+            "ops": 4
           }
         ],
-        "sites": []
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 71
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
       },
-      "nextDispatchSequence": 4
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "element": "i",
+                        "fields": {
+                          "content": {
+                            "string": "b"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "Inner"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 2,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "fields": {
+                          "label": {
+                            "string": "Deeper"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "i",
+                    "fields": {
+                      "content": {
+                        "string": "swapped"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
     },
     {
       "batch": false,
-      "effects": [
-        {
-          "action": {
-            "$type": "Btn.Go"
-          },
-          "component": "Btn"
-        }
-      ],
+      "effects": [],
       "meter": {
         "flushes": [],
         "sites": [
@@ -797,6 +934,12 @@
             "kind": "component",
             "module": "main.nx",
             "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Described"
           }
         ]
       },
@@ -804,17 +947,343 @@
       "stale": 0
     },
     {
-      "batch": false,
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 25,
+      "liveNodes": 13,
       "meter": {
         "flushes": [
           {
-            "cells": 0,
-            "ops": 0
+            "cells": 26,
+            "ops": 4
           }
         ],
-        "sites": []
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 70
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
       },
-      "nextDispatchSequence": 5
+      "nextDispatchSequence": 5,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "element": "b",
+                        "fields": {
+                          "content": {
+                            "string": "a"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "Inner"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 2,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "fields": {
+                          "label": {
+                            "string": "Deeper"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "i",
+                    "fields": {
+                      "content": {
+                        "string": "swapped"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Described"
+          }
+        ]
+      },
+      "nextDispatchSequence": 6,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 25,
+      "liveNodes": 13,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 71
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          }
+        ]
+      },
+      "nextDispatchSequence": 6,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "element": "i",
+                        "fields": {
+                          "content": {
+                            "string": "b"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "Inner"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 2,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "fields": {
+                          "label": {
+                            "string": "Deeper"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "i",
+                    "fields": {
+                      "content": {
+                        "string": "swapped"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
     }
   ]
 }

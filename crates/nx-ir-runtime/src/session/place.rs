@@ -2635,8 +2635,8 @@ impl<'p> Engine<'p> {
     }
 
     /// Places the component a descriptor that data held names, with the descriptor's fields as
-    /// props that never change, in the environment of its place with the descriptor's `$env`
-    /// entries inside it.
+    /// props that never change and the handlers it binds for emits as its emit table, in the
+    /// environment of its place with the descriptor's `$env` entries inside it.
     ///
     /// <para>The descriptor may be a host's (one from forced data is normalized a second time,
     /// which changes nothing), so its props are normalized as a component's props are at the
@@ -2681,9 +2681,22 @@ impl<'p> Engine<'p> {
             .cloned()
             .collect();
         // An `ActionHandler` record names a handler only through a parent instance, and a
-        // descriptor placed as data has none.
+        // descriptor placed as data has none. A handler the descriptor's construction bound for
+        // an emit stays bound: it runs against the instance whose body wrote it, as it would
+        // with the construction placed where it is written.
         let supplied = machine.without_handler_records(supplied, &path)?;
-        let (props, _) = machine.split_handler_properties(module, index, supplied, &path)?;
+        let (props, handlers) = machine.split_handler_properties(module, index, supplied, &path)?;
+        let emits = component
+            .emits
+            .iter()
+            .map(|emit| {
+                let property = crate::component::handler_property(&emit.name);
+                handlers
+                    .iter()
+                    .find(|(key, _)| **key == *property)
+                    .map(|(_, handler)| Arc::clone(handler))
+            })
+            .collect();
         let mut frame: Frame = Vec::with_capacity(component.props.len());
         self.outside(|| {
             machine.in_environment(cx, node, &environment, &Value::empty(), || {
@@ -2710,6 +2723,7 @@ impl<'p> Engine<'p> {
                     )
                 })
                 .collect();
+            found.emits = emits;
             if let Some(Value::Seq(carried)) = record.get(ENV_FIELD) {
                 found.carried = carried.to_vec();
             }
