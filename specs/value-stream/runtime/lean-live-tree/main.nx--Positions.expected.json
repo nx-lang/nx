@@ -1,0 +1,1432 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 21,
+    "liveItems": 13,
+    "liveNodes": 14,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 319,
+          "ops": 8
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 145
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 149
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 151
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 153
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 145
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 156
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Positions"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Slotted"
+        }
+      ]
+    },
+    "value": {
+      "element": "section",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "None"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "One"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Two"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "p",
+                      "fields": {
+                        "content": {
+                          "string": "head"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "b",
+                      "fields": {
+                        "content": {
+                          "string": "none"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "p",
+                      "fields": {
+                        "content": {
+                          "string": "head"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "b",
+                      "fields": {
+                        "content": {
+                          "string": "none"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "p",
+                      "fields": {
+                        "content": {
+                          "string": "head"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "b",
+                      "fields": {
+                        "content": {
+                          "string": "none"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {},
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Positions"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 46,
+      "liveItems": 28,
+      "liveNodes": 15,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 87,
+            "ops": 11
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 3,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 141
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 143
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 141
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 143
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 144
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 145
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 150
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 152
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 154
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 155
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "holeRun": 3,
+            "iteration": 3,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 918
+          },
+          {
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 931
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ForCounter"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ForFrame"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Outer"
+          },
+          {
+            "component": 3,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Plain"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 4,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "section",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "None"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "One"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Two"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row 0"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "p",
+                    "fields": {
+                      "content": {
+                        "string": "odd row"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Positions"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 48,
+      "liveItems": 40,
+      "liveNodes": 19,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 65,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 3,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 141
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 143
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 141
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 143
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 144
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 145
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 150
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 152
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 154
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 155
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "holeRun": 3,
+            "iteration": 3,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 918
+          },
+          {
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 931
+          },
+          {
+            "call": 8,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 4,
+            "iteration": 8,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "section",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "None"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "One"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Two"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "even row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row 0"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "even row 0"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "even row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "even row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Positions"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 28,
+      "liveItems": 28,
+      "liveNodes": 15,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 39,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 144
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 145
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 150
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 152
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 154
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 155
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "holeRun": 3,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 918
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 931
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 4,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "section",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "None"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "One"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Two"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row 0"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "odd row"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "p",
+                    "fields": {
+                      "content": {
+                        "string": "odd row"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Positions"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 10,
+      "liveItems": 13,
+      "liveNodes": 14,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 45,
+            "ops": 11
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 149
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 151
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 153
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 145
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 156
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "section",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "None"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "One"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Two"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "b",
+                        "fields": {
+                          "content": {
+                            "string": "none"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "b",
+                        "fields": {
+                          "content": {
+                            "string": "none"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "p",
+                        "fields": {
+                          "content": {
+                            "string": "head"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "b",
+                        "fields": {
+                          "content": {
+                            "string": "none"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {},
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

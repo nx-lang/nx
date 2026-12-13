@@ -1,0 +1,86 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Framing",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 0,
+        "blocks": 5,
+        "components": 2,
+        "held": 3,
+        "instances": 2,
+        "placements": 1,
+        "propCells": 0,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 11,
+        "valueEntries": 0
+      },
+      "flush": true
+    },
+    {
+      "reload": "lean-live-tree.v2"
+    },
+    {
+      "census": {
+        "aliases": 0,
+        "blocks": 5,
+        "components": 2,
+        "held": 3,
+        "instances": 2,
+        "placements": 1,
+        "propCells": 0,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 11,
+        "valueEntries": 0
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

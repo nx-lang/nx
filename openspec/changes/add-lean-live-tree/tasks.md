@@ -102,7 +102,7 @@
 
 ## 5. Fold stateless placements (design D10, the general rule)
 
-- [ ] 5.1 Before any engine change, record the baseline: run every session script, render-once
+- [x] 5.1 Before any engine change, record the baseline: run every session script, render-once
       record and identity golden in both runtimes, and save a stress emit
       (`NX_SESSION_STRESS_EMIT`) and the review's differential traces at the commit before the fold.
       Write the new session scripts of 5.9 and their goldens there too, with the unfolded engine,

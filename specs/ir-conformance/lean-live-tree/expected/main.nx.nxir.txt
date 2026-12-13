@@ -1,7 +1,7 @@
-module main.nx fingerprint 8225998730624339105
+module main.nx fingerprint 14372589677339885939
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires conditional-properties-v1 update-records-v1 action-handlers-v1 ranges-v1 environment-v1 environment-v3 template-marks-v1
-entrypoints functions [label make at swapped without tree statefulTree spelled] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled Tag Forward RowLabel Wrap Forwarded Greeter Facts KeptAround]
+requires conditional-properties-v1 update-records-v1 action-handlers-v1 function-values-v1 ranges-v1 keys-v1 environment-v1 environment-v3 template-marks-v1
+entrypoints functions [label make at swapped without tree statefulTree spelled ifTree viaStateful loop cycle front CellItem MaybeItem boxes] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled Tag Forward RowLabel Wrap Forwarded Greeter Facts KeptAround Cell1 Cell2 Chained Frame Framing Stepper StepFrame Stepping Maybe MaybeOuter Switching Listed Listing Pair Themed Nothing Shapes AsRow Recorded IfTree ViaStateful Holder Loop CycleA CycleB Front ModeRow Dark ProvidedFold Tapper TapperIf Carrying Reshape GainsIf LosesIf Reshaping Nodes Realizing InData Plain Outer ForCounter ForFrame Slotted Positions Box Boxed Exchanged CardList Cardlists Inner Outer2 Selecting]
 
 component Command external @5:1-5:65
   props
@@ -494,6 +494,690 @@ component KeptAround state KeptAround.State @193:1-205:2
       <Facts flag=(n gt 1) count=(n add 1) ratio=(r add 1.0) word=(loc concat "?") row=row tags=loc note=loc />
     </div>
 
+component Cell1 @214:1-214:45
+  props
+    v: int required
+  body =
+    <td>
+      v
+    </td>
+
+component Cell2 @216:1-216:48
+  props
+    v: int required
+  body =
+    <Cell1 v=v />
+
+component Chained state Chained.State @218:1-221:2
+  state
+    n: int = 1
+  body =
+    <table>
+      <tr>
+        <Command label="Next"
+          onTapped=handler Command.Tapped action@1:Command.Tapped owner Chained =>
+            <Chained.State.Update n=(n add 1) />
+        >
+        </Command>
+        <Cell2 v=n />
+      </tr>
+    </table>
+
+component Frame @223:1-223:38
+  body =
+    <Counter />
+
+component Framing state Framing.State @225:1-232:2
+  state
+    n: int = 0
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Framing =>
+          <Framing.State.Update n=(n add 1) />
+      >
+      </Command>
+      <Frame />
+      <Label text=("n " concat text<int>(n)) />
+    </div>
+
+component Stepper state Stepper.State @236:1-242:2
+  props
+    step: int required
+  state
+    count: int = 0
+  emits
+    Bumped = Stepper.Bumped
+  body =
+    <span>
+      <Command label=("count " concat text<int>(count))
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Stepper =>
+          <Stepper.State.Update count=(count add step) />
+      >
+      </Command>
+      <Command label="Bump"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner Stepper =>
+          <Stepper.Bumped count=count />
+      >
+      </Command>
+    </span>
+
+record Stepper.Bumped @236:37-236:57
+  count: int required
+
+component StepFrame @244:1-246:2
+  props
+    step: int required
+  emits
+    Seen = StepFrame.Seen
+  body =
+    <Stepper step=step
+      onBumped=handler Stepper.Bumped action@1:Stepper.Bumped owner StepFrame =>
+        <StepFrame.Seen count=action.count />
+    >
+    </Stepper>
+
+record StepFrame.Seen @244:39-244:57
+  count: int required
+
+component Stepping state Stepping.State @248:1-255:2
+  state
+    step: int = 1
+    seen: int = 0
+  body =
+    <div>
+      <Command label="Step"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Stepping =>
+          <Stepping.State.Update step=(step add 1) />
+      >
+      </Command>
+      <StepFrame step=step
+        onSeen=handler StepFrame.Seen action@3:StepFrame.Seen owner Stepping =>
+          <Stepping.State.Update seen=action.count />
+      >
+      </StepFrame>
+      <Label text=("seen " concat text<int>(seen)) />
+    </div>
+
+component Maybe @258:1-258:81
+  props
+    on: boolean required
+    text: string required
+  body =
+    if on then
+      <Label text=text />
+
+component MaybeOuter @260:1-260:73
+  props
+    on: boolean required
+  body =
+    <Maybe on=on text="outer" />
+
+component Switching state Switching.State @262:1-269:2
+  state
+    on: boolean = true
+  body =
+    <div>
+      <Command label="Flip"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Switching =>
+          <Switching.State.Update on=not on />
+      >
+      </Command>
+      <Maybe on=on text="maybe" />
+      <MaybeOuter on=not on />
+    </div>
+
+component Listed @272:1-272:92
+  props
+    rows: RowData*
+  body =
+    for row in rows key row.id yield
+      <p>
+        row.label
+      </p>
+
+component Listing state Listing.State @274:1-282:2
+  state
+    n: int = 3
+    swap: boolean = false
+  body =
+    <div>
+      <Command label="Add"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Listing =>
+          <Listing.State.Update n=(n add 1) />
+      >
+      </Command>
+      <Command label="Remove"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner Listing =>
+          <Listing.State.Update n=(n sub 1) />
+      >
+      </Command>
+      <Command label="Swap"
+        onTapped=handler Command.Tapped action@4:Command.Tapped owner Listing =>
+          <Listing.State.Update swap=not swap />
+      >
+      </Command>
+      <Listed
+        rows=if swap then
+          swapped(0, 2, make(1, n))
+        else
+          make(1, n)
+      >
+      </Listed>
+    </div>
+
+component Pair @285:1-285:73
+  props
+    first: string required
+    second: string required
+  body =
+    ((first concat " ") concat second)
+
+component Themed @287:1-287:103
+  props
+    mode: string required
+  body =
+    provide env.mode=mode {
+      <Label text=("mode " concat env.mode) />
+    }
+
+component Nothing @289:1-289:71
+  props
+    n: int required
+  body =
+    for row in make(1, 0) yield
+      <p>
+        n
+      </p>
+
+component Shapes state Shapes.State @291:1-299:2
+  state
+    n: int = 1
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Shapes =>
+          <Shapes.State.Update n=(n add 1) />
+      >
+      </Command>
+      <Pair first=("first " concat text<int>(n)) second="second" />
+      <Themed mode=("mode " concat text<int>(n)) />
+      <ul>
+        for row in make(1, n) yield
+          <Nothing n=row.id />
+      </ul>
+    </div>
+
+component AsRow @302:1-302:76
+  props
+    id: int required
+  body =
+    <RowData id=id label=("as row " concat text<int>(id)) />
+
+component Recorded state Recorded.State @304:1-307:2
+  state
+    n: int = 1
+  body =
+    <Panel title="recorded">
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Recorded =>
+          <Recorded.State.Update n=(n add 1) />
+      >
+      </Command>
+      <AsRow id=n />
+    </Panel>
+
+component IfTree @311:1-311:79
+  props
+    n: int required
+  body =
+    if (n ge 0) then
+      <div>
+        <IfTree n=(n add 1) />
+      </div>
+
+component ViaStateful @313:1-313:55
+  props
+    n: int required
+  body =
+    <Holder n=n />
+
+component Holder @315:1-318:2
+  props
+    n: int required
+  state
+    seen: int = 0
+  body =
+    <div>
+      <ViaStateful n=(n add 1) />
+    </div>
+
+component Loop @320:1-320:34
+  body =
+    <Loop />
+
+component CycleA @322:1-322:38
+  body =
+    <CycleB />
+
+component CycleB @324:1-324:38
+  body =
+    <CycleA />
+
+component Front @326:1-326:37
+  body =
+    <CycleA />
+
+function ifTree() @328:1-328:30 =
+  <IfTree n=0 />
+
+function viaStateful() @330:1-330:40 =
+  <ViaStateful n=0 />
+
+function loop() @332:1-332:22 =
+  <Loop />
+
+function cycle() @334:1-334:25 =
+  <CycleA />
+
+function front() @336:1-336:24 =
+  <Front />
+
+component ModeRow @341:1-343:2
+  emits
+    Seen = ModeRow.Seen
+  body =
+    <tr>
+      <td>
+        <Command label="look"
+          onTapped=handler Command.Tapped action@0:Command.Tapped owner ModeRow reads env =>
+            <ModeRow.Seen mode=env.mode />
+        >
+        </Command>
+      </td>
+      <td>
+        <Gains label="in row" />
+      </td>
+    </tr>
+
+record ModeRow.Seen @341:28-341:48
+  mode: string required
+
+component Dark @345:1-345:105
+  body =
+    if (env.mode eq "dark") then
+      <Label text="dark" />
+    else
+      <Label text="light" />
+
+component ProvidedFold state ProvidedFold.State @347:1-355:2
+  state
+    mode: string = "light"
+    seen: string = ""
+  body =
+    <div>
+      <Command label="Mode"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner ProvidedFold =>
+          <ProvidedFold.State.Update
+            mode=if (mode eq "dark") then
+              "light"
+            else
+              "dark"
+          >
+          </ProvidedFold.State.Update>
+      >
+      </Command>
+      <Label text=("seen " concat seen) />
+      <table>
+        provide env.mode=mode {
+          <ModeRow
+            onSeen=handler ModeRow.Seen action@3:ModeRow.Seen owner ProvidedFold =>
+              <ProvidedFold.State.Update seen=action.mode />
+          >
+          </ModeRow>
+        }
+      </table>
+      provide env.mode=mode {
+        <Dark />
+      }
+    </div>
+
+component Tapper @359:1-359:99
+  emits
+    Tapped = Tapper.Tapped
+  body =
+    <Command label="tap"
+      onTapped=handler Command.Tapped action@0:Command.Tapped owner Tapper =>
+        <Tapper.Tapped />
+    >
+    </Command>
+
+record Tapper.Tapped @359:27-359:37
+
+component TapperIf @361:1-363:2
+  props
+    on: boolean required
+  emits
+    Tapped = TapperIf.Tapped
+  body =
+    if on then
+      <Command label="tap if"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner TapperIf =>
+          <TapperIf.Tapped />
+      >
+      </Command>
+
+record TapperIf.Tapped @361:40-361:50
+
+component Carrying state Carrying.State @365:1-377:2
+  state
+    m: string = "one"
+    seen: string = ""
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Carrying =>
+          <Carrying.State.Update m=(m concat "!") />
+      >
+      </Command>
+      <Label text=("seen " concat seen) />
+      provide env.mode=m {
+        <section>
+          <Tapper
+            onTapped=handler Tapper.Tapped action@3:Tapper.Tapped owner Carrying reads env =>
+              <Carrying.State.Update seen=env.mode />
+          >
+          </Tapper>
+          <TapperIf on=true
+            onTapped=handler TapperIf.Tapped action@4:TapperIf.Tapped owner Carrying reads env =>
+              <Carrying.State.Update seen=("if " concat env.mode) />
+          >
+          </TapperIf>
+        </section>
+      }
+    </div>
+
+component Reshape @381:1-381:64
+  props
+    on: boolean required
+  body =
+    <Label text="element" />
+
+component GainsIf @383:1-383:75
+  props
+    on: boolean required
+  body =
+    if on then
+      <Label text="gains if" />
+
+component LosesIf state LosesIf.State @385:1-388:2
+  props
+    on: boolean required
+  state
+    taps: int = 0
+  body =
+    if on then
+      <Command label=("loses if " concat text<int>(taps))
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner LosesIf =>
+          <LosesIf.State.Update taps=(taps add 1) />
+      >
+      </Command>
+
+component Reshaping state Reshaping.State @390:1-398:2
+  state
+    n: int = 0
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Reshaping =>
+          <Reshaping.State.Update n=(n add 1) />
+      >
+      </Command>
+      <Reshape on=(n ge 0) />
+      <GainsIf on=(n ge 0) />
+      <LosesIf on=(n ge 0) />
+    </div>
+
+component Nodes external @402:1-402:107
+  props
+    ItemsSource: object*
+    ItemTemplate: (<function Item:object Index:int />: object)?
+
+function CellItem(Item: object, Index: int): object @404:1-404:69 =
+  <Cell2 v=Index />
+
+function MaybeItem(Item: object, Index: int): object @406:1-406:88 =
+  <Maybe on=(Index eq 0) text="item" />
+
+component Realizing state Realizing.State @408:1-415:2
+  state
+    n: int = 2
+  body =
+    <div>
+      <Command label="Add"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Realizing =>
+          <Realizing.State.Update n=(n add 1) />
+      >
+      </Command>
+      <Nodes ItemTemplate=CellItem
+        ItemsSource=for row in make(1, n) yield
+          <Cell2 v=row.id />
+      >
+      </Nodes>
+      <Nodes ItemTemplate=MaybeItem
+        ItemsSource=for row in make(1, n) yield
+          <Maybe on=(row.id eq 1) text="row" />
+      >
+      </Nodes>
+    </div>
+
+component InData state InData.State @418:1-421:2
+  state
+    held: object = <Cell1 v=5 />
+    n: int = 0
+  body =
+    <table>
+      <tr>
+        <Command label="Next"
+          onTapped=handler Command.Tapped action@2:Command.Tapped owner InData =>
+            <InData.State.Update n=(n add 1) />
+        >
+        </Command>
+        held
+        <Cell2 v=n />
+      </tr>
+    </table>
+
+component Plain @426:1-426:80
+  props
+    rows: RowData*
+  body =
+    for row in rows yield
+      <p>
+        row.label
+      </p>
+
+component Outer @428:1-428:63
+  props
+    rows: RowData*
+  body =
+    <Plain rows=rows />
+
+component ForCounter @430:1-433:2
+  props
+    rows: RowData*
+  state
+    taps: int = 0
+  body =
+    for row in rows yield
+      <p>
+        ((row.label concat " ") concat text<int>(taps))
+      </p>
+
+component ForFrame @435:1-435:71
+  props
+    rows: RowData*
+  body =
+    <ForCounter rows=rows />
+
+component Slotted @437:1-437:75
+  props
+    content: object required
+  body =
+    <div>
+      <p>
+        "head"
+      </p>
+      content
+    </div>
+
+component Positions state Positions.State @439:1-450:2
+  state
+    count: int = 0
+  body =
+    <section>
+      <Command label="None"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Positions =>
+          <Positions.State.Update count=0 />
+      >
+      </Command>
+      <Command label="One"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Positions =>
+          <Positions.State.Update count=1 />
+      >
+      </Command>
+      <Command label="Two"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner Positions =>
+          <Positions.State.Update count=2 />
+      >
+      </Command>
+      <Slotted
+        content=if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <Outer rows=make(1, count) />
+      >
+      </Slotted>
+      <Slotted
+        content=if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <ForFrame rows=make(1, count) />
+      >
+      </Slotted>
+      <Slotted
+        content=if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <Plain rows=make(1, count) />
+      >
+      </Slotted>
+      <div>
+        if (count gt 0) then
+          <Plain rows=make(1, count) />
+      </div>
+    </section>
+
+component Box @454:1-454:75
+  props
+    text: string required
+  body =
+    <Label text=((text concat " ") concat env.mode) />
+
+component Boxed state Boxed.State @456:1-462:2
+  state
+    saved: string = "a"
+  body =
+    <Panel title="boxed">
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Boxed =>
+          <Boxed.State.Update saved=(saved concat "!") />
+      >
+      </Command>
+      provide env.mode=saved {
+        <Box text="box" />
+      }
+    </Panel>
+
+function boxes(): object+ @464:1-464:44 =
+  <Box text="boxes" />
+
+component Exchanged state Exchanged.State @469:1-475:2
+  state
+    a: boolean = true
+    word: string = "w"
+  body =
+    <div>
+      <Command label="Both"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Exchanged =>
+          <Exchanged.State.Update a=not a word=(word concat "!") />
+      >
+      </Command>
+      if a then
+        <Badge label=(word concat " a") />
+      else
+        <Badge label=(word concat " b") />
+    </div>
+
+component CardList @477:1-477:64
+  props
+    n: int required
+  body =
+    <Card title=("list " concat text<int>(n)) />
+
+component Cardlists state Cardlists.State @479:1-485:2
+  state
+    n: int = 0
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Cardlists =>
+          <Cardlists.State.Update n=(n add 1) />
+      >
+      </Command>
+      <CardList n=n />
+    </div>
+
+component Inner @487:1-487:88
+  props
+    on: boolean required
+  body =
+    <p
+      class=if on then
+        "on"
+      else
+        "off"
+    >
+      "inner"
+    </p>
+
+component Outer2 @489:1-489:67
+  props
+    id: int required
+    sel: int required
+  body =
+    <Inner on=(id eq sel) />
+
+component Selecting state Selecting.State @491:1-498:2
+  state
+    sel: int = 0
+  body =
+    <div>
+      <Command label="Select"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Selecting =>
+          <Selecting.State.Update sel=(sel add 5) />
+      >
+      </Command>
+      <Outer2 id=1 sel=sel />
+      <Outer2 id=10 sel=sel />
+    </div>
+
 record Rows.State @28:1-41:2
   table: Table required
   selected: int required
@@ -589,6 +1273,132 @@ record KeptAround.State.Update update of KeptAround.State @193:1-205:2
   r: float64
   seen: string
   row: RowData
+
+record Chained.State @218:1-221:2
+  n: int required
+
+record Chained.State.Update update of Chained.State @218:1-221:2
+  n: int
+
+record Framing.State @225:1-232:2
+  n: int required
+
+record Framing.State.Update update of Framing.State @225:1-232:2
+  n: int
+
+record Stepper.State @236:1-242:2
+  count: int required
+
+record Stepper.State.Update update of Stepper.State @236:1-242:2
+  count: int
+
+record Stepping.State @248:1-255:2
+  step: int required
+  seen: int required
+
+record Stepping.State.Update update of Stepping.State @248:1-255:2
+  step: int
+  seen: int
+
+record Switching.State @262:1-269:2
+  on: boolean required
+
+record Switching.State.Update update of Switching.State @262:1-269:2
+  on: boolean
+
+record Listing.State @274:1-282:2
+  n: int required
+  swap: boolean required
+
+record Listing.State.Update update of Listing.State @274:1-282:2
+  n: int
+  swap: boolean
+
+record Shapes.State @291:1-299:2
+  n: int required
+
+record Shapes.State.Update update of Shapes.State @291:1-299:2
+  n: int
+
+record Recorded.State @304:1-307:2
+  n: int required
+
+record Recorded.State.Update update of Recorded.State @304:1-307:2
+  n: int
+
+record ProvidedFold.State @347:1-355:2
+  mode: string required
+  seen: string required
+
+record ProvidedFold.State.Update update of ProvidedFold.State @347:1-355:2
+  mode: string
+  seen: string
+
+record Carrying.State @365:1-377:2
+  m: string required
+  seen: string required
+
+record Carrying.State.Update update of Carrying.State @365:1-377:2
+  m: string
+  seen: string
+
+record LosesIf.State @385:1-388:2
+  taps: int required
+
+record LosesIf.State.Update update of LosesIf.State @385:1-388:2
+  taps: int
+
+record Reshaping.State @390:1-398:2
+  n: int required
+
+record Reshaping.State.Update update of Reshaping.State @390:1-398:2
+  n: int
+
+record Realizing.State @408:1-415:2
+  n: int required
+
+record Realizing.State.Update update of Realizing.State @408:1-415:2
+  n: int
+
+record InData.State @418:1-421:2
+  held: object required
+  n: int required
+
+record InData.State.Update update of InData.State @418:1-421:2
+  held: object
+  n: int
+
+record Positions.State @439:1-450:2
+  count: int required
+
+record Positions.State.Update update of Positions.State @439:1-450:2
+  count: int
+
+record Boxed.State @456:1-462:2
+  saved: string required
+
+record Boxed.State.Update update of Boxed.State @456:1-462:2
+  saved: string
+
+record Exchanged.State @469:1-475:2
+  a: boolean required
+  word: string required
+
+record Exchanged.State.Update update of Exchanged.State @469:1-475:2
+  a: boolean
+  word: string
+
+record Cardlists.State @479:1-485:2
+  n: int required
+
+record Cardlists.State.Update update of Cardlists.State @479:1-485:2
+  n: int
+
+record Selecting.State @491:1-498:2
+  sel: int required
+
+record Selecting.State.Update update of Selecting.State @491:1-498:2
+  sel: int
 
 templates
   template @14 in make
@@ -915,3 +1725,467 @@ templates
         tags={hole 10: value @497}
         note={hole 11: value @498}
         shown={hole 12: default @414}
+  template @502 in Cell1
+    <td> @502
+      content[0]={hole 0: items scalar @501}
+  template @504 in Cell2
+    <Cell1> @504
+      v={hole 0: value alias @503}
+  template @510 in Chained handler @511
+    <Chained.State.Update> @510
+      n={hole 0: value @509}
+  template @516 in Chained
+    <table> @516
+      content[0]=<tr> @515
+        content[0]=<Command> @512
+          label="Next"
+          onTapped={hole 0: value @511}
+        content[1]=<Cell2> @514
+          v={hole 1: value alias @513}
+  template @517 in Frame
+    <Counter> @517
+  template @523 in Framing handler @524
+    <Framing.State.Update> @523
+      n={hole 0: value @522}
+  template @532 in Framing
+    <div> @532
+      content[0]=<Command> @525
+        label="Next"
+        onTapped={hole 0: value @524}
+      content[1]=<Frame> @526
+      content[2]=<Label> @531
+        text={hole 1: value @530}
+  template @541 in Stepper handler @542
+    <Stepper.State.Update> @541
+      count={hole 0: value @540}
+  template @546 in Stepper handler @547
+    <Stepper.Bumped> @546
+      count={hole 0: value @545}
+  template @549 in Stepper
+    <span> @549
+      content[0]=<Command> @543
+        label={hole 0: value @537}
+        onTapped={hole 1: value @542}
+      content[1]=<Command> @548
+        label="Bump"
+        onTapped={hole 2: value @547}
+  template @553 in StepFrame handler @554
+    <StepFrame.Seen> @553
+      count={hole 0: value @552}
+  template @555 in StepFrame
+    <Stepper> @555
+      step={hole 0: value alias @550}
+      onBumped={hole 1: value @554}
+  template @562 in Stepping handler @563
+    <Stepping.State.Update> @562
+      step={hole 0: value @561}
+  template @568 in Stepping handler @569
+    <Stepping.State.Update> @568
+      seen={hole 0: value @567}
+  template @576 in Stepping
+    <div> @576
+      content[0]=<Command> @564
+        label="Step"
+        onTapped={hole 0: value @563}
+      content[1]=<StepFrame> @570
+        step={hole 1: value alias @565}
+        onSeen={hole 2: value @569}
+      content[2]=<Label> @575
+        text={hole 3: value @574}
+  template @579 in Maybe
+    <Label> @579
+      text={hole 0: value @578}
+  template @583 in MaybeOuter
+    <Maybe> @583
+      on={hole 0: value alias @581}
+      text="outer"
+  template @588 in Switching handler @589
+    <Switching.State.Update> @588
+      on={hole 0: value @587}
+  template @597 in Switching
+    <div> @597
+      content[0]=<Command> @590
+        label="Flip"
+        onTapped={hole 0: value @589}
+      content[1]=<Maybe> @593
+        on={hole 1: value alias @591}
+        text="maybe"
+      content[2]=<MaybeOuter> @596
+        on={hole 2: value @595}
+  template @601 in Listed
+    <p> @601
+      content[0]={hole 0: items scalar @600}
+  template @611 in Listing handler @612
+    <Listing.State.Update> @611
+      n={hole 0: value @610}
+  template @618 in Listing handler @619
+    <Listing.State.Update> @618
+      n={hole 0: value @617}
+  template @624 in Listing handler @625
+    <Listing.State.Update> @624
+      swap={hole 0: value @623}
+  template @642 in Listing
+    <div> @642
+      content[0]=<Command> @613
+        label="Add"
+        onTapped={hole 0: value @612}
+      content[1]=<Command> @620
+        label="Remove"
+        onTapped={hole 1: value @619}
+      content[2]=<Command> @626
+        label="Swap"
+        onTapped={hole 2: value @625}
+      content[3]=<Listed> @641
+        rows={hole 3: value @640}
+  template @652 in Themed
+    <Label> @652
+      text={hole 0: value @651}
+  template @659 in Nothing
+    <p> @659
+      content[0]={hole 0: items scalar @658}
+  template @666 in Shapes handler @667
+    <Shapes.State.Update> @666
+      n={hole 0: value @665}
+  template @686 in Shapes
+    <Nothing> @686
+      n={hole 0: value @685}
+  template @689 in Shapes
+    <div> @689
+      content[0]=<Command> @668
+        label="Next"
+        onTapped={hole 0: value @667}
+      content[1]=<Pair> @674
+        first={hole 1: value @672}
+        second="second"
+      content[2]=<Themed> @679
+        mode={hole 2: value @678}
+      content[3]=<ul> @688
+        content[0]={hole 3: items @687}
+  template @695 in AsRow
+    <RowData> @695
+      id={hole 0: value @690}
+      label={hole 1: value @694}
+  template @702 in Recorded handler @703
+    <Recorded.State.Update> @702
+      n={hole 0: value @701}
+  template @707 in Recorded
+    <Panel> @707
+      title="recorded"
+      children[0]=<Command> @704
+        label="Next"
+        onTapped={hole 0: value @703}
+      children[1]=<AsRow> @706
+        id={hole 1: value alias @705}
+  template @715 in IfTree
+    <div> @715
+      content[0]=<IfTree> @714
+        n={hole 0: value @713}
+  template @718 in ViaStateful
+    <Holder> @718
+      n={hole 0: value alias @717}
+  template @724 in Holder
+    <div> @724
+      content[0]=<ViaStateful> @723
+        n={hole 0: value @722}
+  template @725 in Loop
+    <Loop> @725
+  template @726 in CycleA
+    <CycleB> @726
+  template @727 in CycleB
+    <CycleA> @727
+  template @728 in Front
+    <CycleA> @728
+  template @730 in ifTree
+    <IfTree> @730
+      n=0
+  template @732 in viaStateful
+    <ViaStateful> @732
+      n=0
+  template @733 in loop
+    <Loop> @733
+  template @734 in cycle
+    <CycleA> @734
+  template @735 in front
+    <Front> @735
+  template @738 in ModeRow handler @739
+    <ModeRow.Seen> @738
+      mode={hole 0: value @737}
+  template @745 in ModeRow
+    <tr> @745
+      content[0]=<td> @741
+        content[0]=<Command> @740
+          label="look"
+          onTapped={hole 0: value @739}
+      content[1]=<td> @744
+        content[0]=<Gains> @743
+          label="in row"
+  template @750 in Dark
+    <Label> @750
+      text="dark"
+  template @752 in Dark
+    <Label> @752
+      text="light"
+  template @763 in ProvidedFold handler @764
+    <ProvidedFold.State.Update> @763
+      mode={hole 0: value @762}
+  template @773 in ProvidedFold handler @774
+    <ProvidedFold.State.Update> @773
+      seen={hole 0: value @772}
+  template @775 in ProvidedFold
+    <ModeRow> @775
+      onSeen={hole 0: value @774}
+  template @779 in ProvidedFold
+    <Dark> @779
+  template @781 in ProvidedFold
+    <div> @781
+      content[0]=<Command> @765
+        label="Mode"
+        onTapped={hole 1: value @764}
+      content[1]=<Label> @769
+        text={hole 2: value @768}
+      content[2]=<table> @777
+        content[0]={hole 3: items @776}
+      content[3]={hole 0: items @780}
+  template @783 in Tapper handler @784
+    <Tapper.Tapped> @783
+  template @785 in Tapper
+    <Command> @785
+      label="tap"
+      onTapped={hole 0: value @784}
+  template @788 in TapperIf handler @789
+    <TapperIf.Tapped> @788
+  template @790 in TapperIf
+    <Command> @790
+      label="tap if"
+      onTapped={hole 0: value @789}
+  template @798 in Carrying handler @799
+    <Carrying.State.Update> @798
+      m={hole 0: value @797}
+  template @807 in Carrying handler @808
+    <Carrying.State.Update> @807
+      seen={hole 0: value @806}
+  template @814 in Carrying handler @815
+    <Carrying.State.Update> @814
+      seen={hole 0: value @813}
+  template @817 in Carrying
+    <section> @817
+      content[0]=<Tapper> @809
+        onTapped={hole 0: value @808}
+      content[1]=<TapperIf> @816
+        on=true
+        onTapped={hole 1: value @815}
+  template @819 in Carrying
+    <div> @819
+      content[0]=<Command> @800
+        label="Next"
+        onTapped={hole 1: value @799}
+      content[1]=<Label> @804
+        text={hole 2: value @803}
+      content[2]={hole 0: items @818}
+  template @821 in Reshape
+    <Label> @821
+      text="element"
+  template @824 in GainsIf
+    <Label> @824
+      text="gains if"
+  template @835 in LosesIf handler @836
+    <LosesIf.State.Update> @835
+      taps={hole 0: value @834}
+  template @837 in LosesIf
+    <Command> @837
+      label={hole 0: value @831}
+      onTapped={hole 1: value @836}
+  template @844 in Reshaping handler @845
+    <Reshaping.State.Update> @844
+      n={hole 0: value @843}
+  template @859 in Reshaping
+    <div> @859
+      content[0]=<Command> @846
+        label="Next"
+        onTapped={hole 0: value @845}
+      content[1]=<Reshape> @850
+        on={hole 1: value @849}
+      content[2]=<GainsIf> @854
+        on={hole 2: value @853}
+      content[3]=<LosesIf> @858
+        on={hole 3: value @857}
+  template @861 in CellItem
+    <Cell2> @861
+      v={hole 0: value alias @860}
+  template @866 in MaybeItem
+    <Maybe> @866
+      on={hole 0: value @864}
+      text="item"
+  template @872 in Realizing handler @873
+    <Realizing.State.Update> @872
+      n={hole 0: value @871}
+  template @881 in Realizing
+    <Cell2> @881
+      v={hole 0: value @880}
+  template @894 in Realizing
+    <Maybe> @894
+      on={hole 0: value @892}
+      text="row"
+  template @898 in Realizing
+    <div> @898
+      content[0]=<Command> @874
+        label="Add"
+        onTapped={hole 0: value @873}
+      content[1]=<Nodes> @884
+        ItemsSource={hole 1: value @882}
+        ItemTemplate={hole 2: value @883}
+      content[2]=<Nodes> @897
+        ItemsSource={hole 3: value @895}
+        ItemTemplate={hole 4: value @896}
+  template @900 in InData
+    <Cell1> @900
+      v=5
+  template @906 in InData handler @907
+    <InData.State.Update> @906
+      n={hole 0: value @905}
+  template @913 in InData
+    <table> @913
+      content[0]=<tr> @912
+        content[0]=<Command> @908
+          label="Next"
+          onTapped={hole 1: value @907}
+        content[1]={hole 0: items @909}
+        content[2]=<Cell2> @911
+          v={hole 2: value alias @910}
+  template @917 in Plain
+    <p> @917
+      content[0]={hole 0: items scalar @916}
+  template @920 in Outer
+    <Plain> @920
+      rows={hole 0: value alias @919}
+  template @930 in ForCounter
+    <p> @930
+      content[0]={hole 0: items scalar @929}
+  template @933 in ForFrame
+    <ForCounter> @933
+      rows={hole 0: value alias @932}
+  template @937 in Slotted
+    <div> @937
+      content[0]=<p> @935
+        content[0]="head"
+      content[1]={hole 0: items @936}
+  template @941 in Positions handler @942
+    <Positions.State.Update> @941
+      count={hole 0: value @940}
+  template @946 in Positions handler @947
+    <Positions.State.Update> @946
+      count={hole 0: value @945}
+  template @951 in Positions handler @952
+    <Positions.State.Update> @951
+      count={hole 0: value @950}
+  template @958 in Positions
+    <b> @958
+      content[0]="none"
+  template @963 in Positions
+    <Outer> @963
+      rows={hole 0: value @962}
+  template @970 in Positions
+    <b> @970
+      content[0]="none"
+  template @975 in Positions
+    <ForFrame> @975
+      rows={hole 0: value @974}
+  template @982 in Positions
+    <b> @982
+      content[0]="none"
+  template @987 in Positions
+    <Plain> @987
+      rows={hole 0: value @986}
+  template @997 in Positions
+    <Plain> @997
+      rows={hole 0: value @996}
+  template @1000 in Positions
+    <section> @1000
+      content[0]=<Command> @943
+        label="None"
+        onTapped={hole 0: value @942}
+      content[1]=<Command> @948
+        label="One"
+        onTapped={hole 1: value @947}
+      content[2]=<Command> @953
+        label="Two"
+        onTapped={hole 2: value @952}
+      content[3]=<Slotted> @965
+        content={hole 3: value @964}
+      content[4]=<Slotted> @977
+        content={hole 4: value @976}
+      content[5]=<Slotted> @989
+        content={hole 5: value @988}
+      content[6]=<div> @999
+        content[0]={hole 6: items @998}
+  template @1006 in Box
+    <Label> @1006
+      text={hole 0: value @1005}
+  template @1013 in Boxed handler @1014
+    <Boxed.State.Update> @1013
+      saved={hole 0: value @1012}
+  template @1018 in Boxed
+    <Box> @1018
+      text="box"
+  template @1020 in Boxed
+    <Panel> @1020
+      title="boxed"
+      children[0]=<Command> @1015
+        label="Next"
+        onTapped={hole 1: value @1014}
+      children[1]={hole 0: items @1019}
+  template @1022 in boxes
+    <Box> @1022
+      text="boxes"
+  template @1031 in Exchanged handler @1032
+    <Exchanged.State.Update> @1031
+      a={hole 0: value @1027}
+      word={hole 1: value @1030}
+  template @1038 in Exchanged
+    <Badge> @1038
+      label={hole 0: value @1037}
+      tone="plain"
+  template @1042 in Exchanged
+    <Badge> @1042
+      label={hole 0: value @1041}
+      tone="plain"
+  template @1044 in Exchanged
+    <div> @1044
+      content[0]=<Command> @1033
+        label="Both"
+        onTapped={hole 1: value @1032}
+      content[1]={hole 0: items @1043}
+  template @1049 in CardList
+    <Card> @1049
+      title={hole 0: value @1048}
+  template @1055 in Cardlists handler @1056
+    <Cardlists.State.Update> @1055
+      n={hole 0: value @1054}
+  template @1060 in Cardlists
+    <div> @1060
+      content[0]=<Command> @1057
+        label="Next"
+        onTapped={hole 0: value @1056}
+      content[1]=<CardList> @1059
+        n={hole 1: value alias @1058}
+  template @1066 in Inner
+    <p> @1066
+      class={hole 0: value scalar @1064}
+      content[0]="inner"
+  template @1070 in Outer2
+    <Inner> @1070
+      on={hole 0: value @1069}
+  template @1076 in Selecting handler @1077
+    <Selecting.State.Update> @1076
+      sel={hole 0: value @1075}
+  template @1085 in Selecting
+    <div> @1085
+      content[0]=<Command> @1078
+        label="Select"
+        onTapped={hole 0: value @1077}
+      content[1]=<Outer2> @1081
+        id=1
+        sel={hole 1: value alias @1080}
+      content[2]=<Outer2> @1084
+        id=10
+        sel={hole 2: value alias @1083}

@@ -1,0 +1,29 @@
+{
+  "arguments": {
+    "v": 7
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Cell2",
+  "steps": [
+    {
+      "census": {
+        "aliases": 1,
+        "blocks": 0,
+        "components": 0,
+        "held": 2,
+        "instances": 1,
+        "placements": 2,
+        "propCells": 1,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 4,
+        "valueEntries": 1
+      },
+      "flush": true
+    }
+  ]
+}

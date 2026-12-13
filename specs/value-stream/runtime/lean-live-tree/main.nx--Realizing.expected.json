@@ -1,0 +1,1053 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 39,
+    "liveItems": 20,
+    "liveNodes": 7,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 262,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 64
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 64
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 135
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 136
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 580
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Cell1"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Cell2"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Maybe"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Realizing"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "label"
+        },
+        {
+          "call": 2,
+          "iteration": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "make"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Add"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "CellItem"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "1"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "2"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "record": "Nodes"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "MaybeItem"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "row"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                }
+              },
+              "record": "Nodes"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 861
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell1"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell2"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CellItem"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 861
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell1"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell2"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CellItem"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "item": 2,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 133
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 580
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 866
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Maybe"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "MaybeItem"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": false,
+      "item": 3,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 133
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 580
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 866
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Maybe"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "MaybeItem"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "0"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "1"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "item"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        }
+      ],
+      "liveItems": 32,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 50,
+            "ops": 7
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "CellItem"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "2"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MaybeItem"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "row"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Realizing"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 29,
+      "items": [
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "0"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "1"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "item"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        }
+      ],
+      "liveItems": 39,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 24,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 135
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 136
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 580
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell1"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell2"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Maybe"
+          },
+          {
+            "key": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CellItem"
+          },
+          {
+            "call": 6,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 2,
+            "iteration": 6,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "CellItem"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "2"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "3"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MaybeItem"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "row"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "item": 4,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 861
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell1"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cell2"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CellItem"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "0"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "1"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "item"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 3
+        },
+        {
+          "content": {
+            "element": "td",
+            "fields": {
+              "content": {
+                "int": "2"
+              }
+            },
+            "ns": 0
+          },
+          "element": "Nodes",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveItems": 43,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Add"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "CellItem"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "2"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "content": {
+                            "int": "3"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MaybeItem"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "row"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Nodes"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

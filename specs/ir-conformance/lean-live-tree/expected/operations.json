@@ -1,6 +1,26 @@
 {
   "counts": {
+    "main.nx::Boxed": {
+      "batches": [],
+      "initial": 33
+    },
+    "main.nx::Cardlists": {
+      "batches": [],
+      "initial": 20
+    },
     "main.nx::Cards": {
+      "batches": [],
+      "initial": 23
+    },
+    "main.nx::Carrying": {
+      "batches": [],
+      "initial": 56
+    },
+    "main.nx::Cell2": {
+      "batches": [],
+      "initial": 6
+    },
+    "main.nx::Chained": {
       "batches": [],
       "initial": 23
     },
@@ -8,21 +28,65 @@
       "batches": [],
       "initial": 32
     },
+    "main.nx::Exchanged": {
+      "batches": [],
+      "initial": 30
+    },
     "main.nx::Forwarded": {
       "batches": [],
       "initial": 83
+    },
+    "main.nx::Framing": {
+      "batches": [],
+      "initial": 26
+    },
+    "main.nx::InData": {
+      "batches": [],
+      "initial": 33
     },
     "main.nx::KeptAround": {
       "batches": [],
       "initial": 153
     },
+    "main.nx::Listing": {
+      "batches": [],
+      "initial": 136
+    },
+    "main.nx::Positions": {
+      "batches": [],
+      "initial": 79
+    },
     "main.nx::Provided": {
       "batches": [],
       "initial": 35
     },
+    "main.nx::ProvidedFold": {
+      "batches": [],
+      "initial": 52
+    },
+    "main.nx::Realizing": {
+      "batches": [],
+      "initial": 190
+    },
+    "main.nx::Recorded": {
+      "batches": [],
+      "initial": 25
+    },
+    "main.nx::Reshaping": {
+      "batches": [],
+      "initial": 38
+    },
     "main.nx::Rows": {
       "batches": [],
       "initial": 265
+    },
+    "main.nx::Selecting": {
+      "batches": [],
+      "initial": 32
+    },
+    "main.nx::Shapes": {
+      "batches": [],
+      "initial": 84
     },
     "main.nx::Shown": {
       "batches": [],
@@ -39,6 +103,14 @@
     "main.nx::Stamped": {
       "batches": [],
       "initial": 32
+    },
+    "main.nx::Stepping": {
+      "batches": [],
+      "initial": 34
+    },
+    "main.nx::Switching": {
+      "batches": [],
+      "initial": 30
     }
   }
 }

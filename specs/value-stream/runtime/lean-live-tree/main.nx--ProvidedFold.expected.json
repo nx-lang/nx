@@ -1,0 +1,785 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 18,
+    "liveItems": 11,
+    "liveNodes": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 304,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 18
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 109
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 111
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 18
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 109
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 114
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 753
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 770
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 778
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Dark"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Gains"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "ModeRow"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "ProvidedFold"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Mode"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "seen "
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "element": "table",
+              "fields": {
+                "content": {
+                  "element": "tr",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "element": "td",
+                          "fields": {
+                            "content": {
+                              "fields": {
+                                "label": {
+                                  "string": "look"
+                                },
+                                "onTapped": {
+                                  "action": "Command.Tapped",
+                                  "handler": 1,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Command"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "element": "td",
+                          "fields": {
+                            "content": {
+                              "fields": {
+                                "text": {
+                                  "string": "in row"
+                                }
+                              },
+                              "record": "Label"
+                            }
+                          },
+                          "ns": 0
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "light"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ModeRow"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ProvidedFold"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 11,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 116
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen light"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "content": {
+                    "element": "tr",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "label": {
+                                    "string": "look"
+                                  },
+                                  "onTapped": {
+                                    "action": "Command.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Command"
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "text": {
+                                    "string": "in row"
+                                  }
+                                },
+                                "record": "Label"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "light"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ProvidedFold"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 11,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 38,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 110
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 753
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 770
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 778
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen light"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "content": {
+                    "element": "tr",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "label": {
+                                    "string": "look"
+                                  },
+                                  "onTapped": {
+                                    "action": "Command.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Command"
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "text": {
+                                    "string": "in row"
+                                  }
+                                },
+                                "record": "Label"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "dark"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ModeRow"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ProvidedFold"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 11,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 116
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen dark"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "content": {
+                    "element": "tr",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "label": {
+                                    "string": "look"
+                                  },
+                                  "onTapped": {
+                                    "action": "Command.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Command"
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "text": {
+                                    "string": "in row"
+                                  }
+                                },
+                                "record": "Label"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "dark"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "ProvidedFold"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 11,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 111
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 753
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 770
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 778
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen dark"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "content": {
+                    "element": "tr",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "label": {
+                                    "string": "look"
+                                  },
+                                  "onTapped": {
+                                    "action": "Command.Tapped",
+                                    "handler": 1,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Command"
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "td",
+                            "fields": {
+                              "content": {
+                                "fields": {
+                                  "text": {
+                                    "string": "in row"
+                                  }
+                                },
+                                "record": "Label"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "light"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

@@ -1775,3 +1775,47 @@ Review fixes (RF30 to RF33):
 - Bundle size (minified, gzip level 9) of `dist/src/session/index.js`, the guarded build: 188,856 /
   60,501 bytes at `fe7fc31`, 189,229 / 60,609 after; the check and its counts are in the metered
   build alone (206,319 / 66,305 to 207,973 / 66,908).
+
+### Part 8: the fold (D10), Rust
+
+**Baseline (task 5.1).** Recorded at the commit before any engine change of section 5 (after
+`d8f5444`, RF68's fix): every session script, render-once record and identity golden passes in
+both runtimes (`cargo test -p nx-ir-runtime`, default and `--features metered`; `pnpm test` in
+`runtime/typescript`: 157 of 157 session scripts, 3,094 identity comparisons, 8,423 held
+fragments and 3,118 exact props compared with the run by `session-shortcuts`). The Rust stress
+test's emit (`NX_SESSION_STRESS_EMIT`) of that commit, with the new roots below among its roots, is
+kept outside the repository, at `/home/user/nx-fold-baseline/stress` in the development container,
+for the TypeScript replay and for a byte comparison with the emit after the fold.
+
+New scripts of task 5.9, written with the unfolded engine (Rust wrote the goldens with
+`NX_UPDATE_CORPUS=1`; TypeScript matches them byte for byte): `lean-live-tree` and `.v2` gain, after
+their earlier declarations so that no earlier golden moves, the roots `Chained` (a chain of two
+folded into one `td`), `Framing` (a stateless `Frame` over the stateful `Counter`, through a
+reload), `Stepping` (a stateless `StepFrame` over a stateful `Stepper` whose `step={step}` is a
+prop computation of the component instance, with a handler made in its body and one in its
+construction, and a reload), `Switching` (an `if` body whose branch switches both ways, and a
+chain that ends at it), `Listing` (a keyed `for` body whose rows are added, removed and moved),
+`Shapes` (a leaf body, a provide body whose override changes, and an empty body placed in a
+list), `Recorded` (a record held directly as the body), `ProvidedFold` (a folded `tr` held as a
+provide's body whose override changes, whose `tr` makes a handler and places a stateless
+component; and a folded `Dark` whose `if` condition reads the override), `Carrying` (folded
+placements with an instance end and a block end that a held `section`'s template places, whose
+around changes), `Reshaping` (a body that goes from an element to an `if` and back across two
+reloads, and stateless `if` bodies that gain and lose state), `Realizing` (folded placements as a
+realized item's whole function body and as the row bodies a realized list reads, with an instance
+end and a block end), `InData` (a descriptor in data, with a folded placement beside it), `Cell2`
+(a stateless root), `Positions` (a leaf in a list sink replaced by `Outer` over `Plain`, by a
+stateless `ForFrame` over a stateful component whose body is a `for`, and by `Plain` alone; and a
+folded `Plain` as the branch of an `if` in a value hole), `Boxed` (a folded `Box` held at
+`Panel.children: object+` under a provide that reads a state cell an event changes), `Exchanged`
+(a call that drops a folded `Badge` with a marked prop computation and places another),
+`Cardlists` (a folded `CardList` over a folded `Card`), `Selecting` (an outer level's prop write
+that leaves an inner level's exact read unchanged), and the function roots `ifTree`,
+`viaStateful`, `loop`, `cycle`, `front` (`maxComponentDepth` at the same event, `maxStackBytes`
+raised as `tree` runs) and `boxes` (a root function whose result is a sequence and whose body is
+one folded construction). Their steps carry the full census before the fold.
+
+Not written as scripts: a body of several roots (`Pair` first had one, `<b>…</b> <i>…</i>`, but a
+component body of several roots is no syntax NX accepts, so no `array` body can be written; `Pair`
+is a leaf body instead), the hand-made image of a body naming an abstract component (RF65), and the
+bound scripts (`foldBounds`), which need the fold to exist.

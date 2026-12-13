@@ -1,0 +1,38 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Chained",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 2,
+        "blocks": 2,
+        "components": 1,
+        "held": 3,
+        "instances": 2,
+        "placements": 2,
+        "propCells": 0,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 8,
+        "valueEntries": 1
+      },
+      "flush": true
+    }
+  ]
+}

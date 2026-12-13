@@ -1,0 +1,181 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 7,
+    "liveItems": 6,
+    "liveNodes": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 182,
+          "ops": 3
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 64
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 67
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 64
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 67
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Cell1"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Cell2"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Chained"
+        }
+      ]
+    },
+    "value": {
+      "element": "table",
+      "fields": {
+        "content": {
+          "element": "tr",
+          "fields": {
+            "content": {
+              "list": [
+                {
+                  "fields": {
+                    "label": {
+                      "string": "Next"
+                    },
+                    "onTapped": {
+                      "action": "Command.Tapped",
+                      "handler": 0,
+                      "side": 0
+                    }
+                  },
+                  "record": "Command"
+                },
+                {
+                  "element": "td",
+                  "fields": {
+                    "content": {
+                      "int": "1"
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "ns": 0
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Chained"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 6,
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 17,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "table",
+        "fields": {
+          "content": {
+            "element": "tr",
+            "fields": {
+              "content": {
+                "list": [
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "Next"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 0,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  },
+                  {
+                    "element": "td",
+                    "fields": {
+                      "content": {
+                        "int": "2"
+                      }
+                    },
+                    "ns": 0
+                  }
+                ]
+              }
+            },
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

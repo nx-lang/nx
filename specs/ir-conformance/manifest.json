@@ -114,6 +114,8 @@
       "ge": [
         "design-tokens",
         "expressions",
+        "lean-live-tree",
+        "lean-live-tree.v2",
         "question-flow"
       ],
       "gt": [
@@ -1417,6 +1419,8 @@
         "held-records",
         "hot-reload",
         "hot-reload.v2",
+        "lean-live-tree",
+        "lean-live-tree.v2",
         "realized-items"
       ],
       "nominal": [
