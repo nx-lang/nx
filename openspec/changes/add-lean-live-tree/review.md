@@ -3010,7 +3010,7 @@ changed but this file.
   owner*, with this finding's probes and recommendation. Codex's implementation review reports the
   same defect (its finding 2).
 
-### 🟡 Fixed - RF81 Small points left by RF77 to RF79
+### ✅ Verified - RF81 Small points left by RF77 to RF79
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) *RF79's pins.* `Described` and the unit test hold one shape: a descriptor a body
@@ -3066,7 +3066,14 @@ changed but this file.
   `runtime/typescript/package.json` excludes `dist/src/session/index.readable.js`; after
   `NX_SESSION_READABLE=1 node build.mjs`, `npm pack --dry-run` lists 84 files and not the readable
   build (which was then removed and the package built again).
-
+- **Verification:** All four parts hold at `6643d681`. (1) The five roots and ten scripts are in
+  `lean-live-tree-cases` and pass in both runtimes (Rust default and metered; TypeScript 201 of 201).
+  With RF79's fix taken out of TypeScript in a scratch clone (the emit table of `place.ts` left
+  empty) all ten new scripts fail, with `Described`, so they pin it. (2) The scenario "A handler on a
+  component descriptor placed from data runs against its writer" is in the delta spec
+  (`spec.md:1222-1231`) and `openspec validate --strict` passes. (3) `design.md:2313` names RF72's
+  and RF77's outcomes. (4) After `NX_SESSION_READABLE=1 node build.mjs`, `npm pack --dry-run` lists
+  84 files and no `index.readable.js`.
 
 ## Codex implementation review of D10 and RF68
 
@@ -3078,7 +3085,7 @@ runtimes, by reading and by running: the probes below are corpus scripts of a ne
 They are numbered in Codex's order, #1 as RF82 to #8 as RF89; #2 is RF80, which the owner deferred
 to its own change, and is recorded as its duplicate.
 
-### 🟡 Fixed - RF82 TypeScript's `carry` gives a written slot the saved tree's capture cells (Codex impl #1)
+### ✅ Verified - RF82 TypeScript's `carry` gives a written slot the saved tree's capture cells (Codex impl #1)
 - **Severity:** High (a computation goes stale after a failed flush or an undo; TypeScript only)
 - **Confidence:** High (run in both runtimes)
 - **Evidence:** `carry` (`runtime/typescript/src/session/flush.ts:1034-1072`) writes each capture
@@ -3107,6 +3114,15 @@ to its own change, and is recorded as its duplicate.
   stamp changes back and forth, a second failure, a mend) and `Stamping.undo` (an undone flush, then
   the capture changes); before the fix TypeScript fails `Stamping.fail` and `Stamping.undo`, after it
   every script matches Rust's goldens byte for byte.
+- **Verification:** The fix is right: `carry` (`flush.ts:1053-1066`) takes the writable level,
+  instance or component and spreads that part's own `made`, so the cells `cloneMade` copied stay,
+  and the `made` read before is used only for the comparisons and the marks. Rust's `made_at_mut`
+  needed nothing. With the old assignment put back in a scratch clone, `Stamping.fail` and
+  `Stamping.undo` fail as claimed (`/flushed/live/slots/6/made/6/0/1/1/0: found undefined`) and
+  nothing else does; on the head all three scripts match Rust byte for byte. Put back one branch at
+  a time, the level branch and the instance branch each fail both scripts, and the component branch
+  fails no script of the corpus: the own part of a stateful component is fixed and not pinned
+  (RF90).
 
 ### ⏭️ Deferred - RF83 A descriptor constructed during dispatch loses its handler's owner (Codex impl #2)
 - **Severity:** Medium (as RF80)
@@ -3115,8 +3131,10 @@ to its own change, and is recorded as its duplicate.
   Its probe is RF80's probe (1) with `Btn` in place of `Command`.
 - **Decision:** A duplicate of RF80, which the owner moved to its own change (`specs/future.md`,
   *A handler with no live owner*). Not fixed here.
+- **Verification:** Recorded as RF80's duplicate and not fixed here, as decided: Codex's probe is
+  RF80's probe (1), and `specs/future.md` holds the entry (*A Handler With No Live Owner*).
 
-### 🟡 Fixed - RF84 A slot with no levels loses its computations from `LEVEL` on (Codex impl #3)
+### ✅ Verified - RF84 A slot with no levels loses its computations from `LEVEL` on (Codex impl #3)
 - **Severity:** Medium (no program comes near `0x80000` computations in one slot, but the rule that
   such a slot names any index was not kept)
 - **Confidence:** High (run in both runtimes)
@@ -3143,8 +3161,17 @@ to its own change, and is recorded as its duplicate.
   `0x80000`. Both fail before the fix at `0x80000`. Left as it was: TypeScript packs a computation
   reference as `slot * 0x100000 + index`, so a slot of `0x100000` computations or more would alias
   the next slot's; Rust has no such bound. No program comes near either.
+- **Verification:** Every test of `LEVEL` in both runtimes was read again: Rust's `comp`,
+  `comp_mut` and `comp_place` go through `names_level` (`live.rs:1484-1489`), and TypeScript's
+  `compOf`, `#setComp`, `compPlace`, `levelOfComp`, `runsToSame`, `deferredSite` and the journal's
+  `mark`, undo, `holdsMark` and `clearSlot` all read the level range only on a slot with levels (the
+  last two loop `levelComputations`, which is 0 there, and then the own part's whole count). With
+  the guards taken out in a scratch clone, Rust's
+  `a_slot_with_no_levels_holds_computations_at_level_and_past_it_as_its_own_parts` and
+  TypeScript's `RF84` check both fail at `0x80000`; both pass on the head. The delta spec states the
+  rule.
 
-### 🟡 Fixed - RF85 Equal data that holds fragments is replaced (Codex impl #4)
+### ✅ Verified - RF85 Equal data that holds fragments is replaced (Codex impl #4)
 - **Severity:** Medium (state and handler tokens inside the data are dropped; older than the fold)
 - **Confidence:** High (run in both runtimes)
 - **Evidence:** The delta spec (`spec.md:741-746`, `899-915`) compares a fragment inside data, and
@@ -3172,8 +3199,37 @@ to its own change, and is recorded as its duplicate.
   to 15), `lean-live-tree`'s `Positions` (48 to 45, 28 to 25) and `realized-items`' `Holding`
   (steps 6, 10 and 12: 9 to 7, 11 to 10, 7 to 6): a prop or cell that held a fragment and was
   written the same one no longer reruns its readers. TypeScript matches the moved goldens.
+- **Verification:** Read and probed for a value wrongly taken as the same, and for a difference
+  between the runtimes; none found. *The test.* `same_fragment` (`kept.rs:406-452`) and
+  `sameFragment` (`engine.ts:2772-2789`) compare the same parts in the same way: module (Rust's
+  index, TypeScript's linked module), declaration, node, template, tnode, namespace, deferred
+  formula, `through`, the creating scope with its generation and level, every capture by slot (a
+  slot held on one side only differs), the stamps, the around and the data environment, each as
+  `same_data`, so `-0`, a NaN and a handler are compared as in a cell before. That is the delta
+  spec's *same fragment* and stricter (RF92, 1). Everything a placement reads from a fragment is in
+  the test but its call depth (RF92, 2), and a slot it did not capture is read live from the same
+  scope. *The call sites.* The uses of Rust's `Engine::same` and of TypeScript's `sameData` pair off
+  one for one (cell write, plain hole, override, `carry`, tail, item, held position, carried
+  entries); `same_written`, `sameWritten` and `==` are as they were. *Probes*, roots added to
+  `lean-live-tree-fixes` in a scratch clone, goldens written by Rust and replayed by TypeScript byte
+  for byte: two functions with the same text (`if on { tapA() } else { tapB() }`) are not the same
+  fragment and the `Tapper` is rebuilt at 0 on every flip; a capture that changes (`capped(p)`)
+  writes the capture and keeps the instance's state as a leaf's item, and replaces the record with
+  its `Tapper` when held in data, while a flip that leaves `p` writes no batch; a stamp that changes
+  (`provide env.mode={m}`) is carried to the kept instance (`skip 2`) and replaces the data-held one
+  (`skip 0`); an around that changes reaches a handler made in the fragment (its effect reads `skip`
+  after the change); 3,000 nested wraps of a state-held fragment in one dispatch fail with
+  `maxValueNesting` in both. With the fix taken out, `Equaling` and the four moved goldens fail in
+  TypeScript, and Rust's script test fails at the first of them. *The nine moved steps* are right:
+  each is the leaf of a component whose prop is written the same fragment again, which no longer
+  runs: `Slot`'s `{content}` in `Picked` (steps 3 and 5), `Only`'s and `Kids`' in `Shapes`, the
+  three `Slotted` in `Positions`, and `BoxRow`'s `{Item}` in `Holding` (two kept items at step 6, one
+  at 10 and 12). In each the fragment reads the changed cell through its scope, so the placed
+  component's own prop computation still runs, and no batch byte moved. A stress run (6 seeds of 60
+  steps from seed 9001, 1,164 scripts) replays in TypeScript but for one script, whose difference
+  is the runner's and older than this fix (RF91).
 
-### 🟡 Fixed - RF86 A later level's captures are not counted by the cell bound (Codex impl #5)
+### ✅ Verified - RF86 A later level's captures are not counted by the cell bound (Codex impl #5)
 - **Severity:** Low (no program reaches it) – Medium (where one did, TypeScript's packed cell
   reference would alias the next slot's)
 - **Confidence:** High for the gap, High that nothing reaches it today
@@ -3196,8 +3252,17 @@ to its own change, and is recorded as its duplicate.
   Regression: the same table of cases in both runtimes (`the_cell_bound_counts_a_later_levels_captures`,
   `session-api.test.mjs`' `RF86`), and the assertions over every script. A script cannot reach the
   case, since no program makes a later level's fragment with captures.
+- **Verification:** `folds` in both runtimes (`place.rs:2113-2123`, `place.ts:1414-1419`) makes
+  the same test for a placement under a reserved slot: the cells the last level ends at, the
+  fragment's captures and `fold.props`; with no later captures it is level 0's sum again, so nothing
+  moves, and a level that does not fit takes the path a declaration that does not fold already took.
+  The delta spec has the exception. Rust's debug assertion held over every script and the probes of
+  this verification (a debug, metered run of `session_scripts`). The two unit tests check only the
+  arithmetic of `cells_fit` and `cellsFit`: with `folds` made to return `true` under a reserved
+  slot, as before, every TypeScript test still passes. No program reaches the case, which is what
+  the finding said; noted in RF92 (3).
 
-### 🟡 Fixed - RF87 The fuel a failed flush reports differs between the runtimes (Codex impl #6)
+### ✅ Verified - RF87 The fuel a failed flush reports differs between the runtimes (Codex impl #6)
 - **Severity:** Low (older than the fold)
 - **Confidence:** High (run in both runtimes)
 - **Evidence:** Rust sets the fuel only when a call's run ends (`session/mod.rs:411-413`), so a
@@ -3217,8 +3282,18 @@ to its own change, and is recorded as its duplicate.
   `Page.deferred-fuel`, `session-audit`'s `Owed.fuel-96`, the `Toggle.below-peak-*` pairs and the
   new `Stamping.fail` and `Depthed.depth-2`); Rust passes as it was. `failed-call.json` (RF89)
   records 0 after the failure.
+- **Verification:** TypeScript sets `#fuel` after `work` and `endCall` (`session.ts:629`) and Rust
+  on `Ok` of `call` (`mod.rs:436-438`); a flush with no input sets 0 in both, and a failed reload
+  keeps it in both. With the `finally` put back, exactly 15 corpus scripts fail on the runner's
+  check and `templates.test.mjs` fails on `failed-call.json`. Beyond the runners' check, the fuel
+  before every step of every script (5,559 steps, after failed dispatches, realizations and reloads
+  too) was logged from both runners in a scratch clone: every value TypeScript reports is one Rust
+  reports at that step of that root. *The `maxBatchCells` exception* is right and was run: a probe
+  script whose flush is refused for its size (`maxBatchCells` 200, a batch of 289 cells) reports
+  121 afterwards in both runtimes, the fuel of the run that ended, and neither notes a failed call.
+  No script of the corpus has such a step (RF92, 4).
 
-### 🟡 Fixed - RF88 Rust copies a shared empty held record on every record (Codex impl #7)
+### ✅ Verified - RF88 Rust copies a shared empty held record on every record (Codex impl #7)
 - **Severity:** Low (memory and allocation only)
 - **Confidence:** High (run)
 - **Evidence:** `share_held` (`engine.rs:1590-1619`) keeps one record for alike positions, and
@@ -3232,8 +3307,12 @@ to its own change, and is recorded as its duplicate.
   `alike_held_records_stay_shared_until_one_is_written` (`session/mod.rs`): after `Rows` is built
   its rows' alike positions share records (`Arc::ptr_eq`), and a write of one position's record
   copies that one only. It fails before the fix (0 of 9 shared). No golden moves.
+- **Verification:** `Engine::record` reads `verified` through `comp` and takes `comp_mut` only
+  when it differs (`place.rs:602-608`). With the unconditional write put back,
+  `alike_held_records_stay_shared_until_one_is_written` fails; it passes on the head, and no golden
+  moved.
 
-### 🟡 Fixed - RF89 The depth boundary and the events charged before a failure are not pinned (Codex impl #8)
+### ✅ Verified - RF89 The depth boundary and the events charged before a failure are not pinned (Codex impl #8)
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Task 5.9 and the scenarios "A folded chain at the instance depth limit" and "A body
@@ -3261,3 +3340,122 @@ to its own change, and is recorded as its duplicate.
   sites (one hole run of the `if`'s template, one `component` event of `Shell`), the start's 3 fuel,
   0 fuel reported after the failure and 3 live nodes after the rollback. `templates.test.mjs` checks
   the same, folded and unfolded, in TypeScript's metered build.
+- **Verification:** The `.unfolded` twins are byte for byte the folded goldens (`cmp` of the
+  `.expected.json` and `.nxcs` pairs), and `failed-call.json` is checked by both runtimes, folded
+  and unfolded. The hooks were then run over every failed step of the corpus in a scratch clone
+  (46 steps): the fuel and the sites TypeScript's `takeFailedCall` gives are those Rust's
+  `take_failed_call` gives at each. For `Depthed.depth-1` both failed runs charged 1 fuel, the
+  `if`'s hole run of `Depthed`, with no prop run and no `component` event, folded and unfolded
+  alike; `depth-2`'s failure charged 5 fuel with the same sites either way. The goldens themselves
+  do not show that, since a failed step records no meter (RF92, 5).
+
+## Verification of RF81 to RF89 (2026-12-13 22:20)
+
+**Checked:** the fixes of `e304732d` (RF81), `b6508257` (RF82, RF84 to RF88), `7f5f401c` (the corpus
+program `lean-live-tree-fixes` and `failed-call.json`) and `6643d681` (the record of RF82 to RF89),
+against `review-codex-impl.md`, the delta spec and the design: `kept.rs`, `flush.rs`, `live.rs`,
+`place.rs`, `engine.rs`, `session/mod.rs`, `engine.ts`, `flush.ts`, `live.ts`, `journal.ts`,
+`place.ts`, `session.ts`, both script runners and the new tests.
+**Run:** `cargo test -p nx-ir-runtime --release` and again with `--features metered`, both green
+(after `cargo clean` of the three crates); `npm test` in `runtime/typescript`, exit 0 with `dist`
+left as committed (201 of 201 session scripts, 95 session API checks); `OPENSPEC_TELEMETRY=0
+openspec validate add-lean-live-tree --strict` passes. In a scratch clone outside the repository:
+each fix taken out in turn and the tests run again (TypeScript: RF79's emit table, `carry` whole
+and one branch at a time, `sameData`, the `LEVEL` guards, the `finally`, `folds` under a reserved
+slot; Rust: `names_level`, `same_data`, the write of `verified`); nine probe roots added to
+`lean-live-tree-fixes` with their scripts, the goldens written by Rust (`NX_UPDATE_CORPUS=1`, a
+debug metered build, so RF86's assertion ran) and replayed by TypeScript byte for byte; both runners
+made to log the fuel before every step and what each failed step's run charged, and the logs
+compared; and a stress run (6 seeds of 60 steps from seed 9001) emitted by Rust and replayed by
+TypeScript. Nothing in the tree was changed but this file.
+
+- Verified as fixed: 8 (RF81, RF82, RF84, RF85, RF86, RF87, RF88, RF89).
+- Reopened: none.
+- RF83 is recorded as the duplicate of the deferred RF80 and is left deferred.
+- New findings: RF90 (Low), RF91 (Low), RF92 (Low). None is a defect of an engine.
+- Each regression test fails on the old code where the fix says so: `Stamping.fail` and
+  `Stamping.undo` (RF82, TypeScript), the two `LEVEL` tests (RF84, both runtimes), `Equaling` and
+  the four moved goldens (RF85, both runtimes), 15 scripts and `failed-call.json` (RF87,
+  TypeScript), the sharing test (RF88, Rust), and RF81's ten scripts with RF79's fix taken out. RF86
+  and RF89 claim no test that failed before; RF86's tests hold the arithmetic only (RF92, 3).
+- What was asked about RF85 in particular. *Two different values taken as the same:* not found.
+  The test compares everything a placement reads from a fragment but its call depth, a different
+  construction with the same text is rebuilt, and a changed capture, stamp or around is written or
+  replaces the data as the spec gives, the same in both runtimes. *Rust against TypeScript:* the two
+  tests compare the same parts, their nine call sites pair off, and every probe's goldens are equal
+  byte for byte. *The nine moved steps:* each is a leaf that was run again for a prop written the
+  same fragment and reconciled to nothing; the batches did not move.
+- What was asked about RF87 in particular. The fuel is set only when a run ends, in both runtimes,
+  and agrees at every step of every script. A batch refused for its size comes after its run
+  ended, so the fuel is that run's in both (121 in the probe): the exception in the runners is
+  right, and no corpus script reaches it.
+
+## New Findings Discovered During 2026-12-13 22:20 Verification
+
+### 🔴 Open - RF90 RF82's fix of a stateful component's own part is pinned by no script
+- **Severity:** Low (a test gap; the code is right)
+- **Confidence:** High (run)
+- **Evidence:** `carry` writes the new `Made` to one of three parts (`flush.ts:1054-1065`).
+  `Stamping` places `wrapped(p)`, a template instance, and `shown(p)`, a level. With the old
+  assignment put back for the component branch alone (`component.made = { ...made, … }`,
+  `flush.ts:1064`) every session script of the corpus passes in a scratch clone, where the same change to the
+  level branch or to the instance branch fails `Stamping.fail` and `Stamping.undo`. A probe root
+  with a stateful end, `component <SShows q:int /> = { state { z:int = 0 } <p>{q + z}</p> }`,
+  `let counted(k:int): object = { <SShows q={if env.mode == "use" { k } else { 0 }} /> }` and
+  `<Holding content={provide env.mode={m} { counted(p) }} />` in `Stamping`'s place, run with
+  `Stamping.fail`'s and `Stamping.undo`'s steps, passes on the head and fails with that branch put
+  back (`/flushed/live/slots/6/made/6/0/1/1/0: found undefined`), so the defect was there and the
+  fix mends it.
+- **Recommendation:** Add the stateful placement to `Stamping` (or a root beside it) with the two
+  scripts.
+
+### 🔴 Open - RF91 The TypeScript replay's state after a failed flush is spliced from two dumps whose object numbers differ
+- **Severity:** Low (the runner's model; the engines agree. A thorough replay reports a script as
+  differing that does not)
+- **Confidence:** High (run, and the same on the builds of `a9f28e4e` and `d8f5444a`)
+- **Evidence:** After a failed flush or reset `session-runner.mjs:675` expects
+  `{ ...settled, inbound, caches: held.caches, itemFailures: held.itemFailures }`: the dump taken
+  at the last flush, with two sections of the dump taken before the step. `$session.dump` numbers
+  every object in the order it walks them and writes a later holding as `{ $seen: n }`
+  (`session.ts:355-405`), and `caches` and `itemFailures` are walked before `undo`. When the
+  spliced section holds another number of objects than the one it replaces, every `$seen` in
+  `undo` that names an object first seen after it is off by the difference. Stress script
+  `realized-items/main.nx--Shaded.seed-9003` (6 seeds of 60 steps from seed 9001; 1,163 of 1,164
+  pass): step 72's failed flush "differs at
+  `/undo/held/live/slots/9/content/items/0/value/stamps/$seen`: found 364, expected 366". The two
+  dumps differ in four `$seen` numbers under `/undo`, each by 2, and in nothing else;
+  `settled.itemFailures` is `[[1, ["nx-ir-division-by-zero"]]]` (three objects) and the one before
+  the step is `[]` (one). The difference is the same with RF82's and RF85's fixes taken out and on
+  the source of `a9f28e4e`, and `d8f5444a` gives the same kind at another path, so it is older than
+  these fixes and than the fold. RF75's runs (12 seeds of 80 from seed 1) did not meet it.
+- **Recommendation:** Compare what is spliced apart from the rest (dump `caches` and
+  `itemFailures` with numbers of their own, or walk them last), or number the expected state again
+  after the splice. Then run the thorough replay from more than one base seed.
+
+### 🔴 Open - RF92 Small points left by RF82 to RF89
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** (1) *The spec's definition is narrower than the test.* "Two fragments SHALL be
+  *the same fragment* when…" (`spec.md:749-752`) names the template, the module, the creating
+  scope, the captures, the stamps and the around. Both engines also compare the construction node
+  and tnode, the namespace, the deferred formula, `through` and, for a record or union root, the
+  data environment (`kept.rs:412-451`, `engine.ts:2773-2788`); only `design.md:2376-2379` lists
+  them. (2) *The call depth is not compared* (`Fragment.depth`, `NxFragment.depth`), in either
+  runtime, and a kept fragment's depth is where its holes' calls start counting
+  (`engine.rs:2611`). Two fragments of one construction in one scope with equal captures can differ
+  in it only when a recursive function makes the construction at two depths, and then only
+  `maxCallDepth` could tell them apart. (3) *RF86's wiring has no test.* The unit tests call
+  `cells_fit` and `cellsFit` with a table; `folds` made to return `true` under a reserved slot
+  passes every TypeScript test. The assertions as each level is added are the only check, and no
+  program has a later level with captures. (4) *No script has a batch refused for its size*, so
+  the runners' `maxBatchCells` exception (`scripts.rs:234`, `session-runner.mjs:642`) is never
+  taken, and the fuel both runtimes report after one (the run's) is pinned nowhere. (5) *RF89's
+  "with no prop run or `component` event"* is true of `Depthed.depth-1` and shown only by the
+  hooks: a failed step's golden records no meter, so the twins would stay equal if both engines
+  charged an event before the check.
+- **Recommendation:** (1) Name the other parts in the requirement, or say "made by the same
+  construction". (2) Compare the depth too, or say in the design why it need not be. (3) Leave as
+  it is, or drive `folds` from a unit test with a hand-made reserved slot. (4) Add one script with
+  `maxBatchCells` below a flush's batch and have the runners check the fuel there against the
+  failed run's. (5) Add the `Depthed.depth-1` failures to `failed-call.json`, or record what a
+  failed step's run charged in the metered goldens.
