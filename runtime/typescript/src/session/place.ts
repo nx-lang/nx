@@ -22,7 +22,7 @@ import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.
 import {
   CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, PENDING, ROOT, aroundOf, cellRef, depthOf, environmentOf,
   environmentUnder, newCell, scopeAt, type CellRef, type BlockSlot, type Cell, type ComponentSlot, type Ctx, type Id,
-  type InstanceSlot, type Item, type Made, type Placed, type Plain,
+  type FieldRef, type InstanceSlot, type Item, type Made, type Placed, type Plain, type ScopeRef,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
 import { DECLARED_ANY, Namespace, type Declared } from "./schema.js";
@@ -1300,7 +1300,7 @@ function componentFragment(engine: Engine, owner: Id, fragment: NxFragment, keyN
     }
     for (let index = 0; index < computations; index += 1) {
       if (props.holes[index]?.default !== true && !aliasHole(props, aliases, index)) {
-        runProp(engine, id, props, index);
+        runProp(engine, id, props, index, true);
       }
     }
     props.props.forEach((parts, prop) => {
@@ -1336,9 +1336,10 @@ function aliasHole(props: PropHoles, aliases: readonly (CellRef | undefined)[] |
 
 /**
  * Runs one computation of a component instance's template node and keeps what it gave: a hole,
- * which is one hole run, or the node's literals and child constructions.
+ * which is one hole run, or the node's literals and child constructions. In a `build` an exact
+ * prop is read from the cells with no run ({@link exactProp}).
  */
-export function runProp(engine: Engine, id: Id, holes: PropHoles, index: number): void {
+export function runProp(engine: Engine, id: Id, holes: PropHoles, index: number, build = false): void {
   const live = engine.live;
   const slot = live.component(id) ?? internal("A component instance is gone.");
   const made = slot.made ?? internal("A component instance has no construction.");
@@ -1355,17 +1356,59 @@ export function runProp(engine: Engine, id: Id, holes: PropHoles, index: number)
   } else {
     const at = holeAt(made.module, made.template, holes.first + index);
     engine.meter.holeRun(at);
-    const body: Body = {
-      what: "prop", module: made.module, node: made.node, sites: [at], holes, index, construction: made.node,
-      target: { linked: slot.linked, declaration: slot.declaration },
-    };
-    values = [
-      engine.run(made, scope, environment, made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)) as NxCanonicalValue,
-    ];
+    // A build reads an exact prop from the cells; a run again (whose value part C3's deferral has
+    // found changed) runs the hole's body.
+    const exact = build ? exactProp(engine, slot, made.linked, holes, index, scope, id) : INEXACT;
+    if (exact !== INEXACT) {
+      values = [exact];
+    } else {
+      const body: Body = {
+        what: "prop", module: made.module, node: made.node, sites: [at], holes, index, construction: made.node,
+        target: { linked: slot.linked, declaration: slot.declaration },
+      };
+      values = [
+        engine.run(made, scope, environment, made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)) as NxCanonicalValue,
+      ];
+    }
   }
   engine.record(compRef(id, index));
   const written = live.writableComponent(id);
   written.plain[index] = { comp: written.plain[index]!.comp, values };
+}
+
+/**
+ * The value of prop hole `index` of component `id` read from the cells of its scope with no run,
+ * as an exact leaf or value entry is (`static-reads.ts`), or {@link INEXACT}: only for a hole that
+ * is the one part of a prop that is no content, whose node is an exact read giving a boolean, a
+ * number or a string, normalized as the run normalizes it. The caller has charged the hole run.
+ */
+function exactProp(
+  engine: Engine, slot: ComponentSlot, linked: LinkedModule, holes: PropHoles, index: number, scope: ScopeRef, id: Id,
+): NxCanonicalValue | typeof INEXACT {
+  const hole = holes.holes[index]!;
+  if (engine.bodies !== irBodies || hole.default || hole.node === NX_IR_NONE || "emit" in hole.target) {
+    return INEXACT;
+  }
+  const prop = hole.target.prop;
+  const parts = holes.props[prop];
+  if (parts === undefined || parts.content || onlyHole(parts) !== index) {
+    return INEXACT;
+  }
+  const read = engine.statics.exact(linked, hole.node);
+  if (read === undefined) {
+    return INEXACT;
+  }
+  const value = engine.exact(read, scope, id, true);
+  const type = typeof value;
+  if (type !== "boolean" && type !== "number" && type !== "string") {
+    return INEXACT;
+  }
+  const component = slot.declaration.kind;
+  if (component.tag !== "component") {
+    return internal("A component instance names no component.");
+  }
+  const at: FieldRef = { linked: slot.linked, declaration: slot.declaration, fields: component.props, field: prop, props: true };
+  return normalized(engine, at, false, value as NxCanonicalValue);
 }
 
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
@@ -1489,15 +1532,26 @@ export function start(engine: Engine, id: Id): void {
   // The body's position stands named before its content is built, so the state defaults read the
   // environment of the body.
   live.setChild(id, PENDING);
-  const body: Body = { what: "state", module: slot.module, node: NX_IR_NONE, sites: [], component: slot.declaration };
-  // The state's defaults are evaluated once: what they read is no record of any computation.
-  const state = engine.run(
-    { linked: slot.linked, declaration: slot.declaration, node: component.body }, live.scopeRef(id, true),
-    environmentUnder(live, id, PENDING), EMPTY, at, slot.ns, (context) => engine.bodies.run(body, context, engine),
-  ) as NxCanonicalValue[];
-  live.writableComponent(id).state = (engine.seeded(id, state) ?? state).map(newCell);
+  // The state's defaults are evaluated once: what they read is no record of any computation. A
+  // component that declares none (an expanded placement) has nothing to evaluate, and its run
+  // would charge nothing and read nothing, so it is skipped.
+  let state: NxCanonicalValue[] = NO_STATE;
+  if (component.state.length > 0) {
+    const body: Body = { what: "state", module: slot.module, node: NX_IR_NONE, sites: [], component: slot.declaration };
+    state = engine.run(
+      { linked: slot.linked, declaration: slot.declaration, node: component.body }, live.scopeRef(id, true),
+      environmentUnder(live, id, PENDING), EMPTY, at, slot.ns, (context) => engine.bodies.run(body, context, engine),
+    ) as NxCanonicalValue[];
+  }
+  const seeded = engine.seeded(id, state) ?? state;
+  if (seeded.length > 0) {
+    live.writableComponent(id).state = seeded.map(newCell);
+  }
   buildPosition(engine, id, spec, fill);
 }
+
+/** The state of a component that declares none: never written. */
+const NO_STATE: NxCanonicalValue[] = [];
 
 /** The declaration of the authored component named `name`: the entry module's, or the first linked module's that declares one. */
 function componentNamed(engine: Engine, name: string): { linked: LinkedModule; declaration: PreparedDeclaration } | undefined {

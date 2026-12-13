@@ -118,9 +118,10 @@ export declare function runPlain(engine: Engine, id: Id, info: StreamInfo, index
 export declare function propsAt(engine: Engine, id: Id): PropHoles | "whole";
 /**
  * Runs one computation of a component instance's template node and keeps what it gave: a hole,
- * which is one hole run, or the node's literals and child constructions.
+ * which is one hole run, or the node's literals and child constructions. In a `build` an exact
+ * prop is read from the cells with no run ({@link exactProp}).
  */
-export declare function runProp(engine: Engine, id: Id, holes: PropHoles, index: number): void;
+export declare function runProp(engine: Engine, id: Id, holes: PropHoles, index: number, build?: boolean): void;
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
 export declare function propValue(engine: Engine, id: Id, holes: PropHoles, prop: number): NxCanonicalValue;
 /** Binds each emit of a component instance to the handler its hole gave. */
