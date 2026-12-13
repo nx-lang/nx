@@ -2268,7 +2268,7 @@ kept, and nothing was changed in the tree but this file.
 
 ## New Findings Discovered During 2026-12-13 07:07 Verification
 
-### 🔴 Open - RF68 The `Items`-alone contrast requires a batch no decoder accepts
+### 🟡 Fixed - RF68 The `Items`-alone contrast requires a batch no decoder accepts
 - **Severity:** Medium
 - **Confidence:** High for TypeScript (run); High on the code for Rust (read, not run)
 - **Evidence:** The scenario "A folded slot answers for the position it fills" has, since RF55
@@ -2300,8 +2300,29 @@ kept, and nothing was changed in the tree but this file.
   `Placed::Component` writes a splice from `refs_into`, as it does for any other count), and when
   it is fixed add the contrast script with the valid op. If the owner wants it fixed first, it
   goes in before 5.1 so that the baseline holds the valid batch.
+- **Fix:** Spec text only; no engine change. The `Items`-alone sentence is gone from the scenario
+  "A folded slot answers for the position it fills", and task 5.9 no longer lists the contrast as
+  a required script: it says why (one row writes a `LIST_SET` whose value is a list) and that the
+  script is added with the valid op if the defect is fixed in this change. D10 gains *A leaf's
+  `LIST_SET` of a listed body (outside the fold)*, after the worked cases of *Which position a
+  slot answers for*: the defect, its path (`Change::Set` with `refs` of a `Placed::Component`,
+  `compose` of a listed body block of one item), the two decoders that refuse it, that two rows
+  (a splice from `refs_into`) and a whole-property hole (`SET`) are valid, and that the fold keeps
+  the engine's behavior and no golden pins it; the worked case of `Items` alone points to it. Open
+  question 11 asks the owner to fix it in this change or file it separately, recommending a small
+  part of its own before section 5 (before the baseline of 5.1), with the likely fix in both
+  runtimes (take `Set` only when the incoming value is one node, else a splice from `refs_into`,
+  which flattens as with two rows), Rust writing the golden, and a regression script (`Items`
+  alone beside a static sibling with one row and two, applied to the host mirror by both
+  runners). The proposal names the defect as outside the fold and points to the question.
+  Self-checked by the fixer: `flush.rs:1107-1110` writes `Change::Set { value: self.refs(&placed) }`
+  when removed and added are both 1, else a splice from `refs_into`; TypeScript does the same
+  (`flush.ts:1077-1081`); `refs` of `Placed::Component` is `compose(body)` (`place.rs:917-927`),
+  and `compose` returns `Sv::List` for one item when `block_listed` is true (`place.rs:1018-1028`);
+  `refs_into` of `Placed::Component` appends `block_refs` of the body, one entry per item
+  (`place.rs:943-957`); `wire.rs:1129-1131` and `wire.ts:669-671` refuse an empty or list item.
 
-### 🔴 Open - RF69 Small points in the text of RF55 to RF67
+### 🟡 Fixed - RF69 Small points in the text of RF55 to RF67
 - **Severity:** Low
 - **Confidence:** High for (2) to (6), Medium for (1)
 - **Evidence:** (1) *The rerun that RF58's scenario asks for.* The scenario and task 5.9 want
@@ -2344,3 +2365,40 @@ kept, and nothing was changed in the tree but this file.
   level's tnode, aliases and defaults included. (4) Write "fragment scope", and add the fixed
   group to the three lists. (5) Add "at a field that is no sequence" to the worked case. (6) Say
   "no held position for the outer position; the level's body position counts one, as today".
+- **Fix:** (1) The scenario and task 5.9 now name the trigger for `Box`: a page of its own like
+  `Framed` whose `provide` above the `Box` reads a state cell (`env.surface={saved}`) that an event
+  changes, `listed` asserted at the build and after the event, which marks the held record through
+  the provide scope and reruns it. The root function is asserted at the build only, as a separate
+  AND, with the reason (no provide around it, so its held record watches no scope and nothing marks
+  it). (2) Task 5.3 adds Rust's test-only switch (compiled only for tests, `cfg(test)` or a
+  test-only feature `nx-ir-runtime`'s tests enable) set by `session_scripts.rs` from a script's
+  `foldBounds` key in `options` (`levels`, `levelCells`, `levelComputations`), and lists it as
+  test-only in the README's `options` row; task 5.8 has TypeScript's switch as an internal session
+  option the public `SessionOptions` does not list, set by `session-runner.mjs` from the same key;
+  D10's bounds paragraph says the same and points to tasks 5.3 and 5.8, and the bound scenario says
+  how a script lowers the bound. (3) The scenario's `Badge` line says "the same lowered level-cell
+  bound" and that the computation bound is not compared across `Shown` and `Spread`, whose level
+  computations differ; D10's bounds paragraph, the requirement and task 5.3 say the computation
+  test counts every prop hole of each level's tnode, an alias's and a default's included, deciding
+  no alias. (4) The fixed group is evaluated in the level's fragment scope, the one that reads its
+  captures (D10 *Prop entries*, citing `scopeRef(id, false)`; the requirement), and the `LEVEL`
+  test's list for a component instance end adds its fixed group in D10's *Which placements fold*,
+  the requirement and task 5.3 (which now spells out the list for every end kind). (5) D10's worked
+  case and the scenario condition the `if c { <Items … /> }` claim on a field that is no sequence
+  (an element's children), and D10 adds that at an `object+` field position 0 is listed; task 5.9's
+  if-branch script says the same. (6) The realized-item scenario and task 5.9 say no held position
+  is counted for the outer position and the level's body position, the `tr`, counts one in `held`,
+  as under a placement a leaf placed today. Self-checked by the fixer: (1) `rerun_held` runs only
+  when the held computation is marked (`flush.rs:413-418`), and the held run's reads are the
+  provide scopes around the position (`run_held` with `environment_under` and `around_under`,
+  `lean.rs:205-229`; the module comment `lean.rs:5-9`), and it writes `listed` again from `items_of`
+  (`lean.rs:259`); `Framed`'s provide is the constant `env.surface="page"`
+  (`specs/ir-conformance/environment-placed-handlers/main.nx:33`), and `Framed` has a `saved`
+  state cell to read. (2) Scripts already carry `options` read by both runners
+  (`session_scripts.rs:141`; `session-runner.mjs:304`, `limits: script.options`). (3) RF59's
+  verification probe: `Badge` has two plain computations, one an alias, under `Shown` and one under
+  `Spread`. (4) `runProp` evaluates the fixed group in `live.scopeRef(id, false)`
+  (`place.ts:1387-1392`); `PropHoles::computations` counts the group in `plain`
+  (`engine.rs:573-577`). (6) `Census.held` counts template instances and placements held directly
+  at a block position (`lean.rs:52-55`), which the `tr` at the level's body is.
+  `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --strict` passes.

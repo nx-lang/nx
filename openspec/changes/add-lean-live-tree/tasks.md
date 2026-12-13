@@ -132,7 +132,10 @@
       part is in the slot, and the walks' body test holds for it as for `PENDING`.
 - [ ] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image
       (folds, or keeps its slot on a cycle or when the walk's end has `LEVEL` computations or
-      more, counted from the end's tnode or construction, in every build; review RF57: the walk
+      more, counted from the end's tnode or construction, in every build: a template instance's
+      hole computations, value entries and held record, a component instance's prop computations
+      or whole evaluation, fixed group when its tnode has fixed nodes, and held record, a block's
+      one computation or 1 plus a provide's entries; review RF57, RF69: the walk
       follows only bodies held directly that construct a stateless authored component with a
       body, with a visited set; an unresolved,
       abstract or bodyless target, a stateful component and any other body end the walk with a
@@ -152,12 +155,19 @@
       the chain against the per-slot bounds (`0xFF` levels, `0x10000` level cells, `0x80000`
       level computations): store with each folding declaration's fold the sums over its walk from
       itself on (levels, the declared props of every level, aliases included, and the
-      computations of every level after the first, from the body nodes: held record, prop holes
-      or whole evaluation, fixed group), so the test at a placement adds level 0's captures and
+      computations of every level after the first, from the body nodes: held record, every prop
+      hole of the tnode, an alias's and a default's included, or whole evaluation, fixed group),
+      so the test at a placement adds level 0's captures and
       its site's computations to the stored sums, decides no alias and walks no chain (review
       RF57, RF59, RF60); a
       chain past one keeps the outer placement's slot and tests the placement its body makes as a
-      chain of its own. A build that fails between levels, or before the own part, leaves a
+      chain of its own. Add the test-only switch that lowers the three bounds (D10, the bounds
+      paragraph; review RF69): an option compiled only for tests (`cfg(test)` or a test-only
+      feature that `nx-ir-runtime`'s tests enable), set by `session_scripts.rs` from a script's
+      `foldBounds` key in `options` (`levels`, `levelCells`, `levelComputations`), so the Rust
+      runner, which writes the goldens, runs the bound scenario; list `foldBounds` as test-only in
+      `specs/value-stream/README.md`'s `options` row.
+      A build that fails between levels, or before the own part, leaves a
       reserved slot only until the rollback or the caught failure's snapshot removes it; no drop
       has a case for one.
 - [ ] 5.4 Rust `flush.rs` and `tables.rs`: run a slot's computations in the order of the slots they
@@ -225,7 +235,10 @@
       `sameScope`), `CellKind.level = 7` with `n` in the 16-bit index field, a level's
       computations from `0x80000` in `compRef`, the positions of D10's *Which position a slot
       answers for* in `listedOf`, `blockValues` and the leaf readers, the per-slot bounds, and a
-      test-only switch that lowers them for the bound scenario. Copying per part (D10, *Copying a
+      test-only switch that lowers them for the bound scenario: an internal session option that
+      the public `SessionOptions` type does not list, set by `session-runner.mjs` from the same
+      `foldBounds` key of a script's `options` as 5.3's Rust switch.
+      Copying per part (D10, *Copying a
       written slot*): a `generation` on each level and on each instance's and component instance's
       own part; `cloneSlot` copying the shell and the level list shallowly; `writableLevel(id, k)`
       and `writableOwn(id)` as the only ways to write a part, making the shell writable and then
@@ -286,7 +299,9 @@
       with element and `if` bodies; a folded placement as the body of a realized item and as an
       item of a realized list, with an instance end and a for block end: as a realized item's
       whole function body the construction is a leaf's item (`build_item` fills a block) and keeps
-      its fragment, with no held position in the census; as the row body of a `for` whose hole a
+      its fragment, with no held position in the census for the outer position (the level's body
+      position, the `tr`, counts one in `held`, as under a placement a leaf placed today; review
+      RF69); as the row body of a `for` whose hole a
       realized list reads it is held, and the list reads the fragment rebuilt from level 0's
       `Made`, with its position in `held` (review RF67); a stateless root and a
       descriptor in data whose bodies are elements (slots kept). For the positions one slot answers
@@ -300,23 +315,31 @@
       that op and its value against the unfolded golden (review RF66; a value hole holding only
       the leaf writes `SET` of the whole field, since list ops need both lengths at 2 or more, and
       is a check only): a chain of two (`Outer` over `Items`) that
-      ends at a `for` (the value is the node); a folded `Frame` over a stateful component whose
-      body is a `for` (the node); and `Items` alone, as the contrast (a list of one node, as its
-      placement slot's body block gave). For a held position normalized to a sequence of one
-      (review RF58): a folded `Box` held at a field typed `object+` (`Framed`'s at
-      `Panel.children`) and a root function whose result is a sequence and whose body is one
-      folded construction, each with a rerun of the held record (position 0 `listed` true, the
-      body position false). Also a data record placed by a leaf whose field holds
-      `Outer` with one row (`create`, `place.rs:1044`; the field is the node, no replacement
-      needed); a folded `Items` held as the branch of an `if` in a value hole, with one row and
+      ends at a `for` (the value is the node); and a folded `Frame` over a stateful component whose
+      body is a `for` (the node). `Items` alone is not a required script: with one row today's
+      engine writes a `LIST_SET` whose value is a list, which no decoder accepts (D10, *A leaf's
+      `LIST_SET` of a listed body*; review RF68); if open question 11 has the defect fixed in this
+      change, its script is added there with the valid op. For a held position normalized to a
+      sequence of one (review RF58): a folded `Box` held at a field typed `object+` (`Framed`'s at
+      `Panel.children`) on a page of its own whose `provide` above the `Box` reads a state cell
+      (`env.surface={saved}`) that an event changes, so that the event reruns the held record
+      (position 0 `listed` true, the body position false, at the build and after the event); and a
+      root function whose result is a sequence and whose body is one folded construction, at the
+      build only (no provide around it, so nothing reruns its held record; review RF69). Also a
+      data record placed by a leaf whose field holds `Outer` with one row
+      (`create`, `place.rs:1044`; the field is the node, no replacement
+      needed); a folded `Items` held as the branch of an `if` in a value hole at an element's
+      children (a field that is no sequence), with one row and
       with two; and a folded `Items` as a row body whose hole a realized list reads. For the two
       index ranges of a slot's computations (review RF56): a call that drops a folded `Badge`
       whose prop computation is marked and places another folded `Badge` that takes the freed id
       in the same flush (no run of a level computation but its build). Also the per-slot bounds
-      with the test-only lowered bounds, one at a time: levels, level cells and level
-      computations, each just below and just at what a chain counts (the outer placement keeps its
+      with the test-only lowered bounds (`foldBounds`, 5.3 and 5.8), one at a time: levels, level
+      cells and level computations, each just below and just at what a chain counts
+      (the outer placement keeps its
       slot, the inner folds; at the bound the chain folds whole), and `Badge` in `Shown` and in
-      `Spread` under one lowered cell bound (counted alike, by declared props; review RF59); the
+      `Spread` under one lowered cell bound (counted alike, by declared props; review RF59; the
+      computation bound is not compared across them, since their level computations differ); the
       states and reload states of a folded `Cards` over a folded `Card` (an entry per level); a
       folded `Wrap` whose inline `RowData` reads `n`, with `Next` and then `Picked` dispatched,
       for the fixed group (review RF60); and an outer level's prop write that leaves an inner

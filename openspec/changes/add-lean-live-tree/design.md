@@ -278,8 +278,9 @@ abstract or bodyless component. One more test is made where the walk ends, with 
 in every build (review RF57): the end's own part would take its computations from 0 below `LEVEL`
 (*References to a level*), and how many it has is fixed by the program (a template instance's
 hole computations, value entries and held record, from its tnode; a component instance's prop
-computations or whole evaluation and held record, from the construction; a block's one
-computation, or 1 plus a provide block's entries). A declaration whose end has `LEVEL` computations
+computations or whole evaluation, fixed group (when its tnode has fixed nodes) and held record,
+from the construction; a block's one computation, or 1 plus a provide block's entries).
+A declaration whose end has `LEVEL` computations
 or more keeps its slot, as do the declarations whose walk reaches it; a slot with no levels names
 any index, so nothing is ambiguous there and no program fails for it. No program comes near it; the
 test exists so that the bound is a rule and not an assertion. A walk that ends at a target that does
@@ -454,12 +455,16 @@ position each caller asks about is fixed by where it stands:
 - a scope reference names its level (*References to a level*), so `frame_of` and `item_of` answer
   for that level's scope when the reference has one and for the own part's otherwise.
 
-Worked through the cases that differ: with `if c { <Items items={xs} /> }` and `Items` a `for`
-body, the if block reads position 0 of the folded slot, level 0 held, `listed` false, so a list of
-one row writes its node as it did, not a list of one node. A leaf that placed `Outer` over `Items`
+Worked through the cases that differ: with `if c { <Items items={xs} /> }` at a field that is no
+sequence (an element's children) and `Items` a `for` body, the if block reads position 0 of the
+folded slot, level 0 held, `listed` false, so a list of one row writes its node as it did, not a
+list of one node; at a field typed `object+` position 0 is listed, as the `Framed` case below.
+A leaf that placed `Outer` over `Items`
 reads position 1, which is level 1 (`Items`, held, `listed` false); a leaf that placed `Items`
 alone reads position 1, which is the for block, whose own `listed` (true) is what it read as the
-placement slot's body block. A leaf that placed `Frame` over a stateful `Counter` whose body is a
+placement slot's body block (with one row that read carries a defect of today's engine, outside
+the fold: see *A leaf's `LIST_SET` of a listed body*, below).
+A leaf that placed `Frame` over a stateful `Counter` whose body is a
 `for` reads position 1, the component instance held at `Frame`'s body (`listed` false), not the
 `Counter`'s body block. A realized list whose items are a row body `<Items … />` reads position 0
 of each row's content, one value per row, the `Items` fragment, not the rows of the for block. In
@@ -469,6 +474,23 @@ fragment to a sequence of one, so position 0 answers `listed` true, and the `Box
 position 1, answers false, as the held `Box` slot and its body's held `Panel` answered today. A
 root function whose result type is a sequence and whose body is one folded construction is the
 same case through `result`. No value, `listed` flag, item count or op moves.
+
+**A leaf's `LIST_SET` of a listed body (outside the fold; review RF68).** Today's engine has a
+defect on this path, in both runtimes by the code and run in TypeScript, that has nothing to do
+with the fold. When a leaf in a list sink replaces one item of one node with a `Placed::Component`
+whose body is a listed block of one item (`Items` alone, a for block of one row), the counts are
+one and one, so the leaf writes `Change::Set` with `refs` of the incoming item
+(`flush.rs:1107-1110`; `flush.ts` alike), and `refs` of a `Placed::Component` composes the body
+block (`place.rs:917-928`), which `compose` gives as a list of one node because the block is
+listed (`place.rs:1018-1028`). Rust's encoder passes the list through, and the batch has a
+`LIST_SET` whose value is a list, which both decoders refuse ("a list item … is empty or a list":
+`decodeBatch` and `HostMirror.apply`, `packages/value-stream/src/wire.ts`; `wire.rs:1129-1131`).
+With two rows the counts differ, the leaf writes a splice from `refs_into`, which flattens, and the
+batch is valid; with the hole as a whole property the leaf writes `SET` of the field. The fold keeps
+what the engine does here (position 1 of a folded `Items` alone is the for block, as the placement
+slot's body block was), so no scenario or golden of this change pins the invalid op, and the
+`Items`-alone contrast is not a required script of task 5.9. Whether the defect is fixed in this
+change, before section 5, or filed on its own, is open question 11.
 
 **The `Made` each level keeps.** Level 0's `Made` is the one its placement slot holds today, from
 the fragment placed at the outer position: module, declaration, node, template, tnode, `ns`,
@@ -644,7 +666,13 @@ counted). The test at a placement is then a few additions and comparisons: the d
 stored sums, plus level 0's captures (the fragment's capture count) and level 0's computations
 (from the construction's tnode at the site: its held record when the outer position is held, its
 prop hole computations, its fixed group when the tnode has fixed nodes, or its one whole
-evaluation), against the three bounds. It decides no alias and walks no chain, so the 1,000
+evaluation), against the three bounds. The computation test, like the cell test, decides no
+alias: it counts every prop hole of each level's tnode, an alias's and a default's included, as
+`plain` is sized today (`Badge` under `Shown` counts two prop holes with one of them an alias), so
+both runtimes count the same at a site. The two tests differ across sites in one way: the cell
+count is a declaration's declared props wherever it is placed, while the computation count
+follows the construction (`Badge` takes its held record and two prop holes under `Shown`, one
+whole evaluation under `Spread`). It decides no alias and walks no chain, so the 1,000
 `RowView` rows of a page pay one such test each. The placement a kept slot's body makes is tested
 from its own declaration's sums, which are those of the suffix. The test is made there, after level 0's body and depth checks and before the slot
 is reserved: when the chain's levels, level cells or level computations would pass a bound, the
@@ -656,7 +684,13 @@ reason holds here too). That changes the census only. The
 depth of a chain is bounded by the stateless declarations on its acyclic walk and by
 `maxComponentDepth` (100 by default, below the level bound), so no program in the corpus comes
 near these bounds;
-a test-only lowered bound in both runtimes (task 5.8) is the only way a script reaches them.
+a test-only lowered bound in both runtimes (tasks 5.3 and 5.8) is the only way a script reaches
+them. A session script lowers them with a test-only `foldBounds` key of its `options` (`levels`,
+`levelCells`, `levelComputations`, each optional), which the Rust runner (`session_scripts.rs`)
+and the TypeScript runner (`session-runner.mjs`) pass to a switch that only tests reach: in Rust
+an option compiled under `cfg(test)` or a test-only feature that `nx-ir-runtime`'s tests enable,
+in TypeScript an internal option of the session that the public `SessionOptions` type does not
+list. A script without the key runs with the bounds of every build.
 
 **Prop entries.** A prop of a level is a *prop entry*: one record of the level that holds the
 value, its readers and, when the prop has a computation, that computation's record. Today the
@@ -680,7 +714,8 @@ cell and the plain computation are two records. The forms are those of D3a:
   has fixed nodes (`PropHoles.fixed`: its static entries and the constructions inline among its
   children), as each placement slot has one today (`plain[holes.len()]`, `place.rs`, `run_prop`;
   TypeScript `computations = holes + (fixed ? 1 : 0)`, `place.ts`, with no site). It evaluates
-  every fixed node in the level's creating scope, records what it reads, holds one value per fixed
+  every fixed node in the level's fragment scope (the one that reads its captures; TypeScript
+`scopeRef(id, false)`, `place.ts`), records what it reads, holds one value per fixed
   node, and is charged no hole run, since it is no hole. It is the level's computation after its
   prop holes', in that order of running. A prop whose parts include a fixed part (a static entry,
   or a content prop built from static items, inline constructions and items holes) takes those
@@ -1204,6 +1239,19 @@ change its definition and the goldens again).
    cycle or with an end past `LEVEL`, and a placement kept at a per-slot bound. Should the census key be renamed (`keptPlacements`) or dropped? Recommended: keep the key
    and its meaning (placement slots), so the census keys of every script stay comparable and a
    kept slot is still visible.
+11. (D10; review RF68) For the owner: the defect of *A leaf's `LIST_SET` of a listed body* (a leaf
+   in a list sink replacing one item with a `Placed::Component` whose body block is listed and
+   holds one item writes a `LIST_SET` whose value is a list, refused by `decodeBatch`,
+   `HostMirror.apply` and `wire.rs`). Fix it in this change, or file it separately? Recommended:
+   fix it here, as a small part of its own before section 5 (before the baseline of task 5.1), so
+   that the baseline holds valid batches and the contrast script can be written. The likely fix,
+   in both runtimes alike: the leaf's `Change::Set` path is taken only when the incoming item's
+   value is one node, and a replacement whose `refs` would be a list writes a splice from
+   `refs_into`, which flattens, as it does with two rows (or, equally, `Set` takes the one node
+   `refs_into` gives); Rust writes the golden, and a regression session script (`Items` alone
+   replacing `<b>none</b>` beside a static sibling, with one row and with two) is applied to the
+   host mirror by both runners. Filed separately instead, the fold keeps the engine's behavior
+   there and no golden of this change pins it.
 
 ## As built
 
