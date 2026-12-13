@@ -2255,7 +2255,7 @@ function resolveParentHandlers(value, parent, path) {
   if (Array.isArray(value)) {
     return value.map((item, index) => resolveParentHandlers(item, parent, `${path}[${index}]`));
   }
-  if (!isObject(value)) {
+  if (!isObject(value) || !isPlainRecord(value)) {
     return value;
   }
   if (isCanonicalActionHandler(value)) {
@@ -2274,6 +2274,10 @@ function resolveParentHandlers(value, parent, path) {
     output[key] = resolveParentHandlers(item, parent, `${path}.${key}`);
   }
   return output;
+}
+function isPlainRecord(value) {
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 function resolveParentHandlersInProps(props, parent, path) {
   return resolveParentHandlers(props, parent, path);
