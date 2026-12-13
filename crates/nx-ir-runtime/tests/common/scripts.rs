@@ -47,6 +47,9 @@ pub fn code(error: &NxIrRuntimeError) -> Json {
 pub fn options(script: &Json) -> SessionOptions {
     let mut options = SessionOptions::default();
     for (name, value) in script["options"].as_object().into_iter().flatten() {
+        if name == "foldBounds" {
+            continue;
+        }
         let value = value
             .as_u64()
             .unwrap_or_else(|| panic!("option {name} is not a count"));
@@ -65,6 +68,37 @@ pub fn options(script: &Json) -> SessionOptions {
         }
     }
     options
+}
+
+/// The fold bounds a script lowers (`options.foldBounds`, test-only), each one it names.
+pub fn fold_bounds(script: &Json) -> Option<(Option<u32>, Option<u32>, Option<u32>)> {
+    let bounds = script["options"].get("foldBounds")?;
+    for name in bounds.as_object().expect("foldBounds is an object").keys() {
+        assert!(
+            ["levels", "levelCells", "levelComputations"].contains(&name.as_str()),
+            "foldBounds names no bound '{name}'"
+        );
+    }
+    let bound = |name: &str| {
+        bounds
+            .get(name)
+            .and_then(Json::as_u64)
+            .map(|value| value as u32)
+    };
+    Some((
+        bound("levels"),
+        bound("levelCells"),
+        bound("levelComputations"),
+    ))
+}
+
+/// Puts the fold bounds back when a script's run ends, however it ends.
+struct FoldBoundsReset;
+
+impl Drop for FoldBoundsReset {
+    fn drop(&mut self) {
+        nx_ir_runtime::set_fold_bounds(None);
+    }
 }
 
 /// A script's action, in the tagged form, as the host value a dispatch batch carries: types by
@@ -587,6 +621,8 @@ pub fn run_watched(
     let arguments = properties(script.get("arguments"));
     let environment = Environment::root(properties(script.get("environment")));
     let steps = script["steps"].as_array().expect("steps");
+    nx_ir_runtime::set_fold_bounds(fold_bounds(script));
+    let _reset = FoldBoundsReset;
     // A script that undoes a flush starts its session with the undo kept.
     let options = SessionOptions {
         keep_undo: steps.iter().any(|step| step.get("undoFlush").is_some()),

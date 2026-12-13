@@ -97,17 +97,21 @@ A script is one JSON object:
 | `root` | A function or component entrypoint of that module. |
 | `arguments` | The root's arguments by name, as canonical NX values. |
 | `environment` | The root environment values by name, as canonical NX values. |
-| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. One more key is test-only, for the runners alone and no option of a session: `foldBounds`, an object that lowers the per-slot bounds of folded placements (`levels`, `levelCells`, `levelComputations`, each optional), so that a script reaches a chain past one. |
 | `steps` | What the host does after the start, in order. |
 | `census` | Optional. Counts of the session's live tree after the start, which a runner checks against its session's census; a count left out is not checked. |
 
 A step is an object with one member, the step, and optionally `census`, checked as the script's is
 once the step is over. A census names its counts by kind: `root`, `realized` (realized items),
-`components` (component instances, of components that declare state), `placements` (expanded
-placements, of components that declare none), `instances` (template instances), `blocks`, `rows`,
-`slots` (the sum of those seven), `held` (constructions held directly by the slot that owns a block
-position), `valueEntries` (holes marked scalar, held by their instances), `propCells` (the prop
-computations of components and placements) and `aliases` (alias props, which have no computation).
+`components` (component instances, of components that declare state), `placements` (the
+placement slots kept, of components that declare none: a stateless root, descriptors in data, the
+declarations on a cycle or whose fold walk ends at an own part with too many computations, and a
+placement kept at a per-slot bound), `instances` (template instances), `blocks`, `rows`, `slots`
+(the sum of those seven), `folded` (folded placements: the levels the slots hold, which are no
+slots), `held` (held positions: the constructions held directly at a block position, a level's
+among them), `valueEntries` (holes marked scalar, held by their instances), `propCells` (the prop
+computations of components, placements and levels) and `aliases` (alias props, which have no
+computation).
 The counts are the ones the scenarios of the reactive runtime's lean live tree state, written by hand.
 
 | Step | Meaning |

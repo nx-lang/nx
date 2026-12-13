@@ -111,6 +111,39 @@ impl Default for FoldBounds {
     }
 }
 
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    /// The bounds a test lowered for the calls this thread makes (`foldBounds`).
+    static FOLD_BOUNDS: Cell<Option<FoldBounds>> = const { Cell::new(None) };
+}
+
+impl FoldBounds {
+    /// The bounds of a call: those of every build, or what a test lowered them to.
+    fn current() -> FoldBounds {
+        #[cfg(feature = "test-hooks")]
+        if let Some(bounds) = FOLD_BOUNDS.with(Cell::get) {
+            return bounds;
+        }
+        FoldBounds::default()
+    }
+}
+
+/// Lowers the fold bounds of the calls this thread makes from here on, each one given (`levels`,
+/// level cells, level computations), the others as in every build; `None` puts them back. Only
+/// the session scripts' `foldBounds` reach it.
+#[cfg(feature = "test-hooks")]
+pub fn set_fold_bounds(bounds: Option<(Option<u32>, Option<u32>, Option<u32>)>) {
+    let bounds = bounds.map(|(levels, cells, comps)| {
+        let every = FoldBounds::default();
+        FoldBounds {
+            levels: levels.unwrap_or(every.levels),
+            cells: cells.unwrap_or(every.cells),
+            comps: comps.unwrap_or(every.comps),
+        }
+    });
+    FOLD_BOUNDS.with(|found| found.set(bounds));
+}
+
 /// One step of the fold walk from a declaration's body.
 enum FoldStep {
     /// The body is a construction of a stateless authored component that may fold, made at
@@ -1334,7 +1367,7 @@ impl<'p> Engine<'p> {
             links: RefCell::new(Vec::new()),
             placing: RefCell::new(Vec::new()),
             holding: RefCell::new(None),
-            fold_bounds: FoldBounds::default(),
+            fold_bounds: FoldBounds::current(),
             seed: RefCell::new(None),
             fresh: Cell::new(false),
             reload: RefCell::new(None),
