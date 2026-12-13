@@ -1461,9 +1461,9 @@ class Session<R> implements NxSession<R> {
         session.#undisposed();
         return censusOf(session.#now.live);
       },
-      exactReads(session: Session<unknown>): number {
+      deferredRuns(session: Session<unknown>): number {
         session.#undisposed();
-        return session.#engine.exactReads;
+        return session.#engine.deferredRuns;
       },
       identity(session: Session<unknown>): NxSessionIdentity {
         session.#undisposed();
@@ -1531,8 +1531,8 @@ export const sessionInternals = metered
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => Session.internals!.setLimits(session as Session<unknown>, limits),
     liveItems: (session: NxSession<unknown>): number => Session.internals!.liveItems(session as Session<unknown>),
     census: (session: NxSession<unknown>): Census => Session.internals!.census(session as Session<unknown>),
-    /** How many exact reads the session's engine has counted: runs deferred and charged with none made, and the like. */
-    exactReads: (session: NxSession<unknown>): number => Session.internals!.exactReads(session as Session<unknown>),
+    /** How many runs the session's engine deferred and charged with none made (part C3). */
+    deferredRuns: (session: NxSession<unknown>): number => Session.internals!.deferredRuns(session as Session<unknown>),
     identity: (session: NxSession<unknown>): NxSessionIdentity => Session.internals!.identity(session as Session<unknown>),
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,

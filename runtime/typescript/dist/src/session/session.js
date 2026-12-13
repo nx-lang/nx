@@ -1213,9 +1213,9 @@ class Session {
                 session.#undisposed();
                 return censusOf(session.#now.live);
             },
-            exactReads(session) {
+            deferredRuns(session) {
                 session.#undisposed();
-                return session.#engine.exactReads;
+                return session.#engine.deferredRuns;
             },
             identity(session) {
                 session.#undisposed();
@@ -1250,8 +1250,8 @@ export const sessionInternals = metered
         setLimits: (session, limits) => Session.internals.setLimits(session, limits),
         liveItems: (session) => Session.internals.liveItems(session),
         census: (session) => Session.internals.census(session),
-        /** How many exact reads the session's engine has counted: runs deferred and charged with none made, and the like. */
-        exactReads: (session) => Session.internals.exactReads(session),
+        /** How many runs the session's engine deferred and charged with none made (part C3). */
+        deferredRuns: (session) => Session.internals.deferredRuns(session),
         identity: (session) => Session.internals.identity(session),
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,

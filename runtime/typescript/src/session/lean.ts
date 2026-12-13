@@ -20,7 +20,7 @@ import { NX_IR_NONE, admitsEmpty, fail, nodeKinds, type PreparedDeclaration } fr
 import type { LinkedModule } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, type Sv } from "./commit.js";
-import { Class, internal, onlyHole, sameWritten, type Engine, type HoleInfo, type PropHoles, type StreamInfo } from "./engine.js";
+import { Class, internal, onlyHole, sameWritten, type Engine, type HoleInfo, type PropHoles, type Reads, type StreamInfo } from "./engine.js";
 import { carry, keptMade, listOps, release, type Change } from "./flush.js";
 import { compRef } from "./journal.js";
 import {
@@ -91,11 +91,12 @@ export function buildPosition(engine: Engine, parent: At, spec: Spec, fill: (eng
     // A level's body: once a held construction there gave its derived `Made`, every later one is
     // placed from it, with no fragment (D10, *The `Made` each level keeps*).
     const body = (live.level(parent) ?? internal("A level is gone.")).info.body;
+    const mark = metered && body !== undefined ? engine.checkMark() : undefined;
     if (
       body !== undefined && body.node === spec.node && body.linked === spec.linked && engine.bodies === irBodies
       && engine.heldBody(spec.linked, spec.node, parent, below)
     ) {
-      return holdBody(engine, parent, owner, spec, within, body);
+      return holdBody(engine, parent, owner, spec, within, body, below, mark);
     }
   }
   const value = runHeld(engine, parent, below, spec.linked, spec.declaration, spec.node, spec.ctx, within);
@@ -146,8 +147,23 @@ export function buildPosition(engine: Engine, parent: At, spec: Spec, fill: (eng
  * `Made`, `body`: what {@link buildPosition} does with the fragment that `Made` gives, which the
  * leaf's run would make with no run, read nothing for and keep none of, at a position that is no list.
  */
-function holdBody(engine: Engine, parent: At, owner: Id, spec: Spec, within: Site | undefined, body: Made): Id {
+function holdBody(
+  engine: Engine, parent: At, owner: Id, spec: Spec, within: Site | undefined, body: Made, below: At,
+  mark: { readonly memo: unknown; readonly reads: Reads } | undefined,
+): Id {
   const live = engine.live;
+  if (metered) {
+    // The metered build checks the shortcut as `runHeld` checks a fragment made with no run: the
+    // leaf's run gives the fragment `body` gives at this position, with the same reads and kept
+    // results (review RF73), and counts it among the held fragments made with no run.
+    engine.heldFragments += 1;
+    if (mark !== undefined) {
+      const scope = live.scopeRefAt(parent, true);
+      const made = madeFragment(body, body.creator === BODY ? scope : body.creator);
+      engine.recheck(mark, "fragments", made, () =>
+        runLeaf(engine, parent, below, scope, aroundUnder(live, parent, below), spec.linked, spec.declaration, spec.node, spec.ctx, within));
+    }
+  }
   const reads = engine.reads;
   engine.countItems(1);
   const held = engine.shareHeld({ comp: NO_COMP, value: undefined, ctx: spec.ctx, listed: false, within, linked: spec.linked, declaration: spec.declaration });
@@ -291,12 +307,17 @@ export function heldValue(live: Live, at: At): NxCanonicalValue | undefined {
     return held?.value;
   }
   const made = live.madeAt(at) ?? internal("A held position has no construction.");
+  return madeFragment(made, creatorAt(live, at, made));
+}
+
+/** The fragment `made` gives again with `creator` as its scope ({@link heldValue}). */
+function madeFragment(made: Made, creator: ScopeRef | undefined): NxCanonicalValue {
   const image = made.linked.module.artifact;
   const entry = image.entry("nodes", made.node);
   const typeName = entry[0] === nodeKinds.unionCase ? `${image.string(entry[2]!)}.${image.string(entry[3]!)}` : image.string(entry[2]!);
   return new NxFragment(
     made.linked, made.declaration, 0, made.node, made.template, made.tnode, typeName, made.isData, EMPTY_FRAME, made.around, made.environment,
-    EMPTY_FRAME, made.tnode !== 0 ? made.ns : undefined, undefined, creatorAt(live, at, made), true,
+    EMPTY_FRAME, made.tnode !== 0 ? made.ns : undefined, undefined, creator, true,
   ).value;
 }
 

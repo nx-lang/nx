@@ -177,8 +177,8 @@ export declare const sessionInternals: {
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits) => void;
     liveItems: (session: NxSession<unknown>) => number;
     census: (session: NxSession<unknown>) => Census;
-    /** How many exact reads the session's engine has counted: runs deferred and charged with none made, and the like. */
-    exactReads: (session: NxSession<unknown>) => number;
+    /** How many runs the session's engine deferred and charged with none made (part C3). */
+    deferredRuns: (session: NxSession<unknown>) => number;
     identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;

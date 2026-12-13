@@ -954,6 +954,8 @@ export class Engine {
     exactReads = 0;
     /** How many held constructions' fragments were made with no run ({@link heldFragment}), counted as {@link exactReads} is. */
     heldFragments = 0;
+    /** How many runs a write deferred and a flush charged with none made (`chargeDeferred`), counted as {@link exactReads} is. */
+    deferredRuns = 0;
     /**
      * The construction being placed to be held directly at a block position: its parent and what the
      * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).

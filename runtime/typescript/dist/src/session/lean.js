@@ -20,7 +20,7 @@ import { SV_ABSENT, SV_EMPTY } from "./commit.js";
 import { Class, internal, onlyHole, sameWritten } from "./engine.js";
 import { carry, keptMade, listOps, release } from "./flush.js";
 import { compRef } from "./journal.js";
-import { creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
+import { BODY, creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
 import { NO_SITE, holeSite } from "./meter.js";
 import { fillLeaf, holeCtx, holdPlaced, itemsOf, newBlock, place, placeBody } from "./place.js";
 import { INEXACT } from "./static-reads.js";
@@ -80,9 +80,10 @@ export function buildPosition(engine, parent, spec, fill) {
         // A level's body: once a held construction there gave its derived `Made`, every later one is
         // placed from it, with no fragment (D10, *The `Made` each level keeps*).
         const body = (live.level(parent) ?? internal("A level is gone.")).info.body;
+        const mark = metered && body !== undefined ? engine.checkMark() : undefined;
         if (body !== undefined && body.node === spec.node && body.linked === spec.linked && engine.bodies === irBodies
             && engine.heldBody(spec.linked, spec.node, parent, below)) {
-            return holdBody(engine, parent, owner, spec, within, body);
+            return holdBody(engine, parent, owner, spec, within, body, below, mark);
         }
     }
     const value = runHeld(engine, parent, below, spec.linked, spec.declaration, spec.node, spec.ctx, within);
@@ -133,8 +134,19 @@ export function buildPosition(engine, parent, spec, fill) {
  * `Made`, `body`: what {@link buildPosition} does with the fragment that `Made` gives, which the
  * leaf's run would make with no run, read nothing for and keep none of, at a position that is no list.
  */
-function holdBody(engine, parent, owner, spec, within, body) {
+function holdBody(engine, parent, owner, spec, within, body, below, mark) {
     const live = engine.live;
+    if (metered) {
+        // The metered build checks the shortcut as `runHeld` checks a fragment made with no run: the
+        // leaf's run gives the fragment `body` gives at this position, with the same reads and kept
+        // results (review RF73), and counts it among the held fragments made with no run.
+        engine.heldFragments += 1;
+        if (mark !== undefined) {
+            const scope = live.scopeRefAt(parent, true);
+            const made = madeFragment(body, body.creator === BODY ? scope : body.creator);
+            engine.recheck(mark, "fragments", made, () => runLeaf(engine, parent, below, scope, aroundUnder(live, parent, below), spec.linked, spec.declaration, spec.node, spec.ctx, within));
+        }
+    }
     const reads = engine.reads;
     engine.countItems(1);
     const held = engine.shareHeld({ comp: NO_COMP, value: undefined, ctx: spec.ctx, listed: false, within, linked: spec.linked, declaration: spec.declaration });
@@ -261,10 +273,14 @@ export function heldValue(live, at) {
         return held?.value;
     }
     const made = live.madeAt(at) ?? internal("A held position has no construction.");
+    return madeFragment(made, creatorAt(live, at, made));
+}
+/** The fragment `made` gives again with `creator` as its scope ({@link heldValue}). */
+function madeFragment(made, creator) {
     const image = made.linked.module.artifact;
     const entry = image.entry("nodes", made.node);
     const typeName = entry[0] === nodeKinds.unionCase ? `${image.string(entry[2])}.${image.string(entry[3])}` : image.string(entry[2]);
-    return new NxFragment(made.linked, made.declaration, 0, made.node, made.template, made.tnode, typeName, made.isData, EMPTY_FRAME, made.around, made.environment, EMPTY_FRAME, made.tnode !== 0 ? made.ns : undefined, undefined, creatorAt(live, at, made), true).value;
+    return new NxFragment(made.linked, made.declaration, 0, made.node, made.template, made.tnode, typeName, made.isData, EMPTY_FRAME, made.around, made.environment, EMPTY_FRAME, made.tnode !== 0 ? made.ns : undefined, undefined, creator, true).value;
 }
 /** The frame and stamps of a fragment made again: empty, as a held construction's. */
 const EMPTY_FRAME = [];

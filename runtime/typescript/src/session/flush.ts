@@ -319,6 +319,7 @@ export function chargeDeferred(engine: Engine): void {
     }
     if (metered) {
       engine.exactReads += 1;
+      engine.deferredRuns += 1;
     }
   }
 }
