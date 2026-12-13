@@ -116,7 +116,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn new_block(&self, parent: Id, spec: Spec) -> Id {
         self.live.borrow_mut().build_into(
             parent,
-            Kind::Block(Box::new(Block {
+            Kind::Block(Arc::new(Block {
                 module: spec.module,
                 declaration: spec.declaration,
                 node: spec.node,
@@ -1336,7 +1336,7 @@ impl<'p> Engine<'p> {
         let made = self.made(machine, fragment, key.3)?;
         let id = self.live.borrow_mut().build_into(
             owner,
-            Kind::Instance(Box::new(Instance {
+            Kind::Instance(Arc::new(Instance {
                 made,
                 key,
                 stream: Arc::clone(stream),
@@ -1909,7 +1909,7 @@ impl<'p> Engine<'p> {
             let id = self
                 .live
                 .borrow_mut()
-                .build_into(owner, Kind::Component(Box::new(built)));
+                .build_into(owner, Kind::Component(Arc::new(built)));
             if id != owner {
                 self.number(id, owner);
             }

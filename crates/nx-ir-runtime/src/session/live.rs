@@ -503,10 +503,12 @@ pub(crate) enum Kind {
     /// A slot that holds levels and has no own part yet, while its chain is being built.
     Reserved,
     Root(Root),
-    Realized(Box<Realized>),
-    Component(Box<Component>),
-    Instance(Box<Instance>),
-    Block(Box<Block>),
+    // The own parts a slot can share with a copy of it: a write of the slot's shell or of one of
+    // its levels copies none of them (D10, *Copying a written slot*).
+    Realized(Arc<Realized>),
+    Component(Arc<Component>),
+    Instance(Arc<Instance>),
+    Block(Arc<Block>),
     Row(Box<Row>),
 }
 
@@ -968,7 +970,7 @@ impl Live {
 
     pub(crate) fn block_mut(&mut self, id: Id) -> Option<&mut Block> {
         match &mut self.get_mut(id)?.kind {
-            Kind::Block(block) => Some(block),
+            Kind::Block(block) => Some(Arc::make_mut(block)),
             _ => None,
         }
     }
@@ -982,7 +984,7 @@ impl Live {
 
     pub(crate) fn instance_mut(&mut self, id: Id) -> Option<&mut Instance> {
         match &mut self.get_mut(id)?.kind {
-            Kind::Instance(instance) => Some(instance),
+            Kind::Instance(instance) => Some(Arc::make_mut(instance)),
             _ => None,
         }
     }
@@ -996,7 +998,7 @@ impl Live {
 
     pub(crate) fn component_mut(&mut self, id: Id) -> Option<&mut Component> {
         match &mut self.get_mut(id)?.kind {
-            Kind::Component(component) => Some(component),
+            Kind::Component(component) => Some(Arc::make_mut(component)),
             _ => None,
         }
     }
@@ -1024,7 +1026,7 @@ impl Live {
 
     pub(crate) fn realized_mut(&mut self, id: Id) -> Option<&mut Realized> {
         match &mut self.get_mut(id)?.kind {
-            Kind::Realized(realized) => Some(realized),
+            Kind::Realized(realized) => Some(Arc::make_mut(realized)),
             _ => None,
         }
     }
@@ -1145,8 +1147,8 @@ impl Live {
             return self.level_mut(at)?.component.made.as_mut();
         }
         match &mut self.get_mut(at.id)?.kind {
-            Kind::Instance(instance) => Some(&mut instance.made),
-            Kind::Component(component) => component.made.as_mut(),
+            Kind::Instance(instance) => Some(&mut Arc::make_mut(instance).made),
+            Kind::Component(component) => Arc::make_mut(component).made.as_mut(),
             _ => None,
         }
     }
@@ -1198,9 +1200,9 @@ impl Live {
         match &mut slot.kind {
             Kind::Root(root) => root.child = child,
             Kind::Row(row) => row.body = child,
-            Kind::Component(component) => component.body = child,
-            Kind::Realized(realized) => realized.body = child,
-            Kind::Block(block) => match &mut block.kind {
+            Kind::Component(component) => Arc::make_mut(component).body = child,
+            Kind::Realized(realized) => Arc::make_mut(realized).body = child,
+            Kind::Block(block) => match &mut Arc::make_mut(block).kind {
                 BlockKind::If { body, .. } | BlockKind::Provide { body, .. } => *body = child,
                 _ => {}
             },
@@ -1258,8 +1260,8 @@ impl Live {
             return self.level_mut(at)?.component.held.as_deref_mut();
         }
         match &mut self.get_mut(at.id)?.kind {
-            Kind::Instance(instance) => instance.held.as_deref_mut(),
-            Kind::Component(component) => component.held.as_deref_mut(),
+            Kind::Instance(instance) => Arc::make_mut(instance).held.as_deref_mut(),
+            Kind::Component(component) => Arc::make_mut(component).held.as_deref_mut(),
             _ => None,
         }
     }
@@ -1476,14 +1478,18 @@ impl Live {
             };
         }
         match &mut self.get_mut(at.slot)?.kind {
-            Kind::Block(block) => match (&mut block.kind, at.index) {
-                (_, 0) => Some(&mut block.comp),
-                (BlockKind::Provide { comps, .. }, index) => {
-                    comps.get_mut((index as usize).saturating_sub(1))
+            Kind::Block(block) => {
+                let block = Arc::make_mut(block);
+                match (&mut block.kind, at.index) {
+                    (_, 0) => Some(&mut block.comp),
+                    (BlockKind::Provide { comps, .. }, index) => {
+                        comps.get_mut((index as usize).saturating_sub(1))
+                    }
+                    _ => None,
                 }
-                _ => None,
-            },
+            }
             Kind::Instance(instance) => {
+                let instance = Arc::make_mut(instance);
                 let index = at.index as usize;
                 let plain = instance.plain.len();
                 let entries = plain.saturating_add(instance.entries.len());
@@ -1501,6 +1507,7 @@ impl Live {
                 }
             }
             Kind::Component(component) => {
+                let component = Arc::make_mut(component);
                 let index = at.index as usize;
                 if index < component.plain.len() {
                     component.plain.get_mut(index).map(|plain| &mut plain.comp)
@@ -1510,7 +1517,7 @@ impl Live {
                     None
                 }
             }
-            Kind::Realized(realized) if at.index == 0 => Some(&mut realized.comp),
+            Kind::Realized(realized) if at.index == 0 => Some(&mut Arc::make_mut(realized).comp),
             _ => None,
         }
     }

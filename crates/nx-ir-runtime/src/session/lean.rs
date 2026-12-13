@@ -219,8 +219,10 @@ impl<'p> Engine<'p> {
             level.component.held = Some(Box::new(held));
         } else if let Some(slot) = live.get_mut(at.id) {
             match &mut slot.kind {
-                Kind::Instance(instance) => instance.held = Some(Box::new(held)),
-                Kind::Component(component) => component.held = Some(Box::new(held)),
+                Kind::Instance(instance) => Arc::make_mut(instance).held = Some(Box::new(held)),
+                Kind::Component(component) => {
+                    Arc::make_mut(component).held = Some(Box::new(held));
+                }
                 _ => {}
             }
         }

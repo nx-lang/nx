@@ -950,7 +950,7 @@ impl<'p> Engine<'p> {
         let hash = key.hash;
         let slot = self.live.borrow_mut().insert(
             Some(element.instance),
-            Kind::Realized(Box::new(Realized {
+            Kind::Realized(Arc::new(Realized {
                 item: item_id,
                 tnode: element.tnode,
                 node: element.node,
@@ -1786,7 +1786,7 @@ impl<'p> Engine<'p> {
         };
         let slot = self.live.borrow_mut().insert(
             Some(element.instance),
-            Kind::Realized(Box::new(Realized {
+            Kind::Realized(Arc::new(Realized {
                 item: seed.item,
                 tnode: element.tnode,
                 node: element.node,

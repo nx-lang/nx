@@ -1630,7 +1630,7 @@ impl<'p> Engine<'p> {
         }
         match slot.kind {
             Kind::Root(_) | Kind::Reserved => {}
-            Kind::Realized(realized) => self.drop_realized(id, *realized),
+            Kind::Realized(realized) => self.drop_realized(id, Arc::unwrap_or_clone(realized)),
             Kind::Row(row) => {
                 self.items_gone(1);
                 if let Some(body) = row.body {
@@ -1708,22 +1708,22 @@ impl<'p> Engine<'p> {
                     }
                 }
                 // The items of its elements are released with it, before its nodes are freed.
-                for (_, item) in instance.realized {
-                    self.drop_slot(item, true);
+                for (_, item) in instance.realized.iter() {
+                    self.drop_slot(*item, true);
                 }
             }
             Kind::Block(block) => {
                 self.forget(CompRef { slot: id, index: 0 }, &block.comp);
-                match block.kind {
+                match &block.kind {
                     BlockKind::Leaf { items } => {
                         self.items_gone(items.len() as u64);
-                        for item in &items {
+                        for item in items {
                             self.drop_placed(&item.placed, top);
                         }
                     }
                     BlockKind::If { body, .. } => {
                         if let Some(body) = body {
-                            self.drop_slot(body, top);
+                            self.drop_slot(*body, top);
                         }
                     }
                     BlockKind::Provide { comps, body, .. } => {
@@ -1737,17 +1737,17 @@ impl<'p> Engine<'p> {
                             );
                         }
                         if let Some(body) = body {
-                            self.drop_slot(body, top);
+                            self.drop_slot(*body, top);
                         }
                     }
                     BlockKind::For { rows } => {
                         for row in rows {
-                            self.drop_slot(row, top);
+                            self.drop_slot(*row, top);
                         }
                     }
                     BlockKind::Seq { elements } => {
                         for element in elements {
-                            self.drop_slot(element, top);
+                            self.drop_slot(*element, top);
                         }
                     }
                 }
