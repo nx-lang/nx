@@ -2309,8 +2309,9 @@ replayed stress script ends with the `engine` limit (each is compared with Rust'
 of those names `maxStackBytes`). The scripts that raise
 `maxStackBytes` in Rust (`tree`, `statefulTree`, `ifTree`, `viaStateful`, `loop`, `cycle`, `front`,
 which end at `maxComponentDepth` in both runtimes, and `session-audit`'s `Linked.nesting`, which
-ends at `maxValueNesting`) give the same outcome in TypeScript. The one `engine` outcome the review
-found was RF72's endless walk, now fixed.
+ends at `maxValueNesting`) give the same outcome in TypeScript. The review found two `engine`
+outcomes, both now fixed: RF72's endless walk, and RF77's, the same walk entering a handler in a
+descriptor's prop (`Described` pins it).
 
 **The `/undo` difference of the replay (RF75).** The runner's model was wrong, not the engine:
 after an `undoFlush` that undoes a reload the session holds no undo (D6), and the state a later

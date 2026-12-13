@@ -13,6 +13,7 @@
   "files": [
     "dist",
     "!dist/test",
+    "!dist/src/session/index.readable.js",
     "README.md"
   ],
   "exports": {

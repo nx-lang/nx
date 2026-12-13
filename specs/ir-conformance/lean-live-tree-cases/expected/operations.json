@@ -1,5 +1,13 @@
 {
   "counts": {
+    "main.nx::CapturedProp": {
+      "batches": [],
+      "initial": 39
+    },
+    "main.nx::Carried": {
+      "batches": [],
+      "initial": 21
+    },
     "main.nx::Compared": {
       "batches": [],
       "initial": 38
@@ -23,6 +31,18 @@
     "main.nx::Failing": {
       "batches": [],
       "initial": 86
+    },
+    "main.nx::HeldDescriptor": {
+      "batches": [],
+      "initial": 58
+    },
+    "main.nx::HeldItems": {
+      "batches": [],
+      "initial": 49
+    },
+    "main.nx::KeyedHeld": {
+      "batches": [],
+      "initial": 156
     },
     "main.nx::Namespaced": {
       "batches": [],

@@ -194,6 +194,8 @@
         "hot-reload",
         "hot-reload.v2",
         "keys",
+        "lean-live-tree-cases",
+        "lean-live-tree-cases.v2",
         "parameter-defaults",
         "ranges"
       ],
@@ -1484,6 +1486,8 @@
         "hot-reload",
         "hot-reload.v2",
         "lean-live-tree",
+        "lean-live-tree-cases",
+        "lean-live-tree-cases.v2",
         "lean-live-tree.v2",
         "realized-items"
       ],

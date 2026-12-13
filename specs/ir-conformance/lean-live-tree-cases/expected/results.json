@@ -1,4 +1,55 @@
 {
+  "main.nx::CapturedProp": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Bump",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Label",
+          "text": "p 1 got 0"
+        },
+        {
+          "$type": "Mid",
+          "onSet": {
+            "$type": "ActionHandler",
+            "action": "Mid.Set",
+            "token": "h1-2"
+          },
+          "p": 1
+        }
+      ]
+    }
+  },
+  "main.nx::Carried": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Maker",
+          "onGive": {
+            "$type": "ActionHandler",
+            "action": "Maker.Give",
+            "token": "h1-1"
+          },
+          "tag": "a"
+        },
+        {
+          "$type": "b",
+          "content": "none"
+        }
+      ]
+    }
+  },
   "main.nx::Compared": {
     "batches": [],
     "initial": {
@@ -317,6 +368,157 @@
         {
           "$type": "Shows",
           "q": 12
+        }
+      ]
+    }
+  },
+  "main.nx::HeldDescriptor": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Show",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Label",
+          "text": "n 0"
+        },
+        {
+          "$type": "Btn",
+          "label": "held",
+          "onGo": {
+            "$type": "ActionHandler",
+            "action": "Btn.Go",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Btn2",
+            "label": "chain",
+            "onGo": {
+              "$type": "ActionHandler",
+              "action": "Btn2.Go",
+              "token": "h1-3"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::HeldItems": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Label",
+          "text": "n 0"
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "HeldRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Btn",
+              "label": "s1",
+              "onGo": {
+                "$type": "ActionHandler",
+                "action": "Btn.Go",
+                "token": "h1-1"
+              }
+            },
+            {
+              "$type": "Holding",
+              "content": {
+                "$type": "Btn2",
+                "label": "s2",
+                "onGo": {
+                  "$type": "ActionHandler",
+                  "action": "Btn2.Go",
+                  "token": "h1-2"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "main.nx::KeyedHeld": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Reverse",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Fewer",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Label",
+          "text": "sel 0"
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Val",
+            "label": "row 1",
+            "onSet": {
+              "$type": "ActionHandler",
+              "action": "Val.Set",
+              "token": "h1-3"
+            }
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Val",
+            "label": "row 2",
+            "onSet": {
+              "$type": "ActionHandler",
+              "action": "Val.Set",
+              "token": "h1-4"
+            }
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Val",
+            "label": "row 3",
+            "onSet": {
+              "$type": "ActionHandler",
+              "action": "Val.Set",
+              "token": "h1-5"
+            }
+          }
         }
       ]
     }

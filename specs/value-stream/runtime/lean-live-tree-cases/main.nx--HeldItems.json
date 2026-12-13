@@ -1,0 +1,90 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree-cases",
+  "root": "HeldItems",
+  "steps": [
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 1,
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

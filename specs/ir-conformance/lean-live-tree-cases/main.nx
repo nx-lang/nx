@@ -211,3 +211,95 @@ component <Splitting /> = {
     {for row in make(1, rows) key row.id { <tr><SplitTop v={row.id + n} /><JoinTop v={row.id} /></tr> }}
   </table>
 }
+
+// RF79's shapes of a component descriptor placed from data, whose handlers run against the
+// instance whose body wrote them (RF81). Each handler here has a live owner when it runs (RF80).
+// Held in state by defaults, placed at once and a second time under an `if`, alone and as a chain
+// (`Btn2` over `Btn`) inside `Holding`.
+component <Btn2 label:string emits { Go { } } /> = { <Btn label={label + "2"} onGo=<Btn2.Go /> /> }
+
+component <HeldDescriptor /> = {
+  state {
+    n:int = 0
+    show:boolean = false
+    held:object = <Btn label="held" onGo=<State.Update n={n + 1} /> />
+    chained:object = <Holding content={<Btn2 label="chain" onGo=<State.Update n={n + 100} /> />} />
+  }
+  <div>
+    <Command label="Show" onTapped=<State.Update show={!show} /> />
+    <Label text={"n " + n} />
+    {held}
+    {if show { held }}
+    {chained}
+  </div>
+}
+
+// In keyed rows, reversed and replaced, with a handler that captures its row.
+component <Val label:string emits { Set { v:int } } /> = { <Command label={label} onTapped=<Val.Set v=7 /> /> }
+
+let reversed(rows?:RowData+): RowData* = { for row, i in rows { for other, j in rows { if i + j + 1 == 3 { other } } } }
+
+component <KeyedHeld /> = {
+  state { sel:int = 0 table:Table = <Table rows={make(1, 3)} /> }
+  <div>
+    <Command label="Reverse" onTapped=<State.Update table=<Table rows={reversed(table.rows)} /> /> />
+    <Command label="Fewer" onTapped=<State.Update table=<Table rows={make(2, 2)} /> /> />
+    <Label text={"sel " + sel} />
+    {for row in table.rows key row.id {
+      <Holding content={<Val label={row.label} onSet=<State.Update sel={row.id * 10 + action.v} /> />} />
+    }}
+  </div>
+}
+
+// A handler that captures a prop by value, in a descriptor whose writer's prop changes.
+component <Mid p:int emits { Set { v:int } } /> = { <Holding content={<Btn label="mid" onGo=<Mid.Set v={p} /> />} /> }
+
+component <CapturedProp /> = {
+  state { p:int = 1 got:int = 0 }
+  <div>
+    <Command label="Bump" onTapped=<State.Update p={p + 1} /> />
+    <Label text={"p " + p + " got " + got} />
+    <Mid p={p} onSet=<State.Update got={action.v} /> />
+  </div>
+}
+
+// A descriptor a child's body wrote, carried to the parent's state by an emit and placed there:
+// its handler patches the child.
+component <Emitter what:object emits { Give { what:object } } /> = {
+  <Command label="Pass" onTapped=<Emitter.Give what={what} /> />
+}
+
+component <Maker tag:string emits { Give { what:object } } /> = {
+  state { k:int = 0 }
+  <p>
+    <Label text={tag + " k " + k} />
+    <Emitter
+      what={<Btn label={"of " + tag} onGo=<State.Update k={k + 1} /> />}
+      onGive=<Maker.Give what={action.what} />
+    />
+  </p>
+}
+
+component <Carried /> = {
+  state { got:object = <b>none</b> }
+  <div>
+    <Maker tag="a" onGive=<State.Update got={action.what} /> />
+    {got}
+  </div>
+}
+
+// Realized items fed from a state-held descriptor and a `Holding` of a chain.
+external component <List ItemsSource?:object+ ItemTemplate?:<function Item:object />: object />
+
+let <HeldRow Item:object />: object = <Holding content={Item} />
+
+component <HeldItems /> = {
+  state { n:int = 0 held:object = <Btn label="s1" onGo=<State.Update n={n + 1} /> /> }
+  <div>
+    <Label text={"n " + n} />
+    <List
+      ItemsSource={held <Holding content={<Btn2 label="s2" onGo=<State.Update n={n + 100} /> />} />}
+      ItemTemplate={HeldRow}
+    />
+  </div>
+}

@@ -54,6 +54,31 @@
       "module": "main.nx",
       "component": "Splitting",
       "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "HeldDescriptor",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "KeyedHeld",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "CapturedProp",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Carried",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "HeldItems",
+      "batches": []
     }
   ]
 }

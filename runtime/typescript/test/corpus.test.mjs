@@ -59,6 +59,12 @@ function stableJson(value) {
   if (Array.isArray(value)) {
     return `[${value.map(stableJson).join(",")}]`;
   }
+  if (value !== null && typeof value === "object" && value.$nxKind === "actionHandler") {
+    // A handler held in state (RF81): its module and declaration are the linked program, which
+    // refers to itself, so it is written by what names it and what it captured.
+    const { component, emit, owner, node, body, captured } = value;
+    return `handler${stableJson({ component, emit, owner: owner ?? null, node, body, captured })}`;
+  }
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value)
       .sort(([left], [right]) => left.localeCompare(right))

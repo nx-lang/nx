@@ -1212,6 +1212,17 @@ with `nx-ir-resource-limit` naming `maxCallDepth`.
   search={action.searchString} /> />` and the host dispatches its token
 - **THEN** `dispatch` SHALL return the `DoSearch` action as an effect with no component name
 
+#### Scenario: A handler on a component descriptor placed from data runs against its writer
+- **WHEN** `Btn` emits `Go`, `Page` keeps state `n` and `held`, whose default is
+  `<Btn label="held" onGo=<State.Update n={n + 1} /> />`, and places `{held}`, and the host
+  dispatches the token of the `Command` the placed `Btn` renders
+- **THEN** the placed `Btn`'s emit table SHALL hold the descriptor's `onGo` handler, and `Page`'s
+  `n` SHALL be `1`, with no effect
+- **AND** the same SHALL hold when the descriptor is placed a second time under an `if`, in a keyed
+  row whose handler captures the row, behind a chain of stateless components, as a realized item,
+  and when a child's body wrote it and an emit carried it to `Page`'s state: the handler SHALL run
+  against the instance whose body wrote it, reading that instance's state live
+
 ### Requirement: A component's boundary carries only values, placed output and actions
 A component instance or an expanded placement, folded or not, SHALL exchange with the rest of the
 session only:

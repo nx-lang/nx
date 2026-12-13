@@ -1,0 +1,1284 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 20,
+    "liveItems": 14,
+    "liveNodes": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 229,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 64
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 66
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 64
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 66
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 66
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 89
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 89
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 122
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 733
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Btn"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Btn2"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "HeldItems"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Holding"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "string": "n 0"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "HeldRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "s1"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "element": "div",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "label": {
+                              "string": "s22"
+                            },
+                            "onTapped": {
+                              "action": "Command.Tapped",
+                              "handler": 1,
+                              "side": 0
+                            }
+                          },
+                          "record": "Command"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 66
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 66
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 66
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 719
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "HeldRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "fields": {
+                  "label": {
+                    "string": "s1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        }
+      ],
+      "liveItems": 20,
+      "liveNodes": 8,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 30,
+            "ops": 3
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 0"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "HeldRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "s1"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "element": "div",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "s22"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 66
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 64
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 66
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 66
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 89
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 89
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 719
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn2"
+          },
+          {
+            "component": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holding"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "HeldRow"
+          }
+        ]
+      },
+      "new": true,
+      "nextDispatchSequence": 0
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "fields": {
+                  "label": {
+                    "string": "s1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "s22"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 3,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveItems": 29,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 0,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 0"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "HeldRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "s1"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "element": "div",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "s22"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "HeldItems"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "items": [
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "fields": {
+                  "label": {
+                    "string": "s1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "s22"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 3,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveItems": 29,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 122
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 1"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "HeldRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "s1"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "element": "div",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "s22"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn2"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "HeldItems"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "items": [
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "fields": {
+                  "label": {
+                    "string": "s1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "s22"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 3,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveItems": 29,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 122
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 101"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "HeldRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "s1"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "element": "div",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "s22"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "HeldItems"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "items": [
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "fields": {
+                  "label": {
+                    "string": "s1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "s22"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 3,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveItems": 29,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 122
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 102"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "HeldRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "s1"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "element": "div",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "s22"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn2"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "HeldItems"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "items": [
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "fields": {
+                  "label": {
+                    "string": "s1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "label": {
+                        "string": "s22"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 3,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveItems": 29,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 122
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 202"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "HeldRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "s1"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "element": "div",
+                        "fields": {
+                          "content": {
+                            "fields": {
+                              "label": {
+                                "string": "s22"
+                              },
+                              "onTapped": {
+                                "action": "Command.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Command"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

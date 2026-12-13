@@ -1,7 +1,7 @@
-module main.nx fingerprint 3883913796619778736
+module main.nx fingerprint 2853233495141271368
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 template-marks-v1
-entrypoints functions [make at swapped without] components [Command Label Deep3 Deep2 Deep1 Deep Lit Picker Deferring Shows Divides Defaulted Signed Failing Dot Namespaced Moded ModedChain Through Placing Counted OverCounted RowsOf Cell1 Cell2 Sink Sinking Exchanging Holding Btn Described Compared SplitEnd SplitMid SplitTop JoinEnd JoinTop Splitting]
+requires update-records-v1 action-handlers-v1 function-values-v1 ranges-v1 keys-v1 environment-v1 template-marks-v1
+entrypoints functions [make at swapped without reversed HeldRow] components [Command Label Deep3 Deep2 Deep1 Deep Lit Picker Deferring Shows Divides Defaulted Signed Failing Dot Namespaced Moded ModedChain Through Placing Counted OverCounted RowsOf Cell1 Cell2 Sink Sinking Exchanging Holding Btn Described Compared SplitEnd SplitMid SplitTop JoinEnd JoinTop Splitting Btn2 HeldDescriptor Val KeyedHeld Mid CapturedProp Emitter Maker Carried List HeldItems]
 
 component Command external
   props
@@ -609,6 +609,231 @@ component Splitting state Splitting.State
         </tr>
     </table>
 
+component Btn2
+  props
+    label: string required
+  emits
+    Go = Btn2.Go
+  body =
+    <Btn label=(label concat "2")
+      onGo=handler Btn.Go action@1:Btn.Go owner Btn2 =>
+        <Btn2.Go />
+    >
+    </Btn>
+
+record Btn2.Go
+
+component HeldDescriptor state HeldDescriptor.State
+  state
+    n: int = 0
+    show: boolean = false
+    held: object =
+      <Btn label="held"
+        onGo=handler Btn.Go action@4:Btn.Go owner HeldDescriptor =>
+          <HeldDescriptor.State.Update n=(n add 1) />
+      >
+      </Btn>
+    chained: object =
+      <Holding
+        content=<Btn2 label="chain"
+          onGo=handler Btn2.Go action@5:Btn2.Go owner HeldDescriptor =>
+            <HeldDescriptor.State.Update n=(n add 100) />
+        >
+        </Btn2>
+      >
+      </Holding>
+  body =
+    <div>
+      <Command label="Show"
+        onTapped=handler Command.Tapped action@6:Command.Tapped owner HeldDescriptor =>
+          <HeldDescriptor.State.Update show=not show />
+      >
+      </Command>
+      <Label text=("n " concat text<int>(n)) />
+      held
+      if show then
+        held
+      chained
+    </div>
+
+component Val
+  props
+    label: string required
+  emits
+    Set = Val.Set
+  body =
+    <Command label=label
+      onTapped=handler Command.Tapped action@1:Command.Tapped owner Val =>
+        <Val.Set v=7 />
+    >
+    </Command>
+
+record Val.Set
+  v: int required
+
+function reversed(rows?: RowData+): RowData* =
+  for row, i in rows yield
+    for other, j in rows yield
+      if (((i add j) add 1) eq 3) then
+        other
+
+component KeyedHeld state KeyedHeld.State
+  state
+    sel: int = 0
+    table: Table = <Table rows=make(1, 3) />
+  body =
+    <div>
+      <Command label="Reverse"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner KeyedHeld =>
+          <KeyedHeld.State.Update table=<Table rows=reversed(table.rows) /> />
+      >
+      </Command>
+      <Command label="Fewer"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner KeyedHeld =>
+          <KeyedHeld.State.Update table=<Table rows=make(2, 2) /> />
+      >
+      </Command>
+      <Label text=("sel " concat text<int>(sel)) />
+      for row in table.rows key row.id yield
+        <Holding
+          content=<Val label=row.label
+            onSet=handler Val.Set action@5:Val.Set owner KeyedHeld =>
+              <KeyedHeld.State.Update sel=((row.id mul 10) add action.v) />
+          >
+          </Val>
+        >
+        </Holding>
+    </div>
+
+component Mid
+  props
+    p: int required
+  emits
+    Set = Mid.Set
+  body =
+    <Holding
+      content=<Btn label="mid"
+        onGo=handler Btn.Go action@1:Btn.Go owner Mid =>
+          <Mid.Set v=p />
+      >
+      </Btn>
+    >
+    </Holding>
+
+record Mid.Set
+  v: int required
+
+component CapturedProp state CapturedProp.State
+  state
+    p: int = 1
+    got: int = 0
+  body =
+    <div>
+      <Command label="Bump"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner CapturedProp =>
+          <CapturedProp.State.Update p=(p add 1) />
+      >
+      </Command>
+      <Label text=((("p " concat text<int>(p)) concat " got ") concat text<int>(got)) />
+      <Mid p=p
+        onSet=handler Mid.Set action@3:Mid.Set owner CapturedProp =>
+          <CapturedProp.State.Update got=action.v />
+      >
+      </Mid>
+    </div>
+
+component Emitter
+  props
+    what: object required
+  emits
+    Give = Emitter.Give
+  body =
+    <Command label="Pass"
+      onTapped=handler Command.Tapped action@1:Command.Tapped owner Emitter =>
+        <Emitter.Give what=what />
+    >
+    </Command>
+
+record Emitter.Give
+  what: object required
+
+component Maker state Maker.State
+  props
+    tag: string required
+  state
+    k: int = 0
+  emits
+    Give = Maker.Give
+  body =
+    <p>
+      <Label text=((tag concat " k ") concat text<int>(k)) />
+      <Emitter
+        what=<Btn label=("of " concat tag)
+          onGo=handler Btn.Go action@2:Btn.Go owner Maker =>
+            <Maker.State.Update k=(k add 1) />
+        >
+        </Btn>
+        onGive=handler Emitter.Give action@3:Emitter.Give owner Maker =>
+          <Maker.Give what=action.what />
+      >
+      </Emitter>
+    </p>
+
+record Maker.Give
+  what: object required
+
+component Carried state Carried.State
+  state
+    got: object =
+      <b>
+        "none"
+      </b>
+  body =
+    <div>
+      <Maker tag="a"
+        onGive=handler Maker.Give action@1:Maker.Give owner Carried =>
+          <Carried.State.Update got=action.what />
+      >
+      </Maker>
+      got
+    </div>
+
+component List external
+  props
+    ItemsSource: object*
+    ItemTemplate: (<function Item:object />: object)?
+
+function HeldRow(Item: object): object =
+  <Holding content=Item />
+
+component HeldItems state HeldItems.State
+  state
+    n: int = 0
+    held: object =
+      <Btn label="s1"
+        onGo=handler Btn.Go action@2:Btn.Go owner HeldItems =>
+          <HeldItems.State.Update n=(n add 1) />
+      >
+      </Btn>
+  body =
+    <div>
+      <Label text=("n " concat text<int>(n)) />
+      <List ItemTemplate=HeldRow
+        ItemsSource=[
+          held
+          <Holding
+            content=<Btn2 label="s2"
+              onGo=handler Btn2.Go action@3:Btn2.Go owner HeldItems =>
+                <HeldItems.State.Update n=(n add 100) />
+            >
+            </Btn2>
+          >
+          </Holding>
+        ]
+      >
+      </List>
+    </div>
+
 record Deep.State
   table: Table required
   sel: int required
@@ -698,6 +923,54 @@ record Splitting.State
 record Splitting.State.Update update of Splitting.State
   n: int
   rows: int
+
+record HeldDescriptor.State
+  n: int required
+  show: boolean required
+  held: object required
+  chained: object required
+
+record HeldDescriptor.State.Update update of HeldDescriptor.State
+  n: int
+  show: boolean
+  held: object
+  chained: object
+
+record KeyedHeld.State
+  sel: int required
+  table: Table required
+
+record KeyedHeld.State.Update update of KeyedHeld.State
+  sel: int
+  table: Table
+
+record CapturedProp.State
+  p: int required
+  got: int required
+
+record CapturedProp.State.Update update of CapturedProp.State
+  p: int
+  got: int
+
+record Maker.State
+  k: int required
+
+record Maker.State.Update update of Maker.State
+  k: int
+
+record Carried.State
+  got: object required
+
+record Carried.State.Update update of Carried.State
+  got: object
+
+record HeldItems.State
+  n: int required
+  held: object required
+
+record HeldItems.State.Update update of HeldItems.State
+  n: int
+  held: object
 
 templates
   template @5 in make
@@ -1108,3 +1381,157 @@ templates
         content[2]=<JoinTop> @523
           v={hole 3: value alias @522}
       content[1]={hole 0: items @540}
+  template @545 in Btn2 handler @546
+    <Btn2.Go> @545
+  template @547 in Btn2
+    <Btn> @547
+      label={hole 0: value @544}
+      onGo={hole 1: value @546}
+  template @554 in HeldDescriptor handler @555
+    <HeldDescriptor.State.Update> @554
+      n={hole 0: value @553}
+  template @556 in HeldDescriptor
+    <Btn> @556
+      label="held"
+      onGo={hole 0: value @555}
+  template @561 in HeldDescriptor handler @562
+    <HeldDescriptor.State.Update> @561
+      n={hole 0: value @560}
+  template @564 in HeldDescriptor
+    <Holding> @564
+      content=<Btn2> @563
+        label="chain"
+        onGo={hole 0: value @562}
+  template @568 in HeldDescriptor handler @569
+    <HeldDescriptor.State.Update> @568
+      show={hole 0: value @567}
+  template @581 in HeldDescriptor
+    <div> @581
+      content[0]=<Command> @570
+        label="Show"
+        onTapped={hole 3: value @569}
+      content[1]=<Label> @575
+        text={hole 4: value @574}
+      content[2]={hole 0: items @576}
+      content[3]={hole 1: items @579}
+      content[4]={hole 2: items @580}
+  template @584 in Val handler @585
+    <Val.Set> @584
+      v=7
+  template @586 in Val
+    <Command> @586
+      label={hole 0: value @582}
+      onTapped={hole 1: value @585}
+  template @605 in KeyedHeld
+    <Table> @605
+      rows={hole 0: value @604}
+  template @612 in KeyedHeld handler @613
+    <KeyedHeld.State.Update> @612
+      table=<Table> @611
+        rows={hole 0: value @610}
+  template @621 in KeyedHeld handler @622
+    <KeyedHeld.State.Update> @621
+      table=<Table> @620
+        rows={hole 0: value @619}
+  template @640 in KeyedHeld handler @641
+    <KeyedHeld.State.Update> @640
+      sel={hole 0: value @639}
+  template @643 in KeyedHeld
+    <Holding> @643
+      content=<Val> @642
+        label={hole 0: value @632}
+        onSet={hole 1: value @641}
+  template @647 in KeyedHeld
+    <div> @647
+      content[0]=<Command> @614
+        label="Reverse"
+        onTapped={hole 1: value @613}
+      content[1]=<Command> @623
+        label="Fewer"
+        onTapped={hole 2: value @622}
+      content[2]=<Label> @628
+        text={hole 3: value @627}
+      content[3]={hole 0: items @646}
+  template @650 in Mid handler @651
+    <Mid.Set> @650
+      v={hole 0: value @649}
+  template @653 in Mid
+    <Holding> @653
+      content=<Btn> @652
+        label="mid"
+        onGo={hole 0: value @651}
+  template @660 in CapturedProp handler @661
+    <CapturedProp.State.Update> @660
+      p={hole 0: value @659}
+  template @676 in CapturedProp handler @677
+    <CapturedProp.State.Update> @676
+      got={hole 0: value @675}
+  template @679 in CapturedProp
+    <div> @679
+      content[0]=<Command> @662
+        label="Bump"
+        onTapped={hole 0: value @661}
+      content[1]=<Label> @672
+        text={hole 1: value @671}
+      content[2]=<Mid> @678
+        p={hole 2: value alias @673}
+        onSet={hole 3: value @677}
+  template @682 in Emitter handler @683
+    <Emitter.Give> @682
+      what={hole 0: value @681}
+  template @684 in Emitter
+    <Command> @684
+      label="Pass"
+      onTapped={hole 0: value @683}
+  template @699 in Maker handler @700
+    <Maker.State.Update> @699
+      k={hole 0: value @698}
+  template @704 in Maker handler @705
+    <Maker.Give> @704
+      what={hole 0: value @703}
+  template @707 in Maker
+    <p> @707
+      content[0]=<Label> @692
+        text={hole 0: value @691}
+      content[1]=<Emitter> @706
+        what=<Btn> @701
+          label={hole 2: value @695}
+          onGo={hole 3: value @700}
+        onGive={hole 1: value @705}
+  template @709 in Carried
+    <b> @709
+      content[0]="none"
+  template @713 in Carried handler @714
+    <Carried.State.Update> @713
+      got={hole 0: value @712}
+  template @717 in Carried
+    <div> @717
+      content[0]=<Maker> @715
+        tag="a"
+        onGive={hole 1: value @714}
+      content[1]={hole 0: items @716}
+  template @719 in HeldRow
+    <Holding> @719
+      content={hole 0: value alias @718}
+  template @725 in HeldItems handler @726
+    <HeldItems.State.Update> @725
+      n={hole 0: value @724}
+  template @727 in HeldItems
+    <Btn> @727
+      label="s1"
+      onGo={hole 0: value @726}
+  template @738 in HeldItems handler @739
+    <HeldItems.State.Update> @738
+      n={hole 0: value @737}
+  template @741 in HeldItems
+    <Holding> @741
+      content=<Btn2> @740
+        label="s2"
+        onGo={hole 0: value @739}
+  template @745 in HeldItems
+    <div> @745
+      content[0]=<Label> @732
+        text={hole 0: value @731}
+      content[1]=<List> @744
+        ItemsSource={hole 1: value @742}
+        ItemTemplate={hole 2: value @743}

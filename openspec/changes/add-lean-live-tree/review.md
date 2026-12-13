@@ -3006,7 +3006,7 @@ changed but this file.
   It predates the fold; under the owner's preference to fix small known gaps here it fits this
   change, otherwise raise it on its own.
 
-### 🔴 Open - RF81 Small points left by RF77 to RF79
+### 🟡 Fixed - RF81 Small points left by RF77 to RF79
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) *RF79's pins.* `Described` and the unit test hold one shape: a descriptor a body
@@ -3030,4 +3030,36 @@ changed but this file.
   against its owner and routes what it returns", or to the fragment requirement, for a component
   use held in data and tapped after it is placed. (3) Name RF77 in the sentence. (4) Add
   `!dist/src/session/index.readable.js` to `files`.
+- **Fix:** (1) `lean-live-tree-cases` (and `.v2`, the same text appended) gains five roots, each
+  of whose handlers has a live owner when it runs, so none reaches RF80: `HeldDescriptor` (a
+  descriptor held by a state default, placed at once and a second time under an `if`, and a chain,
+  `Btn2` over `Btn`, inside `Holding` held by another default), `KeyedHeld` (keyed rows whose
+  `Holding` holds a `Val` whose handler captures the row, reversed and replaced), `CapturedProp` (a
+  stateless `Mid` whose descriptor's handler captures its prop `p`, which the root changes),
+  `Carried` (a descriptor `Maker`'s body writes, carried by `Emitter`'s emit to `Carried`'s state and
+  placed there: its tap patches `Maker`'s `k`) and `HeldItems` (a realized `List` whose items are a
+  state-held descriptor and a `Holding` of a chain). Ten scripts, recorded from TypeScript runs:
+  one per root, `HeldDescriptor.undo` and `Carried.undo` (undos of a flush), and
+  `HeldDescriptor.reload` (its state holds a handler, so the reload starts it over),
+  `KeyedHeld.reload` and `CapturedProp.reload` (state kept), each with an undo of a flush after the
+  reload. Rust wrote the goldens (`ir_corpus`, metered `session_scripts`; the producer goldens of
+  `nx-value-stream` did not move) and every step's effects are empty, so every tap patches its
+  writer's state. Moved: `lean-live-tree-cases`'s and `.v2`'s images and explained text,
+  `operations.json`, `origins.json` and `results.json` (new entries), `manifest.json` (the program
+  now has a realized list, among other features) and `identity/lean-live-tree-cases.json` (new
+  entries only; every existing entry is as it was). No existing script's golden moved. TypeScript
+  writes the new goldens byte for byte (192 of 192 session scripts). `corpus.test.mjs`'s
+  `stableJson` writes a handler by what names it and what it captured: comparing the state of a
+  lifecycle whose state holds a handler (`HeldDescriptor`, `HeldItems`) entered the linked
+  program, which refers to itself, and overflowed the test's stack. The Rust stress test's reload
+  check (`session_stress.rs`) compared every instance of the new build with the clone's; below an
+  instance that starts over the instances follow its initial state (`Carried` placed the `Btn` its
+  state held and starts over with `<b>none</b>`), so it now compares the instances outside those
+  that started over. 12 seeds of 80 steps pass, and 740 of 740 emitted stress scripts (4 seeds)
+  replay in TypeScript. (2) The delta spec's dispatch
+  requirement gains "A handler on a component descriptor placed from data runs against its
+  writer". (3) `design.md` names RF72's and RF77's `engine` outcomes. (4) `files` in
+  `runtime/typescript/package.json` excludes `dist/src/session/index.readable.js`; after
+  `NX_SESSION_READABLE=1 node build.mjs`, `npm pack --dry-run` lists 84 files and not the readable
+  build (which was then removed and the package built again).
 
