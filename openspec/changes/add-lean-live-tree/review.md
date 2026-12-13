@@ -887,7 +887,7 @@ checked-in `dist`. Nothing else of the change was read again.
 
 - 4 findings opened: 1 Medium, 3 Low.
 
-### 🟡 Fixed - RF30 `Engine.heldFragment` gives markup the place's environment where the run gives none
+### ✅ Verified - RF30 `Engine.heldFragment` gives markup the place's environment where the run gives none
 - **Severity:** Low (no batch, fuel or meter count differs today; the fragment is not the run's)
 - **Confidence:** High (reproduced and counted; a one-line change removes it)
 - **Evidence:** `engine.ts:2034-2047`. When kept results stand (`#memo !== NO_MEMO`) the place's
@@ -927,8 +927,14 @@ checked-in `dist`. Nothing else of the change was read again.
   saying why. Answers to the two questions are under *Questions* below. With the fault put back,
   the goldens still pass but `session-shortcuts.test.mjs` fails on the new `KeptAround` script's
   start (`value.environment.length differs`).
+- **Verification:** Correct. `heldFragment` passes `isData ? environment! : EMPTY` (`engine.ts:2115`).
+  The driver of the review, run again at `c221abb` with `$session.dump` after every step over all
+  four roots of its program (72 runs, 1,953 dumps, sharing marks resolved): no dump differs from
+  `cd65b7b`'s, where 409 of 1,085 did for `HeldPage` and `HeldAfter` with the fault put back in a
+  copy (all `held.environment`, 2 entries against none). In that copy the goldens pass and
+  `session-shortcuts.test.mjs` fails on `KeptAround`'s start, as the fix note says.
 
-### 🟡 Fixed - RF31 No test holds the new paths to the run, and no script reaches the branches where they could differ
+### ✅ Verified - RF31 No test holds the new paths to the run, and no script reaches the branches where they could differ
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Part 7 says the field-by-field check of `heldFragment` against the run "was taken
@@ -970,8 +976,21 @@ checked-in `dist`. Nothing else of the change was read again.
   entries, 8 forgetting, 4 of data. With all 516 stress runs: 39,177 and 4,644, none differing. No
   other golden moved; `cargo test -p nx-ir-runtime` (default and metered), `nx-value-stream`, and
   `nx-api --features metered --test codegen_parity` pass.
+- **Verification:** Correct, with one gap left for the exact prop (RF34). The check does not change
+  what a session does: the driver with `shortcutCheck.on` writes the traces of `cd65b7b` byte for
+  byte (480 runs, 12,480 steps; 62,544 fragments and 58,806 props compared on `Page` and `Forest`,
+  604 of the fragments under `$env` entries with kept results standing). The counts of the fix
+  note were reproduced: 7,121 and 2,664 on the scripts, 39,177 and 4,644 with a fresh emit of all
+  516 stress runs (all four shards), 36 / 4 / 8 / 4 for the kept-results branch on the scripts.
+  Faults put into copies, one at a time: `heldFragment` never forgetting the kept results (goldens
+  pass, the check fails), data's reads not `overridden` (one script and the check fail),
+  `captured` always false (10 scripts fail, the check on 33). `KeptAround`'s goldens pass from
+  Rust: `cargo test -p nx-ir-runtime` default and `--features metered`, `nx-value-stream`,
+  `nx-codegen`, `nx-api --features metered --test codegen_parity`; and `pnpm test` of
+  `packages/value-stream`, `web`, `viewer` and `previewer`. The guarded bundle holds none of the
+  check.
 
-### 🟡 Fixed - RF32 `Rendered.exactReads` moved, and held fragments are counted nowhere
+### ✅ Verified - RF32 `Rendered.exactReads` moved, and held fragments are counted nowhere
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `exactProp` goes through `Engine.exact`, which counts in the metered build
@@ -990,8 +1009,14 @@ checked-in `dist`. Nothing else of the change was read again.
   (`place.ts`). New metered `Engine.heldFragments` / `Rendered.heldFragments`;
   `session-static-reads.test.mjs` requires it above 100 with the engine's bodies and 0 without
   (149 and 0), beside exact reads (223 and 0).
+- **Verification:** Correct. `$session.render` of the review's `Page` still gives 76 exact reads
+  (none of its exact props falls back). On a new program whose `Tags` takes a list read by an
+  exact member read (`all={row.tags}`), the count is 47 at `928296a` and 44 at `c221abb`, fuel and
+  batch the same, so a read that gave no scalar is taken back; `heldFragments` is 23 with the
+  engine's bodies and 0 without. `session-static-reads.test.mjs` prints 223 exact reads and 149
+  held fragments and requires both. Part 7 says the count moved.
 
-### 🟡 Fixed - RF33 The shared "never written" objects are held by comment only, and small defects
+### ✅ Verified - RF33 The shared "never written" objects are held by comment only, and small defects
 - **Severity:** Low
 - **Confidence:** High (nothing writes to one today; the frozen copy passes everything)
 - **Evidence:** `UNRUN`, `NO_PLAIN`, `NO_CELLS`, `NO_EMITS`, `NO_STATE` (`place.ts:1010`, `1012`,
@@ -1022,6 +1047,14 @@ checked-in `dist`. Nothing else of the change was read again.
   comments of `stream` and `run` are back above them. `streamOf` keys by `NAMESPACES`
   (`Object.keys(Namespace).length`). `tasks.md` has 4.6 for part 7 and its checks; part 7 has a
   closing list of these fixes.
+- **Verification:** Correct. Every object of the list goes through `shared` in every build; the
+  cell `ALIASED` and its value are frozen (its `readers` is `live.ts`'s `NO_REFS`, which every new
+  cell shares and which the speed pass did not add). With the objects frozen in the shipped build,
+  `pnpm test` (3,335 `ok`), the 516 stress scripts and the driver's 12,480 steps (failures, undone
+  flushes and reloads among them) pass, so nothing writes to one, a no-op write included.
+  `NAMESPACES` is 3 at run time (`Namespace` is a plain object of three values, not an enum with
+  reverse keys). The constants are renamed, the comments of `stream` and `run` are where they
+  belong, and `tasks.md` has 4.6.
 
 ### Questions
 
@@ -1053,3 +1086,55 @@ checked-in `dist`. Nothing else of the change was read again.
   carries the place's environment when kept results stand. It reaches no output today and is a
   one-line fix; RF31 is why the existing checks did not see it.
 - 4 findings opened: 1 Medium (RF31), 3 Low (RF30, RF32, RF33).
+
+## Verification of RF30 to RF33 (2026-12-13 03:37)
+
+Verified at `c221abb`. Nothing was changed in the tree; every changed build was a copy under `/tmp`.
+
+- `pnpm test` in `runtime/typescript`: 3,335 `ok`, none failing, the tree clean after the build
+  (so the checked-in `dist` is the build's). `test/session-shortcuts.test.mjs` passes by itself
+  and over all four shards of a fresh stress emit (516 scripts, which `session-stress.test.mjs`
+  also replays with none failing).
+- `cargo test -p nx-ir-runtime` passes in the default build and with `--features metered`, the new
+  `KeptAround` script and corpus images among them; so do `nx-value-stream`, `nx-codegen` and
+  `nx-api --features metered --test codegen_parity` (386).
+- The differential driver of the review against the saved traces of `cd65b7b`: 480 runs and 12,480
+  steps byte for byte the same at `c221abb`, with the check off and with it on.
+- No regression was found in what the fixes touched.
+
+- Verified: RF30, RF31, RF32, RF33 (4).
+- Reopened: none.
+- New findings: RF34 (Low).
+- Still open outside this loop: task 4.3 (the gate run on the owner's Mac).
+
+## New Findings Discovered During 2026-12-13 03:37 Verification
+
+### 🔴 Open - RF34 No script gives an exact prop whose value normalizing changes, so `exactProp` without `normalized` passes every test
+- **Severity:** Low (a gap in what RF31's check reaches; the engine is right today)
+- **Confidence:** High (reproduced)
+- **Evidence:** `place.ts:1465`, `exactProp`'s last line, `normalized(engine, at, false, value)`,
+  is what makes its value the prop body's (`finishProp`). With that line replaced by the bare
+  value in a copy, all of `pnpm test` passes, and so does `session-shortcuts.test.mjs` over all
+  516 stress scripts: every exact prop the corpus and the stress roots reach (those of `KeptAround`'s
+  `Facts` too) is one that normalizing gives back as it was read. A program that gives a string read exactly to a list prop
+  shows the difference at once:
+
+  ```nx
+  component <Tags names?:string+ first?:string weight:float64 more:string+ /> = { … }
+  // in a stateful component's body, `name:string` and `k:int` its state:
+  <Tags names={name} first={name} weight={k} more={name} />
+  ```
+
+  On this program `c221abb` is right: 648 driver steps give the traces of `cd65b7b`, and the
+  check compares 1,402 exact props with none differing. With the line removed, the check fails
+  every start (`A value made with no run (props) is not the run's: value differs`). So the check
+  works; no checked-in script takes it there, and RF31's requirement of counts above zero cannot
+  see that, since it counts props, not the kinds of prop.
+- **Recommendation:** give one stateless component of `lean-live-tree` (`Facts` will do) a prop of
+  a list type and one optional prop, each given an exact scalar read, and record the script again
+  from Rust; or count in `shortcutCheck` the exact props whose normalized value is not the value
+  read, and require that count above zero as the others are.
+- Also, read from the code and not reproduced: `Engine.recheck` (`engine.ts:2141`) puts the state
+  back after `run()` with no `finally`, so a run that throws would leave the kept results and the
+  reads at the mark and report its own failure, not the check's. No run threw in any of the above
+  (the leaf's and the prop hole's runs are charged before them).
