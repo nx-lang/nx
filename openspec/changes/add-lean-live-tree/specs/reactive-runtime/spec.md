@@ -2,14 +2,16 @@
 
 ### Requirement: A stateless component is expanded where it is placed
 Placing a fragment of an authored component that declares no state SHALL be an *expanded placement*,
-in both IR runtimes. An expanded placement SHALL be one slot of the live tree that holds what a
+in both IR runtimes. An expanded placement SHALL be one slot of the live tree, unless it is folded
+("A stateless placement whose body is one element is folded into that element's instance"), that
+holds what a
 component instance holds except its state: the fragment's creating scope, its captures as cells, its
 stamps and around, the `$env` entries its descriptor carried, its prop and default computations, its
 handler computations as its emit table, and its component's identity. It SHALL hold no state cell. Its
 body SHALL be a block position, as a component instance's body is, whose content is placed where the
 fragment was placed; a body that is one construction SHALL be held directly by the placement, with
 no block between them. It
-SHALL be the owner of the handlers its body makes, a step of reload paths, and a level of the
+SHALL be the owner of the handlers its body makes, a step of reload paths, and one step of the
 component depth.
 
 Each prop SHALL be given in the form the placement's tnode and the compiler's marks allow:
@@ -41,39 +43,87 @@ with its content otherwise.
 The values, batches, diagnostics, handler tokens, effects and their component names, and what each
 dispatch does SHALL be what a component instance of the same component would give.
 
-An expanded placement SHALL be *folded* when its body position holds a construction directly and
-that construction is either an element construction whose derivation is a stream template, or the
-placement of another stateless component that is itself folded by this rule. A folded placement
-SHALL be no slot of the live tree. The template instance that its chain of bodies ends at SHALL
-hold it as a *level*, with the levels outermost first. A level SHALL hold everything this
-requirement gives an expanded placement: its component's identity, its fragment's creating scope,
-captures, stamps and around, its carried `$env` entries, its props, its emit table, and the held
-position's watch of the provide scopes around it. Each prop SHALL be a *prop entry* of the level,
-holding the prop's value, its readers and, for a prop computation, a default or an items hole's
-part, that computation. An alias SHALL be no entry. A prop entry SHALL keep the equality cutoff,
-and each run of its computation SHALL be one hole run at the prop's hole site.
+#### Scenario: A stateful component below a stateless one keeps its state
+- **WHEN** a stateless `Card` places a `Counter` whose `count` is `4`, and the `Card`'s `title` prop
+  changes
+- **THEN** the `Counter` SHALL keep `count` equal to `4`
 
-Whether a placement folds SHALL be decided from its component's declaration and its body's node,
-before any of its props runs. An expanded placement SHALL keep its slot when its body is any of
-these:
+#### Scenario: An emit of a stateless component reaches the handler its placement bound
+- **WHEN** a stateless `RowView` binds `onTapped=<RowView.Picked id={row.id} />` on a command, its
+  placement binds `onPicked=<State.Update selected={action.id} />`, and the host dispatches the
+  command's token
+- **THEN** the page's `selected` SHALL be the row's id
+- **AND** the metered report SHALL hold one handler run at the `RowView` component site and one at
+  the page's
+
+#### Scenario: A stamped stateless component reads the stamp
+- **WHEN** an external component's property is `extra={provide env.locale="fr-FR" { <DateLabel /> }}`
+  and `DateLabel` declares no state
+- **THEN** the `DateLabel` placement SHALL hold the stamp and its body SHALL read `"fr-FR"` for
+  `env.locale`
+
+#### Scenario: An expanded placement is dropped with its place
+- **WHEN** an expanded `Badge` is placed in `if shown { <Badge label={label} /> }` and `shown` becomes
+  `false`
+- **THEN** the placement, its computations and its content SHALL be dropped and its handler tokens
+  retired
+
+### Requirement: A stateless placement whose body is one element is folded into that element's instance
+An expanded placement made from a fragment SHALL be *folded* when its component's declaration
+*folds*. A declaration SHALL fold when it declares no state, has a body, is not abstract, and its
+body node is a construction held directly that is either an element construction whose derivation
+is a stream template, or a construction of an authored component whose declaration folds. Whether
+a declaration folds SHALL be decided from the linked image alone, with no schema, by following the
+body's construction from declaration to declaration: a declaration whose walk reaches a
+declaration already on it SHALL NOT fold, and a construction whose target does not resolve, or
+names an abstract or bodyless component, SHALL make the declaration that holds it not fold. The
+decision SHALL never fail and SHALL be known before any prop of the placement runs. A target that
+fails SHALL fail where it fails for a placement slot, when its construction is placed.
+
+An expanded placement SHALL keep its slot when its body is any of these:
 
 - a sequence or empty;
 - an `if`, `ifIs`, `for`, `forRange` or `envProvide`, or any other leaf;
 - a construction of a component that declares state, of an external component, or of a record or
   union case;
-- the placement of a stateless component that is not folded;
-- a construction that gives no fragment of its own when the body is built.
+- a construction of an authored component whose declaration does not fold, or whose target does
+  not resolve or names an abstract or bodyless component;
+- a construction on a cycle of such bodies.
 
-A component that declares state SHALL never be folded.
+A stateless root entrypoint and a descriptor in data SHALL keep their slots, since they are made
+from no fragment. The placement their body makes SHALL fold or not by its own declaration. A
+component that declares state SHALL never be folded.
+
+A folded placement SHALL be no slot of the live tree. The template instance that its chain of
+bodies ends at SHALL hold it as a *level*, with the levels outermost first. A level SHALL hold
+everything "A stateless component is expanded where it is placed" gives an expanded placement:
+its component's identity, its fragment's creating scope, captures, stamps and around, its carried
+`$env` entries, its props and alias sources, its emit table, and the held position's watch of the
+provide scopes around it. The outermost level SHALL keep its fragment's `Made`. Every other level,
+and the instance, SHALL have the creating scope of the level above's body, with no captures, no
+stamps and an empty around, as a component's body position gives today. Each prop SHALL be a
+*prop entry* of the level, holding the prop's value, its readers and, for a prop computation, a
+default or an items hole's part, that computation. An alias SHALL be no entry. A prop entry SHALL
+keep the equality cutoff, and each run of its computation SHALL be one hole run at the prop's hole
+site.
+
+Each level SHALL be an environment source of its own, with its own watchers, standing where its
+placement slot stood: a change of a level's around SHALL mark what a change of that placement
+slot's around marked (the level's own prop and handler computations that captured it), and a
+change of its stamps or carried entries SHALL check the readers of those entries, as for the slot.
+A new fragment at the outer position SHALL be carried to the outermost level, and SHALL NOT be
+carried to the components the instance's own template uses.
 
 A folded placement SHALL be, as a placement slot is: the owner of the handlers its body makes; one
-`component` event at the point and site where its slot was created; one step of identity paths and
-reload paths, written as the slot's steps were; one level of the component depth; and the target
-of the reload seed's lookup. Each held position, a level's body among them, SHALL count the one
-live item its leaf held. Folding SHALL change no batch, value, diagnostic, handler token, dispatch
-result, effect, stale report, live item count, identity path, reload path, reload report, fuel
-count or meter count. A runtime's structure census SHALL count a folded placement as `folded`, and
-not among its slots or its `placements`.
+`component` event at the point at which the placement slot's `component` event was charged, after
+its prop, default and handler hole runs; one step of identity paths and reload paths, written as
+the slot's steps were; one step of the component depth, checked where the slot's was; and the
+target of the reload seed's lookup. Each held position, a level's body position among them, SHALL
+count the one live item its leaf held. Folding SHALL change no batch, value, diagnostic, handler
+token, dispatch result, effect, stale report, live item count, identity path, reload path, reload
+report, fuel count or meter count, except where the outcome is decided by the host-defined stack
+budget `maxStackBytes`. A runtime's structure census SHALL count a folded placement as `folded`,
+and not among its slots or its `placements`, and SHALL count `held` by held positions.
 
 #### Scenario: A stateless row keeps no instance
 - **WHEN** a page renders `for row in rows key row.id { <RowView row={row} selected={row.id == selected} /> }`
@@ -82,7 +132,7 @@ not among its slots or its `placements`.
 - **THEN** the session SHALL hold no component instance and no placement slot for any row. Each
   row SHALL hold its `tr` instance directly, with the `RowView` placement folded into it as its one
   level, `row` an alias of the row's item cell, and `selected` a prop entry with a computation
-- **AND** a selection change SHALL run the 1,000 `selected` prop computations and the `class` value
+- **AND** a selection change SHALL charge the 1,000 `selected` prop runs and the `class` value
   entries of the two rows whose `selected` changed, and write two `SET` ops
 
 #### Scenario: A `RowView` row is two slots
@@ -117,8 +167,8 @@ not among its slots or its `placements`.
 - **WHEN** `component <Cell text:string /> = <td>{text}</td>` and
   `component <RowCell row:RowData /> = <Cell text={row.label} />` are placed as `<RowCell row={row} />`
 - **THEN** one `td` template instance SHALL hold two levels, `RowCell` and then `Cell`, the census
-  SHALL count `folded` 2 and `placements` 0 for them, and the build SHALL charge two `component`
-  events
+  SHALL count `folded` 2 and `placements` 0 for them, and the build SHALL charge `RowCell`'s hole
+  runs, its `component` event, `Cell`'s hole runs and its `component` event, in that order
 - **AND** a new `row.label` SHALL run the `text` prop computation and the `td`'s hole, as it did
   with two placement slots
 
@@ -127,36 +177,70 @@ not among its slots or its `placements`.
 - **THEN** the placement SHALL be a slot whose body is an if block, and the census SHALL count it in
   `placements` and not in `folded`
 
+#### Scenario: A self-construction and a cycle of two keep their slots
+- **WHEN** `component <Loop /> = <Loop />` is placed, and in another script `component <A /> = <B />`
+  with `component <B /> = <A />` is placed as `<A />`
+- **THEN** neither declaration SHALL fold, every placement SHALL be a placement slot, and each
+  script SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth` at the event at which it
+  failed before folded placements
+
+#### Scenario: A body that names a bodyless component fails where it failed
+- **WHEN** a stateless `Shell` whose body is `<Missing />` is placed, and `Missing` is abstract
+- **THEN** `Shell` SHALL keep its slot, its prop runs and `component` event SHALL be charged, and the
+  call SHALL then fail with `nx-ir-component` as it did before folded placements
+
+#### Scenario: A stateless root and a descriptor keep their slots
+- **WHEN** the root entrypoint is a stateless `Main` whose body is `<main>{title}</main>`, and a
+  record field holds a descriptor of a stateless `Tag` whose body is `<span>{label}</span>`
+- **THEN** the root's placement and the descriptor's placement SHALL each be a placement slot, the
+  census SHALL count them in `placements`, and a new host argument SHALL be written to the root's
+  prop cell as before
+
+#### Scenario: A provide's change around a folded placement marks only its own level
+- **WHEN** a folded `RowView` is the body of `provide env.colorMode={mode} { … }`, its `tr` makes a
+  handler and places a stateless `Tag` from its template, and `mode` changes
+- **THEN** the computations marked to run SHALL be those marked with `RowView` as a placement slot:
+  `RowView`'s own prop and handler computations that captured the override, and not the holes of
+  the `tr` that make a handler or a fragment
+- **AND** the `Tag` placed by the `tr`'s template SHALL be carried no new around, and the batch,
+  the fuel and the meter counts SHALL be those of the placement slot
+
+#### Scenario: A held fragment of a folded component placed under another provide
+- **WHEN** a fragment of a folded `Pill`, stamped `env.locale="fr-FR"`, is passed as content and
+  placed under `provide env.locale="de-DE"` by the component that receives it
+- **THEN** the `Pill`'s body SHALL read `"fr-FR"` for `env.locale`, and a handler its body makes
+  SHALL capture what it captured with `Pill` as a placement slot
+
+#### Scenario: A folded placement in a realized item and as an item of a realized list
+- **WHEN** a folded `RowView` is the body of a realized item, and in another script an item of a
+  realized list
+- **THEN** the item's fragment, rebuilt from the outermost level, SHALL be the one the placement
+  slot kept, and the realized items, batches and counts SHALL be those of the placement slot
+
+#### Scenario: A folded placement evaluated whole
+- **WHEN** a folded `Label` is placed with a construction whose tnode is evaluated whole (a
+  spread, or a default that reads a later prop), and one prop's input changes
+- **THEN** the level's one whole computation SHALL run once, and the batch and counts SHALL be those
+  of the placement slot
+
+#### Scenario: A default that reads an earlier prop
+- **WHEN** a folded `Chip` declares `label:string` and a `title:string` whose default reads
+  `label`, and is placed with `label` only, which then changes
+- **THEN** `title`'s default SHALL run after `label`'s entry is written and read the new `label`,
+  as it did with `Chip` as a placement slot
+
+#### Scenario: A body that stops folding across a reload, and folds again
+- **WHEN** a stateless `Frame` whose body is one `div` holding a `Counter` with `count` `2` is
+  reloaded with the body `if shown { <div><Counter /></div> }`, and reloaded again with the first
+  body
+- **THEN** after each reload the `Counter` SHALL hold `2`, its reload path SHALL be the same, and
+  the report's lists SHALL be empty
+
 #### Scenario: A folded placement is dropped with its row
 - **WHEN** a row of the `RowView` page is removed
 - **THEN** its `tr` instance SHALL be dropped with its level, prop entries and computations, its
   handler tokens SHALL be retired, and `folded` and `instances` SHALL each fall by one
 - **AND** the batch SHALL be the one the session wrote with `RowView` as a placement slot
-
-#### Scenario: A stateful component below a stateless one keeps its state
-- **WHEN** a stateless `Card` places a `Counter` whose `count` is `4`, and the `Card`'s `title` prop
-  changes
-- **THEN** the `Counter` SHALL keep `count` equal to `4`
-
-#### Scenario: An emit of a stateless component reaches the handler its placement bound
-- **WHEN** a stateless `RowView` binds `onTapped=<RowView.Picked id={row.id} />` on a command, its
-  placement binds `onPicked=<State.Update selected={action.id} />`, and the host dispatches the
-  command's token
-- **THEN** the page's `selected` SHALL be the row's id
-- **AND** the metered report SHALL hold one handler run at the `RowView` component site and one at
-  the page's
-
-#### Scenario: A stamped stateless component reads the stamp
-- **WHEN** an external component's property is `extra={provide env.locale="fr-FR" { <DateLabel /> }}`
-  and `DateLabel` declares no state
-- **THEN** the `DateLabel` placement SHALL hold the stamp and its body SHALL read `"fr-FR"` for
-  `env.locale`
-
-#### Scenario: An expanded placement is dropped with its place
-- **WHEN** an expanded `Badge` is placed in `if shown { <Badge label={label} /> }` and `shown` becomes
-  `false`
-- **THEN** the placement, its computations and its content SHALL be dropped and its handler tokens
-  retired
 
 ### Requirement: A scalar hole is a value entry of its instance
 A value or items hole on a stream tnode that the compiler marked scalar (`ir-templates`) SHALL be a
@@ -207,9 +291,11 @@ with marks absent, and SHALL give the same batches.
 - **WHEN** every session script, render-once record, identity golden and stress replay is run
   before and after folded placements
 - **THEN** every batch, value, diagnostic, handler token, dispatch result, live item count,
-  identity path, reload report, fuel count and meter count SHALL be the same, and no golden SHALL
-  be written again
-- **AND** only a census's `slots`, `placements` and `folded` SHALL differ
+  identity path, reload report, fuel count and meter count SHALL be the same, except outcomes
+  decided by `maxStackBytes`, and no batch, count, identity or render-once golden SHALL be written
+  again
+- **AND** only a census's `slots`, `placements` and `folded` SHALL differ, and the `census` keys of
+  the scripts that count them SHALL be edited by hand, with nothing written from a runtime
 
 #### Scenario: A fuel limit still stops both runtimes at one event
 - **WHEN** a corpus script that fails under `maxFuel` is run in both runtimes after the goldens are
@@ -651,9 +737,11 @@ An `envProvide` that is not at a block position SHALL be evaluated inside its co
 evaluation evaluates it. Its overrides SHALL be stamped, in front of any already there, on every
 fragment its result reaches: the walk SHALL go through sequences and data records and SHALL stop at
 each fragment. A stamped override SHALL be a cell of the instance, component instance or expanded placement when
-the fragment is placed. A folded placement's stamps and carried `$env` entries SHALL be layers of
-its instance's environment: nearer than the place's, the innermost level nearest, and farther than
-the instance's own stamps.
+the fragment is placed. A folded placement's stamps and carried `$env` entries SHALL be the layers its
+placement slot gave, in the same order: a position inside a level's body SHALL read that level's
+stamps and then its carried entries, inner to the stamps and inside the layers of the levels
+above; a level's own prop computations SHALL read the layers above the level and its own stamps,
+and not its carried entries.
 
 A component instance's or expanded placement's body SHALL run in the environment of the place its fragment was placed, with
 the fragment's stamped overrides nearer than the place's. Content a parent built and a child placed
@@ -923,8 +1011,9 @@ branches' leaves, provide scopes and their overrides); the events its evaluation
 ordinary evaluation charges them. A prop of an expanded placement that it reads as an alias SHALL be no event, and
 a slot held directly at a block position SHALL be no event beyond its own (`instantiation` or
 `component`), for every component, stateful or not, and for the root. A folded placement SHALL be
-charged as the placement slot it stands for: one `component` event at the point and site at which
-that slot was created, and its prop, default and handler hole runs as they were.
+charged as the placement slot it stands for: its prop, default and handler hole runs as they were,
+then one `component` event at the component site, at the point at which the placement slot's
+`component` event was charged.
 Every other computation SHALL use the `node` site of its node: a block or leaf nested in a branch, a
 row body or a sequence, the body of a component or of the root entrypoint, an inline record built
 whole, and an override, by its value's node. A check of a record that does

@@ -1207,7 +1207,7 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
 
 ### Findings
 
-### RF35 Watchers, sources and the around count are per slot, and D10 gives a level no place in them
+### 🟡 Fixed - RF35 Watchers, sources and the around count are per slot, and D10 gives a level no place in them
 - **Severity:** High
 - **Confidence:** High on the code; Medium that an implementation following D10 alone gets it wrong
 - **Evidence:** A computation's environment is tracked by slot id: `Comp.sources: Vec<Id>` with
@@ -1237,8 +1237,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   `carry`'s three writes go to the outermost level's `Made`, and that `carry_around` is reached
   only for the instance's own around. Add a script: a folded placement held as a provide's body
   whose `tr` makes a handler and places a component from its template, with the override changed.
+- **Fix:** D10 gains *Environment sources and watchers*: a source is a slot or a level (named by slot and level index), each level has its own watcher set, and every upward walk (`sources_of`, `environment_under`, `around_under`, `scope_at`, `owner_of`) treats the levels as the slots they replace, with the body test moved to the level. The sources and `around` of a level's own computations, of the instance's computations and of each held record are stated, so a change at level `k` marks what placement slot `k` marked. `take_mark`'s place, `environment_of` and `around_of` take a level; `carry` writes level 0's `Made` and never reaches `carry_around` for the folded slot, which is reached only through the template's `Placed::Instance` item. Tasks 5.2, 5.4 and 5.8 name `sources`, watchers, `mark_watchers`, `mark_entries`, `take_mark`, `carry` and `carry_around`; task 5.9 and a new spec scenario cover a folded placement under a changing provide whose `tr` makes a handler and places a component.
 
-### RF36 "The level above's around" is not what a body's fragment gets
+### 🟡 Fixed - RF36 "The level above's around" is not what a body's fragment gets
 - **Severity:** High
 - **Confidence:** High on the code; Medium on what the sentence means
 - **Evidence:** D10's table: an inner level's `Made`, and the instance's own, is derived as
@@ -1257,8 +1258,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   tnode, `ns` as the position gives it, and data never (a level's body is an element or a
   component). Keep `session-shortcuts.test.mjs` comparing a derived `Made` with the run in the
   metered build, since D10 lets `Rendered.heldFragments` fall where inner fragments are not made.
+- **Fix:** D10 gains *The `Made` each level keeps*: level 0 stores its placement slot's `Made`; every other level's and the instance's is derived as the code has it (the level above's declaration and body node, its template and tnode, creator the level above's body scope with `through`, no captures, no stamps, an empty around, empty environment, `is_data` false, `ns` of the position), with the reason (`around_under` and `aroundUnder` take no base at a component's body). A rebuilt fragment has call depth 0 and no `deferred`. The table row and task 5.2 follow; the new spec requirement says the inner levels and the instance have an empty around; 5.8 keeps the derived `Made` under `session-shortcuts.test.mjs`.
 
-### RF37 The fold rule is not decidable as stated: cycles, the fallback, and targets that fail
+### 🟡 Fixed - RF37 The fold rule is not decidable as stated: cycles, the fallback, and targets that fail
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** (a) Case 2 defines "folds" by itself. For `component <Loop /> = { <Loop /> }`, or
@@ -1285,8 +1287,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   abstract or has no body as "does not fold". For (b), either show the fallback cannot happen at a
   component's body position and drop the bullet, or make it static (no fold while a forcing is
   under way) so that it is known before the slot is reserved, for the whole chain.
+- **Fix:** The fold is now a property of the declaration (*element*, *chain* or *none*), computed once from the linked image by following the body's construction with a visited set: a declaration whose walk meets one already on it is *none* (least fixed point), so `<Loop />` and an `A`/`B` cycle keep their slots and fail at `maxComponentDepth` as today. An unresolved, abstract or bodyless target makes the declaration *none*; the computation never fails and the failure stays where it is. The fallback bullet is replaced by a statement that it cannot be met at a level's body (neither engine builds a block position inside a forcing, the only place the evaluator makes no fragment), and a folded build that meets it fails with an internal error. Spec, tasks 5.3 and 5.9, and two new scenarios follow.
 
-### RF38 The building order D10 states is not the engine's
+### 🟡 Fixed - RF38 The building order D10 states is not the engine's
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** D10, *Building*: the slot is reserved "before the `maxComponentDepth` check and the
@@ -1307,8 +1310,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   `component` event was charged". Say also that a build that fails between two levels leaves a
   slot with levels and no instance, which a drop must handle (a realized item whose content fails
   is dropped alone).
+- **Fix:** *Building* now gives the engine's order per placement (resolve, `Made`, body check, depth check, insert/number/adopt, prop holes then defaults, emit table, then `start`: `component`, state defaults' run, seed and reload-state lookup, body position) and says the slot is reserved after level 0's depth check, each later level added after its own checks, so events are level 0's hole runs, its `component`, level 1's ... A build failing between levels leaves a slot with levels and no instance, which a drop handles. The D10 counting table, the spec's fold requirement, the Meter requirement and the chain scenario say "at the point at which the placement slot's `component` event was charged, after its prop runs".
 
-### RF39 The root component and a descriptor in data are expanded placements, and D10 does not say whether they fold
+### 🟡 Fixed - RF39 The root component and a descriptor in data are expanded placements, and D10 does not say whether they fold
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The requirement D10 extends says a stateless root entrypoint and a descriptor in
@@ -1324,8 +1328,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
 - **Recommendation:** Decide and state it. Simplest: a placement with no fragment (the root, a
   descriptor in data) keeps its slot. Add the bullet to both lists and a line to the "keeps its
   slot" scenario.
+- **Fix:** Decided: they do not fold. D10 says a placement folds only when made from a fragment (`component_fragment`); a stateless root and a descriptor in data keep their slots (no `Made`, host-written props, fixed descriptor props; two placements per tree at most), and the placement their body makes folds by its own declaration. Added to the spec requirement, a new scenario, task 5.3 and 5.9, and open question 5 for the owner to confirm.
 
-### RF40 The write barrier is per slot, so every write to a level copies the folded instance
+### 🟡 Fixed - RF40 The write barrier is per slot, so every write to a level copies the folded instance
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** Both engines copy a slot whole on its first write in a call: `Arc::make_mut`
@@ -1339,8 +1344,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
 - **Recommendation:** Add the selection and an update of every row's prop to task 5.11 for both
   runtimes (Rust has `steps` only through its own benches), and note in D10 that a level's records
   share the instance's copy.
+- **Fix:** D10 gains *Copying a written slot*: levels are copied apart from the instance's own parts (Rust: each level behind its own `Arc`, shared by the slot's copy; TypeScript: `cloneSlot` copies the level list shallowly and a level on its first write), so a level's write copies the slot shell and that level, and a level's records are part of its copy. Task 5.11 measures a selection and an every-row prop update in Rust's benches and `steps.mjs`, before and after, with no regression beyond noise. A risk entry is added.
 
-### RF41 Open question 3 asks for a deferral the engine already has
+### 🟡 Fixed - RF41 Open question 3 asks for a deferral the engine already has
 - **Severity:** Medium
 - **Confidence:** High that the deferral covers props; Medium on where the select time goes
 - **Evidence:** `runsToSame` has a component case: `propRunsToSame` (`flush.ts:255-275`) defers a
@@ -1361,8 +1367,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   is a level's computation, so write the level's case of `runsToSame` to cost what the entry's
   does. If select still misses 5%, D8 needs the owner's answer before the single re-gate, not
   after.
+- **Fix:** D10's *Expected gains* now says the deferral already covers the prop (`propRunsToSame`, and `static-reads` takes `==` of two exact reads as exact), what actually differs from the inline row (the per-reader `propsOf` lookup, the owed charges, noise), and that the fold's only lever is a level's `runsToSame` case costing what a value entry's does (task 5.8). Open question 3 is withdrawn as written and replaced by the owner's question of what gate 2 asks of select if it stays near 1.09x, to be answered before the single re-gate (task 5.14). Task 5.11 profiles a selection on both apps in the container before the Mac run. The spec's selection scenario says "charge the 1,000 `selected` prop runs".
 
-### RF42 The expected gains are plausible for time and borderline for the heap gate
+### 🟡 Fixed - RF42 The expected gains are plausible for time and borderline for the heap gate
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** Part 7 gives 1.21 KB per `RowView` row over inline in Node and 0.73 KB in
@@ -1382,8 +1389,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
 - **Recommendation:** Say in D10 that the heap gate may miss by the `selected` entry alone, and
   what would be done then (the entry's record shared across rows of one shape is the only part
   left). Have task 5.11 report bytes per row by part, as part 7's third finding did.
+- **Fix:** Expected gains rewritten: the per-row parts that stay are listed as the review gives them (level, level 0's `Made`, alias list, the `selected` entry with value, readers and a two-cell record, about 0.3 to 0.45 KB), the Chromium figure is said to be the Node one scaled, and the heap gate is called about even odds, possibly missing by the `selected` entry alone; the two conditional savings are named, and what would follow a miss (sharing the entry's record across rows, a further change put to the owner under D8). The time estimate is marked unmeasured in parts. Task 5.11 reports bytes per row by part.
 
-### RF43 Folding changes native stack use, and an outcome decided by `maxStackBytes` is a diagnostic
+### 🟡 Fixed - RF43 Folding changes native stack use, and an outcome decided by `maxStackBytes` is a diagnostic
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The spec says folding "SHALL change no … diagnostic", and D10 says stack use falls
@@ -1396,8 +1404,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
 - **Recommendation:** Except outcomes decided by `maxStackBytes` from the SHALL, as the stack
   budget already is host-defined, and list in task 5.7 the scripts and probes that reach it, with
   what each does after the fold.
+- **Fix:** D10 *Counting*, the spec's fold requirement and the "Folding writes no golden again" scenario except outcomes decided by `maxStackBytes` (host-defined budget). Task 5.7 lists `tree`, `statefulTree`, `session-audit/main.nx--Linked.nesting` and any other script or probe naming it, with what each does after the fold, in *As built*. The proposal says so too.
 
-### RF44 Spec format and clarity
+### 🟡 Fixed - RF44 Spec format and clarity
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The delta validates under `--strict`. (1) The fold is appended to the ADDED
@@ -1422,8 +1431,9 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   the old one ("one slot, unless folded"). Say "census keys of existing scripts are edited by
   hand; nothing is written from a runtime". Define `held` as positions. Use another word for one
   of the two levels. Fix (5) to (7) in place.
+- **Fix:** (1) The fold is its own ADDED requirement, "A stateless placement whose body is one element is folded into that element's instance", with the fold scenarios moved there; the old requirement says "one slot of the live tree, unless it is folded". (2) Goldens: the spec, D10, the risk entry, the proposal and task 5.7 say batch, count, identity and render-once goldens are unchanged and `census` keys are edited by hand, with nothing written from a runtime. (3) `held` counts held positions (D10 *Census*, spec, task 5.6), and task 5.6 adds `folded` to `specs/value-stream/README.md`'s census keys. (4) D10 defines *level* as a folded placement only; the component depth is counted in steps (D10 table, spec). (5) The stamps sentence of the environment requirement now gives the slot's order: inside a level's body, its stamps then its carried entries, inside the levels above; a level's own computations read the layers above and its stamps, not its carried entries. (6) The identity row gives level 0 the `Item` or `Node` its placement slot had (the leaf's `Item` when a leaf placed it) and later levels their body `Node`, and names `creator_of`, `enclosing_instance` and `Build.placed`. (7) A leaf holds a folded placement as `Placed::Instance` (one item, one node), and readers asking for a placement (`carry_around`, the leaf match) also take an instance slot with levels.
 
-### RF45 Cases with no scenario or script
+### 🟡 Fixed - RF45 Cases with no scenario or script
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The seven scenarios and task 5.9 cover the row, a handler, a reload below, a
@@ -1442,6 +1452,7 @@ starts, since a literal reading gives other marks, and in RF36's case other valu
   the fold mainly through `RowView`, `Tree` and `Forward` over `Tag`.
 - **Recommendation:** Add these to task 5.9 and give the stress roots one folded chain under a
   provide and one inside a realized item, so that task 5.10 compares something.
+- **Fix:** Task 5.9 adds scripts for every listed case (self-construction and two-declaration cycle, a bodyless target, a folded placement under a changing provide with a handler and a template-placed component, `carry_around` through a template's instance, a stamped fragment placed under another provide, a whole evaluation, a default reading an earlier prop, element to `if` and back across reloads, realized item body and realized list item, a stateless root and a descriptor). The new spec requirement adds scenarios for the cycle, the bodyless target, root and descriptor, the provide change, the stamped fragment, the realized cases, the whole evaluation, the default and the reload round trip. Task 5.10 gives the stress roots a folded chain under a provide and one inside a realized item.
 
 ### The open questions
 
