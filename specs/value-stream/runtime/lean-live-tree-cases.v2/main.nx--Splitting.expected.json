@@ -16,53 +16,25 @@
           "instantiation": 3,
           "kind": "template",
           "module": "main.nx",
-          "template": 75
+          "template": 79
         },
         {
           "instantiation": 3,
           "kind": "template",
           "module": "main.nx",
-          "template": 78
+          "template": 82
         },
         {
           "instantiation": 2,
           "kind": "template",
           "module": "main.nx",
-          "template": 81
+          "template": 85
         },
         {
           "instantiation": 1,
           "kind": "template",
           "module": "main.nx",
-          "template": 82
-        },
-        {
-          "hole": 0,
-          "holeRun": 3,
-          "kind": "hole",
-          "module": "main.nx",
-          "template": 75
-        },
-        {
-          "hole": 0,
-          "holeRun": 3,
-          "kind": "hole",
-          "module": "main.nx",
-          "template": 76
-        },
-        {
-          "hole": 0,
-          "holeRun": 3,
-          "kind": "hole",
-          "module": "main.nx",
-          "template": 77
-        },
-        {
-          "hole": 0,
-          "holeRun": 3,
-          "kind": "hole",
-          "module": "main.nx",
-          "template": 78
+          "template": 86
         },
         {
           "hole": 0,
@@ -73,17 +45,45 @@
         },
         {
           "hole": 0,
-          "holeRun": 2,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
           "kind": "hole",
           "module": "main.nx",
           "template": 81
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
         },
         {
           "hole": 1,
           "holeRun": 2,
           "kind": "hole",
           "module": "main.nx",
-          "template": 81
+          "template": 85
         },
         {
           "hole": 0,
@@ -92,14 +92,14 @@
           "key": 2,
           "kind": "hole",
           "module": "main.nx",
-          "template": 82
+          "template": 86
         },
         {
           "hole": 1,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 82
+          "template": 86
         },
         {
           "component": 3,

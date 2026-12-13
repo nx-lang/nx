@@ -162,9 +162,11 @@ component <Exchanging /> = {
   </div>
 }
 
-// Descriptors in data: one whose prop holds markup (RF72), placed and replaced by another, and a
+// Descriptors in data: one whose prop holds markup (RF72) or a handler (RF77), placed and replaced by another, and a
 // fragment of a chain compared with `==` and held as a state default.
 component <Holding content:object /> = { <div>{content}</div> }
+
+component <Btn label:string emits { Go { } } /> = { <Command label={label} onTapped=<Btn.Go /> /> }
 
 component <Described /> = {
   state { on:boolean = true held:object = <Holding content={<b>held</b>} /> }
@@ -172,6 +174,8 @@ component <Described /> = {
     <Command label="Flip" onTapped=<State.Update on={!on} /> />
     <Command label="Swap" onTapped=<State.Update held=<Holding content={<i>swapped</i>} /> /> />
     <Holding content={<Holding content={if on { <b>a</b> } else { <i>b</i> }} />} />
+    <Holding content={<Btn label="Inner" onGo=<State.Update on={!on} /> />} />
+    <Holding content={<Holding content={<Btn label="Deeper" onGo=<State.Update on={!on} /> />} />} />
     {held}
   </div>
 }

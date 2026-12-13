@@ -2774,7 +2774,7 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
 
 ## New Findings Discovered During 2026-12-13 15:10 Verification
 
-### 🔴 Open - RF77 TypeScript still overflows the stack on a descriptor in data whose prop holds a handler
+### 🟡 Fixed - RF77 TypeScript still overflows the stack on a descriptor in data whose prop holds a handler
 - **Severity:** Medium
 - **Confidence:** High (run in both runtimes)
 - **Evidence:** RF72's fix keeps the walk of `resolveParentHandlers` out of objects of a class,
@@ -2802,7 +2802,17 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
   above as a root of `lean-live-tree-cases` beside `Described`, with a tap of the handler, so that
   both runtimes are held to it.
 
-### 🔴 Open - RF78 `dist/src/session/index.readable.js` was committed, and is already stale
+- **Fix:** `resolveParentHandlers` (`runtime/typescript/src/lifecycle.ts`) returns a value for which
+  `isActionHandler` holds as it is, beside the plain-record test, and the comment names handlers as
+  values the runtime made. `Described` in `lean-live-tree-cases` (and `.v2`) gains a stateless `Btn`
+  that emits `Go` through a `Command`, held by `Holding` once and by a `Holding` in a `Holding`, each
+  with `onGo=<State.Update … />`, and its script taps both. Rust wrote the goldens; only template
+  numbers moved in the program's other scripts. Self-checked by the fixer: without the fix the
+  TypeScript runner fails `Described` (181 of 182), with it 182 of 182 pass and `npm test` exits 0.
+  Observation for the verifier (not changed here): both runtimes report the tapped `Btn.Go` as an
+  effect to the host rather than running the `onGo` update; see RF79.
+
+### 🟡 Fixed - RF78 `dist/src/session/index.readable.js` was committed, and is already stale
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `906bab7d` adds `runtime/typescript/dist/src/session/index.readable.js` (481,972
@@ -2814,4 +2824,17 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
   test, script or document reads it.
 - **Recommendation:** Remove the file from the tree and ignore it (`.gitignore`, and
   `!dist/src/session/index.readable.js` in the package's `files` if it is ever to be kept).
+- **Fix:** The file is removed from the tree (`git rm`). Nothing else writes or reads it; a build
+  with `NX_SESSION_READABLE=1` writes it as an ignored file (`dist/` is ignored; it had been force-added).
+
+### 🔴 Open - RF79 A handler prop of a stateless component held in data escapes to the host
+- **Severity:** Unknown (to be checked)
+- **Confidence:** Low (seen in the goldens of RF77's script, not traced)
+- **Evidence:** In `Described`, `<Holding content={<Btn label="Inner" onGo=<State.Update on={!on} /> />} />`:
+  tapping the `Command` inside `Btn` (which emits `Btn.Go`) gives, in both runtimes, an effect
+  `{ action: Btn.Go, component: Btn }` and no batch, so `onGo`'s update does not run
+  (`main.nx--Described.expected.json`, the last four steps). Whether a descriptor held in data
+  keeps the handlers written on it, and whether this predates the fold, is not checked.
+- **Recommendation:** Compare with the same `Btn` placed directly and with the build at `d8f5444a`
+  and `main`; if it predates the fold, raise it on its own; if the fold changed it, fix it here.
 

@@ -1,28 +1,28 @@
 {
   "start": {
     "batch": true,
-    "fuel": 15,
-    "liveItems": 11,
-    "liveNodes": 8,
+    "fuel": 32,
+    "liveItems": 25,
+    "liveNodes": 13,
     "meter": {
       "flushes": [
         {
-          "cells": 210,
-          "ops": 7
+          "cells": 272,
+          "ops": 12
         }
       ],
       "sites": [
         {
-          "instantiation": 3,
+          "instantiation": 6,
           "kind": "template",
           "module": "main.nx",
           "template": 64
         },
         {
-          "instantiation": 1,
+          "instantiation": 2,
           "kind": "template",
           "module": "main.nx",
-          "template": 68
+          "template": 66
         },
         {
           "instantiation": 1,
@@ -31,32 +31,58 @@
           "template": 70
         },
         {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
           "hole": 0,
-          "holeRun": 3,
+          "holeRun": 6,
           "kind": "hole",
           "module": "main.nx",
           "template": 64
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 66
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 66
         },
         {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 70
+          "template": 74
         },
         {
           "hole": 1,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 70
+          "template": 74
         },
         {
           "hole": 2,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 70
+          "template": 74
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Btn"
         },
         {
           "component": 1,
@@ -65,7 +91,7 @@
           "name": "Described"
         },
         {
-          "component": 3,
+          "component": 6,
           "kind": "component",
           "module": "main.nx",
           "name": "Holding"
@@ -128,6 +154,50 @@
               "element": "div",
               "fields": {
                 "content": {
+                  "fields": {
+                    "label": {
+                      "string": "Inner"
+                    },
+                    "onTapped": {
+                      "action": "Command.Tapped",
+                      "handler": 2,
+                      "side": 0
+                    }
+                  },
+                  "record": "Command"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "element": "div",
+                  "fields": {
+                    "content": {
+                      "fields": {
+                        "label": {
+                          "string": "Deeper"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
                   "element": "b",
                   "fields": {
                     "content": {
@@ -166,8 +236,8 @@
     {
       "batch": true,
       "fuel": 5,
-      "liveItems": 11,
-      "liveNodes": 8,
+      "liveItems": 25,
+      "liveNodes": 13,
       "meter": {
         "flushes": [
           {
@@ -186,7 +256,7 @@
             "instantiation": 1,
             "kind": "template",
             "module": "main.nx",
-            "template": 69
+            "template": 71
           },
           {
             "hole": 0,
@@ -260,6 +330,50 @@
                 "element": "div",
                 "fields": {
                   "content": {
+                    "fields": {
+                      "label": {
+                        "string": "Inner"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 2,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "fields": {
+                          "label": {
+                            "string": "Deeper"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
                     "element": "b",
                     "fields": {
                       "content": {
@@ -297,8 +411,8 @@
     {
       "batch": true,
       "fuel": 4,
-      "liveItems": 11,
-      "liveNodes": 8,
+      "liveItems": 25,
+      "liveNodes": 13,
       "meter": {
         "flushes": [
           {
@@ -325,7 +439,7 @@
             "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
-            "template": 70
+            "template": 74
           },
           {
             "component": 1,
@@ -392,6 +506,50 @@
                 "element": "div",
                 "fields": {
                   "content": {
+                    "fields": {
+                      "label": {
+                        "string": "Inner"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 2,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "fields": {
+                          "label": {
+                            "string": "Deeper"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
                     "element": "i",
                     "fields": {
                       "content": {
@@ -429,8 +587,8 @@
     {
       "batch": true,
       "fuel": 5,
-      "liveItems": 11,
-      "liveNodes": 8,
+      "liveItems": 25,
+      "liveNodes": 13,
       "meter": {
         "flushes": [
           {
@@ -449,7 +607,7 @@
             "instantiation": 1,
             "kind": "template",
             "module": "main.nx",
-            "template": 68
+            "template": 70
           },
           {
             "hole": 0,
@@ -523,6 +681,50 @@
                 "element": "div",
                 "fields": {
                   "content": {
+                    "fields": {
+                      "label": {
+                        "string": "Inner"
+                      },
+                      "onTapped": {
+                        "action": "Command.Tapped",
+                        "handler": 2,
+                        "side": 0
+                      }
+                    },
+                    "record": "Command"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "div",
+                    "fields": {
+                      "content": {
+                        "fields": {
+                          "label": {
+                            "string": "Deeper"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
                     "element": "i",
                     "fields": {
                       "content": {
@@ -539,6 +741,80 @@
         },
         "ns": 0
       }
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Btn.Go"
+          },
+          "component": "Btn"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 4
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Btn.Go"
+          },
+          "component": "Btn"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Btn"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      },
+      "nextDispatchSequence": 5
     }
   ]
 }

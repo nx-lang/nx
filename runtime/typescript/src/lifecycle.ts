@@ -577,10 +577,10 @@ export function splitHandlerProperties(
  * Replaces every `ActionHandler` record in host-supplied props, at any depth, by the handler the
  * parent instance holds under its token. Without a parent such a record names nothing.
  *
- * <para>Only lists and plain records are walked: a value of a class of the runtime's (a fragment,
- * a handler) is no record a host wrote and is kept as it is. A fragment's fields lead to its module
- * and frame, which a walk would copy and could follow without end (review RF72 of
- * add-lean-live-tree).</para>
+ * <para>Only lists and plain records are walked: a value of a class of the runtime's (a fragment, a
+ * function reference) and a handler the runtime made (a plain object noted in `madeHandlers`) are
+ * no record a host wrote and are kept as they are. Their fields lead to modules and frames, which a
+ * walk would copy and could follow without end (review RF72 and RF77 of add-lean-live-tree).</para>
  */
 function resolveParentHandlers(
   value: NxCanonicalValue,
@@ -590,7 +590,7 @@ function resolveParentHandlers(
   if (Array.isArray(value)) {
     return value.map((item, index) => resolveParentHandlers(item, parent, `${path}[${index}]`));
   }
-  if (!isObject(value) || !isPlainRecord(value)) {
+  if (!isObject(value) || !isPlainRecord(value) || isActionHandler(value)) {
     return value;
   }
   if (isCanonicalActionHandler(value)) {

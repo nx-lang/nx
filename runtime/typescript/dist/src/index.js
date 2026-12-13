@@ -2255,7 +2255,7 @@ function resolveParentHandlers(value, parent, path) {
   if (Array.isArray(value)) {
     return value.map((item, index) => resolveParentHandlers(item, parent, `${path}[${index}]`));
   }
-  if (!isObject(value) || !isPlainRecord(value)) {
+  if (!isObject(value) || !isPlainRecord(value) || isActionHandler(value)) {
     return value;
   }
   if (isCanonicalActionHandler(value)) {

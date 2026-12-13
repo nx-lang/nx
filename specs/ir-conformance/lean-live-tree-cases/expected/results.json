@@ -192,6 +192,33 @@
         {
           "$type": "Holding",
           "content": {
+            "$type": "Btn",
+            "label": "Inner",
+            "onGo": {
+              "$type": "ActionHandler",
+              "action": "Btn.Go",
+              "token": "h1-3"
+            }
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Holding",
+            "content": {
+              "$type": "Btn",
+              "label": "Deeper",
+              "onGo": {
+                "$type": "ActionHandler",
+                "action": "Btn.Go",
+                "token": "h1-4"
+              }
+            }
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
             "$type": "b",
             "content": "held"
           }

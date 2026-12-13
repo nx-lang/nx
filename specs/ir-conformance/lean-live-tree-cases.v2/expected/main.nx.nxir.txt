@@ -1,7 +1,7 @@
-module main.nx fingerprint 2799271288033894199
+module main.nx fingerprint 16799513437315322363
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 template-marks-v1
-entrypoints functions [make at swapped without] components [Command Label Deep3 Deep2 Deep1 Deep Lit Picker Deferring Shows Divides Defaulted Signed Failing Dot Namespaced Moded ModedChain Through Placing Counted OverCounted RowsOf Cell1 Cell2 Sink Sinking Exchanging Holding Described Compared SplitEnd SplitMid SplitTop JoinEnd JoinTop Splitting]
+entrypoints functions [make at swapped without] components [Command Label Deep3 Deep2 Deep1 Deep Lit Picker Deferring Shows Divides Defaulted Signed Failing Dot Namespaced Moded ModedChain Through Placing Counted OverCounted RowsOf Cell1 Cell2 Sink Sinking Exchanging Holding Btn Described Compared SplitEnd SplitMid SplitTop JoinEnd JoinTop Splitting]
 
 component Command external @4:1-4:65
   props
@@ -445,7 +445,21 @@ component Holding @165:1-165:64
       content
     </div>
 
-component Described state Described.State @167:1-175:2
+component Btn @167:1-167:100
+  props
+    label: string required
+  emits
+    Go = Btn.Go
+  body =
+    <Command label=label
+      onTapped=handler Command.Tapped action@1:Command.Tapped owner Btn =>
+        <Btn.Go />
+    >
+    </Command>
+
+record Btn.Go @167:37-167:43
+
+component Described state Described.State @169:1-179:2
   state
     on: boolean = true
     held: object =
@@ -489,10 +503,29 @@ component Described state Described.State @167:1-175:2
         </Holding>
       >
       </Holding>
+      <Holding
+        content=<Btn label="Inner"
+          onGo=handler Btn.Go action@4:Btn.Go owner Described =>
+            <Described.State.Update on=not on />
+        >
+        </Btn>
+      >
+      </Holding>
+      <Holding
+        content=<Holding
+          content=<Btn label="Deeper"
+            onGo=handler Btn.Go action@5:Btn.Go owner Described =>
+              <Described.State.Update on=not on />
+          >
+          </Btn>
+        >
+        </Holding>
+      >
+      </Holding>
       held
     </div>
 
-component Compared state Compared.State @177:1-184:2
+component Compared state Compared.State @181:1-188:2
   state
     held: object = <Cell2 v=1 />
     n: int = 1
@@ -512,7 +545,7 @@ component Compared state Compared.State @177:1-184:2
       held
     </div>
 
-component SplitEnd @188:1-188:48
+component SplitEnd @192:1-192:48
   props
     v: int required
   body =
@@ -520,7 +553,7 @@ component SplitEnd @188:1-188:48
       v
     </td>
 
-component SplitMid @190:1-193:2
+component SplitMid @194:1-197:2
   props
     v: int required
   state
@@ -528,13 +561,13 @@ component SplitMid @190:1-193:2
   body =
     <SplitEnd v=((v add 1) add s) />
 
-component SplitTop @195:1-195:58
+component SplitTop @199:1-199:58
   props
     v: int required
   body =
     <SplitMid v=(v add 1) />
 
-component JoinEnd @197:1-197:74
+component JoinEnd @201:1-201:74
   props
     v: int required
   body =
@@ -542,13 +575,13 @@ component JoinEnd @197:1-197:74
       <Label text=("joined " concat text<int>(v)) />
     </td>
 
-component JoinTop @199:1-199:56
+component JoinTop @203:1-203:56
   props
     v: int required
   body =
     <JoinEnd v=(v add 1) />
 
-component Splitting state Splitting.State @201:1-207:2
+component Splitting state Splitting.State @205:1-211:2
   state
     n: int = 0
     rows: int = 2
@@ -632,27 +665,27 @@ record Exchanging.State.Update update of Exchanging.State @154:1-161:2
   a: boolean
   n: int
 
-record Described.State @167:1-175:2
+record Described.State @169:1-179:2
   on: boolean required
   held: object required
 
-record Described.State.Update update of Described.State @167:1-175:2
+record Described.State.Update update of Described.State @169:1-179:2
   on: boolean
   held: object
 
-record Compared.State @177:1-184:2
+record Compared.State @181:1-188:2
   held: object required
   n: int required
 
-record Compared.State.Update update of Compared.State @177:1-184:2
+record Compared.State.Update update of Compared.State @181:1-188:2
   held: object
   n: int
 
-record Splitting.State @201:1-207:2
+record Splitting.State @205:1-211:2
   n: int required
   rows: int required
 
-record Splitting.State.Update update of Splitting.State @201:1-207:2
+record Splitting.State.Update update of Splitting.State @205:1-211:2
   n: int
   rows: int
 
@@ -955,88 +988,109 @@ templates
   template @409 in Holding
     <div> @409
       content[0]={hole 0: items @408}
-  template @413 in Described
-    <Holding> @413
-      content=<b> @412
+  template @411 in Btn handler @412
+    <Btn.Go> @411
+  template @413 in Btn
+    <Command> @413
+      label={hole 0: value @410}
+      onTapped={hole 1: value @412}
+  template @417 in Described
+    <Holding> @417
+      content=<b> @416
         content[0]="held"
-  template @417 in Described handler @418
-    <Described.State.Update> @417
-      on={hole 0: value @416}
-  template @424 in Described handler @425
-    <Described.State.Update> @424
-      held=<Holding> @423
-        content=<i> @422
+  template @421 in Described handler @422
+    <Described.State.Update> @421
+      on={hole 0: value @420}
+  template @428 in Described handler @429
+    <Described.State.Update> @428
+      held=<Holding> @427
+        content=<i> @426
           content[0]="swapped"
-  template @429 in Described
-    <b> @429
+  template @433 in Described
+    <b> @433
       content[0]="a"
-  template @431 in Described
-    <i> @431
+  template @435 in Described
+    <i> @435
       content[0]="b"
-  template @436 in Described
-    <div> @436
-      content[0]=<Command> @419
+  template @442 in Described handler @443
+    <Described.State.Update> @442
+      on={hole 0: value @441}
+  template @449 in Described handler @450
+    <Described.State.Update> @449
+      on={hole 0: value @448}
+  template @455 in Described
+    <div> @455
+      content[0]=<Command> @423
         label="Flip"
-        onTapped={hole 1: value @418}
-      content[1]=<Command> @426
+        onTapped={hole 1: value @422}
+      content[1]=<Command> @430
         label="Swap"
-        onTapped={hole 2: value @425}
-      content[2]=<Holding> @434
-        content=<Holding> @433
-          content={hole 3: value @432}
-      content[3]={hole 0: items @435}
-  template @438 in Compared
-    <Cell2> @438
+        onTapped={hole 2: value @429}
+      content[2]=<Holding> @438
+        content=<Holding> @437
+          content={hole 3: value @436}
+      content[3]=<Holding> @445
+        content=<Btn> @444
+          label="Inner"
+          onGo={hole 4: value @443}
+      content[4]=<Holding> @453
+        content=<Holding> @452
+          content=<Btn> @451
+            label="Deeper"
+            onGo={hole 5: value @450}
+      content[5]={hole 0: items @454}
+  template @457 in Compared
+    <Cell2> @457
       v=1
-  template @444 in Compared handler @445
-    <Compared.State.Update> @444
-      n={hole 0: value @443}
-  template @449 in Compared
-    <Cell2> @449
-      v={hole 0: value alias @448}
-  template @456 in Compared
-    <div> @456
-      content[0]=<Command> @446
+  template @463 in Compared handler @464
+    <Compared.State.Update> @463
+      n={hole 0: value @462}
+  template @468 in Compared
+    <Cell2> @468
+      v={hole 0: value alias @467}
+  template @475 in Compared
+    <div> @475
+      content[0]=<Command> @465
         label="Next"
-        onTapped={hole 1: value @445}
-      content[1]=<p> @454
-        content[0]={hole 2: items @453}
-      content[2]={hole 0: items @455}
-  template @458 in SplitEnd
-    <td> @458
-      content[0]={hole 0: items scalar @457}
-  template @465 in SplitMid
-    <SplitEnd> @465
-      v={hole 0: value @464}
-  template @469 in SplitTop
-    <SplitMid> @469
-      v={hole 0: value @468}
-  template @475 in JoinEnd
-    <td> @475
-      content[0]=<Label> @474
-        text={hole 0: value @473}
-  template @479 in JoinTop
-    <JoinEnd> @479
-      v={hole 0: value @478}
-  template @489 in Splitting handler @490
-    <Splitting.State.Update> @489
-      n={hole 0: value @485}
-      rows={hole 1: value @488}
-  template @510 in Splitting
-    <tr> @510
-      content[0]=<SplitTop> @506
-        v={hole 0: value @505}
-      content[1]=<JoinTop> @509
-        v={hole 1: value @508}
-  template @514 in Splitting
-    <table> @514
-      content[0]=<tr> @497
-        content[0]=<td> @492
-          content[0]=<Command> @491
+        onTapped={hole 1: value @464}
+      content[1]=<p> @473
+        content[0]={hole 2: items @472}
+      content[2]={hole 0: items @474}
+  template @477 in SplitEnd
+    <td> @477
+      content[0]={hole 0: items scalar @476}
+  template @484 in SplitMid
+    <SplitEnd> @484
+      v={hole 0: value @483}
+  template @488 in SplitTop
+    <SplitMid> @488
+      v={hole 0: value @487}
+  template @494 in JoinEnd
+    <td> @494
+      content[0]=<Label> @493
+        text={hole 0: value @492}
+  template @498 in JoinTop
+    <JoinEnd> @498
+      v={hole 0: value @497}
+  template @508 in Splitting handler @509
+    <Splitting.State.Update> @508
+      n={hole 0: value @504}
+      rows={hole 1: value @507}
+  template @529 in Splitting
+    <tr> @529
+      content[0]=<SplitTop> @525
+        v={hole 0: value @524}
+      content[1]=<JoinTop> @528
+        v={hole 1: value @527}
+  template @533 in Splitting
+    <table> @533
+      content[0]=<tr> @516
+        content[0]=<td> @511
+          content[0]=<Command> @510
             label="Next"
-            onTapped={hole 1: value @490}
-        content[1]=<SplitTop> @494
-          v={hole 2: value alias @493}
-        content[2]=<JoinTop> @496
-          v={hole 3: value alias @495}
-      content[1]={hole 0: items @513}
+            onTapped={hole 1: value @509}
+        content[1]=<SplitTop> @513
+          v={hole 2: value alias @512}
+        content[2]=<JoinTop> @515
+          v={hole 3: value alias @514}
+      content[1]={hole 0: items @532}
