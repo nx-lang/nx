@@ -1116,7 +1116,7 @@ time is the engine's alone: create, replace, update every tenth row, append and 
 and create 10,000. It runs `app.nx` (`inline`, the row written as a `tr` in the `for` body) and
 `app-rowview.nx` (`rowview`, the row as a stateless `RowView` component), each in a warm tier and
 in a cold one (`--no-opt --no-maglev`, near what a page's first clicks run), and reports the heap
-a session holds with 1,000 rows, its live-tree census and the meter totals of a create. It compiles
+a session holds with 1,000 rows, its live-tree census (`$session.census`: `root`, `realized`, `components`, `placements`, `instances`, `blocks`, `rows`, `slots`, `folded`, `held`, `valueEntries`, `propCells` and `aliases`, as a session script's `census` names them in `specs/value-stream/README.md`; `RowView`'s rows are `folded` levels, not `placements`) and the meter totals of a create. It compiles
 the apps with `cargo run -p nx-cli`, so it needs a Rust toolchain, and `--repository` names another
 checkout to measure that revision's compiler and runtime with the same steps:
 

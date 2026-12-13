@@ -239,15 +239,23 @@ again after it applies the reload batch.
 
 ## Stateless components
 
-A component that declares no `state` keeps no state and no instance to inspect. Where it is placed,
-the session expands it: it keeps a light placement that holds what the component's markup needs (its
-props, its handlers, the environment around it) and no state cells. A prop passed straight through,
-such as `text={title}` below, is read from the cell it names, with no computation of its own. Any
-other prop, such as `selected={row.id == selected}`, is still computed: once per change of what it
-reads, and what reads the prop runs again only when its value changed. A body that is one
-construction is held by the placement directly, with nothing in between. So a row written as a
-component costs about what the same markup written inline costs, and a page can be split into small
+A component that declares no `state` keeps no state and no instance to inspect, and no slot of its
+own in the session's live tree. Where it is placed, the session folds it into the slot its body
+makes: the instance of the element or external component the body constructs, the block of an
+`if`, `for` or provide body, or the instance of a stateful component the body places. That slot
+holds the stateless component as a *level*: what the component's markup needs (its props, its
+handlers, the environment around it) and no state cells. A chain of stateless components, each
+placing the next, folds into one slot, with a level for each. A prop passed straight through, such
+as `text={title}` below, is read from the cell it names, with no computation of its own. Any other
+prop, such as `selected={row.id == selected}`, is still computed: once per change of what it reads,
+and what reads the prop runs again only when its value changed. So a row written as a component
+costs about what the same markup written inline costs, and a page can be split into small
 components without paying much for each one.
+
+A few stateless components still keep a slot of their own, a *placement*: the root of a session
+when it is a stateless component, one placed from a descriptor held in data, and the declarations
+on a cycle of components that place each other (or whose chain ends at a stateful component with
+more computations than one slot counts). What they place folds as usual.
 
 ```nx
 component <Label text:string /> = {
@@ -278,6 +286,11 @@ What it means for tools:
   What names them is the source: value origins and the meter's sites still point into `Label` for
   the hole that wrote `value`, the meter counts a `component` event for each placement, and an
   editor's component tree (`sourceTree`) is read from the source, not from the session.
+- **It is still named.** A level is no slot, but every place a stateless component was named
+  still names it: the reload paths of the instances below it (a step for each level, as for a
+  component with state), the handlers and emits its markup makes and the effects they run, value
+  origins, and the metered build's report, whose `component` events and sites are those of the
+  placement written out. The census a test reads counts levels as `folded`, apart from `slots`.
 - **Reload has nothing to keep.** A stateless component is never in a reload's report and has no
   state to carry. It is still a step of the place of the instances below it, exactly as a
   component with state is, so the `Counter` keeps its count across an edit of `Panel`'s markup,
