@@ -81,14 +81,22 @@ the walk and SHALL NOT keep the declaration from folding. The decision SHALL nev
 be known before any prop of the placement runs. A target that fails SHALL fail where it fails for
 a placement slot, when its construction is placed.
 
+A declaration whose walk ends at an own part with `0x80000` computations or more (the first index
+of a level's computations), counted from the program as the own part's hole computations, value
+entries and held record, prop computations and held record, or block computations, SHALL NOT fold
+either; this SHALL be decided with the fold, when the program is prepared, in every build, and SHALL never fail a program.
+
 An expanded placement SHALL keep its slot only when its declaration does not fold, when it is a
 stateless root entrypoint, when it is a descriptor in data, since those two are made from no
-fragment, or when it is the outer placement of a chain that would take its slot past a per-slot bound on
-the references that name a level: more than `0xFFFE` levels, `0x10000` level cells or `0x80000`
-level computations. Both runtimes SHALL apply the same bounds, decided for the whole chain before
-its slot is reserved; the placement the kept slot's body makes SHALL be tested again as the outer
-placement of its own chain, and the test SHALL never be made inside a chain. The placement their body makes SHALL fold or not by its own declaration. A component that
-declares state SHALL never be folded.
+fragment, or when it is the outer placement of a chain that would take its slot past a per-slot
+bound on the references that name a level: more than `0xFF` levels, `0x10000` level cells or
+`0x80000` level computations. Both runtimes SHALL apply the same bounds, decided for the whole
+chain before its slot is reserved, from sums each folding declaration stores for its walk when the
+program is prepared and the counts of level 0 at the placement, so that the test walks no chain.
+The test SHALL never be made inside a chain. The placement that the body of a kept slot makes
+(a stateless root's, a descriptor's, or the outer placement's past a bound) SHALL fold or not by
+its own declaration and, when its declaration folds, by its own bound test as the outer placement
+of its own chain. A component that declares state SHALL never be folded.
 
 A folded placement SHALL be no slot of the live tree. It SHALL be a *level* of the slot that the
 body of the innermost placement of its chain makes, its *end slot*, with the levels outermost
@@ -156,7 +164,8 @@ whose body was pending. A build that fails between levels SHALL leave a slot wit
 own part only for the rest of the failing step: the rollback of the call, or the snapshot that
 undoes a caught failure, SHALL remove it, and no drop, census, flush or reload walk SHALL meet
 one. Dropping the end slot SHALL drop its levels, in the order in which the placement slots and the
-own part's slot were dropped.
+own part's slot were dropped, and SHALL clear the mark of every computation of the slot, its
+levels' and its own part's, so that a slot that later takes the same id inherits no mark.
 
 One slot id SHALL answer for each position it fills as the slot that filled that position answered
 before folded placements. Asked as the content of its outer position (by its parent block, row,
@@ -348,16 +357,31 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 #### Scenario: A folded slot answers for the position it fills
 - **WHEN** `component <Items items:string[] /> = { for item in items { <li>{item}</li> } }`,
   `component <Outer items:string[] /> = <Items items={items} />`, and a stateless `Frame` whose
-  body is a stateful `List` whose body is a `for`, are each placed by a leaf (a value hole that
-  holds the placement) with one row, and the leaf's item is then replaced by another item
-- **THEN** each replacement SHALL write the op the placement slots wrote: one item replaced by
-  one, with the placement's one node as the item and not a list of one node
+  body is a stateful `List` whose body is a `for`, are each placed by a leaf: the fragment reaches
+  a hole as a value (a prop of the enclosing component, so the hole is a leaf and no held
+  position), the leaf first holds another item of one node (`<b>none</b>`), and an event then
+  replaces that item with the placement, made with one row
+- **THEN** for `Outer` and for `Frame` the replacement SHALL write the op the placement slots
+  wrote: one item replaced by one (`LIST_SET`), whose value, the incoming placement's, is its one
+  node and not a list of one node
+- **AND** with `Items` placed alone the same way, the op's value SHALL be a list of one node, as
+  the placement slot's body block gave it
+- **AND** with a data record placed by a leaf whose field holds `Outer` with one row, the record's
+  `CREATE` SHALL hold that field as the one node, as with the placement slot
 - **AND** with `if c { <Items items={xs} /> }` in a value hole, the if block SHALL read its
   branch's `listed` from the outermost level's held position, and the batches with one row and
   with two rows SHALL be those the placement slot wrote
 - **AND** with `<Items … />` as the row body of a `for` whose hole a realized list reads, the
   realized list SHALL read one value per row, the `Items` fragment, and its items, keys and count
   SHALL be those it read with `Items` as a placement slot
+
+#### Scenario: A freed slot leaves no level mark behind
+- **WHEN** in one call a handler writes a cell that a prop computation of a folded `Badge` reads
+  (`label={"#" + name}`, no alias) and the condition of the `if` that holds it, so that the slot
+  is dropped with that computation marked, and a folded `Badge` placed later in the same flush
+  takes the freed slot id (both runtimes reuse a freed id last in, first out)
+- **THEN** no computation of the new slot's levels SHALL run but its build, and the batch and every
+  count SHALL be those the placement slots wrote
 
 #### Scenario: A level past a per-slot bound keeps its slot
 - **WHEN** a test-only build lowers the bound on levels per slot to one, and a chain of two

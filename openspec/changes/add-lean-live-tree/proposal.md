@@ -67,7 +67,8 @@ block's content changes, and a reload treats it as a path step only. One slot id
 the outer position and for each level's body, and every reader answers for the position it asks
 about as the slot that held it answered, so no value or `listed` flag moves; every list of
 components by path still lists each level. A level is named within the widths the references have
-today, and a chain that would pass a per-slot bound (none in the corpus) keeps its outer slot. The
+today, and a chain that would pass a per-slot bound, or a declaration whose end has too many
+computations to name beside levels (none in the corpus), keeps its outer slot. The
 `RowView` row becomes two
 slots, like the inline row, and every other stateless placement in an app loses its slot too.
 Owners, emits, effects, reload paths and reports, identity paths, component depth and every fuel

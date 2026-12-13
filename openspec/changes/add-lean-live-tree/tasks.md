@@ -108,8 +108,10 @@
       (level 0's captures, then each level's prop entries, aliases skipped; each level stores its
       first number), a level's computations take indices from `LEVEL = 0x80000`, and
       `Comp.sources` holds `Source { id, level }`; a component instance's own cells name the slot
-      with no level, and an own part's computation indices are today's (debug-assert they stay
-      below `LEVEL`). An environment source in `Comp.sources` is
+      with no level, and an own part's computation indices are today's (a slot with levels has
+      fewer than `LEVEL`, which 5.3's prepare-time test makes a rule; debug-assert it as a check).
+      `Live::computations(id)` returns `Computations { own, levels }`, the two index ranges of D10's
+      *Enumerating a slot's computations* (review RF56), never one count. An environment source in `Comp.sources` is
       a slot or a level, and `sources_of` walks the levels as the slots they replace, between the
       own part and the slot's parent, for each own part (D10, *Environment sources and watchers*:
       an instance's and a component instance's own computations start at the slot, a block's own
@@ -126,8 +128,10 @@
       instance as a held construction). A level's body is pending until the next level or the own
       part is in the slot, and the walks' body test holds for it as for `PENDING`.
 - [ ] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image
-      (folds, or keeps its slot on a cycle: the walk follows only bodies held directly that
-      construct a stateless authored component with a body, with a visited set; an unresolved,
+      (folds, or keeps its slot on a cycle or when the walk's end has `LEVEL` computations or
+      more, counted from the end's tnode or construction, in every build; review RF57: the walk
+      follows only bodies held directly that construct a stateless authored component with a
+      body, with a visited set; an unresolved,
       abstract or bodyless target, a stateful component and any other body end the walk with a
       fold; nothing fails), and fold only placements made from a fragment (the root and a
       descriptor in data keep their slots). Keep the order of D10's *Building*: `instantiate`'s
@@ -142,8 +146,11 @@
       leaf, included). `depth` counts every level of a slot as a component step and a component
       instance own part as one more, and counts a slot as an instance only when its own part is a
       template instance (a reserved slot counts as none). Before level 0 reserves its slot, test
-      the chain against the per-slot bounds (`0xFFFE` levels, `0x10000` level cells, `0x80000`
-      level computations, from the walk, the declarations, the tnodes and level 0's captures); a
+      the chain against the per-slot bounds (`0xFF` levels, `0x10000` level cells, `0x80000`
+      level computations): store with each folding declaration's fold the sums over its walk from
+      itself on (levels, prop entries of every level, computations of every level after the first,
+      from the body nodes), so the test at a placement adds level 0's captures and its site's
+      computations to the stored sums and walks no chain (review RF57); a
       chain past one keeps the outer placement's slot and tests the placement its body makes as a
       chain of its own. A build that fails between levels, or before the own part, leaves a
       reserved slot only until the rollback or the caught failure's snapshot removes it; no drop
@@ -151,8 +158,10 @@
 - [ ] 5.4 Rust `flush.rs` and `tables.rs`: run a slot's computations in the order of the slots they
       replace (each level's held record and computations, then the own part's in today's order:
       `rerun`'s for an instance or a component instance, `rerun_block`'s for a block), including
-      marks a level puts on the own part in the same visit; `computations()` and the marks index
-      them in that order. A block's rerun replaces its content and never its slot or levels.
+      marks a level puts on the own part in the same visit (an order of running, not of indices).
+      `Marks::holds` (`tables.rs:213`) and `clear_slot` (`tables.rs:795`) walk both index ranges
+      of `computations(id)`, the levels' from `LEVEL` and the own part's from 0, so a freed slot
+      leaves no level mark behind (review RF56). A block's rerun replaces its content and never its slot or levels.
       `mark_watchers` and `mark_entries` take a level as the source; `take_mark`, `environment_of`
       and `around_of` take the place of a computation as a slot and a level. `carry` of a fragment
       at the outer position writes level 0's `Made` and marks level 0's watchers, and never reaches
@@ -183,7 +192,8 @@
       `Badge`, `DateLabel`, `Greeter`, `Forward` and the rest, not only `RowView` and `Tree`). Add
       `folded` to the census keys listed in `specs/value-stream/README.md`, and say there that
       `held` counts held positions and `placements` the placement slots kept (a stateless root,
-      descriptors in data, declarations on a cycle).
+      descriptors in data, declarations on a cycle or with an end past `LEVEL`, and a
+      placement kept at a per-slot bound).
 - [ ] 5.7 Batch, count, identity and render-once goldens stay unchanged: run every session script
       and render-once record, default and `--features metered`, first with
       `NX_COMPARE_WITHOUT_COUNTS=1` and then whole, with no `NX_UPDATE_CORPUS`. `golden_moves.rs`
@@ -198,7 +208,10 @@
 - [ ] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
       `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6 for every end slot
       kind, including levels as environment sources (`aroundUnder`, watchers, a source packed as
-      `slot * 0x10000 + (level + 1)`), `ScopeRef.level` (`-1` for the own part, compared in
+      `slot * 0x100 + (level + 1)`, a small integer while slot ids are below 2^22), `holdsMark` and
+      `clearSlot` (`journal.ts:469`, `:655`) walking both index ranges through `MarkedTree`'s
+      `ownComputations(id)` and `levelComputations(id)` (clearing each index's mark and deferral;
+      review RF56), `ScopeRef.level` (`-1` for the own part, compared in
       `sameScope`), `CellKind.level = 7` with `n` in the 16-bit index field, a level's
       computations from `0x80000` in `compRef`, the positions of D10's *Which position a slot
       answers for* in `listedOf`, `blockValues` and the leaf readers, the per-slot bounds, and a
@@ -249,12 +262,20 @@
       with element and `if` bodies; a folded placement as the body of a realized item and as an
       item of a realized list, with an instance end and a for block end; a stateless root and a
       descriptor in data whose bodies are elements (slots kept). For the positions one slot answers
-      for (D10, *Which position a slot answers for*; review RF49), each with one row and then
-      replaced: a chain of two (`Outer` over `Items`) that ends at a `for` with one row, placed by
-      a leaf whose item is then replaced by another item; a folded `Frame` over a stateful
-      component whose body is a `for` with one row, placed and replaced the same way; a folded
-      `Items` held as the branch of an `if` in a value hole, with one row and with two; and a
-      folded `Items` as a row body whose hole a realized list reads. Also the per-slot bound with
+      for (D10, *Which position a slot answers for*; review RF49 and RF55): the fragment reaches a
+      hole as a value (a prop of the enclosing component, so the hole is a leaf, not a held
+      position), the leaf first holds another item of one node (`<b>none</b>`), and an event
+      replaces it with the placement made with one row, so that the `LIST_SET`'s value is `refs` of
+      the incoming placement (`flush.rs:1107-1110`): a chain of two (`Outer` over `Items`) that
+      ends at a `for` (the value is the node); a folded `Frame` over a stateful component whose
+      body is a `for` (the node); and `Items` alone, as the contrast (a list of one node, as its
+      placement slot's body block gave). Also a data record placed by a leaf whose field holds
+      `Outer` with one row (`create`, `place.rs:1044`; the field is the node, no replacement
+      needed); a folded `Items` held as the branch of an `if` in a value hole, with one row and
+      with two; and a folded `Items` as a row body whose hole a realized list reads. For the two
+      index ranges of a slot's computations (review RF56): a call that drops a folded `Badge`
+      whose prop computation is marked and places another folded `Badge` that takes the freed id
+      in the same flush (no run of a level computation but its build). Also the per-slot bound with
       the test-only lowered bound (the outer placement keeps its slot, the inner folds), and the
       states and reload states of a folded `Cards` over a folded `Card` (an entry per level).
       Writing the goldens is required to show that the fold moves nothing, and is done in this

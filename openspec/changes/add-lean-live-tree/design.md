@@ -260,7 +260,10 @@ instance or a component instance). The body position of a level whose body makes
 held position: the block is its content, as a component's body block is today.
 
 **Which placements fold.** Every expanded placement made from a fragment (`component_fragment`)
-folds, except a placement of a declaration on a cycle. Whether a declaration folds is a property of
+folds, except a placement whose declaration keeps its slot (a declaration on a cycle, or one whose
+walk ends at an own part too large to be named beside levels, both below) and the outer placement
+of a chain past a per-slot bound (*References to a level*); the four cases in which a placement
+keeps its slot are listed after this paragraph's rule. Whether a declaration folds is a property of
 the declaration alone, so it is computed once per declaration, from the linked image, before
 anything is placed. It is found by following the body's construction from declaration to
 declaration with a visited set. The walk goes on from a declaration only when its body node is held
@@ -270,7 +273,16 @@ declaration. A declaration whose walk meets a declaration already on the walk *k
 the fold is the least fixed point of the rule. Every other declaration *folds*: its walk ends at a
 body that makes a slot (any body that is not such a construction), at a construction of a
 component that declares state, or at a construction whose target does not resolve or names an
-abstract or bodyless component.
+abstract or bodyless component. One more test is made where the walk ends, with the same image and
+in every build (review RF57): the end's own part would take its computations from 0 below `LEVEL`
+(*References to a level*), and how many it has is fixed by the program (a template instance's
+hole computations, value entries and held record, from its tnode; a component instance's prop
+computations or whole evaluation and held record, from the construction; a block's one
+computation, or 1 plus a provide block's entries). A declaration whose end has `LEVEL` computations
+or more keeps its slot, as do the declarations whose walk reaches it; a slot with no levels names
+any index, so nothing is ambiguous there and no program fails for it. No program comes near it; the
+test exists so that the bound is a rule and not an assertion. A walk that ends at a target that does
+not resolve, or names an abstract or bodyless component, has no own part and passes the test.
 
 So `component <Loop /> = <Loop />`, `A` whose body is `<B />` with `B` whose body is `<A />`, and
 a declaration whose walk reaches such a cycle, keep their slots, and fail at `maxComponentDepth`
@@ -290,7 +302,7 @@ schema, and store it beside the declaration (Rust in the linked module's statics
 A placement **keeps its slot** (it is an expanded placement as D3 defines, with its body held or in
 a block) in four cases only:
 
-- its declaration keeps its slot (a cycle, above);
+- its declaration keeps its slot (a cycle, or an end with `LEVEL` computations or more, above);
 - it is a stateless root entrypoint: its props are the host's arguments, written through
   `CellRef::Prop` by `set_arguments`, and `root_value` and `reset` tell it by a component slot
   with no `held`;
@@ -303,7 +315,9 @@ a block) in four cases only:
 The root and a descriptor have no fragment and no `Made`, so a level's `Made`, the fragment rebuilt
 from it and the leaf match would each need a rule of their own, for two placements per tree at
 most. A placement that keeps its slot is the outer end of no chain: the placement its body makes
-is decided by its own declaration, so a stateless root whose body is `<RowView … />` keeps its slot
+folds or not by its own declaration and, when it folds, by its own bound test as the outer
+placement of a chain of its own (the chain below the kept slot, a suffix of the one tested; RF57),
+so a stateless root whose body is `<RowView … />` keeps its slot
 and the `RowView` below it folds. A component that declares state is never folded, and its slot can
 be an end slot. A stateless placement inside its body folds by the same rule as anywhere else.
 
@@ -555,28 +569,59 @@ have today, so no packing changes width:
 - *Computations.* D10 already numbers a slot's computations through its levels and then its own
   part. To keep every own part's index what it is today, a level's computations take the indices
   from `LEVEL = 0x80000` upward, numbered through the levels as cells are, and the own part's
-  keep theirs from 0. `computations()` and the marks still list the levels' first, then the own
-  part's (*Flushing*); the index is a name, not the order. TypeScript's `compRef(slot, index)`
-  (`slot * 0x100000 + index`) is unchanged; Rust's `CompRef { slot, index }` is the same with
-  the same base. An own part with `LEVEL` computations or more cannot be named; nothing checks
-  the 0x100000 bound today, and both runtimes assert this one in the metered build (a debug
-  assertion in Rust).
+  keep theirs from 0. The index is a name, not the order (*Flushing* gives the order). TypeScript's
+  `compRef(slot, index)` (`slot * 0x100000 + index`) is unchanged; Rust's `CompRef { slot, index }`
+  is the same with the same base. An own part with `LEVEL` computations or more cannot be named
+  beside levels, so a declaration whose walk ends at one keeps its slot, decided with the fold
+  when the program is prepared, in every build (*Which placements fold*; review RF57). Only a slot
+  with no levels holds such an own part, and its indices are unambiguous there as today (nothing
+  checks the 0x100000 bound today, and nothing starts to). The metered build (a debug assertion in
+  Rust) asserts that a slot with levels has fewer than `LEVEL` own computations, as a check of
+  that rule, not in its place.
+- *Enumerating a slot's computations* (review RF56). A slot's computations are two index ranges:
+  the levels' from `LEVEL` to `LEVEL` plus the level computation count (each level stores its
+  first index, and the slot the total, as for cells), and the own part's from 0 to the own part's
+  count. `computations(id)` returns the two counts (Rust `Computations { own: u32, levels: u32 }`;
+  TypeScript two methods on `MarkedTree`, `ownComputations(id)` and `levelComputations(id)`), never one count
+  that a caller would read as `0..count`. Every loop that walks a slot's computations by index
+  walks both ranges: in Rust `Marks::holds` (`tables.rs:213`) and `clear_slot` (`tables.rs:795`),
+  in TypeScript `holdsMark` and `clearSlot` (`journal.ts:469`, `:655`), which clears each
+  index's mark and its deferral. So `clear_slot` of a slot about to be freed clears every level
+  computation's mark too, and a slot that takes the id later, with levels of its own, inherits
+  no mark. These four loops are the only callers of `computations` in either runtime today; any
+  loop added later walks both ranges the same way.
 - *Environment sources.* A source is a slot or a level. Rust's `Comp.sources` holds a
   `Source { id: Id, level: u16 }` (8 bytes for 4 today) with `u16::MAX` for the slot itself.
-  TypeScript packs a source in one number, `slot * 0x10000 + (level + 1)`, with `0` in the low
-  field for the slot itself; slot ids are already below 2^34 (the cell packing's bound), so the
-  packed number is below 2^50 and exact. Every reader of `sources` decodes it; a watcher set is
-  found by the slot and, for a level, in that level.
+  TypeScript packs a source in one number, `slot * 0x100 + (level + 1)`, with `0` in the low
+  field for the slot itself, so that it stays a small integer (review RF57): V8's small integers
+  are 31 bits with pointer compression (Chromium) and a bare slot id is one up to 2^30, so the
+  packed source is one while the slot id is below 2^22 (4,194,304), and a `sources` list keeps 4
+  bytes an element. A wider low field would make it a double from slot 16,384 on (`0x10000`) and
+  every list that holds one 8 bytes an element. Slot ids are reused from a free list, so they
+  track the live slots, and 2^22 live slots is past any heap a session runs in; past it the packed
+  number is still exact (below 2^42, since slot ids are below 2^34) and costs 8 bytes an element,
+  which is accepted. The low field bounds the levels on one slot to `0xFF` (*the bounds*, below).
+  Every reader of `sources` decodes it; a watcher set is found by the slot and, for a level, in
+  that level.
 
-The bounds per slot are then: at most `0xFFFE` levels; at most `0x10000` level cells (`n` below
-`0x10000`, TypeScript's index field); and at most `0x80000` level computations. Rust's wider
-fields are held to the same bounds, so both runtimes fold the same placements. A whole chain is
-known when its outer placement is about to reserve its slot: the declarations on the walk of its
+The bounds per slot are then: at most `0xFF` levels (TypeScript's source field; every level is a
+component step, so a chain past it needs `maxComponentDepth` raised above its default of 100); at
+most `0x10000` level cells (`n` below `0x10000`, TypeScript's index field); and at most `0x80000`
+level computations. Rust's wider fields are held to the same bounds, so both runtimes fold the
+same placements. A whole chain is known when its outer placement is about to reserve its slot: the declarations on the walk of its
 declaration are fixed (the walk is a property of the declaration), each level's prop entries come
 from its declaration, each level's computations (its held record, prop computations or whole
 evaluation, handler properties) from its construction's tnode (the outer one at the placement's
 site, every later one a body node), and the captures, which only level 0 has, from the fragment
-being placed. The test is made there, after level 0's body and depth checks and before the slot
+being placed. All of it but level 0's captures and level 0's computations is fixed per
+declaration, so it is summed once, with the fold, when the program is prepared (review RF57): each
+folding declaration stores, beside its fold, the sums over its walk from itself on (the number of
+levels, the prop entries of every level, and the computations of every level after the first,
+from the body nodes). The test at a placement is then a few additions and comparisons: the
+declaration's stored sums, plus level 0's captures (the fragment's capture count) and level 0's
+computations (from the construction's tnode at the site), against the three bounds. It walks no
+chain, so the 1,000 `RowView` rows of a page pay one such test each. The placement a kept slot's
+body makes is tested from its own declaration's sums, which are those of the suffix. The test is made there, after level 0's body and depth checks and before the slot
 is reserved: when the chain's levels, level cells or level computations would pass a bound, the
 outer placement keeps its slot (the fourth case of *Which placements fold*), and the placement its
 body makes is the outer placement of a chain of its own, tested the same way when it is placed.
@@ -584,7 +629,8 @@ Since that chain is a suffix of the first, it is shorter, so the test ends. The 
 in the middle of a chain, so a kept slot is never the own part of an end slot (open question 8's
 reason holds here too). That changes the census only. The
 depth of a chain is bounded by the stateless declarations on its acyclic walk and by
-`maxComponentDepth`, so no program in the corpus comes within orders of magnitude of these bounds;
+`maxComponentDepth` (100 by default, below the level bound), so no program in the corpus comes
+near these bounds;
 a test-only lowered bound in both runtimes (task 5.8) is the only way a script reaches them.
 
 **Prop entries.** A prop of a level is a *prop entry*: one record of the level that holds the
@@ -764,8 +810,9 @@ held record, plain computations, and value entries interleaved with blocks in ho
 component instance's held record and then its prop computations or whole evaluation, as `rerun`
 runs them; a block's own computation and a provide block's overrides, as `rerun_block` runs them.
 That is the old pre-order, since `visit` runs a slot's computations before its children.
-`computations()` and the marks of a slot with levels index the levels' computations and then the
-own part's in that order. When a level's prop write marks a computation of the own part (a hole of
+This is an order of running, not of indices: the levels' computations are named from `LEVEL` and
+the own part's from 0 (*References to a level*), and a walk of a slot's marks visits both ranges
+(*Enumerating a slot's computations*). When a level's prop write marks a computation of the own part (a hole of
 the instance, a prop computation of the component instance, the condition of the if block), that
 computation runs in the same visit, after the level, as it ran when the own part was a child slot.
 A level never marks the computations of a level above it, since an outer level reads no inner prop.
@@ -849,7 +896,8 @@ reason before any golden is written.
 
 **Census.** `folded` counts folded placements, the levels of every end slot, whatever its own part.
 `placements` counts placement slots only, which are now a stateless root, descriptors in data,
-the declarations on a cycle and a placement kept at a per-slot bound (none in the corpus), and `slots()` counts no level. A reserved slot is counted by its own
+the declarations on a cycle or whose walk ends at an own part with `LEVEL` computations or more,
+and a placement kept at a per-slot bound (none of the last two in the corpus), and `slots()` counts no level. A reserved slot is counted by its own
 part once it has one; a census is taken between calls, when none is reserved. `held` counts held
 positions (level 0's outer position and each level's held body position among them), not slots.
 For the jfb `RowView` app with 1,000 rows, after the fold: root 1, components 1, placements 0,
@@ -903,7 +951,8 @@ slot of three kinds that can hold levels, and the scripts of task 5.9 for each k
   construction that captures nothing (a row whose `tr` makes a handler keeps a record with
   sources), and the `tr`'s `Made` is saved only because it is derived (above). The references to a level add a little back (*References to a level*): a
   `level` field on every TypeScript `ScopeRef` (Rust's fits in padding), and 8 bytes for 4 per
-  environment source in Rust's `Comp.sources`; with the shell's own bytes (*Copying a written
+  environment source in Rust's `Comp.sources` (TypeScript's packed source stays a small integer of
+  4 bytes while slot ids are below 2^22, which every page measured is, so it adds nothing there); with the shell's own bytes (*Copying a written
   slot*) they are counted in the same report. Task 5.11 reports
   bytes per row by part, as part 7's third finding did, and the shell's bytes per slot. If the heap gate misses, the part left is
   the `selected` entry's record, which could be shared across rows of one shape; that is a further
@@ -1028,7 +1077,8 @@ change its definition and the goldens again).
    between its own part and its parent, as on any end slot.
 5. (D10) Decided by the owner (2026-12-13), as recommended: a stateless root entrypoint and a
    descriptor in data keep their slots (no fragment, no `Made`); the placement their body makes
-   folds by its own declaration.
+   folds by its own declaration and its own bound test, as the outer placement of a chain of its
+   own.
 6. (D10) An empty body: decided in D10, for the owner to confirm. The level stands on the block the
    empty body makes (an empty sequence or a leaf with no items), which writes nothing and counts no
    item, as the placement slot's body block did. Recommended: keep it so. A slot kept for an empty
@@ -1057,7 +1107,7 @@ change its definition and the goldens again).
    reports the shell's bytes per slot on the inline app and on `RowView`; if either regresses
    beyond noise the owner chooses between the shell on slots with levels only and that cost.
 10. (D10) `placements` now counts only a stateless root, descriptors in data, declarations on a
-   cycle and a placement kept at a per-slot bound. Should the census key be renamed (`keptPlacements`) or dropped? Recommended: keep the key
+   cycle or with an end past `LEVEL`, and a placement kept at a per-slot bound. Should the census key be renamed (`keptPlacements`) or dropped? Recommended: keep the key
    and its meaning (placement slots), so the census keys of every script stay comparable and a
    kept slot is still visible.
 
