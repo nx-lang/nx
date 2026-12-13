@@ -1,0 +1,43 @@
+{
+  "main.nx::Depthed": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 3281, "end": 3545},
+      {"path": "/content/0", "module": "main.nx", "start": 3291, "end": 3348},
+      {"path": "/content/1", "module": "main.nx", "start": 3353, "end": 3419},
+      {"path": "/content/2", "module": "main.nx", "start": 3424, "end": 3536},
+      {"path": "/content/2/content", "module": "main.nx", "start": 3431, "end": 3528}
+    ]
+  },
+  "main.nx::Equaling": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 2228, "end": 2543},
+      {"path": "/content/0", "module": "main.nx", "start": 2238, "end": 2297},
+      {"path": "/content/1", "module": "main.nx", "start": 2302, "end": 2378},
+      {"path": "/content/1/content", "module": "main.nx", "start": 2320, "end": 2374},
+      {"path": "/content/1/content/content", "module": "main.nx", "start": 2082, "end": 2090},
+      {"path": "/content/2", "module": "main.nx", "start": 2383, "end": 2463},
+      {"path": "/content/2/content", "module": "main.nx", "start": 2401, "end": 2459},
+      {"path": "/content/2/content/content", "module": "main.nx", "start": 2035, "end": 2055},
+      {"path": "/content/3", "module": "main.nx", "start": 2468, "end": 2534},
+      {"path": "/content/3/content", "module": "main.nx", "start": 2123, "end": 2165},
+      {"path": "/content/3/content/content", "module": "main.nx", "start": 2141, "end": 2161}
+    ]
+  },
+  "main.nx::Stamping": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 1260, "end": 1715},
+      {"path": "/content/0", "module": "main.nx", "start": 1270, "end": 1364},
+      {"path": "/content/1", "module": "main.nx", "start": 1369, "end": 1429},
+      {"path": "/content/2", "module": "main.nx", "start": 1434, "end": 1499},
+      {"path": "/content/3", "module": "main.nx", "start": 1504, "end": 1560},
+      {"path": "/content/4", "module": "main.nx", "start": 1565, "end": 1622},
+      {"path": "/content/4/content", "module": "main.nx", "start": 1046, "end": 1092},
+      {"path": "/content/5", "module": "main.nx", "start": 1627, "end": 1682},
+      {"path": "/content/5/content", "module": "main.nx", "start": 1125, "end": 1176},
+      {"path": "/content/6", "module": "main.nx", "start": 1687, "end": 1706}
+    ]
+  }
+}

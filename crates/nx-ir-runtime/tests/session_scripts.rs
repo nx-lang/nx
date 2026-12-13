@@ -702,3 +702,73 @@ fn case_clashes_cover_files_and_directories() {
         vec![paths(&["X", "x"]), paths(&["X/y", "x/Y"])]
     );
 }
+
+/// The run a failed flush made before it failed, which the session reports nothing of (review
+/// RF89): the hand-made image of a stateless `Shell` whose body names an abstract `Missing`
+/// (`specs/ir-templates/run/`, review RF65) fails its flush once `on` places `Shell`. The
+/// diagnostic, the fuel and the meter events the failed run charged, the fuel the session reports
+/// after it and the tree after the rollback are the same with `Shell` folded and with folding
+/// off (a level bound of 0), and are recorded in `failed-call.json`, which TypeScript's
+/// `templates.test.mjs` checks in its metered build. A failed run leaves the fuel the session
+/// reports where the start left it, in both runtimes (review RF87).
+#[cfg(feature = "metered")]
+#[test]
+fn a_failed_flush_charges_what_the_unfolded_engine_charged() {
+    use nx_ir_runtime::{Environment, Program, Session, SessionOptions};
+    let dir = corpus_root().join("../ir-templates/run");
+    let image = fs::read(dir.join("body-naming-an-abstract-component.nxir")).expect("the image");
+    let program = Program::prepare(image).expect("the program");
+    let off = common::properties(Some(&json!({ "on": false })));
+    let on = common::properties(Some(&json!({ "on": true })));
+    let run = |unfolded: bool| -> Json {
+        nx_ir_runtime::set_fold_bounds(unfolded.then_some((Some(0), None, None)));
+        let (mut session, _) = Session::start(
+            &program,
+            "page",
+            &off,
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the session starts");
+        let start = session.fuel_spent();
+        let _ = session.take_meter_report();
+        let _ = session.take_failed_call();
+        session.set_arguments(&on).expect("set the arguments");
+        let before = session.fuel_spent();
+        let failure = session.flush().expect_err("the flush fails");
+        nx_ir_runtime::set_fold_bounds(None);
+        let (fuel, report) = session.take_failed_call().expect("the failed run");
+        assert_eq!(
+            session.fuel_spent(),
+            before,
+            "the failed flush moved the fuel"
+        );
+        let diagnostic = &failure.error.diagnostics[0];
+        json!({
+            "code": diagnostic.code,
+            "message": diagnostic.message,
+            "fuel": fuel,
+            "meter": serde_json::from_str::<Json>(&report.to_json()).expect("a report")["sites"],
+            "startFuel": start,
+            "fuelAfter": session.fuel_spent(),
+            "liveNodes": session.live_nodes(),
+        })
+    };
+    let folded = run(false);
+    let unfolded = run(true);
+    assert_eq!(
+        folded, unfolded,
+        "the fold moved what the failed run charged"
+    );
+    let recorded = json!({ "body-naming-an-abstract-component": folded });
+    let path = dir.join("failed-call.json");
+    if updating() {
+        fs::write(&path, pretty(&recorded)).expect("failed-call.json");
+    }
+    let held: Json =
+        serde_json::from_str(&fs::read_to_string(&path).expect("failed-call.json")).expect("json");
+    assert_eq!(
+        held, recorded,
+        "failed-call.json is stale; run with NX_UPDATE_CORPUS=1"
+    );
+}

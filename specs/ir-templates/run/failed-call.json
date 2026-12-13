@@ -1,0 +1,25 @@
+{
+  "body-naming-an-abstract-component": {
+    "code": "nx-ir-component",
+    "fuel": 2,
+    "fuelAfter": 0,
+    "liveNodes": 3,
+    "message": "Component 'Missing' cannot be rendered because it has no body.",
+    "meter": [
+      {
+        "hole": 0,
+        "holeRun": 1,
+        "kind": "hole",
+        "module": "main.nx",
+        "template": 4
+      },
+      {
+        "component": 1,
+        "kind": "component",
+        "module": "main.nx",
+        "name": "Shell"
+      }
+    ],
+    "startFuel": 3
+  }
+}

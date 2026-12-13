@@ -163,7 +163,7 @@ check("a valid section's templates are read in place and found by root", () => {
 // start fail alike in both entries, with the Rust runtime's message.
 const runs = JSON.parse(readFileSync(join(runRoot, "run.json"), "utf8"));
 check("every file under specs/ir-templates/run is named by run.json", () => {
-  const named = new Set(["run.json", ...Object.values(runs).map((entry) => entry.file)]);
+  const named = new Set(["run.json", "failed-call.json", ...Object.values(runs).map((entry) => entry.file)]);
   const unnamed = readdirSync(runRoot).filter((name) => !named.has(name));
   expect(unnamed.length === 0, `not named: ${unnamed.join(", ")}`);
 });
@@ -203,6 +203,44 @@ for (const [name, wanted] of Object.entries(runs)) {
       expect(session.flush() === undefined, "a flush after the rollback wrote a batch");
     });
   }
+}
+
+// What a failed flush's run charged before it failed (`failed-call.json`, written by Rust's
+// `a_failed_flush_charges_what_the_unfolded_engine_charged`, review RF89): the diagnostic, the
+// fuel and the meter sites, the same with the fold on and off (a level bound of 0), and a failed run
+// leaves the fuel the session reports where the call before it left it (review RF87).
+const failedCalls = JSON.parse(readFileSync(join(runRoot, "failed-call.json"), "utf8"));
+for (const [name, wanted] of Object.entries(failedCalls)) {
+  check(`${name}: the failed run charges what Rust's and the unfolded engine's charged`, () => {
+    const entry = runs[name];
+    const program = () => linkNxIrProgram(prepareNxIrModule(new Uint8Array(readFileSync(join(runRoot, entry.file)))));
+    const found = [undefined, { levels: 0 }].map((bounds) => {
+      meteredSession.setFoldBounds(bounds);
+      try {
+        const session = startMetered(program(), { root: entry.root, arguments: entry.start.arguments });
+        const startFuel = session.fuelSpent;
+        session.takeMeterReport();
+        meteredSession.takeFailedCall(session);
+        session.setArguments(entry.update.arguments);
+        const before = session.fuelSpent;
+        const error = thrownBy(() => session.flush());
+        const failed = meteredSession.takeFailedCall(session);
+        expect(failed !== undefined, "no failed run was noted");
+        expect(session.fuelSpent === before, `the failed flush moved the fuel from ${before} to ${session.fuelSpent}`);
+        const [diagnostic] = error.diagnostics;
+        return {
+          code: diagnostic.code, fuel: failed.fuel, fuelAfter: session.fuelSpent, liveNodes: session.liveNodes, message: diagnostic.message,
+          meter: failed.sites, startFuel,
+        };
+      } finally {
+        meteredSession.setFoldBounds(undefined);
+      }
+    });
+    const sorted = (value) => JSON.stringify(value, (_, held) =>
+      (held !== null && typeof held === "object" && !Array.isArray(held) ? Object.fromEntries(Object.entries(held).sort(([a], [b]) => (a < b ? -1 : 1))) : held));
+    expect(sorted(found[0]) === sorted(wanted), `folded: ${sorted(found[0])}, expected ${sorted(wanted)}`);
+    expect(sorted(found[1]) === sorted(wanted), `unfolded: ${sorted(found[1])}, expected ${sorted(wanted)}`);
+  });
 }
 
 if (failures > 0) {

@@ -2833,8 +2833,10 @@ fn run_entry(name: &str, bytes: &[u8], entry: serde_json::Value) {
 /// image opens and links, and `Shell` folds (an abstract target ends its chain, counted 0) and
 /// fails where `Missing` is placed, with `nx-ir-component`, as the unfolded engine did. The session
 /// starts with `on` false, so nothing places `Shell`, and its fuel is recorded; setting `on` and
-/// flushing fails, and the session holds the tree it held before. The fuel a failed flush reports
-/// is not recorded: Rust keeps the last call's, TypeScript gives the failed call's.
+/// flushing fails, and the session holds the tree it held before. A failed run leaves the fuel the
+/// session reports where the call before it left it, in both runtimes (review RF87); what the
+/// failed run charged, and that the unfolded engine charged the same, is `failed-call.json`'s,
+/// which `nx-ir-runtime`'s metered `session_scripts` writes (review RF89).
 #[test]
 fn a_body_naming_an_abstract_component_fails_where_it_is_placed() {
     use nx_ir::kinds::{component::ABSTRACT, declaration::COMPONENT};

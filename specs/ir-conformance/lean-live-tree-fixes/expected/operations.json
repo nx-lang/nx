@@ -1,0 +1,16 @@
+{
+  "counts": {
+    "main.nx::Depthed": {
+      "batches": [],
+      "initial": 38
+    },
+    "main.nx::Equaling": {
+      "batches": [],
+      "initial": 65
+    },
+    "main.nx::Stamping": {
+      "batches": [],
+      "initial": 112
+    }
+  }
+}
