@@ -13,7 +13,7 @@
 
 use super::engine::Engine;
 use super::identity::{written_reload_path, Ordinals, ReloadPath, ReloadState};
-use super::live::Id;
+use super::live::At;
 use crate::content::CONTENT_TYPE;
 use crate::eval::{Cx, Machine};
 use crate::module::{ComponentDecl, Declaration, DeclarationKind, Field, Ref, Type};
@@ -586,7 +586,7 @@ pub(crate) struct Build {
     seeds: HashMap<ReloadPath, Seed>,
     /// The paths of the old tree's instances, in tree order.
     order: Vec<ReloadPath>,
-    placed: HashMap<Id, Placed>,
+    placed: HashMap<At, Placed>,
     /// The ordinals of the instances no instance encloses.
     root: Ordinals,
     changed: Vec<ReloadEntry>,
@@ -693,7 +693,7 @@ impl<'p> Engine<'p> {
         &self,
         machine: &Machine<'p>,
         cx: Cx,
-        id: Id,
+        id: At,
         declared: &ComponentDecl,
         initial: Vec<Value>,
     ) -> crate::Result<Vec<Value>> {

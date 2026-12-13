@@ -29,7 +29,7 @@
 //! the journal does not compile.</para>
 
 use super::engine::Key;
-use super::live::{reads_any, CompRef, Id, Live, Mark};
+use super::live::{reads_any, At, CompRef, Id, Live, Mark};
 use super::probe;
 use crate::environment::EnvKey;
 use crate::value::Handler;
@@ -212,7 +212,9 @@ impl Marks {
     /// Whether a computation of slot `id` is marked.
     pub(crate) fn holds(&self, live: &Live, id: Id) -> bool {
         !self.comps.is_empty()
-            && (0..live.computations(id))
+            && live
+                .computations(id)
+                .indices()
                 .any(|index| self.comp(CompRef { slot: id, index }) != Mark::Clean)
     }
 
@@ -750,7 +752,7 @@ impl Journaled {
         }
     }
 
-    /// Marks the computations that take from slot `source` what changed there. `keys` is the
+    /// Marks the computations that take from `source`, a slot or a level, what changed there. `keys` is the
     /// environment values whose entries changed, or `None` when any may have: a computation
     /// that read one of them, or a kept result, has its record checked. `around` is whether
     /// the entries are also what a fragment or a handler made under the slot captures: a
@@ -758,17 +760,17 @@ impl Journaled {
     pub(crate) fn mark_watchers(
         &mut self,
         live: &Live,
-        source: Id,
+        source: At,
         environment: bool,
         keys: Option<&BTreeSet<EnvKey>>,
         around: bool,
     ) {
-        let Some(slot) = live.get(source) else {
+        let Some(watchers) = live.watchers_of(source) else {
             return;
         };
         // The watchers are an ordered set: the marks are set in that order, though no order of
         // the flush follows from it.
-        for watcher in slot.watchers.iter().copied() {
+        for watcher in watchers.iter().copied() {
             let Some(comp) = live.comp(watcher) else {
                 continue;
             };
@@ -796,7 +798,7 @@ impl Journaled {
         if self.marks.is_empty() {
             return;
         }
-        for index in 0..live.computations(id) {
+        for index in live.computations(id).indices() {
             self.clear_mark(CompRef { slot: id, index });
         }
         self.clear_marked(id);

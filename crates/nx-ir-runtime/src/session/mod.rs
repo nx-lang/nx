@@ -590,9 +590,13 @@ impl Session {
         let (parts, (_, mut live), guard) = self.open();
         live.kept_mut().change_roots(&keys, entries);
         // The marks are written through the call's guard, so a call that fails takes them back.
-        guard
-            .tables()
-            .mark_watchers(&live, live::ROOT, true, (!entries).then_some(&keys), false);
+        guard.tables().mark_watchers(
+            &live,
+            live::At::own(live::ROOT),
+            true,
+            (!entries).then_some(&keys),
+            false,
+        );
         // The marked copy goes into the call, and the session takes the tree the call finished
         // with: the marks, and the root's cells where binding changed one.
         let (_, finished) = parts.run(

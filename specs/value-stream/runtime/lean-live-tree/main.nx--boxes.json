@@ -10,14 +10,15 @@
     "aliases": 0,
     "blocks": 1,
     "components": 0,
+    "folded": 1,
     "held": 2,
     "instances": 1,
-    "placements": 1,
+    "placements": 0,
     "propCells": 1,
     "realized": 0,
     "root": 1,
     "rows": 0,
-    "slots": 4,
+    "slots": 3,
     "valueEntries": 0
   }
 }

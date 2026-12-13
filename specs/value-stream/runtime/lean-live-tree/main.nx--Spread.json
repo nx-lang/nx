@@ -48,7 +48,8 @@
     {
       "census": {
         "aliases": 0,
-        "placements": 1,
+        "folded": 1,
+        "placements": 0,
         "propCells": 2
       },
       "flush": true

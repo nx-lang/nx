@@ -249,6 +249,7 @@ pub fn census_json(session: &Session) -> Json {
         "valueEntries": census.value_entries,
         "propCells": census.prop_cells,
         "aliases": census.aliases,
+        "folded": census.folded,
         "slots": census.slots(),
     })
 }

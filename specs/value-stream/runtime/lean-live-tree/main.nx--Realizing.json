@@ -65,14 +65,15 @@
         "aliases": 7,
         "blocks": 16,
         "components": 1,
+        "folded": 15,
         "held": 19,
         "instances": 8,
-        "placements": 15,
+        "placements": 0,
         "propCells": 13,
         "realized": 4,
         "root": 1,
         "rows": 6,
-        "slots": 51,
+        "slots": 36,
         "valueEntries": 5
       },
       "flush": true

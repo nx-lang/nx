@@ -27,6 +27,40 @@ use std::sync::Arc;
 /// The index of a slot of the arena.
 pub(crate) type Id = u32;
 
+/// The level of a reference that names a slot's own part, and not one of its levels.
+pub(crate) const OWN: u16 = u16::MAX;
+
+/// The first computation index of a slot's levels: the own part's computations keep the indices
+/// from 0 they have in a slot with no levels (D10, *References to a level*).
+pub(crate) const LEVEL: u32 = 0x8_0000;
+
+/// A place of the tree that holds computations, cells and watchers: a slot's own part, or one of
+/// the levels a slot holds (a folded stateless placement), by its index from the outermost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct At {
+    pub id: Id,
+    pub level: u16,
+}
+
+impl At {
+    /// The own part of slot `id`.
+    pub(crate) fn own(id: Id) -> At {
+        At { id, level: OWN }
+    }
+
+    /// Level `level` of slot `id`.
+    pub(crate) fn level(id: Id, level: usize) -> At {
+        At {
+            id,
+            level: u16::try_from(level).unwrap_or(OWN - 1),
+        }
+    }
+
+    pub(crate) fn is_level(self) -> bool {
+        self.level != OWN
+    }
+}
+
 /// One computation: a slot and which of its computations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct CompRef {
@@ -46,6 +80,9 @@ pub(crate) enum CellRef {
     /// A capture of a template instance or of a component instance's fragment, by its position
     /// among the captures.
     Capture(Id, u32),
+    /// A capture or a prop entry of a level of the slot, numbered through the slot's levels,
+    /// outermost first: each level's captures, then its props.
+    Level(Id, u32),
     /// A row's item and its index.
     Item(Id),
     Index(Id),
@@ -98,10 +135,10 @@ pub(crate) struct Comp {
     /// Whether it captured the overrides written around it, as a fragment or a handler that
     /// reads the environment does.
     pub captured: bool,
-    /// The slots its environment takes entries from, innermost first, when it reads or captures
-    /// the environment: the provide blocks around its place and the instances whose stamps,
-    /// layers or around are among them. Each of those slots holds it as a watcher.
-    pub sources: Vec<Id>,
+    /// The slots and levels its environment takes entries from, innermost first, when it reads
+    /// or captures the environment: the provide blocks around its place and the instances whose
+    /// stamps, layers or around are among them. Each of those holds it as a watcher.
+    pub sources: Vec<At>,
     /// How many of the first of `sources` give what it captures as the overrides around it.
     pub around: u32,
 }
@@ -223,16 +260,6 @@ pub(crate) struct Component {
     pub body: Option<Id>,
     /// When the instance or placement is held directly at a block position.
     pub held: Option<Box<Held>>,
-}
-
-impl Component {
-    /// The cell a read of prop `index` reads: an alias's source, or the prop's own cell.
-    pub(crate) fn prop_cell(&self, id: Id, index: u32) -> CellRef {
-        match self.aliases.get(index as usize) {
-            Some(Some(source)) => *source,
-            _ => CellRef::Prop(id, index),
-        }
-    }
 }
 
 impl Instance {
@@ -431,8 +458,50 @@ pub(crate) struct Realized {
     pub comp: Comp,
 }
 
+/// A folded stateless placement (D10): everything an expanded placement's component slot held
+/// but the slot. It stands on the slot its body makes, between the slot's own part and the
+/// slot's parent.
+#[derive(Debug, Clone)]
+pub(crate) struct Level {
+    /// The placement as a component slot held it: its `made` is always set, its `state` is
+    /// empty and its `body` none, and its `held` is the record of the position that holds it.
+    pub component: Component,
+    /// The computations whose environment takes entries from the level.
+    pub watchers: BTreeSet<CompRef>,
+    /// Its first number among the slot's level cells, and how many it may use: its captures,
+    /// then one for each prop its component declares.
+    pub cells: u32,
+    pub cell_count: u32,
+    /// Its first computation, counted from [`LEVEL`].
+    pub comps: u32,
+}
+
+impl Level {
+    /// How many computations the level holds: its prop computations, then its held record.
+    pub(crate) fn comp_count(&self) -> u32 {
+        (self.component.plain.len() as u32).saturating_add(u32::from(self.component.held.is_some()))
+    }
+}
+
+/// The two index ranges of a slot's computations: its own part's from 0, and its levels' from
+/// [`LEVEL`].
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Computations {
+    pub own: u32,
+    pub levels: u32,
+}
+
+impl Computations {
+    /// Every computation index of the slot, levels first.
+    pub(crate) fn indices(self) -> impl Iterator<Item = u32> {
+        (LEVEL..LEVEL.saturating_add(self.levels)).chain(0..self.own)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Kind {
+    /// A slot that holds levels and has no own part yet, while its chain is being built.
+    Reserved,
     Root(Root),
     Realized(Box<Realized>),
     Component(Box<Component>),
@@ -450,6 +519,9 @@ pub(crate) struct Slot {
     /// The computations whose environment takes entries from this slot: see [`Comp::sources`].
     /// Shared, so a slot that is copied to be written does not copy them.
     pub watchers: Arc<BTreeSet<CompRef>>,
+    /// The folded placements that stand on the slot, outermost first, each shared on its own so
+    /// that a write of one copies no other and no own part.
+    pub levels: Vec<Arc<Level>>,
     pub kind: Kind,
 }
 
@@ -584,6 +656,7 @@ impl Default for Live {
                 slots.push(Some(Arc::new(Slot {
                     parent: None,
                     watchers: Arc::new(BTreeSet::new()),
+                    levels: Vec::new(),
                     ordinal: 0,
                     kind: Kind::Root(Root::default()),
                 })));
@@ -619,22 +692,29 @@ impl Live {
         self.slots
             .iter()
             .flatten()
-            .map(|slot| match &slot.kind {
-                Kind::Row(_) => 1,
-                Kind::Block(block) => match &block.kind {
-                    BlockKind::Leaf { items } => items.len() as u64,
+            .map(|slot| {
+                let levels = slot
+                    .levels
+                    .iter()
+                    .filter(|level| level.component.held.is_some())
+                    .count() as u64;
+                levels.saturating_add(match &slot.kind {
+                    Kind::Row(_) => 1,
+                    Kind::Block(block) => match &block.kind {
+                        BlockKind::Leaf { items } => items.len() as u64,
+                        _ => 0,
+                    },
+                    Kind::Instance(instance) => {
+                        let entries = instance
+                            .entries
+                            .iter()
+                            .filter(|entry| entry.placed.is_some())
+                            .count() as u64;
+                        entries.saturating_add(u64::from(instance.held.is_some()))
+                    }
+                    Kind::Component(component) => u64::from(component.held.is_some()),
                     _ => 0,
-                },
-                Kind::Instance(instance) => {
-                    let entries = instance
-                        .entries
-                        .iter()
-                        .filter(|entry| entry.placed.is_some())
-                        .count() as u64;
-                    entries.saturating_add(u64::from(instance.held.is_some()))
-                }
-                Kind::Component(component) => u64::from(component.held.is_some()),
-                _ => 0,
+                })
             })
             .sum()
     }
@@ -768,6 +848,7 @@ impl Live {
             parent,
             ordinal: 0,
             watchers: Arc::new(BTreeSet::new()),
+            levels: Vec::new(),
             kind,
         }));
         match self.free_mut().pop() {
@@ -787,6 +868,56 @@ impl Live {
                 self.generations.push(0);
                 id
             }
+        }
+    }
+
+    /// Makes `kind` the content of a position under `owner`: built into `owner` when it is a
+    /// reserved slot, as its own part (D10, *The slot a body makes*), and a new slot under it
+    /// otherwise.
+    pub(crate) fn build_into(&mut self, owner: Id, kind: Kind) -> Id {
+        if let Some(slot) = self.get_mut(owner) {
+            if matches!(slot.kind, Kind::Reserved) {
+                slot.kind = kind;
+                return owner;
+            }
+        }
+        self.insert(Some(owner), kind)
+    }
+
+    /// Adds a level for `component`, a placement whose declaration declares `props` props, to
+    /// reserved slot `id`, after its other levels: its cells and computations are numbered after
+    /// theirs.
+    pub(crate) fn add_level(&mut self, id: Id, component: Component, props: u32) -> At {
+        let Some(slot) = self.get_mut(id) else {
+            return At::own(id);
+        };
+        let (cells, comps) = slot.levels.last().map_or((0, 0), |last| {
+            (
+                last.cells.saturating_add(last.cell_count),
+                last.comps.saturating_add(last.comp_count()),
+            )
+        });
+        let captures = component
+            .made
+            .as_ref()
+            .map_or(0, |made| made.captures.len()) as u32;
+        slot.levels.push(Arc::new(Level {
+            component,
+            watchers: BTreeSet::new(),
+            cells,
+            cell_count: captures.saturating_add(props),
+            comps,
+        }));
+        At::level(id, slot.levels.len().saturating_sub(1))
+    }
+
+    /// The place that holds position `position` of slot `id`: level `position` while there is
+    /// one, and the own part otherwise.
+    pub(crate) fn position(&self, id: Id, position: usize) -> At {
+        if position < self.levels(id).len() {
+            At::level(id, position)
+        } else {
+            At::own(id)
         }
     }
 
@@ -810,10 +941,16 @@ impl Live {
     }
 
     pub(crate) fn scope_ref(&self, id: Id, body: bool) -> ScopeRef {
+        self.scope_ref_at(At::own(id), body)
+    }
+
+    /// The scope of a slot's own part or of one of its levels.
+    pub(crate) fn scope_ref_at(&self, at: At, body: bool) -> ScopeRef {
         ScopeRef {
-            id,
-            generation: self.generation(id),
+            id: at.id,
+            generation: self.generation(at.id),
             body,
+            level: at.level,
         }
     }
 
@@ -906,7 +1043,86 @@ impl Live {
         }
     }
 
-    /// The fragment a slot was placed from, for a template instance or a component instance.
+    // ---------------------------------------------------------------------------------- levels
+
+    /// The levels slot `id` holds, outermost first.
+    pub(crate) fn levels(&self, id: Id) -> &[Arc<Level>] {
+        self.get(id).map_or(&[], |slot| slot.levels.as_slice())
+    }
+
+    pub(crate) fn level(&self, at: At) -> Option<&Level> {
+        if !at.is_level() {
+            return None;
+        }
+        self.get(at.id)?
+            .levels
+            .get(at.level as usize)
+            .map(|level| &**level)
+    }
+
+    /// Level `at`, to write: the slot's shell and that level are the call's own from here on.
+    pub(crate) fn level_mut(&mut self, at: At) -> Option<&mut Level> {
+        if !at.is_level() {
+            return None;
+        }
+        self.get_mut(at.id)?
+            .levels
+            .get_mut(at.level as usize)
+            .map(Arc::make_mut)
+    }
+
+    /// What the slot's parent sees of slot `id`: its outermost level, or its own part.
+    pub(crate) fn outer(&self, id: Id) -> At {
+        if self.levels(id).is_empty() {
+            At::own(id)
+        } else {
+            At::level(id, 0)
+        }
+    }
+
+    /// The place a walk upward goes to from `at`: from the own part to the innermost level, from
+    /// a level to the one outside it, and from the outermost level, or the own part of a slot
+    /// with no levels, to the slot's parent.
+    pub(crate) fn up(&self, at: At) -> Option<At> {
+        let slot = self.get(at.id)?;
+        if !at.is_level() {
+            if let Some(last) = slot.levels.len().checked_sub(1) {
+                return Some(At::level(at.id, last));
+            }
+        } else if at.level > 0 {
+            return Some(At {
+                id: at.id,
+                level: at.level.saturating_sub(1),
+            });
+        }
+        slot.parent.map(At::own)
+    }
+
+    /// Whether `below` is in the body of level `at`: a later level of the same slot, or its own
+    /// part, pending or built.
+    pub(crate) fn level_body(at: At, below: At) -> bool {
+        below.id == at.id && below.level > at.level
+    }
+
+    /// The component instance or the level `at` names.
+    pub(crate) fn component_at(&self, at: At) -> Option<&Component> {
+        if at.is_level() {
+            self.level(at).map(|level| &level.component)
+        } else {
+            self.component(at.id)
+        }
+    }
+
+    pub(crate) fn component_at_mut(&mut self, at: At) -> Option<&mut Component> {
+        if at.is_level() {
+            self.level_mut(at).map(|level| &mut level.component)
+        } else {
+            self.component_mut(at.id)
+        }
+    }
+
+    /// The fragment a slot's own part was placed from, for a template instance or a component
+    /// instance.
     pub(crate) fn made(&self, id: Id) -> Option<&Made> {
         match &self.get(id)?.kind {
             Kind::Instance(instance) => Some(&instance.made),
@@ -915,8 +1131,20 @@ impl Live {
         }
     }
 
-    pub(crate) fn made_mut(&mut self, id: Id) -> Option<&mut Made> {
-        match &mut self.get_mut(id)?.kind {
+    /// The fragment a level or an own part was placed from.
+    pub(crate) fn made_at(&self, at: At) -> Option<&Made> {
+        if at.is_level() {
+            self.level(at)?.component.made.as_ref()
+        } else {
+            self.made(at.id)
+        }
+    }
+
+    pub(crate) fn made_at_mut(&mut self, at: At) -> Option<&mut Made> {
+        if at.is_level() {
+            return self.level_mut(at)?.component.made.as_mut();
+        }
+        match &mut self.get_mut(at.id)?.kind {
             Kind::Instance(instance) => Some(&mut instance.made),
             Kind::Component(component) => component.made.as_mut(),
             _ => None,
@@ -924,7 +1152,8 @@ impl Live {
     }
 
     /// How many items of the stream the content at a block position is: a block's, a held
-    /// template instance's one node, or a held component's body's.
+    /// template instance's one node, or a held component's body's. The levels of a slot add
+    /// nothing: every position of the slot holds what its own part holds.
     pub(crate) fn len_of(&self, id: Id) -> u32 {
         match self.get(id).map(|slot| &slot.kind) {
             Some(Kind::Block(block)) => block.len,
@@ -934,14 +1163,28 @@ impl Live {
         }
     }
 
-    /// Whether the content at a block position is a list whatever it holds: a block's flag, or
-    /// for a held slot the one its leaf would have had.
+    /// Whether the content at a block position is a list whatever it holds, as the slot's
+    /// parent reads it: position 0 of the slot.
     pub(crate) fn listed_of(&self, id: Id) -> bool {
-        match self.get(id).map(|slot| &slot.kind) {
-            Some(Kind::Block(block)) => block.listed,
-            Some(Kind::Instance(_) | Kind::Component(_)) => {
-                self.held(id).is_none_or(|held| held.listed)
-            }
+        self.listed_at(id, 0)
+    }
+
+    /// Whether position `position` of slot `id` is a list whatever it holds (D10, *Which
+    /// position a slot answers for*): position 0 is the slot's outer position, and position `k +
+    /// 1` the body position of level `k`. A level's position answers by the flag of its held
+    /// record, as the held placement slot did; the own part's by a block's flag, or by its held
+    /// record's.
+    pub(crate) fn listed_at(&self, id: Id, position: usize) -> bool {
+        let Some(slot) = self.get(id) else {
+            return true;
+        };
+        if let Some(level) = slot.levels.get(position) {
+            return level.component.held.as_ref().is_none_or(|held| held.listed);
+        }
+        match &slot.kind {
+            Kind::Block(block) => block.listed,
+            Kind::Instance(instance) => instance.held.as_ref().is_none_or(|held| held.listed),
+            Kind::Component(component) => component.held.as_ref().is_none_or(|held| held.listed),
             _ => true,
         }
     }
@@ -961,14 +1204,31 @@ impl Live {
                 BlockKind::If { body, .. } | BlockKind::Provide { body, .. } => *body = child,
                 _ => {}
             },
-            Kind::Instance(_) => {}
+            Kind::Instance(_) | Kind::Reserved => {}
         }
     }
 
-    /// The computation of a slot held directly at a block position: the one that makes its
-    /// fragment, numbered after the slot's other computations.
-    pub(crate) fn held_comp(&self, id: Id) -> Option<CompRef> {
-        let index = match &self.get(id)?.kind {
+    /// The first computation index of `at`: 0 for an own part, and from [`LEVEL`] for a level.
+    pub(crate) fn comp_base(&self, at: At) -> u32 {
+        match self.level(at) {
+            Some(level) => LEVEL.saturating_add(level.comps),
+            None => 0,
+        }
+    }
+
+    /// The held record of the position that holds `at`, a level or an own part.
+    pub(crate) fn held_comp_at(&self, at: At) -> Option<CompRef> {
+        if at.is_level() {
+            let level = self.level(at)?;
+            level.component.held.as_ref()?;
+            return Some(CompRef {
+                slot: at.id,
+                index: LEVEL
+                    .saturating_add(level.comps)
+                    .saturating_add(level.component.plain.len() as u32),
+            });
+        }
+        let index = match &self.get(at.id)?.kind {
             Kind::Instance(instance) if instance.held.is_some() => {
                 instance.plain.len().saturating_add(instance.entries.len())
             }
@@ -976,26 +1236,86 @@ impl Live {
             _ => return None,
         };
         Some(CompRef {
-            slot: id,
+            slot: at.id,
             index: index as u32,
         })
     }
 
-    /// What a slot held directly at a block position keeps of its leaf.
-    pub(crate) fn held(&self, id: Id) -> Option<&Held> {
-        match &self.get(id)?.kind {
+    /// What the position that holds `at` keeps of its leaf.
+    pub(crate) fn held_at(&self, at: At) -> Option<&Held> {
+        if at.is_level() {
+            return self.level(at)?.component.held.as_deref();
+        }
+        match &self.get(at.id)?.kind {
             Kind::Instance(instance) => instance.held.as_deref(),
             Kind::Component(component) => component.held.as_deref(),
             _ => None,
         }
     }
 
-    pub(crate) fn held_mut(&mut self, id: Id) -> Option<&mut Held> {
-        match &mut self.get_mut(id)?.kind {
+    pub(crate) fn held_at_mut(&mut self, at: At) -> Option<&mut Held> {
+        if at.is_level() {
+            return self.level_mut(at)?.component.held.as_deref_mut();
+        }
+        match &mut self.get_mut(at.id)?.kind {
             Kind::Instance(instance) => instance.held.as_deref_mut(),
             Kind::Component(component) => component.held.as_deref_mut(),
             _ => None,
         }
+    }
+
+    /// What slot `id`'s outer position keeps of its leaf, when a construction is held there.
+    pub(crate) fn held(&self, id: Id) -> Option<&Held> {
+        self.held_at(self.outer(id))
+    }
+
+    /// The cell a read of prop `index` of `at` reads: an alias's source, or the prop's own cell.
+    pub(crate) fn prop_ref(&self, at: At, index: u32) -> CellRef {
+        let Some(component) = self.component_at(at) else {
+            return CellRef::Prop(at.id, index);
+        };
+        if let Some(Some(source)) = component.aliases.get(index as usize) {
+            return *source;
+        }
+        self.prop_cell_ref(at, index)
+    }
+
+    /// The cell prop `index` of `at` holds itself, whether or not the prop reads an alias.
+    pub(crate) fn prop_cell_ref(&self, at: At, index: u32) -> CellRef {
+        match self.level(at) {
+            Some(level) => {
+                let captures = level
+                    .component
+                    .made
+                    .as_ref()
+                    .map_or(0, |made| made.captures.len());
+                CellRef::Level(
+                    at.id,
+                    level
+                        .cells
+                        .saturating_add(captures as u32)
+                        .saturating_add(index),
+                )
+            }
+            None => CellRef::Prop(at.id, index),
+        }
+    }
+
+    /// The cell of capture `index` of `at`.
+    pub(crate) fn capture_ref(&self, at: At, index: u32) -> CellRef {
+        match self.level(at) {
+            Some(level) => CellRef::Level(at.id, level.cells.saturating_add(index)),
+            None => CellRef::Capture(at.id, index),
+        }
+    }
+
+    /// The level and the place among its captures and props of level cell `n` of slot `id`.
+    fn level_cell(&self, id: Id, n: u32) -> Option<(usize, usize)> {
+        let slot = self.get(id)?;
+        slot.levels.iter().enumerate().find_map(|(index, level)| {
+            (n >= level.cells && n < level.cells.saturating_add(level.cell_count))
+                .then(|| (index, n.saturating_sub(level.cells) as usize))
+        })
     }
 
     pub(crate) fn cell(&self, cell: CellRef) -> Option<&Cell> {
@@ -1008,6 +1328,18 @@ impl Live {
                 .captures
                 .get(index as usize)
                 .map(|(_, cell)| cell),
+            CellRef::Level(id, n) => {
+                let (level, at) = self.level_cell(id, n)?;
+                let component = &self.get(id)?.levels.get(level)?.component;
+                let captures = component
+                    .made
+                    .as_ref()
+                    .map_or(&[][..], |made| &made.captures);
+                match captures.get(at) {
+                    Some((_, cell)) => Some(cell),
+                    None => component.props.get(at.saturating_sub(captures.len())),
+                }
+            }
             CellRef::Item(id) => self.row(id).map(|row| &row.item),
             CellRef::Index(id) => self.row(id).map(|row| &row.index),
             CellRef::Param(id, index) => self
@@ -1028,10 +1360,28 @@ impl Live {
             CellRef::Prop(id, index) => self.component_mut(id)?.props.get_mut(index as usize),
             CellRef::State(id, index) => self.component_mut(id)?.state.get_mut(index as usize),
             CellRef::Capture(id, index) => self
-                .made_mut(id)?
+                .made_at_mut(At::own(id))?
                 .captures
                 .get_mut(index as usize)
                 .map(|(_, cell)| cell),
+            CellRef::Level(id, n) => {
+                let (level, at) = self.level_cell(id, n)?;
+                let component = &mut self.level_mut(At::level(id, level))?.component;
+                let captures = component
+                    .made
+                    .as_ref()
+                    .map_or(0, |made| made.captures.len());
+                if at < captures {
+                    component
+                        .made
+                        .as_mut()?
+                        .captures
+                        .get_mut(at)
+                        .map(|(_, cell)| cell)
+                } else {
+                    component.props.get_mut(at.saturating_sub(captures))
+                }
+            }
             CellRef::Item(id) => self.row_mut(id).map(|row| &mut row.item),
             CellRef::Index(id) => self.row_mut(id).map(|row| &mut row.index),
             CellRef::Param(id, index) => self
@@ -1042,8 +1392,39 @@ impl Live {
         }
     }
 
+    /// The level of slot `slot` that holds level computation `n`, and its index there.
+    fn level_comp(&self, slot: Id, n: u32) -> Option<(usize, usize)> {
+        self.get(slot)?
+            .levels
+            .iter()
+            .enumerate()
+            .find_map(|(index, level)| {
+                (n >= level.comps && n < level.comps.saturating_add(level.comp_count()))
+                    .then(|| (index, n.saturating_sub(level.comps) as usize))
+            })
+    }
+
+    /// The place that holds computation `at`: one of its slot's levels, or the own part.
+    pub(crate) fn comp_place(&self, at: CompRef) -> At {
+        if at.index < LEVEL {
+            return At::own(at.slot);
+        }
+        match self.level_comp(at.slot, at.index.saturating_sub(LEVEL)) {
+            Some((level, _)) => At::level(at.slot, level),
+            None => At::own(at.slot),
+        }
+    }
+
     /// The record of a computation.
     pub(crate) fn comp(&self, at: CompRef) -> Option<&Comp> {
+        if at.index >= LEVEL {
+            let (level, index) = self.level_comp(at.slot, at.index.saturating_sub(LEVEL))?;
+            let component = &self.get(at.slot)?.levels.get(level)?.component;
+            return match component.plain.get(index) {
+                Some(plain) => Some(&plain.comp),
+                None => component.held.as_ref().map(|held| &held.comp),
+            };
+        }
         match &self.get(at.slot)?.kind {
             Kind::Block(block) => match (&block.kind, at.index) {
                 (_, 0) => Some(&block.comp),
@@ -1085,6 +1466,15 @@ impl Live {
     }
 
     pub(crate) fn comp_mut(&mut self, at: CompRef) -> Option<&mut Comp> {
+        if at.index >= LEVEL {
+            let (level, index) = self.level_comp(at.slot, at.index.saturating_sub(LEVEL))?;
+            let component = &mut self.level_mut(At::level(at.slot, level))?.component;
+            return if index < component.plain.len() {
+                component.plain.get_mut(index).map(|plain| &mut plain.comp)
+            } else {
+                component.held.as_mut().map(|held| &mut held.comp)
+            };
+        }
         match &mut self.get_mut(at.slot)?.kind {
             Kind::Block(block) => match (&mut block.kind, at.index) {
                 (_, 0) => Some(&mut block.comp),
@@ -1125,34 +1515,78 @@ impl Live {
         }
     }
 
-    /// How many computations a slot holds.
-    pub(crate) fn computations(&self, id: Id) -> u32 {
-        let count = match self.get(id).map(|slot| &slot.kind) {
-            Some(Kind::Instance(instance)) => instance
+    /// How many computations a slot holds: its own part's, numbered from 0, and its levels',
+    /// numbered from [`LEVEL`] (review RF56).
+    pub(crate) fn computations(&self, id: Id) -> Computations {
+        let Some(slot) = self.get(id) else {
+            return Computations::default();
+        };
+        let own = match &slot.kind {
+            Kind::Instance(instance) => instance
                 .plain
                 .len()
                 .saturating_add(instance.entries.len())
                 .saturating_add(usize::from(instance.held.is_some())),
-            Some(Kind::Component(component)) => component
+            Kind::Component(component) => component
                 .plain
                 .len()
                 .saturating_add(usize::from(component.held.is_some())),
-            Some(Kind::Block(block)) => match &block.kind {
+            Kind::Block(block) => match &block.kind {
                 BlockKind::Provide { comps, .. } => comps.len().saturating_add(1),
                 _ => 1,
             },
-            Some(Kind::Realized(_)) => 1,
+            Kind::Realized(_) => 1,
             _ => 0,
         };
-        count as u32
+        let levels = slot
+            .levels
+            .last()
+            .map_or(0, |level| level.comps.saturating_add(level.comp_count()));
+        debug_assert!(
+            slot.levels.is_empty() || (own as u32) < LEVEL,
+            "a slot with levels holds LEVEL own computations or more"
+        );
+        Computations {
+            own: own as u32,
+            levels,
+        }
     }
 
-    /// The slots the environment of a computation takes entries from, innermost first, and how
-    /// many of the first of them give the overrides written around it: the walks of the engine's
-    /// `environment_of` and `around_of`. The last is the root, for the host's own values and
-    /// overrides, which are under every place: a fragment made as data holds the layers above it
-    /// but not those.
-    fn sources_of(&self, at: CompRef) -> (Vec<Id>, u32) {
+    /// The watchers of a slot's own part or of a level.
+    pub(crate) fn watchers_of(&self, source: At) -> Option<&BTreeSet<CompRef>> {
+        if source.is_level() {
+            self.level(source).map(|level| &level.watchers)
+        } else {
+            self.get(source.id).map(|slot| &*slot.watchers)
+        }
+    }
+
+    fn watch(&mut self, source: At, at: CompRef, watching: bool) {
+        let watchers = if source.is_level() {
+            match self.level_mut(source) {
+                Some(level) => &mut level.watchers,
+                None => return,
+            }
+        } else {
+            match self.get_mut(source.id) {
+                Some(slot) => Arc::make_mut(&mut slot.watchers),
+                None => return,
+            }
+        };
+        if watching {
+            watchers.insert(at);
+        } else {
+            watchers.remove(&at);
+        }
+    }
+
+    /// The slots and levels the environment of a computation takes entries from, innermost
+    /// first, and how many of the first of them give the overrides written around it: the walks
+    /// of the engine's `environment_of` and `around_of`. The last is the root, for the host's
+    /// own values and overrides, which are under every place: a fragment made as data holds the
+    /// layers above it but not those. A level stands where its placement slot stood, between
+    /// the own part and the slot's parent.
+    fn sources_of(&self, at: CompRef) -> (Vec<At>, u32) {
         let mut sources = Vec::new();
         let mut around = 0u32;
         let mut around_open = true;
@@ -1163,26 +1597,43 @@ impl Live {
         let Some(slot) = self.get(at.slot) else {
             return (sources, around);
         };
-        // A held slot's own computation stands where the leaf it replaces stood: below its
-        // parent, not inside itself.
-        let own = matches!(slot.kind, Kind::Instance(_) | Kind::Component(_))
-            && self.held_comp(at.slot) != Some(at);
-        let mut below = at.slot;
-        let mut next = if own { Some(at.slot) } else { slot.parent };
-        while let Some(id) = next {
-            let Some(slot) = self.get(id) else {
+        let place = self.comp_place(at);
+        // A held position's own computation stands where the leaf it replaces stood: above the
+        // position, not inside what it holds. A block's own computations start above it too.
+        let own = (place.is_level() || matches!(slot.kind, Kind::Instance(_) | Kind::Component(_)))
+            && self.held_comp_at(place) != Some(at);
+        let mut below = place;
+        let mut next = if own { Some(place) } else { self.up(place) };
+        while let Some(pos) = next {
+            let Some(slot) = self.get(pos.id) else {
                 break;
             };
+            if pos.is_level() {
+                if layers_open {
+                    sources.push(pos);
+                    if around_open {
+                        if whole || !Live::level_body(pos, below) {
+                            around = sources.len() as u32;
+                        }
+                        around_open = whole;
+                    }
+                }
+                below = pos;
+                next = self.up(pos);
+                continue;
+            }
+            let id = pos.id;
             match &slot.kind {
                 Kind::Root(_) => {
-                    sources.push(id);
+                    sources.push(pos);
                     break;
                 }
                 _ if !layers_open => {}
+                Kind::Reserved => {}
                 Kind::Block(block) => {
                     if let BlockKind::Provide { body, .. } = &block.kind {
-                        if *body == Some(below) {
-                            sources.push(id);
+                        if *body == Some(below.id) && below.id != id {
+                            sources.push(pos);
                             if around_open {
                                 around = sources.len() as u32;
                             }
@@ -1190,7 +1641,7 @@ impl Live {
                     }
                 }
                 Kind::Instance(instance) => {
-                    sources.push(id);
+                    sources.push(pos);
                     if around_open {
                         around = sources.len() as u32;
                         around_open = whole;
@@ -1200,9 +1651,9 @@ impl Live {
                     }
                 }
                 Kind::Component(component) => {
-                    sources.push(id);
+                    sources.push(pos);
                     if around_open {
-                        if whole || component.body != Some(below) {
+                        if whole || component.body != Some(below.id) || below.id == id {
                             around = sources.len() as u32;
                         }
                         around_open = whole;
@@ -1215,15 +1666,15 @@ impl Live {
                     }
                 }
             }
-            below = id;
-            next = slot.parent;
+            below = pos;
+            next = self.up(pos);
         }
         (sources, around)
     }
 
     /// Replaces what a computation read, moving it between the readers of the cells and the
-    /// watchers of the slots its environment comes from. The caller clears the computation's
-    /// mark: a record written is a computation that ran.
+    /// watchers of the slots and levels its environment comes from. The caller clears the
+    /// computation's mark: a record written is a computation that ran.
     pub(crate) fn record(
         &mut self,
         at: CompRef,
@@ -1259,14 +1710,10 @@ impl Live {
         };
         if sources != watched {
             for source in &watched {
-                if let Some(slot) = self.get_mut(*source) {
-                    Arc::make_mut(&mut slot.watchers).remove(&at);
-                }
+                self.watch(*source, at, false);
             }
             for source in &sources {
-                if let Some(slot) = self.get_mut(*source) {
-                    Arc::make_mut(&mut slot.watchers).insert(at);
-                }
+                self.watch(*source, at, true);
             }
         }
         if let Some(comp) = self.comp_mut(at) {
@@ -1289,12 +1736,10 @@ impl Live {
         for source in &comp.sources {
             // A source that is dropped with it is already gone.
             if self
-                .get(*source)
-                .is_some_and(|slot| slot.watchers.contains(&at))
+                .watchers_of(*source)
+                .is_some_and(|watchers| watchers.contains(&at))
             {
-                if let Some(slot) = self.get_mut(*source) {
-                    Arc::make_mut(&mut slot.watchers).remove(&at);
-                }
+                self.watch(*source, at, false);
             }
         }
     }

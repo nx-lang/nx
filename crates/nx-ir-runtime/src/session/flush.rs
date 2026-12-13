@@ -8,7 +8,8 @@ use super::engine::{
 };
 use super::identity::signature;
 use super::live::{
-    BlockKind, CellRef, Comp, CompRef, Ctx, Id, Item, Kind, Mark, Placed, Slot, ENTRY, ROOT,
+    At, BlockKind, CellRef, Comp, CompRef, Ctx, Id, Item, Kind, Mark, Placed, Slot, ENTRY, LEVEL,
+    ROOT,
 };
 use super::place::Spec;
 use crate::error::Result;
@@ -102,7 +103,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn mark_entries(
         &self,
         machine: &Machine<'p>,
-        source: Id,
+        source: At,
         old: &[Value],
         new: &[Value],
         around: bool,
@@ -114,11 +115,11 @@ impl<'p> Engine<'p> {
 
     // ---------------------------------------------------------------------------------- marks
 
-    /// Marks the computations that take from slot `source` what changed there: see
-    /// [`Journaled::mark_watchers`](super::tables::Journaled::mark_watchers).
+    /// Marks the computations that take from `source`, a slot or a level, what changed there:
+    /// see [`Journaled::mark_watchers`](super::tables::Journaled::mark_watchers).
     pub(crate) fn mark_watchers(
         &self,
-        source: Id,
+        source: At,
         environment: bool,
         keys: Option<&BTreeSet<crate::environment::EnvKey>>,
         around: bool,
@@ -305,6 +306,7 @@ impl<'p> Engine<'p> {
             return Vec::new();
         };
         match &slot.kind {
+            Kind::Reserved => Vec::new(),
             Kind::Root(root) => root.child.iter().copied().collect(),
             Kind::Realized(realized) => realized.body.iter().copied().collect(),
             Kind::Component(component) => component.body.iter().copied().collect(),
@@ -351,21 +353,28 @@ impl<'p> Engine<'p> {
         }
         let found = {
             let live = self.live.borrow();
+            let place = live.comp_place(at);
             match live.get(at.slot).map(|slot| &slot.kind) {
-                Some(Kind::Block(block)) => {
-                    Some((block.module, block.declaration, block.node, false))
+                _ if place.is_level()
+                    || matches!(
+                        live.get(at.slot).map(|slot| &slot.kind),
+                        Some(Kind::Instance(_) | Kind::Component(_))
+                    ) =>
+                {
+                    // A held position's own computation stands where the leaf it replaces
+                    // stood: above the position, not inside what it holds, as it runs and as
+                    // `Live::sources_of` walks it.
+                    let own = live.held_comp_at(place) != Some(at);
+                    live.made_at(place)
+                        .map(|made| (made.module, made.declaration, made.node, place, own))
                 }
-                // A held slot's own computation stands where the leaf it replaces stood: below
-                // its parent, not inside itself, as it runs and as `Live::sources_of` walks it.
-                Some(Kind::Instance(_) | Kind::Component(_)) => {
-                    let own = live.held_comp(at.slot) != Some(at);
-                    live.made(at.slot)
-                        .map(|made| (made.module, made.declaration, made.node, own))
+                Some(Kind::Block(block)) => {
+                    Some((block.module, block.declaration, block.node, place, false))
                 }
                 _ => None,
             }
         };
-        let Some((module, declaration, node, own)) = found else {
+        let Some((module, declaration, node, place, own)) = found else {
             return Ok(true);
         };
         let cx = Cx {
@@ -373,8 +382,8 @@ impl<'p> Engine<'p> {
             declaration,
             depth: 0,
         };
-        let environment = self.environment_of(at.slot, own);
-        let around = self.around_of(at.slot, own);
+        let environment = self.environment_of(place, own);
+        let around = self.around_of(place, own);
         let holds = self.outside(|| {
             machine.in_environment(cx, node, &environment, &around, || {
                 machine.record_holds(&inputs, verified)
@@ -391,13 +400,30 @@ impl<'p> Engine<'p> {
         Ok(!holds)
     }
 
-    /// Runs the marked computations of one slot.
+    /// Runs the marked computations of one slot: each level's, outermost first, in the order
+    /// of the placement slots they replace, then the own part's (D10, *Flushing*).
     fn rerun(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
         enum What {
             Block,
             Instance(Arc<Stream>, usize),
             Component(usize),
             Other,
+        }
+        let levels = self.live.borrow().levels(id).len();
+        for level in 0..levels {
+            let at = At::level(id, level);
+            let held = self.live.borrow().held_comp_at(at);
+            if let Some(comp) = held {
+                if self.take_mark(machine, comp)? {
+                    self.rerun_held(machine, at)?;
+                }
+            }
+            let count = self
+                .live
+                .borrow()
+                .level(at)
+                .map_or(0, |level| level.component.plain.len());
+            self.rerun_props(machine, at, count)?;
         }
         let what = {
             let live = self.live.borrow();
@@ -411,10 +437,10 @@ impl<'p> Engine<'p> {
             }
         };
         // A construction held directly runs first, as the leaf it stands for did.
-        let held = self.live.borrow().held_comp(id);
+        let held = self.live.borrow().held_comp_at(At::own(id));
         if let Some(at) = held {
             if self.take_mark(machine, at)? {
-                self.rerun_held(machine, id)?;
+                self.rerun_held(machine, At::own(id))?;
             }
         }
         match what {
@@ -436,76 +462,80 @@ impl<'p> Engine<'p> {
                 }
                 Ok(())
             }
-            What::Component(0) => Ok(()),
-            What::Component(count) => {
-                let props = self.props_at(machine, id)?;
-                let holes = match &*props {
-                    Props::Whole => {
-                        if self.take_mark(machine, CompRef { slot: id, index: 0 })? {
-                            let descriptor = self.run_props(machine, id)?;
-                            self.set_props(machine, id, &descriptor)?;
-                        }
-                        return Ok(());
-                    }
-                    Props::Holes(holes) => holes,
-                };
-                // Each marked hole runs by itself, and then the props and the handlers they give
-                // are written: a prop written the value it holds does not change. A default
-                // runs when its prop is reached, after the props it may read are written.
-                let mut changed = vec![false; holes.props.len()];
-                let mut emits = false;
-                for index in 0..count {
-                    let at = CompRef {
-                        slot: id,
-                        index: index as u32,
-                    };
-                    if holes.holes.get(index).is_some_and(|hole| hole.default)
-                        || !self.take_mark(machine, at)?
-                    {
-                        continue;
-                    }
-                    self.run_prop(machine, id, holes, index)?;
-                    match holes.holes.get(index).map(|hole| hole.target) {
-                        Some(PropTarget::Prop(prop)) => {
-                            if let Some(changed) = changed.get_mut(prop as usize) {
-                                *changed = true;
-                            }
-                        }
-                        Some(PropTarget::Emit(_)) => emits = true,
-                        None => {
-                            for (parts, changed) in holes.props.iter().zip(changed.iter_mut()) {
-                                *changed |= parts
-                                    .parts
-                                    .iter()
-                                    .any(|part| matches!(part, PropPart::Fixed(_)));
-                            }
-                        }
-                    }
-                }
-                for (prop, (parts, changed)) in holes.props.iter().zip(changed).enumerate() {
-                    let mut changed = changed;
-                    if let Some(default) = holes.default_of(parts) {
-                        let at = CompRef {
-                            slot: id,
-                            index: default as u32,
-                        };
-                        if self.take_mark(machine, at)? {
-                            self.run_prop(machine, id, holes, default)?;
-                            changed = true;
-                        }
-                    }
-                    if changed {
-                        let value = self.prop_value(machine, id, holes, prop)?;
-                        self.write(machine, CellRef::Prop(id, prop as u32), value)?;
-                    }
-                }
-                if emits {
-                    self.set_emits(id, holes);
-                }
-                Ok(())
-            }
+            What::Component(count) => self.rerun_props(machine, At::own(id), count),
             What::Other => Ok(()),
         }
+    }
+
+    /// Runs the marked prop computations of `id`, a component instance or a level, of which it
+    /// holds `count`.
+    fn rerun_props(&self, machine: &Machine<'p>, id: At, count: usize) -> Result<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        let base = self.live.borrow().comp_base(id);
+        let comp = |index: usize| CompRef {
+            slot: id.id,
+            index: base.saturating_add(index as u32),
+        };
+        let props = self.props_at(machine, id)?;
+        let holes = match &*props {
+            Props::Whole => {
+                if self.take_mark(machine, comp(0))? {
+                    let descriptor = self.run_props(machine, id)?;
+                    self.set_props(machine, id, &descriptor)?;
+                }
+                return Ok(());
+            }
+            Props::Holes(holes) => holes,
+        };
+        // Each marked hole runs by itself, and then the props and the handlers they give are
+        // written: a prop written the value it holds does not change. A default runs when its
+        // prop is reached, after the props it may read are written.
+        let mut changed = vec![false; holes.props.len()];
+        let mut emits = false;
+        for index in 0..count {
+            if holes.holes.get(index).is_some_and(|hole| hole.default)
+                || !self.take_mark(machine, comp(index))?
+            {
+                continue;
+            }
+            self.run_prop(machine, id, holes, index)?;
+            match holes.holes.get(index).map(|hole| hole.target) {
+                Some(PropTarget::Prop(prop)) => {
+                    if let Some(changed) = changed.get_mut(prop as usize) {
+                        *changed = true;
+                    }
+                }
+                Some(PropTarget::Emit(_)) => emits = true,
+                None => {
+                    for (parts, changed) in holes.props.iter().zip(changed.iter_mut()) {
+                        *changed |= parts
+                            .parts
+                            .iter()
+                            .any(|part| matches!(part, PropPart::Fixed(_)));
+                    }
+                }
+            }
+        }
+        for (prop, (parts, changed)) in holes.props.iter().zip(changed).enumerate() {
+            let mut changed = changed;
+            if let Some(default) = holes.default_of(parts) {
+                if self.take_mark(machine, comp(default))? {
+                    self.run_prop(machine, id, holes, default)?;
+                    changed = true;
+                }
+            }
+            if changed {
+                let value = self.prop_value(machine, id, holes, prop)?;
+                let cell = self.live.borrow().prop_cell_ref(id, prop as u32);
+                self.write(machine, cell, value)?;
+            }
+        }
+        if emits {
+            self.set_emits(id, holes);
+        }
+        Ok(())
     }
 
     fn rerun_plain(
@@ -557,7 +587,7 @@ impl<'p> Engine<'p> {
             };
             let unset = new.is_none();
             let (items, listed) = match new {
-                Some(value) => self.items_of(machine, block, &ctx, value, false)?,
+                Some(value) => self.items_of(machine, At::own(block), &ctx, value, false)?,
                 None => (Vec::new(), true),
             };
             let changed = self.reconcile(machine, block, &ctx, items, listed)?;
@@ -607,7 +637,8 @@ impl<'p> Engine<'p> {
                     return Ok(());
                 }
                 let value = self.run_leaf(machine, id, &spec)?;
-                let (values, listed) = self.items_of(machine, id, &spec.ctx, value, true)?;
+                let (values, listed) =
+                    self.items_of(machine, At::own(id), &spec.ctx, value, true)?;
                 self.reconcile(machine, id, &spec.ctx, values, listed)?;
                 Ok(())
             }
@@ -678,7 +709,7 @@ impl<'p> Engine<'p> {
                     }
                     // Only what is under the scope takes the entry: the readers of the values
                     // it sets, and the handlers and fragments made there, which capture it.
-                    self.mark_entries(machine, id, held.as_slice(), &[entry], true);
+                    self.mark_entries(machine, At::own(id), held.as_slice(), &[entry], true);
                 }
                 Ok(())
             }
@@ -891,7 +922,9 @@ impl<'p> Engine<'p> {
 
     /// Whether a new item is a fragment of the template instance or component instance an old
     /// item placed: the same template of the same module, made in the same scope.
-    fn kept_instance(&self, old: &Item, new: &Value, ns: u32) -> Option<Id> {
+    /// The item's slot is compared at its outer position: level 0's fragment when it holds
+    /// levels.
+    fn kept_instance(&self, old: &Item, new: &Value, ns: u32) -> Option<At> {
         let id = match &old.placed {
             Placed::Instance(id) | Placed::Component(id) => *id,
             _ => return None,
@@ -899,14 +932,15 @@ impl<'p> Engine<'p> {
         let Value::Fragment(fragment) = new else {
             return None;
         };
-        self.kept_made(id, fragment, ns).then_some(id)
+        let at = self.live.borrow().outer(id);
+        self.kept_made(at, fragment, ns).then_some(at)
     }
 
-    /// Whether `fragment` is one of the template instance or component instance `id` was
-    /// placed from: the same template of the same module, made in the same scope.
-    pub(crate) fn kept_made(&self, id: Id, fragment: &Fragment, ns: u32) -> bool {
+    /// Whether `fragment` is one of the template instance, component instance or level `id`
+    /// was placed from: the same template of the same module, made in the same scope.
+    pub(crate) fn kept_made(&self, id: At, fragment: &Fragment, ns: u32) -> bool {
         let live = self.live.borrow();
-        let Some(made) = live.made(id) else {
+        let Some(made) = live.made_at(id) else {
             return false;
         };
         made.module == fragment.module
@@ -924,17 +958,18 @@ impl<'p> Engine<'p> {
 
     /// Writes what a kept instance's new fragment carries that differs: each capture to its
     /// cell, the stamps and the around.
-    pub(crate) fn carry(&self, machine: &Machine<'p>, id: Id, fragment: &Fragment) -> Result<()> {
-        let slots: Vec<u32> = match self.live.borrow().made(id) {
+    pub(crate) fn carry(&self, machine: &Machine<'p>, id: At, fragment: &Fragment) -> Result<()> {
+        let slots: Vec<u32> = match self.live.borrow().made_at(id) {
             Some(made) => made.captures.iter().map(|(slot, _)| *slot).collect(),
             None => return Ok(()),
         };
         for (index, slot) in slots.iter().enumerate() {
             if let Some(Some(value)) = fragment.frame.get(*slot as usize) {
-                self.write(machine, CellRef::Capture(id, index as u32), value.clone())?;
+                let cell = self.live.borrow().capture_ref(id, index as u32);
+                self.write(machine, cell, value.clone())?;
             }
         }
-        let (stamps, around, environment) = match self.live.borrow().made(id) {
+        let (stamps, around, environment) = match self.live.borrow().made_at(id) {
             Some(made) => (
                 Value::seq(made.stamps.clone()),
                 made.around.clone(),
@@ -948,7 +983,7 @@ impl<'p> Engine<'p> {
         if same_stamps && same_around {
             return Ok(());
         }
-        let (old_stamps, data) = match self.live.borrow_mut().made_mut(id) {
+        let (old_stamps, data) = match self.live.borrow_mut().made_at_mut(id) {
             Some(made) => {
                 made.around = fragment.around.clone();
                 made.environment = fragment.environment.clone();
@@ -971,7 +1006,9 @@ impl<'p> Engine<'p> {
         }
         if !same_around {
             self.mark_watchers(id, false, None, true);
-            self.carry_around(machine, id, &fragment.around)?;
+            if !id.is_level() {
+                self.carry_around(machine, id.id, &fragment.around)?;
+            }
         }
         Ok(())
     }
@@ -1012,7 +1049,8 @@ impl<'p> Engine<'p> {
             let mut fragment = (*fragment).clone();
             fragment.around = around.clone();
             let fragment = Arc::new(fragment);
-            self.carry(machine, component, &fragment)?;
+            let outer = self.live.borrow().outer(component);
+            self.carry(machine, outer, &fragment)?;
             let mut live = self.live.borrow_mut();
             if let Some(BlockKind::Leaf { items }) =
                 live.block_mut(block).map(|block| &mut block.kind)
@@ -1182,7 +1220,7 @@ impl<'p> Engine<'p> {
                         block.len = i64::from(block.len).saturating_add(delta).max(0) as u32;
                     }
                 }
-                Kind::Row(_) | Kind::Component(_) => {}
+                Kind::Row(_) | Kind::Component(_) | Kind::Reserved => {}
                 Kind::Instance(_) | Kind::Root(_) | Kind::Realized(_) => break,
             }
             at = parent;
@@ -1204,7 +1242,7 @@ impl<'p> Engine<'p> {
             match &slot.kind {
                 Kind::Root(_) => return Ok(Sink::Root),
                 Kind::Realized(_) => return Ok(Sink::Item(parent)),
-                Kind::Component(_) => {}
+                Kind::Component(_) | Kind::Reserved => {}
                 Kind::Row(_) => {
                     // The rows before this one in its for block.
                     let Some(above) = slot.parent else {
@@ -1258,6 +1296,12 @@ impl<'p> Engine<'p> {
                                 );
                             }
                             offset = offset.saturating_add(match &item.placed {
+                                // A slot with levels holds level 0's body content itself.
+                                Placed::Component(component)
+                                    if !live.levels(*component).is_empty() =>
+                                {
+                                    live.len_of(*component)
+                                }
                                 Placed::Component(component) => live
                                     .component(*component)
                                     .and_then(|component| component.body)
@@ -1566,8 +1610,26 @@ impl<'p> Engine<'p> {
         let Some(slot) = slot else {
             return;
         };
+        // Its levels first, outermost first, as their placement slots were dropped.
+        for level in &slot.levels {
+            let first = LEVEL.saturating_add(level.comps);
+            let component = &level.component;
+            if let Some(held) = &component.held {
+                let index = first.saturating_add(component.plain.len() as u32);
+                self.forget_held(id, index as usize, &held.comp);
+            }
+            for (index, plain) in component.plain.iter().enumerate() {
+                self.forget(
+                    CompRef {
+                        slot: id,
+                        index: first.saturating_add(index as u32),
+                    },
+                    &plain.comp,
+                );
+            }
+        }
         match slot.kind {
-            Kind::Root(_) => {}
+            Kind::Root(_) | Kind::Reserved => {}
             Kind::Realized(realized) => self.drop_realized(id, *realized),
             Kind::Row(row) => {
                 self.items_gone(1);

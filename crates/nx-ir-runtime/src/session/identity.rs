@@ -7,7 +7,7 @@
 //! program's tree to the new one's by them.</para>
 
 use super::flush::placed_slots;
-use super::live::{BlockKind, Id, Kind, Live};
+use super::live::{At, BlockKind, Id, Kind, Live};
 use crate::program::ProgramData;
 use crate::value::Value;
 use std::collections::HashMap;
@@ -151,49 +151,96 @@ impl Live {
     /// The identity path of slot `id`. `placing` is the items being placed, innermost last,
     /// for a slot whose leaf does not hold its item yet.
     pub(crate) fn path_of(&self, id: Id, placing: &[Placing]) -> Vec<Step> {
-        self.path_within(id, placing, 0)
+        self.path_within(At::own(id), placing, 0)
     }
 
-    /// The path of the scope that made what slot `id` places, when a fragment did and its
-    /// scope still stands. A scope is made before what it makes, so the paths end; `depth`
-    /// bounds them all the same.
-    fn creator_of(&self, id: Id, placing: &[Placing], depth: u32) -> Option<Vec<Step>> {
-        let scope = self.made(id)?.creator?;
-        if depth >= MAX_CREATORS || scope.id == id || !self.alive(scope) {
+    /// The identity path of `at`, a slot's own part or one of its levels: a level's is the
+    /// path its placement slot had (D10).
+    pub(crate) fn path_at(&self, at: At, placing: &[Placing]) -> Vec<Step> {
+        self.path_within(at, placing, 0)
+    }
+
+    /// The path of the scope that made what `at` places, when a fragment did and its scope
+    /// still stands. A scope is made before what it makes, so the paths end; `depth` bounds
+    /// them all the same.
+    fn creator_of(&self, at: At, placing: &[Placing], depth: u32) -> Option<Vec<Step>> {
+        let scope = self.made_at(at)?.creator?;
+        if depth >= MAX_CREATORS
+            || (scope.id == at.id && scope.level == at.level)
+            || !self.alive(scope)
+        {
             return None;
         }
-        Some(self.path_within(scope.id, placing, depth.saturating_add(1)))
+        let place = At {
+            id: scope.id,
+            level: scope.level,
+        };
+        Some(self.path_within(place, placing, depth.saturating_add(1)))
     }
 
-    fn path_within(&self, id: Id, placing: &[Placing], depth: u32) -> Vec<Step> {
+    fn path_within(&self, start: At, placing: &[Placing], depth: u32) -> Vec<Step> {
         let mut steps = Vec::new();
-        let mut at = id;
+        let mut at = start.id;
+        let mut first = Some(start);
         while let Some(slot) = self.get(at) {
-            match &slot.kind {
-                Kind::Instance(instance) => steps.push(Step::Instance(
-                    instance.made.module,
-                    instance.made.template,
-                    instance.made.tnode,
-                )),
-                Kind::Component(component) => {
-                    steps.push(Step::Component(component.module, component.index));
+            let from = first.take().unwrap_or(At::own(at));
+            if !from.is_level() {
+                match &slot.kind {
+                    Kind::Instance(instance) => steps.push(Step::Instance(
+                        instance.made.module,
+                        instance.made.template,
+                        instance.made.tnode,
+                    )),
+                    Kind::Component(component) => {
+                        steps.push(Step::Component(component.module, component.index));
+                    }
+                    Kind::Block(block) => steps.push(Step::Node(block.module, block.node)),
+                    _ => {}
                 }
-                Kind::Block(block) => steps.push(Step::Node(block.module, block.node)),
-                _ => {}
+                // A construction held directly at a block position is where the leaf it stands
+                // for held it: the leaf's one item, at the position's node. Held at a level's
+                // body, it is the first of its slot's numbering, as a slot held at a
+                // component's body was.
+                let own = At::own(at);
+                if let (Some(_), Some(made)) = (self.held_at(own), self.made_at(own)) {
+                    steps.push(Step::Item {
+                        index: 0,
+                        data: None,
+                        ordinal: if slot.levels.is_empty() {
+                            slot.ordinal
+                        } else {
+                            0
+                        },
+                        creator: self.creator_of(own, placing, depth),
+                    });
+                    steps.push(Step::Node(made.module, made.node));
+                }
             }
-            // A construction held directly at a block position is where the leaf it stands
-            // for held it: the leaf's one item, at the position's node.
-            if let (Some(_), Some(made)) = (self.held(at), self.made(at)) {
-                steps.push(Step::Item {
-                    index: 0,
-                    data: None,
-                    ordinal: slot.ordinal,
-                    creator: self.creator_of(at, placing, depth),
-                });
-                steps.push(Step::Node(made.module, made.node));
+            // The levels from the one the walk starts at outward, each as its placement slot.
+            let innermost = if from.is_level() {
+                usize::from(from.level).saturating_add(1)
+            } else {
+                slot.levels.len()
+            };
+            for index in (0..innermost.min(slot.levels.len())).rev() {
+                let Some(level) = slot.levels.get(index) else {
+                    continue;
+                };
+                let component = &level.component;
+                steps.push(Step::Component(component.module, component.index));
+                let place = At::level(at, index);
+                if let (Some(_), Some(made)) = (&component.held, &component.made) {
+                    steps.push(Step::Item {
+                        index: 0,
+                        data: None,
+                        ordinal: if index == 0 { slot.ordinal } else { 0 },
+                        creator: self.creator_of(place, placing, depth),
+                    });
+                    steps.push(Step::Node(made.module, made.node));
+                }
             }
             match &slot.kind {
-                Kind::Instance(_) | Kind::Component(_) | Kind::Block(_) => {}
+                Kind::Instance(_) | Kind::Component(_) | Kind::Block(_) | Kind::Reserved => {}
                 Kind::Row(row) => steps.push(match &row.key {
                     Some(key) => {
                         let mut text = String::new();
@@ -249,7 +296,7 @@ impl Live {
                                 index,
                                 data,
                                 ordinal: slot.ordinal,
-                                creator: self.creator_of(at, placing, depth),
+                                creator: self.creator_of(self.outer(at), placing, depth),
                             });
                         }
                     }
@@ -286,6 +333,10 @@ impl Live {
     pub(crate) fn states(&self) -> std::collections::HashMap<Vec<Step>, Vec<Value>> {
         let mut out = std::collections::HashMap::new();
         for id in self.ids() {
+            // Each level is a component instance with no state, as its placement slot was.
+            for index in 0..self.levels(id).len() {
+                out.insert(self.path_at(At::level(id, index), &[]), Vec::new());
+            }
             if let Some(component) = self.component(id) {
                 out.insert(
                     self.path_of(id, &[]),
@@ -399,7 +450,60 @@ struct Enclosing {
 }
 
 impl ReloadWalk<'_> {
+    /// Walks slot `id`: each of its levels as an enclosing instance in turn, outermost first,
+    /// then its own part under the innermost (D10).
     fn slot(&mut self, id: Id, under: &mut Enclosing, keys: &mut Vec<String>) {
+        let Some(slot) = self.live.get(id) else {
+            return;
+        };
+        let Some((first, rest)) = slot.levels.split_first() else {
+            self.own(id, under, keys);
+            return;
+        };
+        let mut inside = self.enter(&first.component, under, keys);
+        for level in rest {
+            inside = self.enter(&level.component, &mut inside, &[]);
+        }
+        self.own(id, &mut inside, &mut Vec::new());
+    }
+
+    /// Lists component instance `component` under `under`, and returns what it encloses.
+    fn enter(
+        &mut self,
+        component: &super::live::Component,
+        under: &mut Enclosing,
+        keys: &[String],
+    ) -> Enclosing {
+        let name = self
+            .program
+            .linked(component.module)
+            .and_then(|linked| linked.module.declaration(component.index))
+            .map_or_else(
+                || Arc::clone(&component.name),
+                |found| Arc::clone(&found.name),
+            );
+        let step =
+            under
+                .ordinals
+                .step(self.program.identity(component.module), name, keys.to_vec());
+        let inside = Enclosing {
+            path: under.path.iter().cloned().chain([step]).collect(),
+            ordinals: Ordinals::default(),
+        };
+        self.out.push(ReloadState {
+            path: inside.path.clone(),
+            module: component.module,
+            index: component.index,
+            state: component
+                .state
+                .iter()
+                .map(|cell| cell.value.clone())
+                .collect(),
+        });
+        inside
+    }
+
+    fn own(&mut self, id: Id, under: &mut Enclosing, keys: &mut Vec<String>) {
         let Some(slot) = self.live.get(id) else {
             return;
         };
@@ -410,33 +514,7 @@ impl ReloadWalk<'_> {
                 }
             }
             Kind::Component(component) => {
-                let name = self
-                    .program
-                    .linked(component.module)
-                    .and_then(|linked| linked.module.declaration(component.index))
-                    .map_or_else(
-                        || Arc::clone(&component.name),
-                        |found| Arc::clone(&found.name),
-                    );
-                let step = under.ordinals.step(
-                    self.program.identity(component.module),
-                    name,
-                    keys.clone(),
-                );
-                let mut inside = Enclosing {
-                    path: under.path.iter().cloned().chain([step]).collect(),
-                    ordinals: Ordinals::default(),
-                };
-                self.out.push(ReloadState {
-                    path: inside.path.clone(),
-                    module: component.module,
-                    index: component.index,
-                    state: component
-                        .state
-                        .iter()
-                        .map(|cell| cell.value.clone())
-                        .collect(),
-                });
+                let mut inside = self.enter(component, under, keys);
                 if let Some(body) = component.body {
                     self.slot(body, &mut inside, &mut Vec::new());
                 }
@@ -486,7 +564,7 @@ impl ReloadWalk<'_> {
                     keys.pop();
                 }
             }
-            Kind::Realized(_) => {}
+            Kind::Realized(_) | Kind::Reserved => {}
         }
     }
 }
@@ -508,19 +586,32 @@ impl Live {
         walk.out
     }
 
-    /// The component instance that encloses slot `id`, if any, and the keys of every keyed row
-    /// between the two, outermost first.
-    pub(crate) fn enclosing_instance(&self, id: Id) -> (Option<Id>, Vec<String>) {
+    /// The component instance or level that encloses `id`, a level or an own part, if any, and
+    /// the keys of every keyed row between the two, outermost first. A level encloses the next
+    /// level of its slot and the slot's own part.
+    pub(crate) fn enclosing_instance(&self, id: At) -> (Option<At>, Vec<String>) {
         let mut keys = Vec::new();
-        let mut at = self.get(id).and_then(|slot| slot.parent);
+        if id.is_level() || !self.levels(id.id).is_empty() {
+            let inner = self.position(id.id, usize::from(id.level));
+            if let Some(above) = self.up(inner).filter(|above| above.id == id.id) {
+                return (Some(above), keys);
+            }
+        }
+        let mut at = self.get(id.id).and_then(|slot| slot.parent);
         let mut found = None;
         while let Some(above) = at {
             let Some(slot) = self.get(above) else {
                 break;
             };
+            if let Some(last) = slot.levels.len().checked_sub(1) {
+                if !matches!(slot.kind, Kind::Component(_)) {
+                    found = Some(At::level(above, last));
+                    break;
+                }
+            }
             match &slot.kind {
                 Kind::Component(_) => {
-                    found = Some(above);
+                    found = Some(At::own(above));
                     break;
                 }
                 Kind::Row(row) => {

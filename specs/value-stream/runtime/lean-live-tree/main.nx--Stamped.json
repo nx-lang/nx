@@ -20,7 +20,8 @@
     {
       "census": {
         "components": 1,
-        "placements": 1
+        "folded": 1,
+        "placements": 0
       },
       "flush": true
     }

@@ -20,6 +20,7 @@
     {
       "census": {
         "aliases": 0,
+        "folded": 0,
         "placements": 0,
         "propCells": 0
       },
@@ -39,7 +40,8 @@
     {
       "census": {
         "aliases": 1,
-        "placements": 1
+        "folded": 1,
+        "placements": 0
       },
       "flush": true
     }

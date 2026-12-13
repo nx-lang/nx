@@ -22,14 +22,15 @@
         "aliases": 0,
         "blocks": 9,
         "components": 1,
+        "folded": 4,
         "held": 4,
         "instances": 2,
-        "placements": 4,
+        "placements": 0,
         "propCells": 5,
         "realized": 0,
         "root": 1,
         "rows": 2,
-        "slots": 19,
+        "slots": 15,
         "valueEntries": 0
       },
       "flush": true

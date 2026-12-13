@@ -45,7 +45,8 @@
     {
       "census": {
         "components": 2,
-        "placements": 1
+        "folded": 1,
+        "placements": 0
       },
       "flush": true
     }

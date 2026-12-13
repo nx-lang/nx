@@ -1,7 +1,7 @@
 //! Dispatch: a held handler run against its owner, and what it returns routed in order.
 
 use super::engine::{internal, Engine};
-use super::live::{CellRef, Id};
+use super::live::{At, CellRef, Id};
 use super::meter::{Meter as _, Site, SiteKind};
 use crate::error::{fail, fail_limit, Limit, Result};
 use crate::eval::{Cx, Frame, Machine};
@@ -74,7 +74,7 @@ impl<'p> Engine<'p> {
             Some(id) => {
                 let (owner_module, index, name, state, body) = {
                     let live = self.live.borrow();
-                    let Some(component) = live.component(id) else {
+                    let Some(component) = live.component_at(id) else {
                         return internal("A handler's owner is no component instance.");
                     };
                     (
@@ -96,8 +96,10 @@ impl<'p> Engine<'p> {
                     .zip(state)
                     .map(|(field, value)| (Arc::clone(&field.name), value))
                     .collect();
+                // A level's body is the next level or the slot's own part.
                 let environment = match body {
-                    Some(body) => self.environment_of(body, false),
+                    _ if id.is_level() => self.environment_under(Some(id), At::own(id.id)),
+                    Some(body) => self.environment_under(Some(id), At::own(body)),
                     None => Value::empty(),
                 };
                 Some((id, owner_module, index, name, decl, state, environment))
@@ -126,7 +128,10 @@ impl<'p> Engine<'p> {
                 None => handler
                     .scope
                     .and_then(|scope| self.item_of(scope))
-                    .map_or_else(Value::empty, |item| self.environment_of(item, false)),
+                    .map_or_else(Value::empty, |item| {
+                        let outer = self.live.borrow().outer(item);
+                        self.environment_of(outer, false)
+                    }),
             };
             self.outside(|| {
                 self.forcing(|| {
@@ -154,7 +159,8 @@ impl<'p> Engine<'p> {
                 .as_deref()
                 .is_some_and(|key| machine.is_update_record_for(&result, key))
             {
-                self.patch(machine, *id, (*owner_module, *index), name, record)?;
+                // A level holds no state: only an own part is patched.
+                self.patch(machine, id.id, (*owner_module, *index), name, record)?;
                 continue;
             }
             let emitted = decl.emits.iter().position(|emit| {
@@ -165,7 +171,7 @@ impl<'p> Engine<'p> {
             let bound = emitted.and_then(|emit| {
                 self.live
                     .borrow()
-                    .component(*id)
+                    .component_at(*id)
                     .and_then(|component| component.emits.get(emit).cloned().flatten())
             });
             match bound {

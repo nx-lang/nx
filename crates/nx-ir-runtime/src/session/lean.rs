@@ -16,7 +16,7 @@
 use super::encode::Sv;
 use super::engine::{internal, Class, Engine, PropHoles, Src, StreamInfo};
 use super::flush::Change;
-use super::live::{CellRef, Comp, CompRef, Ctx, Held, Id, Kind, ValueEntry, ENTRY, PENDING};
+use super::live::{At, CellRef, Comp, CompRef, Ctx, Held, Id, Kind, ValueEntry, ENTRY, PENDING};
 use super::meter::Site;
 use super::place::Spec;
 use crate::error::{fail, Result};
@@ -51,7 +51,8 @@ pub struct Census {
     pub instances: u64,
     pub blocks: u64,
     pub rows: u64,
-    /// Template instances and placements held directly at a block position, among the above.
+    /// Held positions: template instances, component instances, placements and folded
+    /// placements held directly at a block position.
     pub held: u64,
     /// The value entries of the template instances.
     pub value_entries: u64,
@@ -59,6 +60,8 @@ pub struct Census {
     /// and the props given as aliases.
     pub prop_cells: u64,
     pub aliases: u64,
+    /// Folded placements (D10): the levels of every slot, which are no slots.
+    pub folded: u64,
 }
 
 impl Census {
@@ -100,20 +103,32 @@ impl<'p> Engine<'p> {
 
     /// Builds block position `spec` under `parent`, which names its content: the construction
     /// held there directly, or a block. The parent names the content before what it holds is
-    /// built, so that content reads the environment of the position.
+    /// built, so that content reads the environment of the position. A level's body position is
+    /// built into the level's reserved slot, as the next level or the slot's own part (D10).
     pub(crate) fn build_position(
         &self,
         machine: &Machine<'p>,
-        parent: Id,
+        parent: At,
         spec: Spec,
     ) -> Result<Id> {
+        // Whether the parent is an own part that names its content.
+        let names = !parent.is_level();
         if !self.holds_directly(machine, &spec)? {
-            let block = self.new_block(parent, spec);
-            self.live.borrow_mut().set_child(parent, Some(block));
+            let block = self.new_block(parent.id, spec);
+            if names {
+                self.live.borrow_mut().set_child(parent.id, Some(block));
+            }
             self.fill(machine, block)?;
             return Ok(block);
         }
-        self.live.borrow_mut().set_child(parent, Some(PENDING));
+        // The content of a level's body stands pending in the reserved slot, which the walks
+        // read as that level's body.
+        let below = if names {
+            self.live.borrow_mut().set_child(parent.id, Some(PENDING));
+            At::own(PENDING)
+        } else {
+            At::own(parent.id)
+        };
         let cx = Cx {
             module: spec.module,
             declaration: spec.declaration,
@@ -121,7 +136,7 @@ impl<'p> Engine<'p> {
         };
         let within = spec.within.or(spec.site);
         let (value, reads) =
-            self.run_held(machine, parent, PENDING, cx, spec.node, &spec.ctx, within)?;
+            self.run_held(machine, parent, below, cx, spec.node, &spec.ctx, within)?;
         let (values, listed) = self.items_of(machine, parent, &spec.ctx, value, true)?;
         let fragment = match values.as_slice() {
             [Value::Fragment(fragment)]
@@ -132,8 +147,10 @@ impl<'p> Engine<'p> {
             // What a construction gave when it is evaluated whole, as inside a forcing: a leaf,
             // as it was before.
             _ => {
-                let block = self.new_block(parent, spec);
-                self.live.borrow_mut().set_child(parent, Some(block));
+                let block = self.new_block(parent.id, spec);
+                if names {
+                    self.live.borrow_mut().set_child(parent.id, Some(block));
+                }
                 self.record(
                     CompRef {
                         slot: block,
@@ -158,7 +175,7 @@ impl<'p> Engine<'p> {
                 within,
             },
         ));
-        let placed = self.place(machine, parent, &value, spec.ctx.hint, spec.ctx.ns);
+        let placed = self.place(machine, parent.id, &value, spec.ctx.hint, spec.ctx.ns);
         let unclaimed = self.holding.borrow_mut().take().is_some();
         let id = match placed? {
             super::live::Placed::Instance(id) | super::live::Placed::Component(id)
@@ -168,35 +185,48 @@ impl<'p> Engine<'p> {
             }
             _ => return internal("A construction held directly made no slot of its own."),
         };
-        let Some(at) = self.live.borrow().held_comp(id) else {
+        let held = {
+            let live = self.live.borrow();
+            let at = if names {
+                live.outer(id)
+            } else {
+                live.position(id, usize::from(parent.level).saturating_add(1))
+            };
+            live.held_comp_at(at)
+        };
+        let Some(at) = held else {
             return internal("A slot held directly holds no computation.");
         };
         self.record(at, reads);
         Ok(id)
     }
 
-    /// Makes slot `id`, just made under `owner`, the content held directly at the position the
-    /// engine is building under `owner`, when it is building one.
-    pub(crate) fn adopt(&self, id: Id, owner: Id) {
+    /// Makes `at`, a level or an own part just made under `owner`, the content held directly at
+    /// the position the engine is building under `owner`, when it is building one.
+    pub(crate) fn adopt(&self, at: At, owner: Id) {
         let held = {
             let mut holding = self.holding.borrow_mut();
             match holding.as_ref() {
-                Some((parent, _)) if *parent == owner => holding.take().map(|(_, held)| held),
+                Some((parent, _)) if parent.id == owner => holding.take(),
                 _ => None,
             }
         };
-        let Some(held) = held else {
+        let Some((parent, held)) = held else {
             return;
         };
         let mut live = self.live.borrow_mut();
-        if let Some(slot) = live.get_mut(id) {
+        if let Some(level) = live.level_mut(at) {
+            level.component.held = Some(Box::new(held));
+        } else if let Some(slot) = live.get_mut(at.id) {
             match &mut slot.kind {
                 Kind::Instance(instance) => instance.held = Some(Box::new(held)),
                 Kind::Component(component) => component.held = Some(Box::new(held)),
                 _ => {}
             }
         }
-        live.set_child(owner, Some(id));
+        if !parent.is_level() {
+            live.set_child(owner, Some(at.id));
+        }
     }
 
     /// Runs the computation of a construction held under `parent`, whose content is `below`:
@@ -205,14 +235,14 @@ impl<'p> Engine<'p> {
     fn run_held(
         &self,
         machine: &Machine<'p>,
-        parent: Id,
-        below: Id,
+        parent: At,
+        below: At,
         cx: Cx,
         node: u32,
         ctx: &Ctx,
         within: Option<Site>,
     ) -> Result<(Value, super::engine::Reads)> {
-        let scope = self.scope_at(parent);
+        let scope = self.scope_at_place(parent);
         let environment = self.environment_under(Some(parent), below);
         let around = self.around_under(Some(parent), below);
         self.run(
@@ -228,15 +258,20 @@ impl<'p> Engine<'p> {
         )
     }
 
-    /// Runs again the computation of held slot `id`, marked because a provide scope around its
-    /// position changed: the new fragment's around and stamps are carried to the slot, as the
-    /// leaf's run carried them to the instance it kept.
-    pub(crate) fn rerun_held(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
+    /// Runs again the computation of held position `at`, a level or an own part, marked
+    /// because a provide scope around its position changed: the new fragment's around and stamps
+    /// are carried to it, as the leaf's run carried them to the instance it kept.
+    pub(crate) fn rerun_held(&self, machine: &Machine<'p>, at: At) -> Result<()> {
         let found = {
             let live = self.live.borrow();
-            let parent = live.get(id).and_then(|slot| slot.parent);
-            match (parent, live.made(id), live.held(id), live.held_comp(id)) {
-                (Some(parent), Some(made), Some(held), Some(at)) => Some((
+            let parent = live.up(at);
+            match (
+                parent,
+                live.made_at(at),
+                live.held_at(at),
+                live.held_comp_at(at),
+            ) {
+                (Some(parent), Some(made), Some(held), Some(comp)) => Some((
                     parent,
                     Cx {
                         module: made.module,
@@ -246,26 +281,26 @@ impl<'p> Engine<'p> {
                     made.node,
                     held.ctx,
                     held.within,
-                    at,
+                    comp,
                 )),
                 _ => None,
             }
         };
-        let Some((parent, cx, node, ctx, within, at)) = found else {
+        let Some((parent, cx, node, ctx, within, comp)) = found else {
             return internal("A slot held directly is gone.");
         };
-        let (value, reads) = self.run_held(machine, parent, id, cx, node, &ctx, within)?;
-        self.record(at, reads);
+        let (value, reads) = self.run_held(machine, parent, at, cx, node, &ctx, within)?;
+        self.record(comp, reads);
         let (values, listed) = self.items_of(machine, parent, &ctx, value, true)?;
         let [Value::Fragment(fragment)] = values.as_slice() else {
             return internal("A construction held directly gave no fragment.");
         };
-        if !self.kept_made(id, fragment, ctx.ns) {
+        if !self.kept_made(at, fragment, ctx.ns) {
             return internal("A construction held directly gave the fragment of another place.");
         }
         let fragment = Arc::clone(fragment);
-        self.carry(machine, id, &fragment)?;
-        if let Some(held) = self.live.borrow_mut().held_mut(id) {
+        self.carry(machine, at, &fragment)?;
+        if let Some(held) = self.live.borrow_mut().held_at_mut(at) {
             held.value = Value::Fragment(fragment);
             held.listed = listed;
         }
@@ -280,7 +315,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn aliases(
         &self,
         machine: &Machine<'p>,
-        id: Id,
+        id: At,
         (module, index): (u32, u32),
         holes: &PropHoles,
         fragment: &Fragment,
@@ -316,11 +351,11 @@ impl<'p> Engine<'p> {
 
     /// The cell slot `slot` is read from in the construction of the fragment component `id` was
     /// placed from: one of its captures, or a cell of the scope that made it.
-    fn origin_of(&self, id: Id, slot: u32) -> Option<CellRef> {
+    fn origin_of(&self, id: At, slot: u32) -> Option<CellRef> {
         let live = self.live.borrow();
-        let made = live.made(id)?;
+        let made = live.made_at(id)?;
         if let Some(index) = made.captures.iter().position(|(found, _)| *found == slot) {
-            return Some(CellRef::Capture(id, index as u32));
+            return Some(live.capture_ref(id, index as u32));
         }
         let mut scope: ScopeRef = match made.creator {
             Some(creator) if made.through => creator,
@@ -332,55 +367,76 @@ impl<'p> Engine<'p> {
                 let live = self.live.borrow();
                 let at = scope.id;
                 let found = live.get(at)?;
-                match &found.kind {
-                    Kind::Root(root) => {
-                        return root
-                            .args
-                            .iter()
-                            .position(|(found, _)| *found == slot)
-                            .map(|index| CellRef::Arg(index as u32));
-                    }
-                    Kind::Realized(realized) => {
-                        return realized
-                            .args
-                            .iter()
-                            .position(|(found, _)| *found == slot)
-                            .map(|index| CellRef::Param(at, index as u32));
-                    }
-                    Kind::Row(row) => {
-                        if row.item_slot == slot {
-                            return Some(CellRef::Item(at));
-                        }
-                        if row.index_slot == Some(slot) {
-                            return Some(CellRef::Index(at));
-                        }
-                        let parent = found.parent?;
-                        drop(live);
-                        self.scope_at(parent)
-                    }
-                    Kind::Component(component) if scope.body => {
+                let place = At {
+                    id: at,
+                    level: scope.level,
+                };
+                if let Some(level) = live.level(place) {
+                    let component = &level.component;
+                    if scope.body {
                         let props = component.props.len().max(component.aliases.len());
-                        let slot = slot as usize;
-                        if slot < props {
-                            return Some(component.prop_cell(at, slot as u32));
-                        }
-                        let state = slot.checked_sub(props)?;
-                        return (state < component.state.len())
-                            .then_some(CellRef::State(at, state as u32));
+                        return ((slot as usize) < props).then(|| live.prop_ref(place, slot));
                     }
-                    Kind::Component(_) | Kind::Instance(_) => {
-                        let made = live.made(at)?;
-                        if let Some(index) =
-                            made.captures.iter().position(|(found, _)| *found == slot)
-                        {
-                            return Some(CellRef::Capture(at, index as u32));
-                        }
-                        match made.creator {
-                            Some(creator) if made.through => creator,
-                            _ => return None,
-                        }
+                    let made = component.made.as_ref()?;
+                    if let Some(index) = made.captures.iter().position(|(found, _)| *found == slot)
+                    {
+                        return Some(live.capture_ref(place, index as u32));
                     }
-                    Kind::Block(_) => return None,
+                    match made.creator {
+                        Some(creator) if made.through => creator,
+                        _ => return None,
+                    }
+                } else {
+                    match &found.kind {
+                        Kind::Root(root) => {
+                            return root
+                                .args
+                                .iter()
+                                .position(|(found, _)| *found == slot)
+                                .map(|index| CellRef::Arg(index as u32));
+                        }
+                        Kind::Realized(realized) => {
+                            return realized
+                                .args
+                                .iter()
+                                .position(|(found, _)| *found == slot)
+                                .map(|index| CellRef::Param(at, index as u32));
+                        }
+                        Kind::Row(row) => {
+                            if row.item_slot == slot {
+                                return Some(CellRef::Item(at));
+                            }
+                            if row.index_slot == Some(slot) {
+                                return Some(CellRef::Index(at));
+                            }
+                            let parent = found.parent?;
+                            drop(live);
+                            self.scope_at(parent)
+                        }
+                        Kind::Component(component) if scope.body => {
+                            let props = component.props.len().max(component.aliases.len());
+                            let slot = slot as usize;
+                            if slot < props {
+                                return Some(live.prop_ref(At::own(at), slot as u32));
+                            }
+                            let state = slot.checked_sub(props)?;
+                            return (state < component.state.len())
+                                .then_some(CellRef::State(at, state as u32));
+                        }
+                        Kind::Component(_) | Kind::Instance(_) => {
+                            let made = live.made(at)?;
+                            if let Some(index) =
+                                made.captures.iter().position(|(found, _)| *found == slot)
+                            {
+                                return Some(CellRef::Capture(at, index as u32));
+                            }
+                            match made.creator {
+                                Some(creator) if made.through => creator,
+                                _ => return None,
+                            }
+                        }
+                        Kind::Block(_) | Kind::Reserved => return None,
+                    }
                 }
             };
             scope = next;
@@ -525,8 +581,8 @@ impl<'p> Engine<'p> {
             items: shape.layout.is_some(),
         };
         let scope = self.live.borrow().scope_ref(id, false);
-        let environment = self.environment_of(id, true);
-        let around = self.around_of(id, true);
+        let environment = self.environment_of(At::own(id), true);
+        let around = self.around_of(At::own(id), true);
         let mut branches = Vec::new();
         let (value, reads) = self.run(
             machine,
@@ -540,7 +596,7 @@ impl<'p> Engine<'p> {
             |frame| self.entry_eval(machine, cx, frame, node, &mut branches),
         )?;
         self.record(self.entry_comp(id, entry), reads);
-        let (values, listed) = self.items_of(machine, id, &ctx, value, true)?;
+        let (values, listed) = self.items_of(machine, At::own(id), &ctx, value, true)?;
         let scalar = values.iter().all(|value| {
             matches!(
                 value,
@@ -802,7 +858,24 @@ impl super::live::Live {
             let Some(slot) = self.get(id) else {
                 continue;
             };
+            for level in &slot.levels {
+                let component = &level.component;
+                census.folded = census.folded.saturating_add(1);
+                census.held = census
+                    .held
+                    .saturating_add(u64::from(component.held.is_some()));
+                let aliases = component
+                    .aliases
+                    .iter()
+                    .filter(|alias| alias.is_some())
+                    .count();
+                census.aliases = census.aliases.saturating_add(aliases as u64);
+                census.prop_cells = census
+                    .prop_cells
+                    .saturating_add(component.props.len().saturating_sub(aliases) as u64);
+            }
             match &slot.kind {
+                Kind::Reserved => {}
                 Kind::Root(_) => census.root = census.root.saturating_add(1),
                 Kind::Realized(_) => census.realized = census.realized.saturating_add(1),
                 Kind::Block(_) => census.blocks = census.blocks.saturating_add(1),

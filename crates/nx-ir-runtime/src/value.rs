@@ -94,12 +94,14 @@ pub(crate) struct Fragment {
 
 /// A scope of a session's live tree: an arena slot, how many times that index had been freed when
 /// the reference was taken, and, for a component instance, whether it is the frame of its body or
-/// the fragment it was placed from.
+/// the fragment it was placed from, and the level of the slot it names (a folded stateless
+/// placement), or `u16::MAX` for the slot's own part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ScopeRef {
     pub id: u32,
     pub generation: u32,
     pub body: bool,
+    pub level: u16,
 }
 
 pub(crate) type Fields = Vec<(Arc<str>, Value)>;
