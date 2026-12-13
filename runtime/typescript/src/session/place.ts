@@ -15,7 +15,7 @@ import type { LinkedModule } from "../link.js";
 import { finishProp, irBodies, normalized, type Body, type Looped } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue, type Sv } from "./commit.js";
 import {
-  Class, internal, nested, onlyHole, sameWritten, streamKey, type Engine, type PropHoles, type StreamInfo,
+  Class, internal, nested, onlyHole, sameWritten, type Engine, type PropHoles, type StreamInfo,
 } from "./engine.js";
 import { compRef } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
@@ -993,7 +993,7 @@ function madeOf(engine: Engine, fragment: NxFragment, ns: number): Made {
 function instantiate(engine: Engine, owner: Id, fragment: NxFragment, ns: number): Placed {
   const keyNs = fragment.ns ?? ns;
   const module = engine.module(fragment.linked);
-  const stream = engine.stream(module, fragment.template, fragment.tnode, keyNs);
+  const { stream, key } = engine.streamOf(module, fragment.template, fragment.tnode, keyNs);
   const limit = engine.limits.maxInstanceDepth;
   if (depthOf(engine.live, owner, "instance") >= limit) {
     failLimit(
@@ -1003,7 +1003,7 @@ function instantiate(engine: Engine, owner: Id, fragment: NxFragment, ns: number
   }
   return stream === "component"
     ? componentFragment(engine, owner, fragment, keyNs, ns)
-    : instance(engine, owner, fragment, streamKey(module, fragment.template, fragment.tnode, keyNs), keyNs, stream);
+    : instance(engine, owner, fragment, key, keyNs, stream);
 }
 
 /** A plain computation that has not run: one record every such entry shares, never written. */

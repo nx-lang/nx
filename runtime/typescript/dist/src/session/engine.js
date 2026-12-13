@@ -1566,6 +1566,32 @@ export class Engine {
     }
     // ----------------------------------------------------------------------------- derivations
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
+    /**
+     * The stream a node derives to and its key, as {@link stream} and {@link streamKey} give them,
+     * the same objects each time for a stream of the program's own, so that a template placed many
+     * times builds no key and looks up no string.
+     */
+    streamOf(module, template, tnode, ns) {
+        const byTemplate = (this.#byNode[module] ??= []);
+        const byNode = (byTemplate[template] ??= []);
+        const at = tnode * 3 + ns;
+        const known = byNode[at];
+        if (known !== undefined) {
+            return known;
+        }
+        const key = streamKey(module, template, tnode, ns);
+        const stream = this.stream(module, template, tnode, ns);
+        const found = { stream, key };
+        // A stream a call derived may be taken back with the call; only the program's own are kept here.
+        if (this.statics.streams.get(key) === stream) {
+            byNode[at] = found;
+        }
+        return found;
+    }
+    /** {@link streamOf}'s streams, by module, template and node. */
+    #byNode = [];
+    /** {@link propsOf}'s answers, by module, template and node. */
+    #propsByNode = [];
     stream(module, template, tnode, ns) {
         const key = streamKey(module, template, tnode, ns);
         const known = this.statics.streams.get(key) ?? this.#streams.get(key);
@@ -1588,12 +1614,18 @@ export class Engine {
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
     propsOf(linked, template, tnode, node) {
         const module = this.module(linked);
+        const byNode = ((this.#propsByNode[module] ??= [])[template] ??= []);
+        const known = byNode[tnode];
+        if (known !== undefined) {
+            return known;
+        }
         const key = `${module},${template},${tnode}`;
         let found = this.statics.props.get(key);
         if (found === undefined) {
             found = deriveProps(linked, this.statics.template(module, template), tnode, node) ?? "whole";
             this.statics.props.set(key, found);
         }
+        byNode[tnode] = found;
         return found;
     }
     // --------------------------------------------------------------------------------- running

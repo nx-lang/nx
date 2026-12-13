@@ -9,7 +9,7 @@ import { NX_IR_NONE, admitsEmpty, fail, failLimit, nodeKinds } from "../image.js
 import { isActionHandler, lengthCost, resolveParentHandlersInProps, splitHandlerProperties } from "../lifecycle.js";
 import { finishProp, irBodies, normalized } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
-import { Class, internal, nested, onlyHole, sameWritten, streamKey, } from "./engine.js";
+import { Class, internal, nested, onlyHole, sameWritten, } from "./engine.js";
 import { compRef } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
 import { CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, PENDING, ROOT, aroundOf, cellRef, depthOf, environmentOf, environmentUnder, newCell, scopeAt, } from "./live.js";
@@ -903,14 +903,14 @@ function madeOf(engine, fragment, ns) {
 function instantiate(engine, owner, fragment, ns) {
     const keyNs = fragment.ns ?? ns;
     const module = engine.module(fragment.linked);
-    const stream = engine.stream(module, fragment.template, fragment.tnode, keyNs);
+    const { stream, key } = engine.streamOf(module, fragment.template, fragment.tnode, keyNs);
     const limit = engine.limits.maxInstanceDepth;
     if (depthOf(engine.live, owner, "instance") >= limit) {
         failLimit({ name: "maxInstanceDepth", value: limit }, `Template instances nest more than the ${limit} levels maxInstanceDepth allows.`, contextAt(engine, fragment.linked, fragment.declaration), fragment.node);
     }
     return stream === "component"
         ? componentFragment(engine, owner, fragment, keyNs, ns)
-        : instance(engine, owner, fragment, streamKey(module, fragment.template, fragment.tnode, keyNs), keyNs, stream);
+        : instance(engine, owner, fragment, key, keyNs, stream);
 }
 /** A plain computation that has not run: one record every such entry shares, never written. */
 const UNRUN = { comp: NO_COMP, values: [] };

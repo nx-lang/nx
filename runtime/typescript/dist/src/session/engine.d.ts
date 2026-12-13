@@ -414,6 +414,15 @@ export declare class Engine implements EngineHooks {
         readonly reusable: boolean;
     };
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
+    /**
+     * The stream a node derives to and its key, as {@link stream} and {@link streamKey} give them,
+     * the same objects each time for a stream of the program's own, so that a template placed many
+     * times builds no key and looks up no string.
+     */
+    streamOf(module: number, template: number, tnode: number, ns: number): {
+        readonly stream: Stream;
+        readonly key: string;
+    };
     stream(module: number, template: number, tnode: number, ns: number): Stream;
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
     propsOf(linked: LinkedModule, template: number, tnode: number, node: number): PropHoles | "whole";
