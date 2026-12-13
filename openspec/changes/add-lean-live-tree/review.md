@@ -2321,6 +2321,11 @@ kept, and nothing was changed in the tree but this file.
   and `compose` returns `Sv::List` for one item when `block_listed` is true (`place.rs:1018-1028`);
   `refs_into` of `Placed::Component` appends `block_refs` of the body, one entry per item
   (`place.rs:943-957`); `wire.rs:1129-1131` and `wire.ts:669-671` refuse an empty or list item.
+- **Engine fix:** The owner chose to fix the defect in this change (open question 11, 2026-12-13).
+  Commit 0e2135c, before section 5: the leaf builds a replaced item's ops from `refs_into` and
+  writes `Set` only when that gives exactly one entry, in `flush.rs` and `flush.ts`; the
+  `leaf-listed-body` program's `Picked` and `Shapes` scripts pin the valid ops (tasks, section 4b),
+  and the `Items`-alone contrast is back in the D10 scenario and task 5.9 with the valid op.
 
 ### 🟡 Fixed - RF69 Small points in the text of RF55 to RF67
 - **Severity:** Low
