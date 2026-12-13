@@ -912,10 +912,18 @@ function instantiate(engine, owner, fragment, ns) {
         ? componentFragment(engine, owner, fragment, keyNs, ns)
         : instance(engine, owner, fragment, streamKey(module, fragment.template, fragment.tnode, keyNs), keyNs, stream);
 }
+/** A plain computation that has not run: one record every such entry shares, never written. */
+const UNRUN = { comp: NO_COMP, values: [] };
+/** The plain computations of an instance or component that has none: never written. */
+const NO_PLAIN = [];
+/** A list of exactly `count` plain computations that have not run. */
 function noPlain(count) {
-    const plain = [];
+    if (count === 0) {
+        return NO_PLAIN;
+    }
+    const plain = new Array(count);
     for (let index = 0; index < count; index += 1) {
-        plain.push({ comp: NO_COMP, values: [] });
+        plain[index] = UNRUN;
     }
     return plain;
 }
@@ -958,9 +966,13 @@ function instance(engine, owner, fragment, key, ns, info) {
         }
     }
     if (info.holes.length > 0) {
-        // The holes as a list of exactly them: the one the pushes grew holds room for sixteen more.
+        // The holes and the value entries as lists of exactly them: the ones the pushes grew hold room
+        // for sixteen more.
         const slot = live.writableInstance(id);
         slot.holes = slot.holes.slice();
+        if (slot.entries.length > 1) {
+            slot.entries = slot.entries.slice();
+        }
     }
     emitInstance(engine, id);
     return { kind: "instance", id };
@@ -1128,7 +1140,7 @@ function newComponent(engine, owner, made, linked, declaration, name, ns) {
     }
     const id = engine.live.insert(owner, {
         id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
-        kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], emits: [], plain: [],
+        kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: NO_CELLS, state: NO_CELLS, emits: NO_EMITS, plain: NO_PLAIN,
         carried: EMPTY, aliases: NO_ALIASES, body: undefined, held: undefined,
     });
     number(engine, id, owner);
@@ -1137,6 +1149,14 @@ function newComponent(engine, owner, made, linked, declaration, name, ns) {
 }
 /** The aliases of a component instance that has none: never written. */
 const NO_ALIASES = [];
+/** The props, state or emits of a component instance that has none: never written. */
+const NO_CELLS = [];
+const NO_EMITS = [];
+/**
+ * The cell an alias prop keeps in the props, so that a prop's index stays its declaration index: a
+ * read of the prop reads the alias's source, so nothing reads or writes it, and every alias shares it.
+ */
+const ALIASED = newCell([]);
 /** How the template node of the component instance `id` gives its props. */
 export function propsAt(engine, id) {
     const made = engine.live.made(id) ?? internal("A component instance has no construction.");
@@ -1178,18 +1198,23 @@ function componentFragment(engine, owner, fragment, keyNs, ns) {
                 runProp(engine, id, props, index, true);
             }
         }
-        props.props.forEach((parts, prop) => {
+        // A list of exactly the props. A default that reads the props before it runs over those, so
+        // the instance holds them when one runs.
+        const count = props.props.length;
+        const cells = count === 0 ? NO_CELLS : new Array(count);
+        for (let prop = 0; prop < count; prop += 1) {
             if (aliases?.[prop] !== undefined) {
-                live.writableComponent(id).props.push(newCell([]));
-                return;
+                cells[prop] = ALIASED;
+                continue;
             }
-            const only = onlyHole(parts);
+            const only = onlyHole(props.props[prop]);
             if (only !== undefined && props.holes[only]?.default === true) {
+                live.writableComponent(id).props = cells.slice(0, prop);
                 runProp(engine, id, props, only);
             }
-            const value = propValue(engine, id, props, prop);
-            live.writableComponent(id).props.push(newCell(value));
-        });
+            cells[prop] = newCell(propValue(engine, id, props, prop));
+        }
+        live.writableComponent(id).props = cells;
         setEmits(engine, id, props);
     }
     start(engine, id);
@@ -1307,7 +1332,7 @@ export function propValue(engine, id, holes, prop) {
 /** Binds each emit of a component instance to the handler its hole gave. */
 export function setEmits(engine, id, holes) {
     const slot = engine.live.writableComponent(id);
-    slot.emits = holes.emits.map((hole) => {
+    slot.emits = holes.emits.length === 0 ? NO_EMITS : holes.emits.map((hole) => {
         const given = hole === undefined ? undefined : slot.plain[hole]?.values[0];
         return given !== undefined && isActionHandler(given) ? given : undefined;
     });
@@ -1351,19 +1376,20 @@ export function setProps(engine, id, descriptor) {
     }
     const first = slot.props.length === 0;
     const given = (name) => (Object.prototype.hasOwnProperty.call(descriptor, name) ? descriptor[name] : undefined);
-    component.props.forEach((field, prop) => {
-        const value = given(field.name) ?? [];
-        if (first) {
-            live.writableComponent(id).props.push(newCell(value));
+    if (first) {
+        if (component.props.length > 0) {
+            live.writableComponent(id).props = component.props.map((field) => newCell(given(field.name) ?? []));
         }
-        else {
-            engine.write(cellRef(CellKind.prop, id, prop), value);
-        }
-    });
+    }
+    else {
+        component.props.forEach((field, prop) => {
+            engine.write(cellRef(CellKind.prop, id, prop), given(field.name) ?? []);
+        });
+    }
     const carried = descriptor[environmentField];
     const entries = Array.isArray(carried) ? carried : EMPTY;
     const written = live.writableComponent(id);
-    written.emits = component.emits.map((emit) => {
+    written.emits = component.emits.length === 0 ? NO_EMITS : component.emits.map((emit) => {
         const handler = given(`on${emit.name}`);
         return handler !== undefined && isActionHandler(handler) ? handler : undefined;
     });

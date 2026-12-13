@@ -1006,10 +1006,19 @@ function instantiate(engine: Engine, owner: Id, fragment: NxFragment, ns: number
     : instance(engine, owner, fragment, streamKey(module, fragment.template, fragment.tnode, keyNs), keyNs, stream);
 }
 
+/** A plain computation that has not run: one record every such entry shares, never written. */
+const UNRUN: Plain = { comp: NO_COMP, values: [] };
+/** The plain computations of an instance or component that has none: never written. */
+const NO_PLAIN: Plain[] = [];
+
+/** A list of exactly `count` plain computations that have not run. */
 function noPlain(count: number): Plain[] {
-  const plain: Plain[] = [];
+  if (count === 0) {
+    return NO_PLAIN;
+  }
+  const plain = new Array<Plain>(count);
   for (let index = 0; index < count; index += 1) {
-    plain.push({ comp: NO_COMP, values: [] });
+    plain[index] = UNRUN;
   }
   return plain;
 }
@@ -1053,9 +1062,13 @@ function instance(engine: Engine, owner: Id, fragment: NxFragment, key: string, 
     }
   }
   if (info.holes.length > 0) {
-    // The holes as a list of exactly them: the one the pushes grew holds room for sixteen more.
+    // The holes and the value entries as lists of exactly them: the ones the pushes grew hold room
+    // for sixteen more.
     const slot = live.writableInstance(id);
     slot.holes = slot.holes.slice();
+    if (slot.entries.length > 1) {
+      slot.entries = slot.entries.slice();
+    }
   }
   emitInstance(engine, id);
   return { kind: "instance", id };
@@ -1251,7 +1264,7 @@ function newComponent(
   }
   const id = engine.live.insert(owner, {
     id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
-    kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], emits: [], plain: [],
+    kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: NO_CELLS, state: NO_CELLS, emits: NO_EMITS, plain: NO_PLAIN,
     carried: EMPTY, aliases: NO_ALIASES, body: undefined, held: undefined,
   });
   number(engine, id, owner);
@@ -1261,6 +1274,14 @@ function newComponent(
 
 /** The aliases of a component instance that has none: never written. */
 const NO_ALIASES: readonly undefined[] = [];
+/** The props, state or emits of a component instance that has none: never written. */
+const NO_CELLS: Cell[] = [];
+const NO_EMITS: (NxCanonicalValue | undefined)[] = [];
+/**
+ * The cell an alias prop keeps in the props, so that a prop's index stays its declaration index: a
+ * read of the prop reads the alias's source, so nothing reads or writes it, and every alias shares it.
+ */
+const ALIASED: Cell = newCell([]);
 
 /** How the template node of the component instance `id` gives its props. */
 export function propsAt(engine: Engine, id: Id): PropHoles | "whole" {
@@ -1303,18 +1324,23 @@ function componentFragment(engine: Engine, owner: Id, fragment: NxFragment, keyN
         runProp(engine, id, props, index, true);
       }
     }
-    props.props.forEach((parts, prop) => {
+    // A list of exactly the props. A default that reads the props before it runs over those, so
+    // the instance holds them when one runs.
+    const count = props.props.length;
+    const cells = count === 0 ? NO_CELLS : new Array<Cell>(count);
+    for (let prop = 0; prop < count; prop += 1) {
       if (aliases?.[prop] !== undefined) {
-        live.writableComponent(id).props.push(newCell([]));
-        return;
+        cells[prop] = ALIASED;
+        continue;
       }
-      const only = onlyHole(parts);
+      const only = onlyHole(props.props[prop]!);
       if (only !== undefined && props.holes[only]?.default === true) {
+        live.writableComponent(id).props = cells.slice(0, prop);
         runProp(engine, id, props, only);
       }
-      const value = propValue(engine, id, props, prop);
-      live.writableComponent(id).props.push(newCell(value));
-    });
+      cells[prop] = newCell(propValue(engine, id, props, prop));
+    }
+    live.writableComponent(id).props = cells;
     setEmits(engine, id, props);
   }
   start(engine, id);
@@ -1439,7 +1465,7 @@ export function propValue(engine: Engine, id: Id, holes: PropHoles, prop: number
 /** Binds each emit of a component instance to the handler its hole gave. */
 export function setEmits(engine: Engine, id: Id, holes: PropHoles): void {
   const slot = engine.live.writableComponent(id);
-  slot.emits = holes.emits.map((hole) => {
+  slot.emits = holes.emits.length === 0 ? NO_EMITS : holes.emits.map((hole) => {
     const given = hole === undefined ? undefined : slot.plain[hole]?.values[0];
     return given !== undefined && isActionHandler(given) ? given : undefined;
   });
@@ -1489,18 +1515,19 @@ export function setProps(engine: Engine, id: Id, descriptor: Record<string, NxCa
   const first = slot.props.length === 0;
   const given = (name: string): NxCanonicalValue | undefined =>
     (Object.prototype.hasOwnProperty.call(descriptor, name) ? descriptor[name] : undefined);
-  component.props.forEach((field, prop) => {
-    const value = given(field.name) ?? [];
-    if (first) {
-      live.writableComponent(id).props.push(newCell(value));
-    } else {
-      engine.write(cellRef(CellKind.prop, id, prop), value);
+  if (first) {
+    if (component.props.length > 0) {
+      live.writableComponent(id).props = component.props.map((field) => newCell(given(field.name) ?? []));
     }
-  });
+  } else {
+    component.props.forEach((field, prop) => {
+      engine.write(cellRef(CellKind.prop, id, prop), given(field.name) ?? []);
+    });
+  }
   const carried = descriptor[environmentField];
   const entries: readonly NxCanonicalValue[] = Array.isArray(carried) ? carried : EMPTY;
   const written = live.writableComponent(id);
-  written.emits = component.emits.map((emit) => {
+  written.emits = component.emits.length === 0 ? NO_EMITS : component.emits.map((emit) => {
     const handler = given(`on${emit.name}`);
     return handler !== undefined && isActionHandler(handler) ? handler : undefined;
   });
@@ -1535,7 +1562,7 @@ export function start(engine: Engine, id: Id): void {
   // The state's defaults are evaluated once: what they read is no record of any computation. A
   // component that declares none (an expanded placement) has nothing to evaluate, and its run
   // would charge nothing and read nothing, so it is skipped.
-  let state: NxCanonicalValue[] = NO_STATE;
+  let state: readonly NxCanonicalValue[] = NO_STATE;
   if (component.state.length > 0) {
     const body: Body = { what: "state", module: slot.module, node: NX_IR_NONE, sites: [], component: slot.declaration };
     state = engine.run(
