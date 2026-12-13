@@ -93,6 +93,12 @@ bound on the references that name a level: more than `0xFF` levels, `0x10000` le
 `0x80000` level computations. Both runtimes SHALL apply the same bounds, decided for the whole
 chain before its slot is reserved, from sums each folding declaration stores for its walk when the
 program is prepared and the counts of level 0 at the placement, so that the test walks no chain.
+The level cells SHALL be counted as level 0's captures and, for every level, the props its
+declaration declares, aliases included, an upper bound that decides no alias, so that a
+declaration's test does not depend on which of its props a site makes aliases. The level
+computations SHALL count, for every level, its held record when its position is held, its prop
+hole computations or its one whole evaluation, and its fixed group when its construction has
+fixed nodes.
 The test SHALL never be made inside a chain. The placement that the body of a kept slot makes
 (a stateless root's, a descriptor's, or the outer placement's past a bound) SHALL fold or not by
 its own declaration and, when its declaration folds, by its own bound test as the outer placement
@@ -132,7 +138,16 @@ instance of a record or union case SHALL keep the environment it was made in, as
 instance does. Each prop SHALL be a *prop entry* of the level, holding the prop's value, its
 readers and, for a prop computation, a default or an items hole's part, that computation. An alias
 SHALL be no entry. A prop entry SHALL keep the equality cutoff, and each run of its computation
-SHALL be one hole run at the prop's hole site.
+SHALL be one hole run at the prop's hole site. When the level's construction has static entries or
+inline child constructions, the level SHALL hold one *fixed group* computation, as a placement
+slot does: it SHALL evaluate those nodes in the level's creating scope, record what it reads, hold
+one value per node and be charged no hole run; a prop whose parts include a fixed part SHALL take
+those values from it, and when it reruns every such prop SHALL be recombined from its parts and
+written to its entry with the equality cutoff, as a placement slot's props were. A whole
+evaluation SHALL be charged one hole run for each IR hole of its tnode, as today. Only a level
+SHALL have aliases: a component instance end, which declares state, SHALL take none, and a prop of
+its construction that reads a level's entry SHALL stay a prop computation that writes the
+component instance's own prop cell.
 
 Each level SHALL be an environment source of its own, with its own watchers, standing where its
 placement slot stood, between the end slot's own part and the slot's parent: a change of a level's
@@ -170,8 +185,10 @@ levels' and its own part's, so that a slot that later takes the same id inherits
 One slot id SHALL answer for each position it fills as the slot that filled that position answered
 before folded placements. Asked as the content of its outer position (by its parent block, row,
 root or realized item, by a hole's values, or by a realized list), a folded slot SHALL answer as
-its outermost level: the `listed` flag of that held position (or the flag of a placement a leaf
-placed), the outermost level's fragment as its one value, and a placement. Asked as the content of
+its outermost level: the `listed` flag of that held position, which SHALL be what normalizing the
+held value at the position's field or function result gave (true for a construction normalized to
+a sequence of one) and SHALL be kept for the position even where its held record is shared and
+empty (or the flag of a placement a leaf placed), the outermost level's fragment as its one value, and a placement. Asked as the content of
 a level's body position (a leaf's item composing the outermost level's body, or a held position
 composing the next), it SHALL answer as the next level when there is one, and otherwise as the own
 part: a template or component instance as a held construction, and a block as the block itself.
@@ -179,11 +196,22 @@ No value, `listed` flag, item count or op SHALL differ from the placement slots'
 
 Every enumeration of component instances by identity path (the states a runtime reports, the
 reload states and the rebuild's seed map) SHALL list each level as an entry with no state, at the
-place in tree order its placement slot had.
+place in tree order its placement slot had. Every reader that keys those entries, or the enclosing
+component of one, SHALL key them by the slot and the level, so that the levels and the own part of
+one slot never share a key.
+
+A run that a runtime defers and charges later in place of a marked run (TypeScript's exact-read
+deferral) SHALL be deferred where it was deferred with placement slots and charged at the same
+site: whether a reader may be deferred SHALL be decided by the running slot and level, so that a
+reader in another level of the running slot stays eligible, and a deferred run of a level's
+computation SHALL be charged at the IR hole of that level's construction.
 
 Folding SHALL change no batch, value, diagnostic, handler token, dispatch result, effect, stale
 report, live item count, identity path, reload path, reload report, fuel count or meter count,
-except where the outcome is decided by the host-defined stack budget `maxStackBytes`. A runtime's
+except where the outcome is decided by native stack exhaustion: the host-defined stack budget
+`maxStackBytes` in Rust, and in TypeScript, which ignores `maxStackBytes`, the JavaScript engine's
+stack `RangeError` reported as `nx-ir-resource-limit` naming the limit `engine`. No other outcome
+of the `engine` limit SHALL be excepted. A runtime's
 structure census SHALL count a folded placement as `folded`, and not among its slots or its
 `placements`, and SHALL count `held` by held positions.
 
@@ -276,6 +304,10 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 - **THEN** the `Counter`'s slot SHALL hold the `Frame` placement as its one level, the census SHALL
   count `components` for the `Counter` and `folded` for the `Frame`, and the `step` prop run SHALL
   write the `Counter`'s prop cell as it did below a placement slot
+- **AND** `step={step}` SHALL be no alias of the `Counter`, which declares state: each change of
+  `step` SHALL run the `Counter`'s `step` prop computation once, charged one hole run, reading the
+  `Frame` level's `step` (its entry, or its alias source) and writing the `Counter`'s own prop cell, and the fuel and meter counts
+  SHALL be those of the placement slot
 - **AND** after the reload the `Counter` SHALL hold `3`, its reload path SHALL be
   `Page#0/Frame#0/Counter#0`, and the report's lists SHALL be empty
 - **AND** a handler the `Counter`'s body makes SHALL run against the `Counter`, and one its
@@ -316,10 +348,13 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   SHALL fail naming `maxInstanceDepth` as it did before folded placements
 
 #### Scenario: A body that names an abstract component fails where it failed
-- **WHEN** a stateless `Shell` whose body is `<Missing />` is placed, and `Missing` is abstract
+- **WHEN** a hand-made image, since the compiler refuses to construct an abstract component, holds
+  a stateless `Shell` whose body is `<Missing />` with `Missing` abstract, and `Shell` is placed
 - **THEN** `Shell` SHALL fold, its prop runs and `component` event SHALL be charged, and the call
   SHALL then fail with `nx-ir-component` at the event at which it failed before folded placements,
   leaving a slot with one level and no own part, which the rollback removes
+- **AND** in both runtimes the diagnostic, the events and fuel charged before it, and the tree
+  after the rollback SHALL be those recorded from the same image with the unfolded engine
 
 #### Scenario: A stateless root and a descriptor keep their slots
 - **WHEN** the root entrypoint is a stateless `Main` whose body is `<main>{title}</main>`, and a
@@ -348,24 +383,37 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   SHALL capture what it captured with `Pill` as a placement slot
 
 #### Scenario: A folded placement in a realized item and as an item of a realized list
-- **WHEN** a folded `RowView` is the body of a realized item, and in another script an item of a
-  realized list, and in a third a folded `Items` whose body is a `for` is an item of a realized
-  list
-- **THEN** the item's fragment, rebuilt from the outermost level, SHALL be the one the placement
-  slot kept, and the realized items, batches and counts SHALL be those of the placement slot
+- **WHEN** a folded `RowView` construction is the whole body of a realized item's function, and in
+  another script it is the row body of a `for` in a hole that a realized list reads, and in a
+  third a folded `Items` whose body is a `for` is that row body
+- **THEN** as the body of a realized item, the function's body SHALL be a leaf block, since the
+  item's body is built as a block and filled, and the leaf's one item SHALL place the `RowView`
+  (its `tr` instance with the level) and keep its fragment as a leaf keeps any fragment it placed,
+  with no fragment rebuilt and no held position counted for it in the census
+- **AND** as a row body read by a realized list, the construction SHALL be held directly, the value
+  the list reads for each row SHALL be the fragment rebuilt from the outermost level's `Made`, the
+  one the placement slot kept, and the census SHALL count that position in `held`
+- **AND** in each script the realized items, their values, the batches and the counts SHALL be
+  those of the placement slot
 
 #### Scenario: A folded slot answers for the position it fills
 - **WHEN** `component <Items items:string[] /> = { for item in items { <li>{item}</li> } }`,
   `component <Outer items:string[] /> = <Items items={items} />`, and a stateless `Frame` whose
   body is a stateful `List` whose body is a `for`, are each placed by a leaf: the fragment reaches
-  a hole as a value (a prop of the enclosing component, so the hole is a leaf and no held
-  position), the leaf first holds another item of one node (`<b>none</b>`), and an event then
-  replaces that item with the placement, made with one row
-- **THEN** for `Outer` and for `Frame` the replacement SHALL write the op the placement slots
-  wrote: one item replaced by one (`LIST_SET`), whose value, the incoming placement's, is its one
-  node and not a list of one node
-- **AND** with `Items` placed alone the same way, the op's value SHALL be a list of one node, as
-  the placement slot's body block gave it
+  a hole as a value (a prop `content` of the enclosing component, so the hole is a leaf and no held
+  position); the hole is an items hole beside a static sibling, `<div><p>head</p>{content}</div>`,
+  so its changes are written as list ops at its offset in the `div`'s children; the leaf first
+  holds another item of one node (`<b>none</b>`), and an event then replaces that item with the
+  placement, made with one row
+- **THEN** for `Outer` and for `Frame` the replacement SHALL write one `LIST_SET` of the `div`'s
+  children at offset 1, whose value, the incoming placement's, is its one node and not a list of
+  one node, as the placement slots wrote it
+- **AND** with `Items` placed alone the same way, the `LIST_SET`'s value SHALL be a list of one
+  node, as the placement slot's body block gave it
+- **AND** the same three placements in a value hole whose leaf is the field's only content SHALL
+  write one `SET` of the whole field, since a value hole writes list ops only while its length was
+  and stays two or more, with the value the placement slots wrote; that case does not show the
+  position a leaf's item asks about, and is kept only as a check that nothing moves
 - **AND** with a data record placed by a leaf whose field holds `Outer` with one row, the record's
   `CREATE` SHALL hold that field as the one node, as with the placement slot
 - **AND** with `if c { <Items items={xs} /> }` in a value hole, the if block SHALL read its
@@ -374,6 +422,12 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 - **AND** with `<Items … />` as the row body of a `for` whose hole a realized list reads, the
   realized list SHALL read one value per row, the `Items` fragment, and its items, keys and count
   SHALL be those it read with `Items` as a placement slot
+- **AND** with a folded stateless `Box` held directly at a field typed `object+` (as `Framed` holds
+  it at `Panel.children` in `environment-placed-handlers`), and with a root function whose result
+  type is a sequence and whose body is one folded construction, the outer position SHALL answer
+  `listed` true, since its value is normalized to a sequence of one, and the level's body position
+  `listed` false, before and after a rerun of the held record, and the values and batches SHALL be
+  those of the placement slot
 
 #### Scenario: A freed slot leaves no level mark behind
 - **WHEN** in one call a handler writes a cell that a prop computation of a folded `Badge` reads
@@ -389,6 +443,12 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 - **THEN** in both runtimes the outer placement SHALL keep its slot and the inner SHALL be the one
   level on the `td` instance, the census SHALL count one in `placements` and one in `folded`, and
   the batch, the identity path of the `td` and every count SHALL be those of the unbounded build
+- **AND** with the level-cell bound lowered instead, and in another run the level-computation
+  bound, each just below what the chain counts, the outer placement SHALL keep its slot in the
+  same way, and each just at what it counts, the chain SHALL fold whole
+- **AND** a declaration placed at two sites that make different props aliases (`Badge` in `Shown`,
+  with one alias, and in `Spread`, evaluated whole, with none) SHALL be counted the same at both
+  sites, by its declared props, and so fold or keep its slot alike under the same lowered bound
 
 #### Scenario: Enumerations by path list every level
 - **WHEN** a page places a folded `Cards` whose body places a folded `Card` over an external
@@ -396,6 +456,30 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 - **THEN** the states SHALL hold `"Cards#0/Card#0"` with no state, under the same key as with
   `Card` as a placement slot, and the reload states and the rebuild's seed map SHALL hold an entry
   for each level at the place in tree order its placement slot had
+- **AND** with a folded `Frame` over a stateful `Counter`, the TypeScript identity report SHALL
+  write `Page#0/Frame#0` for the `Frame` level and `Page#0/Frame#0/Counter#0` for the `Counter` in
+  `instances`, and the `Frame` level as the `Counter`'s enclosing component in `enclosing`, as
+  with `Frame` as a placement slot, though the two share one slot id
+
+#### Scenario: A folded placement's fixed group tracks what it reads
+- **WHEN** `Forwarded` places a folded `Wrap` with `row=<RowData id={n} label={"row " + n} />`, an
+  inline construction of the `Wrap` construction's fixed group that reads `n`, the host dispatches
+  `Next` and then the `Wrap` row's `Picked`
+- **THEN** the `Wrap` level's fixed group SHALL record its read of `n` and run again on `Next`,
+  charged no hole run, and `Wrap`'s `row` entry SHALL be recombined from it and written with the
+  equality cutoff
+- **AND** the displayed row, the `Picked` payload the page's handler receives, and the fuel and
+  meter counts SHALL be those of the placement slot
+
+#### Scenario: A deferred exact read of a level
+- **WHEN** an outer level's prop write changes a cell that an exact read in an inner level of the
+  same slot reads (a prop computation `selected={id == chosen}` of the inner level over the outer's
+  `chosen` entry) and the read gives the value it holds, with TypeScript's deferral on and, in
+  another run, off
+- **THEN** with deferral on the inner read SHALL be deferred, though its slot is the one running,
+  and its owed run SHALL be charged at the inner level's prop hole site
+- **AND** the batch, the fuel and the meter counts SHALL be the same with deferral on and off, and
+  those of the placement slots
 
 #### Scenario: A folded placement evaluated whole
 - **WHEN** a folded `Label` is placed with a construction whose tnode is evaluated whole (a
@@ -485,7 +569,8 @@ with marks absent, and SHALL give the same batches.
   before and after folded placements
 - **THEN** every batch, value, diagnostic, handler token, dispatch result, live item count,
   identity path, reload report, fuel count and meter count SHALL be the same, except outcomes
-  decided by `maxStackBytes`, and no batch, count, identity or render-once golden SHALL be written
+  decided by native stack exhaustion (`maxStackBytes` in Rust, the stack `RangeError`'s `engine`
+  limit in TypeScript), and no batch, count, identity or render-once golden SHALL be written
   again
 - **AND** only a census's `slots`, `placements` and `folded` SHALL differ, and the `census` keys of
   the scripts that count them SHALL be edited by hand, with nothing written from a runtime

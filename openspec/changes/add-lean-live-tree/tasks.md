@@ -100,9 +100,12 @@
       0's stored; every other level's, and a template or component instance own part's, derived as
       D10 lists, with an empty around; a record or union case instance keeps its stored `Made`),
       carried `$env`, the emit table, the alias source list, prop entries (value, readers and
-      computation record in one; no entry for an alias), its own watcher set, and the held record
-      of the position that holds it when that position is held (the shared empty one when it read
-      and captured nothing). References name a level as D10's *References to a level* gives:
+      computation record in one; no entry for an alias), the fixed group computation when its
+      construction has fixed nodes (uncharged, recording its reads, one value per fixed node;
+      review RF60), its own watcher set, and the held record of the position that holds it when
+      that position is held (the shared empty one when it read and captured nothing), with the
+      position's `listed` flag (and level 0's `ctx` and `within`) on the level beside the record's
+      handle, never in the shared record, written again on each rerun (review RF58). References name a level as D10's *References to a level* gives:
       `ScopeRef` gains a `level: u16` (`u16::MAX` for the own part) in its padding, a level's
       captures and prop entries are `CellRef::Level(Id, u32)` numbered through the slot's levels
       (level 0's captures, then each level's prop entries, aliases skipped; each level stores its
@@ -148,15 +151,19 @@
       template instance (a reserved slot counts as none). Before level 0 reserves its slot, test
       the chain against the per-slot bounds (`0xFF` levels, `0x10000` level cells, `0x80000`
       level computations): store with each folding declaration's fold the sums over its walk from
-      itself on (levels, prop entries of every level, computations of every level after the first,
-      from the body nodes), so the test at a placement adds level 0's captures and its site's
-      computations to the stored sums and walks no chain (review RF57); a
+      itself on (levels, the declared props of every level, aliases included, and the
+      computations of every level after the first, from the body nodes: held record, prop holes
+      or whole evaluation, fixed group), so the test at a placement adds level 0's captures and
+      its site's computations to the stored sums, decides no alias and walks no chain (review
+      RF57, RF59, RF60); a
       chain past one keeps the outer placement's slot and tests the placement its body makes as a
       chain of its own. A build that fails between levels, or before the own part, leaves a
       reserved slot only until the rollback or the caught failure's snapshot removes it; no drop
       has a case for one.
 - [ ] 5.4 Rust `flush.rs` and `tables.rs`: run a slot's computations in the order of the slots they
-      replace (each level's held record and computations, then the own part's in today's order:
+      replace (each level's held record, prop and handler computations and fixed group, a fixed
+      group's rerun recombining every prop with a fixed part and writing it with the cutoff, then
+      the own part's in today's order:
       `rerun`'s for an instance or a component instance, `rerun_block`'s for a block), including
       marks a level puts on the own part in the same visit (an order of running, not of indices).
       `Marks::holds` (`tables.rs:213`) and `clear_slot` (`tables.rs:795`) walk both index ranges
@@ -202,11 +209,14 @@
       owner, not a rewrite. The test-only copy probes (`Copies.slot_pages` in Rust, `slotCopy` and
       `pageCopy` in TypeScript) are no golden count: they move with the slot ids and the part
       copies and may be pinned again, each with its reason in *As built*. List in *As built* every
-      script and probe that reaches
+      script and probe that reaches native stack exhaustion, in each runtime: in Rust
       `maxStackBytes` (`tree`, `statefulTree`, `session-audit/main.nx--Linked.nesting`, and any
-      other that names it) with what each does after the fold.
+      other that names it), in TypeScript the `engine` limit from a stack `RangeError`
+      (`engineLimit`, `evaluate.ts`; `guarded`, `items.ts`), with what each does after the fold.
+      An `engine` outcome from any other `RangeError` is no exception and must not move (review
+      RF64).
 - [ ] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
-      `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6 for every end slot
+      `session.ts`, `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6 for every end slot
       kind, including levels as environment sources (`aroundUnder`, watchers, a source packed as
       `slot * 0x100 + (level + 1)`, a small integer while slot ids are below 2^22), `holdsMark` and
       `clearSlot` (`journal.ts:469`, `:655`) walking both index ranges through `MarkedTree`'s
@@ -226,7 +236,14 @@
       keeps, so that a write past a barrier throws. `depthOf` counting levels and own parts as 5.3
       does, and the metered `dump`'s levels. `heldFragment`, `exactProp` and part C3's
       deferral reach levels: the level's case of `runsToSame` reads the level's entry directly and
-      costs what `entryRunsToSame` does, with no `propsOf` lookup per reader.
+      costs what `entryRunsToSame` does, with no `propsOf` lookup per reader; `runsToSame`'s
+      running guard compares the reader's slot and level with a running position
+      (`runningLevel` beside `live.running`), and `deferredSite` resolves an index from `LEVEL`
+      through the level record to its construction and IR hole before it switches on the own
+      part's kind (D10, *Flushing*; review RF63). The identity reporter in `session.ts` keys
+      `written` and the `enclosing` lookup by slot and level, with `ReloadState` and
+      `enclosingInstance` carrying the level (review RF61). The fixed group of a level as in 5.2
+      and 5.4 (`place.ts`, `flush.ts`).
       `session-shortcuts.test.mjs` still compares every held fragment, derived `Made` and exact
       prop of a level with the run (state any fall of `Rendered.heldFragments` in *As built*).
 - [ ] 5.9 New session scripts in `lean-live-tree` (and the `.v2` twin, appended so no earlier golden
@@ -239,13 +256,20 @@
       and moved; a body of several roots; an `envProvide` body whose override changes; an empty
       body placed in a list; an external component body (`Card` over `Panel`); a record or union
       case body held directly; a stateful component body (`Frame` over `Counter`) with a prop
-      change, a handler made in the `Counter`'s body and one made in its construction, and a
-      reload; a chain that ends at an if block; a stateless `Tree` that recurses through an `if`
+      change (`step={step}` no alias of the `Counter`: one prop run and one hole charge per change,
+      writing the `Counter`'s own cell; review RF62), a handler made in the `Counter`'s body and
+      one made in its construction, and a reload, with the identity report's `instances` and
+      `enclosing` read in TypeScript (one path per level and for the `Counter`; review RF61); a chain that ends at an if block; a stateless `Tree` that recurses through an `if`
       body and one through a stateful component (`maxComponentDepth` at the same event). Also,
       for the cases of D10 and review RF45: a body that is a construction of its own component,
       and a two-declaration cycle, and a declaration in front of a cycle (slots kept,
       `maxComponentDepth` at the same event); a body naming an abstract component (folds, fails
-      where it did); the self-construction and cycle scripts with `maxStackBytes` raised as `tree`
+      where it did), which the compiler refuses (`infer.rs`, `builder.rs`), so it is no session
+      script: a hand-made image under `specs/ir-templates/run/`, made as the false scalar mark's
+      is (`ir_templates_tests.rs`: compile `Shell` over a concrete `Missing`, then mark `Missing`
+      abstract in the image), with its `run.json` entry extended to the diagnostic, the fuel and
+      the meter events before the failure, recorded from the unfolded engine at 5.1 and checked in
+      both runtimes (`templates.test.mjs`), the tree after the rollback included (review RF65); the self-construction and cycle scripts with `maxStackBytes` raised as `tree`
       runs; a folded chain of two placed where the instances above it number `maxInstanceDepth`
       (fails at the outer placement's check, before its resolve) and one less (builds; a template
       instance placed in a hole of the `td` fails there); a folded placement held as a provide's
@@ -260,24 +284,44 @@
       body that goes from one element to an `if` and back across two reloads (path and report
       unchanged); a stateless component that gains state, and one that loses it, across a reload,
       with element and `if` bodies; a folded placement as the body of a realized item and as an
-      item of a realized list, with an instance end and a for block end; a stateless root and a
+      item of a realized list, with an instance end and a for block end: as a realized item's
+      whole function body the construction is a leaf's item (`build_item` fills a block) and keeps
+      its fragment, with no held position in the census; as the row body of a `for` whose hole a
+      realized list reads it is held, and the list reads the fragment rebuilt from level 0's
+      `Made`, with its position in `held` (review RF67); a stateless root and a
       descriptor in data whose bodies are elements (slots kept). For the positions one slot answers
       for (D10, *Which position a slot answers for*; review RF49 and RF55): the fragment reaches a
       hole as a value (a prop of the enclosing component, so the hole is a leaf, not a held
-      position), the leaf first holds another item of one node (`<b>none</b>`), and an event
-      replaces it with the placement made with one row, so that the `LIST_SET`'s value is `refs` of
-      the incoming placement (`flush.rs:1107-1110`): a chain of two (`Outer` over `Items`) that
+      position) in an items hole beside a static sibling (`<div><p>head</p>{content}</div>`), so
+      its sink is a list (`Sink::List`, `flush.rs`) and every change is a list op; the leaf first
+      holds another item of one node (`<b>none</b>`), and an event replaces it with the placement
+      made with one row, so that the op is one `LIST_SET` of the `div`'s children at offset 1
+      whose value is `refs` of the incoming placement (`flush.rs:1107-1110`), each script asserting
+      that op and its value against the unfolded golden (review RF66; a value hole holding only
+      the leaf writes `SET` of the whole field, since list ops need both lengths at 2 or more, and
+      is a check only): a chain of two (`Outer` over `Items`) that
       ends at a `for` (the value is the node); a folded `Frame` over a stateful component whose
       body is a `for` (the node); and `Items` alone, as the contrast (a list of one node, as its
-      placement slot's body block gave). Also a data record placed by a leaf whose field holds
+      placement slot's body block gave). For a held position normalized to a sequence of one
+      (review RF58): a folded `Box` held at a field typed `object+` (`Framed`'s at
+      `Panel.children`) and a root function whose result is a sequence and whose body is one
+      folded construction, each with a rerun of the held record (position 0 `listed` true, the
+      body position false). Also a data record placed by a leaf whose field holds
       `Outer` with one row (`create`, `place.rs:1044`; the field is the node, no replacement
       needed); a folded `Items` held as the branch of an `if` in a value hole, with one row and
       with two; and a folded `Items` as a row body whose hole a realized list reads. For the two
       index ranges of a slot's computations (review RF56): a call that drops a folded `Badge`
       whose prop computation is marked and places another folded `Badge` that takes the freed id
-      in the same flush (no run of a level computation but its build). Also the per-slot bound with
-      the test-only lowered bound (the outer placement keeps its slot, the inner folds), and the
-      states and reload states of a folded `Cards` over a folded `Card` (an entry per level).
+      in the same flush (no run of a level computation but its build). Also the per-slot bounds
+      with the test-only lowered bounds, one at a time: levels, level cells and level
+      computations, each just below and just at what a chain counts (the outer placement keeps its
+      slot, the inner folds; at the bound the chain folds whole), and `Badge` in `Shown` and in
+      `Spread` under one lowered cell bound (counted alike, by declared props; review RF59); the
+      states and reload states of a folded `Cards` over a folded `Card` (an entry per level); a
+      folded `Wrap` whose inline `RowData` reads `n`, with `Next` and then `Picked` dispatched,
+      for the fixed group (review RF60); and an outer level's prop write that leaves an inner
+      level's exact read unchanged, with TypeScript's deferral on and off (deferred though its
+      slot is running, charged at the inner hole's site; review RF63).
       Writing the goldens is required to show that the fold moves nothing, and is done in this
       order: write each new script and its goldens at the commit of 5.1, with the unfolded engine
       (`NX_UPDATE_CORPUS=1`, from Rust once), commit them, and then, after the fold, run them with

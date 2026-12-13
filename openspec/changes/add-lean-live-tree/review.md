@@ -2075,3 +2075,156 @@ passes. Nothing was built or run beyond that, and nothing was changed in the tre
   own part's bound when the program is prepared, or say why an assertion is enough. (4) Add the
   sources of the larger pages to task 5.11's report, or note the cost in *Expected gains*.
 - **Fix:** (1) The requirement's keep paragraph is rewritten: the placement that the body of a kept slot makes (a stateless root's, a descriptor's, or the outer placement's past a bound) folds or not by its own declaration and, when it folds, by its own bound test as the outer placement of its own chain. D10's *Which placements fold* now opens with the exceptions (a declaration that keeps its slot, on a cycle or with an end past `LEVEL`, and the outer placement of a chain past a bound) and points to the four cases; the paragraph after the cases and open question 5 say the same as the requirement. (2) D10 and task 5.3: each folding declaration stores, with its fold at prepare, the sums over its walk from itself on (levels, prop entries of every level, computations of every level after the first, from the body nodes); the test at a placement adds level 0's captures and its site's computations to them and compares with the three bounds, walking no chain, and a kept slot's body placement uses its own declaration's sums, the suffix's. The requirement says the test is decided from these sums. (3) The own part's `LEVEL` bound is a rule decided at prepare, in every build: a declaration whose walk ends at an own part with `LEVEL` computations or more (counted from the end's tnode or construction: a template instance's holes, entries and held record, a component instance's prop computations and held record, a block's one computation or 1 plus a provide's entries) keeps its slot, so no program fails for it and only a slot with no levels holds such an own part; the metered and debug assertions stay as a check of the rule. A requirement paragraph, D10 (*Which placements fold*, *Computations*), the census text, open question 10, the proposal and tasks 5.2, 5.3 and 5.6 carry it. (4) TypeScript's packed source is now `slot * 0x100 + (level + 1)`, a small integer while the slot id is below 2^22 (31-bit small integers in Chromium), so `sources` keeps 4 bytes an element; the level bound becomes `0xFF` per slot in both runtimes (requirement, D10, task 5.3), which a chain reaches only with `maxComponentDepth` raised past its default of 100, since every level is a component step. Past 2^22 slot ids the number is still exact (below 2^42) and costs 8 bytes an element, which D10 states and accepts; *Expected gains* says the TypeScript source adds nothing below that. Self-checked by the fixer: `Live::computations` and `computations` (`live.rs:1129-1147`; `live.ts:1182-1195`) count from the slot's own lists only (a template instance's `plain`, `entries` and `held`, a component's `plain` and `held`, a provide's `comps` plus 1, else 1), all fixed by the program, so the prepare test is decidable; `max_component_depth` defaults to 100 (`session/mod.rs:2042`); 0x10000 times 16,384 is 2^30, the first value past a 31-bit small integer, and `slot * 0x100 + 0xFF` stays below 2^30 exactly while the slot is below 2^22; slot ids come from a free list (`live.rs:773`, `:808`; `live.ts:963`, `:983`), so they track live slots; `sources` is kept as a list of numbers nearest first with `around` a prefix count and `includes(source)` comparing whole values (`live.ts:181-184`, `journal.ts:640`), which a packed number of either width serves. The `0xFF` bound replaces RF51's `0xFFFE`; `ScopeRef.level` and Rust's `Source.level` stay `u16` with `u16::MAX` for none, held to the same bound.
+
+## Codex review of the general D10
+
+An independent Codex pass (`gpt-6.3-astra`, high effort) over D10 at `016ec6e`, made without
+reading this file, is in `review-codex.md`; each of its ten findings was checked against both
+runtimes in `review-comparison.md`, which gives the verdicts and the severities used here (Codex's
+own run about one notch high). They are numbered in Codex's order, #1 as RF58 to #10 as RF67. The
+evidence and the code references are in those two files and are not repeated here.
+
+### 🟡 Fixed - RF58 A held construction can be listed (Codex #1)
+- **Severity:** Medium–High
+- **Summary:** D10's position table says a held level's `listed` is always false, but a held
+  value is normalized at its field or function result first, so `Framed`'s held `Box` at
+  `Panel.children: object+` is listed; the shared empty held record would also lose the flag. It
+  also overturns RF49's verified "false for every held construction".
+- **See:** `review-codex.md` #1; `review-comparison.md` row 1.
+- **Fix:** D10's position table now gives a held level's `listed` as the held position's flag,
+  what `items_of`/`itemsOf` gave on normalizing at the position's field or result: possibly true
+  at position 0 (a sequence of one), always false at a body position, which has no field and no
+  result; the own part rows say "false: it is a body position". The held record row says the
+  position's flag (and level 0's `ctx` and `within`) is held by the level beside the record's
+  handle, never in the shared empty record, and a rerun writes it again as `rerun_held` writes
+  `Held.listed`. The worked text adds `Framed`'s `Box` (position 0 true, position 1 false) and a
+  root function with a sequence result. The requirement says the flag is the normalization's and
+  is kept for the position when the record is shared. Task 5.2 holds the flag on the level; 5.9
+  and the scenario "A folded slot answers for the position it fills" add the `object+` field and
+  the sequence-returning root, with a rerun. RF49's verification note stands as written, with this
+  finding as its correction.
+
+### 🟡 Fixed - RF59 The bound test's per-declaration entry sums cannot be exact (Codex #2)
+- **Severity:** Low–Medium
+- **Summary:** Whether a prop is an alias (no entry) depends on the site, so one declaration takes
+  different entry counts (`Badge` in `Shown`: one entry; in `Spread`: two), and a stored
+  "prop entries of every level" per declaration is not well defined.
+- **See:** `review-codex.md` #2; `review-comparison.md` row 2.
+- **Fix:** The level-cell test now counts level 0's captures plus, for every level, the props its
+  declaration declares, aliases included: an upper bound of the numbers taken, decided by the
+  declarations alone, so it decides no alias, stays a few additions per placement from the stored
+  per-declaration sums, and gives the same answer at every site and in both runtimes (D10's bounds
+  paragraph, which also spells out level 0's site computations; the requirement; task 5.3). A
+  chain whose entries fit but whose declared props do not keeps its outer slot, which no program
+  comes near. Task 5.9 and the bound scenario add lowered cell and computation bounds, each just
+  below and at the chain's count, beside the level bound, and `Badge` in `Shown` and `Spread`
+  under one lowered cell bound.
+
+### 🟡 Fixed - RF60 The fixed group computation is missing from the prop-entry model (Codex #3)
+- **Severity:** Medium
+- **Summary:** Both engines have one uncharged plain computation per placement for the tnode's
+  fixed nodes (`PropHoles.fixed`: static entries and inline constructions) that records reads and
+  reruns; D10's prop entries and bound sums leave it out (`Forwarded`'s `Wrap` reads `n` there).
+- **See:** `review-codex.md` #3; `review-comparison.md` row 3.
+- **Fix:** D10's *Prop entries* gains the fixed group: one computation of the level when the
+  construction has fixed nodes, evaluated in the level's creating scope, recording its reads,
+  holding one value per fixed node, charged no hole run; props with a fixed part take its values
+  and, on its rerun, are recombined and written with the cutoff before the defaults, as `rerun`'s
+  `Props::Holes` branch does. A static entry's value comes from it. A whole evaluation stays
+  charged one hole run per IR hole and has no group. *Flushing* places the group in the level's
+  running order, the *Counting* table gains its row (no event), and the bound sums and level 0's
+  site count include it. The requirement states it, tasks 5.2, 5.3, 5.4 and 5.8 carry it, and a
+  scenario and a 5.9 script dispatch `Next` and `Picked` on `Forwarded`'s `Wrap`.
+
+### 🟡 Fixed - RF61 TypeScript's identity reporter keys reload paths by slot id (Codex #4)
+- **Severity:** Low–Medium
+- **Summary:** `session.ts`'s `identity` maps `ReloadState.id` to the written path and looks up
+  `enclosing` by id; the levels and own part of one slot share an id, so later paths overwrite
+  earlier ones.
+- **See:** `review-codex.md` #4; `review-comparison.md` row 4.
+- **Fix:** D10's *Journal, undo and reload* gains a bullet: a reader that keys enumeration entries
+  keys them by slot and level; `ReloadState` carries its level, `written` is keyed by the pair, and
+  `enclosingInstance` returns a slot and a level (Rust's one such lookup, `Build.placed` in
+  `reload_state`, already takes the pair). The requirement says every reader keys by slot and
+  level; task 5.8 names `session.ts`; the enumerations scenario and the `Frame` over `Counter`
+  script of 5.9 assert TypeScript's `instances` and `enclosing`.
+
+### 🟡 Fixed - RF62 D10 let a stateful component end take an alias (Codex #5)
+- **Severity:** Low
+- **Summary:** A wording slip: "an alias of a nested level or of a component instance end may name
+  it" contradicts both engines, where a component that declares state has no alias; the next
+  sentence already kept the end's own prop cells and computations.
+- **See:** `review-codex.md` #5; `review-comparison.md` row 5.
+- **Fix:** D10 now says only a nested level's alias may name a prop entry, and that a component
+  instance end takes no alias (`aliases`, `lean.rs`; `lean.ts`): `Counter`'s `step={step}` stays a
+  prop computation that reads the level's entry, normalizes and writes the `Counter`'s own prop
+  cell, one hole run each time. The requirement says the same, and the `Frame` scenario and its
+  5.9 script pin one prop run and one hole charge per change of `step`.
+
+### 🟡 Fixed - RF63 TypeScript's deferral is keyed by the physical slot (Codex #6)
+- **Severity:** Medium
+- **Summary:** `runsToSame`'s guard `live.running === id` would stop deferral between levels of one
+  slot, and `deferredSite` switches on the slot's kind, so a level's index from `LEVEL` would get a
+  block's site or fall through to `internal(...)`.
+- **See:** `review-codex.md` #6; `review-comparison.md` row 6.
+- **Fix:** D10's *Flushing* gains *TypeScript's deferral*: the guard compares the reader's slot
+  and level with a running position (`runningLevel` beside `live.running`), so a reader in another
+  level or the own part of the running slot stays eligible; `runsToSame` and `deferredSite`
+  resolve an index from `LEVEL` through the level record (its entry, and its construction's IR
+  hole for the charge) before switching on the own part's kind. The requirement states the rule;
+  task 5.8 names both; a scenario and a 5.9 script run an inner level's exact read with deferral
+  on and off.
+
+### 🟡 Fixed - RF64 The stack exception does not cover TypeScript (Codex #7; sharpens RF43)
+- **Severity:** Low–Medium
+- **Summary:** TypeScript validates `maxStackBytes` and ignores it; its stack exhaustion is a
+  `RangeError` reported as `nx-ir-resource-limit` naming `engine`, which the exception, written in
+  terms of `maxStackBytes` only, does not cover.
+- **See:** `review-codex.md` #7; `review-comparison.md` row 7.
+- **Fix:** The exception is now native stack exhaustion in each runtime: `maxStackBytes` in Rust,
+  the JavaScript engine's stack `RangeError` reported as the `engine` limit in TypeScript (for a
+  whole call, or one realized item through `guarded`); any other `RangeError` behind the `engine`
+  limit is not excepted. Changed together in D10 (the opening guarantee, *Counting* with a bullet
+  per runtime, the risk), the proposal, the requirement and the "Folding writes no golden again"
+  scenario, and task 5.7, which lists the affected scripts per runtime.
+
+### 🟡 Fixed - RF65 The abstract-component scenario cannot be authored (Codex #8)
+- **Severity:** Medium
+- **Summary:** The compiler refuses a construction of an abstract component (`infer.rs`,
+  `builder.rs`), so task 5.9's unfolded goldens from source cannot be made; the scenario needs a
+  hand-made IR fixture. Codex's sub-claim that a bodyless external target conflicts with "no own
+  part" misreads the walk (an external construction is its template instance end), but the text
+  did not say so.
+- **See:** `review-codex.md` #8; `review-comparison.md` row 8.
+- **Fix:** D10 says only a hand-made image reaches the case, and defines *bodyless* as an authored
+  component whose declaration has no body: an external component, though bodyless, is never such
+  a target and ends the walk at its template instance, whose computations the `LEVEL` test counts.
+  The scenario now starts from a hand-made image and requires the diagnostic, the charges before
+  it and the tree after the rollback to match the unfolded engine's. Task 5.9 makes it as the
+  false scalar mark is made (`ir_templates_tests.rs`, `specs/ir-templates/run/` and its
+  `run.json`, checked by `templates.test.mjs`), recorded at 5.1.
+
+### 🟡 Fixed - RF66 The `LIST_SET` scenario names the wrong op for a value hole (Codex #9)
+- **Severity:** Medium
+- **Summary:** A value hole writes list ops only while its length was and stays at least two, so
+  a leaf holding one item writes `SET` of the whole field, composed by the leaf's own `listed`,
+  and the RF49 case is not shown.
+- **See:** `review-codex.md` #9; `review-comparison.md` row 9.
+- **Fix:** The scenario and task 5.9 put the leaf in an items hole beside a static sibling
+  (`<div><p>head</p>{content}</div>`), a list sink, and pin the op: one `LIST_SET` of the `div`'s
+  children at offset 1 whose value is the incoming placement's `refs` (the node for `Outer` and
+  `Frame`, a list of one node for `Items` alone). The value-hole placement stays as a check only,
+  expected to write `SET` of the whole field.
+
+### 🟡 Fixed - RF67 The realized-item scenario conflates a leaf with a held fragment (Codex #10)
+- **Severity:** Low–Medium
+- **Summary:** `build_item` builds a realized item's function body as a block and fills it, so a
+  construction there is a leaf's item that keeps its fragment; the scenario said its fragment is
+  rebuilt from the outermost level, against D10's own `Held.value` row.
+- **See:** `review-codex.md` #10; `review-comparison.md` row 10.
+- **Fix:** The scenario separates the two paths: as a realized item's whole body, the function's
+  body is a leaf block whose one item places the `RowView` and keeps its fragment, with no
+  fragment rebuilt and no held position counted; as the row body of a `for` read by a realized
+  list, the construction is held and the list reads the fragment rebuilt from level 0's `Made`,
+  counted in `held`. Task 5.9 says the same, so the census tells which path ran; values, batches
+  and counts are compared in each script.

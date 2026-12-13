@@ -72,7 +72,8 @@ computations to name beside levels (none in the corpus), keeps its outer slot. T
 `RowView` row becomes two
 slots, like the inline row, and every other stateless placement in an app loses its slot too.
 Owners, emits, effects, reload paths and reports, identity paths, component depth and every fuel
-and meter count are unchanged (outcomes decided by the host's `maxStackBytes` excepted), so no
+and meter count are unchanged (outcomes decided by native stack exhaustion excepted: the host's
+`maxStackBytes` in Rust, the JavaScript engine's stack `RangeError` in TypeScript), so no
 batch, count, identity or render-once golden is written again. Only the census changes (`slots`,
 `placements`, and a new `folded`), and its keys in the session scripts are edited by hand. The Mac
 gate of D8 is then run once, after the fold.
