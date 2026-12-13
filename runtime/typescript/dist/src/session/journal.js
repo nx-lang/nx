@@ -482,7 +482,8 @@ export class Journaled {
         this.#comps.set(at, mark);
         this.#push({ k: "comp", at, old });
         const slot = compSlot(at);
-        if (compIndex(at) < LEVEL) {
+        // An index from `LEVEL` is the own part's on a slot that holds no levels (review RF84).
+        if (compIndex(at) < LEVEL || live.levelComputations(slot) === 0) {
             this.#ownMarked.add(slot);
         }
         // A mark one computation of a slot puts on another while the flush runs the slot is taken
@@ -582,9 +583,9 @@ export class Journaled {
                 }
                 else {
                     this.#comps.set(record.at, record.old);
-                    if (compIndex(record.at) < LEVEL) {
-                        this.#ownMarked.add(compSlot(record.at));
-                    }
+                    // The set is a superset, so a mark put back adds its slot whatever its index: one of
+                    // `LEVEL` or more is the own part's on a slot that holds no levels (review RF84).
+                    this.#ownMarked.add(compSlot(record.at));
                 }
                 return;
             case "deferred":

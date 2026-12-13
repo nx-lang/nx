@@ -659,7 +659,7 @@
     },
     {
       "batch": true,
-      "fuel": 9,
+      "fuel": 7,
       "items": [
         {
           "content": {
@@ -781,13 +781,6 @@
             "kind": "template",
             "module": "main.nx",
             "template": 73
-          },
-          {
-            "hole": 1,
-            "holeRun": 2,
-            "kind": "hole",
-            "module": "main.nx",
-            "template": 70
           },
           {
             "hole": 0,
@@ -1253,7 +1246,7 @@
     },
     {
       "batch": true,
-      "fuel": 11,
+      "fuel": 10,
       "items": [
         {
           "content": {
@@ -1411,7 +1404,7 @@
           },
           {
             "hole": 1,
-            "holeRun": 2,
+            "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
             "template": 70
@@ -1565,7 +1558,7 @@
     },
     {
       "batch": true,
-      "fuel": 7,
+      "fuel": 6,
       "items": [
         {
           "content": {
@@ -1716,7 +1709,7 @@
           },
           {
             "hole": 1,
-            "holeRun": 2,
+            "holeRun": 1,
             "kind": "hole",
             "module": "main.nx",
             "template": 70

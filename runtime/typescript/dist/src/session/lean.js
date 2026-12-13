@@ -17,7 +17,7 @@ import { NxFragment } from "../evaluate.js";
 import { NX_IR_NONE, admitsEmpty, fail, nodeKinds } from "../image.js";
 import { irBodies } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY } from "./commit.js";
-import { Class, internal, onlyHole, sameWritten } from "./engine.js";
+import { Class, internal, onlyHole, sameData, sameWritten } from "./engine.js";
 import { carry, keptMade, listOps, release } from "./flush.js";
 import { compRef } from "./journal.js";
 import { BODY, creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
@@ -546,7 +546,7 @@ export function rerunEntry(engine, id, info, entry) {
     const newCount = next === undefined ? 0 : 1;
     // A branch that changes rebuilds what the old one held: the if block's one splice, when either holds an item.
     const branched = !sameBranches(old.branches, run.branches);
-    const same = old.placed === undefined ? next === undefined : next !== undefined && !branched && sameWritten(old.value, next);
+    const same = old.placed === undefined ? next === undefined : next !== undefined && !branched && sameData(old.value, next);
     let placed = old.placed;
     let value = old.value;
     let change;

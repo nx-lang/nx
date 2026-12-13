@@ -9,10 +9,10 @@ import { NX_IR_NONE, admitsEmpty, fail, failLimit, nodeKinds } from "../image.js
 import { isActionHandler, lengthCost, resolveParentHandlersInProps, splitHandlerProperties } from "../lifecycle.js";
 import { finishProp, irBodies, normalized } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
-import { Class, internal, nested, onlyHole, sameWritten, } from "./engine.js";
+import { Class, cellsFit, internal, nested, onlyHole, sameData, } from "./engine.js";
 import { compRef } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
-import { BODY, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, depthOf, environmentOf, environmentUnder, isLevel, levelOf, newCell, scopeAt, } from "./live.js";
+import { BODY, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, scopeAt, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
 import { DECLARED_ANY, Namespace } from "./schema.js";
 import { INEXACT } from "./static-reads.js";
@@ -1232,6 +1232,13 @@ function newComponent(engine, owner, made, linked, declaration, name, ns, fold) 
             kind: "reserved",
         });
         at = live.addLevel(id, made ?? internal("A level has no construction."), engine.statics.levelInfo(linked, declaration, ns));
+        // Every level cell the chain may number is below the cell bound (review RF86).
+        if (metered) {
+            const level = live.level(at);
+            if (level.cells + level.cellCount > engine.foldBounds.cells) {
+                internal("A level's cells pass the cell bound.");
+            }
+        }
         if (!reserved) {
             number(engine, id, owner);
         }
@@ -1254,19 +1261,25 @@ function newComponent(engine, owner, made, linked, declaration, name, ns, fold) 
  * Whether a placement of component `declaration` of `linked` from `fragment` under `owner` folds
  * (D10): its declaration folds, and, when it would start a chain (its owner is no reserved slot),
  * the chain passes none of the per-slot bounds of *References to a level*. The bounds count level
- * 0's captures and computations from the fragment, and the rest from the declaration's walk.
+ * 0's captures and computations from the fragment, and the rest from the declaration's walk. A
+ * later level is checked again against the cell bound with the cells the levels before it took and
+ * its own captures (review RF86): one that does not fit ends the chain as the reserved slot's own
+ * part.
  */
 function folds(engine, owner, linked, declaration, fragment, captures) {
     const fold = engine.statics.fold(linked, declaration);
     if (fold === undefined) {
         return false;
     }
-    if (engine.live.get(owner)?.kind === "reserved") {
-        return true;
+    const reserved = engine.live.get(owner);
+    if (reserved?.kind === "reserved") {
+        const count = levelCount(reserved);
+        const last = count === 0 ? undefined : levelAt(reserved, count - 1);
+        return cellsFit(engine.foldBounds, last === undefined ? 0 : last.cells + last.cellCount, captures, fold.props);
     }
     const first = (engine.statics.template(engine.module(fragment.linked), fragment.template)?.nodes[fragment.tnode]?.holeCount ?? 0) + 2;
     const bounds = engine.foldBounds;
-    return fold.levels <= bounds.levels && captures + fold.props <= bounds.cells && first + fold.comps <= bounds.comps;
+    return fold.levels <= bounds.levels && cellsFit(bounds, 0, captures, fold.props) && first + fold.comps <= bounds.comps;
 }
 /** The aliases of a component instance that has none: never written. */
 const NO_ALIASES = shared([]);
@@ -1541,7 +1554,7 @@ export function setProps(engine, id, descriptor) {
     });
     const old = written.carried;
     written.carried = entries;
-    if (!first && !sameWritten(old, entries)) {
+    if (!first && !sameData(old, entries)) {
         engine.markEntries(id, old, entries, false);
     }
 }

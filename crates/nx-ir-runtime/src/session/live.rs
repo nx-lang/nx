@@ -1469,7 +1469,7 @@ impl Live {
 
     /// The place that holds computation `at`: one of its slot's levels, or the own part.
     pub(crate) fn comp_place(&self, at: CompRef) -> At {
-        if at.index < LEVEL {
+        if !self.names_level(at) {
             return At::own(at.slot);
         }
         match self.level_comp(at.slot, at.index.saturating_sub(LEVEL)) {
@@ -1478,9 +1478,19 @@ impl Live {
         }
     }
 
+    /// Whether computation `at` is numbered among its slot's levels: an index from [`LEVEL`] on a
+    /// slot that holds levels. A slot with none numbers its own part's computations from 0 with no
+    /// bound, so there an index past [`LEVEL`] is its own part's (review RF84).
+    fn names_level(&self, at: CompRef) -> bool {
+        at.index >= LEVEL
+            && self
+                .get(at.slot)
+                .is_some_and(|slot| !slot.levels.is_empty())
+    }
+
     /// The record of a computation.
     pub(crate) fn comp(&self, at: CompRef) -> Option<&Comp> {
-        if at.index >= LEVEL {
+        if self.names_level(at) {
             let (level, index) = self.level_comp(at.slot, at.index.saturating_sub(LEVEL))?;
             let component = &self.get(at.slot)?.levels.get(level)?.component;
             return match component.plain.get(index) {
@@ -1529,7 +1539,7 @@ impl Live {
     }
 
     pub(crate) fn comp_mut(&mut self, at: CompRef) -> Option<&mut Comp> {
-        if at.index >= LEVEL {
+        if self.names_level(at) {
             let (level, index) = self.level_comp(at.slot, at.index.saturating_sub(LEVEL))?;
             let component = &mut self.level_mut(At::level(at.slot, level))?.component;
             return if index < component.plain.len() {

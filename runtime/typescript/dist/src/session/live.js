@@ -967,7 +967,7 @@ export class Live {
     compOf(at) {
         const slot = this.#slots.get(compSlot(at));
         const index = compIndex(at);
-        if (index >= LEVEL) {
+        if (index >= LEVEL && slot?.levels !== undefined) {
             const level = slot === undefined ? undefined : levelComp(slot, index - LEVEL);
             if (level === undefined) {
                 return undefined;
@@ -997,7 +997,7 @@ export class Live {
     #setComp(at, comp) {
         const id = compSlot(at);
         const index = compIndex(at);
-        if (index >= LEVEL) {
+        if (this.namesLevel(at)) {
             const place = this.compPlace(at);
             if (!isLevel(place)) {
                 return;
@@ -1051,6 +1051,14 @@ export class Live {
         else if (slot.kind === "realized" && index === 0) {
             slot.comp = comp;
         }
+    }
+    /**
+     * Whether computation `at` is numbered among its slot's levels: an index from {@link LEVEL} on a
+     * slot that holds levels. A slot with none numbers its own part's computations from 0 with no
+     * bound, so there an index past {@link LEVEL} is its own part's (review RF84).
+     */
+    namesLevel(at) {
+        return compIndex(at) >= LEVEL && this.#slots.get(compSlot(at))?.levels !== undefined;
     }
     /** The place that holds computation `at`: one of its slot's levels, or the own part. */
     compPlace(at) {

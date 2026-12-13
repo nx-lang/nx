@@ -61,12 +61,11 @@ enum Sink {
 
 impl<'p> Engine<'p> {
     /// Whether two values are the same as a host would see them written, with fragments compared
-    /// as the same fragment.
+    /// as the same fragment (review RF85).
     pub(crate) fn same(&self, machine: &Machine<'p>, left: &Value, right: &Value) -> Result<bool> {
-        crate::kept::same_written(
+        crate::kept::same_data(
             left,
             right,
-            false,
             &crate::eval::Meter::uncharged(self.program),
             &machine.stack,
         )

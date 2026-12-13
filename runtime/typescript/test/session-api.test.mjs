@@ -15,8 +15,9 @@ import { callFunction, linkNxIrProgram, prepareNxIrModule } from "../dist/src/in
 import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
-import { sameWritten } from "../dist/src/session/engine.js";
-import { Journaled } from "../dist/src/session/journal.js";
+import { cellsFit, sameData, sameWritten } from "../dist/src/session/engine.js";
+import { Journaled, Mark, compRef } from "../dist/src/session/journal.js";
+import { Live, NO_COMP, NO_WATCHERS } from "../dist/src/session/live.js";
 import * as identity from "../dist/src/session/identity.js";
 import { firstDifference, nodesWithField } from "./session-runner.mjs";
 
@@ -2831,6 +2832,46 @@ check("an exact read in another position of the running slot is deferred, as wit
     equal(runs[0].meter, runs[1].meter, `${root}: the meter with deferral on and off`);
     equal([runs[0].exact, runs[1].exact], [deferred, 0], `${root}: the runs deferred with deferral on and off`);
   }
+});
+
+// A slot with no levels numbers its own part's computations from 0 with no bound, so an index of
+// `LEVEL` (0x80000) or more there is its own part's (review RF84): a provide block of 0x80000
+// overrides holds computations 0 to 0x80000. Before the fix the lookup took every such index for a
+// level's and found none, so a run's record was dropped and a mark was not taken.
+check("a slot with no levels holds computations at LEVEL and past it as its own part's (RF84)", () => {
+  const LEVEL = 0x80000;
+  const live = new Live();
+  const comps = Array.from({ length: LEVEL }, () => NO_COMP);
+  const id = live.insert(undefined, {
+    kind: "block", id: 0, generation: 0, parent: undefined, ordinal: 0, watchers: NO_WATCHERS, linked: undefined, module: 0,
+    declaration: undefined, node: 0, site: undefined, within: undefined, body: false, ctx: undefined, comp: NO_COMP,
+    content: { kind: "provide", entries: [], comps, body: undefined }, len: 0, listed: false,
+  });
+  equal(live.computations(id), LEVEL + 1, "the own part's computations");
+  equal(live.levelComputations(id), 0, "the levels' computations");
+  for (const index of [LEVEL - 1, LEVEL]) {
+    const at = compRef(id, index);
+    assert(live.compOf(at) !== undefined, `computation ${index.toString(16)} is found`);
+    equal(live.compPlace(at), live.compPlace(compRef(id, 0)), `computation ${index.toString(16)}'s place`);
+    live.record(at, [], [], false, false, 7);
+    equal(live.compOf(at)?.verified, 7, `computation ${index.toString(16)}'s record`);
+    const tables = new Journaled();
+    tables.mark(live, at, Mark.run);
+    equal(tables.markOf(at), Mark.run, `computation ${index.toString(16)}'s mark`);
+    assert(tables.holdsMark(live, id), `the slot holds computation ${index.toString(16)}'s mark`);
+  }
+});
+
+// The cell bound counts every level's captures (review RF86): the cases of Rust's
+// `the_cell_bound_counts_a_later_levels_captures`.
+check("the cell bound counts a later level's captures (RF86)", () => {
+  const bounds = { levels: 0xff, cells: 8, comps: 0x80000 };
+  const cases = [[0, 2, 6, true], [0, 3, 6, false], [4, 0, 4, true], [4, 1, 4, false], [5, 0, 3, true], [5, 1, 3, false]];
+  for (const [taken, captures, props, fits] of cases) {
+    equal(cellsFit(bounds, taken, captures, props), fits, `${taken} taken, ${captures} captures, ${props} props`);
+  }
+  const every = { levels: 0xff, cells: 0x10000, comps: 0x80000 };
+  equal([cellsFit(every, 0, 0, 0x10000), cellsFit(every, 1, 0, 0x10000)], [true, false], "the bound of every build");
 });
 
 if (failures > 0) {

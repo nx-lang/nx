@@ -14,7 +14,7 @@ import { type NxPreparedProgram } from "../link.js";
 import { setFoldBounds } from "./engine.js";
 import { setDeferral } from "./flush.js";
 import { type Census } from "./live.js";
-import type { NxMeterReport } from "./meter.js";
+import type { NxMeterReport, NxMeterSite } from "./meter.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
 import { type NxSink } from "./sink.js";
 /** The limits of a session, with the Rust runtime's names and defaults. */
@@ -179,6 +179,15 @@ export declare const sessionInternals: {
     census: (session: NxSession<unknown>) => Census;
     /** How many runs the session's engine deferred and charged with none made (part C3). */
     deferredRuns: (session: NxSession<unknown>) => number;
+    /**
+     * The fuel and the meter sites the session's last run that failed charged before it failed,
+     * which the session itself reports nothing of; `undefined` when none failed since the last
+     * take. Test-only, as Rust's `Session::take_failed_call` (review RF89).
+     */
+    takeFailedCall: (session: NxSession<unknown>) => {
+        fuel: number;
+        sites: NxMeterSite[];
+    } | undefined;
     identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;

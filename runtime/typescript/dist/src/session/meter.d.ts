@@ -87,6 +87,11 @@ export declare class Meter {
     begin(maxFuel: number): void;
     /** The counts by site as they are now, for a call that may fail; `undefined` in the guarded build. */
     saveCounts(): unknown;
+    /**
+     * The sites of what was counted since {@link saveCounts} gave `saved`, as {@link report} gives
+     * them: what a call that failed charged before it failed. The guarded build has none.
+     */
+    sitesSince(saved: unknown, names: SiteNames): NxMeterSite[];
     /** Puts back the counts {@link saveCounts} gave: a call that failed counted nothing. */
     restoreCounts(saved: unknown): void;
     /** Forgets the counts by site. */

@@ -3,8 +3,8 @@
 
 use super::{json as canonical_json, link, prepare_all, properties, CorpusProgram};
 use nx_ir_runtime::{
-    DiscardedInput, Environment, NxIrRuntimeError, RealizeItem, ReloadOptions, Session,
-    SessionOptions,
+    DiscardedInput, Environment, FlushFailure, NxIrRuntimeError, RealizeItem, ReloadOptions,
+    Session, SessionOptions,
 };
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::{json, Value as Json};
@@ -226,6 +226,25 @@ pub fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
     );
 }
 
+/// What a failed flush or reset records. A run that fails leaves the fuel where the last call
+/// that ended left it, in both runtimes (review RF87); a batch refused for its size comes after
+/// a run that ended.
+fn failed(at: &str, session: &Session, fuel: u64, failure: &FlushFailure) -> Json {
+    let limit = failure.error.diagnostics[0].limit.map(|limit| limit.name);
+    if limit != Some("maxBatchCells") {
+        assert_eq!(
+            session.fuel_spent(),
+            fuel,
+            "{at}: the failed call moved fuelSpent"
+        );
+    }
+    json!({
+        "batch": false,
+        "failure": code(&failure.error),
+        "discarded": discarded(&failure.discarded),
+    })
+}
+
 pub fn discarded(inputs: &[DiscardedInput]) -> Json {
     Json::Array(
         inputs
@@ -435,6 +454,7 @@ pub fn run_step(
                 .find(|(name, _)| STEPS.contains(&name.as_str()))
         })
         .unwrap_or_else(|| panic!("{at}: a step names none of {STEPS:?}"));
+    let fuel = session.fuel_spent();
     match kind.as_str() {
         "setArguments" => match session.set_arguments(&properties(Some(body))) {
             Ok(()) => json!({ "batch": false }),
@@ -550,11 +570,7 @@ pub fn run_step(
                 with_items(session, mirror, &mut recorded);
                 recorded
             }
-            Err(failure) => json!({
-                "batch": false,
-                "failure": code(&failure.error),
-                "discarded": discarded(&failure.discarded),
-            }),
+            Err(failure) => failed(at, session, fuel, &failure),
         },
         "reset" => match session.reset() {
             Ok(batch) => {
@@ -563,11 +579,7 @@ pub fn run_step(
                 rebuilt(at, session, mirror);
                 recorded
             }
-            Err(failure) => json!({
-                "batch": false,
-                "failure": code(&failure.error),
-                "discarded": discarded(&failure.discarded),
-            }),
+            Err(failure) => failed(at, session, fuel, &failure),
         },
         // A reload names the corpus program to swap in, linked from the script's module.
         "reload" => {

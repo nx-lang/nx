@@ -82,8 +82,21 @@ fn call<T>(
         } else {
             Machine::for_engine(program, &runtime, &engine)
         };
-        machine.begin_environment()?;
-        work(&engine, &machine)?
+        match machine
+            .begin_environment()
+            .and_then(|()| work(&engine, &machine))
+        {
+            Ok(value) => value,
+            Err(error) => {
+                // What the failed run charged, for the metered build's `take_failed_call`.
+                #[cfg(feature = "metered")]
+                FAILED_CALL.with(|failed| {
+                    *failed.borrow_mut() =
+                        Some((engine.metering().spent(), engine.metering().take_counts()));
+                });
+                return Err(error);
+            }
+        }
     };
     let mut finished = engine.finish();
     if keeping {
@@ -98,6 +111,18 @@ fn call<T>(
         store.sweep();
     }
     Ok((value, finished))
+}
+
+/// The fuel and the counts by site a failed run charged.
+#[cfg(feature = "metered")]
+type FailedCall = (u64, Vec<(Site, Event, u64)>);
+
+#[cfg(feature = "metered")]
+thread_local! {
+    /// The fuel and the counts of the last run on this thread that failed, which
+    /// [`Session::take_failed_call`] takes: a session is driven from one thread at a time.
+    static FAILED_CALL: std::cell::RefCell<Option<FailedCall>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Encodes the ops of a call as one batch, within `max_cells` when it is given (the batch size
@@ -1369,9 +1394,27 @@ impl Session {
         self.inbound
     }
 
-    /// The fuel the session's last call spent.
+    /// The fuel the session's last call spent. A call that fails in its run leaves it where the
+    /// last call whose run ended left it, in both runtimes (review RF87).
     pub fn fuel_spent(&self) -> u64 {
         self.fuel
+    }
+
+    /// The fuel and the meter report of what the last run that failed on this thread charged
+    /// before it failed, which the session itself reports nothing of: a call that fails leaves
+    /// [`fuel_spent`](Self::fuel_spent) and the counts where the last call that ended left them
+    /// (review RF87). `None` when no run failed since the last take. It is no part of the
+    /// session's interface; the tests compare it across runtimes and with the unfolded engine
+    /// (review RF89), as TypeScript's `$session.takeFailedCall`.
+    #[cfg(feature = "metered")]
+    #[doc(hidden)]
+    pub fn take_failed_call(&mut self) -> Option<(u64, MeterReport)> {
+        let (fuel, counts) = FAILED_CALL.with(|failed| failed.borrow_mut().take())?;
+        let mut counted = meter::Counted::default();
+        counted.add(&counts);
+        let mut report = counted.report(&self.program.data);
+        report.flushes.clear();
+        Some((fuel, report))
     }
 
     /// What the session counted since the report was last taken: each event by its source
@@ -2258,5 +2301,192 @@ mod tests {
         // three rows, each with a leaf of one `<item index={i} />` instance, whose `index`
         // hole is a leaf of one item: 1 + 3 * 3. Neither the instances nor the blocks count.
         assert_eq!(items("content"), 10);
+    }
+
+    /// A slot with no levels numbers its own part's computations from 0 with no bound, so an
+    /// index of `LEVEL` (0x80000) or more there is its own part's (review RF84): a provide block
+    /// of 0x80000 overrides holds computations 0 to 0x80000. Before the fix the lookup took every
+    /// such index for a level's and found none, so a run's record was dropped and a mark was not
+    /// taken.
+    #[test]
+    fn a_slot_with_no_levels_holds_computations_at_level_and_past_it_as_its_own_parts() {
+        use super::live::{Block, BlockKind, CompRef, Ctx, Kind, LEVEL};
+        let mut live = Live::default();
+        let id = live.insert(
+            None,
+            Kind::Block(Arc::new(Block {
+                module: 0,
+                declaration: 0,
+                node: 0,
+                site: None,
+                within: None,
+                body: false,
+                ctx: Ctx {
+                    hint: nx_value_stream::schema::Declared::Any,
+                    ns: 0,
+                    field: None,
+                    result: None,
+                    items: false,
+                },
+                comp: Default::default(),
+                kind: BlockKind::Provide {
+                    entries: Vec::new(),
+                    comps: vec![Default::default(); LEVEL as usize],
+                    body: None,
+                },
+                len: 0,
+                listed: false,
+            })),
+        );
+        let counted = live.computations(id);
+        assert_eq!((counted.own, counted.levels), (LEVEL + 1, 0));
+        for index in [LEVEL - 1, LEVEL] {
+            let at = CompRef { slot: id, index };
+            assert!(live.comp(at).is_some(), "computation {index:#x} is found");
+            assert_eq!(
+                live.comp_place(at),
+                live.comp_place(CompRef { slot: id, index: 0 })
+            );
+            live.record(at, Vec::new(), Arc::from(Vec::new()), true, false);
+            assert!(
+                live.comp(at).is_some_and(|comp| comp.overridden),
+                "computation {index:#x}'s record"
+            );
+            live.comp_mut(at).expect("a writable record").verified = 7;
+            assert_eq!(live.comp(at).map(|comp| comp.verified), Some(7));
+            let mut tables = Journaled::default();
+            tables.mark(&live, at, super::live::Mark::Run);
+            assert_eq!(tables.marks().comp(at), super::live::Mark::Run);
+        }
+    }
+
+    /// The held records of alike positions that read nothing and keep no fragment are one record
+    /// (`share_held`), and a run that records one again at the revision it holds does not copy
+    /// it (review RF88): `Rows` places its rows' `RowView`s, whose positions share their
+    /// records after the root is built. A write of one position's record copies that one only.
+    #[test]
+    fn alike_held_records_stay_shared_until_one_is_written() {
+        use super::live::{At, Kind};
+        let image = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/lean-live-tree/expected/main.nx.nxir");
+        let program =
+            Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
+        let options = SessionOptions::default();
+        let runtime = options.runtime(crate::Environment::default());
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
+        let engine = Engine::new(
+            &program.data,
+            &options,
+            Engine::caches(&program.data).expect("the caches"),
+            Live::default(),
+            guard.lend(),
+        )
+        .expect("the engine");
+        let machine = Machine::for_engine(&program.data, &runtime, &engine);
+        machine.begin_environment().expect("the environment");
+        engine
+            .root(&machine, "Rows", &BTreeMap::new())
+            .expect("the root builds");
+        // Each level's held record, by its place.
+        let records = |live: &Live| -> Vec<(At, Arc<super::live::Held>)> {
+            let mut records = Vec::new();
+            for id in live.ids() {
+                let Some(slot) = live.get(id) else {
+                    continue;
+                };
+                for (index, level) in slot.levels.iter().enumerate() {
+                    if let Some(held) = &level.component.held {
+                        records.push((At::level(id, index), Arc::clone(held)));
+                    }
+                }
+                if let Kind::Instance(instance) = &slot.kind {
+                    if let Some(held) = &instance.held {
+                        records.push((At::own(id), Arc::clone(held)));
+                    }
+                }
+            }
+            records
+        };
+        let held = records(&engine.live.borrow());
+        let shared = |held: &[(At, Arc<super::live::Held>)], at: At| {
+            let (_, record) = held
+                .iter()
+                .find(|(place, _)| *place == at)
+                .expect("the place");
+            held.iter()
+                .filter(|(place, other)| *place != at && Arc::ptr_eq(record, other))
+                .count()
+        };
+        let sharing: Vec<At> = held
+            .iter()
+            .filter(|(at, _)| shared(&held, *at) > 0)
+            .map(|(at, _)| *at)
+            .collect();
+        assert!(
+            sharing.len() >= 3,
+            "the rows' alike positions share their held records: {} of {} do",
+            sharing.len(),
+            held.len()
+        );
+        let written = sharing[0];
+        let record = &held
+            .iter()
+            .find(|(at, _)| *at == written)
+            .expect("the place")
+            .1;
+        let partner = held
+            .iter()
+            .find(|(at, other)| *at != written && Arc::ptr_eq(record, other))
+            .expect("a position that shares the record")
+            .0;
+        let before = shared(&held, partner);
+        {
+            let mut live = engine.live.borrow_mut();
+            let at = live.held_comp_at(written).expect("a held computation");
+            live.comp_mut(at).expect("the record").verified = 1;
+        }
+        drop(held);
+        let held = records(&engine.live.borrow());
+        assert_eq!(shared(&held, written), 0, "the written record is its own");
+        assert_eq!(
+            shared(&held, partner),
+            before - 1,
+            "the others still share theirs"
+        );
+    }
+
+    /// The cell bound counts every level's captures (review RF86): level 0 has taken no cells,
+    /// and a later level fits only with the cells the levels before it took, captures included,
+    /// its own captures and the props from it on. `session-api.test.mjs` checks the same cases
+    /// against TypeScript's `cellsFit`.
+    #[test]
+    fn the_cell_bound_counts_a_later_levels_captures() {
+        use super::engine::FoldBounds;
+        let bounds = FoldBounds {
+            levels: 0xFF,
+            cells: 8,
+            comps: super::live::LEVEL,
+        };
+        // (taken, captures, props, fits)
+        let cases = [
+            (0, 2, 6, true),
+            (0, 3, 6, false),
+            // A later level after a level 0 of two captures and two props, with four props on.
+            (4, 0, 4, true),
+            (4, 1, 4, false),
+            (5, 0, 3, true),
+            (5, 1, 3, false),
+            (u32::MAX, usize::MAX, u32::MAX, false),
+        ];
+        for (taken, captures, props, fits) in cases {
+            assert_eq!(
+                bounds.cells_fit(taken, captures, props),
+                fits,
+                "{taken} taken, {captures} captures, {props} props"
+            );
+        }
+        assert!(FoldBounds::default().cells_fit(0, 0, 0x1_0000));
+        assert!(!FoldBounds::default().cells_fit(1, 0, 0x1_0000));
     }
 }

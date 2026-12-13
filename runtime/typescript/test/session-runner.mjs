@@ -468,6 +468,7 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
     counts.steps += 1;
     const recorded = expected.steps[index];
     const before = dumpOf();
+    const fuelBefore = session.fuelSpent;
     const inbound = session.nextDispatchSequence;
     let failure;
     let discarded;
@@ -636,6 +637,11 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
       }
       sameJson(failure, recorded.failure, `${at}: the failure (${error.diagnostics[0].message})`);
       const note = error.diagnostics[0].note;
+      // A run that fails leaves the fuel where the last call that ended left it, in both runtimes
+      // (review RF87); a batch refused for its size comes after a run that ended.
+      if ((kind === "flush" || kind === "reset") && failure.limit !== "maxBatchCells" && session.fuelSpent !== fuelBefore) {
+        throw new Error(`${at}: the failed call moved fuelSpent from ${fuelBefore} to ${session.fuelSpent}`);
+      }
       if (kind === "flush" || kind === "reset") {
         discarded = (recorded.discarded ?? []).map(discardedName);
         const said = discarded.length === 0 ? undefined : `Discarded inputs: ${discarded.join(", ")}.`;

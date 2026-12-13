@@ -686,6 +686,18 @@ export interface FoldBounds {
   readonly comps: number;
 }
 
+/**
+ * Whether a level whose chain has taken `taken` level cells before it, and whose `Made` captures
+ * `captures` slots, fits the cell bound with the `props` its declaration and the declarations after
+ * it declare: what the chain's level cells can still number (review RF86). Level 0 has taken none;
+ * a later level counts what the levels before it took, captures included, so a later level whose
+ * fragment a run made, which keeps its captures as level cells, is counted as level 0's are. Rust's
+ * `FoldBounds::cells_fit` is this test.
+ */
+export function cellsFit(bounds: FoldBounds, taken: number, captures: number, props: number): boolean {
+  return taken + captures + props <= bounds.cells;
+}
+
 /** The bounds of every build. */
 export const FOLD_BOUNDS: FoldBounds = { levels: 0xff, cells: 0x10000, comps: LEVEL };
 
@@ -2739,9 +2751,45 @@ function sameAsItself(value: unknown): boolean {
 
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
- * NaN the same as nothing.
+ * NaN the same as nothing. A fragment is the same as nothing: see {@link sameData}.
  */
 export function sameWritten(left: unknown, right: unknown): boolean {
+  return sameValue(left, right, false);
+}
+
+/**
+ * Whether two values the session compares, a cell's, an item's, a stamp's or an override's, are the
+ * same: as {@link sameWritten}, with a fragment inside either compared with what the other holds
+ * at the same place as *the same fragment* (review RF85): the same template of the same module, made
+ * by the same construction in the same scope, with equal captures by slot, and equal stamped
+ * overrides, around and data environment. Rust's `Engine::same` is this test.
+ */
+export function sameData(left: unknown, right: unknown): boolean {
+  return sameValue(left, right, true);
+}
+
+/** Whether `left` and `right` are *the same fragment*, each part compared as {@link sameData} compares. */
+function sameFragment(left: NxFragment, right: NxFragment): boolean {
+  if (
+    left.linked !== right.linked || left.declaration !== right.declaration || left.node !== right.node || left.template !== right.template
+    || left.tnode !== right.tnode || left.ns !== right.ns || left.deferred !== right.deferred || left.through !== right.through
+    || !sameScope(left.scope as ScopeRef | undefined, right.scope as ScopeRef | undefined)
+  ) {
+    return false;
+  }
+  const slots = Math.max(left.frame.length, right.frame.length);
+  for (let slot = 0; slot < slots; slot += 1) {
+    const was = left.frame[slot];
+    const now = right.frame[slot];
+    if (was === undefined ? now !== undefined : now === undefined || !sameValue(was, now, true)) {
+      return false;
+    }
+  }
+  return sameValue(left.stamps, right.stamps, true) && sameValue(left.around, right.around, true)
+    && sameValue(left.environment, right.environment, true);
+}
+
+function sameValue(left: unknown, right: unknown, fragments: boolean): boolean {
   if (left === right) {
     if (typeof left !== "object" || left === null) {
       return typeof left !== "number" || left !== 0 || Object.is(left, right);
@@ -2756,7 +2804,7 @@ export function sameWritten(left: unknown, right: unknown): boolean {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
       return false;
     }
-    return left.every((item, index) => sameWritten(item, right[index]));
+    return left.every((item, index) => sameValue(item, right[index], fragments));
   }
   if (!isObject(left) || !isObject(right) || isFunctionReference(left) || isFunctionReference(right)) {
     return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
@@ -2765,13 +2813,13 @@ export function sameWritten(left: unknown, right: unknown): boolean {
     return isActionHandler(left) && isActionHandler(right) && sameHandler(left, right);
   }
   if (left instanceof NxFragment || right instanceof NxFragment) {
-    return false;
+    return fragments && left instanceof NxFragment && right instanceof NxFragment && sameFragment(left, right);
   }
   const keys = Object.keys(left);
   if (keys.length !== Object.keys(right).length) {
     return false;
   }
-  return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && sameWritten(left[key], right[key]));
+  return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && sameValue(left[key], right[key], fragments));
 }
 
 /**

@@ -704,6 +704,12 @@ export declare class Live implements MarkedTree {
     /** Sets the value of a cell, whoever reads it. */
     setCell(cell: CellRef, value: NxCanonicalValue): void;
     compOf(at: CompRef): Comp | undefined;
+    /**
+     * Whether computation `at` is numbered among its slot's levels: an index from {@link LEVEL} on a
+     * slot that holds levels. A slot with none numbers its own part's computations from 0 with no
+     * bound, so there an index past {@link LEVEL} is its own part's (review RF84).
+     */
+    namesLevel(at: CompRef): boolean;
     /** The place that holds computation `at`: one of its slot's levels, or the own part. */
     compPlace(at: CompRef): At;
     /** The level whose computations hold `at`, an index from {@link LEVEL}, read in one lookup of its slot. */

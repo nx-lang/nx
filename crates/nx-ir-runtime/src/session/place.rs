@@ -599,8 +599,12 @@ impl<'p> Engine<'p> {
             reads.overridden,
             reads.captured,
         );
-        if let Some(comp) = live.comp_mut(at) {
-            comp.verified = revision;
+        // A record already at the revision is not written: a held record shared by alike
+        // positions stays shared, as `Live::record` keeps it (review RF88).
+        if live.comp(at).is_some_and(|comp| comp.verified != revision) {
+            if let Some(comp) = live.comp_mut(at) {
+                comp.verified = revision;
+            }
         }
     }
 
@@ -1959,6 +1963,10 @@ impl<'p> Engine<'p> {
                 live.insert(Some(owner), Kind::Reserved)
             };
             let at = live.add_level(id, built, component.props.len() as u32);
+            // Every level cell the chain may number is below the cell bound (review RF86).
+            debug_assert!(live.level(at).is_some_and(|level| u64::from(level.cells)
+                .saturating_add(u64::from(level.cell_count))
+                <= u64::from(self.fold_bounds.cells)));
             drop(live);
             if !reserved {
                 self.number(id, owner);
@@ -2088,7 +2096,9 @@ impl<'p> Engine<'p> {
     /// declaration folds, and, when it would start a chain (its owner is no reserved slot), the
     /// chain passes none of the per-slot bounds of *References to a level*. The bounds count
     /// level 0's captures and computations from the fragment, and the rest from the
-    /// declaration's walk.
+    /// declaration's walk. A later level is checked again against the cell bound with the cells
+    /// the levels before it took and its own captures (review RF86): one that does not fit
+    /// ends the chain as the reserved slot's own part.
     fn folds(
         &self,
         machine: &Machine<'p>,
@@ -2100,12 +2110,16 @@ impl<'p> Engine<'p> {
         let Some(fold) = self.statics.fold(self.program, module, index) else {
             return false;
         };
-        let reserved = matches!(
-            self.live.borrow().get(owner).map(|slot| &slot.kind),
-            Some(Kind::Reserved)
-        );
-        if reserved {
-            return true;
+        let taken = match self.live.borrow().get(owner) {
+            Some(slot) if matches!(slot.kind, Kind::Reserved) => Some(
+                slot.levels
+                    .last()
+                    .map_or(0, |last| last.cells.saturating_add(last.cell_count)),
+            ),
+            _ => None,
+        };
+        if let Some(taken) = taken {
+            return self.fold_bounds.cells_fit(taken, captures, fold.props);
         }
         let _ = machine;
         let first = self
@@ -2116,7 +2130,7 @@ impl<'p> Engine<'p> {
             .saturating_add(2);
         let bounds = self.fold_bounds;
         u64::from(fold.levels) <= u64::from(bounds.levels)
-            && (captures as u64).saturating_add(u64::from(fold.props)) <= u64::from(bounds.cells)
+            && bounds.cells_fit(0, captures, fold.props)
             && u64::from(first).saturating_add(u64::from(fold.comps)) <= u64::from(bounds.comps)
     }
 

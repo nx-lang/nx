@@ -56,6 +56,13 @@ export class Meter {
         }
         return saved;
     }
+    /**
+     * The sites of what was counted since {@link saveCounts} gave `saved`, as {@link report} gives
+     * them: what a call that failed charged before it failed. The guarded build has none.
+     */
+    sitesSince(saved, names) {
+        return metered ? sitesSince(this.#counts, saved, names) : [];
+    }
     /** Puts back the counts {@link saveCounts} gave: a call that failed counted nothing. */
     restoreCounts(saved) {
         if (metered) {
@@ -158,6 +165,17 @@ function count(counts, at, event) {
     else {
         held.count += 1;
     }
+}
+/** The sites of what `counts` counted past `before`. */
+function sitesSince(counts, before, names) {
+    const since = new Map();
+    for (const [key, held] of counts) {
+        const count = held.count - (before.get(key)?.count ?? 0);
+        if (count > 0) {
+            since.set(key, { site: held.site, event: held.event, count });
+        }
+    }
+    return reportOf(since, names, 0, 0).sites ?? [];
 }
 function reportOf(counts, names, ops, cells) {
     const lines = Array.from(counts.values(), ({ site: at, event, count }) => {

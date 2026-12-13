@@ -28,7 +28,7 @@ import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live, ROOT, atOwn, type Census } from "./live.js";
 import { censusOf } from "./lean.js";
-import type { NxMeterReport, NxMeterSite } from "./meter.js";
+import type { NxMeterReport, NxMeterSite, SiteNames } from "./meter.js";
 import { readSessionLimits, type SessionLimits } from "./options.js";
 import { attachPlace, buildRoot } from "./place.js";
 import { callEntry, probe } from "./probe.js";
@@ -446,6 +446,8 @@ class Session<R> implements NxSession<R> {
   #epoch = 0;
   #inbound = 0;
   #fuel = 0;
+  /** What the last run that failed charged, for the metered build's `failedCall`. */
+  #failedCall: { fuel: number; sites: NxMeterSite[] } | undefined;
   #disposed = false;
   /** Whether a sink threw while it was given a call's ops: every call but `reset`, `reload` and `dispose` is then refused. */
   #broken = false;
@@ -619,17 +621,20 @@ class Session<R> implements NxSession<R> {
         evaluation.engine = engine;
         beginEnvironment(program, evaluation);
         evaluation.env.tracks = [];
-        try {
-          const value = work(engine);
-          // What the call kept, and the records it wrote, in the store's reverse indexes.
-          engine.endCall();
-          return value;
-        } finally {
-          this.#fuel = engine.meter.spent;
-        }
+        const value = work(engine);
+        // What the call kept, and the records it wrote, in the store's reverse indexes.
+        engine.endCall();
+        // Only a run that ends reports its fuel: one that fails leaves `fuelSpent` where the
+        // last one that ended left it, as Rust's does (review RF87).
+        this.#fuel = engine.meter.spent;
+        return value;
       });
     } catch (error) {
       tables.undoTo(mark);
+      if (metered && running !== undefined) {
+        // What the failed run charged, for the metered build's `failedCall`.
+        this.#failedCall = { fuel: running.meter.spent, sites: running.meter.sitesSince(saved, Session.#names(running)) };
+      }
       running?.meter.restoreCounts(saved);
       // A call that fails extended no schema and made no derivation, as Rust's drops its caches.
       if (caches !== undefined) {
@@ -1326,13 +1331,15 @@ class Session<R> implements NxSession<R> {
 
   /** The counts by site of `engine`, named by its program. */
   static #sitesOf(engine: Engine): NxMeterSite[] {
-    return engine.meter.report(
-      {
-        identity: (module) => engine.statics.order[module]!.identity,
-        declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
-      },
-      0, 0,
-    )?.sites ?? [];
+    return engine.meter.report(Session.#names(engine), 0, 0)?.sites ?? [];
+  }
+
+  /** The names of the sites of `engine`'s program. */
+  static #names(engine: Engine): SiteNames {
+    return {
+      identity: (module) => engine.statics.order[module]!.identity,
+      declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
+    };
   }
 
   dispose(): void {
@@ -1465,6 +1472,12 @@ class Session<R> implements NxSession<R> {
         session.#undisposed();
         return session.#engine.deferredRuns;
       },
+      takeFailedCall(session: Session<unknown>): { fuel: number; sites: NxMeterSite[] } | undefined {
+        session.#undisposed();
+        const failed = session.#failedCall;
+        session.#failedCall = undefined;
+        return failed;
+      },
       identity(session: Session<unknown>): NxSessionIdentity {
         session.#undisposed();
         const live = session.#now.live;
@@ -1533,6 +1546,13 @@ export const sessionInternals = metered
     census: (session: NxSession<unknown>): Census => Session.internals!.census(session as Session<unknown>),
     /** How many runs the session's engine deferred and charged with none made (part C3). */
     deferredRuns: (session: NxSession<unknown>): number => Session.internals!.deferredRuns(session as Session<unknown>),
+    /**
+     * The fuel and the meter sites the session's last run that failed charged before it failed,
+     * which the session itself reports nothing of; `undefined` when none failed since the last
+     * take. Test-only, as Rust's `Session::take_failed_call` (review RF89).
+     */
+    takeFailedCall: (session: NxSession<unknown>): { fuel: number; sites: NxMeterSite[] } | undefined =>
+      Session.internals!.takeFailedCall(session as Session<unknown>),
     identity: (session: NxSession<unknown>): NxSessionIdentity => Session.internals!.identity(session as Session<unknown>),
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,

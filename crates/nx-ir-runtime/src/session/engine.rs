@@ -104,6 +104,21 @@ pub(crate) struct FoldBounds {
     pub comps: u32,
 }
 
+impl FoldBounds {
+    /// Whether a level whose chain has taken `taken` level cells before it, and whose `Made`
+    /// captures `captures` slots, fits the cell bound with the `props` its declaration and the
+    /// declarations after it declare: what the chain's level cells can still number (review
+    /// RF86). Level 0 has taken none; a later level counts what the levels before it took,
+    /// captures included, so a later level whose fragment a run made, which keeps its captures
+    /// as level cells, is counted as level 0's are.
+    pub(crate) fn cells_fit(self, taken: u32, captures: usize, props: u32) -> bool {
+        u64::from(taken)
+            .saturating_add(captures as u64)
+            .saturating_add(u64::from(props))
+            <= u64::from(self.cells)
+    }
+}
+
 impl Default for FoldBounds {
     fn default() -> FoldBounds {
         FoldBounds {

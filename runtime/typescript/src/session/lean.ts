@@ -20,7 +20,7 @@ import { NX_IR_NONE, admitsEmpty, fail, nodeKinds, type PreparedDeclaration } fr
 import type { LinkedModule } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, type Sv } from "./commit.js";
-import { Class, internal, onlyHole, sameWritten, type Engine, type HoleInfo, type PropHoles, type Reads, type StreamInfo } from "./engine.js";
+import { Class, internal, onlyHole, sameData, sameWritten, type Engine, type HoleInfo, type PropHoles, type Reads, type StreamInfo } from "./engine.js";
 import { carry, keptMade, listOps, release, type Change } from "./flush.js";
 import { compRef } from "./journal.js";
 import {
@@ -610,7 +610,7 @@ export function rerunEntry(engine: Engine, id: Id, info: StreamInfo, entry: numb
   const newCount = next === undefined ? 0 : 1;
   // A branch that changes rebuilds what the old one held: the if block's one splice, when either holds an item.
   const branched = !sameBranches(old.branches, run.branches);
-  const same = old.placed === undefined ? next === undefined : next !== undefined && !branched && sameWritten(old.value, next);
+  const same = old.placed === undefined ? next === undefined : next !== undefined && !branched && sameData(old.value, next);
   let placed = old.placed;
   let value = old.value;
   let change: Change | undefined;

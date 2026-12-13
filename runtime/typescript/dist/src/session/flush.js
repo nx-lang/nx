@@ -7,7 +7,7 @@
 import { NxFragment } from "../evaluate.js";
 import { fail } from "../image.js";
 import { eachString } from "./commit.js";
-import { internal, sameWritten } from "./engine.js";
+import { internal, sameData } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted } from "./journal.js";
@@ -44,7 +44,7 @@ export function write(engine, cell, value) {
     if (held === undefined) {
         return internal("A cell of the live tree is gone.");
     }
-    if (sameWritten(held.value, value)) {
+    if (sameData(held.value, value)) {
         return false;
     }
     const old = held.value;
@@ -104,7 +104,7 @@ function runsToSame(engine, reader, cell, old, now) {
     // the positions were slots of their own (D10, *TypeScript's deferral*).
     const running = live.running === id ? live.runningLevel : undefined;
     const index = compIndex(reader);
-    if (index >= LEVEL) {
+    if (index >= LEVEL && slot.levels !== undefined) {
         // A level's prop computation, by its index among the level's.
         const level = live.levelOfComp(reader);
         return (level !== undefined &&
@@ -283,7 +283,7 @@ export function chargeDeferred(engine) {
 function deferredSite(engine, at) {
     const live = engine.live;
     const slot = live.get(compSlot(at));
-    if (compIndex(at) >= LEVEL) {
+    if (live.namesLevel(at)) {
         const level = live.levelOfComp(at);
         const made = level?.made;
         if (level === undefined || made === undefined) {
@@ -634,7 +634,7 @@ function rerunPlain(engine, id, info, index) {
         }
         const now = values[src.at];
         const was = old[src.at];
-        if (now === undefined ? was === undefined : was !== undefined && sameWritten(was, now)) {
+        if (now === undefined ? was === undefined : was !== undefined && sameData(was, now)) {
             return;
         }
         const block = live.instance(id)?.holes[hole];
@@ -703,7 +703,7 @@ function rerunBlock(engine, id) {
                 const entry = runOverride(engine, id, index);
                 const now = live.block(id).content;
                 const held = now.kind === "provide" ? now.entries[index]?.[0] : undefined;
-                if (held !== undefined && sameWritten(held, entry)) {
+                if (held !== undefined && sameData(held, entry)) {
                     continue;
                 }
                 setEntry(engine, id, index, [entry]);
@@ -990,22 +990,26 @@ export function carry(engine, id, fragment) {
         }
     });
     const made = live.madeAt(id);
-    const sameStamps = sameWritten(made.stamps, fragment.stamps) && sameWritten(made.environment, fragment.environment);
-    const sameAround = sameWritten(made.around, fragment.around);
+    const sameStamps = sameData(made.stamps, fragment.stamps) && sameData(made.environment, fragment.environment);
+    const sameAround = sameData(made.around, fragment.around);
     if (sameStamps && sameAround) {
         return;
     }
-    const now = { ...made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
+    // The new `Made` is built from the writable part's: the barrier copied its capture cells, which
+    // the `Made` read above may still share with the tree this one was forked from (review RF82).
     if (isLevel(id)) {
-        live.writableLevel(id).made = now;
+        const level = live.writableLevel(id);
+        level.made = { ...level.made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
     }
     else {
         const slot = live.get(atId(id));
         if (slot?.kind === "instance") {
-            live.writableInstance(atId(id)).made = now;
+            const instance = live.writableInstance(atId(id));
+            instance.made = { ...instance.made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
         }
         else if (slot?.kind === "component") {
-            live.writableComponent(atId(id)).made = now;
+            const component = live.writableComponent(atId(id));
+            component.made = { ...component.made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
         }
     }
     if (!sameStamps) {
@@ -1076,7 +1080,7 @@ export function reconcile(engine, id, ctx, given, listed) {
     if (sinkOf(engine, id).k === "value") {
         while (old.length > 0 && values.length > 0) {
             const was = old[old.length - 1];
-            if (was.placed.kind !== "inline" || !sameWritten(was.value, values[values.length - 1])) {
+            if (was.placed.kind !== "inline" || !sameData(was.value, values[values.length - 1])) {
                 break;
             }
             tail.push(old.pop());
@@ -1099,7 +1103,7 @@ export function reconcile(engine, id, ctx, given, listed) {
             items.push({ value, placed: was.placed });
             continue;
         }
-        if (sameWritten(was.value, value)) {
+        if (sameData(was.value, value)) {
             offset += placedLen(engine, was.placed);
             items.push(was);
             continue;

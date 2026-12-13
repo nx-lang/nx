@@ -228,6 +228,15 @@ export interface FoldBounds {
     readonly cells: number;
     readonly comps: number;
 }
+/**
+ * Whether a level whose chain has taken `taken` level cells before it, and whose `Made` captures
+ * `captures` slots, fits the cell bound with the `props` its declaration and the declarations after
+ * it declare: what the chain's level cells can still number (review RF86). Level 0 has taken none;
+ * a later level counts what the levels before it took, captures included, so a later level whose
+ * fragment a run made, which keeps its captures as level cells, is counted as level 0's are. Rust's
+ * `FoldBounds::cells_fit` is this test.
+ */
+export declare function cellsFit(bounds: FoldBounds, taken: number, captures: number, props: number): boolean;
 /** The bounds of every build. */
 export declare const FOLD_BOUNDS: FoldBounds;
 /**
@@ -582,7 +591,15 @@ export interface Framed {
 export declare function frameOf(live: Live, scope: ScopeRef): Framed;
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
- * NaN the same as nothing.
+ * NaN the same as nothing. A fragment is the same as nothing: see {@link sameData}.
  */
 export declare function sameWritten(left: unknown, right: unknown): boolean;
+/**
+ * Whether two values the session compares, a cell's, an item's, a stamp's or an override's, are the
+ * same: as {@link sameWritten}, with a fragment inside either compared with what the other holds
+ * at the same place as *the same fragment* (review RF85): the same template of the same module, made
+ * by the same construction in the same scope, with equal captures by slot, and equal stamped
+ * overrides, around and data environment. Rust's `Engine::same` is this test.
+ */
+export declare function sameData(left: unknown, right: unknown): boolean;
 export { evalNode };

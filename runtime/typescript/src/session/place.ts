@@ -15,13 +15,13 @@ import type { LinkedModule } from "../link.js";
 import { finishProp, irBodies, normalized, type Body, type Looped } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue, type Sv } from "./commit.js";
 import {
-  Class, internal, nested, onlyHole, sameWritten, type Engine, type PropHoles, type StreamInfo,
+  Class, cellsFit, internal, nested, onlyHole, sameData, type Engine, type PropHoles, type StreamInfo,
 } from "./engine.js";
 import { compRef } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
 import {
   BODY, CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, cellRef,
-  depthOf, environmentOf, environmentUnder, isLevel, levelOf, newCell, scopeAt, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
+  depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, scopeAt, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
   type FieldRef, type InstanceSlot, type Item, type Made, type Placed, type Plain, type ScopeRef,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
@@ -1369,6 +1369,13 @@ function newComponent(
       kind: "reserved",
     });
     at = live.addLevel(id, made ?? internal("A level has no construction."), engine.statics.levelInfo(linked, declaration, ns));
+    // Every level cell the chain may number is below the cell bound (review RF86).
+    if (metered) {
+      const level = live.level(at)!;
+      if (level.cells + level.cellCount > engine.foldBounds.cells) {
+        internal("A level's cells pass the cell bound.");
+      }
+    }
     if (!reserved) {
       number(engine, id, owner);
     }
@@ -1391,7 +1398,10 @@ function newComponent(
  * Whether a placement of component `declaration` of `linked` from `fragment` under `owner` folds
  * (D10): its declaration folds, and, when it would start a chain (its owner is no reserved slot),
  * the chain passes none of the per-slot bounds of *References to a level*. The bounds count level
- * 0's captures and computations from the fragment, and the rest from the declaration's walk.
+ * 0's captures and computations from the fragment, and the rest from the declaration's walk. A
+ * later level is checked again against the cell bound with the cells the levels before it took and
+ * its own captures (review RF86): one that does not fit ends the chain as the reserved slot's own
+ * part.
  */
 function folds(
   engine: Engine, owner: Id, linked: LinkedModule, declaration: PreparedDeclaration, fragment: Pick<NxFragment, "linked" | "template" | "tnode">,
@@ -1401,12 +1411,15 @@ function folds(
   if (fold === undefined) {
     return false;
   }
-  if (engine.live.get(owner)?.kind === "reserved") {
-    return true;
+  const reserved = engine.live.get(owner);
+  if (reserved?.kind === "reserved") {
+    const count = levelCount(reserved);
+    const last = count === 0 ? undefined : levelAt(reserved, count - 1);
+    return cellsFit(engine.foldBounds, last === undefined ? 0 : last.cells + last.cellCount, captures, fold.props);
   }
   const first = (engine.statics.template(engine.module(fragment.linked), fragment.template)?.nodes[fragment.tnode]?.holeCount ?? 0) + 2;
   const bounds = engine.foldBounds;
-  return fold.levels <= bounds.levels && captures + fold.props <= bounds.cells && first + fold.comps <= bounds.comps;
+  return fold.levels <= bounds.levels && cellsFit(bounds, 0, captures, fold.props) && first + fold.comps <= bounds.comps;
 }
 
 /** The aliases of a component instance that has none: never written. */
@@ -1701,7 +1714,7 @@ export function setProps(engine: Engine, id: At, descriptor: Record<string, NxCa
   });
   const old = written.carried;
   written.carried = entries;
-  if (!first && !sameWritten(old, entries)) {
+  if (!first && !sameData(old, entries)) {
     engine.markEntries(id, old, entries, false);
   }
 }
