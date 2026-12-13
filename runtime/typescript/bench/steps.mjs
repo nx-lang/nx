@@ -94,8 +94,8 @@ async function parent() {
   writeFileSync(options.json, `${JSON.stringify(report, null, 2)}\n`);
   const names = Object.keys(report.apps);
   const head = ["step", ...names.flatMap((name) => [`${name} warm`, `${name} cold`])];
-  const rows = [["create 1k", "create"], ["replace 1k", "replace"], ["update", "update"], ["append 1k", "append"], ["clear", "clear"], ["create 10k", "create10k"]].map(
-    ([label, key]) => [label, ...names.flatMap((name) => [report.apps[name].warm[key], report.apps[name].cold[key]].map((s) => `${s.min} (${s.median})`))],
+  const rows = [["create 1k", "create"], ["replace 1k", "replace"], ["update", "update"], ["select", "select"], ["append 1k", "append"], ["clear", "clear"], ["create 10k", "create10k"]].map(
+    ([label, key]) => [label, ...names.flatMap((name) => [report.apps[name].warm[key], report.apps[name].cold[key]].map((s) => (s === undefined ? "" : `${s.min} (${s.median})`)))],
   );
   rows.push(["heap, 1k rows", ...names.flatMap((name) => [`${(report.apps[name].heap.session1kKB / 1024).toFixed(2)} MB`, ""])]);
   console.log(`ms, least (median); ${options.rounds} warm rounds, ${options["cold-rounds"]} cold (--no-opt --no-maglev)`);
@@ -169,10 +169,21 @@ async function child({ image, rounds, heap, census }) {
     };
     const live = session.startSession(program, { root: "Main", sink });
     // The `Command` buttons in source order: run, runlots, add, update, clear, swaprows.
-    const [run, runlots, add, update, clear] = handlers.filter((h) => String(h.action).includes("Clicked"));
+    const [run, runlots, add, update, clear] = handlers.filter((h) => String(h.action).includes("Clicked") && !String(h.action).includes("RowClicked"));
+    // The `DataTable`'s row click, which selects a row when `remove` is false.
+    const rowClicked = handlers.find((h) => String(h.action).includes("RowClicked"));
+    let created = 0;
     const act = (h, count) => {
       const { first, labels } = count === 0 ? { first: 0, labels: [] } : buildLabels(count);
+      if (count > 0) {
+        created = first;
+      }
       live.dispatchActions([{ token: h.token, action: { $type: h.action, first, labels } }]);
+      live.flush();
+    };
+    // Selects the row `offset` rows from the first one the last create made.
+    const select = (offset) => {
+      live.dispatchActions([{ token: rowClicked.token, action: { $type: rowClicked.action, id: created + offset, remove: false } }]);
       live.flush();
     };
     return {
@@ -182,10 +193,11 @@ async function child({ image, rounds, heap, census }) {
       update: () => act(update, 0),
       clear: () => act(clear, 0),
       lots: () => act(runlots, 10000),
+      select: rowClicked === undefined ? undefined : select,
     };
   }
 
-  const steps = { create: [], replace: [], update: [], append: [], clear: [], create10k: [] };
+  const steps = { create: [], replace: [], update: [], select: [], append: [], clear: [], create10k: [] };
   const time = (key, fn) => {
     const t = performance.now();
     fn();
@@ -196,6 +208,11 @@ async function child({ image, rounds, heap, census }) {
     time("create", app.create);
     time("replace", app.create);
     time("update", app.update);
+    if (app.select !== undefined) {
+      // Two selections, so that the second moves the selection from one row to another.
+      app.select(4);
+      time("select", () => app.select(9));
+    }
     time("append", app.append);
     time("clear", app.clear);
     if (r % 4 === 0) {
@@ -205,6 +222,9 @@ async function child({ image, rounds, heap, census }) {
   }
   const out = { steps: {} };
   for (const [key, samples] of Object.entries(steps)) {
+    if (samples.length === 0) {
+      continue;
+    }
     const sorted = [...samples].sort((a, b) => a - b);
     out.steps[key] = { min: +sorted[0].toFixed(2), median: +sorted[sorted.length >> 1].toFixed(2) };
   }

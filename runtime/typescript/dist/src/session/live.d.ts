@@ -656,6 +656,8 @@ export declare class Live implements MarkedTree {
     compOf(at: CompRef): Comp | undefined;
     /** The place that holds computation `at`: one of its slot's levels, or the own part. */
     compPlace(at: CompRef): At;
+    /** The level whose computations hold `at`, an index from {@link LEVEL}, read in one lookup of its slot. */
+    levelOfComp(at: CompRef): LevelSlot | undefined;
     /**
      * How many items of the stream the content at a block position is: a block's, a held template
      * instance's one node, or a held component's body's. The levels of a slot add nothing: every

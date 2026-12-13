@@ -124,7 +124,7 @@ function runsToSame(engine: Engine, reader: CompRef, cell: CellRef, old: NxCanon
   const index = compIndex(reader);
   if (index >= LEVEL) {
     // A level's prop computation, by its index among the level's.
-    const level = live.level(live.compPlace(reader));
+    const level = live.levelOfComp(reader);
     return level !== undefined && propRunsToSame(engine, level, index - LEVEL - level.comps, cell, old, now);
   }
   switch (slot.kind) {
@@ -306,13 +306,19 @@ function deferredSite(engine: Engine, at: CompRef): Site | undefined {
   const live = engine.live;
   const slot = live.get(compSlot(at));
   if (compIndex(at) >= LEVEL) {
-    const level = live.level(live.compPlace(at));
+    const level = live.levelOfComp(at);
     const made = level?.made;
-    const holes = made === undefined ? "whole" : engine.propsOf(made.linked, made.template, made.tnode, made.node);
-    if (level === undefined || made === undefined || holes === "whole") {
+    if (level === undefined || made === undefined) {
       return internal("A computation owed a run is gone.");
     }
-    return metered ? holeSite(made.module, made.template, holes.first + compIndex(at) - LEVEL - level.comps) : NO_SITE;
+    if (!metered) {
+      return NO_SITE;
+    }
+    const holes = engine.propsOf(made.linked, made.template, made.tnode, made.node);
+    if (holes === "whole") {
+      return internal("A computation owed a run is gone.");
+    }
+    return holeSite(made.module, made.template, holes.first + compIndex(at) - LEVEL - level.comps);
   }
   switch (slot?.kind) {
     case "block":

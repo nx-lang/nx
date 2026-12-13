@@ -820,16 +820,8 @@ export class Live {
                 return slot.kind === "row" ? slot.index : undefined;
             case CellKind.param:
                 return slot.kind === "realized" ? slot.args[cellIndex(cell)]?.[1] : undefined;
-            case CellKind.level: {
-                const n = cellIndex(cell);
-                const level = levelCell(slot, n);
-                if (level === undefined) {
-                    return undefined;
-                }
-                const at = n - level.cells;
-                const captures = level.made === undefined ? NO_CAPTURES : level.made.captures;
-                return at < captures.length ? captures[at][1] : level.props[at - captures.length];
-            }
+            case CellKind.level:
+                return levelCellOf(slot, cellIndex(cell));
             default:
                 return this.#cells(slot, kind)?.[cellIndex(cell)];
         }
@@ -964,9 +956,39 @@ export class Live {
         if (index < LEVEL) {
             return atOwn(id);
         }
-        const slot = this.#slots.get(id);
-        const level = slot === undefined ? undefined : levelComp(slot, index - LEVEL);
-        return level === undefined ? atOwn(id) : atLevel(id, levelIndex(slot, level));
+        const levels = this.#slots.get(id)?.levels;
+        if (levels === undefined) {
+            return atOwn(id);
+        }
+        const n = index - LEVEL;
+        if (!Array.isArray(levels)) {
+            const level = levels;
+            return n >= level.comps && n < level.comps + levelComps(level) ? atLevel(id, 0) : atOwn(id);
+        }
+        for (let k = 0; k < levels.length; k += 1) {
+            const level = levels[k];
+            if (n >= level.comps && n < level.comps + levelComps(level)) {
+                return atLevel(id, k);
+            }
+        }
+        return atOwn(id);
+    }
+    /** The level whose computations hold `at`, an index from {@link LEVEL}, read in one lookup of its slot. */
+    levelOfComp(at) {
+        const slot = this.#slots.get(compSlot(at));
+        if (slot === undefined) {
+            return undefined;
+        }
+        const levels = slot.levels;
+        if (levels === undefined) {
+            return undefined;
+        }
+        const n = compIndex(at) - LEVEL;
+        if (!Array.isArray(levels)) {
+            const level = levels;
+            return n >= level.comps && n < level.comps + levelComps(level) ? level : undefined;
+        }
+        return levelComp(slot, n);
     }
     /**
      * How many items of the stream the content at a block position is: a block's, a held template
@@ -1300,6 +1322,16 @@ function levelComp(slot, n) {
     return undefined;
 }
 const NO_CAPTURES = [];
+/** Level cell `n` of `slot`: a capture of the level that holds it, then its declared props. Kept out of {@link Live.cell}, so that the reads of the other kinds stay small. */
+function levelCellOf(slot, n) {
+    const level = levelCell(slot, n);
+    if (level === undefined) {
+        return undefined;
+    }
+    const at = n - level.cells;
+    const captures = level.made === undefined ? NO_CAPTURES : level.made.captures;
+    return at < captures.length ? captures[at][1] : level.props[at - captures.length];
+}
 /** Whether `body`, the body of slot `id`, is what a walk up came from, `below`: a child, and not a level of the slot. */
 function bodyOf(body, below, id) {
     return body === atId(below) && atId(below) !== id;
