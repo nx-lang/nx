@@ -82,25 +82,27 @@ be known before any prop of the placement runs. A target that fails SHALL fail w
 a placement slot, when its construction is placed.
 
 A declaration whose walk ends at an own part with `0x80000` computations or more (the first index
-of a level's computations), counted from the program as the own part's hole computations, value
-entries and held record, prop computations or whole evaluation, fixed group and held record, or
-block computations, SHALL NOT fold
-either; this SHALL be decided with the fold, when the program is prepared, in every build, and SHALL never fail a program.
+of a level's computations), counted from the program by an upper bound both runtimes share (twice
+a template-instance end's IR hole count plus one, a stateful component end's tnode IR hole count
+plus two, one for a block end or one plus a provide's overrides, and none for an unresolved,
+abstract or bodyless target), SHALL NOT fold either; this SHALL be decided with the fold, once per
+declaration from the image alone, in every build, and SHALL never fail a program.
 
 An expanded placement SHALL keep its slot only when its declaration does not fold, when it is a
 stateless root entrypoint, when it is a descriptor in data, since those two are made from no
 fragment, or when it is the outer placement of a chain that would take its slot past a per-slot
 bound on the references that name a level: more than `0xFF` levels, `0x10000` level cells or
 `0x80000` level computations. Both runtimes SHALL apply the same bounds, decided for the whole
-chain before its slot is reserved, from sums each folding declaration stores for its walk when the
-program is prepared and the counts of level 0 at the placement, so that the test walks no chain.
+chain before its slot is reserved, from sums each folding declaration keeps for its walk, computed
+once with its fold, and the counts of level 0 at the placement, so that the test walks no chain.
 The level cells SHALL be counted as level 0's captures and, for every level, the props its
 declaration declares, aliases included, an upper bound that decides no alias, so that a
 declaration's test does not depend on which of its props a site makes aliases. The level
-computations SHALL count, for every level, its held record when its position is held, every prop
-hole computation of its construction's tnode (an alias's and a default's included, so that this
-count too decides no alias) or its one whole evaluation, and its fixed group when its construction
-has fixed nodes.
+computations SHALL count, for every level, its construction tnode's IR hole count plus two (a held
+record and a fixed group, whether or not the level has them), for level 0 at the placement's tnode
+and for every later level at the body node before it: an upper bound that decides no alias, held
+position or fixed node, so that a chain of two levels of one hole each, such as `Chained`'s, counts
+six.
 The test SHALL never be made inside a chain. The placement that the body of a kept slot makes
 (a stateless root's, a descriptor's, or the outer placement's past a bound) SHALL fold or not by
 its own declaration and, when its declaration folds, by its own bound test as the outer placement
@@ -132,24 +134,27 @@ outer position or the body position above it holds it directly, that held positi
 provide scopes around it. The outermost level SHALL keep its fragment's `Made`. A level's scopes,
 cells, computations and environment source SHALL be named by its slot and its index on the slot,
 within the width each reference has today, and no reference to a level SHALL name a cell, scope,
-computation or source of the slot's own part. Every other level,
-and an own part that is a template instance of an element or external component or a component
-instance, SHALL have the creating scope of the level above's body, with no captures, no stamps and
-an empty around, as a component's body position gives today. An own part that is a template
+computation or source of the slot's own part. Every other level whose fragment was made with no
+run, and an own part that is a template instance of an element or external component or a
+component instance, SHALL have the creating scope of the level above's body, with no captures, no
+stamps and an empty around, as a component's body position gives today, through a `Made` derived
+once per declaration and namespace; a level whose fragment a run or a forcing made SHALL keep a
+`Made` of its own, as the outermost does, whose captures are level cells of that level. An own part that is a template
 instance of a record or union case SHALL keep the environment it was made in, as a data fragment's
-instance does. Each prop SHALL be a *prop entry* of the level, holding the prop's value, its
-readers and, for a prop computation, a default or an items hole's part, that computation. An alias
-SHALL be no entry. A prop entry SHALL keep the equality cutoff, and each run of its computation
-SHALL be one hole run at the prop's hole site. When the level's construction has static entries or
+instance does. Each prop SHALL be a cell of the level, with its readers, and a prop computation,
+a default or an items hole's part a computation of the level, as a placement slot's props and
+computations were; an alias SHALL read the cell it aliases and keep an empty placeholder cell,
+which takes a level cell number. A prop SHALL keep the equality cutoff, and each run of its
+computation SHALL be one hole run at the prop's hole site. When the level's construction has static entries or
 inline child constructions, the level SHALL hold one *fixed group* computation, as a placement
 slot does: it SHALL evaluate those nodes in the level's fragment scope, the one that reads its
 captures, record what it reads, hold
 one value per node and be charged no hole run; a prop whose parts include a fixed part SHALL take
 those values from it, and when it reruns every such prop SHALL be recombined from its parts and
-written to its entry with the equality cutoff, as a placement slot's props were. A whole
+written to its cell with the equality cutoff, as a placement slot's props were. A whole
 evaluation SHALL be charged one hole run for each IR hole of its tnode, as today. Only a level
 SHALL have aliases: a component instance end, which declares state, SHALL take none, and a prop of
-its construction that reads a level's entry SHALL stay a prop computation that writes the
+its construction that reads a level's prop cell SHALL stay a prop computation that writes the
 component instance's own prop cell.
 
 Each level SHALL be an environment source of its own, with its own watchers, standing where its
@@ -224,7 +229,7 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   and 1,000 rows
 - **THEN** the session SHALL hold no component instance and no placement slot for any row. Each
   row SHALL hold its `tr` instance directly, with the `RowView` placement folded into it as its one
-  level, `row` an alias of the row's item cell, and `selected` a prop entry with a computation
+  level, `row` an alias of the row's item cell, and `selected` a prop cell with a computation
 - **AND** a selection change SHALL charge the 1,000 `selected` prop runs and the `class` value
   entries of the two rows whose `selected` changed, and write two `SET` ops
 
@@ -309,7 +314,7 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   write the `Counter`'s prop cell as it did below a placement slot
 - **AND** `step={step}` SHALL be no alias of the `Counter`, which declares state: each change of
   `step` SHALL run the `Counter`'s `step` prop computation once, charged one hole run, reading the
-  `Frame` level's `step` (its entry, or its alias source) and writing the `Counter`'s own prop cell, and the fuel and meter counts
+  `Frame` level's `step` (its cell, or its alias source) and writing the `Counter`'s own prop cell, and the fuel and meter counts
   SHALL be those of the placement slot
 - **AND** after the reload the `Counter` SHALL hold `3`, its reload path SHALL be
   `Page#0/Frame#0/Counter#0`, and the report's lists SHALL be empty
@@ -458,14 +463,17 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   level on the `td` instance, the census SHALL count one in `placements` and one in `folded`, and
   the batch, the identity path of the `td` and every count SHALL be those of the unbounded build
 - **AND** with the level-cell bound lowered instead, and in another run the level-computation
-  bound, each just below what the chain counts, the outer placement SHALL keep its slot in the
-  same way, and each just at what it counts, the chain SHALL fold whole
+  bound, each just below what the chain counts (two level cells and six level computations), the
+  outer placement SHALL keep its slot in the same way, and each just at what it counts, the chain
+  SHALL fold whole
+- **AND** under lowered bounds a kept outer slot over a folded chain SHALL give the batches and
+  counts of the unbounded build through prop writes, row moves, branch switches, drops and a
+  reload that splits a chain
 - **AND** a declaration placed at two sites that make different props aliases (`Badge` in `Shown`,
   with one alias, and in `Spread`, evaluated whole, with none) SHALL be counted the same at both
   sites, by its declared props, and so fold or keep its slot alike under the same lowered
-  level-cell bound; its level computations differ between the two sites (a held record and every
-  prop hole under `Shown`, one whole evaluation under `Spread`), so the level-computation bound
-  is not tested across them
+  level-cell bound; the level-computation bound counts each site's construction tnode's IR holes,
+  which a site's props decide, so it is not tested across them
 
 #### Scenario: Enumerations by path list every level
 - **WHEN** a page places a folded `Cards` whose body places a folded `Card` over an external
@@ -483,7 +491,7 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   inline construction of the `Wrap` construction's fixed group that reads `n`, the host dispatches
   `Next` and then the `Wrap` row's `Picked`
 - **THEN** the `Wrap` level's fixed group SHALL record its read of `n` and run again on `Next`,
-  charged no hole run, and `Wrap`'s `row` entry SHALL be recombined from it and written with the
+  charged no hole run, and `Wrap`'s `row` prop SHALL be recombined from it and written with the
   equality cutoff
 - **AND** the displayed row, the `Picked` payload the page's handler receives, and the fuel and
   meter counts SHALL be those of the placement slot
@@ -491,10 +499,12 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 #### Scenario: A deferred exact read of a level
 - **WHEN** an outer level's prop write changes a cell that an exact read in an inner level of the
   same slot reads (a prop computation `selected={id == chosen}` of the inner level over the outer's
-  `chosen` entry) and the read gives the value it holds, with TypeScript's deferral on and, in
+  `chosen` prop) and the read gives the value it holds, with TypeScript's deferral on and, in
   another run, off
 - **THEN** with deferral on the inner read SHALL be deferred, though its slot is the one running,
   and its owed run SHALL be charged at the inner level's prop hole site
+- **AND** an exact read of the end slot's own part over a level's prop computation (a row's `tr`
+  class over its level's `sel={sel + 0}`) SHALL be deferred alike while the level runs
 - **AND** the batch, the fuel and the meter counts SHALL be the same with deferral on and off, and
   those of the placement slots
 
@@ -507,7 +517,7 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 #### Scenario: A default that reads an earlier prop
 - **WHEN** a folded `Chip` declares `label:string` and a `title:string` whose default reads
   `label`, and is placed with `label` only, which then changes
-- **THEN** `title`'s default SHALL run after `label`'s entry is written and read the new `label`,
+- **THEN** `title`'s default SHALL run after `label`'s cell is written and read the new `label`,
   as it did with `Chip` as a placement slot
 
 #### Scenario: A body that changes from an element to an `if` across a reload, and back
@@ -529,7 +539,7 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 
 #### Scenario: A folded placement is dropped with its row
 - **WHEN** a row of the `RowView` page is removed
-- **THEN** its `tr` instance SHALL be dropped with its level, prop entries and computations, its
+- **THEN** its `tr` instance SHALL be dropped with its level, prop cells and computations, its
   handler tokens SHALL be retired, and `folded` and `instances` SHALL each fall by one
 - **AND** the batch SHALL be the one the session wrote with `RowView` as a placement slot
 - **AND** a row whose body is a folded `Frame` over a `Counter` SHALL drop the `Counter`'s state,

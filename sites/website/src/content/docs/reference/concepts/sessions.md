@@ -249,13 +249,19 @@ placing the next, folds into one slot, with a level for each. A prop passed stra
 as `text={title}` below, is read from the cell it names, with no computation of its own. Any other
 prop, such as `selected={row.id == selected}`, is still computed: once per change of what it reads,
 and what reads the prop runs again only when its value changed. So a row written as a component
-costs about what the same markup written inline costs, and a page can be split into small
-components without paying much for each one.
+adds no slot and no instance to the tree, and costs less than it did before stateless components
+were folded, but it still costs more than the same markup written inline: the level keeps the
+component's props, handlers and the fragment it was placed from. On the TypeScript session's steps
+bench (`runtime/typescript/bench/steps.mjs`, Node), creating 1,000 rows written as a stateless
+`RowView` takes about 9.9 ms against 7.2 ms inline, and the session holds about 2.6 MB against
+1.9 MB.
 
 A few stateless components still keep a slot of their own, a *placement*: the root of a session
-when it is a stateless component, one placed from a descriptor held in data, and the declarations
-on a cycle of components that place each other (or whose chain ends at a stateful component with
-more computations than one slot counts). What they place folds as usual.
+when it is a stateless component, one placed from a descriptor held in data, the declarations on a
+cycle of components that place each other, a declaration whose chain ends at a body with more
+computations than one slot can number beside its levels, and the outer component of a chain that
+would put more levels, level cells or level computations on one slot than a slot can name (255,
+65,536 and 524,288). No ordinary program comes near the last two. What they place folds as usual.
 
 ```nx
 component <Label text:string /> = {

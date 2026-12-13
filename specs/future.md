@@ -2512,3 +2512,14 @@ previewer, the VS Code extension and the fiddle's console.
   template is the program's, and a limit may be either.
 - Privacy of values. A message can quote a value of the program's data, which a log that leaves
   the device must not carry without the host's say.
+
+## A Steps Bench For The Rust Session Engine
+
+`add-lean-live-tree` (task 5.11a) asked for a selection, an update of every row's prop and a flush
+that rewrites many leaf blocks to be timed in Rust's own engine-steps benches, and for the bytes a
+slot's shell takes and the heap per row, before and after the fold. `nx-ir-runtime` has no such
+bench: its tests count fuel and meter events, which no fold moves, and the TypeScript session's
+`runtime/typescript/bench/steps.mjs` is the only steps bench. A Rust counterpart would start
+`Session`s over the same jfb apps (`inline`, `rowview`, `rowprop`), time each step with
+`criterion` or a plain loop, and read the heap from a counting allocator, so that a change to the
+live tree in Rust is measured as one in TypeScript is.

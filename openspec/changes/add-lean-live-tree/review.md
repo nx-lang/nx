@@ -2473,7 +2473,7 @@ gaps in the tests and in *As built*.
 
 ## New Findings Discovered During 2026-12-13 13:20 Review
 
-### 🔴 Open - RF70 TypeScript no longer defers an exact read in the slot a level runs in, and a prop update of every row is about a quarter slower
+### 🟡 Fixed - RF70 TypeScript no longer defers an exact read in the slot a level runs in, and a prop update of every row is about a quarter slower
 - **Severity:** Medium
 - **Confidence:** High on the code and on the direction of the measurement; Medium on its size
   (one container, least of 300 flushes, three runs of each build)
@@ -2508,8 +2508,22 @@ gaps in the tests and in *As built*.
   deviation 4, and record the cost. Either way add the page above (a prop computation whose value
   changes for every row, read by an exact read in the body) to `steps.mjs`, and find the other
   half of the loss before the Mac gate.
+- **Fix:** Built the guard D10 gives: `Live.runningLevel` beside `live.running`, set by `rerun` per level
+  and `-1` for the own part, so `runsToSame` refuses only a reader in the running position
+  (`flush.ts`). The other half of the loss was the own part's scan of a visited row whose reads
+  were all deferred: the tables now keep the slots whose own part may hold a mark
+  (`Journaled.#ownMarked`, a superset kept by `mark` and undo, cleared after the own part ran), and
+  `rerun`, the entries loop and `holdsMark` skip an own part not in it. The metered build gains
+  `$session.setDeferral` and `$session.deferredRuns`; `session-api.test.mjs` runs
+  `lean-live-tree-cases`' `Deferring` (inner level over an outer prop computation) and `Deep` (the
+  `tr` over its level's prop computation) with deferral on and off: same batches, fuel and meter,
+  4 and 3 runs deferred on, none off; with either half of the slot-wide guard put back it fails.
+  `bench/steps.mjs` gains `rowprop` (this page) and `steps-rowchain.nx`. Measured fresh: the
+  review's probe (2,000 rows, 300 selections, least) is 11.39/12.25 ms before, 13.30/13.76 as
+  built, 11.31/11.58 after; `steps.mjs` `rowprop` select 5.69 / 7.35 / 6.08 ms warm and 28.98 /
+  37.84 / 32.01 cold. No golden moved. *As built* part 11; commit `906bab7d`.
 
-### 🔴 Open - RF71 The delta spec and the ticked tasks still state parts of D10 that were not built
+### 🟡 Fixed - RF71 The delta spec and the ticked tasks still state parts of D10 that were not built
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** *As built* parts 8 to 10 record the deviations, but `design.md` D10,
@@ -2546,8 +2560,19 @@ gaps in the tests and in *As built*.
   uses (`hole_count + 2` per level, and the end test's bounds), and drop "when the program is
   prepared"; in D10 mark each superseded paragraph with a pointer to its deviation; in the tasks,
   untick or reword 5.2, 5.3 and 5.8 where they name what was not built.
+- **Fix:** The delta spec now says what was built: props as cells and computations (no prop entries;
+  an alias keeps a placeholder cell with a number), a level's computations counted as its
+  construction tnode's IR hole count plus two (so `Chained` counts six, as `fold-comps-5` and `-6`
+  pin), the end test's upper bound, the fold computed once per declaration from the image (no "when
+  the program is prepared"), a later level's `Made` derived only where its fragment is plain and
+  kept with its captures otherwise, and the deferral scenario's own-part case. D10 has an *As
+  built (review RF71)* pointer at each superseded paragraph (end test, leaf `Placed`, the `Made`
+  each level keeps, cell numbering, bounds, prop entries, metered freezing, deferral). Tasks 5.2,
+  5.3 and 5.8 are reworded to what was built with pointers (the deferral guard of 5.8 is now built,
+  RF70). The level-cell count's gap (a later level's captures are not counted) is stated in
+  *As built* part 11.
 
-### 🔴 Open - RF72 TypeScript overflows the stack on a descriptor in data whose prop holds markup (not caused by the fold)
+### 🟡 Fixed - RF72 TypeScript overflows the stack on a descriptor in data whose prop holds markup (not caused by the fold)
 - **Severity:** Medium
 - **Confidence:** High for TypeScript, on the builds of `d8f5444a` and `12e60a9c` alike (run);
   High that Rust does not (the Rust stress run starts the same root and passes); not checked on
@@ -2568,8 +2593,14 @@ gaps in the tests and in *As built*.
 - **Recommendation:** Fix it on its own: the walk for `ActionHandler` records should not descend
   into a fragment (or any value that is not a plain record or list). Add the page above as a
   session script, in both runtimes, and give `InData` a descriptor whose prop holds markup.
+- **Fix:** `resolveParentHandlers` (`lifecycle.ts`) walks lists and plain records only and keeps a value
+  of the runtime's classes (a fragment, a handler) as it is, so the review's page starts in
+  TypeScript as in Rust. `lean-live-tree-cases`' `Described` holds that page and a descriptor in
+  data (`<Holding content={<b>held</b>} />`) replaced by another; Rust wrote its goldens and
+  TypeScript matches. `InData` is left as it was so that no golden moves; `Described` is its
+  markup case. Commit `3d23ead1`.
 
-### 🔴 Open - RF73 The TypeScript shortcut that places a level's body from its derived `Made` is checked by nothing but the batches, and part 10 misstates the count
+### 🟡 Fixed - RF73 The TypeScript shortcut that places a level's body from its derived `Made` is checked by nothing but the batches, and part 10 misstates the count
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Part 10 adds, in TypeScript only, `Engine.heldBody`, `holdBody` and `placeBody`
@@ -2589,8 +2620,14 @@ gaps in the tests and in *As built*.
 - **Recommendation:** In the metered build, have `holdBody` run the leaf under `recheck` as
   `runHeld` does (comparing the reads and the fragment rebuilt from the `Made`), and count those
   placements in `heldFragments` so that the number does not fall. Correct part 10's count.
+- **Fix:** In the metered build `holdBody` takes the check mark before `heldBody`, makes the fragment the
+  derived `Made` gives at the position and `recheck`s it against the leaf's run, reads and kept
+  results, as `runHeld` does, and counts the placement in `heldFragments` (`lean.ts`). On part
+  10's scripts `session-shortcuts` compares 8,509 held fragments (8,473 at `3408e1c6`, 7,305 at
+  `12e60a9c`), 9,163 with the new scripts; a wrong creator fails the check at once. Part 11 corrects
+  part 10's count. Commit `401008c2`.
 
-### 🔴 Open - RF74 Tasks 5.7 and 5.11 are ticked with parts not done, and two sentences say more than the bench shows
+### 🟡 Fixed - RF74 Tasks 5.7 and 5.11 are ticked with parts not done, and two sentences say more than the bench shows
 - **Severity:** Low
 - **Confidence:** High on the tasks; Medium on the timings (two runs of each build in one container)
 - **Evidence:** (1) Task 5.11 asks for a selection, an update of every row's prop and a flush of
@@ -2614,8 +2651,18 @@ gaps in the tests and in *As built*.
 - **Recommendation:** Untick the parts of 5.7 and 5.11 that are open, or record in the tasks that
   the owner waived them; give the cold create as measured; soften the page's sentence to what the
   numbers support (no slot and no instance, a smaller heap than before, still dearer than inline).
+- **Fix:** 5.11's Rust engine-steps benches and the shell's bytes per slot are split into 5.11a,
+  unticked and deferred with the reason (no steps bench in `nx-ir-runtime`; tracked in
+  `specs/future.md`, *A Steps Bench For The Rust Session Engine*); 5.11's every-row prop update is
+  `rowprop`. 5.7's TypeScript list is given in part 11: no script, record, probe or replayed stress
+  script ends with the `engine` limit, and the Rust `maxStackBytes` scripts end alike in both. Fresh
+  numbers (two interleaved runs per build): `RowView` create 9.47 / 9.51 / 9.88 ms warm and 61.52 /
+  62.12 / 63.56 cold (before / as built / after), so part 10's +1% cold held for its build and is
+  +3% now; part 11 records them. The reference page now says a component row costs more than inline
+  with the numbers (9.9 against 7.2 ms create, 2.6 against 1.9 MB), and its list of what keeps a
+  slot names the end past `LEVEL` and the per-slot bounds.
 
-### 🔴 Open - RF75 The `/undo` difference of the TypeScript replay is reached at 80 iterations, on the fold's own roots, and looks like the runner's model
+### 🟡 Fixed - RF75 The `/undo` difference of the TypeScript replay is reached at 80 iterations, on the fold's own roots, and looks like the runner's model
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** Part 9 leaves 16 replay failures of a thorough run ("the state after the failure
@@ -2633,8 +2680,12 @@ gaps in the tests and in *As built*.
 - **Recommendation:** Settle whether the runner or the engine is right for a failed flush after an
   undone reload, fix that one, and then run the thorough replay again so that the fold's roots
   are compared to the end.
+- **Fix:** The runner was wrong: after an `undoFlush` that undoes a reload the session holds no undo
+  (D6), so `session-runner.mjs` now settles on the pre-reload state with `undo: null`. The thorough
+  replay (12 seeds of 80 iterations, 2,100 scripts with the new roots) passes 2,100 of 2,100,
+  651,117 steps, `Exchanged.seed-9` and `Switching.seed-9` included. Commit `dd78fa2a`.
 
-### 🔴 Open - RF76 The cases the fold is most exposed in have no script of their own
+### 🟡 Fixed - RF76 The cases the fold is most exposed in have no script of their own
 - **Severity:** Low
 - **Confidence:** High that the scripts are missing; the cases themselves pass
 - **Evidence:** Every case below was run for this review, folded against unfolded in both
@@ -2655,12 +2706,23 @@ gaps in the tests and in *As built*.
 - **Recommendation:** Add the probe roots listed at the top of this section as a corpus program
   (they are stress roots as soon as they have scripts), a `.v2` of it for (2), and bound variants
   of two or three of its scripts with steps for (1).
+- **Fix:** New corpus program `lean-live-tree-cases` and `.v2` with ten roots and scripts (Rust wrote the
+  goldens): (1) `Deep.fold-levels-1`, `Deep.fold-comps-4`, `Sinking.fold-levels-1`,
+  `Exchanging.fold-cells-1` and `Splitting.fold-levels-1.reload` (a kept outer slot over a folded
+  chain through prop writes, row moves, branch switches, drops and a reload); (2) `Splitting.reload`
+  (a middle level gains state, a stateful end loses it, in keyed rows, with the undo); (3)
+  `Failing`; (4) `Deep`; (5) `Namespaced`; (6) `Sinking`; plus `Placing`, `Exchanging`,
+  `Described`, `Compared` and `Deferring` from the probe list. They are stress roots. No earlier
+  golden moved.
 
 ## Questions
 - RF70: is the slot-wide deferral guard a decision (then the spec changes) or a shortcut to be
   finished before the Mac gate?
 - RF72: should the descriptor defect be fixed in this change, since it sits in one of D10's
   kept-slot cases, or raised on its own?
+- Answered by the fix, on the owner's standing preference to fix small known gaps in the current
+  change: the guard by slot and level is built (RF70), and the descriptor defect is fixed here
+  (RF72).
 
 ## Summary
 - The fold holds what D10 promises wherever it could be observed: 4,968 stress files equal

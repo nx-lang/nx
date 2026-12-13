@@ -115,18 +115,20 @@
       written slot*; every slot of those kinds has that shape, folded or not). A reserved slot has
       levels and no own part. Each level holds the component identity and `ns`, its `Made` (level
       0's stored; every other level's, and a template or component instance own part's, derived as
-      D10 lists, with an empty around; a record or union case instance keeps its stored `Made`),
-      carried `$env`, the emit table, the alias source list, prop entries (value, readers and
-      computation record in one; no entry for an alias), the fixed group computation when its
+      D10 lists, with an empty around, where its fragment is the plain one, and stored otherwise;
+      a record or union case instance keeps its stored `Made`; *As built* part 10, 1, review RF71),
+      carried `$env`, the emit table, the alias source list, its props as cells beside plain
+      computations, as a placement slot's (an alias keeps an empty placeholder cell; D10's merged
+      prop entries were not built: *As built* part 8, deviation 2, review RF71), the fixed group computation when its
       construction has fixed nodes (uncharged, recording its reads, one value per fixed node;
       review RF60), its own watcher set, and the held record of the position that holds it when
       that position is held (the shared empty one when it read and captured nothing), with the
       position's `listed` flag (and level 0's `ctx` and `within`) on the level beside the record's
       handle, never in the shared record, written again on each rerun (review RF58). References name a level as D10's *References to a level* gives:
       `ScopeRef` gains a `level: u16` (`u16::MAX` for the own part) in its padding, a level's
-      captures and prop entries are `CellRef::Level(Id, u32)` numbered through the slot's levels
-      (level 0's captures, then each level's prop entries, aliases skipped; each level stores its
-      first number), a level's computations take indices from `LEVEL = 0x80000`, and
+      captures and props are `CellRef::Level(Id, u32)` numbered through the slot's levels
+      (each level's captures, then every prop its declaration declares, aliases included; each
+      level stores its first number), a level's computations take indices from `LEVEL = 0x80000`, and
       `Comp.sources` holds `Source { id, level }`; a component instance's own cells name the slot
       with no level, and an own part's computation indices are today's (a slot with levels has
       fewer than `LEVEL`, which 5.3's prepare-time test makes a rule; debug-assert it as a check).
@@ -138,8 +140,8 @@
       computation and a provide block's overrides at the innermost level, a held record above its
       position, the layers closed at a data instance, `whole` under a realized item). The kept
       fragment is rebuilt from level 0's or a derived `Made` where it is read (call depth 0, no
-      `deferred`). A leaf holds a folded placement as `Placed::Instance` when the own part is a
-      template instance and as `Placed::Component` otherwise. Every reader that takes a slot and
+      `deferred`). A leaf holds every folded placement as `Placed::Component`, an instance end
+      included (*As built* part 8, deviation 3, review RF71). Every reader that takes a slot and
       branches on its kind answers for the position it is asked about, a level first and the own
       part's kind second (D10, *Which position a slot answers for*): `listed_of`, `block_values`,
       `block_value`, `frame_of`, `item_of`, `fail_item`, `compose`, and `placed_len`, `refs`,
@@ -147,12 +149,13 @@
       content of level 0's body position (level 1, or the own part: a block itself, a component
       instance as a held construction). A level's body is pending until the next level or the own
       part is in the slot, and the walks' body test holds for it as for `PENDING`.
-- [x] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image
+- [x] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image,
+      on its first use (*As built* part 8, deviation 4)
       (folds, or keeps its slot on a cycle or when the walk's end has `LEVEL` computations or
-      more, counted from the end's tnode or construction, in every build: a template instance's
-      hole computations, value entries and held record, a component instance's prop computations
-      or whole evaluation, fixed group when its tnode has fixed nodes, and held record, a block's
-      one computation or 1 plus a provide's entries; review RF57, RF69: the walk
+      more, counted from the end's tnode or construction, in every build, by the upper bound of
+      *As built* part 8, deviation 5: twice a template instance's IR hole count plus one, a
+      stateful component end's tnode IR hole count plus two, a block's 1 or 1 plus a provide's
+      entries; review RF57, RF69, RF71: the walk
       follows only bodies held directly that construct a stateless authored component with a
       body, with a visited set; an unresolved,
       abstract or bodyless target, a stateful component and any other body end the walk with a
@@ -172,11 +175,11 @@
       the chain against the per-slot bounds (`0xFF` levels, `0x10000` level cells, `0x80000`
       level computations): store with each folding declaration's fold the sums over its walk from
       itself on (levels, the declared props of every level, aliases included, and the
-      computations of every level after the first, from the body nodes: held record, every prop
-      hole of the tnode, an alias's and a default's included, or whole evaluation, fixed group),
-      so the test at a placement adds level 0's captures and
-      its site's computations to the stored sums, decides no alias and walks no chain (review
-      RF57, RF59, RF60); a
+      computations of every level after the first, each its body node's tnode IR hole count plus
+      two, a held record and a fixed group always counted; *As built* part 8, deviation 5, review
+      RF71), so the test at a placement adds level 0's captures and
+      its site's computations (the placement tnode's IR hole count plus two) to the stored sums,
+      decides no alias and walks no chain (review RF57, RF59, RF60); a
       chain past one keeps the outer placement's slot and tests the placement its body makes as a
       chain of its own. Add the test-only switch that lowers the three bounds (D10, the bounds
       paragraph; review RF69): an option compiled only for tests (`cfg(test)` or a test-only
@@ -241,7 +244,8 @@
       other that names it), in TypeScript the `engine` limit from a stack `RangeError`
       (`engineLimit`, `evaluate.ts`; `guarded`, `items.ts`), with what each does after the fold.
       An `engine` outcome from any other `RangeError` is no exception and must not move (review
-      RF64).
+      RF64). (Rust's list is in *As built* part 8; TypeScript's, which is empty, in part 11,
+      review RF74.)
 - [x] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
       `session.ts`, `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6 for every end slot
       kind, including levels as environment sources (`aroundUnder`, watchers, a source packed as
@@ -262,20 +266,21 @@
       copying the part when its generation is not the tree's, with every site that wrote through
       `writableInstance(id)` or after `writable(id)` moved to them (a block's own part stays the
       spread it is today); the lint of `session-api.test.mjs` extended so these barriers are the
-      only ways in and count their copies; and the metered build freezing the parts a snapshot
-      keeps, so that a write past a barrier throws. `depthOf` counting levels and own parts as 5.3
+      only ways in and count their copies (the metered build freezes no part: the lint refuses a
+      write past a barrier instead, *As built* part 9, deviation 3, review RF71). `depthOf` counting levels and own parts as 5.3
       does, and the metered `dump`'s levels. `heldFragment`, `exactProp` and part C3's
       deferral reach levels: the level's case of `runsToSame` reads the level's entry directly and
       costs what `entryRunsToSame` does, with no `propsOf` lookup per reader; `runsToSame`'s
       running guard compares the reader's slot and level with a running position
-      (`runningLevel` beside `live.running`), and `deferredSite` resolves an index from `LEVEL`
+      (`runningLevel` beside `live.running`; built by review RF70, *As built* part 11), and `deferredSite` resolves an index from `LEVEL`
       through the level record to its construction and IR hole before it switches on the own
       part's kind (D10, *Flushing*; review RF63). The identity reporter in `session.ts` keys
       `written` and the `enclosing` lookup by slot and level, with `ReloadState` and
       `enclosingInstance` carrying the level (review RF61). The fixed group of a level as in 5.2
       and 5.4 (`place.ts`, `flush.ts`).
       `session-shortcuts.test.mjs` still compares every held fragment, derived `Made` and exact
-      prop of a level with the run (state any fall of `Rendered.heldFragments` in *As built*).
+      prop of a level with the run (state any fall of `Rendered.heldFragments` in *As built*;
+      the placement from a derived `Made` is compared too since review RF73, *As built* part 11).
 - [x] 5.9 New session scripts in `lean-live-tree` (and the `.v2` twin, appended so no earlier golden
       moves), each with its `census`. Element ends: a `RowView` row of two slots; a handler in a
       folded placement whose emit reaches the page; a folded `Frame` over a stateful `Counter`
@@ -377,16 +382,21 @@
 - [x] 5.11 Bench: `runtime/typescript/bench/steps.mjs` before and after the fold, inline and
       `RowView`, warm and cold tier, heap and census, with bytes per row by part as part 7's third
       finding gave them, and the jfb harness in Chromium for `nx-sink` and `nx-sink-rowview`,
-      recorded in *As built* against D10's expected gains, and the shell's own bytes per slot
-      (D10, *Copying a written slot*; review RF52) in both runtimes, before and after, for the
-      inline app as well as `RowView`. Two pages of 1,000 rows for the general
+      recorded in *As built* against D10's expected gains. Two pages of 1,000 rows for the general
       rule in `steps.mjs` (Node only, not gates): rows of a stateless component over an external
       component, and rows of a stateless component whose body is an `if`, create and heap before
-      and after. A selection and an update of every row's prop, and a flush that rewrites many
-      leaf blocks, before and after, in Rust's own engine-steps benches and in `steps.mjs`, with no
-      regression beyond noise (D10, *Copying a written slot*; open question 9). Before the Mac run,
-      profile a selection on both apps in the container and record where `RowView`'s extra select
-      time is (D10, *Expected gains*; open question 3).
+      and after. A selection and an update of every row's prop (`steps.mjs`'s `rowprop` page,
+      review RF70) before and after in `steps.mjs`, with no regression beyond noise (D10,
+      *Copying a written slot*; open question 9; *As built* part 11). Before the Mac run, profile
+      a selection on both apps in the container and record where `RowView`'s extra select time
+      is (D10, *Expected gains*; open question 3).
+- [ ] 5.11a Deferred (review RF74): the shell's own bytes per slot (D10, *Copying a written slot*;
+      review RF52) in both runtimes, before and after, for the inline app as well as `RowView`;
+      and a selection, an update of every row's prop and a flush that rewrites many leaf blocks in
+      Rust's own engine-steps benches. `nx-ir-runtime` has no engine-steps bench to extend, and
+      the Rust heap per row was not measured either (*As built* parts 9 and 10); writing one is
+      tracked in `specs/future.md` (*A Steps Bench For The Rust Session Engine*). Neither is a
+      gate: the Mac re-gate (5.14) measures the TypeScript session in Chromium.
 - [x] 5.12 Docs: the session reference page says that a stateless component keeps no slot of its
       own, that it is a level on the slot its body makes (an element's or external component's
       instance, a block, a stateful component's instance), what keeps a slot (a stateless root, a

@@ -291,6 +291,13 @@ either: its construction is a stream tnode, so it ends the walk at its template 
 second row of the table below), an own part with hole computations, value entries and a held
 record, which this test counts like any template instance's (review RF65).
 
+*As built (review RF71):* the end test counts an upper bound both runtimes share, not the exact
+computations above (part 8, deviation 5: twice a template-instance end's IR hole count plus one, a
+stateful component end's tnode IR hole count plus two, one for a block end or one plus a provide's
+overrides, none for an unresolved, abstract or bodyless target), and the fold is computed per
+declaration on its first use, not before anything is placed (part 8, deviation 4); both are
+functions of the image alone, so no result differs.
+
 So `component <Loop /> = <Loop />`, `A` whose body is `<B />` with `B` whose body is `<A />`, and
 a declaration whose walk reaches such a cycle, keep their slots, and fail at `maxComponentDepth`
 (or the stack) as they do today; each is a recursion that never ends, since every body on the walk
@@ -414,6 +421,11 @@ placement except the slot:
 | reload path and report | one step per placement slot | one step per level, then the component instance's own step when the own part is one. The reload walk treats each level as an enclosing instance in turn, and asks the reload seed for each level where the placement slot asked it, so matching, `unmatched` and the report are unchanged |
 | devtools, `sourceTree`, value origins | name the placement's site | unchanged: they read sites, not slots. The metered TypeScript `dump` lists the levels on the slot, and it is compared only within one runtime (undo) |
 
+*As built (review RF71):* a leaf holds `Placed::Component(slot)` for every folded chain, an
+instance end included (part 8, deviation 3), and a level's props are cells and computations as a
+placement slot's were, not prop entries (part 8, deviation 2; *Prop entries* below). A level's
+`Made` is derived only where its fragment is the plain one (part 10, 1).
+
 **Which position a slot answers for** (review RF49). Today a placement slot and each slot below it
 are separate ids, and several readers answer by the kind of the slot they are given. Folded, one id
 stands for the outer position and for the body position of every level, and the answers differ
@@ -527,6 +539,16 @@ block's own fields, as today.
 `session-shortcuts.test.mjs` keeps comparing a derived `Made` with what the run makes, in the
 metered build, since `Rendered.heldFragments` may fall where inner fragments are no longer made.
 
+*As built (review RF71):* a level after the first, or an own part, takes the `Made` derived for
+its declaration's body (one per declaration and namespace, creator `BODY`) only where its fragment
+gives what that body gives by construction: made with no run through the level's body scope, with
+no capture, stamp, around or data environment (part 10, 1; `derivedMade`, `place.ts`). A fragment
+that a run or a forcing made (under an operation budget, for one) keeps a `Made` of its own, as
+level 0's, and its captures are level cells of that level, after level 0's; the bound's cell count
+does not count them (*References to a level*, below). TypeScript places a later construction
+there from the derived `Made` with no run (`holdBody`), which its metered build checks against the
+leaf's run as it checks a held fragment (review RF73; part 11).
+
 **Environment sources and watchers.** Both engines track the environment of a computation by
 slot: `Comp.sources` lists the slots its environment takes entries from, innermost first, `around`
 says how many of the first of them give what it captures, and each source slot holds the
@@ -606,6 +628,9 @@ have today, so no packing changes width:
   is numbered through the slot's levels, outermost first: level 0's captures, then level 0's prop
   entries in declaration order (an alias has no entry and takes no number), then level 1's prop
   entries, and so on (only level 0 has captures, since every later level's `Made` is derived).
+  *As built (review RF71):* each level's captures, then every prop its declaration declares, an
+  alias's placeholder included (part 8, deviation 2); a later level has captures when its `Made`
+  is not derived (*The `Made` each level keeps*).
   Each level stores the first number it uses. The numbering is stable, since levels are only
   added while the slot is built and never removed while it stands. The own part's `Prop`, `State`
   and `Capture` cells keep their kinds and indices, so nothing below the own part changes.
@@ -699,6 +724,15 @@ an option compiled under `cfg(test)` or a test-only feature that `nx-ir-runtime`
 in TypeScript an internal option of the session that the public `SessionOptions` type does not
 list. A script without the key runs with the bounds of every build.
 
+*As built (review RF71):* the sums are computed with the fold on a declaration's first use (part 8,
+deviation 4), and a level's computations are counted as its construction tnode's IR hole count
+plus two (a held record and a fixed group, always), for level 0 at the placement's tnode and for
+every later level at the body node before it (part 8, deviation 5): an upper bound that decides no
+alias, held position or fixed node, so `Chained`'s two levels of one hole count six, which its
+`fold-comps-5` and `fold-comps-6` scripts pin. Level cells count level 0's captures and every
+level's declared props; a later level's captures, which only a level whose fragment a run made has,
+are not counted.
+
 **Prop entries.** A prop of a level is a *prop entry*: one record of the level that holds the
 value, its readers and, when the prop has a computation, that computation's record. Today the
 cell and the plain computation are two records. The forms are those of D3a:
@@ -745,6 +779,12 @@ component instance's own prop cell, one hole run each time. A component instance
 prop cells and plain computations, its fixed group among them, as today: it is a component
 instance, not a level.
 
+*As built (review RF71):* prop entries were not built. A level keeps a placement slot's props and
+computations (cells beside plain computations, an alias with an empty placeholder cell that takes
+a level cell number; part 8, deviation 2), since merging them would change the cell and computation
+numbering both runtimes and the bounds share for about 150 bytes a row (part 10). What this
+paragraph says of a prop entry holds of the prop's cell and computation.
+
 **Copying a written slot.** Both engines copy a slot whole on its first write in a call (Rust
 `Arc::make_mut` in `Live::get_mut`, TypeScript `cloneSlot`). Today a prop computation's record or
 a prop write copies the placement slot: its `Component` with its props, plain computations and
@@ -788,6 +828,8 @@ part once each part has its own. Since only the types hold the barriers in place
 `session-api.test.mjs` that makes `writable` the one way in is extended to the part barriers and
 counts their copies, and the metered build freezes the parts a snapshot keeps, so a write that
 skips a barrier throws there instead of corrupting the tree a failed step or an undo puts back.
+*As built (review RF71):* the metered build freezes nothing; the write-barrier lint of
+`session-api.test.mjs` refuses a write past a barrier instead (part 9, deviation 3).
 So in both runtimes a level's write copies the shell, the list of level handles and that level; a
 write to the own part copies the shell, that list and that part, and no level. An unfolded slot's
 write copies the shell as well as its part, a few words more than today. A level's records (its
@@ -928,6 +970,10 @@ that a computation's slot tells what it is, and with levels it does not:
 
 So deferral defers what it deferred with placement slots, and charges each owed run at the same
 site, deferral on or off.
+
+*As built:* part 9 compared slots only (its deviation 4); review RF70 built the running position as
+this paragraph gives it (`Live.runningLevel`, set by `rerun` level by level and `-1` for the own
+part), with the metered switch `$session.setDeferral` that runs a script with deferral off (part 11).
 
 **Dropping.** Dropping the end slot drops its levels with it. Tokens are retired, nodes freed and
 live item counts lowered (one `items_gone(1)` per held position) in the order that dropping the
@@ -1909,7 +1955,8 @@ record:
    a level, reserved or part type, or through `writable(...)` to a field of an own part, is refused,
    and `live.ts` must hold `writableLevel`, `writableInstance`, `writableComponent` and the probe's
    `partCopy`; the metered probe counts part copies (`partCopies`).
-4. *The deferral's running guard compares slots only.* `live.running` stays a slot id, so a level
+4. *The deferral's running guard compares slots only* (superseded: review RF70 built the guard by
+   slot and level, part 11). `live.running` stays a slot id, so a level
    computation whose slot is running is not deferred: it is marked and runs in the same rerun of
    the slot (the slot reruns its levels outermost first, then its own part). The fuel and the
    meter are the same either way, since a deferred run is charged where it would run
@@ -2155,3 +2202,145 @@ held fragments and 3,118 exact props). The replay of 5.1's stress emit passes 60
 steps); `session-shortcuts` over a quarter of it compares 12,957 held fragments (14,457 as built:
 a construction placed from a body's derived `Made` makes no fragment to compare) and 3,570 exact
 props.
+
+### Part 11: review RF70 to RF76
+
+**Deferral by level (RF70).** `runsToSame` now refuses only a reader in the position that is
+running, as D10's *TypeScript's deferral* gives it: `Live.runningLevel` stands beside
+`live.running`, `rerun` sets it to each level's index as it runs the level and to `-1` for the own
+part, and `visit` puts it back. A reader in another level of the running slot, or in the own part
+while a level runs (a row's `tr` class over its level's `sel={sel + 0}`), is eligible again, as it
+was when the positions were slots of their own. That was half of the loss the review measured. The
+other half was the own part's scan: before the fold the `tr` instance whose reads were all
+deferred was no marked slot and was not visited, while folded the row's slot is visited for its
+level and `rerun` then took the mark of every own computation and walked the value entries. The
+tables now keep the slots whose own part may hold a marked computation (`Journaled.#ownMarked`: a
+mark of an index below `LEVEL` adds the slot, as does an undo that puts one back, and `visit` takes
+it out once the own part ran and holds no mark), and `rerun`, the entries loop and `holdsMark` skip
+an own part not in it. The set is a superset, so it can cost a look and never a run. Neither
+change moves a batch, count or golden (deferral charges what the mark gives; part C3).
+
+The metered build gains `$session.setDeferral(on)`, which turns part C3's deferral off for the
+sessions of a test, and `$session.deferredRuns(session)`, the runs `chargeDeferred` charged with
+none made (counted on their own: `exactReads` also counts the exact runs a mark makes, so it could
+not tell the two apart). `session-api.test.mjs` runs `lean-live-tree-cases`' `Deferring` (an inner
+level's exact read over an outer level's prop computation) and `Deep` (each row's `tr` over its
+third level's prop computation) with deferral on and off: the batches, fuel and meter are the same,
+and deferral on defers 4 and 3 runs where off defers none. With the slot-wide guard of part 9 put
+back (either half) the check fails with 0 deferred. This is the scenario's run with deferral off
+that part 9 could not make.
+
+`bench/steps.mjs` gains a third default app, `rowprop` (`bench/steps-rowprop.nx`: `RowView`
+given the selection itself, `sel={selected + 0}`, so a selection updates every row's prop and two
+rows' class), and `bench/steps-rowchain.nx` gives the selection through two levels of each row.
+Two runs of each build in one session, interleaved; least of the two runs' least (40 warm rounds,
+15 cold, one selection timed per round); heap of 1k rows, both runs. Before is the build of 5.1
+(`d8f5444a`), as built is part 10's (`12e60a9c`), after is this one.
+
+| step | before | as built | after |
+| --- | --- | --- | --- |
+| `rowprop` select, warm | 5.69 | 7.35 | 6.08 |
+| `rowprop` select, cold | 28.98 | 37.84 | 32.01 |
+| `RowView` select, warm | 0.69 | 0.77 | 0.75 |
+| `RowView` select, cold | 3.17 | 3.32 | 3.35 |
+| `RowView` create 1k, warm | 9.47 | 9.51 | 9.88 |
+| `RowView` create 1k, cold | 61.52 | 62.12 | 63.56 |
+| `RowView` replace 1k, warm | 13.25 | 12.34 | 12.24 |
+| `RowView` create 10k, warm | 132.09 | 122.32 | 120.02 |
+| inline create 1k, warm | 6.94 | 7.47 | 7.22 |
+| inline create 1k, cold | 43.69 | 45.41 | 45.89 |
+| inline heap (MB) | 2.29, 2.09 | 1.90, 1.97 | 1.87, 2.00 |
+| `RowView` heap (MB) | 3.36, 3.15 | 2.44, 2.37 | 2.62, 2.56 |
+
+A selection timed once per round is noisy, so the review's probe was also run as a loop: 2,000
+rows of `rowprop` and of `rowchain`, 300 selections, least per flush, two runs per build.
+`rowprop`: before 11.39 and 12.25 ms, as built 13.30 and 13.76, after 11.31 and 11.58; `rowchain`:
+before 23.62 and 24.32, as built 24.34 and 23.95, after 22.09 and 21.83. So the every-row prop
+update is back to before in the loop (it was 17 to 20% slower as built), and in `steps.mjs` it is
+within about 7% warm and 10% cold of before (29% and 31% slower as built), where the cold tier
+pays for more code. A CPU profile of 1,500 selections over 2,000 rows puts the two builds within
+2% of each other, the difference spread over `visit`, `takeMark` and the level's copy-on-write.
+
+The numbers of part 10 measured fresh (RF74): `RowView` create is 9.88 ms warm against 9.47
+before (+4%) and 63.56 cold against 61.52 (+3%); part 10's "+2% warm, +1% cold" holds for its own
+build (9.51 and 62.12 here), and the review's own two runs gave +7%: within the noise of this
+container, `RowView` create is at most a few percent slower than before the fold. Against inline,
+`RowView` create is +37% warm and +38% cold and its heap +31 to +37%, which is what the reference
+page now says (`concepts/sessions.md`, *Stateless components*), with the numbers, in place of
+"about what the same markup written inline costs"; the page's list of what keeps a slot now names
+the end past `LEVEL` and the per-slot bounds.
+
+**The text brought to the code (RF71).** The delta spec now says what was built: a level's props are
+cells and computations as a placement slot's (an alias keeps a placeholder cell, which takes a level
+cell number); a level's computations count as its construction tnode's IR hole count plus two, for
+every level (so `Chained` counts six, as `fold-comps-5` and `fold-comps-6` pin); the end test's
+upper bound; the fold computed once per declaration from the image, on first use; a later level's
+`Made` derived only where its fragment is the plain one, and otherwise kept with its captures as
+level cells; and the deferral scenario's own-part case. D10 carries an *As built* pointer at each
+paragraph that was not built as written (the end test, the leaf's `Placed`, the `Made` each level
+keeps, the cell numbering, the bounds, prop entries, the metered freezing, the deferral), and tasks
+5.2, 5.3 and 5.8 are reworded to what was built, with pointers. One gap stays, now stated: the
+level-cell count of the bound counts level 0's captures only, so a later level whose fragment a
+run made (under an operation budget, say) takes cells past the count; both runtimes count alike,
+so the lowered-bound scripts agree, and the real bound of `0x10000` cells is far from any program.
+
+**A descriptor whose prop holds markup (RF72).** `resolveParentHandlers` (`lifecycle.ts`) walked
+every object of a descriptor's props, a fragment included, and a fragment's fields lead to its
+module and frame and back: `startSession` overflowed the stack. It now walks lists and plain
+records only and keeps a value of the runtime's own classes as it is, as Rust does.
+`lean-live-tree-cases`' `Described` places the review's page and replaces a descriptor in data by
+another; Rust wrote its goldens and TypeScript matches them.
+
+**The placement from a derived `Made` checked (RF73).** `holdBody` now does what `runHeld` does in
+the metered build: it takes the check mark before `heldBody`, makes the fragment the body's derived
+`Made` gives at this position (the body scope of the level above, or the `Made`'s own creator), and
+`recheck`s it against the leaf's run, its reads and its kept results; it also counts the placement
+in `heldFragments`. With the scripts part 10 ran, `session-shortcuts` now compares 8,509 held
+fragments (8,473 at part 9's `3408e1c6`, 7,305 at `12e60a9c`, the count part 10 gave as 8,473);
+with the new scripts, 9,163. Giving the check another creator makes it fail at the first such
+placement (`value.scope differs`).
+
+**Tasks and claims (RF74).** 5.11's Rust engine-steps benches and the shell's bytes per slot are
+split out as 5.11a, unticked and deferred: `nx-ir-runtime` has no steps bench to extend, which
+`specs/future.md` (*A Steps Bench For The Rust Session Engine*) now tracks. 5.11's every-row prop
+update is `rowprop` above. For 5.7, the scripts and probes that reach native stack exhaustion in
+TypeScript are none: after these fixes no session script, render-once record, limit probe or
+replayed stress script ends with the `engine` limit (each is compared with Rust's outcome, and none
+of those names `maxStackBytes`). The scripts that raise
+`maxStackBytes` in Rust (`tree`, `statefulTree`, `ifTree`, `viaStateful`, `loop`, `cycle`, `front`,
+which end at `maxComponentDepth` in both runtimes, and `session-audit`'s `Linked.nesting`, which
+ends at `maxValueNesting`) give the same outcome in TypeScript. The one `engine` outcome the review
+found was RF72's endless walk, now fixed.
+
+**The `/undo` difference of the replay (RF75).** The runner's model was wrong, not the engine:
+after an `undoFlush` that undoes a reload the session holds no undo (D6), and the state a later
+failed flush goes back to is the one settled before the reload with no undo, which the runner now
+expects. The thorough replay (`session_stress` with 12 seeds of 80 iterations, metered, release;
+2,100 scripts with the new roots) passes 2,100 of 2,100 in TypeScript, 651,117 steps on three runs,
+`Exchanged.seed-9` and `Switching.seed-9` to their end.
+
+**Scripts of the exposed cases (RF76).** A new corpus program, `lean-live-tree-cases`, and its
+`.v2`, with ten roots, each with a script whose goldens Rust wrote (no earlier golden moved):
+`Deep` (three levels in keyed rows, an alias through each, a default and a handler at each, picked,
+swapped, removed, cleared, refilled), `Deferring`, `Failing` (a division by zero in a flush inside
+an inner level's prop, a default, a block end's condition and an outer level's prop, each rolled
+back, then mended), `Namespaced` (HTML and `svg`), `Placing` (outside a provide, under one and two,
+alone, in a chain, through a level whose body is a provide), `Sinking` (a leaf in a list sink
+between two static siblings whose item goes from markup to a chain over a stateful end, a level on
+a `for` of no rows and of three, a chain of two, a stateful component and back), `Exchanging`,
+`Described`, `Compared` (a chain's fragment compared with `==` and held as a state default) and
+`Splitting` (chains in keyed rows that the reload splits, a middle level gaining state, and joins, a
+stateful end losing it, with the reload undone). `Deep.fold-levels-1`, `Deep.fold-comps-4`,
+`Sinking.fold-levels-1`, `Exchanging.fold-cells-1` and `Splitting.fold-levels-1.reload` run the
+same steps under lowered bounds, with a census that shows the kept slots (`Deep` under one level:
+placements 8, folded 4). The roots are stress roots, so the thorough run above covers them. The
+image is above the damage sweep's limit, so it joins `LEFT_OUT_OF_THE_SWEEP`.
+
+**Bundle.** The guarded session bundle is 205,921 bytes, 66,087 gzipped (`gzip -9`), +530 and +187
+against part 10; the metered one 227,186 and 73,087.
+
+**Tests.** Rust: `cargo test -p nx-ir-runtime`, default and `--features metered`, all pass;
+`nx-api codegen_parity ir_corpus` passes; `NX_UPDATE_CORPUS=1` of the metered `session_scripts`
+writes the new program's files and nothing else; clippy and fmt clean. TypeScript: `pnpm test` in
+`runtime/typescript` all green (182 of 182 session scripts, 4,749 steps on three runs, 3,516
+identity comparisons, 93 session API checks).
