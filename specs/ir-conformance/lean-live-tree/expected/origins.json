@@ -32,18 +32,18 @@
   "main.nx::KeptAround": {
     "batches": [],
     "initial": [
-      {"path": "", "module": "main.nx", "start": 7969, "end": 8591},
-      {"path": "/content/0", "module": "main.nx", "start": 7979, "end": 8067},
-      {"path": "/content/1", "module": "main.nx", "start": 8072, "end": 8096},
-      {"path": "/content/2", "module": "main.nx", "start": 8146, "end": 8204},
-      {"path": "/content/2/children/0", "module": "main.nx", "start": 8169, "end": 8197},
-      {"path": "/content/3", "module": "main.nx", "start": 8212, "end": 8236},
-      {"path": "/content/4", "module": "main.nx", "start": 8241, "end": 8272},
-      {"path": "/content/5", "module": "main.nx", "start": 8322, "end": 8407},
-      {"path": "/content/6", "module": "main.nx", "start": 8443, "end": 8495},
-      {"path": "/content/6/children/0", "module": "main.nx", "start": 8463, "end": 8487},
-      {"path": "/content/7", "module": "main.nx", "start": 8503, "end": 8582},
-      {"path": "/content/7/row", "module": "main.nx", "start": 7934, "end": 7964}
+      {"path": "", "module": "main.nx", "start": 8152, "end": 8796},
+      {"path": "/content/0", "module": "main.nx", "start": 8162, "end": 8250},
+      {"path": "/content/1", "module": "main.nx", "start": 8255, "end": 8279},
+      {"path": "/content/2", "module": "main.nx", "start": 8329, "end": 8387},
+      {"path": "/content/2/children/0", "module": "main.nx", "start": 8352, "end": 8380},
+      {"path": "/content/3", "module": "main.nx", "start": 8395, "end": 8419},
+      {"path": "/content/4", "module": "main.nx", "start": 8424, "end": 8455},
+      {"path": "/content/5", "module": "main.nx", "start": 8505, "end": 8590},
+      {"path": "/content/6", "module": "main.nx", "start": 8626, "end": 8678},
+      {"path": "/content/6/children/0", "module": "main.nx", "start": 8646, "end": 8670},
+      {"path": "/content/7", "module": "main.nx", "start": 8686, "end": 8787},
+      {"path": "/content/7/row", "module": "main.nx", "start": 8117, "end": 8147}
     ]
   },
   "main.nx::Provided": {

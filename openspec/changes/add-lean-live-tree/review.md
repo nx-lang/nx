@@ -1109,7 +1109,7 @@ Verified at `c221abb`. Nothing was changed in the tree; every changed build was 
 
 ## New Findings Discovered During 2026-12-13 03:37 Verification
 
-### 🔴 Open - RF34 No script gives an exact prop whose value normalizing changes, so `exactProp` without `normalized` passes every test
+### 🟡 Fixed - RF34 No script gives an exact prop whose value normalizing changes, so `exactProp` without `normalized` passes every test
 - **Severity:** Low (a gap in what RF31's check reaches; the engine is right today)
 - **Confidence:** High (reproduced)
 - **Evidence:** `place.ts:1465`, `exactProp`'s last line, `normalized(engine, at, false, value)`,
@@ -1138,3 +1138,24 @@ Verified at `c221abb`. Nothing was changed in the tree; every changed build was 
   back after `run()` with no `finally`, so a run that throws would leave the kept results and the
   reads at the mark and report its own failure, not the check's. No run threw in any of the above
   (the leaf's and the prop hole's runs are charged before them).
+- **Fix:** Both recommendations. (1) `lean-live-tree`'s `Facts` (and its `.v2` twin) takes
+  `tags:string+` and `note?:string`, which `KeptAround` gives `{loc}`, a string read exactly; the
+  list prop normalizes it into a list of one string. The goldens were written again from Rust
+  (`NX_UPDATE_CORPUS=1`, `codegen_parity ir_corpus`, then the metered `session_scripts` and
+  `every_corpus_root`, each run twice): only `lean-live-tree`'s and `lean-live-tree.v2`'s images,
+  `.txt` siblings, `operations.json`, `origins.json` and `results.json`, the `KeptAround` script
+  and its expectations, and `identity/lean-live-tree.json` (node numbers of `KeptAround` moved)
+  changed. (2) Metered `shortcutCheck.propsNormalized`: `exactProp` hands the value it read,
+  before `normalized`, to `Engine.recheck`, which counts the exact props whose value normalizing
+  changed; `session-shortcuts.test.mjs` requires it above zero beside the other counts (4 on the
+  scripts; 2,672 exact props and 7,121 held fragments compared). `Engine.recheck` now puts the
+  kept results and the reads back in a `finally`.
+- **Verification (by the fixer, not by the reviewer):** In a copy under `/tmp` with
+  `exactProp`'s last line made the bare value, `session-shortcuts.test.mjs` now fails
+  (`lean-live-tree/main.nx--KeptAround start: ... A value made with no run (props) is not the
+  run's: value differs`), while `session-scripts.test.mjs` alone still passes 131 of 131, so only
+  the check sees it. In the tree: `pnpm test` in `runtime/typescript` (3,335 `ok`, the checked-in
+  `dist` the build's), `cargo test -p nx-ir-runtime` default and `--features metered`, and the
+  TypeScript replay of a fresh metered stress emit (516 of 516 scripts pass);
+  `session-shortcuts.test.mjs` over each of its four shards counts 6, 14, 10 and 16 props changed
+  by normalizing, none differing.

@@ -182,6 +182,7 @@ export declare const sessionInternals: {
         on: boolean;
         fragments: number;
         props: number;
+        propsNormalized: number;
         kept: number;
         keptPlaced: number;
         keptForgot: number;

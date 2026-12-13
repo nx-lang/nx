@@ -1397,10 +1397,11 @@ export function runProp(engine: Engine, id: Id, holes: PropHoles, index: number,
     // A build reads an exact prop from the cells; a run again (whose value part C3's deferral has
     // found changed) runs the hole's body.
     const mark = build && metered ? engine.checkMark() : undefined;
-    const exact = build ? exactProp(engine, slot, made.linked, holes, index, scope, id) : INEXACT;
+    const given: { value?: NxCanonicalValue } | undefined = mark !== undefined ? {} : undefined;
+    const exact = build ? exactProp(engine, slot, made.linked, holes, index, scope, id, given) : INEXACT;
     if (exact !== INEXACT) {
       if (metered && mark !== undefined) {
-        engine.recheck(mark, "props", exact, () => runPropHole(engine, slot, id, index, holes, at, scope));
+        engine.recheck(mark, "props", exact, () => runPropHole(engine, slot, id, index, holes, at, scope), given!.value);
       }
       values = [exact];
     } else {
@@ -1431,9 +1432,11 @@ function runPropHole(
  * as an exact leaf or value entry is (`static-reads.ts`), or {@link INEXACT}: only for a hole that
  * is the one part of a prop that is no content, whose node is an exact read giving a boolean, a
  * number or a string, normalized as the run normalizes it. The caller has charged the hole run.
+ * Under the metered build's check, `given` is given the value read before it was normalized.
  */
 function exactProp(
   engine: Engine, slot: ComponentSlot, linked: LinkedModule, holes: PropHoles, index: number, scope: ScopeRef, id: Id,
+  given?: { value?: NxCanonicalValue },
 ): NxCanonicalValue | typeof INEXACT {
   const hole = holes.holes[index]!;
   if (engine.bodies !== irBodies || hole.default || hole.node === NX_IR_NONE || "emit" in hole.target) {
@@ -1462,6 +1465,9 @@ function exactProp(
     return internal("A component instance names no component.");
   }
   const at: FieldRef = { linked: slot.linked, declaration: slot.declaration, fields: component.props, field: prop, props: true };
+  if (metered && given !== undefined) {
+    given.value = value as NxCanonicalValue;
+  }
   return normalized(engine, at, false, value as NxCanonicalValue);
 }
 

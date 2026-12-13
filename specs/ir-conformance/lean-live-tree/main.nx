@@ -176,15 +176,18 @@ component <Forwarded /> = {
 // standing; a record that holds markup, a handler that reads the environment and markup that holds
 // a placement reading `greeting` again are each held under an override that `Next` changes.
 // `Facts` is stateless, with exact props of each scalar kind, an alias and a default that reads an
-// earlier prop.
+// earlier prop; `tags` (a list) and `note` (optional) are given a string read exactly, which the
+// prop's type normalizes into another value (review RF34).
 let greeting: string = { "hi " + env.locale }
 
 type Note = { title:string content children?:object+ }
 
 component <Greeter name:string /> = { <Label text={greeting + ", " + name} /> }
 
-component <Facts flag:boolean count:int ratio:float64 word:string row:RowData shown:string = {word + "!"} /> = {
-  <p class={shown}>{word} {count} {ratio} {if flag { "on" } else { "off" }} {row.label}</p>
+component <Facts
+  flag:boolean count:int ratio:float64 word:string row:RowData shown:string = {word + "!"} tags:string+ note?:string
+/> = {
+  <p class={shown}>{word} {count} {ratio} {if flag { "on" } else { "off" }} {row.label} {tags} {note}</p>
 }
 
 component <KeptAround /> = {
@@ -197,6 +200,6 @@ component <KeptAround /> = {
     <Label text={"seen " + seen} />
     {provide env.locale={loc} env.mode="fancy" { <Command label="Look" onTapped=<State.Update seen={env.locale + " " + env.mode} /> /> }}
     {provide env.locale={loc} { <Panel title="held"><Greeter name="inner" /></Panel> }}
-    <Facts flag={n > 1} count={n + 1} ratio={r + 1.0} word={loc + "?"} row={row} />
+    <Facts flag={n > 1} count={n + 1} ratio={r + 1.0} word={loc + "?"} row={row} tags={loc} note={loc} />
   </div>
 }

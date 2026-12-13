@@ -46,6 +46,8 @@ export declare const shortcutCheck: {
     /** Held fragments and exact props compared. */
     fragments: number;
     props: number;
+    /** Exact props whose value normalizing to the prop's type made another value than the one read. */
+    propsNormalized: number;
     /** Held fragments made while kept results stood: of markup under `$env` entries, forgetting them, of data. */
     kept: number;
     keptPlaced: number;
@@ -483,12 +485,14 @@ export declare class Engine implements EngineHooks {
      * Makes `made`, a value made with no run from the state `mark` holds, again by `run` from that
      * state and compares the two field by field, with the reads each leaves and whether each forgot
      * the kept results found at another place; a difference fails. The state the value made with no
-     * run left stands after, so that the check changes nothing the session does.
+     * run left stands after, even when the run throws, so that the check changes nothing the session
+     * does. For an exact prop, `read` is the value read before it was normalized to the prop's type,
+     * counted in `propsNormalized` where normalizing changed it.
      */
     recheck(mark: {
         readonly memo: unknown;
         readonly reads: Reads;
-    }, what: "fragments" | "props", made: unknown, run: () => unknown): void;
+    }, what: "fragments" | "props", made: unknown, run: () => unknown, read?: unknown): void;
     /**
      * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
      * frame.

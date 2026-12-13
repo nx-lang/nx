@@ -39,6 +39,8 @@ export const shortcutCheck = metered ? {
     /** Held fragments and exact props compared. */
     fragments: 0,
     props: 0,
+    /** Exact props whose value normalizing to the prop's type made another value than the one read. */
+    propsNormalized: 0,
     /** Held fragments made while kept results stood: of markup under `$env` entries, forgetting them, of data. */
     kept: 0,
     keptPlaced: 0,
@@ -1848,9 +1850,11 @@ export class Engine {
      * Makes `made`, a value made with no run from the state `mark` holds, again by `run` from that
      * state and compares the two field by field, with the reads each leaves and whether each forgot
      * the kept results found at another place; a difference fails. The state the value made with no
-     * run left stands after, so that the check changes nothing the session does.
+     * run left stands after, even when the run throws, so that the check changes nothing the session
+     * does. For an exact prop, `read` is the value read before it was normalized to the prop's type,
+     * counted in `propsNormalized` where normalizing changed it.
      */
-    recheck(mark, what, made, run) {
+    recheck(mark, what, made, run, read) {
         // The guarded build holds none of the check.
         if (!metered) {
             return;
@@ -1858,16 +1862,24 @@ export class Engine {
         const after = { memo: this.#memo, reads: this.reads };
         this.#memo = mark.memo;
         this.reads = mark.reads;
-        const ran = run();
-        const differs = differenceOf(made, ran, "value")
-            ?? differenceOf(after.reads, this.reads, "reads")
-            ?? (after.memo === this.#memo ? undefined : "the kept results found at another place");
-        this.#memo = after.memo;
-        this.reads = after.reads;
+        let differs;
+        try {
+            const ran = run();
+            differs = differenceOf(made, ran, "value")
+                ?? differenceOf(after.reads, this.reads, "reads")
+                ?? (after.memo === this.#memo ? undefined : "the kept results found at another place");
+        }
+        finally {
+            this.#memo = after.memo;
+            this.reads = after.reads;
+        }
         if (differs !== undefined) {
             internal(`A value made with no run (${what}) is not the run's: ${differs} differs.`);
         }
         shortcutCheck[what] += 1;
+        if (what === "props" && differenceOf(read, made, "value") !== undefined) {
+            shortcutCheck.propsNormalized += 1;
+        }
     }
     /**
      * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's

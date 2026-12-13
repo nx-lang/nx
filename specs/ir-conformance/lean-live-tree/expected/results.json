@@ -169,6 +169,7 @@
           "$type": "Facts",
           "count": 2,
           "flag": false,
+          "note": "de-DE",
           "ratio": 1.5,
           "row": {
             "$type": "RowData",
@@ -176,6 +177,9 @@
             "label": "first"
           },
           "shown": "de-DE?!",
+          "tags": [
+            "de-DE"
+          ],
           "word": "de-DE?"
         }
       ]
