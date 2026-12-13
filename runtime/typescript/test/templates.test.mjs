@@ -162,19 +162,45 @@ check("a valid section's templates are read in place and found by root", () => {
 // An image that the readers take and the build refuses (`run.json`): a render and a session's
 // start fail alike in both entries, with the Rust runtime's message.
 const runs = JSON.parse(readFileSync(join(runRoot, "run.json"), "utf8"));
+check("every file under specs/ir-templates/run is named by run.json", () => {
+  const named = new Set(["run.json", ...Object.values(runs).map((entry) => entry.file)]);
+  const unnamed = readdirSync(runRoot).filter((name) => !named.has(name));
+  expect(unnamed.length === 0, `not named: ${unnamed.join(", ")}`);
+});
 for (const [name, wanted] of Object.entries(runs)) {
   const program = () => linkNxIrProgram(prepareNxIrModule(new Uint8Array(readFileSync(join(runRoot, wanted.file)))));
+  const failing = wanted.update?.arguments ?? {};
+  const failsAs = (error) => {
+    const [diagnostic] = error.diagnostics;
+    expect(diagnostic.code === wanted.code && diagnostic.message === wanted.message, describe(error.diagnostics));
+  };
   const calls = [
-    ["render, guarded", () => guardedSession.render(program(), wanted.root, {}, {})],
-    ["render, metered", () => meteredSession.render(program(), wanted.root, {}, {})],
-    ["a session, guarded", () => startSession(program(), { root: wanted.root, arguments: {} })],
-    ["a session, metered", () => startMetered(program(), { root: wanted.root, arguments: {} })],
+    ["render, guarded", () => guardedSession.render(program(), wanted.root, failing, {})],
+    ["render, metered", () => meteredSession.render(program(), wanted.root, failing, {})],
   ];
+  if (wanted.start === undefined) {
+    calls.push(
+      ["a session, guarded", () => startSession(program(), { root: wanted.root, arguments: {} })],
+      ["a session, metered", () => startMetered(program(), { root: wanted.root, arguments: {} })],
+    );
+  }
   for (const [what, call] of calls) {
-    check(`${name}: ${what} fails with ${wanted.code}`, () => {
-      const error = thrownBy(call);
-      const [diagnostic] = error.diagnostics;
-      expect(diagnostic.code === wanted.code && diagnostic.message === wanted.message, describe(error.diagnostics));
+    check(`${name}: ${what} fails with ${wanted.code}`, () => failsAs(thrownBy(call)));
+  }
+  if (wanted.start === undefined) {
+    continue;
+  }
+  // A session that starts, then fails at a flush: the fuel of the start, and the tree the session
+  // holds after the rollback, which a second flush has nothing to say about.
+  for (const [what, start] of [["guarded", startSession], ["metered", startMetered]]) {
+    check(`${name}: a session, ${what}, fails its flush with ${wanted.code} and rolls back`, () => {
+      const session = start(program(), { root: wanted.root, arguments: wanted.start.arguments });
+      expect(session.fuelSpent === wanted.start.fuel, `start fuel ${session.fuelSpent}, expected ${wanted.start.fuel}`);
+      expect(session.liveNodes === wanted.start.liveNodes, `start live nodes ${session.liveNodes}`);
+      session.setArguments(failing);
+      failsAs(thrownBy(() => session.flush()));
+      expect(session.liveNodes === wanted.liveNodes, `live nodes after the rollback ${session.liveNodes}`);
+      expect(session.flush() === undefined, "a flush after the rollback wrote a batch");
     });
   }
 }

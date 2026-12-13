@@ -2789,28 +2789,133 @@ let page() = <p title={bold()} />
     assert_eq!(code, "nx-ir-templates-scalar", "{message}");
 
     let name = "false-scalar-on-an-element-value";
-    let file = format!("{name}.nxir");
-    let mut expected = serde_json::to_string_pretty(&json!({
-        name: { "file": file, "root": "page", "code": code, "message": message }
-    }))
-    .expect("run.json");
-    expected.push('\n');
+    run_entry(
+        name,
+        &bytes,
+        json!({ "file": format!("{name}.nxir"), "root": "page", "code": code, "message": message }),
+    );
+}
+
+/// The entry `name` of `run.json`: written with `NX_UPDATE_CORPUS`, beside the entries other tests
+/// write, and required otherwise.
+fn run_entry(name: &str, bytes: &[u8], entry: serde_json::Value) {
     let dir = run_dir();
+    let file = format!("{name}.nxir");
+    let path = dir.join("run.json");
     if std::env::var_os("NX_UPDATE_CORPUS").is_some() {
+        let mut runs: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(&path)
+            .ok()
+            .map(|text| serde_json::from_str(&text).expect("run.json"))
+            .unwrap_or_default();
+        runs.insert(name.to_string(), entry.clone());
+        let mut text = serde_json::to_string_pretty(&runs).expect("run.json");
+        text.push('\n');
         std::fs::create_dir_all(&dir).expect("the run directory");
-        std::fs::write(dir.join(&file), &bytes).expect("write the image");
-        std::fs::write(dir.join("run.json"), &expected).expect("write run.json");
+        std::fs::write(dir.join(&file), bytes).expect("write the image");
+        std::fs::write(&path, text).expect("write run.json");
     }
     assert_eq!(
         std::fs::read(dir.join(&file)).ok().as_deref(),
-        Some(bytes.as_slice()),
+        Some(bytes),
         "{file} is not what the test builds; run with NX_UPDATE_CORPUS=1"
     );
+    let runs: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("run.json")).expect("json");
     assert_eq!(
-        std::fs::read_to_string(dir.join("run.json"))
-            .ok()
-            .as_deref(),
-        Some(expected.as_str()),
-        "run.json is stale; run with NX_UPDATE_CORPUS=1"
+        runs.get(name),
+        Some(&entry),
+        "run.json's {name} is stale; run with NX_UPDATE_CORPUS=1"
+    );
+}
+
+/// A hand-made image whose stateless `Shell` has a body naming `Missing`, compiled concrete and
+/// then marked abstract in the image, which the compiler refuses to write (review RF65): the
+/// image opens and links, and `Shell` folds (an abstract target ends its chain, counted 0) and
+/// fails where `Missing` is placed, with `nx-ir-component`, as the unfolded engine did. The session
+/// starts with `on` false, so nothing places `Shell`, and its fuel is recorded; setting `on` and
+/// flushing fails, and the session holds the tree it held before. The fuel a failed flush reports
+/// is not recorded: Rust keeps the last call's, TypeScript gives the failed call's.
+#[test]
+fn a_body_naming_an_abstract_component_fails_where_it_is_placed() {
+    use nx_ir::kinds::{component::ABSTRACT, declaration::COMPONENT};
+    use nx_ir_runtime::{Environment, Session, SessionOptions};
+    use nx_value::NxValue;
+    use serde_json::json;
+
+    let mut artifact = entry(
+        r#"
+component <Missing /> = { <b>missing</b> }
+component <Shell /> = { <Missing /> }
+let page(on:boolean) = <div><p>head</p>{if on { <Shell /> } else { <i>off</i> }}</div>
+"#,
+    );
+    let name = artifact
+        .strings
+        .iter()
+        .position(|text| text == "Missing")
+        .expect("the name") as i64;
+    let declaration = artifact
+        .declarations
+        .iter_mut()
+        .find_map(|declaration| match declaration {
+            IrItem::List(items)
+                if items[0].as_int() == Some(COMPONENT) && items[1].as_int() == Some(name) =>
+            {
+                Some(items)
+            }
+            _ => None,
+        })
+        .expect("Missing's declaration");
+    let flags = declaration[5].as_int().expect("flags");
+    assert_eq!(flags & ABSTRACT, 0, "compiled concrete");
+    declaration[5] = IrItem::Int(flags | ABSTRACT);
+    let bytes = write_nx_ir_image(&artifact).expect("image");
+    let program = link_alone(&bytes).expect("the image opens and links");
+
+    let options = SessionOptions::default();
+    let off = std::collections::BTreeMap::from([("on".to_string(), NxValue::Bool(false))]);
+    let on = std::collections::BTreeMap::from([("on".to_string(), NxValue::Bool(true))]);
+    let once = program
+        .render_once("page", &on, Environment::default(), &options)
+        .expect_err("render_once fails");
+    let Ok((mut session, _)) =
+        Session::start(&program, "page", &off, Environment::default(), &options)
+    else {
+        panic!("the session starts with nothing placing Shell");
+    };
+    let start_fuel = session.fuel_spent();
+    let live_nodes = session.live_nodes();
+    session.set_arguments(&on).expect("set the arguments");
+    let failure = session.flush().expect_err("the flush fails");
+    let diagnostic = |error: &nx_ir_runtime::NxIrRuntimeError| {
+        assert_eq!(error.diagnostics.len(), 1, "{:?}", error.diagnostics);
+        let diagnostic = &error.diagnostics[0];
+        (diagnostic.code.to_string(), diagnostic.message.to_string())
+    };
+    let (code, message) = diagnostic(&failure.error);
+    assert_eq!(diagnostic(&once), (code.clone(), message.clone()));
+    assert_eq!(code, "nx-ir-component", "{message}");
+    assert_eq!(
+        session.live_nodes(),
+        live_nodes,
+        "the tree after the rollback"
+    );
+    assert!(
+        matches!(session.flush(), Ok(None)),
+        "nothing is left to flush"
+    );
+
+    run_entry(
+        "body-naming-an-abstract-component",
+        &bytes,
+        json!({
+            "file": "body-naming-an-abstract-component.nxir",
+            "root": "page",
+            "start": { "arguments": { "on": false }, "fuel": start_fuel, "liveNodes": live_nodes },
+            "update": { "arguments": { "on": true } },
+            "code": code,
+            "message": message,
+            "liveNodes": live_nodes,
+        }),
     );
 }
