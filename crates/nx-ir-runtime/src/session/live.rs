@@ -143,6 +143,27 @@ pub(crate) struct Comp {
     pub around: u32,
 }
 
+/// The creator of a `Made` derived at a level's body (D10, *The `Made` each level keeps*): the
+/// body scope of the level just above the place that holds it, which [`Live::creator_at`] reads.
+pub(crate) const BODY: ScopeRef = ScopeRef {
+    id: Id::MAX,
+    generation: u32::MAX,
+    body: true,
+    level: OWN,
+};
+
+/// What a component declaration placed in a namespace holds for every one of its placements and
+/// levels, shared through the statics: its names and the `Made` derived at its body, once a
+/// placement's body gave one (D10, *The `Made` each level keeps*).
+#[derive(Debug)]
+pub(crate) struct Decl {
+    pub module: u32,
+    pub index: u32,
+    pub name: Arc<str>,
+    pub ns: u32,
+    pub body: std::sync::OnceLock<Arc<Made>>,
+}
+
 /// What a fragment's place holds of it: where it was made and what it carried there.
 #[derive(Debug, Clone)]
 pub(crate) struct Made {
@@ -155,6 +176,8 @@ pub(crate) struct Made {
     pub ns: u32,
     /// The scope that made the fragment, and whether a slot the fragment did not capture is read
     /// from it.
+    /// [`BODY`] for a `Made` derived at a level's body, which every place of that body shares:
+    /// read it through [`Live::creator_at`].
     pub creator: Option<ScopeRef>,
     pub through: bool,
     /// The captures, by slot in ascending order.
@@ -200,7 +223,9 @@ pub(crate) struct ValueEntry {
 #[derive(Debug, Clone)]
 pub(crate) struct Held {
     pub comp: Comp,
-    pub value: Value,
+    /// The fragment, or `None` when the place's `Made` gives it again (D10): see
+    /// `Engine::held_value`.
+    pub value: Option<Value>,
     pub ctx: Ctx,
     pub listed: bool,
     /// The site entered while its computation runs, as the leaf's was.
@@ -217,7 +242,7 @@ pub(crate) const PENDING: Id = Id::MAX - 1;
 /// One instantiation of a stream template.
 #[derive(Debug, Clone)]
 pub(crate) struct Instance {
-    pub made: Made,
+    pub made: Arc<Made>,
     pub key: Key,
     pub stream: Arc<Stream>,
     pub base: u32,
@@ -228,7 +253,7 @@ pub(crate) struct Instance {
     /// numbered after the plain computations.
     pub entries: Vec<ValueEntry>,
     /// When the instance is held directly at a block position.
-    pub held: Option<Box<Held>>,
+    pub held: Option<Arc<Held>>,
     /// The realized items of the instance's element nodes, in ascending item id: each item's
     /// id and its slot.
     pub realized: Vec<(u32, Id)>,
@@ -241,11 +266,9 @@ pub(crate) struct Instance {
 pub(crate) struct Component {
     /// The fragment it was placed from, or `None` for a descriptor that data held and for the
     /// root.
-    pub made: Option<Made>,
-    pub module: u32,
-    pub index: u32,
-    pub name: Arc<str>,
-    pub ns: u32,
+    pub made: Option<Arc<Made>>,
+    /// Its declaration, names and namespace, shared by every placement of them.
+    pub decl: Arc<Decl>,
     pub props: Vec<Cell>,
     pub state: Vec<Cell>,
     /// The handler bound to each emit, in the declaration's order.
@@ -258,8 +281,27 @@ pub(crate) struct Component {
     /// reads: a read of the prop reads that cell, and the entry of `props` holds nothing.
     pub aliases: Vec<Option<CellRef>>,
     pub body: Option<Id>,
-    /// When the instance or placement is held directly at a block position.
-    pub held: Option<Box<Held>>,
+    /// When the instance or placement is held directly at a block position: shared by alike
+    /// positions that keep no fragment.
+    pub held: Option<Arc<Held>>,
+}
+
+impl Component {
+    pub(crate) fn module(&self) -> u32 {
+        self.decl.module
+    }
+
+    pub(crate) fn index(&self) -> u32 {
+        self.decl.index
+    }
+
+    pub(crate) fn name(&self) -> &Arc<str> {
+        &self.decl.name
+    }
+
+    pub(crate) fn ns(&self) -> u32 {
+        self.decl.ns
+    }
 }
 
 impl Instance {
@@ -275,7 +317,7 @@ impl Instance {
 }
 
 /// How a leaf's value becomes items of the stream, and where nested content is placed.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Ctx {
     pub hint: Declared,
     pub ns: u32,
@@ -1128,7 +1170,7 @@ impl Live {
     pub(crate) fn made(&self, id: Id) -> Option<&Made> {
         match &self.get(id)?.kind {
             Kind::Instance(instance) => Some(&instance.made),
-            Kind::Component(component) => component.made.as_ref(),
+            Kind::Component(component) => component.made.as_deref(),
             _ => None,
         }
     }
@@ -1136,7 +1178,7 @@ impl Live {
     /// The fragment a level or an own part was placed from.
     pub(crate) fn made_at(&self, at: At) -> Option<&Made> {
         if at.is_level() {
-            self.level(at)?.component.made.as_ref()
+            self.level(at)?.component.made.as_deref()
         } else {
             self.made(at.id)
         }
@@ -1144,13 +1186,29 @@ impl Live {
 
     pub(crate) fn made_at_mut(&mut self, at: At) -> Option<&mut Made> {
         if at.is_level() {
-            return self.level_mut(at)?.component.made.as_mut();
+            return self
+                .level_mut(at)?
+                .component
+                .made
+                .as_mut()
+                .map(Arc::make_mut);
         }
         match &mut self.get_mut(at.id)?.kind {
-            Kind::Instance(instance) => Some(&mut Arc::make_mut(instance).made),
-            Kind::Component(component) => Arc::make_mut(component).made.as_mut(),
+            Kind::Instance(instance) => Some(Arc::make_mut(&mut Arc::make_mut(instance).made)),
+            Kind::Component(component) => Arc::make_mut(component).made.as_mut().map(Arc::make_mut),
             _ => None,
         }
+    }
+
+    /// The scope that made the fragment `at` was placed from: its `Made`'s creator, or for a
+    /// `Made` derived at a level's body ([`BODY`]), the body scope of the level just above `at`.
+    pub(crate) fn creator_at(&self, at: At) -> Option<ScopeRef> {
+        let creator = self.made_at(at)?.creator?;
+        if creator != BODY {
+            return Some(creator);
+        }
+        let above = self.up(at)?;
+        Some(self.scope_ref_at(above, true))
     }
 
     /// How many items of the stream the content at a block position is: a block's, a held
@@ -1257,11 +1315,16 @@ impl Live {
 
     pub(crate) fn held_at_mut(&mut self, at: At) -> Option<&mut Held> {
         if at.is_level() {
-            return self.level_mut(at)?.component.held.as_deref_mut();
+            return self
+                .level_mut(at)?
+                .component
+                .held
+                .as_mut()
+                .map(Arc::make_mut);
         }
         match &mut self.get_mut(at.id)?.kind {
-            Kind::Instance(instance) => Arc::make_mut(instance).held.as_deref_mut(),
-            Kind::Component(component) => Arc::make_mut(component).held.as_deref_mut(),
+            Kind::Instance(instance) => Arc::make_mut(instance).held.as_mut().map(Arc::make_mut),
+            Kind::Component(component) => Arc::make_mut(component).held.as_mut().map(Arc::make_mut),
             _ => None,
         }
     }
@@ -1374,9 +1437,7 @@ impl Live {
                     .as_ref()
                     .map_or(0, |made| made.captures.len());
                 if at < captures {
-                    component
-                        .made
-                        .as_mut()?
+                    Arc::make_mut(component.made.as_mut()?)
                         .captures
                         .get_mut(at)
                         .map(|(_, cell)| cell)
@@ -1474,7 +1535,10 @@ impl Live {
             return if index < component.plain.len() {
                 component.plain.get_mut(index).map(|plain| &mut plain.comp)
             } else {
-                component.held.as_mut().map(|held| &mut held.comp)
+                component
+                    .held
+                    .as_mut()
+                    .map(|held| &mut Arc::make_mut(held).comp)
             };
         }
         match &mut self.get_mut(at.slot)?.kind {
@@ -1501,7 +1565,10 @@ impl Live {
                         .get_mut(index.saturating_sub(plain))
                         .map(|entry| &mut entry.comp)
                 } else if index == entries {
-                    instance.held.as_mut().map(|held| &mut held.comp)
+                    instance
+                        .held
+                        .as_mut()
+                        .map(|held| &mut Arc::make_mut(held).comp)
                 } else {
                     None
                 }
@@ -1512,7 +1579,10 @@ impl Live {
                 if index < component.plain.len() {
                     component.plain.get_mut(index).map(|plain| &mut plain.comp)
                 } else if index == component.plain.len() {
-                    component.held.as_mut().map(|held| &mut held.comp)
+                    component
+                        .held
+                        .as_mut()
+                        .map(|held| &mut Arc::make_mut(held).comp)
                 } else {
                     None
                 }
@@ -1690,8 +1760,15 @@ impl Live {
         overridden: bool,
         captured: bool,
     ) {
-        let (old, watched) = match self.comp(at) {
-            Some(comp) => (comp.cells.clone(), comp.sources.clone()),
+        let (old, watched, same) = match self.comp(at) {
+            Some(comp) => (
+                comp.cells.clone(),
+                comp.sources.clone(),
+                comp.overridden == overridden
+                    && comp.captured == captured
+                    && (Arc::ptr_eq(&comp.inputs, &inputs)
+                        || (comp.inputs.is_empty() && inputs.is_empty())),
+            ),
             None => return,
         };
         for cell in &old {
@@ -1722,6 +1799,15 @@ impl Live {
             for source in &sources {
                 self.watch(*source, at, true);
             }
+        }
+        // A record written again as it was is not written: the slot, and a held record shared
+        // by alike positions, stay shared.
+        if same
+            && old == cells
+            && watched == sources
+            && self.comp(at).is_some_and(|comp| comp.around == around)
+        {
+            return;
         }
         if let Some(comp) = self.comp_mut(at) {
             comp.cells = cells;

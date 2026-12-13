@@ -78,9 +78,9 @@ impl<'p> Engine<'p> {
                         return internal("A handler's owner is no component instance.");
                     };
                     (
-                        component.module,
-                        component.index,
-                        Arc::clone(&component.name),
+                        component.module(),
+                        component.index(),
+                        Arc::clone(component.name()),
                         component
                             .state
                             .iter()

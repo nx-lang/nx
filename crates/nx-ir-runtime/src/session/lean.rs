@@ -165,16 +165,22 @@ impl<'p> Engine<'p> {
         // The leaf counted its one item before placing it.
         self.items_alive(1)?;
         let value = Value::Fragment(Arc::clone(&fragment));
-        *self.holding.borrow_mut() = Some((
-            parent,
-            Held {
-                comp: Comp::default(),
-                value: value.clone(),
-                ctx: spec.ctx,
-                listed,
-                within,
-            },
-        ));
+        // A fragment the position's `Made` gives again is not kept, and a record alike in every
+        // field is shared.
+        let plain = plain_held(&fragment, spec.ctx.ns);
+        let held = Held {
+            comp: Comp::default(),
+            value: (!plain).then(|| value.clone()),
+            ctx: spec.ctx,
+            listed,
+            within,
+        };
+        let held = if plain {
+            self.share_held(held)
+        } else {
+            Arc::new(held)
+        };
+        *self.holding.borrow_mut() = Some((parent, held));
         let placed = self.place(machine, parent.id, &value, spec.ctx.hint, spec.ctx.ns);
         let unclaimed = self.holding.borrow_mut().take().is_some();
         let id = match placed? {
@@ -198,6 +204,14 @@ impl<'p> Engine<'p> {
             return internal("A slot held directly holds no computation.");
         };
         self.record(at, reads);
+        #[cfg(feature = "metered")]
+        if plain {
+            let live = self.live.borrow();
+            let place = live.comp_place(at);
+            if !same_rebuilt(self.held_value(&live, place).as_ref(), &fragment) {
+                return internal("A held construction's fragment made again is another.");
+            }
+        }
         Ok(id)
     }
 
@@ -216,12 +230,12 @@ impl<'p> Engine<'p> {
         };
         let mut live = self.live.borrow_mut();
         if let Some(level) = live.level_mut(at) {
-            level.component.held = Some(Box::new(held));
+            level.component.held = Some(held);
         } else if let Some(slot) = live.get_mut(at.id) {
             match &mut slot.kind {
-                Kind::Instance(instance) => Arc::make_mut(instance).held = Some(Box::new(held)),
+                Kind::Instance(instance) => Arc::make_mut(instance).held = Some(held),
                 Kind::Component(component) => {
-                    Arc::make_mut(component).held = Some(Box::new(held));
+                    Arc::make_mut(component).held = Some(held);
                 }
                 _ => {}
             }
@@ -302,8 +316,9 @@ impl<'p> Engine<'p> {
         }
         let fragment = Arc::clone(fragment);
         self.carry(machine, at, &fragment)?;
+        let plain = plain_held(&fragment, ctx.ns);
         if let Some(held) = self.live.borrow_mut().held_at_mut(at) {
-            held.value = Value::Fragment(fragment);
+            held.value = (!plain).then(|| Value::Fragment(fragment));
             held.listed = listed;
         }
         Ok(())
@@ -359,7 +374,7 @@ impl<'p> Engine<'p> {
         if let Some(index) = made.captures.iter().position(|(found, _)| *found == slot) {
             return Some(live.capture_ref(id, index as u32));
         }
-        let mut scope: ScopeRef = match made.creator {
+        let mut scope: ScopeRef = match live.creator_at(id) {
             Some(creator) if made.through => creator,
             _ => return None,
         };
@@ -384,7 +399,7 @@ impl<'p> Engine<'p> {
                     {
                         return Some(live.capture_ref(place, index as u32));
                     }
-                    match made.creator {
+                    match live.creator_at(place) {
                         Some(creator) if made.through => creator,
                         _ => return None,
                     }
@@ -432,7 +447,7 @@ impl<'p> Engine<'p> {
                             {
                                 return Some(CellRef::Capture(at, index as u32));
                             }
-                            match made.creator {
+                            match live.creator_at(At::own(at)) {
                                 Some(creator) if made.through => creator,
                                 _ => return None,
                             }
@@ -893,8 +908,8 @@ impl super::live::Live {
                 }
                 Kind::Component(component) => {
                     let stateful = program
-                        .linked(component.module)
-                        .and_then(|linked| linked.module.declaration(component.index))
+                        .linked(component.module())
+                        .and_then(|linked| linked.module.declaration(component.index()))
                         .is_some_and(|declaration| match &declaration.kind {
                             crate::module::DeclarationKind::Component(decl) => {
                                 !decl.state.is_empty()
@@ -938,4 +953,44 @@ impl super::live::Live {
                 .map_or(0, |block| self.len_of(*block)),
         }
     }
+}
+
+/// Whether `fragment`, held at a position of namespace `ns`, is the one
+/// [`Engine::held_value`] makes again from the `Made` its placement keeps, so the position need
+/// not keep it: a held construction's fragment, with call depth 0, no deferred node, no capture
+/// and no stamp. Its `Made` holds the rest: the template, the creator, the around and the data
+/// environment.
+fn plain_held(fragment: &Fragment, ns: u32) -> bool {
+    fragment.depth == 0
+        && fragment.deferred.is_none()
+        && fragment.through
+        && fragment.frame.iter().all(Option::is_none)
+        && fragment.stamps.is_empty()
+        && fragment.ns == (fragment.tnode != 0).then_some(ns)
+}
+
+/// Whether `rebuilt`, the fragment a held position makes again, is `fragment` in every field.
+#[cfg(feature = "metered")]
+fn same_rebuilt(rebuilt: Option<&Value>, fragment: &Fragment) -> bool {
+    let Some(Value::Fragment(rebuilt)) = rebuilt else {
+        return false;
+    };
+    let same_value = |a: &Value, b: &Value| match (a, b) {
+        (Value::Seq(a), Value::Seq(b)) => Arc::ptr_eq(a, b) || (a.is_empty() && b.is_empty()),
+        _ => false,
+    };
+    rebuilt.module == fragment.module
+        && rebuilt.declaration == fragment.declaration
+        && rebuilt.depth == fragment.depth
+        && rebuilt.node == fragment.node
+        && rebuilt.template == fragment.template
+        && rebuilt.tnode == fragment.tnode
+        && rebuilt.type_name == fragment.type_name
+        && same_value(&rebuilt.around, &fragment.around)
+        && same_value(&rebuilt.environment, &fragment.environment)
+        && rebuilt.stamps.is_empty()
+        && rebuilt.ns == fragment.ns
+        && rebuilt.deferred == fragment.deferred
+        && rebuilt.scope == fragment.scope
+        && rebuilt.through == fragment.through
 }

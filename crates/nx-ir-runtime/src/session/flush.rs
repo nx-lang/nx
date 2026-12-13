@@ -946,7 +946,7 @@ impl<'p> Engine<'p> {
         made.module == fragment.module
             && made.template == fragment.template
             && made.tnode == fragment.tnode
-            && made.creator == fragment.scope
+            && live.creator_at(id) == fragment.scope
             && made.through == fragment.through
             && made.ns == fragment.ns.unwrap_or(ns)
             && made.captures.len() == fragment.frame.iter().flatten().count()

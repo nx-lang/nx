@@ -16,7 +16,7 @@
 
 use super::encode::SOp;
 use super::live::{
-    At, BlockKind, Cell as LiveCell, CellRef, CompRef, FieldRef, Id, Kind, Live, ROOT,
+    At, BlockKind, Cell as LiveCell, CellRef, CompRef, Decl, FieldRef, Id, Kind, Live, ROOT,
 };
 use super::meter::{Meter as _, Metering, Site, SiteKind};
 use super::options::SessionOptions;
@@ -76,6 +76,9 @@ pub(crate) struct Statics {
     /// Whether each component declaration folds (D10), found when it is first placed from a
     /// fragment. A function of the declaration and the image alone.
     folds: std::sync::Mutex<HashMap<(u32, u32), Option<Fold>>>,
+    /// What every placement of a component declaration in a namespace shares (D10), by module,
+    /// declaration and namespace.
+    decls: std::sync::Mutex<HashMap<(u32, u32, u32), Arc<Decl>>>,
 }
 
 /// What a component declaration that folds (D10) holds for the per-slot bounds: the sums over
@@ -327,7 +330,32 @@ impl Statics {
             streams,
             captures: std::sync::Mutex::new(HashMap::new()),
             folds: std::sync::Mutex::new(HashMap::new()),
+            decls: std::sync::Mutex::new(HashMap::new()),
         })
+    }
+
+    /// What every placement of component declaration `index` of `module` named `name`, in
+    /// namespace `ns`, shares: one record for them all, which keeps the `Made` derived at their
+    /// body (D10, *The `Made` each level keeps*).
+    pub(crate) fn decl(&self, (module, index): (u32, u32), name: &str, ns: u32) -> Arc<Decl> {
+        let make = || {
+            Arc::new(Decl {
+                module,
+                index,
+                name: Arc::from(name),
+                ns,
+                body: std::sync::OnceLock::new(),
+            })
+        };
+        let Ok(mut known) = self.decls.lock() else {
+            return make();
+        };
+        let found = known.entry((module, index, ns)).or_insert_with(make);
+        if &*found.name == name {
+            Arc::clone(found)
+        } else {
+            make()
+        }
     }
 
     /// The fold of component declaration `index` of `module`, or `None` when its placements
@@ -1282,7 +1310,10 @@ pub(crate) struct Engine<'p> {
     pub(crate) placing: RefCell<Vec<super::identity::Placing>>,
     /// The construction being placed to be held directly at a block position: its parent and
     /// what the slot made for it keeps, which the first slot made under the parent takes.
-    pub(crate) holding: RefCell<Option<(At, super::live::Held)>>,
+    pub(crate) holding: RefCell<Option<(At, Arc<super::live::Held>)>>,
+    /// The held records [`Self::share_held`] gave last, by a round of four: most positions of
+    /// one list are alike.
+    shared_held: RefCell<([Option<Arc<super::live::Held>>; 4], usize)>,
     /// The per-slot bounds a chain of levels is held to (D10, *References to a level*).
     pub(crate) fold_bounds: FoldBounds,
     /// For a build of the rebuild model: the state each component instance starts with, by its
@@ -1367,6 +1398,7 @@ impl<'p> Engine<'p> {
             links: RefCell::new(Vec::new()),
             placing: RefCell::new(Vec::new()),
             holding: RefCell::new(None),
+            shared_held: RefCell::new((Default::default(), 0)),
             fold_bounds: FoldBounds::current(),
             seed: RefCell::new(None),
             fresh: Cell::new(false),
@@ -1549,6 +1581,84 @@ impl<'p> Engine<'p> {
         };
         entries.extend(inner.iter().cloned());
         Value::seq(entries)
+    }
+
+    /// A held record that keeps no fragment (D10) alike in every field to `held`: one given
+    /// before, which is shared, since a write of a shared record copies it first; or `held`,
+    /// kept to share from here. So the positions of the rows of one list, which read nothing and
+    /// keep no fragment, hold one record.
+    pub(crate) fn share_held(&self, held: super::live::Held) -> Arc<super::live::Held> {
+        let mut shared = self.shared_held.borrow_mut();
+        let empty = |comp: &super::live::Comp| {
+            comp.cells.is_empty()
+                && comp.inputs.is_empty()
+                && comp.verified == 0
+                && !comp.overridden
+                && !comp.captured
+                && comp.sources.is_empty()
+                && comp.around == 0
+        };
+        if held.value.is_none() && empty(&held.comp) {
+            for found in shared.0.iter().flatten() {
+                if found.value.is_none()
+                    && empty(&found.comp)
+                    && found.ctx == held.ctx
+                    && found.listed == held.listed
+                    && found.within == held.within
+                {
+                    return Arc::clone(found);
+                }
+            }
+        }
+        let held = Arc::new(held);
+        let next = shared.1;
+        if let Some(entry) = shared.0.get_mut(next) {
+            *entry = Some(Arc::clone(&held));
+        }
+        shared.1 = next.wrapping_add(1) & 3;
+        held
+    }
+
+    /// The fragment held at `at`, a level or an own part: the one its held record keeps, or the
+    /// one its `Made` gives again (D10), with call depth 0 and no deferred node, as every held
+    /// construction's fragment has.
+    pub(crate) fn held_value(&self, live: &Live, at: At) -> Option<Value> {
+        let held = live.held_at(at)?;
+        if let Some(value) = &held.value {
+            return Some(value.clone());
+        }
+        let made = live.made_at(at)?;
+        let node = self
+            .program
+            .linked(made.module)
+            .and_then(|linked| linked.module.node(made.node).ok())?;
+        let type_name: Arc<str> = match node {
+            Node::Element(element) => Arc::clone(&element.tag),
+            Node::Component(construct) | Node::Record(construct) => {
+                Arc::clone(&construct.target.name)
+            }
+            Node::UnionCase(construct) => {
+                Arc::from(format!("{}.{}", construct.union.name, construct.case))
+            }
+            _ => return None,
+        };
+        Some(Value::Fragment(Arc::new(Fragment {
+            module: made.module,
+            declaration: made.declaration,
+            depth: 0,
+            node: made.node,
+            template: made.template,
+            tnode: made.tnode,
+            type_name,
+            frame: Vec::new(),
+            around: made.around.clone(),
+            environment: made.environment.clone(),
+            stamps: Vec::new(),
+            ns: (made.tnode != 0).then_some(made.ns),
+            deferred: None,
+            scope: live.creator_at(at),
+            through: true,
+        })))
     }
 
     /// Runs `work` as no computation: what it makes belongs to no scope and what it reads is
@@ -2032,7 +2142,7 @@ impl<'p> Engine<'p> {
                         live.capture_ref(place, index as u32),
                     )?;
                 }
-                match made.creator {
+                match live.creator_at(place) {
                     Some(creator) if made.through => scope = creator,
                     _ => break,
                 }
@@ -2096,7 +2206,7 @@ impl<'p> Engine<'p> {
                     for (index, (slot, cell)) in made.captures.iter().enumerate() {
                         put(&mut frame, *slot, cell, CellRef::Capture(id, index as u32))?;
                     }
-                    match made.creator {
+                    match live.creator_at(At::own(id)) {
                         Some(creator) if made.through => scope = creator,
                         _ => break,
                     }
@@ -2161,7 +2271,7 @@ impl<'p> Engine<'p> {
                     if scope.body {
                         return Some(place);
                     }
-                    live.made_at(place)?.creator?
+                    live.creator_at(place)?
                 } else {
                     let slot = live.get(scope.id)?;
                     match &slot.kind {
@@ -2169,7 +2279,9 @@ impl<'p> Engine<'p> {
                             return None
                         }
                         Kind::Component(_) if scope.body => return Some(place),
-                        Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
+                        Kind::Component(_) | Kind::Instance(_) => {
+                            live.creator_at(At::own(scope.id))?
+                        }
                         Kind::Row(_) => {
                             let parent = slot.parent?;
                             drop(live);
@@ -2200,14 +2312,16 @@ impl<'p> Engine<'p> {
                     if scope.body {
                         return None;
                     }
-                    live.made_at(place)?.creator?
+                    live.creator_at(place)?
                 } else {
                     let slot = live.get(scope.id)?;
                     match &slot.kind {
                         Kind::Realized(_) => return Some(scope.id),
                         Kind::Root(_) | Kind::Block(_) | Kind::Reserved => return None,
                         Kind::Component(_) if scope.body => return None,
-                        Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
+                        Kind::Component(_) | Kind::Instance(_) => {
+                            live.creator_at(At::own(scope.id))?
+                        }
                         Kind::Row(_) => {
                             let parent = slot.parent?;
                             drop(live);

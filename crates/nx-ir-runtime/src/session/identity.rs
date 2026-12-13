@@ -164,7 +164,7 @@ impl Live {
     /// still stands. A scope is made before what it makes, so the paths end; `depth` bounds
     /// them all the same.
     fn creator_of(&self, at: At, placing: &[Placing], depth: u32) -> Option<Vec<Step>> {
-        let scope = self.made_at(at)?.creator?;
+        let scope = self.creator_at(at)?;
         if depth >= MAX_CREATORS
             || (scope.id == at.id && scope.level == at.level)
             || !self.alive(scope)
@@ -192,7 +192,7 @@ impl Live {
                         instance.made.tnode,
                     )),
                     Kind::Component(component) => {
-                        steps.push(Step::Component(component.module, component.index));
+                        steps.push(Step::Component(component.module(), component.index()));
                     }
                     Kind::Block(block) => steps.push(Step::Node(block.module, block.node)),
                     _ => {}
@@ -227,7 +227,7 @@ impl Live {
                     continue;
                 };
                 let component = &level.component;
-                steps.push(Step::Component(component.module, component.index));
+                steps.push(Step::Component(component.module(), component.index()));
                 let place = At::level(at, index);
                 if let (Some(_), Some(made)) = (&component.held, &component.made) {
                     steps.push(Step::Item {
@@ -476,24 +476,25 @@ impl ReloadWalk<'_> {
     ) -> Enclosing {
         let name = self
             .program
-            .linked(component.module)
-            .and_then(|linked| linked.module.declaration(component.index))
+            .linked(component.module())
+            .and_then(|linked| linked.module.declaration(component.index()))
             .map_or_else(
-                || Arc::clone(&component.name),
+                || Arc::clone(component.name()),
                 |found| Arc::clone(&found.name),
             );
-        let step =
-            under
-                .ordinals
-                .step(self.program.identity(component.module), name, keys.to_vec());
+        let step = under.ordinals.step(
+            self.program.identity(component.module()),
+            name,
+            keys.to_vec(),
+        );
         let inside = Enclosing {
             path: under.path.iter().cloned().chain([step]).collect(),
             ordinals: Ordinals::default(),
         };
         self.out.push(ReloadState {
             path: inside.path.clone(),
-            module: component.module,
-            index: component.index,
+            module: component.module(),
+            index: component.index(),
             state: component
                 .state
                 .iter()

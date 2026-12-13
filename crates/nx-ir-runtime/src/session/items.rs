@@ -236,8 +236,8 @@ impl<'p> Engine<'p> {
     fn block_values(&self, live: &Live, id: Id, out: &mut Vec<Value>) {
         let block = live.block(id).filter(|_| live.levels(id).is_empty());
         let Some(block) = block else {
-            if let Some(held) = live.held(id) {
-                out.push(held.value.clone());
+            if let Some(value) = self.held_value(live, live.outer(id)) {
+                out.push(value);
             }
             return;
         };
@@ -279,18 +279,22 @@ impl<'p> Engine<'p> {
     /// The value at `position` of a block's content, without reading the others, or how many
     /// values the block holds when it has no such position.
     /// A construction held directly is one value, as [`Self::block_values`] reads it.
-    fn block_value(live: &Live, id: Id, position: usize) -> std::result::Result<Value, usize> {
+    fn block_value(
+        &self,
+        live: &Live,
+        id: Id,
+        position: usize,
+    ) -> std::result::Result<Value, usize> {
         let block = live.block(id).filter(|_| live.levels(id).is_empty());
         let Some(block) = block else {
             return match live.held(id) {
-                Some(held) if position == 0 => Ok(held.value.clone()),
+                Some(_) if position == 0 => self.held_value(live, live.outer(id)).ok_or(0),
                 Some(_) => Err(1),
                 None => Err(0),
             };
         };
         let mut before = 0usize;
-        let mut inner = |id: Id| match Self::block_value(live, id, position.saturating_sub(before))
-        {
+        let mut inner = |id: Id| match self.block_value(live, id, position.saturating_sub(before)) {
             Ok(value) if position >= before => Some(value),
             Ok(_) => None,
             Err(count) => {
@@ -341,7 +345,7 @@ impl<'p> Engine<'p> {
             .instance(instance)
             .and_then(|found| found.holes.get(hole as usize).copied())
         {
-            Some(block) => Self::block_value(&live, block, position),
+            Some(block) => self.block_value(&live, block, position),
             None => Err(0),
         }
     }

@@ -9,7 +9,7 @@ use super::engine::{
 use super::identity::signature;
 use super::live::{
     At, Block, BlockKind, Cell, Comp, CompRef, Component, Ctx, FieldRef, Id, Instance, Item, Kind,
-    Made, Placed, Plain, Row, PENDING, ROOT,
+    Made, Placed, Plain, Row, BODY, PENDING, ROOT,
 };
 use super::meter::{Meter as _, Site, SiteKind};
 use super::options::{MAX_INSTANCE_DEPTH, MAX_LIVE_ITEMS, MAX_LIVE_NODES};
@@ -1216,7 +1216,16 @@ impl<'p> Engine<'p> {
 
     // ------------------------------------------------------------------------------ instances
 
-    fn made(&self, machine: &Machine<'p>, fragment: &Fragment, ns: u32) -> Result<Made> {
+    /// What the place of `fragment`, placed under `owner` in namespace `ns`, keeps of it: the
+    /// `Made` derived at a level's body when it gives the same ([`Self::derived_made`]), or one
+    /// of its own.
+    fn made(
+        &self,
+        machine: &Machine<'p>,
+        owner: Id,
+        fragment: &Fragment,
+        ns: u32,
+    ) -> Result<Arc<Made>> {
         let is_data = matches!(
             machine.node(
                 Cx {
@@ -1228,7 +1237,17 @@ impl<'p> Engine<'p> {
             )?,
             Node::Record(_) | Node::UnionCase(_)
         );
-        Ok(Made {
+        if !is_data {
+            if let Some(made) = self.derived_made(owner, fragment, ns) {
+                return Ok(made);
+            }
+        }
+        Ok(Arc::new(Self::own_made(fragment, ns, is_data)))
+    }
+
+    /// A `Made` of `fragment`'s own.
+    fn own_made(fragment: &Fragment, ns: u32, is_data: bool) -> Made {
+        Made {
             module: fragment.module,
             declaration: fragment.declaration,
             node: fragment.node,
@@ -1251,7 +1270,50 @@ impl<'p> Engine<'p> {
             around: fragment.around.clone(),
             environment: fragment.environment.clone(),
             is_data,
-        })
+        }
+    }
+
+    /// The `Made` derived at the body of a level of `owner`, when the construction being placed
+    /// is held at that body position and `fragment`, which is no data, gives what the position
+    /// gives by construction (D10, *The `Made` each level keeps*): no capture, stamp, around or
+    /// data environment, made in the level's body scope. Every place of that body shares it, with
+    /// [`BODY`] for its creator. `None` otherwise: a fragment a forcing or a run made keeps a
+    /// `Made` of its own.
+    fn derived_made(&self, owner: Id, fragment: &Fragment, ns: u32) -> Option<Arc<Made>> {
+        let parent = match &*self.holding.borrow() {
+            Some((parent, _)) if parent.is_level() && parent.id == owner => *parent,
+            _ => return None,
+        };
+        let live = self.live.borrow();
+        let scope = fragment.scope?;
+        if !fragment.through
+            || !fragment.stamps.is_empty()
+            || !fragment.around.is_empty()
+            || !fragment.environment.is_empty()
+            || scope.id != owner
+            || scope.level != parent.level
+            || !scope.body
+            || scope.generation != live.generation(owner)
+            || fragment.frame.iter().any(Option::is_some)
+        {
+            return None;
+        }
+        let decl = &live.level(parent)?.component.decl;
+        let known = decl.body.get_or_init(|| {
+            Arc::new(Made {
+                creator: Some(BODY),
+                captures: Vec::new(),
+                stamps: Vec::new(),
+                ..Self::own_made(fragment, ns, false)
+            })
+        });
+        (known.module == fragment.module
+            && known.declaration == fragment.declaration
+            && known.node == fragment.node
+            && known.template == fragment.template
+            && known.tnode == fragment.tnode
+            && known.ns == ns)
+            .then(|| Arc::clone(known))
     }
 
     /// How many template instances, or how many component steps, are at or above `id`: a
@@ -1333,7 +1395,7 @@ impl<'p> Engine<'p> {
         };
         let site = Site::new(fragment.module, SiteKind::Template, fragment.template);
         machine.metered(cx, Some(fragment.node), |meter| meter.instantiation(site))?;
-        let made = self.made(machine, fragment, key.3)?;
+        let made = self.made(machine, owner, fragment, key.3)?;
         let id = self.live.borrow_mut().build_into(
             owner,
             Kind::Instance(Arc::new(Instance {
@@ -1844,7 +1906,7 @@ impl<'p> Engine<'p> {
         &self,
         machine: &Machine<'p>,
         owner: Id,
-        made: Option<Made>,
+        made: Option<Arc<Made>>,
         (module, index): (u32, u32),
         name: &str,
         ns: u32,
@@ -1878,10 +1940,7 @@ impl<'p> Engine<'p> {
         }
         let built = Component {
             made,
-            module,
-            index,
-            name: Arc::from(name),
-            ns,
+            decl: self.statics.decl((module, index), name, ns),
             props: Vec::new(),
             state: Vec::new(),
             emits: vec![None; component.emits.len()],
@@ -1939,7 +1998,7 @@ impl<'p> Engine<'p> {
             return internal("A component's fragment is no component construction.");
         };
         let (module, index, _) = machine.resolve(cx, fragment.node, &construct.target)?;
-        let made = self.made(machine, fragment, key_ns)?;
+        let made = self.made(machine, owner, fragment, key_ns)?;
         let fold = self.folds(
             machine,
             owner,
@@ -2108,7 +2167,7 @@ impl<'p> Engine<'p> {
             }
         };
         let (target, index_of) = match self.live.borrow().component_at(id) {
-            Some(component) => (component.module, component.index),
+            Some(component) => (component.module(), component.index()),
             None => return internal("A component instance is gone."),
         };
         let cx = Cx {
@@ -2311,8 +2370,8 @@ impl<'p> Engine<'p> {
                 })
                 .collect();
             let at = FieldRef {
-                module: component.module,
-                declaration: component.index,
+                module: component.module(),
+                declaration: component.index(),
                 case: None,
                 field: prop as u32,
             };
@@ -2420,7 +2479,7 @@ impl<'p> Engine<'p> {
         descriptor: &Record,
     ) -> Result<()> {
         let (module, index) = match self.live.borrow().component_at(id) {
-            Some(component) => (component.module, component.index),
+            Some(component) => (component.module(), component.index()),
             None => return internal("A component instance is gone."),
         };
         let component = self.component_decl(module, index)?;
@@ -2478,10 +2537,10 @@ impl<'p> Engine<'p> {
     fn start(&self, machine: &Machine<'p>, id: At) -> Result<()> {
         let (module, index, name, ns) = match self.live.borrow().component_at(id) {
             Some(component) => (
-                component.module,
-                component.index,
-                Arc::clone(&component.name),
-                component.ns,
+                component.module(),
+                component.index(),
+                Arc::clone(component.name()),
+                component.ns(),
             ),
             None => return internal("A component instance is gone."),
         };
