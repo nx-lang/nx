@@ -1,0 +1,12 @@
+{
+  "counts": {
+    "main.nx::Picked": {
+      "batches": [],
+      "initial": 44
+    },
+    "main.nx::Shapes": {
+      "batches": [],
+      "initial": 79
+    }
+  }
+}

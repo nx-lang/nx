@@ -78,12 +78,12 @@ batch, count, identity or render-once golden is written again. Only the census c
 `placements`, and a new `folded`), and its keys in the session scripts are edited by hand. The Mac
 gate of D8 is then run once, after the fold.
 
-One defect of today's engine sits on a path the fold touches and is outside it (D10, *A leaf's
-`LIST_SET` of a listed body*; review RF68): a leaf in a list sink that replaces one item with a
-stateless component whose body is a `for` of one row writes a `LIST_SET` whose value is a list,
-which both decoders refuse. The fold keeps what the engine writes there and no golden pins it;
-whether it is fixed in this change, as a small part of its own before the fold, or filed
-separately is open question 11 of the design.
+One defect of today's engine sits on a path the fold touches, and this change fixes it first, as a
+part of its own before the fold (D10, *A leaf's `LIST_SET` of a listed body*; review RF68; open
+question 11, resolved by the owner): a leaf in a list sink that replaced one item with a stateless
+component whose body is a `for` of one row wrote a `LIST_SET` whose value is a list, which both
+decoders refuse. The leaf now writes the one item `refs_into` gives, and a new corpus program,
+`leaf-listed-body`, pins it in both runtimes; no other golden moves.
 
 Not in this change, kept possible by the design (D9): a client-only build that writes the DOM from
 compiled hole bodies with no op log, and an unguarded build with no fork, journal or fuel. Compiled

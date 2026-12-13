@@ -462,8 +462,8 @@ list of one node; at a field typed `object+` position 0 is listed, as the `Frame
 A leaf that placed `Outer` over `Items`
 reads position 1, which is level 1 (`Items`, held, `listed` false); a leaf that placed `Items`
 alone reads position 1, which is the for block, whose own `listed` (true) is what it read as the
-placement slot's body block (with one row that read carries a defect of today's engine, outside
-the fold: see *A leaf's `LIST_SET` of a listed body*, below).
+placement slot's body block (with one row the leaf's `LIST_SET` holds the row's node, the one item
+`refs_into` gives: see *A leaf's `LIST_SET` of a listed body*, below).
 A leaf that placed `Frame` over a stateful `Counter` whose body is a
 `for` reads position 1, the component instance held at `Frame`'s body (`listed` false), not the
 `Counter`'s body block. A realized list whose items are a row body `<Items … />` reads position 0
@@ -475,22 +475,29 @@ position 1, answers false, as the held `Box` slot and its body's held `Panel` an
 root function whose result type is a sequence and whose body is one folded construction is the
 same case through `result`. No value, `listed` flag, item count or op moves.
 
-**A leaf's `LIST_SET` of a listed body (outside the fold; review RF68).** Today's engine has a
-defect on this path, in both runtimes by the code and run in TypeScript, that has nothing to do
-with the fold. When a leaf in a list sink replaces one item of one node with a `Placed::Component`
-whose body is a listed block of one item (`Items` alone, a for block of one row), the counts are
-one and one, so the leaf writes `Change::Set` with `refs` of the incoming item
-(`flush.rs:1107-1110`; `flush.ts` alike), and `refs` of a `Placed::Component` composes the body
-block (`place.rs:917-928`), which `compose` gives as a list of one node because the block is
-listed (`place.rs:1018-1028`). Rust's encoder passes the list through, and the batch has a
+**A leaf's `LIST_SET` of a listed body (fixed in this change, before the fold; review RF68).**
+Today's engine had a defect on this path, in both runtimes, that has nothing to do with the fold,
+and this change fixes it as a part of its own, before section 5 (tasks, section 4b), so that the
+baseline of task 5.1 holds valid batches. When a leaf in a list sink replaced one item of one node
+with a `Placed::Component` whose body is a listed block of one item (`Items` alone, a for block of
+one row), the counts were one and one, so the leaf wrote `Change::Set` with `refs` of the incoming
+item, and `refs` of a `Placed::Component` composes the body block, which `compose` gives as a list
+of one node because the block is listed (`place.rs`, `refs` and `compose`). The batch then had a
 `LIST_SET` whose value is a list, which both decoders refuse ("a list item … is empty or a list":
-`decodeBatch` and `HostMirror.apply`, `packages/value-stream/src/wire.ts`; `wire.rs:1129-1131`).
-With two rows the counts differ, the leaf writes a splice from `refs_into`, which flattens, and the
-batch is valid; with the hole as a whole property the leaf writes `SET` of the field. The fold keeps
-what the engine does here (position 1 of a folded `Items` alone is the for block, as the placement
-slot's body block was), so no scenario or golden of this change pins the invalid op, and the
-`Items`-alone contrast is not a required script of task 5.9. Whether the defect is fixed in this
-change, before section 5, or filed on its own, is open question 11.
+`decodeBatch` and `HostMirror.apply`, `packages/value-stream/src/wire.ts`; `wire.rs`). The fix,
+alike in `reconcile` (`flush.rs`) and its TypeScript twin (`flush.ts`): a replaced item's ops are
+built from `refs_into` of the incoming item, which flattens (one entry per item of the stream), and
+the leaf writes `Change::Set` with that one entry only when the old item was one item and
+`refs_into` gave exactly one; otherwise it writes the splice, as it did. Every other replacement
+writes what it wrote: `refs_into` of a placement whose body is not listed, of an instance, of data
+or of an inline value is the `refs` the `Set` held. A whole-property hole (`SET` of the field) and
+an `if` block (a splice from `block_refs`) never took this path. The `leaf-listed-body` corpus
+program pins it: `Picked` replaces `<b>none</b>` beside a static sibling with `Items` of one row
+(one `LIST_SET` whose value is the row's node), of two rows (one splice of the two nodes), and back;
+`Shapes` does the same where the leaf is an element's only child (position 0) and among an external
+component's children, beside an `if` block. No other golden moved. The fold keeps the fixed
+behavior: position 1 of a folded `Items` alone is the for block, as the placement slot's body block
+was, and the leaf's `Set` holds the item `refs_into` gives.
 
 **The `Made` each level keeps.** Level 0's `Made` is the one its placement slot holds today, from
 the fragment placed at the outer position: module, declaration, node, template, tnode, `ns`,
@@ -1239,19 +1246,14 @@ change its definition and the goldens again).
    cycle or with an end past `LEVEL`, and a placement kept at a per-slot bound. Should the census key be renamed (`keptPlacements`) or dropped? Recommended: keep the key
    and its meaning (placement slots), so the census keys of every script stay comparable and a
    kept slot is still visible.
-11. (D10; review RF68) For the owner: the defect of *A leaf's `LIST_SET` of a listed body* (a leaf
-   in a list sink replacing one item with a `Placed::Component` whose body block is listed and
-   holds one item writes a `LIST_SET` whose value is a list, refused by `decodeBatch`,
-   `HostMirror.apply` and `wire.rs`). Fix it in this change, or file it separately? Recommended:
-   fix it here, as a small part of its own before section 5 (before the baseline of task 5.1), so
-   that the baseline holds valid batches and the contrast script can be written. The likely fix,
-   in both runtimes alike: the leaf's `Change::Set` path is taken only when the incoming item's
-   value is one node, and a replacement whose `refs` would be a list writes a splice from
-   `refs_into`, which flattens, as it does with two rows (or, equally, `Set` takes the one node
-   `refs_into` gives); Rust writes the golden, and a regression session script (`Items` alone
-   replacing `<b>none</b>` beside a static sibling, with one row and with two) is applied to the
-   host mirror by both runners. Filed separately instead, the fold keeps the engine's behavior
-   there and no golden of this change pins it.
+11. (D10; review RF68) Resolved: fix it here (owner, 2026-12-13). The defect of *A leaf's
+   `LIST_SET` of a listed body* (a leaf in a list sink replacing one item with a
+   `Placed::Component` whose body block is listed and holds one item wrote a `LIST_SET` whose value
+   is a list, refused by `decodeBatch`, `HostMirror.apply` and `wire.rs`) is fixed in this change,
+   as a part of its own before section 5 (tasks, section 4b): the leaf's `Set` path is taken only
+   when `refs_into` of the incoming item gives exactly one entry, and writes that entry; otherwise
+   the leaf writes the splice from `refs_into`. Rust wrote the goldens of the `leaf-listed-body`
+   program, and TypeScript matches them byte for byte.
 
 ## As built
 

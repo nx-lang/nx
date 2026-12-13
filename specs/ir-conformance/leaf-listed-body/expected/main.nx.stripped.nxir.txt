@@ -1,0 +1,258 @@
+module main.nx fingerprint 2502770507968760386
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires update-records-v1 action-handlers-v1 ranges-v1 template-marks-v1
+entrypoints functions [make] components [Command Items Slot Picked Panel Only Kids Shapes]
+
+component Command external
+  props
+    label: string required
+  emits
+    Tapped = Command.Tapped
+
+record Command.Tapped
+
+record RowData
+  id: int required
+  label: string required
+
+function make(count: int): RowData* =
+  for i in <@nx/prelude.nx:Range start=1 end=(1 add count) endInclusive=false /> yield
+    <RowData id=i label=("row " concat text<int>(i)) />
+
+component Items
+  props
+    items: RowData*
+  body =
+    for row in items yield
+      <p>
+        row.label
+      </p>
+
+component Slot
+  props
+    content: object required
+  body =
+    <div>
+      <p>
+        "head"
+      </p>
+      content
+    </div>
+
+component Picked state Picked.State
+  state
+    count: int = 0
+  body =
+    <section>
+      <Command label="None"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Picked =>
+          <Picked.State.Update count=0 />
+      >
+      </Command>
+      <Command label="One"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Picked =>
+          <Picked.State.Update count=1 />
+      >
+      </Command>
+      <Command label="Two"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner Picked =>
+          <Picked.State.Update count=2 />
+      >
+      </Command>
+      <Slot
+        content=if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <Items items=make(count) />
+      >
+      </Slot>
+    </section>
+
+component Panel external
+  props
+    content children: object*
+
+component Only
+  props
+    content: object required
+  body =
+    <div>
+      content
+    </div>
+
+component Kids
+  props
+    content: object required
+  body =
+    <Panel>
+      <p>
+        "head"
+      </p>
+      content
+    </Panel>
+
+component Shapes state Shapes.State
+  state
+    count: int = 0
+  body =
+    <section>
+      <Command label="None"
+        onTapped=handler Command.Tapped action@1:Command.Tapped owner Shapes =>
+          <Shapes.State.Update count=0 />
+      >
+      </Command>
+      <Command label="One"
+        onTapped=handler Command.Tapped action@2:Command.Tapped owner Shapes =>
+          <Shapes.State.Update count=1 />
+      >
+      </Command>
+      <Command label="Two"
+        onTapped=handler Command.Tapped action@3:Command.Tapped owner Shapes =>
+          <Shapes.State.Update count=2 />
+      >
+      </Command>
+      <Only
+        content=if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <Items items=make(count) />
+      >
+      </Only>
+      <Kids
+        content=if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <Items items=make(count) />
+      >
+      </Kids>
+      <div>
+        <p>
+          "head"
+        </p>
+        if (count eq 0) then
+          <b>
+            "none"
+          </b>
+        else
+          <Items items=make(count) />
+      </div>
+    </section>
+
+record Picked.State
+  count: int required
+
+record Picked.State.Update update of Picked.State
+  count: int
+
+record Shapes.State
+  count: int required
+
+record Shapes.State.Update update of Shapes.State
+  count: int
+
+templates
+  template @5 in make
+    <@nx/prelude.nx:Range> @5
+      #0=1
+      #1={hole 0: value @3}
+      #2=false
+  template @11 in make
+    <RowData> @11
+      id={hole 0: value @6}
+      label={hole 1: value @10}
+  template @16 in Items
+    <p> @16
+      content[0]={hole 0: items scalar @15}
+  template @21 in Slot
+    <div> @21
+      content[0]=<p> @19
+        content[0]="head"
+      content[1]={hole 0: items @20}
+  template @25 in Picked handler @26
+    <Picked.State.Update> @25
+      count={hole 0: value @24}
+  template @30 in Picked handler @31
+    <Picked.State.Update> @30
+      count={hole 0: value @29}
+  template @35 in Picked handler @36
+    <Picked.State.Update> @35
+      count={hole 0: value @34}
+  template @42 in Picked
+    <b> @42
+      content[0]="none"
+  template @46 in Picked
+    <Items> @46
+      items={hole 0: value @45}
+  template @49 in Picked
+    <section> @49
+      content[0]=<Command> @27
+        label="None"
+        onTapped={hole 0: value @26}
+      content[1]=<Command> @32
+        label="One"
+        onTapped={hole 1: value @31}
+      content[2]=<Command> @37
+        label="Two"
+        onTapped={hole 2: value @36}
+      content[3]=<Slot> @48
+        content={hole 3: value @47}
+  template @51 in Only
+    <div> @51
+      content[0]={hole 0: items @50}
+  template @55 in Kids
+    <Panel> @55
+      children[0]=<p> @53
+        content[0]="head"
+      children[1]={hole 0: items @54}
+  template @59 in Shapes handler @60
+    <Shapes.State.Update> @59
+      count={hole 0: value @58}
+  template @64 in Shapes handler @65
+    <Shapes.State.Update> @64
+      count={hole 0: value @63}
+  template @69 in Shapes handler @70
+    <Shapes.State.Update> @69
+      count={hole 0: value @68}
+  template @76 in Shapes
+    <b> @76
+      content[0]="none"
+  template @80 in Shapes
+    <Items> @80
+      items={hole 0: value @79}
+  template @87 in Shapes
+    <b> @87
+      content[0]="none"
+  template @91 in Shapes
+    <Items> @91
+      items={hole 0: value @90}
+  template @100 in Shapes
+    <b> @100
+      content[0]="none"
+  template @104 in Shapes
+    <Items> @104
+      items={hole 0: value @103}
+  template @107 in Shapes
+    <section> @107
+      content[0]=<Command> @61
+        label="None"
+        onTapped={hole 0: value @60}
+      content[1]=<Command> @66
+        label="One"
+        onTapped={hole 1: value @65}
+      content[2]=<Command> @71
+        label="Two"
+        onTapped={hole 2: value @70}
+      content[3]=<Only> @82
+        content={hole 3: value @81}
+      content[4]=<Kids> @93
+        content={hole 4: value @92}
+      content[5]=<div> @106
+        content[0]=<p> @95
+          content[0]="head"
+        content[1]={hole 5: items @105}

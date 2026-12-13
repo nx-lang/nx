@@ -1684,6 +1684,59 @@ mod tests {
         assert_eq!(counts, probe::Counts::default());
     }
 
+    /// A leaf beside a static sibling replaces its one item with `Items`, a placement whose body
+    /// is a `for` block: with one row the replacement is one item for one, and its `LIST_SET`
+    /// holds the row's node, not a list of one node, which no decoder accepts (review RF68 of
+    /// `add-lean-live-tree`). With two rows it is a splice of the two nodes.
+    #[test]
+    fn a_leaf_replaced_by_a_listed_body_of_one_item_sets_the_item() {
+        use nx_value_stream::wire::{Op, Value};
+        let (mut session, mut mirror) = corpus_session("leaf-listed-body", "Picked", &[]);
+        let mut replace = |handler: usize| {
+            let bytes = tap(&session, &mirror, handler);
+            session.dispatch(&bytes).expect("the dispatch runs");
+            let batch = session
+                .flush()
+                .expect("the flush succeeds")
+                .expect("the flush writes a batch");
+            mirror.apply(&batch).expect("the mirror applies the flush");
+            nx_value_stream::decode_batch(&batch)
+                .expect("a batch")
+                .ops
+                .into_iter()
+                .filter(|op| matches!(op, Op::ListSet { .. } | Op::ListSplice { .. }))
+                .collect::<Vec<_>>()
+        };
+        // `One`: `<b>none</b>` gives way to `Items` with one row.
+        let ops = replace(1);
+        assert!(
+            matches!(
+                ops.as_slice(),
+                [Op::ListSet {
+                    position: 1,
+                    value: Value::Node(_),
+                    ..
+                }]
+            ),
+            "{ops:?}"
+        );
+        // `None`, then `Two`: `<b>none</b>` gives way to `Items` with two rows.
+        replace(0);
+        let ops = replace(2);
+        assert!(
+            matches!(
+                ops.as_slice(),
+                [Op::ListSplice {
+                    position: 1,
+                    remove: 1,
+                    values,
+                    ..
+                }] if values.len() == 2 && values.iter().all(|value| matches!(value, Value::Node(_)))
+            ),
+            "{ops:?}"
+        );
+    }
+
     /// What the second and the third selection of a row count in their dispatch, on a page of
     /// `rows` rows.
     fn dispatch_counts(rows: i64) -> Vec<probe::Counts> {

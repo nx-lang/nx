@@ -24,7 +24,7 @@ import {
 } from "./live.js";
 import {
   blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt,
-  leafSite, plainKey, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps,
+  leafSite, plainKey, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps,
   setEmits, setEntry, setProps, signature,
 } from "./place.js";
 
@@ -1074,11 +1074,13 @@ export function reconcile(engine: Engine, id: Id, ctx: Ctx, given: readonly NxCa
     const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
     const removed = placedLen(engine, was.placed);
     const added = placedLen(engine, placed);
-    if (removed === 1 && added === 1) {
-      changes.push({ k: "set", at: offset, value: refs(engine, placed) });
+    // The items the placement is in the stream, flattened: a component whose body is a listed
+    // block of one item is that one item here, not a list of it (review RF68).
+    const insert: Sv[] = [];
+    refsInto(engine, placed, insert);
+    if (removed === 1 && insert.length === 1) {
+      changes.push({ k: "set", at: offset, value: insert[0]! });
     } else {
-      const insert: Sv[] = [];
-      refsInto(engine, placed, insert);
       changes.push({ k: "splice", at: offset, remove: removed, insert });
     }
     offset += added;

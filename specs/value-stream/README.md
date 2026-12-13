@@ -186,7 +186,11 @@ component that renders itself and the same with an unread state field, which end
 `maxComponentDepth` alike (`tree`, `statefulTree`), a stamped stateless component (`Stamped`), a
 held construction under a changing provide (`Provided`), a spread and an alias-marked prop on one
 tnode (`Spread`), an expanded placement dropped with its branch (`Shown`), and a `maxFuel` that stops
-a flush inside a value entry's calls (`Spelled.fuel-10`). The scripts of
+a flush inside a value entry's calls (`Spelled.fuel-10`). The scripts of `leaf-listed-body`
+replace a leaf's one item with a placement whose body is a `for` block, with one row and with two
+and back: beside a static sibling (`Picked`), as an element's only child and among an external
+component's children, beside an `if` block that does the same (`Shapes`); with one row the
+replacement is one `LIST_SET` whose value is the row's node. The scripts of
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
 flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values
 under kept derived results: one a kept default read, to a value that leaves the default as it

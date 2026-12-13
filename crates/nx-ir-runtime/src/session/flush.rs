@@ -1104,14 +1104,16 @@ impl<'p> Engine<'p> {
             self.items_alive(1)?;
             let placed = self.place_item(machine, id, items.len(), &value, ctx.hint, ctx.ns)?;
             let (removed, added) = (self.placed_len(&was.placed), self.placed_len(&placed));
-            if removed == 1 && added == 1 {
+            // The items the placement is in the stream, flattened: a component whose body is a
+            // listed block of one item is that one item here, not a list of it (review RF68).
+            let mut insert = Vec::new();
+            self.refs_into(&placed, &mut insert);
+            if removed == 1 && insert.len() == 1 {
                 changes.push(Change::Set {
                     at: offset,
-                    value: self.refs(&placed),
+                    value: insert.pop().unwrap_or(Sv::Empty),
                 });
             } else {
-                let mut insert = Vec::new();
-                self.refs_into(&placed, &mut insert);
                 changes.push(Change::Splice {
                     at: offset,
                     remove: removed,

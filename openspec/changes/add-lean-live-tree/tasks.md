@@ -83,6 +83,23 @@
       `session-shortcuts.test.mjs`, which holds each held fragment and exact prop made with no run
       to the run over every session script and the stress runs (review RF30 to RF33).
 
+## 4b. Fix a leaf's `LIST_SET` of a listed body (review RF68; design D10, open question 11)
+
+- [x] 4b.1 Rust: in `reconcile` (`flush.rs`), build a replaced item's ops from `refs_into` of the
+      incoming item, and write `Change::Set` with its one entry only when the old item was one item
+      and `refs_into` gave exactly one; otherwise write the splice from `refs_into`. A placement
+      whose body is a listed block of one item now writes its one node, not a list of one node.
+- [x] 4b.2 TypeScript: the same change in `flush.ts`, and its `dist`.
+- [x] 4b.3 A corpus program, `leaf-listed-body`, with session scripts written by Rust and matched
+      byte for byte by TypeScript, each batch applied to the host mirror by both runners: `Picked`
+      replaces `<b>none</b>` beside a static sibling with `Items` of one row (one `LIST_SET` of
+      the row's node), of two rows (a splice of the two nodes) and back; `Shapes` does the same
+      where the leaf is an element's only child and among an external component's children,
+      beside an `if` block. A Rust unit test,
+      `a_leaf_replaced_by_a_listed_body_of_one_item_sets_the_item`, checks the ops.
+- [x] 4b.4 Run the session suites of both runtimes and the value-stream tests: no existing golden
+      moves.
+
 ## 5. Fold stateless placements (design D10, the general rule)
 
 - [ ] 5.1 Before any engine change, record the baseline: run every session script, render-once
@@ -316,11 +333,10 @@
       the leaf writes `SET` of the whole field, since list ops need both lengths at 2 or more, and
       is a check only): a chain of two (`Outer` over `Items`) that
       ends at a `for` (the value is the node); and a folded `Frame` over a stateful component whose
-      body is a `for` (the node). `Items` alone is not a required script: with one row today's
-      engine writes a `LIST_SET` whose value is a list, which no decoder accepts (D10, *A leaf's
-      `LIST_SET` of a listed body*; review RF68); if open question 11 has the defect fixed in this
-      change, its script is added there with the valid op. For a held position normalized to a
-      sequence of one (review RF58): a folded `Box` held at a field typed `object+` (`Framed`'s at
+      body is a `for` (the node); and `Items` alone, as the contrast (the value is the row's one
+      node, the item `refs_into` gives, as section 4b fixed it and `leaf-listed-body`'s `Picked`
+      pins it unfolded: D10, *A leaf's `LIST_SET` of a listed body*; review RF68). For a held
+      position normalized to a sequence of one (review RF58): a folded `Box` held at a field typed `object+` (`Framed`'s at
       `Panel.children`) on a page of its own whose `provide` above the `Box` reads a state cell
       (`env.surface={saved}`) that an event changes, so that the event reruns the held record
       (position 0 `listed` true, the body position false, at the build and after the event); and a

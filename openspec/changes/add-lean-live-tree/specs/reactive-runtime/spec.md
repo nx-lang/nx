@@ -413,6 +413,9 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 - **THEN** for `Outer` and for `Frame` the replacement SHALL write one `LIST_SET` of the `div`'s
   children at offset 1, whose value, the incoming placement's, is its one node and not a list of
   one node, as the placement slots wrote it
+- **AND** with `Items` placed alone the same way, the replacement SHALL write one `LIST_SET` of the
+  `div`'s children at offset 1 whose value is the row's one node, the one item the placement is in
+  the stream, as the unfolded engine writes it once a leaf's `LIST_SET` of a listed body is fixed
 - **AND** the same three placements in a value hole whose leaf is the field's only content SHALL
   write one `SET` of the whole field, since a value hole writes list ops only while its length was
   and stays two or more, with the value the placement slots wrote; that case does not show the
@@ -532,6 +535,30 @@ structure census SHALL count a folded placement as `folded`, and not among its s
 - **AND** a row whose body is a folded `Frame` over a `Counter` SHALL drop the `Counter`'s state,
   computations and tokens with the level, in the order the placement slot and the `Counter` were
   dropped
+
+### Requirement: A leaf's list op holds the items of the stream its new item is
+When a leaf in a list sink replaces one of its items, the op it writes SHALL hold the items of the
+stream the incoming item is, flattened: a `LIST_SET` only when the replaced item was one item of
+the stream and the incoming item is exactly one, with that item as its value, and a `LIST_SPLICE`
+of the incoming items otherwise. A placement whose body is a listed block of one item is that one
+item, never a list of one item, so that every batch the leaf writes is one that `decodeBatch`,
+`HostMirror.apply` and `wire.rs` accept.
+
+#### Scenario: A placement whose body is a `for` of one row replaces a leaf's item
+- **WHEN** `component <Items items?:RowData+ /> = { for row in items { <p>{row.label}</p> } }` is
+  placed by the leaf of `<div><p>head</p>{content}</div>`, where `content` is a prop, in place of
+  `<b>none</b>`, with one row (`leaf-listed-body`, `Picked`)
+- **THEN** the flush SHALL write one `LIST_SET` of the `div`'s children at position 1 whose value
+  is the row's node
+- **AND** both runners SHALL apply the batch to the host mirror
+
+#### Scenario: The same placement with two rows, and back
+- **WHEN** the same leaf replaces `<b>none</b>` with `Items` of two rows, and then replaces it again
+  with `<b>none</b>`
+- **THEN** each flush SHALL write one `LIST_SPLICE` at position 1, removing one item and inserting
+  the two rows' nodes, then removing two and inserting the `b`'s node, as before this fix
+- **AND** where the leaf is an element's only child the ops SHALL be the same at position 0
+  (`leaf-listed-body`, `Shapes`)
 
 ### Requirement: A scalar hole is a value entry of its instance
 A value or items hole on a stream tnode that the compiler marked scalar (`ir-templates`) SHALL be a
