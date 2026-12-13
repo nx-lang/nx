@@ -107,7 +107,7 @@
       (`NX_SESSION_STRESS_EMIT`) and the review's differential traces at the commit before the fold.
       Write the new session scripts of 5.9 and their goldens there too, with the unfolded engine,
       so that the fold is checked against them (5.9).
-- [ ] 5.2 Rust `live.rs`: every slot that can hold levels (a block, a template instance, a component
+- [x] 5.2 Rust `live.rs`: every slot that can hold levels (a block, a template instance, a component
       instance) is a shell over two kinds of handle: the list of its levels, outermost first, each
       level behind its own `Arc`, and its *own part* behind one (the instance's `made`, `plain`,
       `holes`, `entries`, `held`, `realized`, `keyed` and the rest; the `Block`; the `Component`),
@@ -147,7 +147,7 @@
       content of level 0's body position (level 1, or the own part: a block itself, a component
       instance as a held construction). A level's body is pending until the next level or the own
       part is in the slot, and the walks' body test holds for it as for `PENDING`.
-- [ ] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image
+- [x] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image
       (folds, or keeps its slot on a cycle or when the walk's end has `LEVEL` computations or
       more, counted from the end's tnode or construction, in every build: a template instance's
       hole computations, value entries and held record, a component instance's prop computations
@@ -187,7 +187,7 @@
       A build that fails between levels, or before the own part, leaves a
       reserved slot only until the rollback or the caught failure's snapshot removes it; no drop
       has a case for one.
-- [ ] 5.4 Rust `flush.rs` and `tables.rs`: run a slot's computations in the order of the slots they
+- [x] 5.4 Rust `flush.rs` and `tables.rs`: run a slot's computations in the order of the slots they
       replace (each level's held record, prop and handler computations and fixed group, a fixed
       group's rerun recombining every prop with a fixed part and writing it with the cutoff, then
       the own part's in today's order:
@@ -206,7 +206,7 @@
       of held items, `kept_made`, the leaf match of a folded placement a leaf placed, and
       `root_value` and `reset`, which find the root component as a component slot with no levels
       and no held record.
-- [ ] 5.5 Rust `dispatch.rs`, `identity.rs`, `reload.rs` and `reloading.rs`: the owner as a slot
+- [x] 5.5 Rust `dispatch.rs`, `identity.rs`, `reload.rs` and `reloading.rs`: the owner as a slot
       and a level (emit routing, effects' component names, handler-run sites, the environment of
       the owner's place), and a component instance own part as the owner of its own body; identity
       paths built with the steps of D10's table (level 0's `Item` or `Node` as its placement slot
@@ -218,7 +218,7 @@
       and the rebuild model's seed map, built from `states`, list each level as an entry with no
       state, outermost first, at the place in tree order its placement slot had, then the own part
       when it is a component instance (D10, *Journal, undo and reload*; review RF53).
-- [ ] 5.6 Census: a `folded` count in Rust's `Census` and TypeScript's `censusOf`. `placements` and
+- [x] 5.6 Census: a `folded` count in Rust's `Census` and TypeScript's `censusOf`. `placements` and
       `slots()` count slots only, and `held` counts held positions. Edit by hand the `census` keys
       of the `lean-live-tree` scripts by the fold and nothing else: `placements` and `slots` fall
       by the number folded, and `folded` rises by it (under the general rule this reaches every
@@ -228,7 +228,7 @@
       `held` counts held positions and `placements` the placement slots kept (a stateless root,
       descriptors in data, declarations on a cycle or with an end past `LEVEL`, and a
       placement kept at a per-slot bound).
-- [ ] 5.7 Batch, count, identity and render-once goldens stay unchanged: run every session script
+- [x] 5.7 Batch, count, identity and render-once goldens stay unchanged: run every session script
       and render-once record, default and `--features metered`, first with
       `NX_COMPARE_WITHOUT_COUNTS=1` and then whole, with no `NX_UPDATE_CORPUS`. `golden_moves.rs`
       reports no move, the identity goldens under `specs/value-stream/identity/` match, and `git

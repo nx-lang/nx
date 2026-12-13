@@ -1819,3 +1819,54 @@ Not written as scripts: a body of several roots (`Pair` first had one, `<b>…</
 component body of several roots is no syntax NX accepts, so no `array` body can be written; `Pair`
 is a leaf body instead), the hand-made image of a body naming an abstract component (RF65), and the
 bound scripts (`foldBounds`), which need the fold to exist.
+
+**The engine (tasks 5.2 to 5.7).** Built as D10 says, with these deviations, each the simplest
+correct form the code allowed; none moves a batch, count, identity path or render-once record:
+
+1. *Stored, not derived.* Every level stores its own `Made` and its held record's `Held.value`,
+   as the placement slot did; D10 derives inner levels' `Made` and rebuilds `Held.value` where it
+   is read. Behaviour is the same (a derived `Made` would equal the stored one); only memory
+   differs. TypeScript may derive or store, as long as the results match.
+2. *Prop entries not merged.* A level keeps the `Component` record a placement slot held
+   (`props` cells beside `plain` computations, `aliases`, `emits`, `carried`), so a prop is still
+   a cell and a computation. An alias still keeps an empty placeholder cell, and so takes a level
+   cell number: `CellRef::Level(slot, n)` numbers each level's captures and then *every* declared
+   prop, aliases included. The bound counts declared props anyway, so no bound moves.
+3. *The leaf holds `Placed::Component(slot)` for every folded chain*, an instance end included,
+   not `Placed::Instance(slot)`. `placed_len`, `refs`, `refs_into`, the offset walk in `sink_of`,
+   `again_block`, `kept_instance` and `carry_around` test for levels and answer for position 1
+   (`compose_at(slot, 1)`); an instance end gives the same one node, unlisted, so nothing differs.
+4. *The fold and its sums are computed per declaration on first use* (`Statics::fold`, cached
+   under a lock beside `captures`), not when the program is prepared. It is a function of the
+   image alone, so the result is the same. The walk requires the declaration itself to declare
+   no state.
+5. *Counts in the bounds and the `LEVEL` end test are upper bounds, defined once for both
+   runtimes.* A level's computations count as its construction tnode's IR `hole_count` + 2 (a
+   fixed group and a held record, always), for level 0 at the placement's tnode and for every
+   later level at the body node before it. The `LEVEL` end test counts a template-instance end as
+   2 × the template's hole count + 1, a stateful component end as its tnode's `hole_count` + 2, a
+   block end as 1, or 1 plus a provide's overrides, and an unresolved, abstract or bodyless
+   target as 0. Level cells count level 0's captures plus every level's declared props. The
+   TypeScript side must count exactly the same way, so that `foldBounds` scripts agree.
+6. *Shells.* A slot's own part (`Realized`, `Component`, `Instance`, `Block`) is held behind an
+   `Arc`, and each level behind its own `Arc`. So a write to the shell or to one level copies no
+   own part and no other level, as *Copying a written slot* asks.
+7. *The test switch* is a thread-local set through `nx_ir_runtime::set_fold_bounds`. It is
+   compiled only under the `test-hooks` feature, which only the crate's own tests enable (a
+   self dev-dependency). `session_scripts`' runner sets it from `options.foldBounds` and puts it
+   back when the script ends.
+
+Rust results: `cargo test -p nx-ir-runtime`, default and `--features metered`, all pass (lib 106
+and 108 tests, `session_scripts` 6, `session_stress`, `damage` and the rest).
+`NX_UPDATE_CORPUS=1` runs of `session_scripts` (metered), the metered lib and `nx-api
+codegen_parity ir_corpus` write nothing but the hand-edited census keys. `NX_SESSION_STRESS_EMIT`
+after the fold matches the 5.1 baseline byte for byte (1,200 files). The `census` of 40 script
+steps in 29 files was edited by hand: in every one, `placements` and `slots` fell by exactly the
+new `folded` count, and nothing else moved. The bound scripts (`Chained.fold-{levels-1,levels-2,
+cells-1,cells-2,comps-5,comps-6}`, `Shown.fold-cells-1`, `Spread.fold-cells-1`) hold the same
+batches, `.nxcs` and identity record as their unbounded scripts, byte for byte. Below a bound the
+outer `Cell2` keeps its slot and `Cell1` folds (placements 1, folded 1, slots 7); at the bound the
+chain folds whole (`Chained`'s counts are levels 2, cells 2, computations 6). `Badge` keeps its
+slot under `levelCells: 1` in both `Shown` and `Spread` (2 declared props each). The stack-limited
+scripts (`tree`, `statefulTree`, `ifTree`, `viaStateful`, `loop`, `cycle`, `front`,
+`session-audit/main.nx--Linked.nesting`) give the same outcomes in Rust after the fold.
