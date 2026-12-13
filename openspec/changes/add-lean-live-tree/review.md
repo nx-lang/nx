@@ -1982,7 +1982,7 @@ passes. Nothing was built or run beyond that, and nothing was changed in the tre
 
 ## New Findings Discovered During 2026-12-13 06:27 Verification
 
-### 🟡 Fixed - RF55 The scenario and scripts for RF49 include a placement the rule answers the other way, and do not say which item is the placement
+### ✅ Verified - RF55 The scenario and scripts for RF49 include a placement the rule answers the other way, and do not say which item is the placement
 - **Severity:** Low
 - **Confidence:** High on the code
 - **Evidence:** The scenario "A folded slot answers for the position it fills" reads: `Items`,
@@ -2020,8 +2020,9 @@ passes. Nothing was built or run beyond that, and nothing was changed in the tre
   a data record's field that holds the placement (`create`, `place.rs:1044`), would make a second
   script that needs no replacement.
 - **Fix:** The scenario "A folded slot answers for the position it fills" now says how the leaf is reached and which item is the placement: the fragment reaches a hole as a value (a prop of the enclosing component, so the hole is a leaf and no held position; the parenthetical "a value hole that holds the placement" is gone), the leaf first holds another item of one node (`<b>none</b>`), and an event replaces it with the placement made with one row, so the `LIST_SET`'s value is the incoming placement's. The node is required for `Outer` and `Frame` only; `Items` alone is an `AND` of its own, as the contrast, whose value is a list of one node as the placement slot's body block gave. A second `AND` adds the other reader of `refs`: a data record placed by a leaf whose field holds `Outer` with one row, whose `CREATE` holds the node. Task 5.9's scripts say the same (with the code references) and list the record script. Self-checked by the fixer: `Change::Set { value: self.refs(&placed) }` is the incoming item (`flush.rs:1105-1110`, `placed` from `place_item` of the new value, reached only when `same` is false, so the old `<b>` item and the placement differ); `refs` of `Placed::Component` composes the body (`place.rs:917-928`) and `compose` gives a list for one item only when `block_listed` is true (`place.rs:1020-1028`), so `Items` alone is a list of one node and the two chains the node by D10's table (position 1 held, `listed` false); `create` maps each field through `refs` (`place.rs:1044-1050`) and a record placed by `data` is created when a field is not inline (`place.rs:1087-1092`), so the record script reaches the same reader with no replacement.
+- **Verification:** The scenario and task 5.9 now say how the leaf is reached (the fragment arrives as a prop, so the hole is a leaf), which item comes in (the placement replaces `<b>none</b>`), and require the node for `Outer` and `Frame` only. Read against `flush.rs:1104-1110` (`Change::Set { value: self.refs(&placed) }` of the incoming item), `place.rs:917-928` and `:1018-1028`. Probed on the unfolded TypeScript engine with a program of these components: for `Outer` over `Items` and for `Frame` over a stateful `List`, the replacement writes `listSet` of the `div`'s children at position 1 with the one node; the record script writes `create` with the field as the node and no list. The `Items`-alone contrast is true of the engine and is not a batch a decoder accepts: RF68.
 
-### 🟡 Fixed - RF56 A slot's computations are now two index ranges, and `computations(id)` is a count that two loops trust
+### ✅ Verified - RF56 A slot's computations are now two index ranges, and `computations(id)` is a count that two loops trust
 - **Severity:** Low
 - **Confidence:** High on the code
 - **Evidence:** *References to a level* numbers a level's computations from `LEVEL = 0x80000`
@@ -2044,8 +2045,9 @@ passes. Nothing was built or run beyond that, and nothing was changed in the tre
   frees a folded slot with a marked level computation and places another folded slot in the same
   call would show a mark left behind.
 - **Fix:** D10's *References to a level* gains *Enumerating a slot's computations*: a slot's computations are two index ranges, the levels' from `LEVEL` (each level stores its first index and the slot the total) and the own part's from 0; `computations(id)` returns the two counts (Rust `Computations { own, levels }`, TypeScript `ownComputations(id)` and `levelComputations(id)` on `MarkedTree`), never one count, and every loop that walks a slot's computations walks both, by name `Marks::holds` and `clear_slot` (`tables.rs:213`, `:795`) and `holdsMark` and `clearSlot` (`journal.ts:469`, `:655`, the latter clearing mark and deferral), so `clear_slot` leaves no level mark for the next slot with the id. The *Computations* bullet no longer says the marks list the levels first, and *Flushing*'s sentence now says the order is one of running, not of indices, and points to the new bullet. The requirement says that dropping the end slot clears the mark of every computation of the slot, its levels' and its own part's. Tasks 5.2 (`Live::computations` returns the pair), 5.4 (the two Rust loops), 5.8 (the two TypeScript loops and the `MarkedTree` methods) and 5.9 (a script that drops a folded `Badge` with a marked prop computation and places another folded `Badge` that takes the freed id in the same flush), and a scenario "A freed slot leaves no level mark behind". Self-checked by the fixer: the four loops are the only callers of `Live::computations`/`live.computations` in either runtime (a grep of both trees finds no other; `place.rs:1899` is `Holes::computations`, another function); each loops `0..count` (`tables.rs:215`, `:799`; `journal.ts:473-478`, `:658-662`); `free_slot` calls `clear_slot` before `remove` (`flush.rs:164-168`), and both runtimes reuse a freed id last in, first out (`live.rs:808` with the pop at `:773`; `live.ts:963`, `:983`), so the scenario's second `Badge` can take the id in the same flush.
+- **Verification:** *Enumerating a slot's computations* is in D10, the requirement and tasks 5.2, 5.4, 5.8 and 5.9. The four loops are the only callers of `computations(id)` in either runtime (`tables.rs:215`, `:799`; `journal.ts:473`, `:658`; `engine.rs:573` and `place.rs:1899` are `PropHoles::computations`), each loops `0..count`, and `clearSlot` clears mark and deferral per index (`journal.ts:661`). *Flushing* now calls the order one of running. The scenario is reachable: the dropped slot's prop computation is marked by the write before the `if` above it runs.
 
-### 🟡 Fixed - RF57 Small points in the new text
+### ✅ Verified - RF57 Small points in the new text
 - **Severity:** Low
 - **Confidence:** High for (1) to (3), Medium for (4)
 - **Evidence:** (1) The requirement's keep sentence now ends "…and the test SHALL never be made
@@ -2075,6 +2077,7 @@ passes. Nothing was built or run beyond that, and nothing was changed in the tre
   own part's bound when the program is prepared, or say why an assertion is enough. (4) Add the
   sources of the larger pages to task 5.11's report, or note the cost in *Expected gains*.
 - **Fix:** (1) The requirement's keep paragraph is rewritten: the placement that the body of a kept slot makes (a stateless root's, a descriptor's, or the outer placement's past a bound) folds or not by its own declaration and, when it folds, by its own bound test as the outer placement of its own chain. D10's *Which placements fold* now opens with the exceptions (a declaration that keeps its slot, on a cycle or with an end past `LEVEL`, and the outer placement of a chain past a bound) and points to the four cases; the paragraph after the cases and open question 5 say the same as the requirement. (2) D10 and task 5.3: each folding declaration stores, with its fold at prepare, the sums over its walk from itself on (levels, prop entries of every level, computations of every level after the first, from the body nodes); the test at a placement adds level 0's captures and its site's computations to them and compares with the three bounds, walking no chain, and a kept slot's body placement uses its own declaration's sums, the suffix's. The requirement says the test is decided from these sums. (3) The own part's `LEVEL` bound is a rule decided at prepare, in every build: a declaration whose walk ends at an own part with `LEVEL` computations or more (counted from the end's tnode or construction: a template instance's holes, entries and held record, a component instance's prop computations and held record, a block's one computation or 1 plus a provide's entries) keeps its slot, so no program fails for it and only a slot with no levels holds such an own part; the metered and debug assertions stay as a check of the rule. A requirement paragraph, D10 (*Which placements fold*, *Computations*), the census text, open question 10, the proposal and tasks 5.2, 5.3 and 5.6 carry it. (4) TypeScript's packed source is now `slot * 0x100 + (level + 1)`, a small integer while the slot id is below 2^22 (31-bit small integers in Chromium), so `sources` keeps 4 bytes an element; the level bound becomes `0xFF` per slot in both runtimes (requirement, D10, task 5.3), which a chain reaches only with `maxComponentDepth` raised past its default of 100, since every level is a component step. Past 2^22 slot ids the number is still exact (below 2^42) and costs 8 bytes an element, which D10 states and accepts; *Expected gains* says the TypeScript source adds nothing below that. Self-checked by the fixer: `Live::computations` and `computations` (`live.rs:1129-1147`; `live.ts:1182-1195`) count from the slot's own lists only (a template instance's `plain`, `entries` and `held`, a component's `plain` and `held`, a provide's `comps` plus 1, else 1), all fixed by the program, so the prepare test is decidable; `max_component_depth` defaults to 100 (`session/mod.rs:2042`); 0x10000 times 16,384 is 2^30, the first value past a 31-bit small integer, and `slot * 0x100 + 0xFF` stays below 2^30 exactly while the slot is below 2^22; slot ids come from a free list (`live.rs:773`, `:808`; `live.ts:963`, `:983`), so they track live slots; `sources` is kept as a list of numbers nearest first with `around` a prefix count and `includes(source)` comparing whole values (`live.ts:181-184`, `journal.ts:640`), which a packed number of either width serves. The `0xFF` bound replaces RF51's `0xFFFE`; `ScopeRef.level` and Rust's `Source.level` stay `u16` with `u16::MAX` for none, held to the same bound.
+- **Verification:** (1) The keep paragraph and *Which placements fold* say the same: a kept slot's body placement folds by its own declaration and its own bound test. (2) The sums are stored with the fold and the test at a placement adds level 0's parts (see RF59 for what is summed). (3) The `LEVEL` test is a prepare-time rule in D10, the requirement, the census text, open question 10 and tasks 5.2, 5.3 and 5.6; the counts it uses are those of `Live::computations` (`live.rs:1129-1147`; `live.ts:1182-1195`), fixed by the program. Its list for a component instance end leaves out that end's fixed group (RF69, 4). (4) `slot * 0x100 + (level + 1)` is below 2^30 exactly while the slot is below 2^22; the level bound `0xFF` is the same in D10, the requirement and task 5.3, and no `0xFFFE` is left in the change. `maxComponentDepth` defaults to 100 (`mod.rs:2042`; `options.ts:72`).
 
 ## Codex review of the general D10
 
@@ -2084,7 +2087,7 @@ runtimes in `review-comparison.md`, which gives the verdicts and the severities 
 own run about one notch high). They are numbered in Codex's order, #1 as RF58 to #10 as RF67. The
 evidence and the code references are in those two files and are not repeated here.
 
-### 🟡 Fixed - RF58 A held construction can be listed (Codex #1)
+### ✅ Verified - RF58 A held construction can be listed (Codex #1)
 - **Severity:** Medium–High
 - **Summary:** D10's position table says a held level's `listed` is always false, but a held
   value is normalized at its field or function result first, so `Framed`'s held `Box` at
@@ -2103,8 +2106,9 @@ evidence and the code references are in those two files and are not repeated her
   and the scenario "A folded slot answers for the position it fills" add the `object+` field and
   the sequence-returning root, with a rerun. RF49's verification note stands as written, with this
   finding as its correction.
+- **Verification:** The table gives a held level's `listed` as the position's flag, true at position 0 where the value is normalized to a sequence, false at a body position. Code: `items_of` sets `listed` from the normalized value (`place.rs:698-720`), `rerun_held` writes `held.listed` again (`lean.rs:258-271`), and a component's body position has no `field` and no `result` (`place.rs:2391-2403`). Probed on the TypeScript engine: in `Framed` the held `Box` has `held.listed` true and the `Panel` at its body false, and the provide block above reads `listed` true; a root function `let seq(): object* = { <Outer … /> }` holds `Outer` with `listed` true and its inner positions false, and the same body with result `object` gives false. The flag on the level beside the record's handle is in D10, the requirement and task 5.2. The rerun the scenario asks for has no trigger in the two cases it names: RF69 (1).
 
-### 🟡 Fixed - RF59 The bound test's per-declaration entry sums cannot be exact (Codex #2)
+### ✅ Verified - RF59 The bound test's per-declaration entry sums cannot be exact (Codex #2)
 - **Severity:** Low–Medium
 - **Summary:** Whether a prop is an alias (no entry) depends on the site, so one declaration takes
   different entry counts (`Badge` in `Shown`: one entry; in `Spread`: two), and a stored
@@ -2119,8 +2123,9 @@ evidence and the code references are in those two files and are not repeated her
   comes near. Task 5.9 and the bound scenario add lowered cell and computation bounds, each just
   below and at the chain's count, beside the level bound, and `Badge` in `Shown` and `Spread`
   under one lowered cell bound.
+- **Verification:** The cell test counts level 0's captures and every level's declared props. That is an upper bound in the code: a component's prop cells are exactly its declaration's props (`setProps`, `place.ts:1553-1554`; `cells = new Array(props.props.length)`, `place.ts:1341-1343`), and an alias takes one of them. Probed: `Badge` has aliases `[cell, none]` and 2 plain computations under `Shown`, and none and 1 under `Spread`; both fragments have no capture, so both count 2 cells. D10, the requirement, task 5.3, the bound scenario and task 5.9 agree. Two wordings are loose: RF69 (3).
 
-### 🟡 Fixed - RF60 The fixed group computation is missing from the prop-entry model (Codex #3)
+### ✅ Verified - RF60 The fixed group computation is missing from the prop-entry model (Codex #3)
 - **Severity:** Medium
 - **Summary:** Both engines have one uncharged plain computation per placement for the tnode's
   fixed nodes (`PropHoles.fixed`: static entries and inline constructions) that records reads and
@@ -2135,8 +2140,9 @@ evidence and the code references are in those two files and are not repeated her
   running order, the *Counting* table gains its row (no event), and the bound sums and level 0's
   site count include it. The requirement states it, tasks 5.2, 5.3, 5.4 and 5.8 carry it, and a
   scenario and a 5.9 script dispatch `Next` and `Picked` on `Forwarded`'s `Wrap`.
+- **Verification:** The fixed group is in *Prop entries*, *Flushing*, the *Counting* table, the bound sums, the requirement and tasks 5.2 to 5.4 and 5.8. Code: `PropHoles::computations` is the holes plus one when `fixed` is not empty (`engine.rs:573-577`), the group is evaluated with no hole run and its reads are recorded (`place.rs:2080-2100`; `place.ts:1389-1394`, `sites: []`), a whole evaluation has one computation and no group (`place.rs:1897-1900`; `place.ts:1321-1323`), and a rerun recombines every prop with a fixed part before the defaults (`rerunProps`, `flush.ts:563-592`). Probed: `Wrap`'s second plain computation in `Forwarded` holds the `RowData` and reads the cell of `n`; after `Next` the row is written again and the meter holds hole runs at `RowLabel`'s `Command` template only, none for `Wrap`. Wording: RF69 (4).
 
-### 🟡 Fixed - RF61 TypeScript's identity reporter keys reload paths by slot id (Codex #4)
+### ✅ Verified - RF61 TypeScript's identity reporter keys reload paths by slot id (Codex #4)
 - **Severity:** Low–Medium
 - **Summary:** `session.ts`'s `identity` maps `ReloadState.id` to the written path and looks up
   `enclosing` by id; the levels and own part of one slot share an id, so later paths overwrite
@@ -2148,8 +2154,9 @@ evidence and the code references are in those two files and are not repeated her
   `reload_state`, already takes the pair). The requirement says every reader keys by slot and
   level; task 5.8 names `session.ts`; the enumerations scenario and the `Frame` over `Counter`
   script of 5.9 assert TypeScript's `instances` and `enclosing`.
+- **Verification:** `session.ts:1472-1479` is as described: `written` is a `Map` keyed by `held.id`, read for `instances` and, after `enclosingInstance`, for `enclosing`. The bullet, the requirement's sentence, task 5.8 and the `Frame` over `Counter` assertions key by slot and level. Rust's `Build.placed` is a `HashMap<Id, Placed>` today (`reload.rs:589`), which D10's table already moves to the pair.
 
-### 🟡 Fixed - RF62 D10 let a stateful component end take an alias (Codex #5)
+### ✅ Verified - RF62 D10 let a stateful component end take an alias (Codex #5)
 - **Severity:** Low
 - **Summary:** A wording slip: "an alias of a nested level or of a component instance end may name
   it" contradicts both engines, where a component that declares state has no alias; the next
@@ -2160,8 +2167,9 @@ evidence and the code references are in those two files and are not repeated her
   prop computation that reads the level's entry, normalizes and writes the `Counter`'s own prop
   cell, one hole run each time. The requirement says the same, and the `Frame` scenario and its
   5.9 script pin one prop run and one hole charge per change of `step`.
+- **Verification:** D10 and the requirement give an alias to a level only. Both engines return no alias for a component that declares state (`lean.rs:289-291`; `lean.ts:203`), so `Counter`'s `step={step}` stays a prop computation charged one hole run. The `Frame` scenario and task 5.9 pin it.
 
-### 🟡 Fixed - RF63 TypeScript's deferral is keyed by the physical slot (Codex #6)
+### ✅ Verified - RF63 TypeScript's deferral is keyed by the physical slot (Codex #6)
 - **Severity:** Medium
 - **Summary:** `runsToSame`'s guard `live.running === id` would stop deferral between levels of one
   slot, and `deferredSite` switches on the slot's kind, so a level's index from `LEVEL` would get a
@@ -2174,8 +2182,9 @@ evidence and the code references are in those two files and are not repeated her
   hole for the charge) before switching on the own part's kind. The requirement states the rule;
   task 5.8 names both; a scenario and a 5.9 script run an inner level's exact read with deferral
   on and off.
+- **Verification:** `runsToSame` refuses a reader whose slot is `live.running` and switches on the slot's kind (`flush.ts:117-134`); `deferredSite` switches on the kind and ends in `internal(...)` (`flush.ts:299-324`). D10's *TypeScript's deferral*, the requirement, task 5.8 and the scenario cover both. The other use of `live.running` (`journal.ts:601`, which does not mark the running slot again) needs no level: D10's *Flushing* already has a level's mark on the own part taken in the same visit. Charges are made at the end of the flush from `takeDeferred` (`flush.ts:282-295`), so their order moves no count.
 
-### 🟡 Fixed - RF64 The stack exception does not cover TypeScript (Codex #7; sharpens RF43)
+### ✅ Verified - RF64 The stack exception does not cover TypeScript (Codex #7; sharpens RF43)
 - **Severity:** Low–Medium
 - **Summary:** TypeScript validates `maxStackBytes` and ignores it; its stack exhaustion is a
   `RangeError` reported as `nx-ir-resource-limit` naming `engine`, which the exception, written in
@@ -2187,8 +2196,9 @@ evidence and the code references are in those two files and are not repeated her
   limit is not excepted. Changed together in D10 (the opening guarantee, *Counting* with a bullet
   per runtime, the risk), the proposal, the requirement and the "Folding writes no golden again"
   scenario, and task 5.7, which lists the affected scripts per runtime.
+- **Verification:** TypeScript validates `maxStackBytes` and reads it nowhere else (`session.ts:271-274`); a `RangeError` becomes the `engine` limit for a call (`evaluate.ts:405-414`, `:496`) or for one realized item (`items.ts:679-685`). The exception is worded per runtime in D10 (opening, *Counting*, the risk), the proposal, the requirement, the scenario and task 5.7, and no place is left that names `maxStackBytes` alone for it.
 
-### 🟡 Fixed - RF65 The abstract-component scenario cannot be authored (Codex #8)
+### ✅ Verified - RF65 The abstract-component scenario cannot be authored (Codex #8)
 - **Severity:** Medium
 - **Summary:** The compiler refuses a construction of an abstract component (`infer.rs`,
   `builder.rs`), so task 5.9's unfolded goldens from source cannot be made; the scenario needs a
@@ -2203,8 +2213,9 @@ evidence and the code references are in those two files and are not repeated her
   it and the tree after the rollback to match the unfolded engine's. Task 5.9 makes it as the
   false scalar mark is made (`ir_templates_tests.rs`, `specs/ir-templates/run/` and its
   `run.json`, checked by `templates.test.mjs`), recorded at 5.1.
+- **Verification:** `infer.rs:4179` and `builder.rs:3242-3247` refuse the construction, and both runtimes refuse it again where the component is placed (`place.rs:1813`), so a hand-made image reaches the case and fails there. The files task 5.9 names exist (`crates/nx-codegen/src/ir_templates_tests.rs`, `specs/ir-templates/run/run.json`, `templates.test.mjs`). D10 defines *bodyless* and sets an external component apart as a template instance end.
 
-### 🟡 Fixed - RF66 The `LIST_SET` scenario names the wrong op for a value hole (Codex #9)
+### ✅ Verified - RF66 The `LIST_SET` scenario names the wrong op for a value hole (Codex #9)
 - **Severity:** Medium
 - **Summary:** A value hole writes list ops only while its length was and stays at least two, so
   a leaf holding one item writes `SET` of the whole field, composed by the leaf's own `listed`,
@@ -2215,8 +2226,9 @@ evidence and the code references are in those two files and are not repeated her
   children at offset 1 whose value is the incoming placement's `refs` (the node for `Outer` and
   `Frame`, a list of one node for `Items` alone). The value-hole placement stays as a check only,
   expected to write `SET` of the whole field.
+- **Verification:** Probed on the unfolded TypeScript engine. Beside a static sibling (`<div><p>head</p>{content}</div>`) the replacement writes one `listSet` of the `div`'s children at position 1 whose value is the node, for `Outer` over `Items` and for `Frame` over a stateful `List`. With the hole as the whole of a property (`<Panel extra={content} />`) it writes one `set` of the field with the node, for all three placements. `changed` chooses as the fix says (`flush.rs:1380-1404`). One thing to know when writing the script: a hole that is an element's only child (`<div>{content}</div>`) is a list sink too and writes `listSet` at position 0, so "a value hole whose leaf is the field's only content" has to be a property hole. `Items` alone beside the sibling: RF68.
 
-### 🟡 Fixed - RF67 The realized-item scenario conflates a leaf with a held fragment (Codex #10)
+### ✅ Verified - RF67 The realized-item scenario conflates a leaf with a held fragment (Codex #10)
 - **Severity:** Low–Medium
 - **Summary:** `build_item` builds a realized item's function body as a block and fills it, so a
   construction there is a leaf's item that keeps its fragment; the scenario said its fragment is
@@ -2228,3 +2240,107 @@ evidence and the code references are in those two files and are not repeated her
   list, the construction is held and the list reads the fragment rebuilt from level 0's `Made`,
   counted in `held`. Task 5.9 says the same, so the census tells which path ran; values, batches
   and counts are compared in each script.
+- **Verification:** `build_item` makes the function's body with `new_block` and `fill`, not as a block position (`items.rs:708-735`), so a construction there is a leaf's item; the scenario and task 5.9 now keep the two paths apart. One phrase can be misread: RF69 (6).
+
+## Verification of RF55 to RF67 (2026-12-13 07:07)
+
+**Checked:** the fixes of `016ec6e` (RF55 to RF57) and `1d06909` (RF58 to RF67) in `design.md`
+D10, read once from end to end, the `reactive-runtime` delta, `tasks.md` section 5 and the
+proposal. Each claim about the engine was read against the Rust session (`live.rs`, `lean.rs`,
+`place.rs`, `flush.rs`, `items.rs`, `tables.rs`, `engine.rs`, `encode.rs`, `reload.rs`), the
+TypeScript session (`live.ts`, `lean.ts`, `place.ts`, `flush.ts`, `journal.ts`, `items.ts`,
+`session.ts`, `evaluate.ts`) and `nx-codegen` and `nx-types` for the abstract construction. Where
+a claim could be observed, the TypeScript engine was run (`node build.mjs`, the metered entry, the
+existing images of `environment-placed-handlers` and `lean-live-tree`, and one NX program compiled
+for the purpose with `target/debug/nxlang`). The Rust engine was read and not run. No probe was
+kept, and nothing was changed in the tree but this file.
+`OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --strict` passes.
+
+- Verified as fixed: 13 (RF55, RF56, RF57, RF58, RF59, RF60, RF61, RF62, RF63, RF64, RF65, RF66,
+  RF67).
+- Reopened: none.
+- New findings: RF68 (Medium), RF69 (Low). RF68 should be settled before the scripts of task 5.9
+  are written at the commit of 5.1, since one of them cannot be recorded as the scenario states
+  it.
+- D10 read whole: no contradiction was found between its sections after these rounds, beyond the
+  wordings listed in RF69.
+- Not part of this loop: RF34 (engine and corpus, fixed in `ef04fd9`) is still to be verified.
+
+## New Findings Discovered During 2026-12-13 07:07 Verification
+
+### 🔴 Open - RF68 The `Items`-alone contrast requires a batch no decoder accepts
+- **Severity:** Medium
+- **Confidence:** High for TypeScript (run); High on the code for Rust (read, not run)
+- **Evidence:** The scenario "A folded slot answers for the position it fills" has, since RF55
+  and RF66: "with `Items` placed alone the same way, the `LIST_SET`'s value SHALL be a list of one
+  node, as the placement slot's body block gave it", and task 5.9 lists the script ("`Items`
+  alone, as the contrast (a list of one node …)"). The sentence is true of the engine, and what
+  the engine writes there is not a valid batch. Run on the unfolded TypeScript engine:
+  `component <Items items?:RowData+ /> = { for row in items { <p>{row.label}</p> } }`, placed by
+  the leaf of `<div><p>head</p>{content}</div>` in place of `<b>none</b>`, with one row. The
+  flush returns a batch that `decodeBatch` and `HostMirror.apply` both refuse: "a list item at
+  cell 36 is empty or a list" (`packages/value-stream/src/wire.ts:670`). A list item is never a
+  list on the wire, in either decoder (`crates/nx-value-stream/src/wire.rs:1129-1131`). The cause
+  is the path RF55 named: with one item removed and one added the leaf writes `Change::Set` with
+  `refs` of the incoming item, and `refs` of a `Placed::Component` composes the body block, which
+  is a list for a for block of one row (`flush.rs:1104-1110`, `place.rs:917-928`, `:1018-1028`;
+  the TypeScript code is the same). Rust's encoder passes the list through (`encode.rs:208`,
+  `:365-375`). With two rows the counts differ, the leaf writes a splice from `refs_into`, and
+  the batch is valid. With the hole as a whole property the leaf writes `SET` of the field and
+  the value is the node. So this is a defect of the engine today, in both runtimes by the code,
+  and it has nothing to do with the fold. For this change it means three things. The contrast
+  script cannot be recorded at 5.1: the runner applies every batch to a mirror
+  (`session-runner.mjs`, `wrote`), which throws. The requirement would hold a folded engine to
+  writing the same invalid batch. And RF49's rule for this case ("a leaf's item reads position
+  1, the for block's own `listed`") is what carries the defect over.
+- **Recommendation:** Take the `Items`-alone sentence out of the scenario and out of task 5.9 as
+  a required op, and say in D10 that a leaf's `Change::Set` of a placement whose body block is
+  listed is a known defect, outside this change: the fold keeps what the engine does and no
+  golden pins it. Raise the defect on its own (the fix is probably that a replacement by a
+  `Placed::Component` writes a splice from `refs_into`, as it does for any other count), and when
+  it is fixed add the contrast script with the valid op. If the owner wants it fixed first, it
+  goes in before 5.1 so that the baseline holds the valid batch.
+
+### 🔴 Open - RF69 Small points in the text of RF55 to RF67
+- **Severity:** Low
+- **Confidence:** High for (2) to (6), Medium for (1)
+- **Evidence:** (1) *The rerun that RF58's scenario asks for.* The scenario and task 5.9 want
+  `listed` true at position 0 "before and after a rerun of the held record", for `Framed`'s `Box`
+  "as … in `environment-placed-handlers`" and for a root function with a sequence result. A held
+  record runs again only when a source around its position changes. In that fixture the provide
+  above the `Box` is `env.surface="page"`, a constant, so nothing reruns it; the script needs a
+  page of its own whose override changes. For the root function the probe shows the held record
+  of a plain construction with no sources and the root with no watchers, which is the shared
+  empty record and never runs again; whether a construction that captures can be rerun there by
+  `setEnvironment` was not tried. (2) *The lowered bounds in Rust.* D10 says "a test-only lowered
+  bound in both runtimes (task 5.8)". Task 5.8 is TypeScript's; no Rust task has the switch, and
+  the goldens of a session script come from Rust. RF59 made it three bounds. Nothing says how a
+  script turns it on (an option of the script, a feature, an environment variable). (3) *What the
+  bound test counts.* The scenario's last line says `Badge` folds "alike under the same lowered
+  bound" straight after a line about the cell bound and the computation bound. It holds for the
+  cell bound only: under `Shown` the level has a held record and two holes, under `Spread` one
+  whole evaluation and no held record, so the computation counts differ. And the computation
+  count is given as "its prop hole computations", which "decides no alias" implies is every hole
+  of the tnode, an alias's and a default's included (as `plain` is sized today:
+  `Badge` under `Shown` has 2 with one alias), but the text says so only for cells. The
+  scenario tests one below and at the count, so the two runtimes must agree on it. (4) *The fixed
+  group.* It is "evaluated in the level's creating scope"; the code evaluates it in the
+  placement's own fragment scope (`scopeRef(id, false)`, `place.ts:1387`), which D10's table
+  calls the level's fragment scope, the one that reads its captures. And the `LEVEL` test's list
+  for a component instance end ("prop computations or whole evaluation and held record", in
+  *Which placements fold*, the requirement and task 5.3) leaves out that end's fixed group,
+  which `Live::computations` counts in `plain` and *Prop entries* now names. (5) *A worked case
+  that RF58 qualifies.* "With `if c { <Items items={xs} /> }` … the if block reads position 0 …
+  `listed` false" is true where the hole's field does not normalize to a sequence (an element's
+  children; `Shown`'s `Badge` is so in the probe). At a field typed `object+` position 0 is
+  listed, as the `Framed` paragraph below it says. (6) *RF67's first path.* "No held position
+  counted for it in the census" means the outer position; the `tr` at the level's body is still
+  a held position and counts one in `held`, as it does today under a placement a leaf placed.
+- **Recommendation:** (1) Name the trigger in the scenario and in 5.9: a new page that holds the
+  `Box` at an `object+` field under a provide whose override changes; for the root function,
+  either a trigger that is shown to work or no rerun. (2) Add the switch to a Rust task (5.3) and
+  say how a script sets it. (3) Write "the lowered level-cell bound" in the scenario, and say in
+  D10's bounds paragraph and the requirement that the computation test counts every hole of each
+  level's tnode, aliases and defaults included. (4) Write "fragment scope", and add the fixed
+  group to the three lists. (5) Add "at a field that is no sequence" to the worked case. (6) Say
+  "no held position for the outer position; the level's body position counts one, as today".
