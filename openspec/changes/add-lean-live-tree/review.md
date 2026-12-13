@@ -2268,7 +2268,7 @@ kept, and nothing was changed in the tree but this file.
 
 ## New Findings Discovered During 2026-12-13 07:07 Verification
 
-### 🟡 Fixed - RF68 The `Items`-alone contrast requires a batch no decoder accepts
+### ✅ Verified - RF68 The `Items`-alone contrast requires a batch no decoder accepts
 - **Severity:** Medium
 - **Confidence:** High for TypeScript (run); High on the code for Rust (read, not run)
 - **Evidence:** The scenario "A folded slot answers for the position it fills" has, since RF55
@@ -2326,8 +2326,17 @@ kept, and nothing was changed in the tree but this file.
   writes `Set` only when that gives exactly one entry, in `flush.rs` and `flush.ts`; the
   `leaf-listed-body` program's `Picked` and `Shapes` scripts pin the valid ops (tasks, section 4b),
   and the `Items`-alone contrast is back in the D10 scenario and task 5.9 with the valid op.
+- **Verification:** `reconcile` builds the replaced item's ops from `refs_into` and writes `Set` only
+  when one item was removed and `refs_into` gave exactly one entry, the same in `flush.rs:1145-1160`
+  and `flush.ts:1168-1176`; a `Placed::Component` over a listed block of one row is now its one node.
+  The `leaf-listed-body` scripts `Picked` and `Shapes` and the unit test
+  `a_leaf_replaced_by_a_listed_body_of_one_item_sets_the_item` are in the suites, which are green in
+  both runtimes (each runner applies every batch to a host mirror, so a list as a list item would
+  fail them). The scenario (`specs/reactive-runtime/spec.md:421`), the requirement "A leaf's list
+  op holds the items of the stream its new item is", D10's paragraph (`design.md:490`), task 5.9
+  and section 4b say the valid op. Not mutated again in this round.
 
-### 🟡 Fixed - RF69 Small points in the text of RF55 to RF67
+### ✅ Verified - RF69 Small points in the text of RF55 to RF67
 - **Severity:** Low
 - **Confidence:** High for (2) to (6), Medium for (1)
 - **Evidence:** (1) *The rerun that RF58's scenario asks for.* The scenario and task 5.9 want
@@ -2407,6 +2416,20 @@ kept, and nothing was changed in the tree but this file.
   (`engine.rs:573-577`). (6) `Census.held` counts template instances and placements held directly
   at a block position (`lean.rs:52-55`), which the `tr` at the level's body is.
   `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --strict` passes.
+
+- **Verification:** Read at `3ee80333` and at the head. (1) The scenario and task 5.9 name the
+  trigger (`env.surface={saved}`, asserted at the build and after the event) and assert the root
+  function at the build only (`spec.md:437-446`, `tasks.md:346`). (2) Task 5.3 has Rust's test-only
+  switch and 5.8 TypeScript's; both runners read `options.foldBounds`
+  (`tests/common/scripts.rs:73-100`, `session-runner.mjs:302-322`) and
+  `specs/value-stream/README.md:100` lists the key as test-only. (3) "the level-cell bound" and the
+  note that the computation bound is not compared across `Shown` and `Spread` are in the scenario
+  (`spec.md:465-475`), and D10 counts every prop hole, an alias's and a default's included
+  (`design.md:700-702`). (4) The fixed group is evaluated "in the level's fragment scope"
+  (`spec.md:150`, `design.md:758`) and is in the `LEVEL` lists (`design.md:281`, `:681`). (5) "at a
+  field that is no sequence" is in the scenario (`spec.md:430`) and task 5.9. (6) "no held position
+  counted for the outer position" with the body position counting one (`spec.md:400`,
+  `tasks.md:324-325`). The change validates with `--strict`.
 
 ## Implementation review of RF68's engine fix and the fold (tasks 4b and 5)
 
@@ -2774,7 +2797,7 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
 
 ## New Findings Discovered During 2026-12-13 15:10 Verification
 
-### 🟡 Fixed - RF77 TypeScript still overflows the stack on a descriptor in data whose prop holds a handler
+### ✅ Verified - RF77 TypeScript still overflows the stack on a descriptor in data whose prop holds a handler
 - **Severity:** Medium
 - **Confidence:** High (run in both runtimes)
 - **Evidence:** RF72's fix keeps the walk of `resolveParentHandlers` out of objects of a class,
@@ -2811,8 +2834,16 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
   TypeScript runner fails `Described` (181 of 182), with it 182 of 182 pass and `npm test` exits 0.
   Observation for the verifier (not changed here): both runtimes report the tapped `Btn.Go` as an
   effect to the host rather than running the `onGo` update; see RF79.
+- **Verification:** `resolveParentHandlers` returns a value for which `isActionHandler` holds before it
+  walks (`lifecycle.ts:593`); `isActionHandler` is membership of `madeHandlers`, a `WeakSet` only
+  `evalActionHandler` adds to, so no record a host wrote passes for one. With the test removed in a
+  scratch build, `Described` fails at its start with `nx-ir-resource-limit`, limit `engine`, as do
+  most scripts of the probe program of RF79's verification, which hold handlers in descriptors one
+  and two records deep; with it, `npm test` exits 0 (182 of 182 scripts). Rust needs
+  no change (`component.rs:208-250` passes `Value::Handler` by). One sentence is now short by one:
+  `design.md:2312-2313` still says the one `engine` outcome the review found was RF72's (RF81, 3).
 
-### 🟡 Fixed - RF78 `dist/src/session/index.readable.js` was committed, and is already stale
+### ✅ Verified - RF78 `dist/src/session/index.readable.js` was committed, and is already stale
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `906bab7d` adds `runtime/typescript/dist/src/session/index.readable.js` (481,972
@@ -2826,8 +2857,13 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
   `!dist/src/session/index.readable.js` in the package's `files` if it is ever to be kept).
 - **Fix:** The file is removed from the tree (`git rm`). Nothing else writes or reads it; a build
   with `NX_SESSION_READABLE=1` writes it as an ignored file (`dist/` is ignored; it had been force-added).
+- **Verification:** No `index.readable.js` is tracked, `runtime/typescript/.gitignore:1` ignores it, and
+  after `NX_SESSION_READABLE=1 node build.mjs` in a scratch clone `git status` shows nothing. A plain
+  `node build.mjs` at the head leaves the tree clean, so `dist` is in step with `src`. One thing is
+  left of the recommendation's second half: `npm pack --dry-run` after such a build lists the file
+  (485 kB), since `files` names `dist` (RF81, 4).
 
-### 🟡 Fixed - RF79 A handler prop of a stateless component held in data escapes to the host
+### ✅ Verified - RF79 A handler prop of a stateless component held in data escapes to the host
 - **Severity:** Medium (the handler is dropped without a diagnostic and its action reaches the host;
   older than this change)
 - **Confidence:** High (traced to `descriptor` in both engines; probed at `main` and `d8f5444a`)
@@ -2868,4 +2904,130 @@ but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --stri
   entries in `identity/lean-live-tree-cases.json` moved. The unit test
   `a_handler_on_a_component_use_held_in_data_runs_when_the_use_is_placed` (`session/mod.rs`) taps
   `Inner`, `Deeper`, `Inner` and fails without the fix with the `Btn.Go` effect.
+- **Verification:** Both engines write the placed instance's emit table from the handlers the
+  descriptor holds, by emit, after the same checks (`place.rs:2688-2699`, `:2726`;
+  `place.ts:1823-1836`), and nothing else of the placement changed. Without the write, in scratch
+  builds, Rust fails the unit test and `Described`'s golden, and TypeScript fails `Described` at
+  step 6, each with the `Btn.Go` effect. Probed with a scratch corpus program of nine roots and 16
+  scripts, written by Rust (whose runner also checks every step against the rebuild model) and
+  replayed by TypeScript's guarded, metered and in-process runs byte for byte (207 of 207 with the
+  corpus). The handler runs against the instance whose body wrote it, reading its state live, with:
+  a descriptor a state default made, placed at once and a second time later by an `if` (both
+  instances patch the root); keyed rows whose handler captures the row, reversed and replaced (each
+  tap sets the tapped row's id); a prop the handler captures by value, changed twice (the next tap
+  emits the new value, so the placed instance is replaced with the descriptor); a chain (`Btn2`
+  over `Btn`) in a descriptor, alone and inside `Holding`; a descriptor a child's body made, carried
+  to the parent's state by an emit and placed by the parent (the tap patches the child, not the
+  parent); realized items whose items are a state-held descriptor and a `Holding` of one; after an
+  undo of a flush and of a replacement of the owner; and after a reload, one that keeps the state
+  (`Rows`, `Capture`) and one that does not, with an undo of a flush after it. A reload starts over every instance whose state holds a handler, so no
+  handler of the old program is run. Of these, the state-held, keyed, captured-prop, chain,
+  carried and state-fed realized cases gave the emit to the host on the build before the fix; the
+  others (`pick`, a function that wraps its argument, a `for` in a function, realized items whose
+  items a body wrote) place fragments, never went through `descriptor`, and worked before. No other
+  placement drops handlers: `descriptor` is the one caller that places a component from a record
+  (`place.rs:902-911`, `place.ts:770`), and the other calls that discard the split
+  (`component.rs:997`, `lifecycle.ts:239`, `rootProps` at `place.ts:1877`) take a host's props,
+  which hold no handler. What is not sensible is a handler that has no live owner when it runs: a
+  descriptor a handler's run made, which is how a held descriptor is swapped, and one whose owner
+  was since replaced. Both runtimes give its state update to the host. That is older than the fix
+  and the same for a handler on an external element, so it does not reopen this finding: RF80. The
+  pins cover one shape: RF81.
+
+## Verification of RF77 to RF79, RF68 and RF69 (2026-12-13 18:45)
+
+**Checked:** the fixes of `882b6457` (RF77, RF78), `2b1dd53f` (the producer goldens) and `967b87b3`
+(RF79) against the review at `af92b296`, and RF68's engine fix (`0e2135c8`) and RF69's text
+(`3ee80333`), which were still marked fixed: `lifecycle.ts`, `place.ts`, `place.rs`, `dispatch.rs`,
+`dispatch.ts`, `engine.rs`, `flush.rs`, `flush.ts`, the corpus program and its scripts, the delta
+spec, the design and the tasks.
+**Run:** `node build.mjs` (leaves `dist` as committed) and `npm test` in `runtime/typescript` (exit
+0; 182 of 182 session scripts); `cargo test -p nx-ir-runtime --release` and again with
+`--features metered`, both green; `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree
+--strict` passes. In a scratch clone outside the repository: a corpus program `rf79-probe` (and a
+`.v2` for reloads) emitted by `ir_corpus`, its scripts recorded from TypeScript runs, the goldens
+written by Rust with `NX_UPDATE_CORPUS=1` (no golden of the repository moved) and replayed by
+TypeScript (207 of 207); the same probes on the `dist` of `2b1dd53f`; and three mutations (the
+RF77 test removed, the emit table left empty in TypeScript and in Rust). Nothing in the tree was
+changed but this file.
+
+- Verified as fixed: 5 (RF68, RF69, RF77, RF78, RF79).
+- Reopened: none.
+- New findings: RF80 (Medium), RF81 (Low).
+- What was asked about RF79 in particular. *Are Rust and TypeScript identical:* yes, byte for byte
+  on every probe script, and their outcomes agree in the two cases the script runner cannot record
+  (RF80). *The right owner:* yes wherever the handler has a live owner: held in state and placed
+  later, placed twice, in keyed rows, in a realized item, through a chain, written by a child and
+  placed by the parent, and across an undo and a reload. *A handler of a since-replaced owner:* it
+  is not reported stale and does not fail; it runs with no owner and its `State.Update` reaches the
+  host with no component name (RF80). A descriptor a handler's run made behaves the same, which
+  means a held descriptor that a tap swaps for another loses its handlers' owner. *The same drop
+  elsewhere:* none found; `descriptor` is the only placement of a component from data, and realized
+  items, levels and `pick` either reach it or place fragments, which always kept their handlers.
+
+## New Findings Discovered During 2026-12-13 18:45 Verification
+
+### 🔴 Open - RF80 A handler with no live owner gives its owner's state update to the host
+- **Severity:** Medium (an update is lost without a diagnostic and an internal record reaches the
+  host; older than this change, and RF79's fix puts component descriptors on this path)
+- **Confidence:** High (run in both runtimes, on the head and on the build before RF79's fix)
+- **Evidence:** A handler's owner is found from the scope that made it
+  (`dispatch.rs:41`, `dispatch.ts:117`). A handler made while a handler runs has no scope
+  (`eval.rs:2418`, `scope_now` outside a computation; `evaluate.ts:1420`), and `owner_of` gives none
+  for a scope whose slot is gone (`engine.rs:2263-2265`). With no owner every value the handler
+  returns is an effect with no component name (`dispatch.rs:149-152`, `dispatch.ts:168`), a state
+  update included. Probes, the same in Rust and TypeScript:
+  (1) `state { n:int = 0 held:object = <Btn label="default" onGo=<State.Update n={n + 1} /> /> }`
+  with `{held}` and
+  `<Command label="Swap" onTapped=<State.Update held=<Btn label="swapped" onGo=<State.Update n={n + 10} /> /> /> />`:
+  the default's `Btn` patches `n`; after `Swap`, with `n` 3, each tap of `swapped` gives the effect
+  `{ component: null, action: { $type: "Stored.State.Update", n: 13 } }`, no batch, and `n` stays 3.
+  (2) A stateful `Maker` writes `<Btn … onGo=<State.Update k={k + 1} /> />` as a prop of a child
+  that emits it to the root, which holds it in state and places it. While that `Maker` lives the
+  tap patches its `k`. After the root's `if` replaces it with another `Maker`, the tap gives
+  `{ component: null, action: { $type: "Maker.State.Update", k: 1 } }` on every tap; an undo of the
+  replacement makes it patch again. (3) The same without a component descriptor, on the build
+  before RF79's fix too: `<State.Update held=<Command label="made2" onTapped=<State.Update n={n + 10} /> /> />`
+  then a tap of `made2` gives `Analog.State.Update` with no component. Before RF79's fix (1) and (2)
+  gave `Btn.Go` with component `Btn`; now they give an update record of a component the host never
+  named, marked as the root's. The spec gives no rule: "A dispatch runs each handler against its
+  owner and routes what it returns" names no owner only for the root entrypoint and a realized
+  item's function body, and "an update record of its owner's state" has no case for no owner. The
+  rebuild model cannot hold case (2): Rust's script runner stops at the flush that replaces the
+  owner (`tests/common/model.rs:129`, "handler 2 leaves other effects than the rebuild model's":
+  the session gives the effect, the model none), so no golden can pin it as it stands.
+- **Recommendation:** Decide the rule and write it in `reactive-runtime` beside the dispatch
+  requirement. For a handler a handler's run makes, the least surprising rule is the owner of the
+  running handler when the new handler's node names that owner's declaration (`Handler.owner`),
+  so that a swapped descriptor and a swapped external element behave as the default's do. For a
+  handler whose owner is gone, either report its token's dispatch as stale or fail it with a
+  diagnostic, and in no case give a `State.Update` to the host. Then teach the rebuild model to
+  carry a state-held handler's owner (or exempt such handlers from its tap), and pin (1) to (3).
+  It predates the fold; under the owner's preference to fix small known gaps here it fits this
+  change, otherwise raise it on its own.
+
+### 🔴 Open - RF81 Small points left by RF77 to RF79
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** (1) *RF79's pins.* `Described` and the unit test hold one shape: a descriptor a body
+  wrote as `Holding`'s `content`, once and one `Holding` deeper, with a handler that reads state.
+  Nothing in the corpus places a descriptor from state (at once, later, twice), in keyed rows with
+  a captured row, with a captured prop that changes, with a chain as the descriptor's component,
+  carried by an emit to another instance, or as a realized item's item, nor takes one through an
+  undo or a reload. Each of these went through `descriptor` and gave the emit to the host before
+  the fix, and each passes in both runtimes now (RF79's verification). (2) *No scenario.* The delta
+  spec has no scenario for a handler on a descriptor placed from data; RF79's analysis derives it
+  from three requirements. (3) `design.md:2312-2313`: "The one `engine` outcome the review found
+  was RF72's endless walk, now fixed"; RF77 was a second. (4) After a build with
+  `NX_SESSION_READABLE=1`, `npm pack --dry-run` in `runtime/typescript` lists
+  `dist/src/session/index.readable.js` (485 kB): `package.json`'s `files` names `dist` and excludes
+  only `dist/test`, and `build.mjs:131-133` says the file "is no part of the package".
+- **Recommendation:** (1) Add a root or two to `lean-live-tree-cases` with scripts: a descriptor
+  with a handler as a state default placed directly and under an `if`; a keyed `for` whose body is
+  `<Holding content={<Val … onSet=<State.Update sel={row.id} /> />} />` with a reorder; a stateless
+  component whose held descriptor's handler captures a prop that the root changes; and one
+  `undoFlush` and one reload among the steps. (2) Add a scenario to "A dispatch runs each handler
+  against its owner and routes what it returns", or to the fragment requirement, for a component
+  use held in data and tapped after it is placed. (3) Name RF77 in the sentence. (4) Add
+  `!dist/src/session/index.readable.js` to `files`.
 
