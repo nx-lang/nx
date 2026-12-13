@@ -1661,8 +1661,7 @@ export class Engine {
             }
         }
         finally {
-            scratchFrame.fill(undefined, 0, length);
-            scratchOrigins.fill(undefined, 0, length);
+            clearScratch(length);
         }
         if (value === INEXACT) {
             return INEXACT;
@@ -1860,6 +1859,16 @@ export function frameOf(live, scope) {
     return { frame, origins, state: walkedState };
 }
 const NO_STATE = [0, 0];
+/**
+ * Clears the first `length` entries of the two lists {@link walkScopes} binds into. A loop: for the
+ * few slots a scope binds, `fill` over a range costs several times more.
+ */
+function clearScratch(length) {
+    for (let slot = 0; slot < length; slot += 1) {
+        scratchFrame[slot] = undefined;
+        scratchOrigins[slot] = undefined;
+    }
+}
 /** The state slots the last {@link walkScopes} found. */
 let walkedState = NO_STATE;
 /**
@@ -1898,8 +1907,7 @@ function walkScopes(live, scope, need) {
         const id = at.id;
         const slot = live.get(id);
         if (slot === undefined) {
-            scratchFrame.fill(undefined, 0, length);
-            scratchOrigins.fill(undefined, 0, length);
+            clearScratch(length);
             return internal("A scope of the live tree is gone.");
         }
         if (slot.kind === "root" || slot.kind === "realized") {
@@ -1947,8 +1955,7 @@ function walkScopes(live, scope, need) {
             break;
         }
         if (slot.kind === "block") {
-            scratchFrame.fill(undefined, 0, length);
-            scratchOrigins.fill(undefined, 0, length);
+            clearScratch(length);
             return internal("A block is no scope.");
         }
         const made = slot.made;
