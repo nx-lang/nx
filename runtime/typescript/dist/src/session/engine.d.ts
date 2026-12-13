@@ -19,7 +19,7 @@ import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { Live, type CellRef, type Comp, type FieldRef, type Held, type Id, type Placed, type ScopeRef } from "./live.js";
+import { Live, type At, type CellRef, type Comp, type FieldRef, type Held, type Placed, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
@@ -208,6 +208,39 @@ export declare function onlyHole(parts: PropParts): number | undefined;
 /** The key of a derivation: the module, the template, the template node at its root and the namespace context. */
 export declare function streamKey(module: number, template: number, tnode: number, ns: number): string;
 /**
+ * What a component declaration that folds (D10) holds for the per-slot bounds: the sums over its
+ * walk, from the declaration on, of what its levels take.
+ */
+export interface Fold {
+    /** The levels a chain that starts at the declaration adds. */
+    readonly levels: number;
+    /** The props every level's declaration declares: an upper bound of the level cells their prop entries take. */
+    readonly props: number;
+    /** The computations of every level after the first, counted from the body nodes their constructions are. */
+    readonly comps: number;
+}
+/**
+ * The per-slot bounds of a chain of levels (D10, *References to a level*): the most levels on one
+ * slot, level cells and level computations. A chain past any keeps its outer slot.
+ */
+export interface FoldBounds {
+    readonly levels: number;
+    readonly cells: number;
+    readonly comps: number;
+}
+/** The bounds of every build. */
+export declare const FOLD_BOUNDS: FoldBounds;
+/**
+ * Lowers the fold bounds of the sessions started from here on, each one given, the others as in
+ * every build; `undefined` puts them back. Only the session scripts' `foldBounds` reach it, through
+ * the metered build's `$session`: no option of a session sets it.
+ */
+export declare function setFoldBounds(bounds: {
+    levels?: number;
+    cells?: number;
+    comps?: number;
+} | undefined): void;
+/**
  * What the engine reads of a program whatever it renders: its modules in link order, its schema,
  * the class of every node and every template derived in the HTML namespace.
  */
@@ -237,6 +270,13 @@ export declare class Statics {
     exact(linked: LinkedModule, node: number): ExactRead | undefined;
     /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
     condition(linked: LinkedModule, node: number): ExactCondition | undefined;
+    /**
+     * The fold of component declaration `declaration` of `linked`, or `undefined` when its
+     * placements keep their slots (D10, *Which placements fold*): its walk follows each body held
+     * directly that constructs a stateless authored component with a body, and meets a declaration
+     * already on the walk, or ends at an own part that takes {@link LEVEL} computations or more.
+     */
+    fold(linked: LinkedModule, declaration: PreparedDeclaration): Fold | undefined;
     slots(linked: LinkedModule, node: number): readonly number[];
 }
 /** The statics of a program, built on its first render. A program with an image that has no templates section is refused. */
@@ -308,9 +348,11 @@ export declare class Engine implements EngineHooks {
      * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
      */
     holding: {
-        readonly parent: Id;
+        readonly parent: At;
         readonly held: Held;
     } | undefined;
+    /** The per-slot bounds a chain of levels is held to (D10, *References to a level*): those of every build, or what a test lowered them to. */
+    get foldBounds(): FoldBounds;
     /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
     runDeferred: boolean;
     /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
@@ -401,8 +443,8 @@ export declare class Engine implements EngineHooks {
     recordHolds(at: CompRef, comp: Comp): boolean;
     /** Writes a cell during a flush; the flush sets it. */
     write: (cell: CellRef, value: NxCanonicalValue) => void;
-    /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
-    markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
+    /** Marks the readers of the environment entries a slot or a level supplies; the flush sets it. */
+    markEntries: (id: At, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
     /**
      * The build of a reload, while one runs on this engine: what the old tree held, by reload path.
      * Set and taken by `Session.reload` around its build only (add-typescript-hot-reload D2), since
@@ -410,7 +452,7 @@ export declare class Engine implements EngineHooks {
      */
     reload: Build | undefined;
     /** The state a component instance starts from in place of its defaults: in a reload's build, what the old tree held for it. */
-    seeded(id: Id, state: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] | undefined;
+    seeded(id: At, state: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] | undefined;
     /** Records what the last computation to end read as the record of `at`, and clears its mark. */
     record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
@@ -462,7 +504,7 @@ export declare class Engine implements EngineHooks {
      * <para>It builds no frame and no context and holds no track of what is read, which is most of
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
-    exact(read: ExactRead, scope: ScopeRef, block: Id, own?: boolean): NxCanonicalValue | typeof INEXACT;
+    exact(read: ExactRead, scope: ScopeRef, block: At, own?: boolean): NxCanonicalValue | typeof INEXACT;
     /**
      * The fragment the construction `node`, held directly at a block position under `parent` whose
      * content is `below`, makes in `scope`, with the overrides `around`, at namespace `ns`, made with no run,
@@ -472,7 +514,7 @@ export declare class Engine implements EngineHooks {
      * the nesting limit, a node that is no lazy construction); the caller then runs the node with
      * {@link run}.
      */
-    heldFragment(scope: ScopeRef, linked: LinkedModule, declaration: PreparedDeclaration, node: number, parent: Id, below: Id, around: readonly NxCanonicalValue[], ns: number): NxCanonicalValue | typeof INEXACT;
+    heldFragment(scope: ScopeRef, linked: LinkedModule, declaration: PreparedDeclaration, node: number, parent: At, below: At, around: readonly NxCanonicalValue[], ns: number): NxCanonicalValue | typeof INEXACT;
     /**
      * In the metered build under {@link shortcutCheck}, the state a value made with no run begins
      * in, which {@link recheck} takes; elsewhere `undefined`.

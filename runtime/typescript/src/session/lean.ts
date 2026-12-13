@@ -24,8 +24,8 @@ import { Class, internal, onlyHole, sameWritten, type Engine, type HoleInfo, typ
 import { carry, keptMade, listOps, release, type Change } from "./flush.js";
 import { compRef } from "./journal.js";
 import {
-  CellKind, ENTRY, NO_COMP, type Census, type Live, NO_ENTRIES, PENDING, aroundOf, aroundUnder, cellRef, entryOf, environmentOf, environmentUnder, propCell,
-  scopeAt, type CellRef, type Ctx, type Held, type Id, type Placed, type ScopeRef, type ValueEntry,
+  CellKind, ENTRY, NO_COMP, type Census, type Live, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf,
+  environmentUnder, isLevel, levelOf, scopeAtPlace, scopeAt, type At, type CellRef, type Ctx, type Held, type Id, type Placed, type ScopeRef, type ValueEntry,
 } from "./live.js";
 import { NO_SITE, holeSite, type Site } from "./meter.js";
 import { fillLeaf, holeCtx, holdPlaced, itemsOf, newBlock, place, type Spec } from "./place.js";
@@ -61,26 +61,42 @@ function holdsDirectly(engine: Engine, spec: Spec): boolean {
 /**
  * Builds block position `spec` under `parent`, which names its content: the construction held there
  * directly, or a block. The parent names the content before what it holds is built, so that content
- * reads the environment of the position.
+ * reads the environment of the position. A level's body position is built into the level's
+ * reserved slot, as the next level or the slot's own part (D10).
  */
-export function buildPosition(engine: Engine, parent: Id, spec: Spec, fill: (engine: Engine, id: Id) => void): Id {
+export function buildPosition(engine: Engine, parent: At, spec: Spec, fill: (engine: Engine, id: Id) => void): Id {
   const live = engine.live;
+  const owner = atId(parent);
+  // Whether the parent is an own part that names its content.
+  const names = !isLevel(parent);
   if (!holdsDirectly(engine, spec)) {
-    const block = newBlock(engine, parent, spec);
-    live.setChild(parent, block);
+    const block = newBlock(engine, owner, spec);
+    if (names) {
+      live.setChild(owner, block);
+    }
     fill(engine, block);
     return block;
   }
-  live.setChild(parent, PENDING);
+  // The content of a level's body stands pending in the reserved slot, which the walks read as
+  // that level's body.
+  let below: At;
+  if (names) {
+    live.setChild(owner, PENDING);
+    below = atOwn(PENDING);
+  } else {
+    below = atOwn(owner);
+  }
   const within = spec.within ?? spec.site;
-  const value = runHeld(engine, parent, PENDING, spec.linked, spec.declaration, spec.node, spec.ctx, within);
+  const value = runHeld(engine, parent, below, spec.linked, spec.declaration, spec.node, spec.ctx, within);
   const reads = engine.reads;
-  const [values, listed] = itemsOf(engine, { id: parent, linked: spec.linked, declaration: spec.declaration }, spec.ctx, value, true);
+  const [values, listed] = itemsOf(engine, { id: owner, level: levelOf(parent), linked: spec.linked, declaration: spec.declaration }, spec.ctx, value, true);
   const only = values.length === 1 ? values[0] : undefined;
   if (!(only instanceof NxFragment) || engine.module(only.linked) !== spec.module || only.node !== spec.node) {
     // What a construction gave when it is evaluated whole, as inside a forcing: a leaf, as it was before.
-    const block = newBlock(engine, parent, spec);
-    live.setChild(parent, block);
+    const block = newBlock(engine, owner, spec);
+    if (names) {
+      live.setChild(owner, block);
+    }
     engine.reads = reads;
     engine.record(compRef(block, 0));
     fillLeaf(engine, block, spec.ctx, values, listed);
@@ -93,7 +109,7 @@ export function buildPosition(engine: Engine, parent: Id, spec: Spec, fill: (eng
   let placed: Placed;
   let unclaimed: boolean;
   try {
-    placed = place(engine, parent, only, spec.ctx.hint, spec.ctx.ns);
+    placed = place(engine, owner, only, spec.ctx.hint, spec.ctx.ns);
   } finally {
     unclaimed = engine.holding !== undefined;
     engine.holding = undefined;
@@ -101,25 +117,25 @@ export function buildPosition(engine: Engine, parent: Id, spec: Spec, fill: (eng
   if (unclaimed || (placed.kind !== "instance" && placed.kind !== "component")) {
     return internal("A construction held directly made no slot of its own.");
   }
-  const at = live.heldComp(placed.id) ?? internal("A slot held directly holds no computation.");
+  const holder = names ? live.outer(placed.id) : live.position(placed.id, levelOf(parent) + 1);
+  const at = live.heldCompAt(holder) ?? internal("A slot held directly holds no computation.");
   engine.reads = reads;
   engine.record(at);
   return placed.id;
 }
 
-/** Makes slot `id`, just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
-export function adopt(engine: Engine, id: Id, owner: Id): void {
+/** Makes `at`, a level or an own part just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
+export function adopt(engine: Engine, at: At, owner: Id): void {
   const holding = engine.holding;
-  if (holding === undefined || holding.parent !== owner) {
+  if (holding === undefined || atId(holding.parent) !== owner) {
     return;
   }
   engine.holding = undefined;
   const live = engine.live;
-  const slot = live.writable(id);
-  if (slot.kind === "instance" || slot.kind === "component") {
-    slot.held = holding.held;
+  live.setHeld(at, holding.held);
+  if (!isLevel(holding.parent)) {
+    live.setChild(owner, atId(at));
   }
-  live.setChild(owner, id);
 }
 
 /**
@@ -127,11 +143,11 @@ export function adopt(engine: Engine, id: Id, owner: Id): void {
  * run, which makes the construction's fragment and charges nothing.
  */
 function runHeld(
-  engine: Engine, parent: Id, below: Id, linked: LinkedModule, declaration: PreparedDeclaration, node: number, ctx: Ctx,
+  engine: Engine, parent: At, below: At, linked: LinkedModule, declaration: PreparedDeclaration, node: number, ctx: Ctx,
   within: Site | undefined,
 ): NxCanonicalValue {
   const live = engine.live;
-  const scope = scopeAt(live, parent);
+  const scope = scopeAtPlace(live, parent);
   const around = aroundUnder(live, parent, below);
   // The leaf's run evaluates the construction, which makes its fragment and reads nothing: made
   // here with no run where ordinary evaluation would make the same.
@@ -150,7 +166,7 @@ function runHeld(
 
 /** The leaf's run of {@link runHeld}. */
 function runLeaf(
-  engine: Engine, parent: Id, below: Id, scope: ScopeRef, around: readonly NxCanonicalValue[], linked: LinkedModule,
+  engine: Engine, parent: At, below: At, scope: ScopeRef, around: readonly NxCanonicalValue[], linked: LinkedModule,
   declaration: PreparedDeclaration, node: number, ctx: Ctx, within: Site | undefined,
 ): NxCanonicalValue {
   const module = engine.module(linked);
@@ -161,33 +177,35 @@ function runLeaf(
 }
 
 /**
- * Runs again the computation of held slot `id`, marked because a provide scope around its position
- * changed: the new fragment's around and stamps are carried to the slot, as the leaf's run carried
- * them to the instance it kept.
+ * Runs again the computation of held position `at`, a level or an own part, marked because a
+ * provide scope around its position changed: the new fragment's around and stamps are carried to
+ * it, as the leaf's run carried them to the instance it kept.
  */
-export function rerunHeld(engine: Engine, id: Id): void {
+export function rerunHeld(engine: Engine, at: At): void {
   const live = engine.live;
-  const parent = live.parentOf(id);
-  const made = live.made(id);
-  const held = live.held(id);
-  const at = live.heldComp(id);
-  if (parent === undefined || made === undefined || held === undefined || at === undefined) {
+  const parent = live.up(at);
+  const made = live.madeAt(at);
+  const held = live.heldAt(at);
+  const comp = live.heldCompAt(at);
+  if (parent === undefined || made === undefined || held === undefined || comp === undefined) {
     return internal("A slot held directly is gone.");
   }
-  const value = runHeld(engine, parent, id, made.linked, made.declaration, made.node, held.ctx, held.within);
-  engine.record(at);
-  const [values, listed] = itemsOf(engine, { id: parent, linked: held.linked, declaration: held.declaration }, held.ctx, value, true);
+  const value = runHeld(engine, parent, at, made.linked, made.declaration, made.node, held.ctx, held.within);
+  engine.record(comp);
+  const [values, listed] = itemsOf(
+    engine, { id: atId(parent), level: levelOf(parent), linked: held.linked, declaration: held.declaration }, held.ctx, value, true,
+  );
   const fragment = values.length === 1 ? values[0] : undefined;
   if (!(fragment instanceof NxFragment)) {
     return internal("A construction held directly gave no fragment.");
   }
-  if (!keptMade(engine, id, fragment, held.ctx.ns)) {
+  if (!keptMade(engine, at, fragment, held.ctx.ns)) {
     return internal("A construction held directly gave the fragment of another place.");
   }
-  carry(engine, id, fragment);
-  const slot = engine.live.writable(id);
-  if ((slot.kind === "instance" || slot.kind === "component") && slot.held !== undefined) {
-    slot.held = { ...slot.held, value: fragment, listed };
+  carry(engine, at, fragment);
+  const after = engine.live.heldAt(at);
+  if (after !== undefined) {
+    engine.live.setHeld(at, { ...after, value: fragment, listed });
   }
 }
 
@@ -198,7 +216,7 @@ export function rerunHeld(engine: Engine, id: Id): void {
  * expanded placement, a prop whose one hole the compiler marked an alias reads the cell its hole's
  * node reads. A component that declares state has none. `undefined` when no prop is an alias.
  */
-export function aliasesOf(engine: Engine, id: Id, declaration: PreparedDeclaration, holes: PropHoles, fragment: NxFragment): (CellRef | undefined)[] | undefined {
+export function aliasesOf(engine: Engine, id: At, declaration: PreparedDeclaration, holes: PropHoles, fragment: NxFragment): (CellRef | undefined)[] | undefined {
   const kind = declaration.kind;
   if (kind.tag !== "component" || kind.state.length > 0) {
     return undefined;
@@ -224,18 +242,18 @@ export function aliasesOf(engine: Engine, id: Id, declaration: PreparedDeclarati
 }
 
 /**
- * The cell slot `slot` is read from in the construction of the fragment component `id` was placed
- * from: one of its captures, or a cell of the scope that made it.
+ * The cell slot `slot` is read from in the construction of the fragment component `id`, a component
+ * instance or a level, was placed from: one of its captures, or a cell of the scope that made it.
  */
-function originOf(engine: Engine, id: Id, slot: number): CellRef | undefined {
+function originOf(engine: Engine, id: At, slot: number): CellRef | undefined {
   const live = engine.live;
-  const made = live.made(id);
+  const made = live.madeAt(id);
   if (made === undefined) {
     return undefined;
   }
   const captured = made.captures.findIndex(([found]) => found === slot);
   if (captured >= 0) {
-    return cellRef(CellKind.capture, id, captured);
+    return live.captureRef(id, captured);
   }
   if (made.creator === undefined || !made.through) {
     return undefined;
@@ -246,6 +264,27 @@ function originOf(engine: Engine, id: Id, slot: number): CellRef | undefined {
     const found = live.get(at);
     if (found === undefined) {
       return undefined;
+    }
+    const place = atOf(at, scope.level);
+    const level = live.level(place);
+    if (level !== undefined) {
+      if (scope.body) {
+        const props = Math.max(level.props.length, level.aliases.length);
+        return slot < props ? live.propRef(place, slot) : undefined;
+      }
+      const held = level.made;
+      if (held === undefined) {
+        return undefined;
+      }
+      const index = held.captures.findIndex(([each]) => each === slot);
+      if (index >= 0) {
+        return live.captureRef(place, index);
+      }
+      if (held.creator === undefined || !held.through) {
+        return undefined;
+      }
+      scope = held.creator;
+      continue;
     }
     switch (found.kind) {
       case "root": {
@@ -269,13 +308,14 @@ function originOf(engine: Engine, id: Id, slot: number): CellRef | undefined {
         scope = scopeAt(live, found.parent);
         break;
       case "block":
+      case "reserved":
         return undefined;
       case "component":
       case "instance": {
         if (found.kind === "component" && scope.body) {
           const props = Math.max(found.props.length, found.aliases.length);
           if (slot < props) {
-            return propCell(found, at, slot);
+            return live.propRef(atOwn(at), slot);
           }
           const state = slot - props;
           return state < found.state.length ? cellRef(CellKind.state, at, state) : undefined;
@@ -366,7 +406,7 @@ function runEntry(engine: Engine, id: Id, info: StreamInfo, entry: number, ctx: 
     // An exact read is read from the cells of the scope (`static-reads.ts`), as a leaf's is.
     const exact = engine.statics.exact(made.linked, src.node);
     if (exact !== undefined) {
-      value = engine.exact(exact, scope, id, true);
+      value = engine.exact(exact, scope, atOwn(id), true);
     } else {
       const condition = engine.statics.condition(made.linked, src.node);
       if (condition !== undefined) {
@@ -380,7 +420,7 @@ function runEntry(engine: Engine, id: Id, info: StreamInfo, entry: number, ctx: 
   if (value === INEXACT) {
     const noted: number[] = [];
     value = engine.run(
-      made, scope, environmentOf(live, id, true), aroundOf(live, id, true), site, ctx.ns,
+      made, scope, environmentOf(live, atOwn(id), true), aroundOf(live, atOwn(id), true), site, ctx.ns,
       (context) => engine.bodies.run({ what: "entry", module: made.module, node: src.node, sites: [site], branches: noted }, context, engine),
     ) as NxCanonicalValue;
     branches = noted.length === 0 ? NO_BRANCHES : noted;
@@ -426,7 +466,7 @@ function exactBranch(
   if (yes === INEXACT || no === INEXACT) {
     return INEXACT;
   }
-  const condition = engine.exact(read, scope, id, true);
+  const condition = engine.exact(read, scope, atOwn(id), true);
   if (typeof condition !== "boolean") {
     return INEXACT;
   }
@@ -561,10 +601,22 @@ export function entryValue(engine: Engine, instance: Id, hole: number): Sv | und
 export function censusOf(live: Live): Census {
   const census: Census = {
     root: 0, realized: 0, components: 0, placements: 0, instances: 0, blocks: 0, rows: 0, slots: 0, held: 0, valueEntries: 0,
-    propCells: 0, aliases: 0,
+    propCells: 0, aliases: 0, folded: 0,
   };
   for (const id of live.ids()) {
     const slot = live.get(id)!;
+    for (const level of live.levels(id)) {
+      census.folded += 1;
+      census.held += level.held === undefined ? 0 : 1;
+      let aliases = 0;
+      for (const alias of level.aliases) {
+        if (alias !== undefined) {
+          aliases += 1;
+        }
+      }
+      census.aliases += aliases;
+      census.propCells += Math.max(0, level.props.length - aliases);
+    }
     switch (slot.kind) {
       case "root":
         census.root += 1;

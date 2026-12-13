@@ -981,7 +981,10 @@ check("no module outside live.ts writes a slot of the live tree but through the 
   // that takes `readonly` off, or a suppressed error: none is in the session's source.
   const sessionRoot = resolve(testRoot, "../src/session");
   const barred = [
-    [/\bas\s+(?:Writable|RootW|BlockW|RowW|InstanceW|ComponentW)\b/, "a cast to a writable slot"],
+    [/\bas\s+(?:Writable|RootW|BlockW|RowW|InstanceW|ComponentW|RealizedW|ReservedW|LevelW|ComponentPartW|WritablePart)\b/, "a cast to a writable slot or part"],
+    // A slot's own part and its levels have barriers of their own past the shell's (D10, *Copying
+    // a written slot*): the shell `writable(id)` gives shares them with the tree it was copied from.
+    [/\.writable\([^)]*\)\.(?:made|plain|holes|entries|props|state|emits|held|levels|aliases|carried)\b/, "a write of a part through the shell's barrier"],
     [/-readonly\b/, "a mapped type that takes readonly off"],
     [/@ts-ignore|@ts-expect-error|@ts-nocheck/, "a suppressed type error"],
     [/\bas\s+any\b|:\s*any\b/, "an any"],
@@ -1014,13 +1017,17 @@ check("no module outside live.ts writes a slot of the live tree but through the 
   // And the barrier is the one way in: a slot a call did not write is the object the last call left.
   const live = readFileSync(join(sessionRoot, "live.ts"), "utf8");
   assert(/writable\(id: Id\)/.test(live) && /pageCopy\(\)/.test(live) && /slotCopy\(\)/.test(live), "live.ts has no write barrier that counts its copies");
+  assert(
+    /writableLevel\(at: At\)/.test(live) && /writableInstance\(id: Id\)/.test(live) && /writableComponent\(id: Id\)/.test(live) && /partCopy\(\)/.test(live),
+    "live.ts has no part barriers that count their copies",
+  );
   // The shared parts leave `live.ts` writable only through the accessors that copy them first.
   assert(/get kept\(\): KeptView \{/.test(live) && /keptMut\(\): KeptStore \{\s*if \(this\.#keptShared\)/.test(live), "Live.kept is not a read-only view, or keptMut() does not copy a shared store");
   assert(/get writableRuns\(\): NodeRuns \{\s*if \(this\.#runsShared\)/.test(live), "writableRuns does not copy shared runs");
   const handedOut = [...live.matchAll(/^  (?:get )?(\w+)\([^)]*\): (?:KeptStore|NodeRuns) \{/gm)].map((found) => found[1]);
   equal(handedOut, ["keptMut", "writableRuns"], "the members of Live that hand out the kept store or the runs");
   // The patterns above find what they are for.
-  const samples = ["engine.live.kept.sweep();", "this.live.kept.revision += 1;", "(live.kept as KeptStore).link(user, inputs)", "const runs = live.runs;", "held as unknown as NodeRuns"];
+  const samples = ["live.writable(id).plain[index] = plain;", "slot as LevelW", "engine.live.kept.sweep();", "this.live.kept.revision += 1;", "(live.kept as KeptStore).link(user, inputs)", "const runs = live.runs;", "held as unknown as NodeRuns"];
   for (const sample of samples) {
     assert(barred.some(([pattern]) => pattern.test(sample)), `the lint does not find: ${sample}`);
   }

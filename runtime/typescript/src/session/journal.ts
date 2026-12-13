@@ -76,9 +76,16 @@ export interface MarkedTree {
   /** The parent of slot `id`, or `undefined` for the root and for a slot that is gone. */
   parentOf(id: number): number | undefined;
   compOf(at: CompRef): MarkedComp | undefined;
+  /** How many computations the own part of slot `id` holds, numbered from 0. */
   computations(id: number): number;
-  watchersOf(id: number): Refs | undefined;
+  /** How many computations the levels of slot `id` hold, numbered from `LEVEL` (D10). */
+  levelComputations(id: number): number;
+  /** The watchers of a place: a slot's own part or one of its levels, as `live.ts`'s `At` numbers it. */
+  watchersOf(source: number): Refs | undefined;
 }
+
+/** The first computation index of a slot's levels (`live.ts`'s `LEVEL`). */
+const LEVEL = 0x80000;
 
 /** A string the stream may hold: its id once sent, how many live values hold it, and whether a type or a template does. */
 export interface SentString {
@@ -470,6 +477,12 @@ export class Journaled<T = unknown> {
     if (this.#comps.size === 0) {
       return false;
     }
+    const levels = live.levelComputations(id);
+    for (let index = LEVEL; index < LEVEL + levels; index += 1) {
+      if (this.markOf(compRef(id, index)) !== Mark.clean) {
+        return true;
+      }
+    }
     const count = live.computations(id);
     for (let index = 0; index < count; index += 1) {
       if (this.markOf(compRef(id, index)) !== Mark.clean) {
@@ -621,7 +634,7 @@ export class Journaled<T = unknown> {
   }
 
   /**
-   * Marks the computations whose environment takes entries from slot `source`: with `environment`
+   * Marks the computations whose environment takes entries from `source`, a slot or a level: with `environment`
    * the ones that read a value of `keys` (every reader with no keys) have their records checked,
    * and one that read through an override of its place runs; with `around` what captured the
    * entries runs.
@@ -654,6 +667,11 @@ export class Journaled<T = unknown> {
   clearSlot(live: MarkedTree, id: number): void {
     if (this.marksEmpty) {
       return;
+    }
+    const levels = live.levelComputations(id);
+    for (let index = LEVEL; index < LEVEL + levels; index += 1) {
+      this.clearMark(compRef(id, index));
+      this.#undefer(compRef(id, index));
     }
     const count = live.computations(id);
     for (let index = 0; index < count; index += 1) {

@@ -52,8 +52,12 @@ export interface MarkedTree {
     /** The parent of slot `id`, or `undefined` for the root and for a slot that is gone. */
     parentOf(id: number): number | undefined;
     compOf(at: CompRef): MarkedComp | undefined;
+    /** How many computations the own part of slot `id` holds, numbered from 0. */
     computations(id: number): number;
-    watchersOf(id: number): Refs | undefined;
+    /** How many computations the levels of slot `id` hold, numbered from `LEVEL` (D10). */
+    levelComputations(id: number): number;
+    /** The watchers of a place: a slot's own part or one of its levels, as `live.ts`'s `At` numbers it. */
+    watchersOf(source: number): Refs | undefined;
 }
 /** A string the stream may hold: its id once sent, how many live values hold it, and whether a type or a template does. */
 export interface SentString {
@@ -155,7 +159,7 @@ export declare class Journaled<T = unknown> {
     /** Marks slot `id` for the next flush to visit, and notes every slot above it. */
     markSlot(live: MarkedTree, id: number): void;
     /**
-     * Marks the computations whose environment takes entries from slot `source`: with `environment`
+     * Marks the computations whose environment takes entries from `source`, a slot or a level: with `environment`
      * the ones that read a value of `keys` (every reader with no keys) have their records checked,
      * and one that read through an override of its place runs; with `around` what captured the
      * entries runs.

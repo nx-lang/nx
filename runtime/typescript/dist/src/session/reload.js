@@ -324,13 +324,13 @@ export class Build {
         return { all: false, changed: this.#changed, below: this.#below, unmatched };
     }
     /**
-     * The state component instance `id` starts with: the old tree's instance's at its reload path
+     * The state component instance or level `id` starts with: the old tree's instance's at its reload path
      * when its declaration is unchanged, its values fit the new program and no instance above it
      * started over, and `initial` otherwise. Throws when a kept value cannot be checked against its
      * new type for another reason than the type refusing it, as when the check reaches a limit.
      */
     stateOf(engine, id, initial) {
-        const slot = engine.live.component(id);
+        const slot = engine.live.componentAt(id);
         if (slot === undefined || slot.declaration.kind.tag !== "component") {
             return initial;
         }

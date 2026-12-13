@@ -286,11 +286,42 @@ export function sameBytes(found, wanted, at) {
   }
 }
 
+/** The limits a script's options name: every option but the test-only `foldBounds`. */
+function limitsOf(options) {
+  if (options === undefined) {
+    return {};
+  }
+  const { foldBounds: _, ...limits } = options;
+  return limits;
+}
+
 /**
  * Runs one script on one entry. `inProcess` sends dispatches with `dispatchActions` in place of
  * bytes. Returns what a second run is compared with: the batches and the fuel of each call.
  */
 export function runScript(entry, label, script, expected, batches, inProcess, identities) {
+  // A script's `foldBounds` (test-only, as the Rust runner's `set_fold_bounds`) lowers the fold
+  // bounds of the sessions the metered build starts while the script runs; the guarded build has
+  // no switch, and its batches are the same either way.
+  const bounds = script.options?.foldBounds;
+  if (bounds !== undefined) {
+    for (const name of Object.keys(bounds)) {
+      if (!["levels", "levelCells", "levelComputations"].includes(name)) {
+        throw new Error(`${label}: foldBounds names no bound '${name}'`);
+      }
+    }
+    entry.$session.setFoldBounds?.({ levels: bounds.levels, cells: bounds.levelCells, comps: bounds.levelComputations });
+  }
+  try {
+    return runScriptBody(entry, label, script, expected, batches, inProcess, identities);
+  } finally {
+    if (bounds !== undefined) {
+      entry.$session.setFoldBounds?.(undefined);
+    }
+  }
+}
+
+function runScriptBody(entry, label, script, expected, batches, inProcess, identities) {
   const { startSession, $session } = entry;
   const metered = $session.metered;
   const program = link(loadProgram(script.program), script.module);
@@ -301,7 +332,7 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       root: script.root,
       arguments: script.arguments ?? {},
       environment: script.environment ?? {},
-      limits: script.options ?? {},
+      limits: limitsOf(script.options),
       // A script that undoes a flush starts its session with the undo kept.
       ...(script.steps.some((step) => step.undoFlush !== undefined) ? { keepUndo: true } : {}),
     });

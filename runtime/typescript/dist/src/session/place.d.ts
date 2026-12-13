@@ -8,12 +8,14 @@ import type { LinkedModule } from "../link.js";
 import { type Looped } from "./bodies.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
-import { type BlockSlot, type Cell, type Ctx, type Id, type Placed } from "./live.js";
+import { type At, type BlockSlot, type Cell, type Ctx, type Id, type Placed } from "./live.js";
 import { type Site } from "./meter.js";
 import { type Declared } from "./schema.js";
 /** Where a value is placed, for the markup formulas it holds: the slot whose position it is, and the declaration of its node. */
 export interface Position {
     readonly id: Id;
+    /** The level of slot `id` the position is under, when it is one (D10); a block's own part otherwise. */
+    readonly level?: number;
     readonly linked: LinkedModule;
     readonly declaration: PreparedDeclaration;
 }
@@ -100,6 +102,11 @@ export declare function refsInto(engine: Engine, placed: Placed, out: Sv[]): voi
 export declare function blockRefs(engine: Engine, id: Id, out: Sv[]): void;
 /** The whole value of a block's content: its one item, a list of its items, or `empty`. */
 export declare function compose(engine: Engine, id: Id): Sv;
+/**
+ * The whole value of position `position` of slot `id` (D10, *Which position a slot answers for*):
+ * every position holds the same items, and only its `listed` differs.
+ */
+export declare function composeAt(engine: Engine, id: Id, position: number): Sv;
 /** Sets the engine's hook that creates a data node. */
 export declare function attachPlace(engine: Engine): void;
 /** Takes the node ids of a template instance whose holes hold their content, and writes its `INSTANCE`. */
@@ -114,35 +121,35 @@ export declare function holeFragment(engine: Engine, id: Id, src: {
 }): NxCanonicalValue;
 /** Runs a plain computation of a template instance: a default, or a spread group. */
 export declare function runPlain(engine: Engine, id: Id, info: StreamInfo, index: number): (NxCanonicalValue | undefined)[];
-/** How the template node of the component instance `id` gives its props. */
-export declare function propsAt(engine: Engine, id: Id): PropHoles | "whole";
+/** How the template node of the component instance or level `id` gives its props. */
+export declare function propsAt(engine: Engine, id: At): PropHoles | "whole";
 /**
  * Runs one computation of a component instance's template node and keeps what it gave: a hole,
  * which is one hole run, or the node's literals and child constructions. In a `build` an exact
  * prop is read from the cells with no run ({@link exactProp}).
  */
-export declare function runProp(engine: Engine, id: Id, holes: PropHoles, index: number, build?: boolean): void;
+export declare function runProp(engine: Engine, id: At, holes: PropHoles, index: number, build?: boolean): void;
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
-export declare function propValue(engine: Engine, id: Id, holes: PropHoles, prop: number): NxCanonicalValue;
+export declare function propValue(engine: Engine, id: At, holes: PropHoles, prop: number): NxCanonicalValue;
 /** Binds each emit of a component instance to the handler its hole gave. */
-export declare function setEmits(engine: Engine, id: Id, holes: PropHoles): void;
+export declare function setEmits(engine: Engine, id: At, holes: PropHoles): void;
 /**
  * Runs the one computation of a component instance's template node whose props are one evaluation:
  * its construction, which gives the descriptor whose fields are the props. Each hole of the node
  * is one hole run.
  */
-export declare function runProps(engine: Engine, id: Id): Record<string, NxCanonicalValue>;
+export declare function runProps(engine: Engine, id: At): Record<string, NxCanonicalValue>;
 /**
  * Writes a component instance's props, its emits and the layers its descriptor carried from the
  * descriptor's fields. The props of an instance that has some are written as cells are, so their
  * readers run again.
  */
-export declare function setProps(engine: Engine, id: Id, descriptor: Record<string, NxCanonicalValue>): void;
+export declare function setProps(engine: Engine, id: At, descriptor: Record<string, NxCanonicalValue>): void;
 /**
  * Starts a component instance whose props are set: its state from its defaults, evaluated once and
  * forced at every depth, and its body.
  */
-export declare function start(engine: Engine, id: Id): void;
+export declare function start(engine: Engine, id: At): void;
 /** The root function's parameters bound from the host's arguments, as cells by slot. */
 export declare function rootArguments(engine: Engine, found: PreparedDeclaration, args: NxHostRecord): (readonly [number, Cell])[];
 /** The props of the root component normalized from the host's arguments, by prop. */

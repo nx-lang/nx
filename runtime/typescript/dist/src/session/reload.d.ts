@@ -17,7 +17,7 @@ import { type NxIrReference, type PreparedDeclaration, type PreparedField, type 
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Engine } from "./engine.js";
 import { type ReloadState } from "./identity.js";
-import type { Id } from "./live.js";
+import type { At } from "./live.js";
 /** How `reload` treats component state. */
 export interface NxReloadOptions {
     /** Starts every component instance over, whatever its state declaration. */
@@ -97,11 +97,11 @@ export declare class Build {
     /** The lists of the report, once the build is done. */
     report(): NxReloadReport;
     /**
-     * The state component instance `id` starts with: the old tree's instance's at its reload path
+     * The state component instance or level `id` starts with: the old tree's instance's at its reload path
      * when its declaration is unchanged, its values fit the new program and no instance above it
      * started over, and `initial` otherwise. Throws when a kept value cannot be checked against its
      * new type for another reason than the type refusing it, as when the check reaches a limit.
      */
-    stateOf(engine: Engine, id: Id, initial: readonly NxCanonicalValue[]): readonly NxCanonicalValue[];
+    stateOf(engine: Engine, id: At, initial: readonly NxCanonicalValue[]): readonly NxCanonicalValue[];
 }
 export {};

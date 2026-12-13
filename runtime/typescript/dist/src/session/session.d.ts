@@ -11,6 +11,7 @@
  */
 import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
+import { setFoldBounds } from "./engine.js";
 import { type Census } from "./live.js";
 import type { NxMeterReport } from "./meter.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
@@ -188,4 +189,6 @@ export declare const sessionInternals: {
         keptForgot: number;
         keptData: number;
     };
+    /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
+    setFoldBounds: typeof setFoldBounds;
 } | undefined;

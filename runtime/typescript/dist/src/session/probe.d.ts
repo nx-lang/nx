@@ -9,8 +9,10 @@ export interface Probe {
     tableWrites: number;
     /** Pages of the live tree copied to be written. */
     pageCopies: number;
-    /** Slots of the live tree copied to be written. */
+    /** Slots of the live tree copied to be written: their shells. */
     slotCopies: number;
+    /** Parts of slots copied to be written: an instance's or a component instance's own part, or a level (D10). */
+    partCopies: number;
     /** The parts of a live tree copied whole on their first write: free lists, node id runs and the kept-results store. */
     wholeCopies: number;
     /** The steps of a flush that were guarded: a snapshot of the tree taken so that the step alone can fail. */
@@ -31,5 +33,6 @@ export declare function tableWrite(): void;
 export declare function callEntry(): void;
 export declare function pageCopy(): void;
 export declare function slotCopy(): void;
+export declare function partCopy(): void;
 export declare function wholeCopy(): void;
 export declare function guard(): void;

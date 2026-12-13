@@ -119,10 +119,9 @@ function paramsOf(declaration: PreparedDeclaration): readonly { name: string; ty
 
 // ------------------------------------------------------------------------------------- reading
 
-/** The construction held directly at a block position by slot `id`, when `id` is one. */
+/** The construction held directly at a block position by slot `id`, when `id` is one: its outer position's. */
 function heldAt(live: Live, id: Id): Held | undefined {
-  const slot = live.get(id);
-  return slot?.kind === "instance" || slot?.kind === "component" ? slot.held : undefined;
+  return live.held(id);
 }
 
 /**
@@ -130,7 +129,8 @@ function heldAt(live: Live, id: Id): Held | undefined {
  * a block position is the one value its leaf held.
  */
 function blockValues(live: Live, id: Id, out: NxCanonicalValue[]): void {
-  const content = live.block(id)?.content;
+  // A slot with levels is level 0's held construction, whatever its own part is (D10).
+  const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
   if (content === undefined) {
     const held = heldAt(live, id);
     if (held !== undefined) {
@@ -183,7 +183,7 @@ function holeValues(engine: Engine, instance: Id, hole: number): NxCanonicalValu
  * the block holds when it has no such position.
  */
 function blockValue(live: Live, id: Id, position: number): { readonly value: NxCanonicalValue } | number {
-  const content = live.block(id)?.content;
+  const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
   if (content === undefined) {
     // A construction held directly is one value, as `blockValues` reads it.
     const held = heldAt(live, id);

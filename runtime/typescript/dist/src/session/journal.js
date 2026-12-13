@@ -35,6 +35,8 @@ export function refsSorted(refs) {
     const list = Array.isArray(refs) ? refs.slice() : Array.from(refs);
     return list.length < 2 ? list : list.sort((left, right) => left - right);
 }
+/** The first computation index of a slot's levels (`live.ts`'s `LEVEL`). */
+const LEVEL = 0x80000;
 /** Whether a record's inputs may depend on one of `keys`; with no keys, on anything of the environment. */
 export function readsAny(inputs, keys) {
     if (keys === undefined) {
@@ -344,6 +346,12 @@ export class Journaled {
         if (this.#comps.size === 0) {
             return false;
         }
+        const levels = live.levelComputations(id);
+        for (let index = LEVEL; index < LEVEL + levels; index += 1) {
+            if (this.markOf(compRef(id, index)) !== Mark.clean) {
+                return true;
+            }
+        }
         const count = live.computations(id);
         for (let index = 0; index < count; index += 1) {
             if (this.markOf(compRef(id, index)) !== Mark.clean) {
@@ -479,7 +487,7 @@ export class Journaled {
         }
     }
     /**
-     * Marks the computations whose environment takes entries from slot `source`: with `environment`
+     * Marks the computations whose environment takes entries from `source`, a slot or a level: with `environment`
      * the ones that read a value of `keys` (every reader with no keys) have their records checked,
      * and one that read through an override of its place runs; with `around` what captured the
      * entries runs.
@@ -513,6 +521,11 @@ export class Journaled {
     clearSlot(live, id) {
         if (this.marksEmpty) {
             return;
+        }
+        const levels = live.levelComputations(id);
+        for (let index = LEVEL; index < LEVEL + levels; index += 1) {
+            this.clearMark(compRef(id, index));
+            this.#undefer(compRef(id, index));
         }
         const count = live.computations(id);
         for (let index = 0; index < count; index += 1) {

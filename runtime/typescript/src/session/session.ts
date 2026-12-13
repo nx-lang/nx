@@ -21,12 +21,12 @@ import { type LinkedModule, programOf, type NxPreparedProgram } from "../link.js
 import { irBodies } from "./bodies.js";
 import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
-import { Engine, shortcutCheck, statics } from "./engine.js";
+import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath, type ReloadState } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
-import { Live, type Census } from "./live.js";
+import { Live, ROOT, atOwn, type Census } from "./live.js";
 import { censusOf } from "./lean.js";
 import type { NxMeterReport, NxMeterSite } from "./meter.js";
 import { readSessionLimits, type SessionLimits } from "./options.js";
@@ -810,7 +810,7 @@ class Session<R> implements NxSession<R> {
           return;
         }
         engine.changeRoots(keys);
-        this.#tables.markWatchers(live, 0, true, keys, false);
+        this.#tables.markWatchers(live, atOwn(ROOT), true, keys, false);
         // The root's arguments are bound again: a default the host left to the program may read
         // the environment, and no computation of the live tree stands for it.
         setArguments(engine, this.#root, held.arguments);
@@ -1531,5 +1531,7 @@ export const sessionInternals = metered
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,
     shortcutCheck,
+    /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
+    setFoldBounds,
   }
   : undefined;

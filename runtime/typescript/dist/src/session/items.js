@@ -62,17 +62,17 @@ function paramsOf(declaration) {
     return kind.tag === "function" ? kind.params : internal("A realized item names no function.");
 }
 // ------------------------------------------------------------------------------------- reading
-/** The construction held directly at a block position by slot `id`, when `id` is one. */
+/** The construction held directly at a block position by slot `id`, when `id` is one: its outer position's. */
 function heldAt(live, id) {
-    const slot = live.get(id);
-    return slot?.kind === "instance" || slot?.kind === "component" ? slot.held : undefined;
+    return live.held(id);
 }
 /**
  * The values a hole's block holds, as its computations gave them. A construction held directly at
  * a block position is the one value its leaf held.
  */
 function blockValues(live, id, out) {
-    const content = live.block(id)?.content;
+    // A slot with levels is level 0's held construction, whatever its own part is (D10).
+    const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
     if (content === undefined) {
         const held = heldAt(live, id);
         if (held !== undefined) {
@@ -123,7 +123,7 @@ function holeValues(engine, instance, hole) {
  * the block holds when it has no such position.
  */
 function blockValue(live, id, position) {
-    const content = live.block(id)?.content;
+    const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
     if (content === undefined) {
         // A construction held directly is one value, as `blockValues` reads it.
         const held = heldAt(live, id);

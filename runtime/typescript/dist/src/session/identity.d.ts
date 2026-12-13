@@ -9,7 +9,7 @@
  */
 import type { NxCanonicalValue } from "../host.js";
 import type { LinkedModule } from "../link.js";
-import { type Id, type Live } from "./live.js";
+import { type At, type Id, type Live } from "./live.js";
 /** One step of an identity path, from the root down. */
 export type Step = 
 /** A block, by its node: a branch, an element of a sequence, the body of a loop, a provide or a component. */
@@ -92,11 +92,13 @@ export declare function signature(value: NxCanonicalValue | undefined, moduleOf:
  * whose leaf does not hold its item yet.
  */
 export declare function pathOf(live: Live, id: Id, placing: readonly Placing[], moduleOf: ModuleIndex): Step[];
+/** The identity path of `at`, a slot's own part or one of its levels: a level's is the path its placement slot had (D10). */
+export declare function pathAt(live: Live, at: At, placing: readonly Placing[], moduleOf: ModuleIndex): Step[];
 /** An identity path written out, as Rust's `{:?}` writes its steps: two paths are the same when their texts are. */
 export declare function writtenPath(path: readonly Step[]): string;
-/** A component instance with its identity path and its state. */
+/** A component instance or a level with its identity path and its state. */
 export interface PathState {
-    readonly id: Id;
+    readonly id: At;
     readonly path: readonly Step[];
     readonly state: readonly NxCanonicalValue[];
 }
@@ -140,7 +142,8 @@ export declare class Ordinals {
 export declare function writtenReloadPath(path: ReloadPath, qualified: (name: string) => boolean): string;
 /** A component instance as a reload finds it in the old tree: its reload path, its declaration, and its state in the declaration's order. */
 export interface ReloadState {
-    readonly id: Id;
+    /** The component instance or the level. */
+    readonly id: At;
     readonly path: ReloadPath;
     readonly module: number;
     readonly index: number;
@@ -149,7 +152,8 @@ export interface ReloadState {
 /** Every component instance, in tree order, with its reload path and its state. */
 export declare function reloadStates(live: Live, moduleOf: ModuleIndex): ReloadState[];
 /**
- * The component instance that encloses slot `id`, if any, and the keys of every keyed row between
- * the two, outermost first.
+ * The component instance or level that encloses `id`, a level or an own part, if any, and the keys
+ * of every keyed row between the two, outermost first. A level encloses the next level of its slot
+ * and the slot's own part.
  */
-export declare function enclosingInstance(live: Live, id: Id, moduleOf: ModuleIndex): readonly [Id | undefined, string[]];
+export declare function enclosingInstance(live: Live, id: At, moduleOf: ModuleIndex): readonly [At | undefined, string[]];

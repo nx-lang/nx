@@ -5,7 +5,7 @@
  */
 const metered = typeof METERED === "undefined" ? true : METERED;
 export const probe = {
-    tableWrites: 0, pageCopies: 0, slotCopies: 0, wholeCopies: 0, guards: 0, faultAfterWrites: undefined, faultAtCall: false,
+    tableWrites: 0, pageCopies: 0, slotCopies: 0, partCopies: 0, wholeCopies: 0, guards: 0, faultAfterWrites: undefined, faultAtCall: false,
 };
 /** The error a planted fault throws: no diagnostic, as a panic of the Rust session is none. */
 export class ProbeFault extends Error {
@@ -42,6 +42,11 @@ export function pageCopy() {
 export function slotCopy() {
     if (metered) {
         probe.slotCopies += 1;
+    }
+}
+export function partCopy() {
+    if (metered) {
+        probe.partCopies += 1;
     }
 }
 export function wholeCopy() {

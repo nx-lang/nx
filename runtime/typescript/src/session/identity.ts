@@ -13,7 +13,7 @@ import type { NxCanonicalValue } from "../host.js";
 import { isActionHandler } from "../lifecycle.js";
 import type { LinkedModule } from "../link.js";
 import { placedSlots } from "./flush.js";
-import { ROOT, type Id, type Live } from "./live.js";
+import { OWN, ROOT, atId, atLevel, atOf, atOwn, isLevel, levelOf, type At, type ComponentPart, type Id, type Live } from "./live.js";
 
 /** One step of an identity path, from the root down. */
 export type Step =
@@ -148,54 +148,83 @@ function isRecord(value: NxCanonicalValue): boolean {
  * whose leaf does not hold its item yet.
  */
 export function pathOf(live: Live, id: Id, placing: readonly Placing[], moduleOf: ModuleIndex): Step[] {
-  return pathWithin(live, id, placing, moduleOf, 0);
+  return pathWithin(live, atOwn(id), placing, moduleOf, 0);
+}
+
+/** The identity path of `at`, a slot's own part or one of its levels: a level's is the path its placement slot had (D10). */
+export function pathAt(live: Live, at: At, placing: readonly Placing[], moduleOf: ModuleIndex): Step[] {
+  return pathWithin(live, at, placing, moduleOf, 0);
 }
 
 /**
- * The path of the scope that made what slot `id` places, when a fragment did and its scope still
+ * The path of the scope that made what `at` places, when a fragment did and its scope still
  * stands. A scope is made before what it makes, so the paths end; `depth` bounds them all the same.
  */
-function creatorOf(live: Live, id: Id, placing: readonly Placing[], moduleOf: ModuleIndex, depth: number): Step[] | undefined {
-  const scope = live.made(id)?.creator;
-  if (scope === undefined || depth >= MAX_CREATORS || scope.id === id || !live.alive(scope)) {
+function creatorOf(live: Live, at: At, placing: readonly Placing[], moduleOf: ModuleIndex, depth: number): Step[] | undefined {
+  const scope = live.madeAt(at)?.creator;
+  if (scope === undefined || depth >= MAX_CREATORS || (scope.id === atId(at) && scope.level === levelOf(at)) || !live.alive(scope)) {
     return undefined;
   }
-  return pathWithin(live, scope.id, placing, moduleOf, depth + 1);
+  return pathWithin(live, atOf(scope.id, scope.level), placing, moduleOf, depth + 1);
 }
 
-function pathWithin(live: Live, id: Id, placing: readonly Placing[], moduleOf: ModuleIndex, depth: number): Step[] {
+function pathWithin(live: Live, start: At, placing: readonly Placing[], moduleOf: ModuleIndex, depth: number): Step[] {
   const steps: Step[] = [];
-  let at = id;
+  let at = atId(start);
+  let first: At | undefined = start;
   for (let slot = live.get(at); slot !== undefined; slot = live.get(at)) {
-    switch (slot.kind) {
-      case "instance":
-        steps.push({ kind: "instance", module: slot.made.module, template: slot.made.template, tnode: slot.made.tnode });
-        break;
-      case "component":
-        steps.push({ kind: "component", module: slot.module, index: slot.declaration.index });
-        break;
-      case "block":
-        steps.push({ kind: "node", module: slot.module, node: slot.node });
-        break;
-      case "row": {
-        const index = slot.index.value;
-        steps.push(slot.key !== undefined
-          ? { kind: "keyed", key: signature(slot.key, moduleOf) }
-          : { kind: "row", index: typeof index === "number" ? index : 0 });
-        break;
+    const from: At = first ?? atOwn(at);
+    first = undefined;
+    if (!isLevel(from)) {
+      switch (slot.kind) {
+        case "instance":
+          steps.push({ kind: "instance", module: slot.made.module, template: slot.made.template, tnode: slot.made.tnode });
+          break;
+        case "component":
+          steps.push({ kind: "component", module: slot.module, index: slot.declaration.index });
+          break;
+        case "block":
+          steps.push({ kind: "node", module: slot.module, node: slot.node });
+          break;
+        case "row": {
+          const index = slot.index.value;
+          steps.push(slot.key !== undefined
+            ? { kind: "keyed", key: signature(slot.key, moduleOf) }
+            : { kind: "row", index: typeof index === "number" ? index : 0 });
+          break;
+        }
+        case "realized":
+          steps.push({ kind: "realized", tnode: slot.tnode, template: slot.template, key: slot.key.text });
+          break;
+        default:
+          break;
       }
-      case "root":
-        break;
-      case "realized":
-        steps.push({ kind: "realized", tnode: slot.tnode, template: slot.template, key: slot.key.text });
-        break;
+      // A construction held directly at a block position is where the leaf it stands for held it:
+      // the leaf's one item, at the position's node. Held at a level's body, it is the first of
+      // its slot's numbering, as a slot held at a component's body was.
+      const own = atOwn(at);
+      const made = live.heldAt(own) === undefined ? undefined : live.madeAt(own);
+      if (made !== undefined) {
+        steps.push({
+          kind: "item", index: 0, data: undefined, ordinal: slot.levels === undefined ? slot.ordinal : 0,
+          creator: creatorOf(live, own, placing, moduleOf, depth),
+        });
+        steps.push({ kind: "node", module: made.module, node: made.node });
+      }
     }
-    // A construction held directly at a block position is where the leaf it stands for held it:
-    // the leaf's one item, at the position's node.
-    const made = live.held(at) === undefined ? undefined : live.made(at);
-    if (made !== undefined) {
-      steps.push({ kind: "item", index: 0, data: undefined, ordinal: slot.ordinal, creator: creatorOf(live, at, placing, moduleOf, depth) });
-      steps.push({ kind: "node", module: made.module, node: made.node });
+    // The levels from the one the walk starts at outward, each as its placement slot.
+    const levels = live.levels(at);
+    const innermost = isLevel(from) ? levelOf(from) + 1 : levels.length;
+    for (let index = Math.min(innermost, levels.length) - 1; index >= 0; index -= 1) {
+      const level: ComponentPart = levels[index]!;
+      steps.push({ kind: "component", module: level.module, index: level.declaration.index });
+      if (level.held !== undefined && level.made !== undefined) {
+        steps.push({
+          kind: "item", index: 0, data: undefined, ordinal: index === 0 ? slot.ordinal : 0,
+          creator: creatorOf(live, atLevel(at, index), placing, moduleOf, depth),
+        });
+        steps.push({ kind: "node", module: level.made.module, node: level.made.node });
+      }
     }
     const parent = slot.parent;
     if (parent === undefined) {
@@ -232,7 +261,7 @@ function pathWithin(live: Live, id: Id, placing: readonly Placing[], moduleOf: M
           index: found[0],
           data: isRecord(found[1]) ? signature(found[1], moduleOf) : undefined,
           ordinal: slot.ordinal,
-          creator: creatorOf(live, at, placing, moduleOf, depth),
+          creator: creatorOf(live, live.outer(at), placing, moduleOf, depth),
         });
       }
     }
@@ -271,9 +300,9 @@ export function writtenPath(path: readonly Step[]): string {
   return `[${path.map(writtenStep).join(", ")}]`;
 }
 
-/** A component instance with its identity path and its state. */
+/** A component instance or a level with its identity path and its state. */
 export interface PathState {
-  readonly id: Id;
+  readonly id: At;
   readonly path: readonly Step[];
   readonly state: readonly NxCanonicalValue[];
 }
@@ -283,9 +312,14 @@ export function states(live: Live, moduleOf: ModuleIndex): Map<string, PathState
   const out = new Map<string, PathState>();
   for (const id of live.ids()) {
     const slot = live.get(id);
+    // Each level is a component instance with no state, as its placement slot was.
+    for (let index = 0; index < live.levelCount(id); index += 1) {
+      const path = pathAt(live, atLevel(id, index), [], moduleOf);
+      out.set(writtenPath(path), { id: atLevel(id, index), path, state: [] });
+    }
     if (slot?.kind === "component") {
       const path = pathOf(live, id, [], moduleOf);
-      out.set(writtenPath(path), { id, path, state: slot.state.map((cell) => cell.value) });
+      out.set(writtenPath(path), { id: atOwn(id), path, state: slot.state.map((cell) => cell.value) });
     }
   }
   return out;
@@ -352,7 +386,8 @@ export function writtenReloadPath(path: ReloadPath, qualified: (name: string) =>
 
 /** A component instance as a reload finds it in the old tree: its reload path, its declaration, and its state in the declaration's order. */
 export interface ReloadState {
-  readonly id: Id;
+  /** The component instance or the level. */
+  readonly id: At;
   readonly path: ReloadPath;
   readonly module: number;
   readonly index: number;
@@ -368,18 +403,38 @@ interface Enclosing {
 /** Every component instance, in tree order, with its reload path and its state. */
 export function reloadStates(live: Live, moduleOf: ModuleIndex): ReloadState[] {
   const out: ReloadState[] = [];
+  // Lists component instance or level `at` under `under`, and returns what it encloses.
+  const enter = (at: At, component: ComponentPart, under: Enclosing, keys: readonly string[]): Enclosing => {
+    const step = under.ordinals.step(component.linked.module.identity, component.declaration.name, keys.slice());
+    const inside: Enclosing = { path: [...under.path, step], ordinals: new Ordinals() };
+    out.push({ id: at, path: inside.path, module: component.module, index: component.declaration.index, state: component.state.map((cell) => cell.value) });
+    return inside;
+  };
+  // Walks slot `id`: each of its levels as an enclosing instance in turn, outermost first, then its
+  // own part under the innermost (D10).
   const walk = (id: Id | undefined, under: Enclosing, keys: string[]): void => {
+    const levels = id === undefined ? [] : live.levels(id);
+    if (levels.length === 0) {
+      own(id, under, keys);
+      return;
+    }
+    let inside = enter(atLevel(id!, 0), levels[0]!, under, keys);
+    for (let index = 1; index < levels.length; index += 1) {
+      inside = enter(atLevel(id!, index), levels[index]!, inside, []);
+    }
+    own(id, inside, []);
+  };
+  const own = (id: Id | undefined, under: Enclosing, keys: string[]): void => {
     const slot = id === undefined ? undefined : live.get(id);
     switch (slot?.kind) {
       case undefined:
+      case "reserved":
         return;
       case "root":
         walk(slot.child, under, keys);
         return;
       case "component": {
-        const step = under.ordinals.step(slot.linked.module.identity, slot.declaration.name, keys.slice());
-        const inside: Enclosing = { path: [...under.path, step], ordinals: new Ordinals() };
-        out.push({ id: slot.id, path: inside.path, module: slot.module, index: slot.declaration.index, state: slot.state.map((cell) => cell.value) });
+        const inside = enter(atOwn(slot.id), slot, under, keys);
         walk(slot.body, inside, []);
         return;
       }
@@ -436,19 +491,32 @@ export function reloadStates(live: Live, moduleOf: ModuleIndex): ReloadState[] {
 }
 
 /**
- * The component instance that encloses slot `id`, if any, and the keys of every keyed row between
- * the two, outermost first.
+ * The component instance or level that encloses `id`, a level or an own part, if any, and the keys
+ * of every keyed row between the two, outermost first. A level encloses the next level of its slot
+ * and the slot's own part.
  */
-export function enclosingInstance(live: Live, id: Id, moduleOf: ModuleIndex): readonly [Id | undefined, string[]] {
+export function enclosingInstance(live: Live, id: At, moduleOf: ModuleIndex): readonly [At | undefined, string[]] {
   const keys: string[] = [];
-  let found: Id | undefined;
-  for (let at = live.get(id)?.parent; at !== undefined; ) {
+  const slotId = atId(id);
+  if (isLevel(id) || live.levelCount(slotId) > 0) {
+    const inner = live.position(slotId, isLevel(id) ? levelOf(id) : Number.MAX_SAFE_INTEGER);
+    const above = live.up(inner);
+    if (above !== undefined && atId(above) === slotId) {
+      return [above, keys];
+    }
+  }
+  let found: At | undefined;
+  for (let at = live.get(slotId)?.parent; at !== undefined; ) {
     const slot = live.get(at);
     if (slot === undefined) {
       break;
     }
+    if (slot.levels !== undefined && slot.kind !== "component") {
+      found = atLevel(at, live.levelCount(at) - 1);
+      break;
+    }
     if (slot.kind === "component") {
-      found = at;
+      found = atOwn(at);
       break;
     }
     if (slot.kind === "row" && slot.key !== undefined) {

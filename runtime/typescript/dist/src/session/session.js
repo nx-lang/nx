@@ -20,12 +20,12 @@ import { programOf } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { commit } from "./commit.js";
 import { runHandler } from "./dispatch.js";
-import { Engine, shortcutCheck, statics } from "./engine.js";
+import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
-import { Live } from "./live.js";
+import { Live, ROOT, atOwn } from "./live.js";
 import { censusOf } from "./lean.js";
 import { readSessionLimits } from "./options.js";
 import { attachPlace, buildRoot } from "./place.js";
@@ -582,7 +582,7 @@ class Session {
                     return;
                 }
                 engine.changeRoots(keys);
-                this.#tables.markWatchers(live, 0, true, keys, false);
+                this.#tables.markWatchers(live, atOwn(ROOT), true, keys, false);
                 // The root's arguments are bound again: a default the host left to the program may read
                 // the environment, and no computation of the live tree stands for it.
                 setArguments(engine, this.#root, held.arguments);
@@ -1250,5 +1250,7 @@ export const sessionInternals = metered
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,
         shortcutCheck,
+        /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
+        setFoldBounds,
     }
     : undefined;

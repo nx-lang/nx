@@ -13,7 +13,7 @@ import { invokeHandler, isActionHandler, isUpdateRecordFor, propsFrame, type Act
 import { NxFragment, forcing, isFunctionReference, normalizeFields, resolveReference, type EvalContext } from "../evaluate.js";
 import { internal, type Engine } from "./engine.js";
 import { write } from "./flush.js";
-import { CellKind, cellRef, environmentOf, scopeAt, type Id, type ScopeRef } from "./live.js";
+import { CellKind, OWN, atId, atOf, atOwn, cellRef, environmentOf, environmentUnder, isLevel, scopeAt, type At, type Id, type ScopeRef } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
 
 declare const METERED: boolean | undefined;
@@ -22,19 +22,27 @@ const metered: boolean = typeof METERED === "undefined" ? true : METERED;
 /** What a handler produced for the host: the component that emitted it, when one did, and the action. */
 export type Produced = readonly [string | undefined, NxCanonicalValue];
 
-/** The component instance whose body the computations of `scope` belong to. */
-export function ownerOf(engine: Engine, scope: ScopeRef): Id | undefined {
+/** The component instance or the level whose body the computations of `scope` belong to. */
+export function ownerOf(engine: Engine, scope: ScopeRef): At | undefined {
   const live = engine.live;
   let at: ScopeRef | undefined = scope;
   while (at !== undefined) {
     if (!live.alive(at)) {
       return undefined;
     }
+    if (at.level !== OWN) {
+      const place = atOf(at.id, at.level);
+      if (at.body) {
+        return place;
+      }
+      at = live.madeAt(place)?.creator;
+      continue;
+    }
     const slot = live.get(at.id);
     switch (slot?.kind) {
       case "component":
         if (at.body) {
-          return at.id;
+          return atOwn(at.id);
         }
         at = slot.made?.creator;
         break;
@@ -61,6 +69,13 @@ export function itemOf(engine: Engine, scope: ScopeRef): Id | undefined {
   while (at !== undefined) {
     if (!live.alive(at)) {
       return undefined;
+    }
+    if (at.level !== OWN) {
+      if (at.body) {
+        return undefined;
+      }
+      at = live.madeAt(atOf(at.id, at.level))?.creator;
+      continue;
     }
     const slot = live.get(at.id);
     switch (slot?.kind) {
@@ -100,9 +115,10 @@ export function runHandler(engine: Engine, handler: ActionHandlerValue, action: 
   const context: EvalContext = {
     program: engine.program, linked: handler.linked, declaration: handler.declaration, frame: [], evaluation: engine.evaluation, depth: 0,
   };
-  let owned: { id: Id; declaration: PreparedDeclaration; state: Record<string, NxCanonicalValue>; environment: readonly NxCanonicalValue[] } | undefined;
+  let owned: { id: At; declaration: PreparedDeclaration; state: Record<string, NxCanonicalValue>; environment: readonly NxCanonicalValue[] } | undefined;
   if (owner !== undefined) {
-    const component = live.component(owner) ?? internal("A handler's owner is no component instance.");
+    const component = live.componentAt(owner) ?? internal("A handler's owner is no component instance.");
+    const body = isLevel(owner) ? undefined : live.component(atId(owner))?.body;
     const kind = component.declaration.kind;
     if (kind.tag !== "component") {
       return internal("A component instance names no component.");
@@ -111,12 +127,15 @@ export function runHandler(engine: Engine, handler: ActionHandlerValue, action: 
     kind.state.forEach((field, index) => {
       state[field.name] = component.state[index]?.value ?? [];
     });
+    // A level's body is the next level or the slot's own part.
     owned = {
       id: owner, declaration: component.declaration, state,
-      environment: component.body === undefined ? [] : environmentOf(live, component.body, false),
+      environment: isLevel(owner)
+        ? environmentUnder(live, owner, atOwn(atId(owner)))
+        : body === undefined ? [] : environmentUnder(live, owner, atOwn(body)),
     };
   }
-  const ownerSlot = owned === undefined ? undefined : live.component(owned.id)!;
+  const ownerSlot = owned === undefined ? undefined : live.componentAt(owned.id)!;
   const at = !metered
     ? NO_SITE
     : ownerSlot !== undefined
@@ -132,7 +151,7 @@ export function runHandler(engine: Engine, handler: ActionHandlerValue, action: 
     // A handler with no owner that a realized item's function body made runs in the environment
     // of the item's position.
     const item = owned !== undefined || scope === undefined ? undefined : itemOf(engine, scope);
-    const environment = owned?.environment ?? (item === undefined ? [] : environmentOf(live, item, false));
+    const environment = owned?.environment ?? (item === undefined ? [] : environmentOf(live, live.outer(item), false));
     results = engine.outside(() =>
       forcing(engine.evaluation, () =>
         engine.inEnvironment(context, handler.body, environment, [], () =>
@@ -153,7 +172,8 @@ export function runHandler(engine: Engine, handler: ActionHandlerValue, action: 
     }
     const stateKey = kind.stateRecord === undefined ? undefined : declarationKey(ownerSlot.linked, kind.stateRecord);
     if (stateKey !== undefined && isUpdateRecordFor(result, engine.program, stateKey)) {
-      patch(engine, owned.id, record);
+      // A level holds no state: only an own part is patched.
+      patch(engine, atId(owned.id), record);
       continue;
     }
     const emitted = kind.emits.findIndex((emit) => {
@@ -163,7 +183,7 @@ export function runHandler(engine: Engine, handler: ActionHandlerValue, action: 
         return false;
       }
     });
-    const bound = emitted < 0 ? undefined : live.component(owned.id)?.emits[emitted];
+    const bound = emitted < 0 ? undefined : live.componentAt(owned.id)?.emits[emitted];
     if (bound !== undefined) {
       runHandler(engine, bound as unknown as ActionHandlerValue, record, depth + 1, effects);
     } else {

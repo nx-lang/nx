@@ -17,7 +17,7 @@ import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../im
 import { isActionHandler } from "../lifecycle.js";
 import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { CellKind, Live, aroundOf, cellRef, environmentOf, environmentUnder, sameScope, scopeAt, } from "./live.js";
+import { CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, atOf, cellRef, environmentOf, environmentUnder, isLevel, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { INEXACT, exactCondition, exactRead } from "./static-reads.js";
@@ -499,12 +499,28 @@ function capturesAround(linked, node) {
     }
     return false;
 }
+/** The bounds of every build. */
+export const FOLD_BOUNDS = { levels: 0xff, cells: 0x10000, comps: LEVEL };
+/** The bounds a test lowered for the sessions it starts from here on (`foldBounds`); `undefined` for none. */
+let loweredBounds;
+/**
+ * Lowers the fold bounds of the sessions started from here on, each one given, the others as in
+ * every build; `undefined` puts them back. Only the session scripts' `foldBounds` reach it, through
+ * the metered build's `$session`: no option of a session sets it.
+ */
+export function setFoldBounds(bounds) {
+    loweredBounds = bounds === undefined
+        ? undefined
+        : { levels: bounds.levels ?? FOLD_BOUNDS.levels, cells: bounds.cells ?? FOLD_BOUNDS.cells, comps: bounds.comps ?? FOLD_BOUNDS.comps };
+}
 /**
  * What the engine reads of a program whatever it renders: its modules in link order, its schema,
  * the class of every node and every template derived in the HTML namespace.
  */
 export class Statics {
     program;
+    /** Whether each component declaration folds (D10), found when it is first placed from a fragment. */
+    #folds = new Map();
     order;
     linked;
     schema;
@@ -624,6 +640,82 @@ export class Statics {
             known.set(node, exactCondition(linked, node));
         }
         return known.get(node);
+    }
+    /**
+     * The fold of component declaration `declaration` of `linked`, or `undefined` when its
+     * placements keep their slots (D10, *Which placements fold*): its walk follows each body held
+     * directly that constructs a stateless authored component with a body, and meets a declaration
+     * already on the walk, or ends at an own part that takes {@link LEVEL} computations or more.
+     */
+    fold(linked, declaration) {
+        let found = this.#folds.get(declaration);
+        if (found === undefined) {
+            found = this.#walkFold(linked, declaration) ?? null;
+            this.#folds.set(declaration, found);
+        }
+        return found ?? undefined;
+    }
+    #walkFold(linked, declaration) {
+        const seen = new Set();
+        let levels = 0;
+        let props = 0;
+        let comps = 0;
+        let at = linked;
+        let decl = declaration;
+        for (;;) {
+            if (seen.has(decl)) {
+                return undefined;
+            }
+            seen.add(decl);
+            const kind = decl.kind;
+            // Only a component that declares no state folds.
+            if (kind.tag !== "component" || kind.state.length > 0) {
+                return undefined;
+            }
+            levels += 1;
+            props += kind.props.length;
+            if (kind.body < 0) {
+                return undefined;
+            }
+            const step = this.#foldStep(at, kind.body);
+            if (!step.next) {
+                return step.comps < LEVEL ? { levels, props, comps } : undefined;
+            }
+            comps += step.comps;
+            at = step.linked;
+            decl = step.declaration;
+        }
+    }
+    /** Where a component's body node `body` of `linked` leads the fold walk. */
+    #foldStep(linked, body) {
+        const module = this.index(linked);
+        const table = this.#classes[module];
+        const image = linked.module.artifact;
+        const entry = image.entry("nodes", body);
+        if (table.kind[body] !== Class.lazy) {
+            // A block: its one computation, or one more for each override of a provide.
+            return { next: false, comps: entry[0] === nodeKinds.envProvide ? provideCells(entry).overrides.length + 1 : 1 };
+        }
+        const template = table.template[body];
+        const tnode = table.tnode[body];
+        const ir = this.template(module, template);
+        const holes = ir === undefined ? 0 : ir.holes.length;
+        const levelComps = (ir?.nodes[tnode]?.holeCount ?? 0) + 2;
+        const authored = this.streams.get(streamKey(module, template, tnode, Namespace.html)) === "component";
+        if (entry[0] !== nodeKinds.component || !authored) {
+            // A template instance: its plain computations and value entries, at most two for each hole, and its held record.
+            return { next: false, comps: holes * 2 + 1 };
+        }
+        const target = linked.slots[entry[1]];
+        const found = target?.module.declarationsByName.get(image.string(entry[2]));
+        if (target === undefined || found === undefined) {
+            return { next: false, comps: 0 };
+        }
+        const kind = found.kind;
+        if (kind.tag === "component" && kind.body >= 0 && !kind.isAbstract) {
+            return kind.state.length === 0 ? { next: true, linked: target, declaration: found, comps: levelComps } : { next: false, comps: levelComps };
+        }
+        return { next: false, comps: 0 };
     }
     slots(linked, node) {
         let known = this.#slots.get(linked);
@@ -850,6 +942,10 @@ export class Engine {
      * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
      */
     holding = undefined;
+    /** The per-slot bounds a chain of levels is held to (D10, *References to a level*): those of every build, or what a test lowered them to. */
+    get foldBounds() {
+        return loweredBounds ?? FOLD_BOUNDS;
+    }
     /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
     runDeferred = false;
     /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
@@ -1192,16 +1288,17 @@ export class Engine {
         const live = this.live;
         const id = compSlot(at);
         const slot = live.get(id);
+        const place = live.compPlace(at);
         let found;
-        if (slot?.kind === "block") {
-            found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
-        }
-        else if (slot?.kind === "instance" || slot?.kind === "component") {
-            // A held slot's own computation stands where the leaf it replaces stood: below its parent,
-            // not inside itself, as it runs and as `Live.sources` walks it.
-            const made = slot.made;
-            const own = live.heldComp(id) !== at;
+        if (isLevel(place) || slot?.kind === "instance" || slot?.kind === "component") {
+            // A held position's own computation stands where the leaf it replaces stood: above the
+            // position, not inside what it holds, as it runs and as `Live.sources` walks it.
+            const made = live.madeAt(place);
+            const own = live.heldCompAt(place) !== at;
             found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own };
+        }
+        else if (slot?.kind === "block") {
+            found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
         }
         if (found === undefined) {
             return false;
@@ -1210,13 +1307,13 @@ export class Engine {
         const context = {
             program: this.program, linked: found.linked, declaration: found.declaration, frame: [], evaluation, depth: 0,
         };
-        const environment = environmentOf(live, id, found.own);
-        const around = aroundOf(live, id, found.own);
+        const environment = environmentOf(live, place, found.own);
+        const around = aroundOf(live, place, found.own);
         return this.outside(() => this.inEnvironment(context, found.node, environment, around, () => comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified) === "valid")));
     }
     /** Writes a cell during a flush; the flush sets it. */
     write = () => internal("A cell was written outside a flush.");
-    /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
+    /** Marks the readers of the environment entries a slot or a level supplies; the flush sets it. */
     markEntries = () => undefined;
     /**
      * The build of a reload, while one runs on this engine: what the old tree held, by reload path.
@@ -2064,6 +2161,44 @@ function walkScopes(live, scope, need) {
             clearScratch(length);
             return internal("A scope of the live tree is gone.");
         }
+        if (at.level !== OWN_LEVEL) {
+            // A level: its body binds its props, and its template node what its fragment captured,
+            // then its creator's scope.
+            const place = atOf(id, at.level);
+            const level = live.level(place);
+            if (level === undefined) {
+                clearScratch(length);
+                return internal("A scope of the live tree is gone.");
+            }
+            if (at.body) {
+                const props = level.props;
+                const aliases = level.aliases;
+                for (let index = 0; index < props.length; index += 1) {
+                    const source = aliases.length === 0 ? undefined : aliases[index];
+                    if (source === undefined) {
+                        length = bind(index, props[index], live.propCellRef(place, index), under, length);
+                    }
+                    else {
+                        length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);
+                    }
+                }
+                break;
+            }
+            const made = level.made;
+            if (made === undefined) {
+                break;
+            }
+            const captures = made.captures;
+            for (let position = 0; position < captures.length; position += 1) {
+                const capture = captures[position];
+                length = bind(capture[0], capture[1], live.captureRef(place, position), under, length);
+            }
+            if (made.creator === undefined || !made.through) {
+                break;
+            }
+            at = made.creator;
+            continue;
+        }
         if (slot.kind === "root" || slot.kind === "realized") {
             const kind = slot.kind === "root" ? CellKind.arg : CellKind.param;
             const args = slot.args;
@@ -2108,7 +2243,7 @@ function walkScopes(live, scope, need) {
             }
             break;
         }
-        if (slot.kind === "block") {
+        if (slot.kind === "block" || slot.kind === "reserved") {
             clearScratch(length);
             return internal("A block is no scope.");
         }

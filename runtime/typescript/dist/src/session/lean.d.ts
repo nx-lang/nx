@@ -17,28 +17,29 @@ import { NxFragment } from "../evaluate.js";
 import { type PreparedDeclaration } from "../image.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
-import { type Census, type Live, type CellRef, type Ctx, type Id } from "./live.js";
+import { type Census, type Live, type At, type CellRef, type Ctx, type Id } from "./live.js";
 import { type Spec } from "./place.js";
 /**
  * Builds block position `spec` under `parent`, which names its content: the construction held there
  * directly, or a block. The parent names the content before what it holds is built, so that content
- * reads the environment of the position.
+ * reads the environment of the position. A level's body position is built into the level's
+ * reserved slot, as the next level or the slot's own part (D10).
  */
-export declare function buildPosition(engine: Engine, parent: Id, spec: Spec, fill: (engine: Engine, id: Id) => void): Id;
-/** Makes slot `id`, just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
-export declare function adopt(engine: Engine, id: Id, owner: Id): void;
+export declare function buildPosition(engine: Engine, parent: At, spec: Spec, fill: (engine: Engine, id: Id) => void): Id;
+/** Makes `at`, a level or an own part just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
+export declare function adopt(engine: Engine, at: At, owner: Id): void;
 /**
- * Runs again the computation of held slot `id`, marked because a provide scope around its position
- * changed: the new fragment's around and stamps are carried to the slot, as the leaf's run carried
- * them to the instance it kept.
+ * Runs again the computation of held position `at`, a level or an own part, marked because a
+ * provide scope around its position changed: the new fragment's around and stamps are carried to
+ * it, as the leaf's run carried them to the instance it kept.
  */
-export declare function rerunHeld(engine: Engine, id: Id): void;
+export declare function rerunHeld(engine: Engine, at: At): void;
 /**
  * For each prop of the component placed as `id`, the cell the prop reads as an alias: for an
  * expanded placement, a prop whose one hole the compiler marked an alias reads the cell its hole's
  * node reads. A component that declares state has none. `undefined` when no prop is an alias.
  */
-export declare function aliasesOf(engine: Engine, id: Id, declaration: PreparedDeclaration, holes: PropHoles, fragment: NxFragment): (CellRef | undefined)[] | undefined;
+export declare function aliasesOf(engine: Engine, id: At, declaration: PreparedDeclaration, holes: PropHoles, fragment: NxFragment): (CellRef | undefined)[] | undefined;
 /** Builds the value entry of stream hole `hole` of template instance `id`. */
 export declare function buildEntry(engine: Engine, id: Id, info: StreamInfo, hole: number, ctx: Ctx): void;
 /**
