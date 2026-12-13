@@ -2345,3 +2345,73 @@ against part 10; the metered one 227,186 and 73,087.
 writes the new program's files and nothing else; clippy and fmt clean. TypeScript: `pnpm test` in
 `runtime/typescript` all green (182 of 182 session scripts, 4,749 steps on three runs, 3,516
 identity comparisons, 93 session API checks).
+
+### Part 12: the Codex implementation review (RF82 to RF89)
+
+An independent Codex review of the implementation (`review-codex-impl.md`) found eight things; one is
+RF80 again (RF83, deferred with it), and seven are fixed here, in both runtimes where both had them.
+Their probes are a new corpus program, `lean-live-tree-fixes`, with three roots and nine scripts whose
+goldens Rust wrote and TypeScript replays byte for byte.
+
+**`carry` keeps the copied capture cells (RF82).** TypeScript's `carry` built a slot's new `Made`
+from the `Made` it read before taking the writable part, so a level, template instance or component
+whose stamps, environment or around changed while its captures stayed equal took back the forked
+tree's capture cells, and a later record of a reader changed the saved tree's readers: after a failed
+flush or an undo the reader went stale. It now builds the new `Made` from the writable part's own.
+Rust wrote the writable `Made` in place and kept its copy. `Stamping` (an instance and a level whose
+hole reads a capture under one stamp only) pins it, with a failed flush and an undone one.
+
+**An index past `LEVEL` on a slot with no levels (RF84).** D10's rule that a slot with no levels
+names any computation index is now kept by every lookup: `names_level` (`live.rs`) and `namesLevel`
+(`live.ts`) read an index from `LEVEL` as a level's only on a slot that holds levels, in `comp`,
+`comp_mut`, `comp_place`, `compOf`, `#setComp`, `runsToSame`, `deferredSite` and the journal's
+`#ownMarked`, to which an undo of a mark now adds its slot whatever the index. A unit test in each
+runtime holds a provide block of `0x80000` overrides. TypeScript's computation reference still packs
+the index below `0x100000`.
+
+**The same fragment in what the session compares (RF85).** The delta spec has always compared a
+fragment in a cell or in data as *the same fragment*; neither engine did (TypeScript's `sameWritten`
+gave false for any fragment, and Rust's `Engine::same` called `same_written`, which had no case for
+one), so a component written as another's prop, a descriptor record whose `content` holds a
+fragment, was rebuilt on every rerun, with its state and tokens. `same_data` and `sameData`, used
+where Rust used `Engine::same`, compare two fragments by module, declaration, node, template,
+tnode, namespace, deferred formula, creating scope and `through`, then captures by slot, stamps,
+around and data environment. The store's comparisons, `==` and the charged ones are unchanged.
+`Equaling` pins it; four goldens moved in fuel and meter only (fewer reruns of readers of a cell
+written the same fragment), no batch.
+
+**The cell bound inside a chain (RF86).** Each later level is checked again as it is added, with the
+cells the levels before it took, its own captures and the props from it on (`FoldBounds::cells_fit`,
+`cellsFit`); one that does not fit is placed as the reserved slot's own part. Nothing reaches it
+today (an instrumented TypeScript run of every script, probe and stress script added no later level
+with captures), so part 11's stated gap is closed by a rule rather than a moved golden; Rust's debug
+build and TypeScript's metered build assert the level cells as each level is added.
+
+**Fuel after a failed run (RF87) and what it charged (RF89).** TypeScript set the fuel it reports
+in a `finally`, so a failed flush reported its run's, where Rust and TypeScript's own reload kept
+the call's before. It now sets it after the run, as Rust does, which the delta spec's guards
+requirement states; both script runners check it at every failed flush and reset. What the failed
+run charged is given by the metered builds' test hooks, `Session::take_failed_call` and
+`$session.takeFailedCall`, and `specs/ir-templates/run/failed-call.json` pins it for the
+abstract-component fixture, folded and with folding off, in both runtimes (2 fuel: one hole run and
+`Shell`'s `component` event), which was part 9's leftover.
+
+**The depth boundary (RF89).** `Depthed.depth-1` and `Depthed.depth-2` place two folded chains of two
+levels under the root's one template instance at `maxInstanceDepth` 1 (both fail at the outer
+placement, with no prop run or `component` event) and 2 (the first builds, the second fails at the
+template instance in its `td`'s hole); their `.unfolded` twins, with folding off, have the same
+goldens byte for byte.
+
+**A shared held record stays shared (RF88).** Rust's `Engine::record` wrote `verified` through
+`comp_mut` on every record, which copied a held record that `share_held` shared; it now writes only a
+changed one, as TypeScript does. A unit test checks the sharing of `Rows`' rows.
+
+**Tests.** Rust: `cargo test -p nx-ir-runtime`, default and `--features metered`, all pass (the three
+new unit tests and `a_failed_flush_charges_what_the_unfolded_engine_charged` among them);
+`nx-api codegen_parity ir_corpus` passes; `NX_UPDATE_CORPUS=1` of the metered `session_scripts`
+writes the new program's files, `failed-call.json` and RF85's four moved goldens and nothing else;
+`cargo test -p nx-value-stream` passes with the new program's producer goldens; the stress test
+(8 seeds of 60 steps, metered, release) passes and its 1,552 emitted scripts replay in TypeScript
+(363,345 steps on three runs); clippy and fmt clean. TypeScript: `pnpm test` in
+`runtime/typescript` all green (201 of 201 session scripts, 5,349 steps on three runs, 3,954
+identity comparisons, 95 session API checks), and `pnpm test` in `packages/value-stream`.

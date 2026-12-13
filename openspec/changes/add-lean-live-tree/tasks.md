@@ -304,7 +304,8 @@
       is (`ir_templates_tests.rs`: compile `Shell` over a concrete `Missing`, then mark `Missing`
       abstract in the image), with its `run.json` entry extended to the diagnostic, the fuel and
       the meter events before the failure, recorded from the unfolded engine at 5.1 and checked in
-      both runtimes (`templates.test.mjs`), the tree after the rollback included (review RF65); the self-construction and cycle scripts with `maxStackBytes` raised as `tree`
+      both runtimes (`templates.test.mjs`), the tree after the rollback included (review RF65); the depth scripts of `lean-live-tree-fixes` (`Depthed.depth-1`/`-2`, folded and unfolded) and
+      `failed-call.json`, whose meter and fuel the folded run must match (review RF89, RF87); the self-construction and cycle scripts with `maxStackBytes` raised as `tree`
       runs; a folded chain of two placed where the instances above it number `maxInstanceDepth`
       (fails at the outer placement's check, before its resolve) and one less (builds; a template
       instance placed in a hole of the `td` fails there); a folded placement held as a provide's

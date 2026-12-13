@@ -86,7 +86,9 @@ of a level's computations), counted from the program by an upper bound both runt
 a template-instance end's IR hole count plus one, a stateful component end's tnode IR hole count
 plus two, one for a block end or one plus a provide's overrides, and none for an unresolved,
 abstract or bodyless target), SHALL NOT fold either; this SHALL be decided with the fold, once per
-declaration from the image alone, in every build, and SHALL never fail a program.
+declaration from the image alone, in every build, and SHALL never fail a program. A slot that holds
+no levels SHALL number its own part's computations from 0 with no such bound: there an index of
+`0x80000` or more SHALL be its own part's, for every lookup, write, mark and undo of a computation.
 
 An expanded placement SHALL keep its slot only when its declaration does not fold, when it is a
 stateless root entrypoint, when it is a descriptor in data, since those two are made from no
@@ -103,7 +105,12 @@ record and a fixed group, whether or not the level has them), for level 0 at the
 and for every later level at the body node before it: an upper bound that decides no alias, held
 position or fixed node, so that a chain of two levels of one hole each, such as `Chained`'s, counts
 six.
-The test SHALL never be made inside a chain. The placement that the body of a kept slot makes
+The test SHALL never be made inside a chain, but for the level cells: a later level whose `Made` is
+not the one derived at the body above it keeps its fragment's captures as level cells, which the
+count at level 0 does not see, so each later level SHALL be checked again as it is added, with the
+level cells the levels before it took, its own captures and the props its declaration and the
+declarations after it declare, and a later level that does not fit SHALL end the chain: it SHALL be
+placed as the reserved slot's own part, a component instance, in both runtimes alike. The placement that the body of a kept slot makes
 (a stateless root's, a descriptor's, or the outer placement's past a bound) SHALL fold or not by
 its own declaration and, when its declaration folds, by its own bound test as the outer placement
 of its own chain. A component that declares state SHALL never be folded.
@@ -1284,12 +1291,21 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
   values.
 
 Fuel SHALL be a function of the images, the inputs and what the session holds, so two runtimes stop at
-the same event. The order in which the engine drops and builds content SHALL be the same in every
+the same event. The fuel a session reports for its last call (`fuel_spent`, `fuelSpent`) SHALL be
+that of the last call whose run ended: a call whose run fails SHALL leave it where the call before
+it left it, in every runtime, as a failed reload does, and what the failed run charged SHALL be
+reported nowhere but by the metered build's test hooks. The order in which the engine drops and builds content SHALL be the same in every
 runtime, so the output counts also stop two runtimes at the same event. A session SHALL NOT take an
 operation budget, and the operation counts of `nx-ir-format` SHALL keep applying to the
 value-evaluation APIs only. Exceeding a guard SHALL fail the call as any other failure does: the
 action is discarded, and the host's tree stays at the last batch, which is the fallback a host
 shows.
+
+#### Scenario: A failed flush leaves the fuel of the call before it
+- **WHEN** a session whose last call spent 0 fuel flushes, and the flush's run charges 2 fuel and
+  then fails
+- **THEN** the session SHALL report 0 fuel after the failure in both runtimes, and the metered
+  build's hook SHALL report the 2 fuel and the events the run charged before it failed
 
 #### Scenario: A loop that does not end stops at the output limit
 - **WHEN** a handler sets `n` to `100000000` and a body renders `for i in 0..n { <i /> }` under a

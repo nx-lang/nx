@@ -3067,3 +3067,197 @@ changed but this file.
   `NX_SESSION_READABLE=1 node build.mjs`, `npm pack --dry-run` lists 84 files and not the readable
   build (which was then removed and the package built again).
 
+
+## Codex implementation review of D10 and RF68
+
+An independent Codex pass (`gpt-6.3-astra`, high effort) over the implementation at `62ee1cd1`,
+made without reading this file, is in `review-codex-impl.md`. Each of its eight findings was
+checked again against the head it was given at (`a9f28e4e`, the same engine code) in both
+runtimes, by reading and by running: the probes below are corpus scripts of a new program,
+`lean-live-tree-fixes`, whose goldens Rust wrote, replayed by TypeScript before and after each fix.
+They are numbered in Codex's order, #1 as RF82 to #8 as RF89; #2 is RF80, which the owner deferred
+to its own change, and is recorded as its duplicate.
+
+### 🟡 Fixed - RF82 TypeScript's `carry` gives a written slot the saved tree's capture cells (Codex impl #1)
+- **Severity:** High (a computation goes stale after a failed flush or an undo; TypeScript only)
+- **Confidence:** High (run in both runtimes)
+- **Evidence:** `carry` (`runtime/typescript/src/session/flush.ts:1034-1072`) writes each capture
+  through `write`, which returns at once for an equal value (`flush.ts:79`) and so takes no
+  writable part. It then reads `made = live.madeAt(id)`, the `Made` of the tree the flush forked,
+  and when the stamps, environment or around differ builds `now = { ...made, … }` (`flush.ts:1052`)
+  and assigns it to `writableLevel(id).made`, `writableInstance(...).made` or
+  `writableComponent(...).made`. The barrier had just copied that part's capture cells
+  (`cloneMade`, `live.ts:756-757`); the assignment puts the shared ones back. A later `record` of a
+  reader of the capture (`live.ts:1308-1330`) then joins or leaves the readers of the saved tree's
+  cell. The own-part case is older than the fold (`d8f5444a`); D10 adds the level case. Rust writes
+  the writable `Made` in place (`made_at_mut`, `session/flush.rs:986-995`, through
+  `Arc::make_mut`), so it keeps its copy. Probe (`lean-live-tree-fixes`' `Stamping`): `wrapped(k)`
+  and `shown(k)` make a `<b>` and a `Shows` whose hole or prop reads the captured `k` only under
+  `env.mode == "use"`, placed by `Holding` under `provide env.mode={m}`. A flush that sets `m` to
+  `"skip"` and fails (`Fail`, a division by zero in `Divides` after it), or that succeeds and is
+  undone (`Mode`, then `undoFlush`), leaves both holes reading `k` in their records and absent from
+  `k`'s readers; the next `Next` (`p` to 2) then shows `1` in both in TypeScript and `2` in Rust.
+  The undo script's state check names the difference first: the saved slot's capture cell has lost
+  its reader (`/flushed/live/slots/6/made/6/0/1/1/0`).
+- **Recommendation:** Take the writable part first and build the new `Made` from its own `made`.
+- **Fix:** `carry` takes the writable level, instance or component first and writes
+  `{ ...part.made, around, environment, stamps }`, so the copied capture cells stay; the old `made`
+  is kept for the watcher and entry marks (`flush.ts`). Rust needed nothing. Regression:
+  `lean-live-tree-fixes`' `Stamping`, `Stamping.fail` (a failed flush, then the capture changes, the
+  stamp changes back and forth, a second failure, a mend) and `Stamping.undo` (an undone flush, then
+  the capture changes); before the fix TypeScript fails `Stamping.fail` and `Stamping.undo`, after it
+  every script matches Rust's goldens byte for byte.
+
+### ⏭️ Deferred - RF83 A descriptor constructed during dispatch loses its handler's owner (Codex impl #2)
+- **Severity:** Medium (as RF80)
+- **Evidence:** Codex's finding is RF80's defect: a handler made while a handler runs has no scope
+  (`eval.rs:2418`, `evaluate.ts:1418-1420`), so no owner, and its `State.Update` reaches the host.
+  Its probe is RF80's probe (1) with `Btn` in place of `Command`.
+- **Decision:** A duplicate of RF80, which the owner moved to its own change (`specs/future.md`,
+  *A handler with no live owner*). Not fixed here.
+
+### 🟡 Fixed - RF84 A slot with no levels loses its computations from `LEVEL` on (Codex impl #3)
+- **Severity:** Medium (no program comes near `0x80000` computations in one slot, but the rule that
+  such a slot names any index was not kept)
+- **Confidence:** High (run in both runtimes)
+- **Evidence:** D10 (`design.md:278-286`) and the delta spec let a slot with no levels name any
+  computation index. Rust's `comp` and `comp_mut` (`session/live.rs:1482-1490`, `1531-1543`) take
+  every index from `LEVEL` for a level's and return `None` through `?` when the slot holds none;
+  `comp_place` falls back to the own part. TypeScript's `compOf` and `#setComp` (`live.ts:1542-1552`,
+  `1573-1582`; `#setComp` returns without writing) do the same, `runsToSame` and `deferredSite`
+  (`flush.ts:140`, `331`) read such an index as a level's, and the journal adds a slot to
+  `#ownMarked` only for an index below `LEVEL` (`journal.ts:632-634`, `735-738`). Probe: a provide
+  block of `0x80000` overrides (computations 0 to `0x80000`, no levels): the record of `0x80000`
+  is not found, a run's `record` and `verify` write nothing and a mark is not taken, in both
+  runtimes; `0x7ffff` is found.
+- **Recommendation:** Read the level range only on a slot that holds levels, in every lookup,
+  write, mark, deferral and undo.
+- **Fix:** Rust's `Live::names_level` (an index from `LEVEL` on a slot with levels) guards `comp`,
+  `comp_mut` and `comp_place`. TypeScript's `Live.namesLevel` guards `#setComp` and `deferredSite`,
+  `compOf` and `runsToSame` test the slot's levels inline, `mark` adds the slot to `#ownMarked` for
+  an index from `LEVEL` on a slot with no levels, and an undo that puts a mark back adds its slot
+  whatever the index (the set is a superset, as before). Regression, at the real boundary in both
+  runtimes: `a_slot_with_no_levels_holds_computations_at_level_and_past_it_as_its_own_parts`
+  (`session/mod.rs`) and the `RF84` check of `session-api.test.mjs`, each over a provide block of
+  `0x80000` overrides: lookup, place, `record`, a write of `verified` and a mark at `0x7ffff` and
+  `0x80000`. Both fail before the fix at `0x80000`. Left as it was: TypeScript packs a computation
+  reference as `slot * 0x100000 + index`, so a slot of `0x100000` computations or more would alias
+  the next slot's; Rust has no such bound. No program comes near either.
+
+### 🟡 Fixed - RF85 Equal data that holds fragments is replaced (Codex impl #4)
+- **Severity:** Medium (state and handler tokens inside the data are dropped; older than the fold)
+- **Confidence:** High (run in both runtimes)
+- **Evidence:** The delta spec (`spec.md:741-746`, `899-915`) compares a fragment inside data, and
+  every cell, as *the same fragment*. TypeScript's `sameWritten` returns `false` for any fragment
+  (`engine.ts:2767-2769`), and Rust's `Engine::same` (`session/flush.rs:65-73`, whose comment says
+  "with fragments compared as the same fragment") calls `kept::same_written`, which has no fragment
+  case and reaches `_ => false` (`kept.rs:445`). A component written as another's prop is a
+  descriptor record whose `content` field holds a fragment, so every rerun of the prop rebuilt it.
+  Probe (`lean-live-tree-fixes`' `Equaling`): `Holding`s of `<Holding content={if on { tapper() }
+  else { tapper() }} />`, of `if on { heldTapper() } else { heldTapper() }` and of a `<b>` alike;
+  after a tap of each `Tapper` (`t 1`, `h 1`), `Flip` writes a 192-byte batch that builds every
+  `Tapper` again at `t 0` and `h 0`, with new handler tokens, in both runtimes.
+- **Recommendation:** Compare fragments in session data as the spec's *same fragment*.
+- **Fix:** Contained to what the session compares: Rust's `kept::same_data` (`Engine::same`) and
+  TypeScript's `sameData`, used at every place Rust's `Engine::same` was (a cell write, a prop or
+  stamp entry, a provide's override, `carry`'s stamps, environment and around, a leaf's tail and
+  items, a branch leaf's value, a descriptor's carried entries), compare two fragments by module,
+  declaration, node, template, tnode, namespace, deferred formula, creating scope and `through`,
+  then their captures slot by slot, stamps, around and data environment, each part again as
+  `same_data`. `same_written` and `sameWritten`, which the kept-result store and the meter-charged
+  comparisons use, are unchanged, as is `==`. Regression: `Equaling` flips three times with taps
+  between: before the fix every `Flip` rebuilds the `Tapper`s (both runtimes); after it every `Flip`
+  writes no batch and the taps count on (`t 2`, `h 2`). Golden moves: fuel and meter only, no batch:
+  `leaf-listed-body`'s `Picked` (steps 3 and 5, fuel 10 to 9 and 6 to 5) and `Shapes` (29 to 27, 17
+  to 15), `lean-live-tree`'s `Positions` (48 to 45, 28 to 25) and `realized-items`' `Holding`
+  (steps 6, 10 and 12: 9 to 7, 11 to 10, 7 to 6): a prop or cell that held a fragment and was
+  written the same one no longer reruns its readers. TypeScript matches the moved goldens.
+
+### 🟡 Fixed - RF86 A later level's captures are not counted by the cell bound (Codex impl #5)
+- **Severity:** Low (no program reaches it) – Medium (where one did, TypeScript's packed cell
+  reference would alias the next slot's)
+- **Confidence:** High for the gap, High that nothing reaches it today
+- **Evidence:** The bound test counts level 0's captures and every level's declared props
+  (`place.rs:2092-2120`, `place.ts:1396-1409`), and returns at once for a placement under a reserved
+  slot, so a later level whose `Made` is its own keeps its captures as level cells past the count
+  (`design.md:2282-2285` says so). TypeScript packs a level cell as `(id * 0x10000 + index) * 8 +
+  kind` (`live.ts:125-131`), so an index of `0x10000` is the next slot's 0. Re-checked by running:
+  an instrumented build that notes every later level added with captures ran every session script,
+  limit probe and the stress test in TypeScript: none, as Codex found none.
+- **Recommendation:** Count later captures in the bound, or make their absence an invariant, and
+  assert the level cells.
+- **Fix:** Both runtimes check a later level again as it is added (`FoldBounds::cells_fit`,
+  `cellsFit`): the level cells the levels before it took, its own captures and the props its
+  declaration and those after it declare must fit the cell bound; one that does not is placed as the
+  reserved slot's own part, a component instance, which ends the chain. For level 0 the test is the
+  old one, and with no later captures a later level always fits, so nothing moves. Rust's debug
+  build and TypeScript's metered build assert, as each level is added, that its cells end within
+  the bound. The delta spec's "the test SHALL never be made inside a chain" gains this exception.
+  Regression: the same table of cases in both runtimes (`the_cell_bound_counts_a_later_levels_captures`,
+  `session-api.test.mjs`' `RF86`), and the assertions over every script. A script cannot reach the
+  case, since no program makes a later level's fragment with captures.
+
+### 🟡 Fixed - RF87 The fuel a failed flush reports differs between the runtimes (Codex impl #6)
+- **Severity:** Low (older than the fold)
+- **Confidence:** High (run in both runtimes)
+- **Evidence:** Rust sets the fuel only when a call's run ends (`session/mod.rs:411-413`), so a
+  failed flush reports the call before it; TypeScript sets it in a `finally` (`session.ts:628`), so
+  it reports the failed run's. `body-naming-an-abstract-component`: 0 in Rust, 2 in TypeScript
+  (`design.md:2002-2005`). TypeScript's own reload already kept the fuel of the call before on
+  failure (`session.ts:1182-1191`), and its script runner checks it.
+- **Recommendation:** One contract in both runtimes.
+- **Fix:** The fuel a session reports is the last call's whose run ended: TypeScript sets it after
+  the run, as Rust does, so a failed flush, reset or dispatch leaves it where the call before it left
+  it, as a failed reload already did. What the failed run charged is reported only by the metered
+  build's test hooks (RF89). The delta spec's guards requirement says so, with a scenario; Rust's
+  `fuel_spent` doc too. Regression: both script runners now check, at every failed flush and reset
+  of every script (a batch refused for its size excepted, since it comes after a run that ended),
+  that the fuel did not move. With TypeScript's old assignment put back, 15 scripts fail on it
+  (among them `lean-live-tree`'s `Spelled.fuel-10`, `realized-items`' `Roster`, `rows`'
+  `Page.deferred-fuel`, `session-audit`'s `Owed.fuel-96`, the `Toggle.below-peak-*` pairs and the
+  new `Stamping.fail` and `Depthed.depth-2`); Rust passes as it was. `failed-call.json` (RF89)
+  records 0 after the failure.
+
+### 🟡 Fixed - RF88 Rust copies a shared empty held record on every record (Codex impl #7)
+- **Severity:** Low (memory and allocation only)
+- **Confidence:** High (run)
+- **Evidence:** `share_held` (`engine.rs:1590-1619`) keeps one record for alike positions, and
+  `Live::record` keeps it when nothing changed, but `Engine::record` (`place.rs:582-605`) then
+  always takes `comp_mut(at)` to write `verified`, and for a held record that is `Arc::make_mut`,
+  which copies it since the cache holds a second reference, even when `verified` is already the
+  revision. TypeScript writes only a changed `verified` (`live.ts:1936-1943`). Probe: after
+  `lean-live-tree`'s `Rows` is built, none of its 9 held records is shared.
+- **Recommendation:** Skip the write when the revision is already recorded.
+- **Fix:** `Engine::record` writes `verified` only when it differs. Regression:
+  `alike_held_records_stay_shared_until_one_is_written` (`session/mod.rs`): after `Rows` is built
+  its rows' alike positions share records (`Arc::ptr_eq`), and a write of one position's record
+  copies that one only. It fails before the fix (0 of 9 shared). No golden moves.
+
+### 🟡 Fixed - RF89 The depth boundary and the events charged before a failure are not pinned (Codex impl #8)
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Task 5.9 and the scenarios "A folded chain at the instance depth limit" and "A body
+  that names an abstract component fails where it failed" ask for a folded chain at the exact
+  `maxInstanceDepth`, one below it with a template instance in a hole of the `td`, and the fuel and
+  meter events the abstract-component fixture's failed flush charged, each against the unfolded
+  engine. No script sets `maxInstanceDepth`, and `run.json` records the start's fuel, the
+  diagnostic and the tree after the rollback, not what the failed run charged, which both runtimes
+  threw away with the run (RF87).
+- **Recommendation:** Add the depth cases and a test-only trace of the failed run, compared with
+  the unfolded engine in both runtimes.
+- **Fix:** (1) `lean-live-tree-fixes`' `Depthed` places, under the root's one template instance,
+  `DepthChain` over `DepthEnd` (one `td`) and `DepthHeldChain` over `DepthHeld`, whose `td` holds
+  an `if` whose branch is a template instance. `Depthed.depth-1` (`maxInstanceDepth` 1) fails both
+  placements with `maxInstanceDepth` at the outer placement, with no prop run or `component` event
+  in the step; `Depthed.depth-2` builds the first chain (two levels and the `td`) and fails the second
+  at the template instance in the `td`'s hole. `.unfolded` twins run the same steps with folding off
+  (`foldBounds.levels` 0): their goldens are byte for byte those of the folded scripts, meter
+  included. (2) A test-only hook gives what the last failed run charged: Rust's metered
+  `Session::take_failed_call` (from a thread-local the call writes when its run fails) and
+  TypeScript's metered `$session.takeFailedCall` (the meter's counts past the call's saved ones,
+  taken before they are put back). `a_failed_flush_charges_what_the_unfolded_engine_charged`
+  (`session_scripts.rs`) runs the abstract-component fixture folded and with folding off, checks they
+  agree, and writes `specs/ir-templates/run/failed-call.json`: the diagnostic, 2 fuel, the meter
+  sites (one hole run of the `if`'s template, one `component` event of `Shell`), the start's 3 fuel,
+  0 fuel reported after the failure and 3 live nodes after the rollback. `templates.test.mjs` checks
+  the same, folded and unfolded, in TypeScript's metered build.
