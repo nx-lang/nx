@@ -3,7 +3,7 @@
 ### Requirement: A stateless component is expanded where it is placed
 Placing a fragment of an authored component that declares no state SHALL be an *expanded placement*,
 in both IR runtimes. An expanded placement SHALL be one slot of the live tree, unless it is folded
-("A stateless placement whose body is one element is folded into that element's instance"), that
+("A stateless placement is a level on the slot its body makes"), that
 holds what a
 component instance holds except its state: the fragment's creating scope, its captures as cells, its
 stamps and around, the `$env` entries its descriptor carried, its prop and default computations, its
@@ -68,66 +68,89 @@ dispatch does SHALL be what a component instance of the same component would giv
 - **THEN** the placement, its computations and its content SHALL be dropped and its handler tokens
   retired
 
-### Requirement: A stateless placement whose body is one element is folded into that element's instance
+### Requirement: A stateless placement is a level on the slot its body makes
 An expanded placement made from a fragment SHALL be *folded* when its component's declaration
-*folds*. A declaration SHALL fold when it declares no state, has a body, is not abstract, and its
-body node is a construction held directly that is either an element construction whose derivation
-is a stream template, or a construction of an authored component whose declaration folds. Whether
-a declaration folds SHALL be decided from the linked image alone, with no schema, by following the
-body's construction from declaration to declaration: a declaration whose walk reaches a
-declaration already on it SHALL NOT fold, and a construction whose target does not resolve, or
-names an abstract or bodyless component, SHALL make the declaration that holds it not fold. The
-decision SHALL never fail and SHALL be known before any prop of the placement runs. A target that
-fails SHALL fail where it fails for a placement slot, when its construction is placed.
+*folds*. A declaration SHALL fold when it declares no state and its body's construction does not
+lead back to a declaration already met. Whether a declaration folds SHALL be decided from the
+linked image alone, with no schema, by following the body's construction from declaration to
+declaration while the body is a construction held directly of an authored component that declares
+no state, has a body and is not abstract: a declaration whose walk reaches a declaration already
+on it SHALL NOT fold, and every other stateless declaration SHALL fold, whatever its body is. A
+construction whose target does not resolve, or names an abstract or bodyless component, SHALL end
+the walk and SHALL NOT keep the declaration from folding. The decision SHALL never fail and SHALL
+be known before any prop of the placement runs. A target that fails SHALL fail where it fails for
+a placement slot, when its construction is placed.
 
-An expanded placement SHALL keep its slot when its body is any of these:
+An expanded placement SHALL keep its slot only when its declaration does not fold, when it is a
+stateless root entrypoint, or when it is a descriptor in data, since the last two are made from no
+fragment. The placement their body makes SHALL fold or not by its own declaration. A component that
+declares state SHALL never be folded.
 
-- a sequence or empty;
-- an `if`, `ifIs`, `for`, `forRange` or `envProvide`, or any other leaf;
-- a construction of a component that declares state, of an external component, or of a record or
-  union case;
-- a construction of an authored component whose declaration does not fold, or whose target does
-  not resolve or names an abstract or bodyless component;
-- a construction on a cycle of such bodies.
+A folded placement SHALL be no slot of the live tree. It SHALL be a *level* of the slot that the
+body of the innermost placement of its chain makes, its *end slot*, with the levels outermost
+first. The end slot's own part SHALL be what that body makes, built as a component's body position
+builds it and in the same slot as the levels:
 
-A stateless root entrypoint and a descriptor in data SHALL keep their slots, since they are made
-from no fragment. The placement their body makes SHALL fold or not by its own declaration. A
-component that declares state SHALL never be folded.
+- a template instance, for a construction held directly whose derivation is a stream template: an
+  element, an external component, or a record or union case;
+- a component instance, for a construction of a component that declares state, with its prop and
+  state cells, emit table and body, whose content is a slot of its own below the end slot;
+- the next level, for a construction of a stateless component that folds;
+- an if block, a for block, a sequence block, a provide scope block or a leaf, for an `if` or
+  `ifIs`, a `for` or `forRange`, an `array`, an `envProvide` and any other node, an empty body
+  included, as at any block position.
 
-A folded placement SHALL be no slot of the live tree. The template instance that its chain of
-bodies ends at SHALL hold it as a *level*, with the levels outermost first. A level SHALL hold
-everything "A stateless component is expanded where it is placed" gives an expanded placement:
-its component's identity, its fragment's creating scope, captures, stamps and around, its carried
-`$env` entries, its props and alias sources, its emit table, and the held position's watch of the
+A level SHALL stay with its end slot while the slot stands: a block's rerun that changes its
+content (another branch, other rows, other items, new overrides) SHALL keep the block's slot and its
+levels, and a held body's rerun SHALL carry the new fragment of the same node to the slot as a held
+construction's does.
+
+A level SHALL hold everything "A stateless component is expanded where it is placed" gives an
+expanded placement: its component's identity, its fragment's creating scope, captures, stamps and
+around, its carried `$env` entries, its props and alias sources, its emit table, and, when its
+outer position or the body position above it holds it directly, that held position's watch of the
 provide scopes around it. The outermost level SHALL keep its fragment's `Made`. Every other level,
-and the instance, SHALL have the creating scope of the level above's body, with no captures, no
-stamps and an empty around, as a component's body position gives today. Each prop SHALL be a
-*prop entry* of the level, holding the prop's value, its readers and, for a prop computation, a
-default or an items hole's part, that computation. An alias SHALL be no entry. A prop entry SHALL
-keep the equality cutoff, and each run of its computation SHALL be one hole run at the prop's hole
-site.
+and an own part that is a template instance of an element or external component or a component
+instance, SHALL have the creating scope of the level above's body, with no captures, no stamps and
+an empty around, as a component's body position gives today. An own part that is a template
+instance of a record or union case SHALL keep the environment it was made in, as a data fragment's
+instance does. Each prop SHALL be a *prop entry* of the level, holding the prop's value, its
+readers and, for a prop computation, a default or an items hole's part, that computation. An alias
+SHALL be no entry. A prop entry SHALL keep the equality cutoff, and each run of its computation
+SHALL be one hole run at the prop's hole site.
 
 Each level SHALL be an environment source of its own, with its own watchers, standing where its
-placement slot stood: a change of a level's around SHALL mark what a change of that placement
-slot's around marked (the level's own prop and handler computations that captured it), and a
-change of its stamps or carried entries SHALL check the readers of those entries, as for the slot.
-A new fragment at the outer position SHALL be carried to the outermost level, and SHALL NOT be
-carried to the components the instance's own template uses.
+placement slot stood, between the end slot's own part and the slot's parent: a change of a level's
+around SHALL mark what a change of that placement slot's around marked (the level's own prop and
+handler computations that captured it), and a change of its stamps or carried entries SHALL check
+the readers of those entries, as for the slot. A computation of the own part (a template instance's
+holes, a component instance's props, a block's own computation and a provide block's overrides)
+SHALL have the sources and around it had below the placement slots, with each slot replaced by its
+level. A new fragment at the outer position SHALL be carried to the outermost level, and SHALL NOT
+be carried to the own part or to the components a template instance's own template uses.
 
-A folded placement SHALL be, as a placement slot is: the owner of the handlers its body makes; one
-`component` event at the point at which the placement slot's `component` event was charged, after
-its prop, default and handler hole runs; one step of identity paths and reload paths, written as
-the slot's steps were; one step of the component depth, checked where the slot's was; and the
-target of the reload seed's lookup. Each level and the instance SHALL be checked against
-`maxInstanceDepth` where their fragments were checked before folded placements, before the
-resolve of their target, and each such check SHALL count the instances above the chain's outer
-position: the slot that holds the levels SHALL count as no instance for the checks of its own
-levels and instance, and as one instance for what is placed under the instance. Each held position, a level's body position among them, SHALL
-count the one live item its leaf held. Folding SHALL change no batch, value, diagnostic, handler
-token, dispatch result, effect, stale report, live item count, identity path, reload path, reload
-report, fuel count or meter count, except where the outcome is decided by the host-defined stack
-budget `maxStackBytes`. A runtime's structure census SHALL count a folded placement as `folded`,
-and not among its slots or its `placements`, and SHALL count `held` by held positions.
+A folded placement SHALL be, as a placement slot is: the owner of the handlers its body makes,
+other than those a component instance's own body makes; one `component` event at the point at
+which the placement slot's `component` event was charged, after its prop, default and handler hole
+runs; one step of identity paths and reload paths, written as the slot's steps were; one step of
+the component depth, checked where the slot's was; and the target of the reload seed's lookup. A
+reload SHALL match a level as a path step only: a component instance end's state SHALL be its own
+part's, kept or reset by the reload rule. Each level, and an own part that is a template instance
+or a component instance, SHALL be checked against `maxInstanceDepth` where their fragments were
+checked before folded placements, before the resolve of their target, and each such check SHALL
+count the instances above the chain's outer position: a slot SHALL count as one instance only when
+its own part is a template instance, so a slot that holds levels and no own part yet SHALL count as
+none for the checks of its own levels and own part, and a slot SHALL count as its own part for
+what is placed under it. Each held position, a level's body position that holds a construction
+among them, SHALL count the one live item its leaf held. A build that fails between levels SHALL
+leave a slot with levels and no own part, which a drop SHALL handle. Dropping the end slot SHALL
+drop its levels, in the order in which the placement slots and the own part's slot were dropped.
+
+Folding SHALL change no batch, value, diagnostic, handler token, dispatch result, effect, stale
+report, live item count, identity path, reload path, reload report, fuel count or meter count,
+except where the outcome is decided by the host-defined stack budget `maxStackBytes`. A runtime's
+structure census SHALL count a folded placement as `folded`, and not among its slots or its
+`placements`, and SHALL count `held` by held positions.
 
 #### Scenario: A stateless row keeps no instance
 - **WHEN** a page renders `for row in rows key row.id { <RowView row={row} selected={row.id == selected} /> }`
@@ -176,10 +199,66 @@ and not among its slots or its `placements`, and SHALL count `held` by held posi
 - **AND** a new `row.label` SHALL run the `text` prop computation and the `td`'s hole, as it did
   with two placement slots
 
-#### Scenario: A placement whose body is an `if` keeps its slot
-- **WHEN** `component <Maybe shown:boolean /> = { if shown { <b /> } }` is placed
-- **THEN** the placement SHALL be a slot whose body is an if block, and the census SHALL count it in
-  `placements` and not in `folded`
+#### Scenario: A placement whose body is an `if` is a level on its if block
+- **WHEN** `component <Maybe shown:boolean label:string /> = { if shown { <b>{label}</b> } }` is
+  placed with `shown` `true`, and `shown` then becomes `false` and `true` again
+- **THEN** the if block of the body SHALL hold the `Maybe` placement as its one level, the census
+  SHALL count it in `folded` and not in `placements`, and `slots` SHALL be one fewer than with
+  `Maybe` as a placement slot
+- **AND** each change of `shown` SHALL drop or build the branch under the same block with the level
+  kept, and the batches and counts SHALL be those of the placement slot
+
+#### Scenario: A placement whose body is a `for` is a level on its for block
+- **WHEN** `component <Items items:string[] /> = { for item in items { <li>{item}</li> } }` is
+  placed and `items` gains, loses and reorders entries
+- **THEN** the for block SHALL hold the `Items` placement as its one level, its rows SHALL be
+  matched, built and dropped under it with the level kept, and the batches, `iteration` and `key`
+  counts SHALL be those of the placement slot
+
+#### Scenario: A body of several roots is a level on its sequence block
+- **WHEN** a stateless `Pair` whose body is two roots, `<dt>{a}</dt>` and `<dd>{b}</dd>`, is
+  placed in a list, and `b` changes
+- **THEN** the sequence block of the body SHALL hold the `Pair` placement as its one level, and the
+  `dd`'s hole SHALL run and write the op it wrote with `Pair` as a placement slot
+
+#### Scenario: A body that provides is a level on its provide scope
+- **WHEN** `component <Themed mode:string /> = provide env.colorMode={mode} { <Panel /> }` is
+  placed, and `mode` changes
+- **THEN** the provide scope block SHALL hold the `Themed` placement as its one level, its override
+  computation SHALL run and mark the readers of `env.colorMode` below it, and the batch and counts
+  SHALL be those of the placement slot
+
+#### Scenario: A placement whose body is an external component is a level on its instance
+- **WHEN** a stateless `Card` whose body is `<Panel title={title}>{content}</Panel>`, `Panel` an
+  external component, is placed and `title` changes
+- **THEN** the `Panel` template instance SHALL hold the `Card` placement as its one level, the
+  census SHALL count it in `folded`, and the batch and counts SHALL be those of the placement slot
+
+#### Scenario: A placement whose body is a stateful component is a level on that component's slot
+- **WHEN** a stateless `Frame` whose body is `<Counter step={step} />` is placed under `Page`, the
+  `Counter` holds `count` equal to `3`, `step` changes, and the program is then reloaded with a
+  label change
+- **THEN** the `Counter`'s slot SHALL hold the `Frame` placement as its one level, the census SHALL
+  count `components` for the `Counter` and `folded` for the `Frame`, and the `step` prop run SHALL
+  write the `Counter`'s prop cell as it did below a placement slot
+- **AND** after the reload the `Counter` SHALL hold `3`, its reload path SHALL be
+  `Page#0/Frame#0/Counter#0`, and the report's lists SHALL be empty
+- **AND** a handler the `Counter`'s body makes SHALL run against the `Counter`, and one its
+  construction's handler property makes SHALL run against the `Frame` level
+
+#### Scenario: A chain that ends at a block
+- **WHEN** `component <Outer shown:boolean /> = <Maybe shown={shown} label="x" />` and `Maybe`
+  of the scenario above are placed as `<Outer shown={true} />`
+- **THEN** the if block of `Maybe`'s body SHALL hold two levels, `Outer` and then `Maybe`, `folded`
+  SHALL count 2, and the build SHALL charge `Outer`'s hole runs, its `component` event, `Maybe`'s
+  hole runs, its `component` event and the if block's hole run, in that order
+- **AND** the identity path of the `b` instance SHALL be the one it was with two placement slots
+
+#### Scenario: An empty body is a level on its empty block
+- **WHEN** a stateless `Nothing` whose body makes no item is placed in a list beside a text item
+- **THEN** the block of its body SHALL hold the `Nothing` placement as its one level, hold no
+  item, count no live item and write nothing, and the batch and counts SHALL be those of the
+  placement slot
 
 #### Scenario: A self-construction and a cycle of two keep their slots
 - **WHEN** `component <Loop /> = <Loop />` is placed, and in another script `component <A /> = <B />`
@@ -203,8 +282,9 @@ and not among its slots or its `placements`, and SHALL count `held` by held posi
 
 #### Scenario: A body that names a bodyless component fails where it failed
 - **WHEN** a stateless `Shell` whose body is `<Missing />` is placed, and `Missing` is abstract
-- **THEN** `Shell` SHALL keep its slot, its prop runs and `component` event SHALL be charged, and the
-  call SHALL then fail with `nx-ir-component` as it did before folded placements
+- **THEN** `Shell` SHALL fold, its prop runs and `component` event SHALL be charged, and the call
+  SHALL then fail with `nx-ir-component` at the event at which it failed before folded placements,
+  leaving a slot with one level and no own part, which the rollback removes
 
 #### Scenario: A stateless root and a descriptor keep their slots
 - **WHEN** the root entrypoint is a stateless `Main` whose body is `<main>{title}</main>`, and a
@@ -221,6 +301,8 @@ and not among its slots or its `placements`, and SHALL count `held` by held posi
   the `tr` that make a handler or a fragment
 - **AND** the `Tag` placed by the `tr`'s template SHALL be carried no new around, and the batch,
   the fuel and the meter counts SHALL be those of the placement slot
+- **AND** with `Maybe` in place of `RowView`, its if block's condition SHALL be checked and not run,
+  as it was below the placement slot
 
 #### Scenario: A held fragment of a folded component placed under another provide
 - **WHEN** a fragment of a folded `Pill`, stamped `env.locale="fr-FR"`, is passed as content and
@@ -230,7 +312,8 @@ and not among its slots or its `placements`, and SHALL count `held` by held posi
 
 #### Scenario: A folded placement in a realized item and as an item of a realized list
 - **WHEN** a folded `RowView` is the body of a realized item, and in another script an item of a
-  realized list
+  realized list, and in a third a folded `Items` whose body is a `for` is an item of a realized
+  list
 - **THEN** the item's fragment, rebuilt from the outermost level, SHALL be the one the placement
   slot kept, and the realized items, batches and counts SHALL be those of the placement slot
 
@@ -246,18 +329,31 @@ and not among its slots or its `placements`, and SHALL count `held` by held posi
 - **THEN** `title`'s default SHALL run after `label`'s entry is written and read the new `label`,
   as it did with `Chip` as a placement slot
 
-#### Scenario: A body that stops folding across a reload, and folds again
+#### Scenario: A body that changes from an element to an `if` across a reload, and back
 - **WHEN** a stateless `Frame` whose body is one `div` holding a `Counter` with `count` `2` is
   reloaded with the body `if shown { <div><Counter /></div> }`, and reloaded again with the first
   body
-- **THEN** after each reload the `Counter` SHALL hold `2`, its reload path SHALL be the same, and
+- **THEN** the `Frame` level SHALL stand on the `div` instance, then on the if block, then on a
+  `div` instance again
+- **AND** after each reload the `Counter` SHALL hold `2`, its reload path SHALL be the same, and
   the report's lists SHALL be empty
+
+#### Scenario: A component that gains state across a reload leaves its level
+- **WHEN** a stateless `Panel` whose body is `<div><Counter /></div>`, with the `Counter` at `3`, is
+  reloaded with a `Panel` that declares a state field, and then with the stateless `Panel` again
+- **THEN** after the first reload the `Panel` SHALL be a component instance of its own, the report
+  SHALL name it in `changed` and the `Counter` in `below`, as with `Panel` as a placement slot
+- **AND** after the second reload the `Panel` SHALL be a level on its `div` instance again, with
+  the same reload path
 
 #### Scenario: A folded placement is dropped with its row
 - **WHEN** a row of the `RowView` page is removed
 - **THEN** its `tr` instance SHALL be dropped with its level, prop entries and computations, its
   handler tokens SHALL be retired, and `folded` and `instances` SHALL each fall by one
 - **AND** the batch SHALL be the one the session wrote with `RowView` as a placement slot
+- **AND** a row whose body is a folded `Frame` over a `Counter` SHALL drop the `Counter`'s state,
+  computations and tokens with the level, in the order the placement slot and the `Counter` were
+  dropped
 
 ### Requirement: A scalar hole is a value entry of its instance
 A value or items hole on a stream tnode that the compiler marked scalar (`ir-templates`) SHALL be a
@@ -331,7 +427,8 @@ The tree SHALL be made of:
 - *expanded placements*: one placement of a stateless component, as "A stateless component is
   expanded where it is placed" defines: a slot with what its fragment carries and its prop and
   handler computations, and no state cells. A *folded* placement SHALL be no slot. It is a level of
-  the template instance its body folds into, holding the same parts;
+  the slot its body makes (a template instance, a block or a component instance), holding the same
+  parts;
 - *scopes*: the slots a template's nodes read, each slot a *cell*. A component instance's scope SHALL
   hold its props and state fields. An expanded placement's scope SHALL hold the cells its fragment
   carries and the values of its prop computations. A row of a `for` block SHALL hold the item and the index. A
@@ -344,7 +441,8 @@ The tree SHALL be made of:
 
 Each scope SHALL have an *owner*: the component instance or expanded placement whose body, or a
 function it called, created it, or the root. A folded placement is the owner of what its body
-creates, named by its instance and its level. A fragment SHALL never outlive the scope it was made in: a fragment reaches
+creates, named by its slot and its level, except what the own body of a component instance it
+stands on creates, which that component instance owns. A fragment SHALL never outlive the scope it was made in: a fragment reaches
 only content below its maker, since every value that leaves through a state patch, an emitted action
 or a host effect is forced first.
 
@@ -571,8 +669,10 @@ and each element of an `array` node at a block position. At a block position:
   branch's body or a provide scope's body, and the node is not an element of an `array`), SHALL be
   *held directly*: its template instance, component instance or expanded placement SHALL be the
   position's content, with no leaf, built when the position is built and dropped when it is
-  dropped. When the expanded placement is folded, its instance is the content, and the placement's
-  body position is held inside that instance. The held slot SHALL do what the leaf around it did: when its construction can make
+  dropped. When the expanded placement is folded, the slot its body makes is the content (a
+  template instance, a component instance or a block), with the placement as its level, and the
+  placement's body position is inside that slot: a held position when the body is a construction,
+  and the block itself otherwise. The held slot SHALL do what the leaf around it did: when its construction can make
   a handler or a formula, it SHALL watch the provide scopes around the position and, when one of
   them changes, write the new around and stamps and mark what captured them, as the leaf's run would
   have; it SHALL count as the one live item the leaf held. A construction whose derivation is inline
@@ -599,7 +699,10 @@ state. So a component inside a record keeps its state only while the whole recor
 data.
 
 Dropping content SHALL drop its instances, component instances and their state, computations and
-records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
+records, SHALL retire the tokens of its handlers, and SHALL free its nodes. A block that is the body
+of a folded placement SHALL hold that placement as a level of its slot, SHALL keep it across every
+rerun that changes the block's content (another branch, other rows, other items, new overrides),
+and SHALL drop it only with the block.
 
 #### Scenario: A held construction follows the provide scope around it
 - **WHEN** a body is `provide env.mode={label} { <Button onTapped=<State.Update seen={env.mode} /> /> }`,
@@ -666,7 +769,10 @@ the instance's scope and environment when it is created and forced at every dept
 read recorded; and a body, which is a block
 position in the instance's scope and environment. The body's content SHALL be placed where the
 fragment was placed, and a body that yields several items or none in a single-valued field SHALL be
-written as a list or as `empty`. The content prop SHALL hold the template's content entries in order:
+written as a list or as `empty`. A component instance whose construction is the body of a folded
+placement SHALL stand in the slot that holds that placement as a level: the level is no part of the
+instance's scope, cells or state, and the instance's body SHALL be a block position of its own,
+below that slot. The content prop SHALL hold the template's content entries in order:
 static items, fragments of the content subtrees, and the items of its items holes. A handler property
 SHALL NOT be a prop: the instance SHALL hold it in a table by emit. A session SHALL send no component
 state and no authored component node.
@@ -918,8 +1024,10 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
 - *depth*: the call depth and the expression-nesting limit of the options, as the value-evaluation
   APIs apply them, to each computation's run; the stack budget, measured from where the call of the
   session began and not from each computation's run, so that building instances inside instances is
-  bounded by one budget; the component depth; and `max_instance_depth`, 500 by default, for the
-  nesting of template instances in the live tree, named `maxInstanceDepth`. A host SHALL be able
+  bounded by one budget; the component depth, in which each folded placement is one step; and
+  `max_instance_depth`, 500 by default, for the nesting of template instances in the live tree,
+  named `maxInstanceDepth`, in which a slot that holds folded placements counts as one instance only
+  when the rest of it is a template instance. A host SHALL be able
   to set the stack budget between calls (`Session::set_stack_budget(bytes)`), since it may call
   from different depths of its own stack, and the new budget SHALL apply to every call after it.
   Setting it is not an input: it SHALL change no output and no revision, and a failed call SHALL
@@ -933,7 +1041,8 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
   hole that places several items holds them in its leaf and SHALL count them once, as that leaf's
   items. A block's own slot, a template instance, a component instance and an expanded placement are not
   counted by it, nor is a folded placement, except that a construction held directly at a block
-  position, a folded placement's body position among them, counts as the one item its leaf held. A value entry SHALL count the items its value holds, none or one, as the leaf or
+  position, a level's body position that holds a construction among them, counts as the one item
+  its leaf held. A value entry SHALL count the items its value holds, none or one, as the leaf or
   branch leaf it stands for did, so every count, and the event at which a call meets a limit, is as
   it was before value entries.
   Each count SHALL rise as the engine creates what it counts and fall as it drops it, and SHALL be
@@ -1116,7 +1225,10 @@ every keyed `for` row between the enclosing instance and this one, outermost fir
 of instances of the same component with the same keys that come before it under the same enclosing
 instance, in tree order. An expanded placement, folded or not, SHALL be a step exactly where the
 component instance of a stateless component was one, so every path is the one it was before expanded placements, and a
-component that gains or loses its state across a reload is matched by the same path. Elements, blocks and unkeyed rows between two instances SHALL NOT be part
+component that gains or loses its state across a reload is matched by the same path. A folded
+placement SHALL be a step only, whatever slot it is a level of: a body that changes shape across a
+reload moves the level from one slot to another and changes no path, and the state of a component
+instance whose slot holds levels SHALL be that instance's own. Elements, blocks and unkeyed rows between two instances SHALL NOT be part
 of the path. Instances under a realized item SHALL take no part: they have no reload path, carry no
 state and count in no ordinal. A matched instance SHALL keep its whole state when its component's
 state declaration is unchanged and every kept value passes the value check; otherwise the instance

@@ -52,17 +52,24 @@ lean session for benchmark rows").
 
 **Amendment (design D10): fold stateless placements.** After the speed pass (design *As built*,
 part 7), a `RowView` row still holds a placement slot of its own, and that slot is most of its
-heap over the inline row. A stateless placement whose body is one element construction (or another
-stateless placement that folds) is therefore folded into that construction's template instance,
-as a *level* of the instance. Whether a component folds is decided once per declaration from the
-image (a cycle of bodies, or a target that does not resolve, does not fold), and a stateless root
-or a descriptor in data keeps its slot. Each level stays an environment source of its own, so a
-change around it marks what it marked as a slot. The `RowView` row becomes two slots, like the
-inline row. Owners, emits, effects, reload paths and reports, identity paths, component depth and
-every fuel and meter count are unchanged (outcomes decided by the host's `maxStackBytes` excepted),
-so no batch, count, identity or render-once golden is written again. Only the census changes
-(`slots`, `placements`, and a new `folded`), and its keys in the session scripts are edited by
-hand. The Mac gate of D8 is then run once, after the fold.
+heap over the inline row. The owner chose the general rule (2026-12-13, over "elements only" and
+"elements and external components"): a stateless placement is never a slot of its own; it is a
+*level* on whatever slot its body makes. That slot is the template instance of an element, an
+external component, or a record or union case; the block a body makes (an `if`, `ifIs`, `for` or
+`forRange` body, a body of several roots, an `envProvide` at its top, a leaf body, and an empty
+body's empty block); the instance of a stateful component it places; or, for a chain, the slot the
+last stateless placement's body makes. Whether a component folds is decided once per declaration
+from the image; a declaration on a cycle of bodies (a self-construction, `A` and `B` placing each
+other) keeps its slot, and so do a stateless root and a descriptor in data, which have no
+fragment. Each level stays an environment source of its own, standing where its placement slot
+stood, so a change around it marks what it marked as a slot; a level stays with its slot when a
+block's content changes, and a reload treats it as a path step only. The `RowView` row becomes two
+slots, like the inline row, and every other stateless placement in an app loses its slot too.
+Owners, emits, effects, reload paths and reports, identity paths, component depth and every fuel
+and meter count are unchanged (outcomes decided by the host's `maxStackBytes` excepted), so no
+batch, count, identity or render-once golden is written again. Only the census changes (`slots`,
+`placements`, and a new `folded`), and its keys in the session scripts are edited by hand. The Mac
+gate of D8 is then run once, after the fold.
 
 Not in this change, kept possible by the design (D9): a client-only build that writes the DOM from
 compiled hole bodies with no op log, and an unguarded build with no fork, journal or fuel. Compiled
@@ -77,8 +84,8 @@ None.
 
 ### Modified Capabilities
 
-- `reactive-runtime`: expanded placements of stateless components (folded into their body's
-  instance where the body is one element), value entries for
+- `reactive-runtime`: expanded placements of stateless components (folded as levels of the slot
+  their body makes), value entries for
   scalar holes, constructions held directly, and the fuel and meter rule that follows; batches and
   live item counts unchanged.
 - `ir-templates`: the scalar and alias marks on value and items holes, their layout, validation,

@@ -1185,6 +1185,53 @@ the text alone in two places where the engine works per slot: what watches a slo
 (RF35) and the around of a body's fragment (RF36). Both must be settled in D10 before section 5
 starts, since a literal reading gives other marks, and in RF36's case other values.
 
+### Note: the rule was generalized after RF35 to RF48 (2026-12-13)
+
+After the fixes of RF46 to RF48 (`cc3f24a`), the owner chose the general rule over "elements only"
+and "elements and external components": a stateless placement is never a slot of its own, and is a
+level on whatever slot its body makes (a template instance, a block, or a stateful component's
+instance); only a stateless root, a descriptor in data and a declaration on a cycle keep a slot.
+D10, the `reactive-runtime` requirement (renamed "A stateless placement is a level on the slot its
+body makes"), tasks 5.2 to 5.12 and the proposal were rewritten; nothing in this review was
+re-verified against the new text, which is for task 5.13's loop. The fixes of RF35 to RF48 were
+carried over as follows:
+
+- RF35 (sources, watchers, around): D10 *Environment sources and watchers* now places the levels
+  between the end slot's own part and its parent for every kind, with each own part's starting
+  point (an instance's and a component instance's computations at the slot, a block's own and
+  override computations at the innermost level, held records above their position, a data
+  instance closing the layers, `whole` under a realized item); `carry` and `carry_around` reach a
+  slot with levels through any `Placed` kind. Spec: the fold requirement's sources paragraph and
+  the provide-change scenario's `if` line. Tasks 5.2, 5.4, 5.8 and 5.9.
+- RF36 (`Made` per level): D10 *The `Made` each level keeps* derives a component instance own
+  part's `Made` as an instance's, keeps a record or union case instance's stored (data holds its
+  environment), and gives a block none. Spec: the level paragraph. Task 5.2.
+- RF37 (decidable rule, fallback, failing targets): the walk with a visited set is kept for cycles
+  only; an unresolved, abstract or bodyless target no longer stops the fold, and the build leaves a
+  reserved slot. The six Rust forcings and five TypeScript ones are kept; the fallback leaf, which
+  cannot be met at a level's body, is now an end slot like any leaf (the internal error is
+  dropped; open question 7). Spec: the first paragraph and the bodyless scenario. Task 5.3.
+- RF38 and RF46 (building order, instance depth): D10 *Building* keeps the order and adds where
+  each own part is built into the reserved slot (instance, component instance with its own checks
+  and `start`, block through `new_block` and `fill`); a slot counts as an instance only when its
+  own part is a template instance, so a reserved slot, a block end and a component end count as
+  none. Spec: the depth sentence of the fold requirement and of "Guards are always on". Tasks 5.3
+  and 5.8.
+- RF39 (root and descriptor): unchanged, now the owner's decision (open question 5).
+- RF40 and RF47 (copying a written slot): the shell over the own part and per-level handles now
+  covers blocks and component instances; task 5.11 adds a flush of many leaf blocks (open
+  question 9).
+- RF41 and RF42 (select, expected gains): unchanged for jfb; *Expected gains* adds what other apps
+  gain, and task 5.11 two non-gate pages.
+- RF43 (`maxStackBytes`): kept; D10 notes that more programs reach it under the general rule.
+- RF44 (format, terms): the fold requirement is renamed; *end slot*, *own part* and *reserved*
+  are defined beside *level* and *step*; `Placed` is given per own part.
+- RF45 (scenarios and scripts): kept, and the spec and task 5.9 add an `if`, a `for`, a body of
+  several roots, an `envProvide`, an external component, a stateful component, a chain ending at a
+  block and an empty body, with the stress roots of task 5.10.
+- RF48 (identity steps, `Held.value`, forcings, the cycle scenario): the identity row adds the own
+  part's steps (`Instance`, `Component`, or a block's `Node` alone); the rest is unchanged.
+
 ### Each job of the placement slot, against the code
 
 | Job | Moves onto a level as stated? |
