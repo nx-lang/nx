@@ -19,7 +19,7 @@ import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { Live, type At, type CellRef, type Comp, type FieldRef, type Held, type Placed, type ScopeRef } from "./live.js";
+import { Live, type At, type CellRef, type Comp, type FieldRef, type Held, type LevelInfo, type Placed, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
@@ -270,6 +270,8 @@ export declare class Statics {
     exact(linked: LinkedModule, node: number): ExactRead | undefined;
     /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
     condition(linked: LinkedModule, node: number): ExactCondition | undefined;
+    /** What every level of component declaration `declaration` of `linked` at namespace `ns` shares (D10). */
+    levelInfo(linked: LinkedModule, declaration: PreparedDeclaration, ns: number): LevelInfo;
     /**
      * The fold of component declaration `declaration` of `linked`, or `undefined` when its
      * placements keep their slots (D10, *Which placements fold*): its walk follows each body held
@@ -351,6 +353,12 @@ export declare class Engine implements EngineHooks {
         readonly parent: At;
         readonly held: Held;
     } | undefined;
+    /**
+     * A held record with no fragment (D10) alike in every field to `held`: one given before, which is
+     * shared, since a record is replaced whole and never changed; or `held`, kept to share from here.
+     * So the positions of the rows of one list, which read nothing and keep no fragment, hold one record.
+     */
+    shareHeld(held: Held): Held;
     /** The per-slot bounds a chain of levels is held to (D10, *References to a level*): those of every build, or what a test lowered them to. */
     get foldBounds(): FoldBounds;
     /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
@@ -505,6 +513,13 @@ export declare class Engine implements EngineHooks {
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
     exact(read: ExactRead, scope: ScopeRef, block: At, own?: boolean): NxCanonicalValue | typeof INEXACT;
+    /**
+     * Whether the construction `node` of `linked`, held directly at the body position of a level
+     * under `parent` whose content is `below`, can be placed from its derived `Made` with no fragment
+     * (D10): where {@link heldFragment} would make its fragment with no run. Leaves the reads as that
+     * would, and forgets the kept results as it would, so the position's record is the same.
+     */
+    heldBody(linked: LinkedModule, node: number, parent: At, below: At): boolean;
     /**
      * The fragment the construction `node`, held directly at a block position under `parent` whose
      * content is `below`, makes in `scope`, with the overrides `around`, at namespace `ns`, made with no run,

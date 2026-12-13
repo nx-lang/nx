@@ -10,7 +10,7 @@
 import { NxFragment, isFunctionReference, isObject } from "../evaluate.js";
 import { isActionHandler } from "../lifecycle.js";
 import { placedSlots } from "./flush.js";
-import { ROOT, atId, atLevel, atOf, atOwn, isLevel, levelOf } from "./live.js";
+import { ROOT, atId, creatorAt, atLevel, atOf, atOwn, isLevel, levelOf } from "./live.js";
 /** How many scopes a path follows from a fragment to the scope that made it, each through its own path. */
 const MAX_CREATORS = 8;
 /**
@@ -113,7 +113,8 @@ export function pathAt(live, at, placing, moduleOf) {
  * stands. A scope is made before what it makes, so the paths end; `depth` bounds them all the same.
  */
 function creatorOf(live, at, placing, moduleOf, depth) {
-    const scope = live.madeAt(at)?.creator;
+    const made = live.madeAt(at);
+    const scope = made === undefined ? undefined : creatorAt(live, at, made);
     if (scope === undefined || depth >= MAX_CREATORS || (scope.id === atId(at) && scope.level === levelOf(at)) || !live.alive(scope)) {
         return undefined;
     }

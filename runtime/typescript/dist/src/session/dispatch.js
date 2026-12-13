@@ -10,7 +10,7 @@ import { invokeHandler, isActionHandler, isUpdateRecordFor, propsFrame } from ".
 import { NxFragment, forcing, isFunctionReference, normalizeFields, resolveReference } from "../evaluate.js";
 import { internal } from "./engine.js";
 import { write } from "./flush.js";
-import { CellKind, OWN, atId, atOf, atOwn, cellRef, environmentOf, environmentUnder, isLevel, scopeAt } from "./live.js";
+import { CellKind, OWN, atId, creatorAt, atOf, atOwn, cellRef, environmentOf, environmentUnder, isLevel, scopeAt } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** The component instance or the level whose body the computations of `scope` belong to. */
@@ -26,7 +26,8 @@ export function ownerOf(engine, scope) {
             if (at.body) {
                 return place;
             }
-            at = live.madeAt(place)?.creator;
+            const made = live.madeAt(place);
+            at = made === undefined ? undefined : creatorAt(live, place, made);
             continue;
         }
         const slot = live.get(at.id);
@@ -35,10 +36,10 @@ export function ownerOf(engine, scope) {
                 if (at.body) {
                     return atOwn(at.id);
                 }
-                at = slot.made?.creator;
+                at = slot.made === undefined ? undefined : creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "instance":
-                at = slot.made.creator;
+                at = creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "row":
                 at = slot.parent === undefined ? undefined : scopeAt(live, slot.parent);
@@ -64,7 +65,9 @@ export function itemOf(engine, scope) {
             if (at.body) {
                 return undefined;
             }
-            at = live.madeAt(atOf(at.id, at.level))?.creator;
+            const place = atOf(at.id, at.level);
+            const made = live.madeAt(place);
+            at = made === undefined ? undefined : creatorAt(live, place, made);
             continue;
         }
         const slot = live.get(at.id);
@@ -75,10 +78,10 @@ export function itemOf(engine, scope) {
                 if (at.body) {
                     return undefined;
                 }
-                at = slot.made?.creator;
+                at = slot.made === undefined ? undefined : creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "instance":
-                at = slot.made.creator;
+                at = creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "row":
                 at = slot.parent === undefined ? undefined : scopeAt(live, slot.parent);

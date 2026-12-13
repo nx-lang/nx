@@ -335,7 +335,12 @@ export interface ValueEntry {
  */
 export interface Held {
     readonly comp: Comp;
-    readonly value: NxCanonicalValue;
+    /**
+     * The fragment, or `undefined` where it is the one the position's `Made` gives again
+     * ({@link heldValue}, `lean.ts`): at a level's position, or at a body position whose `Made` is
+     * derived (D10, *What a level holds*).
+     */
+    readonly value: NxCanonicalValue | undefined;
     readonly ctx: Ctx;
     readonly listed: boolean;
     /** The site entered while its computation runs, as the leaf's was. */
@@ -461,20 +466,60 @@ interface ComponentPartW {
     held: Held | undefined;
 }
 /**
- * A folded stateless placement (D10): everything an expanded placement's component slot held but
- * the slot. It stands on the slot its body makes, between the slot's own part and the slot's parent.
- * Its `made` is always set and its `state` empty; its `held` is the record of the position that holds it.
+ * What every level of one component declaration at one namespace shares, kept once per declaration
+ * and namespace (`Statics.levelInfo`): the component's identity, how many props it declares, and
+ * the `Made` its body position gives by construction (D10, *The `Made` each level keeps*), with
+ * {@link BODY} as its creator.
  */
-interface LevelW extends ComponentPartW {
+export interface LevelInfo {
+    readonly linked: LinkedModule;
+    readonly module: number;
+    readonly declaration: PreparedDeclaration;
+    readonly ns: number;
+    /** How many props the component declares: each takes a level cell, an alias's included. */
+    readonly props: number;
+    /** The derived `Made` of the body position, once a held construction there gave it. */
+    body: Made | undefined;
+}
+/**
+ * The creator of a derived `Made` (D10): the body scope of the level above the place that holds
+ * it, which {@link creatorAt} gives. A derived `Made` is shared by every place of its body, so it
+ * names no slot.
+ */
+export declare const BODY: ScopeRef;
+/**
+ * A folded stateless placement (D10): what an expanded placement's component slot held of its
+ * own, and nothing the declaration fixes, which its {@link LevelInfo} holds once. It stands on the
+ * slot its body makes, between the slot's own part and the slot's parent. Its `made` is level 0's
+ * own, and every later level's the derived one its info holds; its `state` is empty;
+ * its `held` is the record of the position that holds it, with no fragment.
+ */
+declare class LevelW implements ComponentPartW {
     /** The generation of the tree that may write the level in place. */
     generation: number;
     /** The computations whose environment takes entries from the level. */
     watchers: RefsW;
-    /** Its first number among the slot's level cells, and how many it may use: its captures, then one for each prop its component declares. */
+    made: Made | undefined;
+    readonly info: LevelInfo;
+    props: Cell[];
+    emits: (NxCanonicalValue | undefined)[];
+    plain: Plain[];
+    aliases: readonly (CellRef | undefined)[];
+    held: Held | undefined;
+    /** The `$env` entries of a construction whose props are evaluated whole (`setProps`); none for most. */
+    carried: readonly NxCanonicalValue[];
+    /** Its first number among the slot's level cells: its captures, then one for each prop its component declares. */
     readonly cells: number;
-    readonly cellCount: number;
     /** Its first computation, counted from {@link LEVEL}. */
     readonly comps: number;
+    constructor(generation: number, watchers: RefsW, made: Made | undefined, info: LevelInfo, props: Cell[], emits: (NxCanonicalValue | undefined)[], plain: Plain[], aliases: readonly (CellRef | undefined)[], held: Held | undefined, cells: number, comps: number, carried?: readonly NxCanonicalValue[]);
+    get linked(): LinkedModule;
+    get module(): number;
+    get declaration(): PreparedDeclaration;
+    get ns(): number;
+    get state(): Cell[];
+    /** How many level cells it may use: its captures, then one for each prop its component declares. */
+    get cellCount(): number;
 }
 /** The value entry of stream hole `hole` of an instance, by its index among the entries. */
 export declare function entryOf(instance: {
@@ -645,7 +690,7 @@ export declare class Live implements MarkedTree {
      * Adds a level for `part`, a placement whose declaration declares `props` props, to reserved slot
      * `id`, after its other levels: its cells and computations are numbered after theirs.
      */
-    addLevel(id: Id, part: WritablePart, props: number): At;
+    addLevel(id: Id, made: Made, info: LevelInfo): At;
     /** Removes a slot, and returns what it held. Its id is free at once, with a new generation. */
     remove(id: Id): Slot | undefined;
     /** Gives the `count` node ids from `base` to `instance`, or to none. */
@@ -693,6 +738,11 @@ export declare class Live implements MarkedTree {
     /** Takes a computation that is gone, whose record was `comp`, out of what it read. */
     forget(at: CompRef, comp: Comp): void;
 }
+/**
+ * The place a walk upward goes to from `at`, given `slot`, the slot `at` names: {@link Live.up}
+ * with the slot already read, as the walks hold it.
+ */
+export declare function upFrom(slot: Slot, at: At): At | undefined;
 /** How many levels `slot` holds. */
 export declare function levelCount(slot: Slot): number;
 /** Level `index` of `slot`, outermost first. */
@@ -706,6 +756,11 @@ export declare function scopeAt(live: Live, id: Id): ScopeRef;
  * component body or level body at or above a slot's own part, or the root.
  */
 export declare function scopeAtPlace(live: Live, at: At): ScopeRef;
+/**
+ * The scope that made `made`, the `Made` of place `at`: its own creator, or for a derived one
+ * ({@link BODY}) the body scope of the level above `at`, whose body position `at` is.
+ */
+export declare function creatorAt(live: Live, at: At, made: Made): ScopeRef | undefined;
 /** Whether two scopes are one. */
 export declare function sameScope(left: ScopeRef | undefined, right: ScopeRef | undefined): boolean;
 /**

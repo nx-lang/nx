@@ -13,7 +13,7 @@ import type { NxCanonicalValue } from "../host.js";
 import { isActionHandler } from "../lifecycle.js";
 import type { LinkedModule } from "../link.js";
 import { placedSlots } from "./flush.js";
-import { OWN, ROOT, atId, atLevel, atOf, atOwn, isLevel, levelOf, type At, type ComponentPart, type Id, type Live } from "./live.js";
+import { OWN, ROOT, atId, creatorAt, atLevel, atOf, atOwn, isLevel, levelOf, type At, type ComponentPart, type Id, type Live } from "./live.js";
 
 /** One step of an identity path, from the root down. */
 export type Step =
@@ -161,7 +161,8 @@ export function pathAt(live: Live, at: At, placing: readonly Placing[], moduleOf
  * stands. A scope is made before what it makes, so the paths end; `depth` bounds them all the same.
  */
 function creatorOf(live: Live, at: At, placing: readonly Placing[], moduleOf: ModuleIndex, depth: number): Step[] | undefined {
-  const scope = live.madeAt(at)?.creator;
+  const made = live.madeAt(at);
+  const scope = made === undefined ? undefined : creatorAt(live, at, made);
   if (scope === undefined || depth >= MAX_CREATORS || (scope.id === atId(at) && scope.level === levelOf(at)) || !live.alive(scope)) {
     return undefined;
   }

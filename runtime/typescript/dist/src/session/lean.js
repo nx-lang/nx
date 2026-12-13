@@ -20,9 +20,9 @@ import { SV_ABSENT, SV_EMPTY } from "./commit.js";
 import { Class, internal, onlyHole, sameWritten } from "./engine.js";
 import { carry, keptMade, listOps, release } from "./flush.js";
 import { compRef } from "./journal.js";
-import { CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, scopeAtPlace, scopeAt, } from "./live.js";
+import { creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
 import { NO_SITE, holeSite } from "./meter.js";
-import { fillLeaf, holeCtx, holdPlaced, itemsOf, newBlock, place } from "./place.js";
+import { fillLeaf, holeCtx, holdPlaced, itemsOf, newBlock, place, placeBody } from "./place.js";
 import { INEXACT } from "./static-reads.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** The code of a value entry whose value is not one scalar. */
@@ -76,6 +76,15 @@ export function buildPosition(engine, parent, spec, fill) {
         below = atOwn(owner);
     }
     const within = spec.within ?? spec.site;
+    if (!names) {
+        // A level's body: once a held construction there gave its derived `Made`, every later one is
+        // placed from it, with no fragment (D10, *The `Made` each level keeps*).
+        const body = (live.level(parent) ?? internal("A level is gone.")).info.body;
+        if (body !== undefined && body.node === spec.node && body.linked === spec.linked && engine.bodies === irBodies
+            && engine.heldBody(spec.linked, spec.node, parent, below)) {
+            return holdBody(engine, parent, owner, spec, within, body);
+        }
+    }
     const value = runHeld(engine, parent, below, spec.linked, spec.declaration, spec.node, spec.ctx, within);
     const reads = engine.reads;
     const [values, listed] = itemsOf(engine, { id: owner, level: levelOf(parent), linked: spec.linked, declaration: spec.declaration }, spec.ctx, value, true);
@@ -93,7 +102,10 @@ export function buildPosition(engine, parent, spec, fill) {
     }
     // The leaf counted its one item before placing it.
     engine.countItems(1);
-    const held = { comp: NO_COMP, value: only, ctx: spec.ctx, listed, within, linked: spec.linked, declaration: spec.declaration };
+    // A fragment the position's `Made` gives again is not kept, and a record alike in every field is shared.
+    const held = plainHeld(only, spec.ctx.ns)
+        ? engine.shareHeld({ comp: NO_COMP, value: undefined, ctx: spec.ctx, listed, within, linked: spec.linked, declaration: spec.declaration })
+        : { comp: NO_COMP, value: only, ctx: spec.ctx, listed, within, linked: spec.linked, declaration: spec.declaration };
     engine.holding = { parent, held };
     let placed;
     let unclaimed;
@@ -111,7 +123,51 @@ export function buildPosition(engine, parent, spec, fill) {
     const at = live.heldCompAt(holder) ?? internal("A slot held directly holds no computation.");
     engine.reads = reads;
     engine.record(at);
+    if (metered && held.value === undefined) {
+        sameRebuilt(heldValue(live, holder), only);
+    }
     return placed.id;
+}
+/**
+ * Places the construction held at the body position of level `parent` of `owner` from its derived
+ * `Made`, `body`: what {@link buildPosition} does with the fragment that `Made` gives, which the
+ * leaf's run would make with no run, read nothing for and keep none of, at a position that is no list.
+ */
+function holdBody(engine, parent, owner, spec, within, body) {
+    const live = engine.live;
+    const reads = engine.reads;
+    engine.countItems(1);
+    const held = engine.shareHeld({ comp: NO_COMP, value: undefined, ctx: spec.ctx, listed: false, within, linked: spec.linked, declaration: spec.declaration });
+    engine.holding = { parent, held };
+    let placed;
+    let unclaimed;
+    try {
+        placed = placeBody(engine, owner, body, spec.ctx.ns);
+    }
+    finally {
+        unclaimed = engine.holding !== undefined;
+        engine.holding = undefined;
+    }
+    if (unclaimed || (placed.kind !== "instance" && placed.kind !== "component")) {
+        return internal("A construction held directly made no slot of its own.");
+    }
+    const at = live.heldCompAt(live.position(placed.id, levelOf(parent) + 1)) ?? internal("A slot held directly holds no computation.");
+    engine.reads = reads;
+    engine.record(at);
+    return placed.id;
+}
+/** The metered build's check that a fragment made again from a position's `Made` is the one the position was given. */
+function sameRebuilt(rebuilt, given) {
+    const made = rebuilt;
+    const same = made instanceof NxFragment && made.linked === given.linked && made.declaration === given.declaration && made.depth === given.depth
+        && made.node === given.node && made.template === given.template && made.tnode === given.tnode && made.typeName === given.typeName
+        && made.isData === given.isData && made.frame.length === given.frame.length && sameWritten(made.around, given.around)
+        && sameWritten(made.environment, given.environment) && made.stamps.length === given.stamps.length && made.ns === given.ns
+        && made.deferred === given.deferred && sameScope(made.scope, given.scope)
+        && made.through === given.through;
+    if (!same) {
+        internal("A held position's fragment made again is not the one it was given.");
+    }
 }
 /** Makes `at`, a level or an own part just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
 export function adopt(engine, at, owner) {
@@ -132,7 +188,7 @@ export function adopt(engine, at, owner) {
  */
 function runHeld(engine, parent, below, linked, declaration, node, ctx, within) {
     const live = engine.live;
-    const scope = scopeAtPlace(live, parent);
+    const scope = isLevel(parent) ? live.scopeRefAt(parent, true) : scopeAt(live, atId(parent));
     const around = aroundUnder(live, parent, below);
     // The leaf's run evaluates the construction, which makes its fragment and reads nothing: made
     // here with no run where ordinary evaluation would make the same.
@@ -180,9 +236,38 @@ export function rerunHeld(engine, at) {
     carry(engine, at, fragment);
     const after = engine.live.heldAt(at);
     if (after !== undefined) {
-        engine.live.setHeld(at, { ...after, value: fragment, listed });
+        engine.live.setHeld(at, { ...after, value: plainHeld(fragment, held.ctx.ns) ? undefined : fragment, listed });
     }
 }
+/**
+ * Whether `fragment`, held at a position of namespace `ns`, is the one {@link heldValue} makes
+ * again from the `Made` its placement keeps, so the position need not keep it: a held construction's
+ * fragment, made with no run (`Engine.heldFragment`), with call depth 0, no deferred node, no
+ * capture and no stamp. Its `Made` is made from it (or derived where it gives the same) and holds
+ * the rest: the template, the creator, the around and the data environment.
+ */
+function plainHeld(fragment, ns) {
+    return fragment.depth === 0 && fragment.deferred === undefined && fragment.through && fragment.frame.length === 0
+        && fragment.stamps.length === 0 && fragment.ns === (fragment.tnode !== 0 ? ns : undefined);
+}
+/**
+ * The fragment held at position `at`, a level or an own part: the one its held record keeps, or the
+ * one its `Made` gives again ({@link plainHeld}), with call depth 0 and no deferred node, as every
+ * held construction's fragment has.
+ */
+export function heldValue(live, at) {
+    const held = live.heldAt(at);
+    if (held === undefined || held.value !== undefined) {
+        return held?.value;
+    }
+    const made = live.madeAt(at) ?? internal("A held position has no construction.");
+    const image = made.linked.module.artifact;
+    const entry = image.entry("nodes", made.node);
+    const typeName = entry[0] === nodeKinds.unionCase ? `${image.string(entry[2])}.${image.string(entry[3])}` : image.string(entry[2]);
+    return new NxFragment(made.linked, made.declaration, 0, made.node, made.template, made.tnode, typeName, made.isData, EMPTY_FRAME, made.around, made.environment, EMPTY_FRAME, made.tnode !== 0 ? made.ns : undefined, undefined, creatorAt(live, at, made), true).value;
+}
+/** The frame and stamps of a fragment made again: empty, as a held construction's. */
+const EMPTY_FRAME = [];
 // ------------------------------------------------------------------------------------- aliases
 /**
  * For each prop of the component placed as `id`, the cell the prop reads as an alias: for an
@@ -227,10 +312,11 @@ function originOf(engine, id, slot) {
     if (captured >= 0) {
         return live.captureRef(id, captured);
     }
-    if (made.creator === undefined || !made.through) {
+    const creator = creatorAt(live, id, made);
+    if (creator === undefined || !made.through) {
         return undefined;
     }
-    let scope = made.creator;
+    let scope = creator;
     for (;;) {
         const at = scope.id;
         const found = live.get(at);
@@ -252,10 +338,11 @@ function originOf(engine, id, slot) {
             if (index >= 0) {
                 return live.captureRef(place, index);
             }
-            if (held.creator === undefined || !held.through) {
+            const above = creatorAt(live, place, held);
+            if (above === undefined || !held.through) {
                 return undefined;
             }
-            scope = held.creator;
+            scope = above;
             continue;
         }
         switch (found.kind) {
@@ -301,10 +388,11 @@ function originOf(engine, id, slot) {
                 if (index >= 0) {
                     return cellRef(CellKind.capture, at, index);
                 }
-                if (held.creator === undefined || !held.through) {
+                const above = creatorAt(live, atOwn(at), held);
+                if (above === undefined || !held.through) {
                     return undefined;
                 }
-                scope = held.creator;
+                scope = above;
                 break;
             }
         }

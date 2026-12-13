@@ -23,6 +23,7 @@ import { signature } from "./identity.js";
 import { compRef } from "./journal.js";
 import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell, type Cell, type Held, type Id, type ItemKey, type Live } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
+import { heldValue } from "./lean.js";
 import { compose, fill, itemBlock, keyCost } from "./place.js";
 import { guard } from "./probe.js";
 import { Namespace, TypeKind } from "./schema.js";
@@ -119,9 +120,10 @@ function paramsOf(declaration: PreparedDeclaration): readonly { name: string; ty
 
 // ------------------------------------------------------------------------------------- reading
 
-/** The construction held directly at a block position by slot `id`, when `id` is one: its outer position's. */
-function heldAt(live: Live, id: Id): Held | undefined {
-  return live.held(id);
+/** The fragment of the construction held directly at a block position by slot `id`, when `id` is one: its outer position's. */
+function heldAt(live: Live, id: Id): { readonly value: NxCanonicalValue } | undefined {
+  const value = heldValue(live, live.outer(id));
+  return value === undefined ? undefined : { value };
 }
 
 /**

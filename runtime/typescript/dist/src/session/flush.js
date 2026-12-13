@@ -15,7 +15,7 @@ import { INEXACT } from "./static-reads.js";
 import { rerunEntry, rerunHeld } from "./lean.js";
 import { NO_SITE, holeSite } from "./meter.js";
 import { NX_IR_NONE } from "../image.js";
-import { CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, } from "./live.js";
+import { creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, } from "./live.js";
 import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, plainKey, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** Sets the engine's hooks a flush answers. */
@@ -939,7 +939,7 @@ export function keptMade(engine, id, now, ns) {
     const same = made.linked === now.linked
         && made.template === now.template
         && made.tnode === now.tnode
-        && sameScope(made.creator, now.scope)
+        && sameScope(creatorAt(engine.live, id, made), now.scope)
         && made.through === now.through
         && made.ns === (now.ns ?? ns)
         && made.captures.length === captured

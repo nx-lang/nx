@@ -14,6 +14,7 @@
  * when an `if` inside it changes branch, and one `LIST_SET` of an items hole's position.</para>
  */
 import { NxFragment } from "../evaluate.js";
+import type { NxCanonicalValue } from "../host.js";
 import { type PreparedDeclaration } from "../image.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
@@ -35,11 +36,17 @@ export declare function adopt(engine: Engine, at: At, owner: Id): void;
  */
 export declare function rerunHeld(engine: Engine, at: At): void;
 /**
+ * The fragment held at position `at`, a level or an own part: the one its held record keeps, or the
+ * one its `Made` gives again ({@link plainHeld}), with call depth 0 and no deferred node, as every
+ * held construction's fragment has.
+ */
+export declare function heldValue(live: Live, at: At): NxCanonicalValue | undefined;
+/**
  * For each prop of the component placed as `id`, the cell the prop reads as an alias: for an
  * expanded placement, a prop whose one hole the compiler marked an alias reads the cell its hole's
  * node reads. A component that declares state has none. `undefined` when no prop is an alias.
  */
-export declare function aliasesOf(engine: Engine, id: At, declaration: PreparedDeclaration, holes: PropHoles, fragment: NxFragment): (CellRef | undefined)[] | undefined;
+export declare function aliasesOf(engine: Engine, id: At, declaration: PreparedDeclaration, holes: PropHoles, fragment: Pick<NxFragment, "linked">): (CellRef | undefined)[] | undefined;
 /** Builds the value entry of stream hole `hole` of template instance `id`. */
 export declare function buildEntry(engine: Engine, id: Id, info: StreamInfo, hole: number, ctx: Ctx): void;
 /**

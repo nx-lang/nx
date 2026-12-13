@@ -94,10 +94,10 @@ export const atLevel = (id: Id, level: number): At => (id * 256 + level + 1) as 
 /** The place `level` names of slot `id`: a level, or the own part for {@link OWN}. */
 export const atOf = (id: Id, level: number): At => (id * 256 + level + 1) as At;
 /** The slot of `at`. */
-export const atId = (at: At): Id => Math.floor(at / 256);
+export const atId = (at: At): Id => (at - (at & 255)) / 256;
 /** The level of `at`, or {@link OWN}. */
-export const levelOf = (at: At): number => (at % 256) - 1;
-export const isLevel = (at: At): boolean => at % 256 !== 0;
+export const levelOf = (at: At): number => (at & 255) - 1;
+export const isLevel = (at: At): boolean => (at & 255) !== 0;
 
 /** What names a cell: its kind, the slot that holds it and its index there, as one number. */
 export type CellRef = number;
@@ -407,7 +407,12 @@ export interface ValueEntry {
  */
 export interface Held {
   readonly comp: Comp;
-  readonly value: NxCanonicalValue;
+  /**
+   * The fragment, or `undefined` where it is the one the position's `Made` gives again
+   * ({@link heldValue}, `lean.ts`): at a level's position, or at a body position whose `Made` is
+   * derived (D10, *What a level holds*).
+   */
+  readonly value: NxCanonicalValue | undefined;
   readonly ctx: Ctx;
   readonly listed: boolean;
   /** The site entered while its computation runs, as the leaf's was. */
@@ -540,20 +545,109 @@ interface ComponentPartW {
 }
 
 /**
- * A folded stateless placement (D10): everything an expanded placement's component slot held but
- * the slot. It stands on the slot its body makes, between the slot's own part and the slot's parent.
- * Its `made` is always set and its `state` empty; its `held` is the record of the position that holds it.
+ * What every level of one component declaration at one namespace shares, kept once per declaration
+ * and namespace (`Statics.levelInfo`): the component's identity, how many props it declares, and
+ * the `Made` its body position gives by construction (D10, *The `Made` each level keeps*), with
+ * {@link BODY} as its creator.
  */
-interface LevelW extends ComponentPartW {
+export interface LevelInfo {
+  readonly linked: LinkedModule;
+  readonly module: number;
+  readonly declaration: PreparedDeclaration;
+  readonly ns: number;
+  /** How many props the component declares: each takes a level cell, an alias's included. */
+  readonly props: number;
+  /** The derived `Made` of the body position, once a held construction there gave it. */
+  body: Made | undefined;
+}
+
+/**
+ * The creator of a derived `Made` (D10): the body scope of the level above the place that holds
+ * it, which {@link creatorAt} gives. A derived `Made` is shared by every place of its body, so it
+ * names no slot.
+ */
+export const BODY: ScopeRef = { id: -1, generation: -1, body: true, level: -1 };
+
+/** The props, emits, computations and aliases of a level that has none: never written. */
+const NO_LEVEL_CELLS: Cell[] = [];
+const NO_LEVEL_EMITS: (NxCanonicalValue | undefined)[] = [];
+const NO_LEVEL_PLAIN: Plain[] = [];
+const NO_LEVEL_ALIASES: readonly (CellRef | undefined)[] = [];
+/** The empty state of a level: never written. */
+const NO_LEVEL_STATE: Cell[] = [];
+/** The carried entries of a level, which no descriptor gives: never written. */
+const NO_CARRIED: readonly NxCanonicalValue[] = [];
+
+/**
+ * A folded stateless placement (D10): what an expanded placement's component slot held of its
+ * own, and nothing the declaration fixes, which its {@link LevelInfo} holds once. It stands on the
+ * slot its body makes, between the slot's own part and the slot's parent. Its `made` is level 0's
+ * own, and every later level's the derived one its info holds; its `state` is empty;
+ * its `held` is the record of the position that holds it, with no fragment.
+ */
+class LevelW implements ComponentPartW {
   /** The generation of the tree that may write the level in place. */
   generation: number;
   /** The computations whose environment takes entries from the level. */
   watchers: RefsW;
-  /** Its first number among the slot's level cells, and how many it may use: its captures, then one for each prop its component declares. */
+  made: Made | undefined;
+  readonly info: LevelInfo;
+  props: Cell[];
+  emits: (NxCanonicalValue | undefined)[];
+  plain: Plain[];
+  aliases: readonly (CellRef | undefined)[];
+  held: Held | undefined;
+  /** The `$env` entries of a construction whose props are evaluated whole (`setProps`); none for most. */
+  carried: readonly NxCanonicalValue[] = NO_CARRIED;
+  /** Its first number among the slot's level cells: its captures, then one for each prop its component declares. */
   readonly cells: number;
-  readonly cellCount: number;
   /** Its first computation, counted from {@link LEVEL}. */
   readonly comps: number;
+
+  constructor(
+    generation: number, watchers: RefsW, made: Made | undefined, info: LevelInfo, props: Cell[], emits: (NxCanonicalValue | undefined)[],
+    plain: Plain[], aliases: readonly (CellRef | undefined)[], held: Held | undefined, cells: number, comps: number,
+    carried: readonly NxCanonicalValue[] = NO_CARRIED,
+  ) {
+    this.carried = carried;
+    this.generation = generation;
+    this.watchers = watchers;
+    this.made = made;
+    this.info = info;
+    this.props = props;
+    this.emits = emits;
+    this.plain = plain;
+    this.aliases = aliases;
+    this.held = held;
+    this.cells = cells;
+    this.comps = comps;
+  }
+
+  get linked(): LinkedModule {
+    return this.info.linked;
+  }
+
+  get module(): number {
+    return this.info.module;
+  }
+
+  get declaration(): PreparedDeclaration {
+    return this.info.declaration;
+  }
+
+  get ns(): number {
+    return this.info.ns;
+  }
+
+  get state(): Cell[] {
+    return NO_LEVEL_STATE;
+  }
+
+  /** How many level cells it may use: its captures, then one for each prop its component declares. */
+  get cellCount(): number {
+    const made = this.made;
+    return (made === undefined ? 0 : made.captures.length) + this.info.props;
+  }
 }
 
 /** How many computations a level holds: its prop computations, then its held record. */
@@ -658,8 +752,11 @@ class Pages<T> {
 let generations = 0;
 
 const cloneCell = (cell: Cell): Cell => ({ value: cell.value, readers: copyRefs(cell.readers) });
-const cloneMade = (made: Made): Made => ({ ...made, captures: made.captures.map(([slot, cell]) => [slot, cloneCell(cell)] as const) });
-const clonePlain = (plain: readonly Plain[]): Plain[] => plain.map((entry) => ({ comp: entry.comp, values: entry.values }));
+/** A `Made` whose capture cells a write may change in place: one with none is shared, since a `Made` is otherwise replaced whole. */
+const cloneMade = (made: Made): Made =>
+  (made.captures.length === 0 ? made : { ...made, captures: made.captures.map(([slot, cell]) => [slot, cloneCell(cell)] as const) });
+/** A list of computations that a write may change: each entry is replaced whole, never changed, so the entries are shared. */
+const clonePlain = (plain: readonly Plain[]): Plain[] => plain.slice();
 
 /**
  * A copy of a slot that shares nothing a write changes in place with the slot it was made from, but
@@ -710,10 +807,10 @@ function copyOwn(slot: InstanceW | ComponentW, generation: number): void {
 /** A copy of a level that shares nothing a write changes in place with the level it was made from. */
 function cloneLevel(level: LevelW, generation: number): LevelW {
   partCopy();
-  return {
-    ...level, generation, watchers: copyRefs(level.watchers), made: level.made === undefined ? undefined : cloneMade(level.made),
-    props: level.props.map(cloneCell), emits: level.emits.slice(), plain: clonePlain(level.plain),
-  };
+  return new LevelW(
+    generation, copyRefs(level.watchers), level.made === undefined ? undefined : cloneMade(level.made), level.info, level.props.map(cloneCell),
+    level.emits.slice(), clonePlain(level.plain), level.aliases, level.held, level.cells, level.comps, level.carried,
+  );
 }
 
 /**
@@ -743,6 +840,11 @@ export class Live implements MarkedTree {
   sequence = 0;
   /** The slot whose computation is running. */
   running: Id | undefined;
+  /**
+   * Whether a reserved slot was ever inserted in this tree or the trees it was forked from: until
+   * one is, {@link buildInto} inserts with no lookup of its owner.
+   */
+  #reserving = false;
 
   constructor(from?: Live) {
     generations += 1;
@@ -780,6 +882,7 @@ export class Live implements MarkedTree {
     this.liveItems = from.liveItems;
     this.sequence = from.sequence;
     this.running = from.running;
+    this.#reserving = from.#reserving;
   }
 
   #kept = new KeptStore();
@@ -1001,11 +1104,13 @@ export class Live implements MarkedTree {
   }
 
   level(at: At): LevelSlot | undefined {
-    if (!isLevel(at)) {
+    // `isLevel`, `atId` and `levelOf` written out: this is the read of every level's part.
+    const index = (at & 255) - 1;
+    if (index < 0) {
       return undefined;
     }
-    const slot = this.#slots.get(atId(at));
-    return slot === undefined ? undefined : levelAt(slot, levelOf(at));
+    const levels = this.#slots.get((at - index - 1) / 256)?.levels;
+    return levels === undefined ? undefined : Array.isArray(levels) ? levels[index] : index === 0 ? levels : undefined;
   }
 
   /** What the slot's parent sees of slot `id`: its outermost level, or its own part. */
@@ -1019,20 +1124,8 @@ export class Live implements MarkedTree {
    * levels, to the slot's parent.
    */
   up(at: At): At | undefined {
-    const id = atId(at);
-    const slot = this.#slots.get(id);
-    if (slot === undefined) {
-      return undefined;
-    }
-    const level = levelOf(at);
-    if (level === OWN) {
-      if (slot.levels !== undefined) {
-        return atLevel(id, levelCount(slot) - 1);
-      }
-    } else if (level > 0) {
-      return atLevel(id, level - 1);
-    }
-    return slot.parent === undefined ? undefined : atOwn(slot.parent);
+    const slot = this.#slots.get(atId(at));
+    return slot === undefined ? undefined : upFrom(slot, at);
   }
 
   /** The place that holds position `position` of slot `id`: level `position` while there is one, and the own part otherwise. */
@@ -1042,7 +1135,11 @@ export class Live implements MarkedTree {
 
   /** The component instance or the level `at` names. */
   componentAt(at: At): ComponentPart | undefined {
-    return isLevel(at) ? this.level(at) : this.component(atId(at));
+    if ((at & 255) !== 0) {
+      return this.level(at);
+    }
+    const slot = this.#slots.get(at / 256);
+    return slot?.kind === "component" ? slot : undefined;
   }
 
   /** The fragment a level or an own part was placed from. */
@@ -1186,6 +1283,11 @@ export class Live implements MarkedTree {
 
   /** Template instance `id`, to write its own part: the own part's barrier, past the shell's. */
   writableInstance(id: Id): InstanceW {
+    const found = this.#slots.get(id) as InstanceW | undefined;
+    // A slot this tree wrote, shell and own part, is written in place.
+    if (found !== undefined && found.generation === this.#generation && found.ownGeneration === this.#generation) {
+      return found;
+    }
     const slot = this.writable(id) as InstanceW;
     if (slot.ownGeneration !== this.#generation) {
       copyOwn(slot, this.#generation);
@@ -1204,8 +1306,18 @@ export class Live implements MarkedTree {
 
   /** Level `at`, to write: the level's barrier, past the shell's. The slot's other levels and its own part are not copied. */
   writableLevel(at: At): LevelW {
-    const slot = this.writable(atId(at));
-    const index = levelOf(at);
+    const index = (at & 255) - 1;
+    const id = (at - index - 1) / 256;
+    const found = this.#slots.get(id);
+    // A level this tree wrote, in a shell it wrote, is written in place.
+    if (found !== undefined && found.generation === this.#generation) {
+      const levels = found.levels;
+      const level = Array.isArray(levels) ? levels[index] : index === 0 ? levels : undefined;
+      if (level !== undefined && level.generation === this.#generation) {
+        return level;
+      }
+    }
+    const slot = this.writable(id);
     const level = levelAt(slot, index) as LevelW | undefined;
     if (level === undefined) {
       throw new Error("A level of the live tree is gone.");
@@ -1224,7 +1336,7 @@ export class Live implements MarkedTree {
 
   /** The component instance or the level `at` names, to write. */
   writableComponentAt(at: At): WritablePart {
-    return isLevel(at) ? this.writableLevel(at) : this.writableComponent(atId(at));
+    return (at & 255) !== 0 ? this.writableLevel(at) : this.writableComponent(at / 256);
   }
 
   writableRealized(id: Id): RealizedW {
@@ -1263,6 +1375,8 @@ export class Live implements MarkedTree {
     slot.generation = this.#generation;
     if (slot.kind === "instance" || slot.kind === "component") {
       slot.ownGeneration = this.#generation;
+    } else if (slot.kind === "reserved") {
+      this.#reserving = true;
     }
     slot.parent = parent;
     this.#slots.set(id, slot, this.#generation, undefined);
@@ -1277,8 +1391,7 @@ export class Live implements MarkedTree {
    * slot, as its own part (D10, *The slot a body makes*), and a new slot under it otherwise.
    */
   buildInto(owner: Id, slot: NewSlot): Id {
-    const found = this.#slots.get(owner);
-    if (found?.kind !== "reserved") {
+    if (!this.#reserving || this.#slots.get(owner)?.kind !== "reserved") {
       return this.insert(owner, slot);
     }
     const shell = this.writable(owner);
@@ -1301,18 +1414,13 @@ export class Live implements MarkedTree {
    * Adds a level for `part`, a placement whose declaration declares `props` props, to reserved slot
    * `id`, after its other levels: its cells and computations are numbered after theirs.
    */
-  addLevel(id: Id, part: WritablePart, props: number): At {
+  addLevel(id: Id, made: Made, info: LevelInfo): At {
     const slot = this.writable(id);
     const count = levelCount(slot);
     const last = count === 0 ? undefined : levelAt(slot, count - 1);
     const cells = last === undefined ? 0 : last.cells + last.cellCount;
     const comps = last === undefined ? 0 : last.comps + levelComps(last);
-    const captures = part.made === undefined ? 0 : part.made.captures.length;
-    const level: LevelW = {
-      made: part.made, linked: part.linked, module: part.module, declaration: part.declaration, ns: part.ns, props: part.props,
-      state: part.state, emits: part.emits, plain: part.plain, carried: part.carried, aliases: part.aliases, held: part.held,
-      generation: this.#generation, watchers: NO_REFS, cells, cellCount: captures + props, comps,
-    };
+    const level = new LevelW(this.#generation, NO_REFS, made, info, NO_LEVEL_CELLS, NO_LEVEL_EMITS, NO_LEVEL_PLAIN, NO_LEVEL_ALIASES, undefined, cells, comps);
     if (slot.levels === undefined) {
       slot.levels = level;
     } else if (Array.isArray(slot.levels)) {
@@ -1380,6 +1488,19 @@ export class Live implements MarkedTree {
   #cellW(cell: CellRef): CellW | undefined {
     const kind = cellKind(cell);
     const id = kind === CellKind.arg ? ROOT : cellId(cell);
+    if (kind === CellKind.level) {
+      // A level cell: found once, in the level made writable.
+      const slot = this.#slots.get(id);
+      const n = cellIndex(cell);
+      const index = slot === undefined ? -1 : levelCellIndex(slot, n);
+      if (index < 0) {
+        return undefined;
+      }
+      const level = this.writableLevel(atLevel(id, index));
+      const at = n - level.cells;
+      const captures = level.made === undefined ? NO_CAPTURES : level.made.captures;
+      return (at < captures.length ? captures[at]![1] : level.props[at - captures.length]) as CellW | undefined;
+    }
     if (this.cell(cell) === undefined) {
       return undefined;
     }
@@ -1395,11 +1516,6 @@ export class Live implements MarkedTree {
           this.writableComponent(id);
         }
         break;
-      case CellKind.level: {
-        const slot = this.#slots.get(id)!;
-        this.writableLevel(atLevel(id, levelIndex(slot, levelCell(slot, cellIndex(cell))!)));
-        break;
-      }
       default:
         this.writable(id);
     }
@@ -1452,6 +1568,9 @@ export class Live implements MarkedTree {
     const index = compIndex(at);
     if (index >= LEVEL) {
       const place = this.compPlace(at);
+      if (!isLevel(place)) {
+        return;
+      }
       const level = this.writableLevel(place);
       const local = index - LEVEL - level.comps;
       const plain = level.plain[local];
@@ -1715,7 +1834,7 @@ export class Live implements MarkedTree {
           }
         }
         below = pos;
-        next = this.up(pos);
+        next = upFrom(slot, pos);
         continue;
       }
       if (slot.kind === "root") {
@@ -1760,7 +1879,7 @@ export class Live implements MarkedTree {
         }
       }
       below = pos;
-      next = this.up(pos);
+      next = upFrom(slot, pos);
     }
     return [sources, around];
   }
@@ -1843,6 +1962,25 @@ export class Live implements MarkedTree {
   }
 }
 
+/**
+ * The place a walk upward goes to from `at`, given `slot`, the slot `at` names: {@link Live.up}
+ * with the slot already read, as the walks hold it.
+ */
+export function upFrom(slot: Slot, at: At): At | undefined {
+  const levels = slot.levels;
+  if (levels !== undefined) {
+    const level = levelOf(at);
+    if (level === OWN) {
+      return atLevel(slot.id, Array.isArray(levels) ? levels.length - 1 : 0);
+    }
+    if (level > 0) {
+      return at - 1 as At;
+    }
+  }
+  const parent = slot.parent;
+  return parent === undefined ? undefined : atOwn(parent);
+}
+
 /** How many levels `slot` holds. */
 export function levelCount(slot: Slot): number {
   const levels = slot.levels;
@@ -1855,10 +1993,18 @@ export function levelAt(slot: Slot, index: number): LevelSlot | undefined {
   return levels === undefined ? undefined : Array.isArray(levels) ? levels[index] : index === 0 ? (levels as LevelSlot) : undefined;
 }
 
-/** The index of `level` among the levels of `slot`. */
-function levelIndex(slot: Slot, level: LevelSlot): number {
-  for (let index = 0; index < levelCount(slot); index += 1) {
-    if (levelAt(slot, index) === level) {
+/** The index of the level of `slot` that holds level cell `n`, or -1. */
+function levelCellIndex(slot: Slot, n: number): number {
+  const levels = slot.levels;
+  if (levels === undefined) {
+    return -1;
+  }
+  if (!Array.isArray(levels)) {
+    return n >= levels.cells && n < levels.cells + levels.cellCount ? 0 : -1;
+  }
+  for (let index = 0; index < levels.length; index += 1) {
+    const level = levels[index]!;
+    if (n >= level.cells && n < level.cells + level.cellCount) {
       return index;
     }
   }
@@ -1867,19 +2013,21 @@ function levelIndex(slot: Slot, level: LevelSlot): number {
 
 /** The level of `slot` that holds level cell `n`. */
 function levelCell(slot: Slot, n: number): LevelSlot | undefined {
-  for (let index = 0; index < levelCount(slot); index += 1) {
-    const level = levelAt(slot, index)!;
-    if (n >= level.cells && n < level.cells + level.cellCount) {
-      return level;
-    }
-  }
-  return undefined;
+  const index = levelCellIndex(slot, n);
+  return index < 0 ? undefined : levelAt(slot, index);
 }
 
 /** The level of `slot` that holds level computation `n`, counted from {@link LEVEL}. */
 function levelComp(slot: Slot, n: number): LevelSlot | undefined {
-  for (let index = 0; index < levelCount(slot); index += 1) {
-    const level = levelAt(slot, index)!;
+  const levels = slot.levels;
+  if (levels === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(levels)) {
+    return n >= levels.comps && n < levels.comps + levelComps(levels) ? levels : undefined;
+  }
+  for (let index = 0; index < levels.length; index += 1) {
+    const level = levels[index]!;
     if (n >= level.comps && n < level.comps + levelComps(level)) {
       return level;
     }
@@ -1923,21 +2071,8 @@ function cellsOf(slot: Slot, kind: number): readonly Cell[] | undefined {
 
 /** The scope a computation of the block or row `id` runs in: the nearest row, instance or component body at or above it, or the root. */
 export function scopeAt(live: Live, id: Id): ScopeRef {
-  return scopeAtPlace(live, atOwn(id));
-}
-
-/**
- * The scope a computation at `at` runs in: a level's body, or the nearest row, template instance,
- * component body or level body at or above a slot's own part, or the root.
- */
-export function scopeAtPlace(live: Live, at: At): ScopeRef {
-  let pos: At | undefined = at;
-  while (pos !== undefined) {
-    if (isLevel(pos)) {
-      return live.scopeRefAt(pos, true);
-    }
-    const id = atId(pos);
-    const slot = live.get(id);
+  for (let at: Id | undefined = id; at !== undefined;) {
+    const slot = live.get(at);
     if (slot === undefined) {
       break;
     }
@@ -1945,17 +2080,43 @@ export function scopeAtPlace(live: Live, at: At): ScopeRef {
       case "row":
       case "component":
       case "realized":
-        return live.scopeRef(id, true);
+        return live.scopeRef(at, true);
       case "instance":
-        return live.scopeRef(id, false);
+        return live.scopeRef(at, false);
       case "root":
         return live.scopeRef(ROOT, true);
       default:
         break;
     }
-    pos = live.up(pos);
+    // A block's own part (or a reserved slot's pending one) is the body of the slot's innermost level.
+    const levels = slot.levels;
+    if (levels !== undefined) {
+      return live.scopeRefAt(atLevel(at, Array.isArray(levels) ? levels.length - 1 : 0), true);
+    }
+    at = slot.parent;
   }
   return live.scopeRef(ROOT, true);
+}
+
+/**
+ * The scope a computation at `at` runs in: a level's body, or the nearest row, template instance,
+ * component body or level body at or above a slot's own part, or the root.
+ */
+export function scopeAtPlace(live: Live, at: At): ScopeRef {
+  return isLevel(at) ? live.scopeRefAt(at, true) : scopeAt(live, atId(at));
+}
+
+/**
+ * The scope that made `made`, the `Made` of place `at`: its own creator, or for a derived one
+ * ({@link BODY}) the body scope of the level above `at`, whose body position `at` is.
+ */
+export function creatorAt(live: Live, at: At, made: Made): ScopeRef | undefined {
+  const creator = made.creator;
+  if (creator !== BODY) {
+    return creator;
+  }
+  const above = live.up(at);
+  return above === undefined ? undefined : live.scopeRefAt(above, true);
 }
 
 /** Whether two scopes are one. */
@@ -2027,7 +2188,7 @@ export function environmentUnder(live: Live, start: At | undefined, child: At): 
         }
       }
       below = pos;
-      at = live.up(pos);
+      at = upFrom(slot, pos);
       continue;
     }
     if (slot.kind === "block") {
@@ -2058,7 +2219,7 @@ export function environmentUnder(live: Live, start: At | undefined, child: At): 
       }
     }
     below = pos;
-    at = live.up(pos);
+    at = upFrom(slot, pos);
   }
   if (layers === undefined) {
     return whole === undefined || whole.length === 0 ? EMPTY : [...whole];
@@ -2127,7 +2288,7 @@ export function aroundUnder(live: Live, start: At | undefined, child: At): reado
         break;
     }
     below = pos;
-    at = live.up(pos);
+    at = upFrom(slot, pos);
   }
   // A realized item's function body starts from the whole environment of the item's position: a
   // handler made there outside any component captures it.

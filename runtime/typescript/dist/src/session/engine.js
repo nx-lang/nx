@@ -17,7 +17,7 @@ import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../im
 import { isActionHandler } from "../lifecycle.js";
 import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, atOf, cellRef, environmentOf, environmentUnder, isLevel, sameScope, scopeAt, } from "./live.js";
+import { BODY, CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, cellRef, environmentOf, environmentUnder, isLevel, levelAt, levelCount, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { INEXACT, exactCondition, exactRead } from "./static-reads.js";
@@ -521,6 +521,8 @@ export class Statics {
     program;
     /** Whether each component declaration folds (D10), found when it is first placed from a fragment. */
     #folds = new Map();
+    /** What the levels of each component declaration share, by namespace. */
+    #levelInfos = new Map();
     order;
     linked;
     schema;
@@ -640,6 +642,21 @@ export class Statics {
             known.set(node, exactCondition(linked, node));
         }
         return known.get(node);
+    }
+    /** What every level of component declaration `declaration` of `linked` at namespace `ns` shares (D10). */
+    levelInfo(linked, declaration, ns) {
+        let known = this.#levelInfos.get(declaration);
+        if (known === undefined) {
+            known = [];
+            this.#levelInfos.set(declaration, known);
+        }
+        let found = known[ns];
+        if (found === undefined) {
+            const kind = declaration.kind;
+            found = { linked, module: this.index(linked), declaration, ns, props: kind.tag === "component" ? kind.props.length : 0, body: undefined };
+            known[ns] = found;
+        }
+        return found;
     }
     /**
      * The fold of component declaration `declaration` of `linked`, or `undefined` when its
@@ -942,6 +959,27 @@ export class Engine {
      * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
      */
     holding = undefined;
+    /** The held records {@link shareHeld} gave last, by a round of four: most positions of one list are alike. */
+    #sharedHeld = [undefined, undefined, undefined, undefined];
+    #sharedNext = 0;
+    /**
+     * A held record with no fragment (D10) alike in every field to `held`: one given before, which is
+     * shared, since a record is replaced whole and never changed; or `held`, kept to share from here.
+     * So the positions of the rows of one list, which read nothing and keep no fragment, hold one record.
+     */
+    shareHeld(held) {
+        const shared = this.#sharedHeld;
+        for (let index = 0; index < shared.length; index += 1) {
+            const found = shared[index];
+            if (found !== undefined && found.comp === held.comp && found.value === held.value && found.ctx === held.ctx && found.listed === held.listed
+                && found.within === held.within && found.linked === held.linked && found.declaration === held.declaration) {
+                return found;
+            }
+        }
+        shared[this.#sharedNext] = held;
+        this.#sharedNext = (this.#sharedNext + 1) & 3;
+        return held;
+    }
     /** The per-slot bounds a chain of levels is held to (D10, *References to a level*): those of every build, or what a test lowered them to. */
     get foldBounds() {
         return loweredBounds ?? FOLD_BOUNDS;
@@ -1866,6 +1904,30 @@ export class Engine {
         return value;
     }
     /**
+     * Whether the construction `node` of `linked`, held directly at the body position of a level
+     * under `parent` whose content is `below`, can be placed from its derived `Made` with no fragment
+     * (D10): where {@link heldFragment} would make its fragment with no run. Leaves the reads as that
+     * would, and forgets the kept results as it would, so the position's record is the same.
+     */
+    heldBody(linked, node, parent, below) {
+        const evaluation = this.evaluation;
+        if (this.forcing !== 0 || evaluation.engine === undefined || evaluation.remaining !== Infinity
+            || evaluation.nesting >= MAX_EXPRESSION_NESTING) {
+            return false;
+        }
+        if (this.#memo !== NO_MEMO) {
+            // A body position starts from no around (`aroundUnder`), as its derived `Made` holds.
+            const environment = environmentUnder(this.live, parent, below);
+            if (!samePlace(this.#place, environment) || !samePlace(this.#around, EMPTY)) {
+                this.#memo = NO_MEMO;
+            }
+        }
+        this.reads = this.statics.captures(linked, node)
+            ? { cells: NO_CELLS, inputs: NO_INPUTS, overridden: false, captured: true }
+            : NO_READS;
+        return true;
+    }
+    /**
      * The fragment the construction `node`, held directly at a block position under `parent` whose
      * content is `below`, makes in `scope`, with the overrides `around`, at namespace `ns`, made with no run,
      * and leaves its reads as {@link run} would: it reads no cell and no environment value, and it
@@ -2164,19 +2226,21 @@ function walkScopes(live, scope, need) {
         if (at.level !== OWN_LEVEL) {
             // A level: its body binds its props, and its template node what its fragment captured,
             // then its creator's scope.
-            const place = atOf(id, at.level);
-            const level = live.level(place);
+            const level = levelAt(slot, at.level);
             if (level === undefined) {
                 clearScratch(length);
                 return internal("A scope of the live tree is gone.");
             }
+            const made = level.made;
             if (at.body) {
                 const props = level.props;
                 const aliases = level.aliases;
+                // The level cells of its props follow its captures.
+                const first = level.cells + (made === undefined ? 0 : made.captures.length);
                 for (let index = 0; index < props.length; index += 1) {
                     const source = aliases.length === 0 ? undefined : aliases[index];
                     if (source === undefined) {
-                        length = bind(index, props[index], live.propCellRef(place, index), under, length);
+                        length = bind(index, props[index], cellRef(CellKind.level, id, first + index), under, length);
                     }
                     else {
                         length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);
@@ -2184,19 +2248,23 @@ function walkScopes(live, scope, need) {
                 }
                 break;
             }
-            const made = level.made;
             if (made === undefined) {
                 break;
             }
             const captures = made.captures;
             for (let position = 0; position < captures.length; position += 1) {
                 const capture = captures[position];
-                length = bind(capture[0], capture[1], live.captureRef(place, position), under, length);
+                length = bind(capture[0], capture[1], cellRef(CellKind.level, id, level.cells + position), under, length);
             }
-            if (made.creator === undefined || !made.through) {
+            if (!made.through) {
                 break;
             }
-            at = made.creator;
+            // A derived `Made` was made in the body of the level above, on the same slot.
+            const creator = made.creator === BODY ? { id, generation: at.generation, body: true, level: at.level - 1 } : made.creator;
+            if (creator === undefined) {
+                break;
+            }
+            at = creator;
             continue;
         }
         if (slot.kind === "root" || slot.kind === "realized") {
@@ -2256,10 +2324,15 @@ function walkScopes(live, scope, need) {
             const capture = captures[position];
             length = bind(capture[0], capture[1], cellRef(CellKind.capture, id, position), under, length);
         }
-        if (made.creator === undefined || !made.through) {
+        if (!made.through) {
             break;
         }
-        at = made.creator;
+        // A derived `Made` was made in the body of the slot's innermost level.
+        const creator = made.creator === BODY ? { id, generation: at.generation, body: true, level: levelCount(slot) - 1 } : made.creator;
+        if (creator === undefined) {
+            break;
+        }
+        at = creator;
     }
     walkedState = state;
     return length;

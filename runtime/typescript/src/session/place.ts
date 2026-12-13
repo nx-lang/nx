@@ -20,8 +20,8 @@ import {
 import { compRef } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
 import {
-  CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, cellRef,
-  depthOf, environmentOf, environmentUnder, isLevel, newCell, scopeAt, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
+  BODY, CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, cellRef,
+  depthOf, environmentOf, environmentUnder, isLevel, levelOf, newCell, scopeAt, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
   type FieldRef, type InstanceSlot, type Item, type Made, type Placed, type Plain, type ScopeRef,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
@@ -748,7 +748,7 @@ export function place(engine: Engine, owner: Id, value: NxCanonicalValue, hint: 
     return { kind: "list", items: placed };
   }
   if (value instanceof NxFragment) {
-    return instantiate(engine, owner, value, ns);
+    return instantiateAt(engine, owner, value, value.ns ?? ns, ns, undefined);
   }
   if (isFunctionReference(value)) {
     return inline({ tag: "function", module: value.linked.module.identity, name: value.declaration.name });
@@ -1011,9 +1011,66 @@ function madeOf(engine: Engine, fragment: NxFragment, ns: number): Made {
   };
 }
 
-/** Places a fragment: instantiates its template, or creates the component instance it describes. */
-function instantiate(engine: Engine, owner: Id, fragment: NxFragment, ns: number): Placed {
-  const keyNs = fragment.ns ?? ns;
+/** Whether the construction being placed under `owner` is held at the body position of a level of `owner`. */
+function atLevelBody(engine: Engine, owner: Id): boolean {
+  const holding = engine.holding;
+  return holding !== undefined && isLevel(holding.parent) && atId(holding.parent) === owner;
+}
+
+/**
+ * The derived `Made` of `fragment` placed under `owner`, held at the body position of a level of
+ * `owner` ({@link atLevelBody}), when it gives what that position gives by construction (D10, *The
+ * `Made` each level keeps*): no captures, stamps, around or data environment, made in the level's
+ * body scope. Every
+ * place of that body shares it, with {@link BODY} for its creator. `undefined` otherwise: a
+ * fragment that a forcing or a run made, or data, keeps a `Made` of its own.
+ */
+function derivedMade(engine: Engine, owner: Id, fragment: NxFragment, ns: number): Made | undefined {
+  const holding = engine.holding!;
+  const scope = fragment.scope as ScopeRef | undefined;
+  if (
+    fragment.isData || !fragment.through || fragment.stamps.length > 0 || fragment.around.length > 0 || fragment.environment.length > 0
+    || scope === undefined || scope.id !== owner || scope.level !== levelOf(holding.parent) || !scope.body
+    || scope.generation !== engine.live.generation(owner)
+  ) {
+    return undefined;
+  }
+  const frame = fragment.frame;
+  for (let slot = 0; slot < frame.length; slot += 1) {
+    if (frame[slot] !== undefined) {
+      return undefined;
+    }
+  }
+  const info = (engine.live.level(holding.parent) ?? internal("A level is gone.")).info;
+  const known = info.body;
+  if (known === undefined) {
+    const made: Made = {
+      linked: fragment.linked, module: engine.module(fragment.linked), declaration: fragment.declaration, node: fragment.node,
+      template: fragment.template, tnode: fragment.tnode, ns, creator: BODY, through: true, captures: NO_CAPTURES, stamps: EMPTY, around: EMPTY,
+      environment: EMPTY, isData: false,
+    };
+    info.body = made;
+    return made;
+  }
+  return known.linked === fragment.linked && known.declaration === fragment.declaration && known.node === fragment.node
+    && known.template === fragment.template && known.tnode === fragment.tnode && known.ns === ns
+    ? known
+    : undefined;
+}
+
+/**
+ * Places the construction held at a level's body position from its derived `Made` (D10), with no
+ * fragment: what {@link instantiateAt} does with the fragment that `Made` was derived from.
+ */
+export function placeBody(engine: Engine, owner: Id, made: Made, ns: number): Placed {
+  return instantiateAt(engine, owner, made, made.ns, ns, made);
+}
+
+/** What a placement reads of a construction: the fragment's, or a derived `Made`'s. */
+type Construction = Pick<NxFragment, "linked" | "declaration" | "node" | "template" | "tnode">;
+
+/** Places a fragment, or a derived `Made`: instantiates its template, or creates the component instance it describes. */
+function instantiateAt(engine: Engine, owner: Id, fragment: Construction, keyNs: number, ns: number, made: Made | undefined): Placed {
   const module = engine.module(fragment.linked);
   const { stream, key } = engine.streamOf(module, fragment.template, fragment.tnode, keyNs);
   const limit = engine.limits.maxInstanceDepth;
@@ -1024,8 +1081,8 @@ function instantiate(engine: Engine, owner: Id, fragment: NxFragment, ns: number
     );
   }
   return stream === "component"
-    ? componentFragment(engine, owner, fragment, keyNs, ns)
-    : instance(engine, owner, fragment, key, keyNs, stream);
+    ? componentFragment(engine, owner, fragment, keyNs, ns, made)
+    : instance(engine, owner, fragment, key, keyNs, stream, made);
 }
 
 /**
@@ -1054,8 +1111,9 @@ function noPlain(count: number): Plain[] {
   return plain;
 }
 
-function instance(engine: Engine, owner: Id, fragment: NxFragment, key: string, ns: number, info: StreamInfo): Placed {
-  const made = madeOf(engine, fragment, ns);
+function instance(engine: Engine, owner: Id, fragment: Construction, key: string, ns: number, info: StreamInfo, given: Made | undefined): Placed {
+  const made = given ?? (atLevelBody(engine, owner) ? derivedMade(engine, owner, fragment as NxFragment, ns) : undefined)
+    ?? madeOf(engine, fragment as NxFragment, ns);
   engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
   const live = engine.live;
   const plains = info.plain.length;
@@ -1310,10 +1368,7 @@ function newComponent(
       id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
       kind: "reserved",
     });
-    at = live.addLevel(id, {
-      made, linked, module: engine.module(linked), declaration, ns, props: NO_SLOT_CELLS, state: NO_SLOT_CELLS, emits: NO_EMITS, plain: NO_PLAIN,
-      carried: EMPTY, aliases: NO_ALIASES, held: undefined,
-    }, component.props.length);
+    at = live.addLevel(id, made ?? internal("A level has no construction."), engine.statics.levelInfo(linked, declaration, ns));
     if (!reserved) {
       number(engine, id, owner);
     }
@@ -1338,7 +1393,10 @@ function newComponent(
  * the chain passes none of the per-slot bounds of *References to a level*. The bounds count level
  * 0's captures and computations from the fragment, and the rest from the declaration's walk.
  */
-function folds(engine: Engine, owner: Id, linked: LinkedModule, declaration: PreparedDeclaration, fragment: NxFragment, captures: number): boolean {
+function folds(
+  engine: Engine, owner: Id, linked: LinkedModule, declaration: PreparedDeclaration, fragment: Pick<NxFragment, "linked" | "template" | "tnode">,
+  captures: number,
+): boolean {
   const fold = engine.statics.fold(linked, declaration);
   if (fold === undefined) {
     return false;
@@ -1377,7 +1435,7 @@ export function propsAt(engine: Engine, id: At): PropHoles | "whole" {
  * gives, evaluated in the scope that made the fragment and the environment of its place, with its
  * content left as fragments.
  */
-function componentFragment(engine: Engine, owner: Id, fragment: NxFragment, keyNs: number, ns: number): Placed {
+function componentFragment(engine: Engine, owner: Id, fragment: Construction, keyNs: number, ns: number, given: Made | undefined): Placed {
   const image = fragment.linked.module.artifact;
   const entry = image.entry("nodes", fragment.node);
   if (entry[0] !== nodeKinds.component) {
@@ -1385,24 +1443,27 @@ function componentFragment(engine: Engine, owner: Id, fragment: NxFragment, keyN
   }
   const name = image.string(entry[2]!);
   const target = resolveReference(fragment.linked, entry[1]!, name);
-  const made = madeOf(engine, fragment, keyNs);
+  const made = given ?? (atLevelBody(engine, owner) ? derivedMade(engine, owner, fragment as NxFragment, keyNs) : undefined)
+    ?? madeOf(engine, fragment as NxFragment, keyNs);
   const fold = folds(engine, owner, target.linked, target.declaration, fragment, made.captures.length);
   const id = newComponent(engine, owner, made, target.linked, target.declaration, name, ns, fold);
   const live = engine.live;
   const props = engine.propsOf(fragment.linked, fragment.template, fragment.tnode, fragment.node);
+  // The part was made in this call's tree, so it is written in place from here on.
+  const part = live.writableComponentAt(id);
   if (props === "whole") {
-    live.writableComponentAt(id).plain = noPlain(1);
+    part.plain = noPlain(1);
     setProps(engine, id, runProps(engine, id));
   } else {
     // The holes the construction wrote run first, then each default as its prop is reached, since
     // a default may read the props before it. That is the order of the IR template's hole list.
     const computations = props.holes.length + (props.fixed.length > 0 ? 1 : 0);
-    live.writableComponentAt(id).plain = noPlain(computations);
+    part.plain = noPlain(computations);
     // An expanded placement reads each prop the compiler marked an alias from the cell its hole's
     // node reads: no computation, normalized nowhere.
     const aliases = aliasesOf(engine, id, target.declaration, props, fragment);
     if (aliases !== undefined) {
-      live.writableComponentAt(id).aliases = aliases;
+      part.aliases = aliases;
     }
     for (let index = 0; index < computations; index += 1) {
       if (props.holes[index]?.default !== true && !aliasHole(props, aliases, index)) {
@@ -1420,12 +1481,12 @@ function componentFragment(engine: Engine, owner: Id, fragment: NxFragment, keyN
       }
       const only = onlyHole(props.props[prop]!);
       if (only !== undefined && props.holes[only]?.default === true) {
-        live.writableComponentAt(id).props = cells.slice(0, prop);
+        part.props = cells.slice(0, prop);
         runProp(engine, id, props, only);
       }
       cells[prop] = newCell(propValue(engine, id, props, prop));
     }
-    live.writableComponentAt(id).props = cells;
+    part.props = cells;
     setEmits(engine, id, props);
   }
   start(engine, id);
@@ -1547,11 +1608,12 @@ function exactProp(
 export function propValue(engine: Engine, id: At, holes: PropHoles, prop: number): NxCanonicalValue {
   const slot = engine.live.componentAt(id) ?? internal("A component instance is gone.");
   const parts = holes.props[prop] ?? internal("A component's template node has no such prop.");
+  const only = onlyHole(parts);
+  if (only !== undefined) {
+    return slot.plain[only]?.values[0] ?? [];
+  }
   const given = (index: number, at: number): NxCanonicalValue => slot.plain[index]?.values[at] ?? [];
   const values = parts.parts.map((part) => ("hole" in part ? given(part.hole, 0) : given(holes.holes.length, part.fixed)));
-  if (onlyHole(parts) !== undefined) {
-    return values[0] ?? [];
-  }
   const component = slot.declaration.kind;
   if (component.tag !== "component") {
     return internal("A component instance names no component.");
@@ -1659,8 +1721,7 @@ export function start(engine: Engine, id: At): void {
   engine.meter.component(at);
   const spec: Spec = {
     linked: slot.linked, module: slot.module, declaration: slot.declaration, node: component.body,
-    site: nodeSite(slot.module, component.body), within: undefined, body: true,
-    ctx: { hint: DECLARED_ANY, ns: slot.ns, field: undefined, result: undefined, items: false },
+    site: nodeSite(slot.module, component.body), within: undefined, body: true, ctx: bodyCtx(slot.ns),
   };
   // The body's position stands named before its content is built, so the state defaults read the
   // environment of the body. A level's body is pending in its reserved slot.
@@ -1687,6 +1748,14 @@ export function start(engine: Engine, id: At): void {
     live.writableComponent(atId(id)).state = seeded.map(newCell);
   }
   buildPosition(engine, id, spec, fill);
+}
+
+/** The context of a component's body position, one per namespace: a body has no field and no result. */
+const bodyCtxs: Ctx[] = [];
+
+/** The context of a component's body position at namespace `ns`, shared by every body there. */
+function bodyCtx(ns: number): Ctx {
+  return bodyCtxs[ns] ??= { hint: DECLARED_ANY, ns, field: undefined, result: undefined, items: false };
 }
 
 /**

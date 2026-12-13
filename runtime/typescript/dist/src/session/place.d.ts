@@ -8,7 +8,7 @@ import type { LinkedModule } from "../link.js";
 import { type Looped } from "./bodies.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
-import { type At, type BlockSlot, type Cell, type Ctx, type Id, type Placed } from "./live.js";
+import { type At, type BlockSlot, type Cell, type Ctx, type Id, type Made, type Placed } from "./live.js";
 import { type Site } from "./meter.js";
 import { type Declared } from "./schema.js";
 /** Where a value is placed, for the markup formulas it holds: the slot whose position it is, and the declaration of its node. */
@@ -109,6 +109,11 @@ export declare function compose(engine: Engine, id: Id): Sv;
 export declare function composeAt(engine: Engine, id: Id, position: number): Sv;
 /** Sets the engine's hook that creates a data node. */
 export declare function attachPlace(engine: Engine): void;
+/**
+ * Places the construction held at a level's body position from its derived `Made` (D10), with no
+ * fragment: what {@link instantiateAt} does with the fragment that `Made` was derived from.
+ */
+export declare function placeBody(engine: Engine, owner: Id, made: Made, ns: number): Placed;
 /** Takes the node ids of a template instance whose holes hold their content, and writes its `INSTANCE`. */
 export declare function emitInstance(engine: Engine, id: Id): void;
 /** The whole value of a stream hole, as an `INSTANCE` writes it. */

@@ -19,7 +19,7 @@ import { NO_SITE, holeSite, type Site } from "./meter.js";
 import { NX_IR_NONE } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import {
-  CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, type At, type CellRef, type Comp,
+  creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, type At, type CellRef, type Comp,
   type ComponentPart, type Ctx, type Id, type Item, type Placed, type ScopeRef, type Slot,
 } from "./live.js";
 import {
@@ -988,7 +988,7 @@ export function keptMade(engine: Engine, id: At, now: NxFragment, ns: number): b
   const same = made.linked === now.linked
     && made.template === now.template
     && made.tnode === now.tnode
-    && sameScope(made.creator, now.scope as ScopeRef | undefined)
+    && sameScope(creatorAt(engine.live, id, made), now.scope as ScopeRef | undefined)
     && made.through === now.through
     && made.ns === (now.ns ?? ns)
     && made.captures.length === captured
