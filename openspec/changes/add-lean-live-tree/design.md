@@ -1870,3 +1870,168 @@ chain folds whole (`Chained`'s counts are levels 2, cells 2, computations 6). `B
 slot under `levelCells: 1` in both `Shown` and `Spread` (2 declared props each). The stack-limited
 scripts (`tree`, `statefulTree`, `ifTree`, `viaStateful`, `loop`, `cycle`, `front`,
 `session-audit/main.nx--Linked.nesting`) give the same outcomes in Rust after the fold.
+
+### Part 9: the fold (D10), TypeScript
+
+**The engine (task 5.8).** `runtime/typescript/src/session` folds as Rust does, with Rust's
+deviations 1 to 7 of part 8 taken over exactly: every level stores its own `Made` and held record;
+a level keeps the component record a placement slot held (props as cells, `plain`, `aliases`,
+`emits`, `carried`), so a level cell numbers each level's captures and then every declared prop,
+an alias's placeholder included (`CellKind.level = 7`); the leaf holds a component placement for
+every folded chain and answers for position 1; `Statics.fold` walks a declaration on first use and
+caches the result per declaration, with the same counts and the same `LEVEL` end test; the bound
+check is the same, skipped when the owner is a reserved slot. A slot reference is packed as
+`At = slot * 256 + (level + 1)`, the own part as `slot * 256`, a small integer while slot ids are
+below 2^22; a level's computations are numbered from `LEVEL = 0x80000`; `ScopeRef.level` is `-1`
+for the own part. `censusOf` gains `folded`. The test switch is `$session.setFoldBounds`, an
+internal member of the `$session` object the runners already use, which `SessionOptions` does not
+list; `session-runner.mjs` sets it from a script's `options.foldBounds` and puts it back when the
+script ends, and `limitsOf` leaves the key out of the session's options.
+
+TypeScript's own deviations, none of which moves a batch, count, identity path or render-once
+record:
+
+1. *The own part is not a separate object.* An instance's and a component instance's own part
+   stays in the slot's object, with an `ownGeneration` beside the shell's `generation`;
+   `cloneSlot` copies the object shallowly (sharing the own part's arrays and the levels) and
+   `writableInstance` and `writableComponent` copy the own part's arrays in place when
+   `ownGeneration` is not the tree's (`copyOwn`). `writableLevel(at)` copies one level
+   (`cloneLevel`) when its `generation` is not the tree's. So a write of one level copies the shell
+   and that level only, as *Copying a written slot* asks, with no own-part object per slot. A
+   block's own part stays the spread it was. Only instance and component slots carry
+   `ownGeneration` and `levels` (as in-object fields, so that adding a level moves no hidden
+   class); other kinds carry `levels` only once they hold one.
+2. *A single level is stored without a list.* `levels` holds one level object, or an array once a
+   slot holds two; `levelCount` and `levelAt` read either. RowView's rows hold one level each, so
+   no array is made per row.
+3. *No metered freezing of parts.* The metered build does not freeze the parts a snapshot keeps.
+   The write-barrier lint of `session-api.test.mjs` is extended instead: a write through a cast to
+   a level, reserved or part type, or through `writable(...)` to a field of an own part, is refused,
+   and `live.ts` must hold `writableLevel`, `writableInstance`, `writableComponent` and the probe's
+   `partCopy`; the metered probe counts part copies (`partCopies`).
+4. *The deferral's running guard compares slots only.* `live.running` stays a slot id, so a level
+   computation whose slot is running is not deferred: it is marked and runs in the same rerun of
+   the slot (the slot reruns its levels outermost first, then its own part). The fuel and the
+   meter are the same either way, since a deferred run is charged where it would run
+   (`Selecting`, an outer level's prop write that leaves an inner level's exact read unchanged, gives Rust's fuel and meter); only the work saved differs. The runtime has no switch that turns the deferral off, so the script is run with it on only.
+   `runsToSame` and `deferredSite` reach a level's prop computation by `Live.levelOfComp`, one
+   slot lookup with no `propsOf` per reader; the guarded build's `deferredSite` skips the props
+   lookup it needs only for a metered site.
+5. *The identity reporter* keys `written` and the `enclosing` lookup by `At` (`PathState.id`,
+   `ReloadState.id`), and `enclosingInstance` takes an `At`, as RF61 asks.
+
+Tests (`pnpm test` in `runtime/typescript`, all green): 165 of 165 session scripts on three runs
+(4,257 steps), 3,154 identity comparisons, 898 render-once records, crossed sweeps and limit
+probes (217 sweeps, 739 runs), 92 session API checks, 14 audit checks; `session-shortcuts` compares
+8,473 held fragments and 3,118 exact props with the run (the same counts as at 5.1, so no
+`Rendered.heldFragments` fell). The replay of 5.1's stress emit (`/home/user/nx-fold-baseline/stress`)
+gives 600 of 600 scripts (90,486 steps, the one `maxStackBytes` stop expected), and
+`session-shortcuts` over a quarter of it compares 14,457 held fragments and 3,570 exact props.
+
+**Stress (task 5.10).** The stress roots are every session script's root, so the four folded
+chains 5.10 names are among them through the scripts of 5.9, and were in 5.1's emit: under a
+provide (`ProvidedFold`, `Shapes`), inside a realized item (`Realizing`), a level on an if block
+whose branch switches (`Switching`), and a level on a stateful component instance (`Framing`,
+`Stepping`). The Rust stress test passes, its emit after the fold equals 5.1's byte for byte (part
+8), and the TypeScript replay passes as above. A longer run in the container, standing in for the
+nightly thorough run (release, metered, 10 seeds from 1001, 100 iterations, emitted: 1,580
+scripts), passes in Rust in 197 s; the TypeScript replay of it passes 1,564 of 1,580. The 16 that
+differ all fail the same check, `the state after the failure differs at /undo` after a refused
+flush or reset late in a run (`Spelled`, `Owed`, `Rows`, `Mixed`), and the TypeScript engine of 5.1
+fails exactly the same 16 with the same message: a difference between the runtimes that predates
+the fold and that the default 40-step runs do not reach. It is left for its own fix.
+
+**Task 5.9's leftovers.** A body of several roots stays no script: NX has no syntax for a
+component body of several roots (part 8). The hand-made image of a body naming an abstract
+component (RF65) is `specs/ir-templates/run/body-naming-an-abstract-component.nxir`, written by
+`ir_templates_tests.rs` (`a_body_naming_an_abstract_component_fails_where_it_is_placed`) as the
+false scalar mark's is: `Shell`'s body is a concrete `Missing`, then `Missing` is marked abstract
+in the image. `page(on)` places `Shell` in an `if`; `render_once` with `on` fails, and a session
+started with `on` false (fuel 3, 3 live nodes) fails its flush after `on` is set, with
+`nx-ir-component`, `Component 'Missing' cannot be rendered because it has no body.`, and holds its
+3 live nodes after the rollback, with nothing left to flush. `run.json` records the start's
+arguments, fuel and live nodes, the failing arguments, the diagnostic and the live nodes after the
+rollback; `run.json` is now written entry by entry (`run_entry`), so the two tests that write it
+keep each other's entries. `templates.test.mjs` checks every entry in both builds, and the
+TypeScript engine of 5.1 gives the same (and the same meter report). Not recorded: the fuel a
+failed flush reports, which differs between the runtimes before and after the fold (Rust keeps the
+fuel of the call before, here 0; TypeScript gives the failed call's, here 2), and the meter events,
+since `nx-codegen`'s tests link the runtime without its `metered` feature. The session scripts
+already leave the fuel of a failed step unchecked.
+
+**Bench (task 5.11).** `bench/steps.mjs` gains a `select` step (a second row click, which moves
+the selection from one row to another) and two pages for the general rule, Node only:
+`bench/steps-rowexternal.nx` (`RowView`'s body is an external component, `RowCells`) and
+`bench/steps-rowif.nx` (its body is an `if` of two `tr`s). Before is the TypeScript build of 5.1
+(`--runtime`), after is this one, in the same session; ms, least of 40 warm rounds and 15 cold
+ones; heap of 1k rows. The container is noisy: runs of the same build differ by up to about 10%.
+
+| step | inline before / after | `RowView` before / after | external body before / after | `if` body before / after |
+| --- | --- | --- | --- | --- |
+| create 1k, warm | 6.90 / 7.13 | 9.58 / 10.35 | 9.63 / 11.19 | 10.72 / 10.65 |
+| create 1k, cold | 44.3 / 47.5 | 60.3 / 67.5 | 64.4 / 74.6 | 59.0 / 68.1 |
+| replace 1k, warm | 9.80 / 9.46 | 12.53 / 12.87 | 13.06 / 16.66 | 12.23 / 14.46 |
+| update, warm | 2.24 / 2.06 | 2.38 / 2.32 | 2.37 / 2.42 | 2.41 / 2.66 |
+| select, warm | 0.63 / 0.64 | 0.72 / 0.72 | 0.69 / 0.79 | 0.83 / 0.92 |
+| select, cold | 3.03 / 3.10 | 3.05 / 3.36 | 3.13 / 3.53 | 3.27 / 3.70 |
+| create 10k, warm | 94.0 / 95.8 | 126.7 / 138.1 | 129.8 / 150.2 | 134.3 / 143.1 |
+| heap, 1k rows (MB) | 2.24 / 2.10 | 3.25 / 3.15 | 4.11 / 4.04 | 3.32 / 3.34 |
+| slots, 1k rows | 2,011 / 2,011 | 3,011 / 2,011 | 6,011 / 5,011 | 4,011 / 3,011 |
+
+The census moves as D10 says: each row's placement slot becomes a `folded` level (1,000), and
+nothing else moves (`held`, `propCells`, `aliases`, `valueEntries` unchanged). The time does not
+fall: create of 1k `RowView` rows is about 3 to 8% slower warm and 10 to 20% slower cold, the
+external-body page more, and the heap is about even (within the noise of runs of one build).
+Before `Live.levelOfComp` and the single-level paths of `compPlace`, a `RowView` selection was a
+third slower than before the fold (0.66 to 0.88 ms warm); a profile of 3,000 selections put the
+time in `compPlace` and the level walk of `runsToSame` (`levelCount`, `levelIndex`), and after the
+fix the two builds' loops of selections take the same time (1,963 ms each). What a create still
+pays is the reserved slot each folded placement inserts and then builds into, the level record
+(deviation 2 of part 8 keeps a component record per level, so the `Component` object D10 expected
+to save is still made), the fold lookup per placement, and the `At` arithmetic of the reads; a
+profile of the warm steps shows it spread over `cell`, `record`, `instantiate`, `aliasesOf` and
+`folds` rather than in one place. The cold tier pays for more code.
+
+Heap by part (a heap snapshot of a `RowView` session with 1k rows, before and after): JS objects
++16.6 KB, arrays -23 KB, hidden classes +4.5 KB, so about 2 bytes per row less; the rest of the
+difference between the snapshots is code. The placement slot's shell goes, and its component
+record comes back as the level; every instance and component slot gains two in-object fields
+(`ownGeneration`, `levels`), 8 bytes with pointer compression, on the inline app as well. So D10's
+expected heap gain of 0.3 to 0.45 KB per `RowView` row is not reached in TypeScript: it assumed
+the derived `Made` and the merged prop entries that deviations 1 and 2 of part 8 leave out. The
+shell's own bytes per slot in Rust were not measured here.
+
+jfb in headless Chromium 158 (`bench-jfb.mjs --apps react,nx-sink,nx-sink-rowview`, one run of 15
+iterations each, before with the dist of 5.1 put in place), median ms, script time in brackets:
+
+| row | `nx-sink` before / after | `nx-sink-rowview` before / after | React before / after |
+| --- | --- | --- | --- |
+| create 1k | 86.8 (20.3) / 99.5 (26.6) | 92.8 (26.1) / 101.9 (33.8) | 85.8 / 89.0 |
+| replace 1k | 112.5 / 103.9 | 130.7 / 113.7 | 120.9 / 113.2 |
+| update every 10th | 92.6 / 89.5 | 85.6 / 86.0 | 77.6 / 73.8 |
+| select a row | 29.0 (16.8) / 28.8 (16.8) | 28.7 (16.3) / 28.0 (17.0) | 21.4 / 21.5 |
+| create 10k | 920.7 / 1010.7 | 948.4 / 1092.7 | 1112.0 / 1208.9 |
+| append 1k | 107.8 / 108.1 | 119.0 / 117.8 | 102.4 / 105.2 |
+| JS heap, 1k rows (MB) | 5.85 / 5.91 | 6.58 / 6.69 | 4.68 / 4.68 |
+
+One run each is not a gate: React itself moved by 4 to 9% between the runs, and the inline app's
+create moved as much as `RowView`'s. Within it, `RowView` against inline is 1.07x (before) and
+1.02x (after) on create, 0.99x and 0.97x on select, and the heap gap is 0.73 and 0.78 MB. The
+Mac re-gate (5.14) is the measure; it should expect no heap gain from the fold in TypeScript.
+
+Not done: Rust's own engine-steps benches for a selection, an update of every row's prop and a
+flush of many leaf blocks, since the crate has no such bench to extend; and the shell's bytes per
+slot in Rust.
+
+**Bundle.** The guarded session bundle (`dist/src/session/index.js`) grows from 189,246 to 200,504
+bytes, 60,619 to 64,382 gzipped (-9), +3,763 bytes (+6.2%); the metered one from 208,125 to
+220,828, 66,982 to 71,077 gzipped.
+
+**Docs (task 5.12).** The session reference page (`concepts/sessions.md`, *Stateless components*)
+says that a stateless component keeps no slot and is a level on the slot its body makes, what
+keeps a placement slot, and what still names it (reload paths, handlers and effects, value
+origins, the metered report, the census's `folded`). `crates/nx-ir-runtime/README.md` (*Sessions*)
+and `runtime/typescript/README.md` (the bench) list the census keys.
+
+Commits: `5545d669` (the TypeScript fold), `a4d0f1da` (the abstract-component image), `df0bb3d6`
+(docs), `b966da08` (the level lookups, the `select` step and the two pages).

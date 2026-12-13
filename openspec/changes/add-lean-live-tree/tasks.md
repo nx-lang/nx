@@ -242,7 +242,7 @@
       (`engineLimit`, `evaluate.ts`; `guarded`, `items.ts`), with what each does after the fold.
       An `engine` outcome from any other `RangeError` is no exception and must not move (review
       RF64).
-- [ ] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
+- [x] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
       `session.ts`, `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6 for every end slot
       kind, including levels as environment sources (`aroundUnder`, watchers, a source packed as
       `slot * 0x100 + (level + 1)`, a small integer while slot ids are below 2^22), `holdsMark` and
@@ -276,7 +276,7 @@
       and 5.4 (`place.ts`, `flush.ts`).
       `session-shortcuts.test.mjs` still compares every held fragment, derived `Made` and exact
       prop of a level with the run (state any fall of `Rendered.heldFragments` in *As built*).
-- [ ] 5.9 New session scripts in `lean-live-tree` (and the `.v2` twin, appended so no earlier golden
+- [x] 5.9 New session scripts in `lean-live-tree` (and the `.v2` twin, appended so no earlier golden
       moves), each with its `census`. Element ends: a `RowView` row of two slots; a handler in a
       folded placement whose emit reaches the page; a folded `Frame` over a stateful `Counter`
       through a reload, its report and paths unchanged; a chain of two stateless components folded
@@ -369,12 +369,12 @@
       comparison is the only evidence for the new end kinds, so it is not optional. A script that
       needs the fold to exist (the lowered bound) is written after the fold and compared with the
       same script with the bound off, census keys excepted.
-- [ ] 5.10 Stress: the Rust stress test and its TypeScript replay with reloads, and the nightly
+- [x] 5.10 Stress: the Rust stress test and its TypeScript replay with reloads, and the nightly
       thorough run, all pass. The stress roots gain one folded chain under a provide, one inside a
       realized item, one level on an if block whose branch switches and one on a stateful
       component instance, so that the fold is compared there too. The replay of 5.1's emit gives
       the same results after the fold.
-- [ ] 5.11 Bench: `runtime/typescript/bench/steps.mjs` before and after the fold, inline and
+- [x] 5.11 Bench: `runtime/typescript/bench/steps.mjs` before and after the fold, inline and
       `RowView`, warm and cold tier, heap and census, with bytes per row by part as part 7's third
       finding gave them, and the jfb harness in Chromium for `nx-sink` and `nx-sink-rowview`,
       recorded in *As built* against D10's expected gains, and the shell's own bytes per slot
@@ -387,7 +387,7 @@
       regression beyond noise (D10, *Copying a written slot*; open question 9). Before the Mac run,
       profile a selection on both apps in the container and record where `RowView`'s extra select
       time is (D10, *Expected gains*; open question 3).
-- [ ] 5.12 Docs: the session reference page says that a stateless component keeps no slot of its
+- [x] 5.12 Docs: the session reference page says that a stateless component keeps no slot of its
       own, that it is a level on the slot its body makes (an element's or external component's
       instance, a block, a stateful component's instance), what keeps a slot (a stateless root, a
       descriptor in data, a cycle), and what still names it (reload paths, effects, the metered
