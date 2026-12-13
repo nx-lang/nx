@@ -2473,7 +2473,7 @@ gaps in the tests and in *As built*.
 
 ## New Findings Discovered During 2026-12-13 13:20 Review
 
-### 🟡 Fixed - RF70 TypeScript no longer defers an exact read in the slot a level runs in, and a prop update of every row is about a quarter slower
+### ✅ Verified - RF70 TypeScript no longer defers an exact read in the slot a level runs in, and a prop update of every row is about a quarter slower
 - **Severity:** Medium
 - **Confidence:** High on the code and on the direction of the measurement; Medium on its size
   (one container, least of 300 flushes, three runs of each build)
@@ -2522,8 +2522,9 @@ gaps in the tests and in *As built*.
   review's probe (2,000 rows, 300 selections, least) is 11.39/12.25 ms before, 13.30/13.76 as
   built, 11.31/11.58 after; `steps.mjs` `rowprop` select 5.69 / 7.35 / 6.08 ms warm and 28.98 /
   37.84 / 32.01 cold. No golden moved. *As built* part 11; commit `906bab7d`.
+- **Verification:** Read and run. `runsToSame` refuses a reader only in the position that runs (`flush.ts:138-151`), `rerun` sets `runningLevel` per level and `-1` for the own part, and `Live`'s two copies carry it. The own-part skip rests on `#ownMarked` being a superset, and every way a mark of an index below `LEVEL` comes to be goes through it: `mark` (before its early return for the running slot), the undo of a `comp` record that puts a mark back, and the copy of the tables; `ownRan` is called only after `holdsMark` found none, and every own run in `rerun` and the entries loop was already behind `takeMark`, so a skip changes no run. Probes, on scratch builds outside the tree: (1) with a full scan added wherever the set says "no mark" (in `holdsMark`, `rerun` and the entries loop, throwing if a marked own computation is found), `session-api`, `session-scripts`, `session-shortcuts`, `session-journal` and the thorough stress replay (2,100 scripts, 651,117 steps, 15,685 failing steps with their rollbacks, undos and reloads) pass with no throw; (2) with the re-add in the undo taken out, 5 `session-api` checks and 18 scripts fail, and with the copy taken out 8 `session-api` checks fail, so both are held by tests; (3) with either half of the slot-wide guard put back the new `session-api` check fails. Bench, two interleaved runs per build here: `rowprop` select 6.18 and 6.37 ms before, 7.30 and 7.90 as built, 6.19 and 6.48 after (cold 28.8 and 32.6, 38.7 and 38.7, 32.1 and 32.9), so the loss is gone within this container's noise. No golden moved (`git status` clean after `node build.mjs` and the suites). The loop probe of part 11 and `rowchain` were not run again.
 
-### 🟡 Fixed - RF71 The delta spec and the ticked tasks still state parts of D10 that were not built
+### ✅ Verified - RF71 The delta spec and the ticked tasks still state parts of D10 that were not built
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** *As built* parts 8 to 10 record the deviations, but `design.md` D10,
@@ -2571,8 +2572,9 @@ gaps in the tests and in *As built*.
   5.3 and 5.8 are reworded to what was built with pointers (the deferral guard of 5.8 is now built,
   RF70). The level-cell count's gap (a later level's captures are not counted) is stated in
   *As built* part 11.
+- **Verification:** Read against the code. The delta has no prop entries left (props are cells and computations, an alias keeps a placeholder cell, `spec.md:146`), counts a level's computations as the tnode's hole count plus two (`spec.md:87`, `:101`), no longer says "when the program is prepared", and words the later levels' `Made` and the deferral's own-part case as built (`spec.md:137-142`, `:506`). D10 has the seven *As built (review RF71)* pointers, tasks 5.2, 5.3 and 5.8 are reworded, and part 11 states the level-cell gap. `openspec validate add-lean-live-tree --strict` passes. The delta was spot-checked at the six points of the finding, not read whole again.
 
-### 🟡 Fixed - RF72 TypeScript overflows the stack on a descriptor in data whose prop holds markup (not caused by the fold)
+### ✅ Verified - RF72 TypeScript overflows the stack on a descriptor in data whose prop holds markup (not caused by the fold)
 - **Severity:** Medium
 - **Confidence:** High for TypeScript, on the builds of `d8f5444a` and `12e60a9c` alike (run);
   High that Rust does not (the Rust stress run starts the same root and passes); not checked on
@@ -2599,8 +2601,9 @@ gaps in the tests and in *As built*.
   data (`<Holding content={<b>held</b>} />`) replaced by another; Rust wrote its goldens and
   TypeScript matches. `InData` is left as it was so that no golden moves; `Described` is its
   markup case. Commit `3d23ead1`.
+- **Verification:** Verified for the case reported. The review's page (`Described`) starts in TypeScript and matches Rust's goldens, and with `isPlainRecord` taken out again the script fails at start with the `engine` limit, so it is held. Rust's walk enters `Value::Seq` and `Value::Record` only and passes `Value::Fragment` and `Value::Handler` by (`component.rs:208-250`), so for a fragment the narrowed walk skips nothing Rust resolves; a record a host wrote is a plain object after `readHostRecord`, so `ActionHandler` records in host props are still found. One claim of the fix does not hold: a handler is not "a value of the runtime's classes". It is a plain object noted in `madeHandlers` (`evaluate.ts:1406-1422`), the walk still enters it, and the same overflow is there for a descriptor in data whose prop holds a handler: RF77.
 
-### 🟡 Fixed - RF73 The TypeScript shortcut that places a level's body from its derived `Made` is checked by nothing but the batches, and part 10 misstates the count
+### ✅ Verified - RF73 The TypeScript shortcut that places a level's body from its derived `Made` is checked by nothing but the batches, and part 10 misstates the count
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Part 10 adds, in TypeScript only, `Engine.heldBody`, `holdBody` and `placeBody`
@@ -2626,8 +2629,9 @@ gaps in the tests and in *As built*.
   10's scripts `session-shortcuts` compares 8,509 held fragments (8,473 at `3408e1c6`, 7,305 at
   `12e60a9c`), 9,163 with the new scripts; a wrong creator fails the check at once. Part 11 corrects
   part 10's count. Commit `401008c2`.
+- **Verification:** Read and run. `holdBody` counts the placement and, under the check, makes the fragment from the body's `Made` and `recheck`s it against `runLeaf` with the mark taken before `heldBody` (`lean.ts:94`, `:154-166`); a mark taken and not used (the test fails and `runHeld` runs) costs nothing, since `checkMark` only reads. `session-shortcuts` here compares 9,163 held fragments and passes; with the creator replaced by `undefined` in a scratch build it fails in 101 scripts with `value.scope differs`. The 8,509 of part 10's scripts alone was not counted again.
 
-### 🟡 Fixed - RF74 Tasks 5.7 and 5.11 are ticked with parts not done, and two sentences say more than the bench shows
+### ✅ Verified - RF74 Tasks 5.7 and 5.11 are ticked with parts not done, and two sentences say more than the bench shows
 - **Severity:** Low
 - **Confidence:** High on the tasks; Medium on the timings (two runs of each build in one container)
 - **Evidence:** (1) Task 5.11 asks for a selection, an update of every row's prop and a flush of
@@ -2661,8 +2665,9 @@ gaps in the tests and in *As built*.
   +3% now; part 11 records them. The reference page now says a component row costs more than inline
   with the numbers (9.9 against 7.2 ms create, 2.6 against 1.9 MB), and its list of what keeps a
   slot names the end past `LEVEL` and the per-slot bounds.
+- **Verification:** Tasks: 5.11a is unticked with its reason, `specs/future.md` has *A Steps Bench For The Rust Session Engine*, and part 11 gives 5.7's TypeScript list; no script, probe or replayed stress script here ended with the `engine` limit (but see RF77 for a page that does). Bench, `steps.mjs` on the builds of `d8f5444a`, `12e60a9c` and this one, two interleaved runs each in this container (least; before / as built / after): `RowView` create 9.58 and 10.29 / 9.47 and 9.83 / 9.52 and 9.98 ms warm, 63.42 and 61.46 / 63.49 and 62.00 / 63.66 and 65.69 cold; inline create 7.3 to 8.8 warm and 44 to 47 cold on all three; heap `RowView` 3.22 and 3.29 / 2.57 and 2.50 / 2.34 and 2.56 MB, inline 2.09 and 2.14 / 2.00 and 1.94 / 1.98 and 1.97. So part 11's table is reproduced to within the noise: create is level with before warm and 0 to 5% over it cold, and the reference page's "about 9.9 ms against 7.2 ms" and "2.6 MB against 1.9 MB" stand (the heap came out between 2.3 and 2.6 MB). The page names the end past `LEVEL` and the per-slot bounds.
 
-### 🟡 Fixed - RF75 The `/undo` difference of the TypeScript replay is reached at 80 iterations, on the fold's own roots, and looks like the runner's model
+### ✅ Verified - RF75 The `/undo` difference of the TypeScript replay is reached at 80 iterations, on the fold's own roots, and looks like the runner's model
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** Part 9 leaves 16 replay failures of a thorough run ("the state after the failure
@@ -2684,8 +2689,9 @@ gaps in the tests and in *As built*.
   (D6), so `session-runner.mjs` now settles on the pre-reload state with `undo: null`. The thorough
   replay (12 seeds of 80 iterations, 2,100 scripts with the new roots) passes 2,100 of 2,100,
   651,117 steps, `Exchanged.seed-9` and `Switching.seed-9` included. Commit `dd78fa2a`.
+- **Verification:** The runner's change is narrow: after an undone reload the dump is still compared whole with the pre-reload state (`session-runner.mjs:684-691`), and the new line changes only the `undo` field of the state a later failed flush must go back to. It cannot hide a difference between the engines, since whether an undo is left shows in the outcome of the next `undoFlush`, which the replay compares with Rust's recorded outcome (the failing scripts have Rust's own `nx-session-undo` there). Run here: `session_stress` with 12 seeds of 80 iterations (metered, release) emitted 2,100 scripts, and the TypeScript replay passes 2,100 of 2,100, 651,117 steps on three runs, the count the fix gives.
 
-### 🟡 Fixed - RF76 The cases the fold is most exposed in have no script of their own
+### ✅ Verified - RF76 The cases the fold is most exposed in have no script of their own
 - **Severity:** Low
 - **Confidence:** High that the scripts are missing; the cases themselves pass
 - **Evidence:** Every case below was run for this review, folded against unfolded in both
@@ -2714,6 +2720,7 @@ gaps in the tests and in *As built*.
   `Failing`; (4) `Deep`; (5) `Namespaced`; (6) `Sinking`; plus `Placing`, `Exchanging`,
   `Described`, `Compared` and `Deferring` from the probe list. They are stress roots. No earlier
   golden moved.
+- **Verification:** The program, its `.v2` and the scripts are there and pass in both runtimes (`cargo test -p nx-ir-runtime --release`, with and without `--features metered`; `session-scripts` 182 of 182 with 3,516 identity comparisons). The bound variants pin that the bound bites by a census at start (`Deep.fold-levels-1`: 8 placements, 4 folded; `Deep.fold-comps-4`: 12 and 0; `Exchanging.fold-cells-1`: 1 and 2; `Splitting.fold-levels-1.reload`: 6 and 6 against 0 and 12 unbounded), and the `.v2` gives `SplitMid` a state field and takes `JoinEnd`'s away. `Sinking.fold-levels-1` has no census; its start holds no chain, so a census after the step that places one would be needed to pin it, which is a nicety.
 
 ## Questions
 - RF70: is the slot-wide deferral guard a decision (then the spec changes) or a shortcut to be
@@ -2733,3 +2740,78 @@ gaps in the tests and in *As built*.
   clause that is not met), RF71 (Medium, spec and tasks ahead of the code, one of them visible in
   the bound goldens), RF72 (Medium, a TypeScript stack overflow beside the fold), RF73 to RF76
   (Low).
+
+## Verification of RF70 to RF76 (2026-12-13 15:10)
+
+**Checked:** the fixes of `906bab7d`, `3d23ead1`, `401008c2`, `dd78fa2a`, `311f981a` and `6a1a8a53`
+against the review at `dc16c4a5`: the TypeScript sources (`flush.ts`, `journal.ts`, `live.ts`,
+`lean.ts`, `engine.ts`, `session.ts`, `lifecycle.ts`), the runner, the new corpus program and its
+scripts, part 11 of *As built*, the delta spec and the tasks.
+**Run:** `node build.mjs` (leaves `dist` as committed); `session-api` (93), `session-scripts`
+(182 of 182), `session-shortcuts`, `session-journal`, `session-meter`, `session-audit`,
+`templates`, `session-static-reads`, `session-bundles`, `render-once`, `corpus` and `session`;
+`cargo test -p nx-ir-runtime --release` and again with `--features metered`, both green;
+`session_stress` with 12 seeds of 80 iterations emitted and replayed in TypeScript (2,100 of
+2,100); `bench/steps.mjs` twice on each of three builds. Mutations and probes were made in a
+scratch worktree and a scratch directory outside the repository; nothing in the tree was changed
+but this file. `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --strict` passes.
+
+- Verified as fixed: 7 (RF70, RF71, RF72, RF73, RF74, RF75, RF76).
+- Reopened: none. RF72 is verified for the case it reported (markup in a descriptor's prop); the
+  same walk still overflows on a handler there, which is RF77.
+- New findings: RF77 (Medium), RF78 (Low).
+- What was asked about the fixes in particular. *RF70, could a marked own computation be skipped,
+  and is the tracking undone rightly:* no case was found by reading or by a build that scans
+  wherever the set answers "none" (the suites and 651,117 replayed stress steps, rollbacks, undos
+  and reloads among them), and the undo's and the copy's parts of the tracking are each held by
+  failing tests when removed. *RF72, does the narrowed walk skip what Rust resolves:* no; Rust
+  enters sequences and records only. It enters too much, not too little (RF77). *RF73:* the
+  recheck runs and catches a wrong creator. *RF75, does the runner hide an engine difference:* no;
+  only the `undo` field of the expected state changed, and whether an undo is left is compared
+  with Rust through the outcome of the next `undoFlush`. *RF74:* the bench numbers are reproduced
+  to within this container's noise.
+- Not part of this loop: RF68 and RF69 are still marked fixed and unverified.
+
+## New Findings Discovered During 2026-12-13 15:10 Verification
+
+### 🔴 Open - RF77 TypeScript still overflows the stack on a descriptor in data whose prop holds a handler
+- **Severity:** Medium
+- **Confidence:** High (run in both runtimes)
+- **Evidence:** RF72's fix keeps the walk of `resolveParentHandlers` out of objects of a class,
+  and its comment and part 11 say a handler is one ("a value of a class of the runtime's (a
+  fragment, a handler)", `runtime/typescript/src/lifecycle.ts:580-583`). A handler is a plain
+  object literal that `evalActionHandler` notes in `madeHandlers`
+  (`runtime/typescript/src/evaluate.ts:1406-1422`), so `isPlainRecord` is true for it and the walk
+  enters its `linked`, `declaration`, `action` and `captured` fields as before. Probe: with
+  `component <Holding content:object /> = { <div>{content}</div> }` and
+  `component <Btn label:string emits { Go { } } /> = { <Command label={label} onTapped=<Btn.Go /> /> }`,
+  a root with state `n` that holds
+  `<Holding content={<Btn label="x" onGo=<State.Update n={n + 1} /> />} />` (and the same one
+  `Holding` deeper) fails `startSession` with `nx-ir-resource-limit`, limit `engine`, "Maximum
+  call stack size exceeded". Rust renders both pages, in `render_once` and in a session (a scratch
+  test beside `ir_session_tests.rs`), since its walk passes `Value::Handler` by
+  (`crates/nx-ir-runtime/src/component.rs:208-250`). With `|| isActionHandler(value)` added to the
+  walk's early return in a scratch build both pages start in TypeScript. Were the walk to end, it
+  would also hand `splitHandlerProperties` a copy that is no handler. This is the defect RF72
+  reported with a handler in the fragment's place, so it was there before the fold and before the
+  fix; it stays in one of D10's kept-slot cases, and part 11's sentence for task 5.7 ("the one
+  `engine` outcome the review found was RF72's endless walk, now fixed") holds for the scripts
+  only. A handler passed to `pick(<Command … onTapped=… />)` and placed is not affected.
+- **Recommendation:** Return a value for which `isActionHandler` holds as it is, before the
+  plain-record test (a function reference is already a class). Correct the comment. Add the page
+  above as a root of `lean-live-tree-cases` beside `Described`, with a tap of the handler, so that
+  both runtimes are held to it.
+
+### 🔴 Open - RF78 `dist/src/session/index.readable.js` was committed, and is already stale
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `906bab7d` adds `runtime/typescript/dist/src/session/index.readable.js` (481,972
+  bytes, 13,855 lines), the unminified guarded bundle that `build.mjs` writes only under
+  `NX_SESSION_READABLE` (`build.mjs:132-139`), used for part 11's CPU profile. It is under `dist`,
+  which the package's `files` publishes. A plain `node build.mjs` does not write it, so nothing
+  keeps it in step: the committed file has no `ownMarked` in it (it was written before the second
+  half of RF70's fix), and building with `NX_SESSION_READABLE=1` at this commit changes it. No
+  test, script or document reads it.
+- **Recommendation:** Remove the file from the tree and ignore it (`.gitignore`, and
+  `!dist/src/session/index.readable.js` in the package's `files` if it is ever to be kept).
+
