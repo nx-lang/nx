@@ -1559,7 +1559,7 @@ the text only; no engine code for D10 exists yet.
 
 ## New Findings Discovered During 2026-12-13 05:13 Verification
 
-### 🟡 Fixed - RF46 The instance depth is checked for every placed fragment, a component's too, and *Building* leaves that check out
+### ✅ Verified - RF46 The instance depth is checked for every placed fragment, a component's too, and *Building* leaves that check out
 - **Severity:** Medium
 - **Confidence:** High on the code; Medium that an implementation following D10 alone gets it wrong
 - **Evidence:** D10, *Building*, gives the order "per placement" as: resolve the target, make the
@@ -1598,8 +1598,9 @@ the text only; no engine code for D10 exists yet.
 - **Self-check:** Checked by the fixer against `place.rs:1232-1287` (`depth`, `instantiate`),
   `place.ts:993-1004`, `component_fragment` (`place.rs:1864`) and `start`, whose body position is
   built with the component slot as owner; not independently verified.
+- **Verification:** The general review's table (*The fixes of RF35 to RF48, as carried over*) checked this against `start` (`place.rs:2370`), `component_fragment` (`:1864`) and `depth(owner, true)` for every end slot kind, and `c1827ab` leaves the text in place: *Building* still starts with the stream lookup and the instance depth check, and the spec scenario "A folded chain at the instance depth limit" stands.
 
-### 🟡 Fixed - RF47 Copying the levels apart does not remove the copy RF40 named
+### ✅ Verified - RF47 Copying the levels apart does not remove the copy RF40 named
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D10, *Copying a written slot*, says a level's write "would copy the instance with
@@ -1630,8 +1631,9 @@ the text only; no engine code for D10 exists yet.
   Owner decision, if wanted: the alternative (accept the copy, 5.11 decides) is named as not taken.
 - **Self-check:** Checked by the fixer against `live.rs:181-200` (`Instance`), `live.rs:716`
   (`get_mut`) and `cloneSlot` (`live.ts:570-590`); not independently verified.
+- **Verification:** The shell over per-part handles is what D10 states for both runtimes, and it holds in Rust as the general review's table says (`get_mut` copies the shell, `Arc::make_mut` the one part). The TypeScript wording this fix used ("as a cell is") was wrong and is replaced under RF52, verified below.
 
-### 🟡 Fixed - RF48 Small inaccuracies the rewrite left or brought
+### ✅ Verified - RF48 Small inaccuracies the rewrite left or brought
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) Identity row (the fix of RF44, 6): "the `Item` of the leaf that placed it, or
@@ -1676,6 +1678,7 @@ the text only; no engine code for D10 exists yet.
   pushes `Item` then `Node` innermost first, so `Node`, `Item`, `Component` outermost first),
   `flush.rs:1721` (`number`), `items.rs:238,283`, `flush.rs:907` and `:1004-1030`, the forcing
   sites in both runtimes, and `build_position` (`lean.rs:103-175`); not independently verified.
+- **Verification:** Checked in the general review's table against `path_within` (`identity.rs:168`) and still so after `c1827ab`: the identity row, the `Held.value` row (now pointing to *Which position a slot answers for*), the fallback paragraph (six forcings in Rust, five in TypeScript, no internal error) and the 128 MiB cycle scenario are in place.
 
 ## Spec review of the general D10
 
@@ -1741,7 +1744,7 @@ a `ScopeRef` stays alive exactly as long as it did.
 
 ### Findings
 
-### 🟡 Fixed - RF49 One slot id now stands for two positions that answer differently, and D10 gives the rule only for a leaf's item
+### ✅ Verified - RF49 One slot id now stands for two positions that answer differently, and D10 gives the rule only for a leaf's item
 - **Severity:** Medium
 - **Confidence:** High on the code; Medium that an implementation following D10 alone moves a value
 - **Evidence:** Today a placement slot and the slot its body makes are two ids, and several
@@ -1799,8 +1802,9 @@ a `ScopeRef` stays alive exactly as long as it did.
   branch of an `if` in a value hole, with one row and with two; and a folded `Items` as a row
   body whose hole a realized list reads.
 - **Fix:** D10 gains *Which position a slot answers for*: position 0 (the outer position) holds level 0, position `k + 1` (level `k`'s body) holds level `k + 1` or the own part, and a table gives, per kind of content (a held level, a leaf-placed level 0, a template instance, a component instance, a block), the `listed` flag, the one value of `block_values`/`block_value`, whether it is a placement (`carry_around`, the leaf match, `fail_item`) and the scope (`frame_of`, `item_of`). Every function that branches on a slot's kind tests a level first and the own part's kind second, and the position each caller asks is fixed (a parent asks position 0; a leaf's `Placed::Component` readers compose level 0's body, position 1; a held position composes the next). The four cases are worked through in the text. The `Held.value` and leaf rows of the table point to it, and the leaf row no longer says a component instance end reads its own body's items (it reads position 1, the instance as a held construction). Requirement: a paragraph that one slot id answers per position as the slot that filled it did. Scenario "A folded slot answers for the position it fills" (a chain `Outer` over `Items` and `Frame` over a stateful `List` with a `for` body placed by a leaf with one row and replaced; `Items` as an `if` branch in a value hole with one and two rows; `Items` as a row body read by a realized list). Task 5.2 lists the readers and the precedence; 5.9 adds the four scripts.
+- **Verification:** The rule is right against both runtimes. `listed_of` (`live.rs:939`; `listedOf`, `live.ts:1138`) gives a held slot its `Held.listed`, which is false for every held construction (`items_of` sets it only for a `Value::Seq`, `place.rs:717`, and a held position's value is one fragment, `lean.rs:125-157`), and a for block its own flag, true for a list or a range (`loop_items`, `eval.rs:1964-1975`). `refs` of `Placed::Component` composes the component's body (`place.rs:918-928`), so position 1 is what a leaf's item reads; `block_refs` passes through a held component without reading `listed` (`place.rs:981`), so only the composed position's flag counts, as the table gives. `block_values` and `block_value` (`items.rs:235`, `:280`; `blockValues`, `blockValue`, `items.ts:132`, `:185`) are reached only through block positions, never for a leaf's item, so "not asked" is right, and a level before the block test gives one value per row. `frame_of` and `item_of` follow the reference's level. `len_of` is not in the list and needs no rule: it gives the same number at every position of a slot. The four worked cases are what the engine writes today. The requirement paragraph and tasks 5.2, 5.8 and 5.9 carry the rule. The scenario and the task 5.9 scripts for it do not quite reach the case and include one placement the rule answers the other way: RF55.
 
-### 🟡 Fixed - RF50 No drop ever sees a reserved slot, and what a walk finds below a level whose body is being built is not stated
+### ✅ Verified - RF50 No drop ever sees a reserved slot, and what a walk finds below a level whose body is being built is not stated
 - **Severity:** Low
 - **Confidence:** High for Rust, Medium for TypeScript (read less)
 - **Evidence:** D10 (*Building*, last paragraph), the requirement ("A build that fails between
@@ -1827,8 +1831,9 @@ a `ScopeRef` stays alive exactly as long as it did.
   the own part is built into the slot, and that the body test holds for a pending body, as it
   does for `PENDING` today. Drop the reserved case from *Dropping* and from task 5.3.
 - **Fix:** D10 *Building*: a new *A pending body* paragraph (a level's body is pending until the next level or the own part is in the slot; the walks' body test holds for it as for `PENDING`; a reserved slot has exactly one pending level), and the drop clause is replaced by what holds: a reserved slot lasts only for the rest of the failing step, the rollback or the snapshot of `guarded`/`realize_seeds` removes it, and no drop, census, flush or reload walk meets one. The requirement says the same (pending body; no walk meets a reserved slot). Task 5.2 states the pending body; 5.3 drops "which a drop handles". *Dropping* had no reserved case to remove.
+- **Verification:** `guarded` puts the tree back from its snapshot (`items.rs:1013-1060`; `items.ts:670`, `:690`), and `PENDING` is what a component names as its body during `start` (`place.rs:2408-2410`) and a parent during `run_held` (`lean.rs:116-124`); `environment_under` pushes the carried entries only where `component.body == Some(below)` (`engine.rs:1998`), so the pending body paragraph says what the walk needs. A level is added where its placement slot was inserted, so a body stops being pending at the same point as today. The requirement, *Building* and tasks 5.2 and 5.3 agree; *Dropping* has no reserved case.
 
-### 🟡 Fixed - RF51 A level index is added to cell, scope and source references with no bound and no encoding
+### ✅ Verified - RF51 A level index is added to cell, scope and source references with no bound and no encoding
 - **Severity:** Low
 - **Confidence:** High on the code
 - **Evidence:** D10 names a level's cells, scopes and sources by "the slot and the level's index".
@@ -1845,8 +1850,9 @@ a `ScopeRef` stays alive exactly as long as it did.
   which is stable because levels are only added while the slot is built. Otherwise give the bit
   layout, the bound it implies for slots and levels, and what happens past it.
 - **Fix:** D10 gains *References to a level*: `ScopeRef.level` (Rust `u16` in the padding, 12 bytes kept; TypeScript a field, `-1` for the own part; compared in `kept_made`/`sameScope`); a new cell kind `Level(slot, n)` (Rust `CellRef::Level(Id, u32)`, still 12 bytes; TypeScript `CellKind.level = 7`, the free kind value, `n` in the 16-bit index field), numbered through the levels (level 0's captures, then each level's prop entries, aliases skipped), each level storing its first number; level computations from `LEVEL = 0x80000` so own part indices stay today's (metered/debug assertion below it); sources as Rust `Source { id, level: u16 }` and TypeScript `slot * 0x10000 + (level + 1)` (exact, below 2^50). Bounds per slot: `0xFFFE` levels, `0x10000` level cells, `0x80000` level computations, the same in both runtimes. Past one: the whole chain is tested before level 0 reserves its slot (everything is known there: the walk, the declarations, the tnodes, level 0's captures); the outer placement keeps its slot (a fourth keep case) and the placement its body makes is tested as a chain of its own, so a kept slot is never an own part. Requirement, census text, open question 10, *Expected gains* (the added bytes), proposal, tasks 5.2, 5.3, 5.8 and a bound scenario with a test-only lowered bound.
+- **Verification:** The encodings fit. Rust: `ScopeRef { id: u32, generation: u32, body: bool }` (`value.rs:99`) is 12 bytes with 3 of padding, so a `u16` after `body` keeps 12; `CellRef` (`live.rs:39`) is a 4-byte tag and at most two `u32`, so `Level(Id, u32)` keeps 12; `Comp.sources` is `Vec<Id>` (`live.rs:104`), so 8 bytes for 4 per source is right. TypeScript: `CellKind` holds 0 to 6 (`live.ts:73`) and the kind is `cell % 8`, so 7 is free and unused; the index field is `% 0x10000` (`live.ts:95`); `compRef` is `slot * 0x100000 + index` with no check anywhere (`journal.ts:29-41`); a slot id below 2^34 keeps the cell packing exact, and `slot * 0x10000 + level + 1` is far below 2^53. `LEVEL = 0x80000` halves nothing a program approaches: an own part's indices are a template's hole computations, its value entries and one held record (`plain.length + entries.length`, `live.ts:1185`), a component's props and one held record, or 1 plus a provide's entries, all fixed by the program text and nowhere near 524,288; the marks are hash maps keyed by the reference (`tables.rs:189-193`), so a sparse index costs nothing, and the order of the indices is not seen (the readers of a written cell are marked or deferred in ascending order, but the flush visits by tree order and a deferred run only adds to a count, `flush.ts:76-90`, `:282-295`). The bound test is decidable where D10 puts it: the walk is static, and a chain built is never longer than its walk. The fourth keep case, the census text, open question 10, the proposal and the scenario with a lowered bound agree. Three things the new text leaves open are RF56 and RF57.
 
-### 🟡 Fixed - RF52 Copying a written slot: the TypeScript account is imprecise, and the shell's own cost is not counted
+### ✅ Verified - RF52 Copying a written slot: the TypeScript account is imprecise, and the shell's own cost is not counted
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) "a level, or the own part, is copied on its first write in the call, as a cell
@@ -1877,8 +1883,9 @@ a `ScopeRef` stays alive exactly as long as it did.
   Add the shell's bytes per slot to task 5.11's report for both apps. Say in task 5.7 that the
   copy probes may be re-pinned. Answer open question 9 per runtime (below).
 - **Fix:** *Copying a written slot* rewritten for TypeScript: today's barrier is the slot's (`writable`, `cloneSlot` copies cells with the slot; a cell has no generation); folded, each level and each instance's or component instance's own part has a `generation`, `writableLevel(id, k)` and `writableOwn(id)` make the shell writable and then copy the part, a cell is copied with the part that holds it, every write site moves to the part barriers, a block's own part stays the spread, the `session-api.test.mjs` lint is extended to the part barriers and counts their copies, and the metered build freezes a snapshot's parts so a skipped barrier throws. A new paragraph counts the shell's own bytes per runtime (inline app too) and says the copy probes (`Copies.slot_pages`, `slotCopy`, `pageCopy`) may be pinned again. Open question 9 answered per runtime. Tasks: 5.8 (part generations, barriers, lint, frozen parts), 5.11 (shell bytes per slot, both apps, both runtimes), 5.7 (copy probes re-pinned with reasons).
+- **Verification:** The TypeScript account is now the code's: `writable` is the one barrier and compares the slot's `generation` (`live.ts:903-915`), `cloneSlot` copies cells, `made`, `plain`, `holes` and `entries` with the slot (`live.ts:570-590`), and a cell write goes through `writable(id)` (`#cellW`, `live.ts:1027-1035`). Part generations are sound with `snapshot` and `restore`: a snapshot is a fork with a generation of its own and the tree goes on under a new one (`live.ts:690-697`), so a part the snapshot keeps is never the tree's generation again, before or after a `restore` (`:703-706`). That also makes the frozen parts of the metered build safe: a frozen part is always copied before it is written. The lint that exists is as the fix says (`session-api.test.mjs:980-1021`). The shell's bytes, the copy probes and open question 9 per runtime are in D10 and in tasks 5.7, 5.8 and 5.11; `Kind` boxes `Block`, `Instance` and `Component` (`live.rs:435-442`).
 
-### 🟡 Fixed - RF53 The lists that name every component by path must list levels, and nothing says so
+### ✅ Verified - RF53 The lists that name every component by path must list levels, and nothing says so
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `states` (`identity.rs:286`; `identity.ts:282`) walks every slot id and takes the
@@ -1893,8 +1900,9 @@ a `ScopeRef` stays alive exactly as long as it did.
   task 5.5: every enumeration of component instances by path lists each level as an entry with no
   state, at the place in tree order its placement slot had.
 - **Fix:** D10 *Journal, undo and reload* gains a bullet: `states`, `reload_states`/`reloadStates` and the rebuild model's seed map list each level as an entry with no state, outermost first, at the place in tree order its placement slot had, then a component instance own part, so the identity goldens (`"Cards#0/Card#0", []`) and reload entries are unchanged. Requirement sentence, scenario "Enumerations by path list every level", task 5.5 and a 5.9 script.
+- **Verification:** `states` (`identity.rs:286-301`; `identity.ts:282`) takes every component slot and gives a map by path, `reload_states` (`identity.rs:497`; `reloadStates`, `identity.ts:369`) walks the tree in order, and the rebuild's seeds are built from the states (`reload.ts:388-394`). The identity golden holds `Cards#0/Card#0` entries with no state. The bullet in *Journal, undo and reload*, the requirement sentence, the scenario and tasks 5.5 and 5.9 say what is needed. (For `states` the order is no part of the result, since it is a map; that is harmless.)
 
-### 🟡 Fixed - RF54 Small inaccuracies in the scenarios and tasks
+### ✅ Verified - RF54 Small inaccuracies in the scenarios and tasks
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) "A provide's change around a folded placement marks only its own level" ends:
@@ -1918,6 +1926,7 @@ a `ScopeRef` stays alive exactly as long as it did.
   it is marked as a reader, not as a capturer; or drop the line. (2) Say the census keys are
   excepted, and make the fold-off comparison a required step. (3), (4) Reword.
 - **Fix:** (1) The provide scenario's last line now uses a folded `Dark` whose `if` condition reads `env.colorMode`: marked as a reader of the changed entry, never to run for having captured (a block's own computation has around 0 at its level); task 5.9's line changed to match. (2) Task 5.9 makes the comparison required and fixes its order: the new scripts and goldens are written at the commit of 5.1 with the unfolded engine (task 5.1 says so too), and after the fold only their `census` keys are edited by hand; the lowered-bound script is compared with the bound off, census keys excepted. (3) D10's *An empty body* now says first that it is a body node that makes no item, not a declaration with no body (which fails with `nx-ir-component` in `new_component`). (4) The scenario is retitled "A body that names an abstract component fails where it failed".
+- **Verification:** (1) The `Dark` line is right: the condition reads `env.colorMode`, so it is a reader of the changed entry, and a block's own computation captures nothing and has around 0. Both marks end in one run of the condition, so a script sees the same counts either way; the line pins the mark, which only a unit test of the marks can show. (2) Task 5.9 now requires the comparison and fixes its order (goldens at the commit of 5.1 with the unfolded engine, then only `census` keys by hand), and 5.1 says so. (3) *An empty body* is told from a declaration with no body, which fails in `new_component` (`place.rs:1813-1818`). (4) The scenario's title and body agree.
 
 ### The open questions
 
@@ -1948,3 +1957,118 @@ a `ScopeRef` stays alive exactly as long as it did.
 - RF53 (Low) `states`, `reload_states` and the seed map must list levels as entries.
 - RF54 (Low) The `Maybe` line of the provide scenario, the fold-off check of task 5.9, and two
   wordings.
+
+## Verification of RF49 to RF54 (2026-12-13 06:27)
+
+**Checked:** the fixes of `c1827ab` in `design.md` D10 (*Which position a slot answers for*,
+*References to a level*, *A pending body*, *Copying a written slot*, the new bullet of *Journal,
+undo and reload*, the fourth keep case, open questions 9 and 10, *Expected gains*), the
+`reactive-runtime` delta (the requirement's new paragraphs and the scenarios added or changed),
+`tasks.md` section 5 and the proposal's paragraph. Each claim about the engine was read against
+the Rust session (`live.rs`, `items.rs`, `place.rs`, `lean.rs`, `flush.rs`, `engine.rs`,
+`tables.rs`, `identity.rs`, `value.rs`, `eval.rs`) and the TypeScript session (`live.ts`,
+`journal.ts`, `items.ts`, `flush.ts`, `place.ts`, `identity.ts`, `reload.ts`,
+`session-api.test.mjs`). `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --strict`
+passes. Nothing was built or run beyond that, and nothing was changed in the tree but this file.
+
+- Verified as fixed: 6 (RF49, RF50, RF51, RF52, RF53, RF54).
+- Also closed: RF46, RF47 and RF48, which the general review had checked as carried over and
+  which `c1827ab` leaves in place (RF47's TypeScript wording is replaced under RF52).
+- Reopened: none.
+- New findings: RF55 (Low), RF56 (Low), RF57 (Low). None blocks section 5; RF55 should be
+  settled before the scripts of task 5.9 are written at the commit of 5.1, since their goldens
+  come from the unfolded engine and a script that misses the case passes without showing it.
+- Not part of this loop: RF34 (engine and corpus, fixed in `ef04fd9`) is still to be verified.
+
+## New Findings Discovered During 2026-12-13 06:27 Verification
+
+### 🔴 Open - RF55 The scenario and scripts for RF49 include a placement the rule answers the other way, and do not say which item is the placement
+- **Severity:** Low
+- **Confidence:** High on the code
+- **Evidence:** The scenario "A folded slot answers for the position it fills" reads: `Items`,
+  `Outer` and `Frame` "are each placed by a leaf … with one row, and the leaf's item is then
+  replaced by another item", and "each replacement SHALL write … the placement's one node as the
+  item and not a list of one node". Two things are off.
+  1. *`Items` alone is among "each".* For `Outer` over `Items` and for `Frame` over a stateful
+     component the composed position is held, `listed` false, and one row is the node. For
+     `Items` placed alone by a leaf, `refs` composes the for block itself (`place.rs:918-928`,
+     `:1020-1028`), whose `listed` is true for a list (`eval.rs:1973`), so one row is a list of
+     one node today. D10's worked text says exactly that ("a leaf that placed `Items` alone reads
+     position 1, which is the for block, whose own `listed` (true) is what it read"). Read as
+     written, the scenario requires the opposite for `Items`. The fix note in RF49 names only the
+     two chains, so the sentence is meant for two placements and lists three.
+  2. *Which item replaces which.* The value of a `LIST_SET` is `refs` of the item that comes in
+     (`Change::Set { value: self.refs(&placed) }`, `flush.rs:1107-1110`; a new leaf's value is
+     flattened by `block_refs` and never reads the placement's `listed`). So the case is reached
+     only when the folded placement is the item that replaces another item of one node. "The
+     leaf's item is then replaced by another item" reads as the placement going out, and then
+     the op holds the other item's value and nothing of RF49 is shown. Task 5.9 has the same
+     words ("placed by a leaf whose item is then replaced by another item"). "A value hole that
+     holds the placement" also reads as a hole whose node is the construction, which is a held
+     position and no leaf; a leaf places a fragment that arrives as a value (a prop, a binding,
+     an item of a list).
+
+  Since task 5.9 takes these goldens from the unfolded engine, a script that follows the words
+  passes before and after the fold and pins nothing. My recommendation in RF49 had the same
+  loose wording.
+- **Recommendation:** In the scenario and in task 5.9: the fragment reaches the hole as a value;
+  the leaf first holds some other item of one node, and the item that replaces it is the folded
+  placement with one row (or a second placement of the same component from another site, so that
+  it is not kept); the op's value is the node for `Outer` over `Items` and for `Frame` over the
+  stateful component. Either leave `Items` alone out of that sentence or give it as the contrast:
+  its value there is a list of one node, as with the placement slot. The other reader of `refs`,
+  a data record's field that holds the placement (`create`, `place.rs:1044`), would make a second
+  script that needs no replacement.
+
+### 🔴 Open - RF56 A slot's computations are now two index ranges, and `computations(id)` is a count that two loops trust
+- **Severity:** Low
+- **Confidence:** High on the code
+- **Evidence:** *References to a level* numbers a level's computations from `LEVEL = 0x80000`
+  and the own part's from 0, and says "`computations()` and the marks still list the levels'
+  first, then the own part's". `computations(id)` returns a count (`live.rs:1129`;
+  `live.ts:1182`), and its callers loop `0..count`: `Marks::holds` and `clear_slot`
+  (`tables.rs:213-217`, `:795-803`) and the two loops of `journal.ts` (`:473`, `:658`). With the
+  count as it is, neither loop reaches an index from `LEVEL` up. `clear_slot` is the one that
+  matters: it clears the marks of a slot about to be freed "so that a slot that takes the id
+  later inherits nothing", and a level's mark left behind would be taken by the next slot with
+  that id and a level, as a run nobody asked for. *Flushing* still says the marks "index the
+  levels' computations and then the own part's in that order", which was written when the
+  indices were contiguous and now reads against "the index is a name, not the order". Nothing
+  observable depends on the order of the indices (the verification of RF51), so this is only
+  about enumerating them.
+- **Recommendation:** Say in *References to a level* that a slot's computations are enumerated
+  as two ranges (the levels' from `LEVEL`, by the level count each level stores, then the own
+  part's from 0), name `Marks::holds`, `clear_slot` and the TypeScript loops in tasks 5.4 and
+  5.8, and reword the sentence of *Flushing* to "list" for "index". A script in task 5.9 that
+  frees a folded slot with a marked level computation and places another folded slot in the same
+  call would show a mark left behind.
+
+### 🔴 Open - RF57 Small points in the new text
+- **Severity:** Low
+- **Confidence:** High for (1) to (3), Medium for (4)
+- **Evidence:** (1) The requirement's keep sentence now ends "…and the test SHALL never be made
+  inside a chain. The placement their body makes SHALL fold or not by its own declaration."
+  "Their" was the root's and the descriptor's and now follows the bound case, for which the
+  sentence before says something else (tested again as a chain, so not by its declaration
+  alone). D10's *Which placements fold* still opens "Every expanded placement made from a
+  fragment … folds, except a placement of a declaration on a cycle", three lines above the list
+  of four cases. (2) The bound test is made for every placement of a folding declaration, the
+  1,000 rows of `RowView` among them, and D10 says only that the chain "is known" there. All of
+  it but level 0's part is fixed per declaration; if the sums of a declaration's suffix (levels,
+  prop entries, computations of the body constructions) are not stored with its fold, the test
+  walks the chain once per row. Task 5.3 does not say where the sums come from. (3) An own part
+  with `LEVEL` computations or more is caught by an assertion of the metered build and a debug
+  assertion in Rust only. Rust's index is a `u32` today, so this is a new bound there, and in a
+  release build passing it would name a level's computation with no error. An own part's count
+  is fixed by the program (a template's holes and entries, a declaration's props, a provide's
+  entries), so it can be refused once, when the program is prepared, in every build. No program
+  comes near it. (4) TypeScript's packed source, `slot * 0x10000 + (level + 1)`, is no small
+  integer from slot 16,384 on in Chromium (31-bit), where a bare slot id is one up to 2^30. A
+  `sources` list then holds doubles, 8 bytes an element for 4. `compRef` and `cellRef` have long
+  been past that range, and the jfb pages of 1,000 rows stay below it, so the heap gate is not
+  touched; *Expected gains* counts Rust's 4 bytes per source and nothing for TypeScript.
+- **Recommendation:** (1) Reword both sentences: the placement a kept slot's body makes folds by
+  its own declaration and its own bound test. (2) Say in D10 and task 5.3 that the per-declaration
+  sums are computed with the fold, so the test at a placement is a few additions. (3) Check the
+  own part's bound when the program is prepared, or say why an assertion is enough. (4) Add the
+  sources of the larger pages to task 5.11's report, or note the cost in *Expected gains*.
