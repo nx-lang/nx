@@ -63,7 +63,12 @@ from the image; a declaration on a cycle of bodies (a self-construction, `A` and
 other) keeps its slot, and so do a stateless root and a descriptor in data, which have no
 fragment. Each level stays an environment source of its own, standing where its placement slot
 stood, so a change around it marks what it marked as a slot; a level stays with its slot when a
-block's content changes, and a reload treats it as a path step only. The `RowView` row becomes two
+block's content changes, and a reload treats it as a path step only. One slot id then stands for
+the outer position and for each level's body, and every reader answers for the position it asks
+about as the slot that held it answered, so no value or `listed` flag moves; every list of
+components by path still lists each level. A level is named within the widths the references have
+today, and a chain that would pass a per-slot bound (none in the corpus) keeps its outer slot. The
+`RowView` row becomes two
 slots, like the inline row, and every other stateless placement in an app loses its slot too.
 Owners, emits, effects, reload paths and reports, identity paths, component depth and every fuel
 and meter count are unchanged (outcomes decided by the host's `maxStackBytes` excepted), so no

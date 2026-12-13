@@ -88,6 +88,8 @@
 - [ ] 5.1 Before any engine change, record the baseline: run every session script, render-once
       record and identity golden in both runtimes, and save a stress emit
       (`NX_SESSION_STRESS_EMIT`) and the review's differential traces at the commit before the fold.
+      Write the new session scripts of 5.9 and their goldens there too, with the unfolded engine,
+      so that the fold is checked against them (5.9).
 - [ ] 5.2 Rust `live.rs`: every slot that can hold levels (a block, a template instance, a component
       instance) is a shell over two kinds of handle: the list of its levels, outermost first, each
       level behind its own `Arc`, and its *own part* behind one (the instance's `made`, `plain`,
@@ -100,18 +102,29 @@
       carried `$env`, the emit table, the alias source list, prop entries (value, readers and
       computation record in one; no entry for an alias), its own watcher set, and the held record
       of the position that holds it when that position is held (the shared empty one when it read
-      and captured nothing). `ScopeRef` and `CellRef` name a level's scopes and cells; a component
-      instance's own cells name the slot with no level. An environment source in `Comp.sources` is
+      and captured nothing). References name a level as D10's *References to a level* gives:
+      `ScopeRef` gains a `level: u16` (`u16::MAX` for the own part) in its padding, a level's
+      captures and prop entries are `CellRef::Level(Id, u32)` numbered through the slot's levels
+      (level 0's captures, then each level's prop entries, aliases skipped; each level stores its
+      first number), a level's computations take indices from `LEVEL = 0x80000`, and
+      `Comp.sources` holds `Source { id, level }`; a component instance's own cells name the slot
+      with no level, and an own part's computation indices are today's (debug-assert they stay
+      below `LEVEL`). An environment source in `Comp.sources` is
       a slot or a level, and `sources_of` walks the levels as the slots they replace, between the
       own part and the slot's parent, for each own part (D10, *Environment sources and watchers*:
       an instance's and a component instance's own computations start at the slot, a block's own
       computation and a provide block's overrides at the innermost level, a held record above its
       position, the layers closed at a data instance, `whole` under a realized item). The kept
       fragment is rebuilt from level 0's or a derived `Made` where it is read (call depth 0, no
-      `deferred`). A leaf holds a folded placement by its own part: `Placed::Instance` for a
-      template instance, `Placed::Component` for a component instance and for a block, whose items
-      `placed_len`, `refs`, `refs_into`, the offset walk and `again_block` read from the block
-      itself.
+      `deferred`). A leaf holds a folded placement as `Placed::Instance` when the own part is a
+      template instance and as `Placed::Component` otherwise. Every reader that takes a slot and
+      branches on its kind answers for the position it is asked about, a level first and the own
+      part's kind second (D10, *Which position a slot answers for*): `listed_of`, `block_values`,
+      `block_value`, `frame_of`, `item_of`, `fail_item`, `compose`, and `placed_len`, `refs`,
+      `refs_into`, the offset walk and `again_block` of a `Placed::Component`, which read the
+      content of level 0's body position (level 1, or the own part: a block itself, a component
+      instance as a held construction). A level's body is pending until the next level or the own
+      part is in the slot, and the walks' body test holds for it as for `PENDING`.
 - [ ] 5.3 Rust `place.rs` and `lean.rs`: compute each declaration's fold once from the linked image
       (folds, or keeps its slot on a cycle: the walk follows only bodies held directly that
       construct a stateless authored component with a body, with a visited set; an unresolved,
@@ -128,8 +141,13 @@
       `fill`, an if, for, sequence, provide or leaf block (an empty body's block, and the fallback
       leaf, included). `depth` counts every level of a slot as a component step and a component
       instance own part as one more, and counts a slot as an instance only when its own part is a
-      template instance (a reserved slot counts as none). A build that fails between levels, or
-      before the own part, leaves a reserved slot, which a drop handles.
+      template instance (a reserved slot counts as none). Before level 0 reserves its slot, test
+      the chain against the per-slot bounds (`0xFFFE` levels, `0x10000` level cells, `0x80000`
+      level computations, from the walk, the declarations, the tnodes and level 0's captures); a
+      chain past one keeps the outer placement's slot and tests the placement its body makes as a
+      chain of its own. A build that fails between levels, or before the own part, leaves a
+      reserved slot only until the rollback or the caught failure's snapshot removes it; no drop
+      has a case for one.
 - [ ] 5.4 Rust `flush.rs` and `tables.rs`: run a slot's computations in the order of the slots they
       replace (each level's held record and computations, then the own part's in today's order:
       `rerun`'s for an instance or a component instance, `rerun_block`'s for a block), including
@@ -153,7 +171,10 @@
       `Instance`, `Component`, or a block's `Node` alone); `creator_of`, `enclosing_instance` and
       `Build.placed` take a slot and a level; one reload step per level, then the component
       instance own part's, with the walk treating each level as an enclosing instance in turn and
-      a level as a path step only (state is the component instance's).
+      a level as a path step only (state is the component instance's). `states`, `reload_states`
+      and the rebuild model's seed map, built from `states`, list each level as an entry with no
+      state, outermost first, at the place in tree order its placement slot had, then the own part
+      when it is a component instance (D10, *Journal, undo and reload*; review RF53).
 - [ ] 5.6 Census: a `folded` count in Rust's `Census` and TypeScript's `censusOf`. `placements` and
       `slots()` count slots only, and `held` counts held positions. Edit by hand the `census` keys
       of the `lean-live-tree` scripts by the fold and nothing else: `placements` and `slots` fall
@@ -168,15 +189,29 @@
       `NX_COMPARE_WITHOUT_COUNTS=1` and then whole, with no `NX_UPDATE_CORPUS`. `golden_moves.rs`
       reports no move, the identity goldens under `specs/value-stream/identity/` match, and `git
       status` shows no file changed but the census keys of 5.6. A move is a D10 question for the
-      owner, not a rewrite. List in *As built* every script and probe that reaches
+      owner, not a rewrite. The test-only copy probes (`Copies.slot_pages` in Rust, `slotCopy` and
+      `pageCopy` in TypeScript) are no golden count: they move with the slot ids and the part
+      copies and may be pinned again, each with its reason in *As built*. List in *As built* every
+      script and probe that reaches
       `maxStackBytes` (`tree`, `statefulTree`, `session-audit/main.nx--Linked.nesting`, and any
       other that names it) with what each does after the fold.
 - [ ] 5.8 TypeScript `live.ts`, `place.ts`, `lean.ts`, `flush.ts`, `engine.ts`, `identity.ts`,
       `dispatch.ts`, `items.ts` and `reload.ts`: the same model as 5.2 to 5.6 for every end slot
-      kind, including levels as environment sources (`aroundUnder`, watchers), `cloneSlot` copying
-      the shell and the level list shallowly, and a level or the own part on its first write in the
-      call (a block's own part stays the spread it is today), `depthOf` counting levels and own
-      parts as 5.3 does, and the metered `dump`'s levels. `heldFragment`, `exactProp` and part C3's
+      kind, including levels as environment sources (`aroundUnder`, watchers, a source packed as
+      `slot * 0x10000 + (level + 1)`), `ScopeRef.level` (`-1` for the own part, compared in
+      `sameScope`), `CellKind.level = 7` with `n` in the 16-bit index field, a level's
+      computations from `0x80000` in `compRef`, the positions of D10's *Which position a slot
+      answers for* in `listedOf`, `blockValues` and the leaf readers, the per-slot bounds, and a
+      test-only switch that lowers them for the bound scenario. Copying per part (D10, *Copying a
+      written slot*): a `generation` on each level and on each instance's and component instance's
+      own part; `cloneSlot` copying the shell and the level list shallowly; `writableLevel(id, k)`
+      and `writableOwn(id)` as the only ways to write a part, making the shell writable and then
+      copying the part when its generation is not the tree's, with every site that wrote through
+      `writableInstance(id)` or after `writable(id)` moved to them (a block's own part stays the
+      spread it is today); the lint of `session-api.test.mjs` extended so these barriers are the
+      only ways in and count their copies; and the metered build freezing the parts a snapshot
+      keeps, so that a write past a barrier throws. `depthOf` counting levels and own parts as 5.3
+      does, and the metered `dump`'s levels. `heldFragment`, `exactProp` and part C3's
       deferral reach levels: the level's case of `runsToSame` reads the level's entry directly and
       costs what `entryRunsToSame` does, with no `propsOf` lookup per reader.
       `session-shortcuts.test.mjs` still compares every held fragment, derived `Made` and exact
@@ -203,7 +238,8 @@
       instance placed in a hole of the `td` fails there); a folded placement held as a provide's
       body whose override changes, whose `tr` makes a handler and places a stateless component
       from its template (only the level's own computations run; nothing carried to the template's
-      component), and the same with an `if` body (the condition checked, not run); a folded
+      component), and the same with a folded `Dark` whose `if` condition reads `env.colorMode` (the
+      condition marked as a reader of the changed entry, never as a capturer); a folded
       placement an element's template places, whose instance's around changes (`carry_around`),
       once with an instance end and once with a block end; a stamped fragment of a folded
       component passed as content and placed under another provide; a folded placement whose props
@@ -212,9 +248,23 @@
       unchanged); a stateless component that gains state, and one that loses it, across a reload,
       with element and `if` bodies; a folded placement as the body of a realized item and as an
       item of a realized list, with an instance end and a for block end; a stateless root and a
-      descriptor in data whose bodies are elements (slots kept). Write their goldens from Rust
-      once (`NX_UPDATE_CORPUS=1`), then check that they are the same with the fold switched off (a
-      test only switch, or the commit of 5.1).
+      descriptor in data whose bodies are elements (slots kept). For the positions one slot answers
+      for (D10, *Which position a slot answers for*; review RF49), each with one row and then
+      replaced: a chain of two (`Outer` over `Items`) that ends at a `for` with one row, placed by
+      a leaf whose item is then replaced by another item; a folded `Frame` over a stateful
+      component whose body is a `for` with one row, placed and replaced the same way; a folded
+      `Items` held as the branch of an `if` in a value hole, with one row and with two; and a
+      folded `Items` as a row body whose hole a realized list reads. Also the per-slot bound with
+      the test-only lowered bound (the outer placement keeps its slot, the inner folds), and the
+      states and reload states of a folded `Cards` over a folded `Card` (an entry per level).
+      Writing the goldens is required to show that the fold moves nothing, and is done in this
+      order: write each new script and its goldens at the commit of 5.1, with the unfolded engine
+      (`NX_UPDATE_CORPUS=1`, from Rust once), commit them, and then, after the fold, run them with
+      no `NX_UPDATE_CORPUS` and edit by hand only their `census` keys (`slots`, `placements`,
+      `folded`, as 5.6 does). Any other difference is a move under 5.7. Under the general rule this
+      comparison is the only evidence for the new end kinds, so it is not optional. A script that
+      needs the fold to exist (the lowered bound) is written after the fold and compared with the
+      same script with the bound off, census keys excepted.
 - [ ] 5.10 Stress: the Rust stress test and its TypeScript replay with reloads, and the nightly
       thorough run, all pass. The stress roots gain one folded chain under a provide, one inside a
       realized item, one level on an if block whose branch switches and one on a stateful
@@ -223,7 +273,9 @@
 - [ ] 5.11 Bench: `runtime/typescript/bench/steps.mjs` before and after the fold, inline and
       `RowView`, warm and cold tier, heap and census, with bytes per row by part as part 7's third
       finding gave them, and the jfb harness in Chromium for `nx-sink` and `nx-sink-rowview`,
-      recorded in *As built* against D10's expected gains. Two pages of 1,000 rows for the general
+      recorded in *As built* against D10's expected gains, and the shell's own bytes per slot
+      (D10, *Copying a written slot*; review RF52) in both runtimes, before and after, for the
+      inline app as well as `RowView`. Two pages of 1,000 rows for the general
       rule in `steps.mjs` (Node only, not gates): rows of a stateless component over an external
       component, and rows of a stateless component whose body is an `if`, create and heap before
       and after. A selection and an update of every row's prop, and a flush that rewrites many

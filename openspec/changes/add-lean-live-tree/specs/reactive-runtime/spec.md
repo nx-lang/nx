@@ -82,8 +82,12 @@ be known before any prop of the placement runs. A target that fails SHALL fail w
 a placement slot, when its construction is placed.
 
 An expanded placement SHALL keep its slot only when its declaration does not fold, when it is a
-stateless root entrypoint, or when it is a descriptor in data, since the last two are made from no
-fragment. The placement their body makes SHALL fold or not by its own declaration. A component that
+stateless root entrypoint, when it is a descriptor in data, since those two are made from no
+fragment, or when it is the outer placement of a chain that would take its slot past a per-slot bound on
+the references that name a level: more than `0xFFFE` levels, `0x10000` level cells or `0x80000`
+level computations. Both runtimes SHALL apply the same bounds, decided for the whole chain before
+its slot is reserved; the placement the kept slot's body makes SHALL be tested again as the outer
+placement of its own chain, and the test SHALL never be made inside a chain. The placement their body makes SHALL fold or not by its own declaration. A component that
 declares state SHALL never be folded.
 
 A folded placement SHALL be no slot of the live tree. It SHALL be a *level* of the slot that the
@@ -109,7 +113,10 @@ A level SHALL hold everything "A stateless component is expanded where it is pla
 expanded placement: its component's identity, its fragment's creating scope, captures, stamps and
 around, its carried `$env` entries, its props and alias sources, its emit table, and, when its
 outer position or the body position above it holds it directly, that held position's watch of the
-provide scopes around it. The outermost level SHALL keep its fragment's `Made`. Every other level,
+provide scopes around it. The outermost level SHALL keep its fragment's `Made`. A level's scopes,
+cells, computations and environment source SHALL be named by its slot and its index on the slot,
+within the width each reference has today, and no reference to a level SHALL name a cell, scope,
+computation or source of the slot's own part. Every other level,
 and an own part that is a template instance of an element or external component or a component
 instance, SHALL have the creating scope of the level above's body, with no captures, no stamps and
 an empty around, as a component's body position gives today. An own part that is a template
@@ -142,9 +149,28 @@ count the instances above the chain's outer position: a slot SHALL count as one 
 its own part is a template instance, so a slot that holds levels and no own part yet SHALL count as
 none for the checks of its own levels and own part, and a slot SHALL count as its own part for
 what is placed under it. Each held position, a level's body position that holds a construction
-among them, SHALL count the one live item its leaf held. A build that fails between levels SHALL
-leave a slot with levels and no own part, which a drop SHALL handle. Dropping the end slot SHALL
-drop its levels, in the order in which the placement slots and the own part's slot were dropped.
+among them, SHALL count the one live item its leaf held. While a level's body is built, until the
+next level is added or the own part is built into the slot, that body SHALL be pending, and a
+computation that reads the environment at a pending body SHALL read what it read at a component
+whose body was pending. A build that fails between levels SHALL leave a slot with levels and no
+own part only for the rest of the failing step: the rollback of the call, or the snapshot that
+undoes a caught failure, SHALL remove it, and no drop, census, flush or reload walk SHALL meet
+one. Dropping the end slot SHALL drop its levels, in the order in which the placement slots and the
+own part's slot were dropped.
+
+One slot id SHALL answer for each position it fills as the slot that filled that position answered
+before folded placements. Asked as the content of its outer position (by its parent block, row,
+root or realized item, by a hole's values, or by a realized list), a folded slot SHALL answer as
+its outermost level: the `listed` flag of that held position (or the flag of a placement a leaf
+placed), the outermost level's fragment as its one value, and a placement. Asked as the content of
+a level's body position (a leaf's item composing the outermost level's body, or a held position
+composing the next), it SHALL answer as the next level when there is one, and otherwise as the own
+part: a template or component instance as a held construction, and a block as the block itself.
+No value, `listed` flag, item count or op SHALL differ from the placement slots'.
+
+Every enumeration of component instances by identity path (the states a runtime reports, the
+reload states and the rebuild's seed map) SHALL list each level as an entry with no state, at the
+place in tree order its placement slot had.
 
 Folding SHALL change no batch, value, diagnostic, handler token, dispatch result, effect, stale
 report, live item count, identity path, reload path, reload report, fuel count or meter count,
@@ -280,7 +306,7 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   count as no instance for their checks, and a template instance placed in a hole of the `td`
   SHALL fail naming `maxInstanceDepth` as it did before folded placements
 
-#### Scenario: A body that names a bodyless component fails where it failed
+#### Scenario: A body that names an abstract component fails where it failed
 - **WHEN** a stateless `Shell` whose body is `<Missing />` is placed, and `Missing` is abstract
 - **THEN** `Shell` SHALL fold, its prop runs and `component` event SHALL be charged, and the call
   SHALL then fail with `nx-ir-component` at the event at which it failed before folded placements,
@@ -301,8 +327,10 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   the `tr` that make a handler or a fragment
 - **AND** the `Tag` placed by the `tr`'s template SHALL be carried no new around, and the batch,
   the fuel and the meter counts SHALL be those of the placement slot
-- **AND** with `Maybe` in place of `RowView`, its if block's condition SHALL be checked and not run,
-  as it was below the placement slot
+- **AND** with a folded `Dark`, whose body is `if env.colorMode == "dark" { <b>x</b> }`, in place
+  of `RowView`, the if block's condition SHALL be marked as a reader of the changed `env.colorMode`
+  entry, and SHALL NOT be marked to run for having captured the override, since a block's own
+  computation has around 0 at its level, as it was below the placement slot
 
 #### Scenario: A held fragment of a folded component placed under another provide
 - **WHEN** a fragment of a folded `Pill`, stamped `env.locale="fr-FR"`, is passed as content and
@@ -316,6 +344,34 @@ structure census SHALL count a folded placement as `folded`, and not among its s
   list
 - **THEN** the item's fragment, rebuilt from the outermost level, SHALL be the one the placement
   slot kept, and the realized items, batches and counts SHALL be those of the placement slot
+
+#### Scenario: A folded slot answers for the position it fills
+- **WHEN** `component <Items items:string[] /> = { for item in items { <li>{item}</li> } }`,
+  `component <Outer items:string[] /> = <Items items={items} />`, and a stateless `Frame` whose
+  body is a stateful `List` whose body is a `for`, are each placed by a leaf (a value hole that
+  holds the placement) with one row, and the leaf's item is then replaced by another item
+- **THEN** each replacement SHALL write the op the placement slots wrote: one item replaced by
+  one, with the placement's one node as the item and not a list of one node
+- **AND** with `if c { <Items items={xs} /> }` in a value hole, the if block SHALL read its
+  branch's `listed` from the outermost level's held position, and the batches with one row and
+  with two rows SHALL be those the placement slot wrote
+- **AND** with `<Items … />` as the row body of a `for` whose hole a realized list reads, the
+  realized list SHALL read one value per row, the `Items` fragment, and its items, keys and count
+  SHALL be those it read with `Items` as a placement slot
+
+#### Scenario: A level past a per-slot bound keeps its slot
+- **WHEN** a test-only build lowers the bound on levels per slot to one, and a chain of two
+  stateless components that folds into one `td` is placed
+- **THEN** in both runtimes the outer placement SHALL keep its slot and the inner SHALL be the one
+  level on the `td` instance, the census SHALL count one in `placements` and one in `folded`, and
+  the batch, the identity path of the `td` and every count SHALL be those of the unbounded build
+
+#### Scenario: Enumerations by path list every level
+- **WHEN** a page places a folded `Cards` whose body places a folded `Card` over an external
+  `Panel`, and the session's states are read and the program reloaded
+- **THEN** the states SHALL hold `"Cards#0/Card#0"` with no state, under the same key as with
+  `Card` as a placement slot, and the reload states and the rebuild's seed map SHALL hold an entry
+  for each level at the place in tree order its placement slot had
 
 #### Scenario: A folded placement evaluated whole
 - **WHEN** a folded `Label` is placed with a construction whose tnode is evaluated whole (a

@@ -288,13 +288,17 @@ schema, and store it beside the declaration (Rust in the linked module's statics
 `engine.statics`).
 
 A placement **keeps its slot** (it is an expanded placement as D3 defines, with its body held or in
-a block) in three cases only:
+a block) in four cases only:
 
 - its declaration keeps its slot (a cycle, above);
 - it is a stateless root entrypoint: its props are the host's arguments, written through
   `CellRef::Prop` by `set_arguments`, and `root_value` and `reset` tell it by a component slot
   with no `held`;
-- it is a descriptor in data: its props are fixed cells and its `$env` entries are `carried`.
+- it is a descriptor in data: its props are fixed cells and its `$env` entries are `carried`;
+- it is the outer placement of a chain that would pass one of the per-slot bounds of *References to
+  a level* (below): more levels on one slot, more level cells or more level computations than the
+  references can name. No program in the corpus comes near them; the rule exists so that no
+  reference is ever ambiguous.
 
 The root and a descriptor have no fragment and no `Made`, so a level's `Made`, the fragment rebuilt
 from it and the leaf match would each need a rule of their own, for two placements per tree at
@@ -322,7 +326,10 @@ inserted as a slot of its own:
 | any other node: a call, a read, text, a record built whole | a leaf block | not held |
 | an empty body | the block its node makes, with no items | not held |
 
-*An empty body* (decision). An empty body is a node like any other: an empty `array` makes a
+*An empty body* (decision). An empty body is a body node that makes no item. It is not a
+declaration with no body: placing one of those fails with `nx-ir-component` (`new_component`,
+`place.rs`), folded or not, before any level is added for it. An empty body is a node like any
+other: an empty `array` makes a
 sequence block with no elements, and an empty value makes a leaf with no items. The level stands on
 that block. The block writes nothing, counts no live item and is charged its own hole run, as the
 placement slot's body block was. Keeping a slot for an empty body was considered and not taken: the
@@ -368,20 +375,72 @@ placement except the slot:
 | component identity (module, declaration, name, `ns`) | `Component.module`, `index`, `name`, `ns` | the level. It names the `component` event's site, a handler run's site, an effect's component name and the reload step |
 | owner of the handlers its body makes (emit routing, effects, handler runs) | the slot | the level, named by the slot and the level's index. `owner_of` and `ownerOf` stop at a level's body scope as they stop at a placement slot's body scope. Of the own parts, a component instance owns what its own body makes, as today; a template instance and a block own nothing, so a handler made in them, or in the props of a component instance's construction, is owned by the innermost level |
 | creating scope, captures as cells, stamps, around, data environment | the slot's `Made` | level 0 stores its `Made`. Every other level's, and the own part's when it is a template instance or a component instance, is derived (below), except a record or union case instance's, which stays stored. A block has none |
-| the fragment the position holds (`Held.value`) | kept | rebuilt where `Held.value` is read (a hole's values read as a value, `block_values` and `block_value` in `items.rs`, as a realized list's item reads them): from level 0's `Made` at the outer position, from a derived `Made` at a body position. A rebuilt fragment has call depth 0 and no `deferred` node, as every held construction's fragment has. Only `Held.value` goes. A placement a leaf placed has no `Held`: the leaf's item keeps its fragment as today, with whatever call depth and `deferred` node it has (`carry_around` reads and writes it there, and the leaf match compares it with level 0's `Made` through `kept_made`) |
+| the fragment the position holds (`Held.value`) | kept | rebuilt where `Held.value` is read (a hole's values read as a value, `block_values` and `block_value` in `items.rs`, as a realized list's item reads them): from level 0's `Made` at the outer position, from a derived `Made` at a body position. Which position a reader asks about, and so which fragment it gets, is given by *Which position a slot answers for* (below): those two functions test for levels before they test for a block. A rebuilt fragment has call depth 0 and no `deferred` node, as every held construction's fragment has. Only `Held.value` goes. A placement a leaf placed has no `Held`: the leaf's item keeps its fragment as today, with whatever call depth and `deferred` node it has (`carry_around` reads and writes it there, and the leaf match compares it with level 0's `Made` through `kept_made`) |
 | the held position's computation (watching the provide scopes, carrying around and stamps) | the slot's `Held.comp` | one held record per held position: level 0's for the outer position, then level `k`'s body position's, when it is a held position (it holds level `k + 1`, a template instance or a component instance), in that order. A record whose computation read nothing and captured nothing is the shared empty one. Each held position still counts its one live item. A block end has no held record for the innermost body position, as a placement slot's body block had none |
 | carried `$env` entries | `Component.carried` | the level |
 | props | `props` cells and `plain` computations | *prop entries* of the level (below) |
 | alias sources | `Component.aliases` | the level's alias list: an alias has no entry, but its source is still listed |
 | emit table | `Component.emits` | the level |
 | environment source and its watchers | the slot (`Slot.watchers`, a `Comp.sources` entry) | the level (*Environment sources* below) |
-| scope references | `ScopeRef { id, generation, body }` | the same with a level: a level's fragment scope reads its captures and its body scope its props. The own part reads its creator, the innermost level's body scope: a template instance's template and a component instance's prop holes through the derived `Made`, a block's computations through `scope_at` |
-| cell references | `CellRef::Prop(slot, i)`, `Capture(slot, i)` | a prop or capture of a level: a level index next to the slot. A component instance's own `Prop`, `State` and `Capture` cells and a template instance's `Capture` cells name the slot with no level, as today |
-| what a leaf holds for it | `Placed::Component(slot)`, as many items as its body | by the own part: `Placed::Instance(slot)` for a template instance (one item and one node, as for any template instance); `Placed::Component(slot)` for a component instance (its body's items, as today) and for a block (the block's own items: where `placed_len`, `refs`, `refs_into`, the leaf's offset walk and `again_block` read a component's body, they read the block itself). Every reader that asks whether a placed item is a placement (`carry_around`, the leaf match) also takes a slot that holds levels, whose fragment is level 0's |
+| scope references | `ScopeRef { id, generation, body }` | the same with a level field (*References to a level*): a level's fragment scope reads its captures and its body scope its props. The own part reads its creator, the innermost level's body scope: a template instance's template and a component instance's prop holes through the derived `Made`, a block's computations through `scope_at` |
+| cell references | `CellRef::Prop(slot, i)`, `Capture(slot, i)` | a prop entry or capture of a level: a cell of a new kind, `Level(slot, n)`, with `n` numbered through the slot's levels (*References to a level*). A component instance's own `Prop`, `State` and `Capture` cells and a template instance's `Capture` cells name the slot with no level, as today |
+| what a leaf holds for it | `Placed::Component(slot)`, as many items as its body | `Placed::Instance(slot)` when the own part is a template instance (one item and one node, as for any template instance, and as the held positions of the placement slots gave: each held one construction, not listed); otherwise `Placed::Component(slot)`, whose items are those of level 0's body position: where `placed_len`, `refs`, `refs_into`, the leaf's offset walk and `again_block` read a component's body, they read the content of level 0's body position as *Which position a slot answers for* gives it (level 1 when there is one, else the own part: a block itself, or a component instance as a held construction, never that component instance's own body directly). Every reader that asks whether a placed item is a placement (`carry_around`, the leaf match) also takes a slot that holds levels, whose fragment is level 0's |
 | component depth | one step per component slot | one step per level, and one for a component instance's own part (*Building* below) |
 | identity path | `Item`, `Node`, `Component` steps of the slot | the same steps, built from the levels, outermost first. Level 0's steps are those its placement slot had: for a placement a leaf placed, the leaf's `Item` (its index, data, the slot's `ordinal` and creator path), then its `Component`; for a placement held at a block position, the `Node` of the held construction and an `Item` (index 0, no data, the slot's `ordinal`, the creator path), then its `Component` (`path_within`, `identity.rs`). Each later level adds, at the body position it stands at, a `Node` and an `Item` (index 0, no data, ordinal 0, the creator path to the level above) and its `Component`. The own part adds what it added as a slot of its own: a template instance the same `Node` and `Item` and its `Instance`; a component instance the same `Node` and `Item` and its `Component`; a block its own `Node` alone, as a component's body block does today. A folded slot has one `ordinal`, level 0's: `number` gives one only to a slot placed under a leaf (`flush.rs`), so a slot held at a component's body has 0 today, and each inner step writes 0. `creator_of` (whose `scope.id == id` guard compares the slot and the level), `enclosing_instance` and `Build.placed` (keyed by slot id today) take a slot and a level |
 | reload path and report | one step per placement slot | one step per level, then the component instance's own step when the own part is one. The reload walk treats each level as an enclosing instance in turn, and asks the reload seed for each level where the placement slot asked it, so matching, `unmatched` and the report are unchanged |
 | devtools, `sourceTree`, value origins | name the placement's site | unchanged: they read sites, not slots. The metered TypeScript `dump` lists the levels on the slot, and it is compared only within one runtime (undo) |
+
+**Which position a slot answers for** (review RF49). Today a placement slot and each slot below it
+are separate ids, and several readers answer by the kind of the slot they are given. Folded, one id
+stands for the outer position and for the body position of every level, and the answers differ
+when the own part is a block or a component instance. So a reader never asks a folded slot "what
+are you"; it asks "what does this position hold", and the position is one of:
+
+- *position 0*, the outer position: what the slot's parent (or the leaf that placed it) sees;
+- *position `k + 1`*, the body position of level `k`, for `k` from 0 to the number of levels less
+  one; the last of these is the innermost level's body, whose content is the own part.
+
+Position `p` holds level `p` while `p` is less than the number of levels, and the own part
+otherwise. Every reader answers for a position as the slot that held that position answered
+before folded placements:
+
+| Position holds | `listed` | its one value (`block_values`, `block_value`) | a placement (`carry_around`, the leaf match, `fail_item`'s "held a component") | scope (`frame_of`, `item_of`) |
+| --- | --- | --- | --- | --- |
+| level `p`, held (`p` is 0 at a held position, or `p > 0`) | that held position's record's `listed`: false, since it holds one construction, as `Held.listed` of the placement slot | the fragment rebuilt from level `p`'s `Made` (level 0's stored, later levels' derived) | yes, with level `p`'s fragment | level `p`'s scopes |
+| level 0, placed by a leaf (no held record) | true, as `listed_of` gives a component slot with no `Held` | not asked: a leaf's item keeps its fragment | yes, with the item's fragment | level 0's scopes |
+| the own part, a template instance | its held record's `listed` (false) | its fragment rebuilt from its `Made` (derived, or stored for a record or union case) | no | the instance's |
+| the own part, a component instance | its held record's `listed` (false) | its fragment rebuilt from its derived `Made` | yes (a component slot, as today) | the component's |
+| the own part, a block | the block's own `listed` | the block's values, descending into its branches, rows, elements or items, as today | no | none: a block is no scope, as today |
+
+So every function that takes a slot and branches on its kind tests for a level first and the own
+part's kind second, given the position it is asked about: `listed_of` (`live.rs`; `listedOf`,
+`live.ts`), `block_values` and `block_value` (`items.rs`; `blockValues`, `items.ts`), `frame_of`
+and `item_of` (`engine.rs`), `fail_item` (`items.rs`), `compose`, `refs`, `refs_into`,
+`placed_len` and the leaf's offset walk (`place.rs`, `place.ts`), and `again_block`. Which
+position each caller asks about is fixed by where it stands:
+
+- the slot's parent (a provide block or an if block reading its body's `listed`, the root, a row,
+  a realized item, `compose` of a parent block, a hole's `block_values` and `block_value`, a
+  realized list reading its items, `fail_item` for a realized item's content) asks position 0;
+- a leaf's item that placed level 0 (`Placed::Component`: `placed_len`, `refs`, `refs_into`, the
+  offset walk, `again_block`) composes level 0's body, so it asks position 1, as `refs` of a
+  placement slot composed that slot's body;
+- a held position's own reader (the content of level `k`'s body, composed when position `k` is
+  composed) asks position `k + 1`; a component instance own part's body is a slot of its own below
+  the end slot and is read as today;
+- a scope reference names its level (*References to a level*), so `frame_of` and `item_of` answer
+  for that level's scope when the reference has one and for the own part's otherwise.
+
+Worked through the cases that differ: with `if c { <Items items={xs} /> }` and `Items` a `for`
+body, the if block reads position 0 of the folded slot, level 0 held, `listed` false, so a list of
+one row writes its node as it did, not a list of one node. A leaf that placed `Outer` over `Items`
+reads position 1, which is level 1 (`Items`, held, `listed` false); a leaf that placed `Items`
+alone reads position 1, which is the for block, whose own `listed` (true) is what it read as the
+placement slot's body block. A leaf that placed `Frame` over a stateful `Counter` whose body is a
+`for` reads position 1, the component instance held at `Frame`'s body (`listed` false), not the
+`Counter`'s body block. A realized list whose items are a row body `<Items … />` reads position 0
+of each row's content, one value per row, the `Items` fragment, not the rows of the for block. No
+value, `listed` flag, item count or op moves.
 
 **The `Made` each level keeps.** Level 0's `Made` is the one its placement slot holds today, from
 the fragment placed at the outer position: module, declaration, node, template, tnode, `ns`,
@@ -418,7 +477,7 @@ computation in its `watchers` (`live.rs`, `sources_of`; `live.ts`, `aroundUnder`
 source marks its watchers: `mark_watchers(source, …, around)` runs every watcher that captured and
 has the source among its first `around` sources, and checks the readers of changed entries.
 Folded, a *source* is a slot or a level, named by the slot and the level's index (the own part is
-the slot), and each level holds its own watcher set. The levels stand between the own part and the
+the slot; *References to a level* gives the encoding), and each level holds its own watcher set. The levels stand between the own part and the
 slot's parent, where the placement slots stood, and every walk upward (`sources_of`,
 `environment_under`, `around_under`, `scope_at`, `owner_of`) treats them as the slots they replace:
 from the own part the walk goes to the innermost level, from level `k + 1` to level `k`, and from
@@ -474,6 +533,60 @@ around is the derived empty one, which no fragment writes. A slot with levels th
 places is reached by `carry_around` of that template's instance through the item that holds it,
 whatever its `Placed` kind (above), and is carried as level 0, never to its own part.
 
+**References to a level** (review RF51). A level is named by its slot and its index on that slot,
+0 for the outermost. Every reference that names a level does so within the room the references
+have today, so no packing changes width:
+
+- *Scope references.* `ScopeRef` gains a `level` field: the level's index, or none for the slot's
+  own part. Rust holds it as a `u16` with `u16::MAX` for none, in the padding of
+  `{ id: u32, generation: u32, body: bool }`, so a `ScopeRef` stays 12 bytes. TypeScript adds a
+  `level` field to the object, `-1` for none. `kept_made` and `sameScope` compare it with the other
+  fields; a scope with a level and one without are never the same scope.
+- *Cells.* A level's captures and prop entries are cells of one new kind, `Level(slot, n)`, in
+  both runtimes: Rust `CellRef::Level(Id, u32)`, whose payload is the size of `Prop`'s, so
+  `CellRef` stays 12 bytes; TypeScript `CellKind.level = 7`, the one value of the 3-bit kind no
+  cell uses, with `n` in the existing 16-bit index field of `(id * 0x10000 + n) * 8 + kind`. `n`
+  is numbered through the slot's levels, outermost first: level 0's captures, then level 0's prop
+  entries in declaration order (an alias has no entry and takes no number), then level 1's prop
+  entries, and so on (only level 0 has captures, since every later level's `Made` is derived).
+  Each level stores the first number it uses. The numbering is stable, since levels are only
+  added while the slot is built and never removed while it stands. The own part's `Prop`, `State`
+  and `Capture` cells keep their kinds and indices, so nothing below the own part changes.
+- *Computations.* D10 already numbers a slot's computations through its levels and then its own
+  part. To keep every own part's index what it is today, a level's computations take the indices
+  from `LEVEL = 0x80000` upward, numbered through the levels as cells are, and the own part's
+  keep theirs from 0. `computations()` and the marks still list the levels' first, then the own
+  part's (*Flushing*); the index is a name, not the order. TypeScript's `compRef(slot, index)`
+  (`slot * 0x100000 + index`) is unchanged; Rust's `CompRef { slot, index }` is the same with
+  the same base. An own part with `LEVEL` computations or more cannot be named; nothing checks
+  the 0x100000 bound today, and both runtimes assert this one in the metered build (a debug
+  assertion in Rust).
+- *Environment sources.* A source is a slot or a level. Rust's `Comp.sources` holds a
+  `Source { id: Id, level: u16 }` (8 bytes for 4 today) with `u16::MAX` for the slot itself.
+  TypeScript packs a source in one number, `slot * 0x10000 + (level + 1)`, with `0` in the low
+  field for the slot itself; slot ids are already below 2^34 (the cell packing's bound), so the
+  packed number is below 2^50 and exact. Every reader of `sources` decodes it; a watcher set is
+  found by the slot and, for a level, in that level.
+
+The bounds per slot are then: at most `0xFFFE` levels; at most `0x10000` level cells (`n` below
+`0x10000`, TypeScript's index field); and at most `0x80000` level computations. Rust's wider
+fields are held to the same bounds, so both runtimes fold the same placements. A whole chain is
+known when its outer placement is about to reserve its slot: the declarations on the walk of its
+declaration are fixed (the walk is a property of the declaration), each level's prop entries come
+from its declaration, each level's computations (its held record, prop computations or whole
+evaluation, handler properties) from its construction's tnode (the outer one at the placement's
+site, every later one a body node), and the captures, which only level 0 has, from the fragment
+being placed. The test is made there, after level 0's body and depth checks and before the slot
+is reserved: when the chain's levels, level cells or level computations would pass a bound, the
+outer placement keeps its slot (the fourth case of *Which placements fold*), and the placement its
+body makes is the outer placement of a chain of its own, tested the same way when it is placed.
+Since that chain is a suffix of the first, it is shorter, so the test ends. The test is never made
+in the middle of a chain, so a kept slot is never the own part of an end slot (open question 8's
+reason holds here too). That changes the census only. The
+depth of a chain is bounded by the stateless declarations on its acyclic walk and by
+`maxComponentDepth`, so no program in the corpus comes within orders of magnitude of these bounds;
+a test-only lowered bound in both runtimes (task 5.8) is the only way a script reaches them.
+
 **Prop entries.** A prop of a level is a *prop entry*: one record of the level that holds the
 value, its readers and, when the prop has a computation, that computation's record. Today the
 cell and the plain computation are two records. The forms are those of D3a:
@@ -520,13 +633,41 @@ theirs. In Rust the own part (the instance's `made`, `key`, `stream`, `base`, `p
 `Component`) is one `Arc`, and each level is its own `Arc` in a list the shell holds; `get_mut`
 copies the shell, which copies the list of level handles and shares every part, and a write then
 copies only the part it writes (`Arc::make_mut` on the level, or on the own part). In TypeScript
-`cloneSlot` copies the shell and the level list shallowly and shares the parts; a level, or the own
-part, is copied on its first write in the call, as a cell is, with the call's generation (a
-block's own part is already immutable content, so its copy stays the spread it is today). So a
-level's write copies the shell, the list of level handles and that level; a write to the own part
-copies the shell, that list and that part, and no level. An unfolded slot's write copies the shell
-as well as its part, a few words more than today. A level's records (its prop entries'
-computations) are part of the level's copy.
+the barrier today is the slot's: `writable(id)` (`live.ts`) copies a slot whose `generation` is not
+the tree's with `cloneSlot`, which copies every cell with its slot; a cell has no generation and is
+never copied on its own. Folded (review RF52), the barrier is per part. Each level, and the own
+part of an instance or a component instance, carries a `generation` of its own, as a slot does.
+`cloneSlot` copies the shell (with the shell's generation, its watchers and the level list,
+shallowly) and shares every part. A write to a part goes through that part's barrier,
+`writableLevel(id, k)` or `writableOwn(id)`: it makes the shell writable first, then copies the
+part when the part's generation is not the tree's and gives the copy the tree's generation. A cell
+is copied with the part that holds it: a prop entry's value and readers with its level, a
+component instance's prop and state cells and an instance's capture cells with the own part. Every
+site that writes a level (its entries, emit table, carried entries, watchers, held record) or an
+own part (an instance's `made`, `plain`, `holes`, `entries`, `held` and the rest; a component
+instance's cells, `plain` and `held`), where it now calls `writableInstance(id)` or reads a part
+after `writable(id)`, goes through the part's barrier. A block's own part is already immutable
+content, replaced whole, so its copy stays the spread it is today and its barrier is the shell's.
+`snapshot` and `restore` only change which generation may write in place, so they hold part by
+part once each part has its own. Since only the types hold the barriers in place, the lint of
+`session-api.test.mjs` that makes `writable` the one way in is extended to the part barriers and
+counts their copies, and the metered build freezes the parts a snapshot keeps, so a write that
+skips a barrier throws there instead of corrupting the tree a failed step or an undo puts back.
+So in both runtimes a level's write copies the shell, the list of level handles and that level; a
+write to the own part copies the shell, that list and that part, and no level. An unfolded slot's
+write copies the shell as well as its part, a few words more than today. A level's records (its
+prop entries' computations) are part of the level's copy.
+
+The shell has a cost of its own on every slot that can hold levels, folded or not, the inline app's
+included: in Rust two reference counts and the level list's header per slot, with no allocation,
+since a `Block`, `Instance` and `Component` are already boxed inside the slot (`Kind`, `live.rs`);
+in TypeScript an object for each instance's and component instance's own part, the level list
+field and a generation per part. That is small against the 0.29 MB per 1k rows that gate 2 allows
+on the heap, but the heap gate is about even odds (*Expected gains*) and the inline app's heap is
+reported against React's, so task 5.11 reports the shell's bytes per slot on both apps, before
+and after. The test-only copy probes (`Copies.slot_pages` in Rust, `slotCopy` and `pageCopy` in
+TypeScript) count slot and page copies, which move with the slot ids and the part copies; they
+are not among the counts that must not move, and task 5.7 may pin them again, with the reason.
 
 This is the decision; the other way (levels apart, the own part in the shell) would leave the
 selection's copy where it is, and is not taken. Task 5.11 is still the guard: it measures the Rust
@@ -597,12 +738,24 @@ holes; the component instance's hole runs, its `component` and its body; or the 
 and its content. Slot ids move (one slot where there were two or more), and no output carries a
 slot id: handler tokens and node ids come from their own counters and runs.
 
+*A pending body* (review RF50). From the moment a level is reserved or added until the next level
+is added or the own part is built into the slot, that level's body is *pending*. Today a component
+names `PENDING` as its body while its `start` runs (`place.rs`, `lean.rs`), so
+`environment_under(Some(id), PENDING)` takes the component's carried entries and `around_under`
+takes no base, for the state defaults' run and the held construction's run. Folded, the body test
+of the walks ("level `k`'s body is level `k + 1`, or the own part for the innermost level") holds
+for a pending body: a computation that starts its walk at the pending position reads the level's
+carried entries and gets around 0 there, as with `PENDING`. A reserved slot always has exactly one
+pending level, its innermost; a slot with an own part has none.
+
 A build that fails between two levels, or between the innermost level and its own part (a depth
 check, a prop run, a resolve error, a body check of a target that is abstract or has no body, or
-`maxFuel`), leaves a reserved slot with levels and no own part. A failing call is rolled back as
-today; where the failure is caught, as a realized item whose content fails, the item is dropped
-alone, so a drop handles a reserved slot: its levels' computations, tokens and live items go in the
-order of *Dropping*.
+`maxFuel`), leaves a reserved slot with levels and no own part only for the rest of the failing
+step. Nothing drops it. A failing call is rolled back as today. A failure that is caught is
+undone by putting a snapshot back, not by a drop: `guarded` (`items.rs`; `items.ts`) restores
+the tree it copied before the step, and `fail_item` then drops the body the restored tree holds,
+which is whole or none; `realize_seeds` does the same. So no drop, census, flush or reload walk
+ever meets a reserved slot, and *Dropping* has no case for one.
 
 **Flushing.** The computations of a slot with levels run in the order of the slots they replace:
 level 0's held record, level 0's prop and handler computations, the next level's held record and
@@ -642,7 +795,17 @@ path, which has one step per placement, a level or a slot, so nothing needs to m
 - matching treats a level as a path step only. State belongs to a component instance's own part,
   which keeps or resets it by the reload rule; a level holds none, and the seed's lookup for a
   level finds no state, as it found none for a stateless placement slot. A component instance end
-  is matched by its own step after its slot's levels, as it was matched below the placement slots.
+  is matched by its own step after its slot's levels, as it was matched below the placement slots;
+- every enumeration of component instances by path lists each level as an entry with no state, at
+  the place in tree order its placement slot had (review RF53). These are `states` (`identity.rs`;
+  `identity.ts`), which walks every slot id and takes the component slots, so it lists stateless
+  placement slots today with an empty state (the identity goldens hold `"Cards#0/Card#0", []`
+  under `instances` and a key for it under `states`); `reload_states` (`identity.rs`; `reloadStates`,
+  `identity.ts`), which pushes one entry per component slot in tree order; and the seed map of
+  the rebuild model, built from `states`. Folded, each takes every level of a slot, outermost
+  first, then the own part when it is a component instance, at the place its slot stands, so the
+  identity goldens and the reload entries are unchanged. An enumeration that took only slots would
+  lose every folded entry, which task 5.7 would show as a moved identity golden.
 
 **Counting.** The aim, and the decision: no count moves. Batches, values, diagnostics, handler
 tokens, dispatch results, effects and their component names, stale reports, live item counts,
@@ -685,8 +848,8 @@ finds any other event that has to move, it stops, and the move is added here as 
 reason before any golden is written.
 
 **Census.** `folded` counts folded placements, the levels of every end slot, whatever its own part.
-`placements` counts placement slots only, which are now a stateless root, descriptors in data and
-the declarations on a cycle, and `slots()` counts no level. A reserved slot is counted by its own
+`placements` counts placement slots only, which are now a stateless root, descriptors in data,
+the declarations on a cycle and a placement kept at a per-slot bound (none in the corpus), and `slots()` counts no level. A reserved slot is counted by its own
 part once it has one; a census is taken between calls, when none is reserved. `held` counts held
 positions (level 0's outer position and each level's held body position among them), not slots.
 For the jfb `RowView` app with 1,000 rows, after the fold: root 1, components 1, placements 0,
@@ -738,8 +901,11 @@ slot of three kinds that can hold levels, and the scripts of task 5.9 for each k
   that range: the heap gate is about even odds, not likely, and it may miss by the `selected` entry
   alone. Two savings hold only in part: the shared empty held record applies only to a held
   construction that captures nothing (a row whose `tr` makes a handler keeps a record with
-  sources), and the `tr`'s `Made` is saved only because it is derived (above). Task 5.11 reports
-  bytes per row by part, as part 7's third finding did. If the heap gate misses, the part left is
+  sources), and the `tr`'s `Made` is saved only because it is derived (above). The references to a level add a little back (*References to a level*): a
+  `level` field on every TypeScript `ScopeRef` (Rust's fits in padding), and 8 bytes for 4 per
+  environment source in Rust's `Comp.sources`; with the shell's own bytes (*Copying a written
+  slot*) they are counted in the same report. Task 5.11 reports
+  bytes per row by part, as part 7's third finding did, and the shell's bytes per slot. If the heap gate misses, the part left is
   the `selected` entry's record, which could be shared across rows of one shape; that is a further
   change, put to the owner under D8, not part of this one.
 - Heap and time, other apps (what the general rule adds). Every stateless placement made from a
@@ -881,12 +1047,17 @@ change its definition and the goldens again).
 9. (D10) Should every block have the shell shape (its `Block` behind a handle of its own), or only
    a block that holds levels? Recommended: every block, as written, so that there is one slot shape
    to read and a level's write never copies a block's content (a level on a for block of 1,000
-   rows would otherwise copy the rows' list on each prop write). The cost is a few words on every
-   block, the most numerous slot kind in most trees; task 5.11 measures a flush of many leaf blocks
-   before and after, and if it regresses beyond noise the owner chooses between the shell on
-   blocks with levels only and that cost.
-10. (D10) `placements` now counts only a stateless root, descriptors in data and declarations on a
-   cycle. Should the census key be renamed (`keptPlacements`) or dropped? Recommended: keep the key
+   rows would otherwise copy the rows' list on each prop write). Per runtime (review RF52): in Rust
+   a `Block` is already boxed inside the slot, so the shell costs two reference counts and the
+   level list's header per block, with no allocation, and it gives one slot shape; in TypeScript
+   the question does not arise for blocks, whose content is replaced whole and copied as a spread
+   of its fields, so a level on a for block never copies the rows there. TypeScript's cost is on
+   instances and component instances (an own part object and a generation each), and it is heap,
+   not time. Task 5.11 measures a flush of many leaf blocks before and after in both runtimes and
+   reports the shell's bytes per slot on the inline app and on `RowView`; if either regresses
+   beyond noise the owner chooses between the shell on slots with levels only and that cost.
+10. (D10) `placements` now counts only a stateless root, descriptors in data, declarations on a
+   cycle and a placement kept at a per-slot bound. Should the census key be renamed (`keptPlacements`) or dropped? Recommended: keep the key
    and its meaning (placement slots), so the census keys of every script stay comparable and a
    kept slot is still visible.
 
