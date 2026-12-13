@@ -2407,3 +2407,267 @@ kept, and nothing was changed in the tree but this file.
   (`engine.rs:573-577`). (6) `Census.held` counts template instances and placements held directly
   at a block position (`lean.rs:52-55`), which the `tr` at the level's body is.
   `OPENSPEC_TELEMETRY=0 openspec validate add-lean-live-tree --strict` passes.
+
+## Implementation review of RF68's engine fix and the fold (tasks 4b and 5)
+
+**Reviewed artifacts:** `design.md` D10 and *As built* parts 8, 9 and 10, the `reactive-runtime`
+delta, `tasks.md` sections 4b and 5.
+**Reviewed code:** `0e2135c8` and `d8f5444a` (section 4b); `43492334` to `12e60a9c` (section 5,
+diff base `d8f5444a`): `crates/nx-ir-runtime/src/session`, `runtime/typescript/src/session`, the
+scripts under `specs/value-stream/runtime/`, `specs/ir-templates/`, the bench and the docs.
+**How it was probed.** Nothing in the tree was changed but this file; the probes were kept outside
+the repository and are described so that they can be written again.
+
+- *Rust, folded against unfolded.* Two scratch worktrees, at `d8f5444a` and at `12e60a9c`, each
+  given one more corpus program of seven roots written for this review (below) and a script for
+  each. `session_scripts` (release, `--features metered`) wrote the goldens in the unfolded
+  worktree; the folded one wrote the same bytes, the same expected files and the same identity
+  record. `session_stress` with `NX_SESSION_STRESS_SEEDS=12`, `NX_SESSION_STRESS_ITERATIONS=80` and
+  `NX_SESSION_STRESS_EMIT` passes in both (rebuild model, undo, reloads, tight limits, realized
+  items), and all 4,968 files the two emits have in common are equal byte for byte (the folded
+  emit has 5,940: the roots of `43492334` are not in the older worktree). The default build's
+  `session_scripts` batches and `session_stress` pass at `12e60a9c` too.
+- *Rust, lowered bounds.* 126 of the emitted stress scripts of the new roots (seeds 1 to 6), each
+  copied with `foldBounds` of `levels: 1`, `levelCells: 1` and `levelComputations: 3`, write the
+  recorded batches and expected files of the unbounded runs, and the same identity records.
+- *TypeScript, folded against unfolded.* A driver outside the repository starts the metered entry
+  of two builds (the `dist` of `d8f5444a` and of `12e60a9c`) on one image and takes the same
+  random taps, flushes and resets, comparing after every call the batch, `fuelSpent`, live nodes,
+  live items, the meter report, the failure's diagnostics and, in a second driver, the identity
+  record and the report of reloads between two revisions of the program in which a level in the
+  middle of a chain gains state, a stateful end loses it, an element body becomes an `if`, a `for`
+  body an element and a body a provide. About 300 runs of 40 to 70 calls over eleven roots, also
+  under `maxLiveNodes`, `maxLiveItems`, `maxFuel`, `maxComponentDepth` and `maxInstanceDepth`,
+  and under `$session.setFoldBounds` of `levels: 1`, `cells: 0`, `cells: 1`, `comps: 3`: no
+  difference in any run.
+- *Rust against TypeScript.* The replay of the folded emit (1,980 scripts, 604,426 steps on three
+  runs): 1,948 pass. The 32 that differ are 12 starts of one probe root (RF72, not the fold) and
+  20 with `the state after the failure differs at /undo` (RF75, the difference part 9 already
+  reports; one of them fails the same way on the TypeScript build of `d8f5444a`).
+- *The repository's own suites at `12e60a9c`:* `session-scripts` (165 of 165), `session-api`,
+  `session-audit`, `session-shortcuts`, `session-journal`, `session-meter`, `templates`;
+  `node build.mjs` leaves `dist` as committed; `bench/steps.mjs` twice on each build.
+
+The probe roots: three levels with an alias through each, a default that reads an earlier prop
+and a handler at each level, in keyed rows that are swapped, removed, selected and cleared; one
+declaration placed outside a provide, under one and under two, alone, in a chain and from an
+element's template; a leaf in a list sink (`<div><p>head</p>{content}<p>tail</p></div>`) whose
+item goes between `<b>`, a level on a `Label`, a chain of two, a chain over a stateful end, a
+level on a `for` of 0 to 3 rows (section 4b's case, with a sibling after it) and a stateful
+component; a chain of two over a stateful end in keyed rows; realized items whose template is a
+chain, a block end, a stateful end and a recursion that fails at `maxComponentDepth` inside the
+item; content passed through a level whose body is a provide; branches exchanged in one flush
+between chains of different end kinds; a division by zero in an inner level's prop, in a block
+end's condition, in a default and in an outer level's prop; descriptors in data replaced by one
+another; a fragment of a chain compared with `==` and held as a state default; one declaration
+folded in HTML and inside an `svg`.
+
+**Result.** No probe found a batch, value, diagnostic, token, count, identity path or reload
+report that the fold moves, in either runtime, and none found a difference between the runtimes
+that the fold makes. Section 4b's fix is right as written: `placed_len` and `refs_into` agree for
+every item the probes replaced (zero, one and several rows, with a sibling on each side), every
+batch applies to the mirror, and no finding is opened on it. The findings below are a TypeScript
+speed regression that the text says does not exist, places where the delta spec and the ticked
+tasks state a design that was not built, a defect of the TypeScript engine beside the fold, and
+gaps in the tests and in *As built*.
+
+## New Findings Discovered During 2026-12-13 13:20 Review
+
+### 🔴 Open - RF70 TypeScript no longer defers an exact read in the slot a level runs in, and a prop update of every row is about a quarter slower
+- **Severity:** Medium
+- **Confidence:** High on the code and on the direction of the measurement; Medium on its size
+  (one container, least of 300 flushes, three runs of each build)
+- **Evidence:** D10 (*Flushing*, *TypeScript's deferral*), the requirement ("whether a reader may
+  be deferred SHALL be decided by the running slot and level, so that a reader in another level
+  of the running slot stays eligible", `specs/reactive-runtime/spec.md:206-210`), the scenario "A
+  deferred exact read of a level" ("with deferral on the inner read SHALL be deferred, though its
+  slot is the one running", `spec.md:491-499`) and task 5.8 (`runningLevel` beside
+  `live.running`, `tasks.md:270-271`, ticked) all ask for a guard by slot and level. The code
+  has the guard by slot only: `runsToSame` returns false when `live.running === id`
+  (`runtime/typescript/src/session/flush.ts:121`), there is no `runningLevel`, and `visit` sets
+  `live.running = id` around the whole `rerun` of the slot (`flush.ts:396-401`). Part 9's
+  deviation 4 (`design.md:1912`) says so for "a level computation whose slot is running". It does
+  not say that the own part is caught too: before the fold a placement slot's prop write deferred
+  the exact reads of the `tr` instance below it, which was another slot, and now the `tr` is the
+  running slot. The counts are the same, as the deviation says (`fuelSpent` 4,000 in every run
+  below), so no golden shows it. The time is not. Probe, on the guarded entry in Node, 2,000 rows,
+  one selection per flush: `component <R id:int sel:int /> = { <tr class={if id == sel { "on" }
+  else { "off" }}><td>{id}</td></tr> }` placed as `<R id={row.id} sel={sel + 0} />` (every row's
+  prop changes, two rows' class changes) takes 9.0 to 9.6 ms on the build of `d8f5444a` and 11.6
+  to 11.8 ms on `12e60a9c`; with `Outer` over `Inner` and `sel={sel + 0}` on the inner
+  construction, 10.9 to 11.1 ms against 13.4 to 13.5 ms. With the test `|| live.running === id`
+  taken out of a copy of `dist/src/session/index.readable.js` the two take 10.5 and 12.1 ms, so
+  the guard is about half of the loss. `bench/steps.mjs`'s `select` does not see it, because
+  `RowView`'s `selected={row.id == selected}` changes for two rows only. Task 5.11 asks for "an
+  update of every row's prop ... with no regression beyond noise", and part 10's table has no
+  such row. The scenario also asks for a run "with TypeScript's deferral on and, in another run,
+  off"; the runtime has no such switch (part 9 says so), so that clause is untested.
+- **Recommendation:** Build the guard D10 gives (a running level beside `live.running`, set by
+  `rerun` as it goes from level to level and to the own part), or, if the slot-wide guard is to
+  stay, change D10, the requirement, the scenario and task 5.8 to say so, name the own part in
+  deviation 4, and record the cost. Either way add the page above (a prop computation whose value
+  changes for every row, read by an exact read in the body) to `steps.mjs`, and find the other
+  half of the loss before the Mac gate.
+
+### 🔴 Open - RF71 The delta spec and the ticked tasks still state parts of D10 that were not built
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** *As built* parts 8 to 10 record the deviations, but `design.md` D10,
+  `specs/reactive-runtime/spec.md` and `tasks.md` were not changed to match, and the delta spec is
+  what is synced into the main spec. (1) *Prop entries.* "Each prop SHALL be a *prop entry* ...
+  An alias SHALL be no entry" (`spec.md:139-142`), and task 5.2 (ticked): "prop entries (value,
+  readers and computation record in one; no entry for an alias)", level cells numbered "aliases
+  skipped". Built: a level keeps the `Component` record, a cell beside a plain computation, with a
+  placeholder cell for an alias that takes a number (part 8, deviation 2, `design.md:1830`; part
+  10 says the merged entries are not built). (2) *The level-computation bound.* The requirement
+  counts "its held record when its position is held, every prop hole computation of its
+  construction's tnode ... and its fixed group when its construction has fixed nodes"
+  (`spec.md:99-103`). The code counts the tnode's `hole_count + 2` for every level, always
+  (deviation 5, `design.md:1843`; `engine.ts` `#foldStep`, `levelComps`). The difference can be
+  seen: `Chained` (`<Cell2 v={n} />` over `<Cell1 v={v} />`, no fixed nodes) counts 4 by the
+  requirement and 6 by the code, and the goldens pin the code:
+  `main.nx--Chained.fold-comps-5.json` has `placements` 1 and `fold-comps-6` has 0, where the
+  requirement's count folds the chain whole under a bound of 5. The `LEVEL` end test is an upper
+  bound too (`2 × holes + 1` for a template instance), where the requirement says "counted from
+  the program". (3) *When the fold is decided.* "SHALL be decided with the fold, when the program
+  is prepared" (`spec.md:88`) and "from sums each folding declaration stores for its walk when the
+  program is prepared"; built on first use (`Statics::fold`, `Statics.fold`; deviation 4). Not
+  observable. (4) *The leaf's item.* D10's table and task 5.2 say `Placed::Instance` for a
+  template instance end; built `Placed::Component` for every chain (deviation 3). (5) *The
+  deferral guard* (RF70) and, in task 5.8, "the metered build freezing the parts a snapshot keeps,
+  so that a write past a barrier throws" (not built: part 9, deviation 3, a lint instead).
+  (6) *Derived `Made`.* Tasks 5.2 and D10 say every level after the first has a derived `Made`
+  and no captures; built, an inner level whose fragment is not the plain one keeps a stored
+  `Made` (`derivedMade` returns `undefined`, `place.ts:1028-1058`), which is right but is not what
+  the level-cell rule ("only level 0 has captures") assumes.
+- **Recommendation:** Before 5.13 closes, bring the three texts to the code: in the requirement,
+  say that a level's props are cells and plain computations as a placement slot's were (or take
+  the sentence about entries out, since it is no behaviour), give the computation count the code
+  uses (`hole_count + 2` per level, and the end test's bounds), and drop "when the program is
+  prepared"; in D10 mark each superseded paragraph with a pointer to its deviation; in the tasks,
+  untick or reword 5.2, 5.3 and 5.8 where they name what was not built.
+
+### 🔴 Open - RF72 TypeScript overflows the stack on a descriptor in data whose prop holds markup (not caused by the fold)
+- **Severity:** Medium
+- **Confidence:** High for TypeScript, on the builds of `d8f5444a` and `12e60a9c` alike (run);
+  High that Rust does not (the Rust stress run starts the same root and passes); not checked on
+  `main`, whose runtime does not read this change's images
+- **Evidence:** Probe: `component <Plain content:object /> = { <div>{content}</div> }` and a page
+  with state `on` that holds `<Plain content={<Plain content={if on { <b>a</b> } else { <i>b</i>
+  }} />} />`. `startSession` fails with `nx-ir-resource-limit`, limit `engine`, "Maximum call
+  stack size exceeded"; Rust starts the page. The inner construction is evaluated whole, so it is
+  a descriptor in data, and `create` passes its fields to `resolveParentHandlersInProps`
+  (`runtime/typescript/src/session/place.ts:1820`), which walks every object it is given
+  (`src/lifecycle.ts:580-606`). The field holds the fragment of the `if`'s branch, whose object
+  graph evidently leads back to itself, and the walk never ends (the stack is `resolveParentHandlers` on itself
+  through `Array.map`). The same descriptor with a scalar prop, or the same `if` in a prop of a
+  construction held directly, is fine. This is outside the fold, but it is one of D10's four
+  cases of a kept slot ("a descriptor in data"), and the only script of that case, `InData`,
+  holds a descriptor with an `int` prop. D10's stack exception does not cover it: this is no deep
+  program, it is an endless walk.
+- **Recommendation:** Fix it on its own: the walk for `ActionHandler` records should not descend
+  into a fragment (or any value that is not a plain record or list). Add the page above as a
+  session script, in both runtimes, and give `InData` a descriptor whose prop holds markup.
+
+### 🔴 Open - RF73 The TypeScript shortcut that places a level's body from its derived `Made` is checked by nothing but the batches, and part 10 misstates the count
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Part 10 adds, in TypeScript only, `Engine.heldBody`, `holdBody` and `placeBody`
+  (`engine.ts:2227`, `lean.ts:93-98`, `:149-170`, `place.ts:1065`): once a level's body gave its
+  derived `Made`, the next construction there is placed with no run and no fragment. The path
+  goes around both checks the metered build has for such shortcuts: `runHeld`'s `recheck` of
+  `heldFragment` against the leaf's run (`lean.ts:213-221`), and `sameRebuilt`
+  (`lean.ts:138-140`). What it must reproduce by hand is the record of the held computation
+  (`engine.reads`, the forgetting of kept results at another place) and `listed: false`; a wrong
+  record would show only where a later change failed to mark, which a script meets by chance.
+  `session-shortcuts` at `12e60a9c` reports 7,305 held fragments compared, against 8,473 at
+  `3408e1c6` (both run for this review): 1,168 placements of the scripts are no longer compared.
+  Part 10's *Tests* says the opposite for the scripts ("`session-shortcuts` compares 8,473 held
+  fragments", `design.md`, part 10) and gives the fall only for the stress replay; task 5.8 asks
+  that any fall of `Rendered.heldFragments` be stated. The differential runs of this review found
+  nothing wrong on the path.
+- **Recommendation:** In the metered build, have `holdBody` run the leaf under `recheck` as
+  `runHeld` does (comparing the reads and the fragment rebuilt from the `Made`), and count those
+  placements in `heldFragments` so that the number does not fall. Correct part 10's count.
+
+### 🔴 Open - RF74 Tasks 5.7 and 5.11 are ticked with parts not done, and two sentences say more than the bench shows
+- **Severity:** Low
+- **Confidence:** High on the tasks; Medium on the timings (two runs of each build in one container)
+- **Evidence:** (1) Task 5.11 asks for a selection, an update of every row's prop and a flush of
+  many leaf blocks "in Rust's own engine-steps benches", and the shell's bytes per slot in both
+  runtimes; part 9 says "Not done" for both (`design.md:2022`) and part 10 says the Rust heap per
+  row was not measured. The task is ticked. (2) Task 5.7 asks *As built* to list every script and
+  probe that reaches native stack exhaustion in each runtime; part 8 lists Rust's, and nothing
+  lists TypeScript's `engine` outcomes. (3) Checked and found as stated: the bundle sizes (205,391
+  and 65,900 bytes; 189,246 and 60,619 before), the Rust struct sizes (`Component` 176, `Level`
+  216, `Instance` 168, `Held` 184, measured with `size_of` in a scratch test), the census, and
+  the heap (`RowView` 3.21 and 3.26 MB before, 2.59 and 2.56 MB after; inline 2.08 and 2.11
+  before, 1.89 and 1.91 after). (4) Not as stated: "`RowView` create is back to before ... cold
+  (+1%)" (`design.md:2132`); two runs of `steps.mjs` here give 59.41 and 58.67 ms before and
+  63.48 and 62.87 ms after, +7% both times, with cold append +5 to +10% and cold select +7 to
+  +10%. (5) The reference page says "a row written as a component costs about what the same
+  markup written inline costs" (`sites/website/src/content/docs/reference/concepts/sessions.md:252`).
+  After the fold `RowView` is 9.3 to 9.6 ms against inline's 7.1 to 7.3 ms on create (+30%) and
+  2.57 against 1.90 MB on the heap (+35%); part 10 itself says the 10% heap target is not reached.
+  The page's list of what keeps a slot also leaves out the per-slot bound and words the `LEVEL`
+  test as a stateful end only.
+- **Recommendation:** Untick the parts of 5.7 and 5.11 that are open, or record in the tasks that
+  the owner waived them; give the cold create as measured; soften the page's sentence to what the
+  numbers support (no slot and no instance, a smaller heap than before, still dearer than inline).
+
+### 🔴 Open - RF75 The `/undo` difference of the TypeScript replay is reached at 80 iterations, on the fold's own roots, and looks like the runner's model
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** Part 9 leaves 16 replay failures of a thorough run ("the state after the failure
+  differs at /undo") for their own fix, as a difference "that the default 40-step runs do not
+  reach". With 12 seeds of 80 iterations it is 20 of 1,980 scripts, among them
+  `lean-live-tree/main.nx--Exchanged.seed-9` and `Switching.seed-9`, roots of task 5.9, so the
+  replay cannot vouch for those runs past the failing step. The one of them that could be run on
+  the build of `d8f5444a` (a probe root) fails there the same way, so the fold is not the cause.
+  In that script the steps before the failure are a reload, a dispatch, an `undoFlush` that undoes
+  the reload, an `undoFlush` that fails with `nx-session-undo`, and then a flush that fails on
+  `maxLiveNodes`; the runner expects the dump of the last flushed state, which still held an undo
+  record, and the session, rightly by the look of it, holds none after the undone reload. So the
+  expectation in `session-runner.mjs` (the state after a failed flush) is probably what is wrong,
+  not the engine. No task or issue holds this.
+- **Recommendation:** Settle whether the runner or the engine is right for a failed flush after an
+  undone reload, fix that one, and then run the thorough replay again so that the fold's roots
+  are compared to the end.
+
+### 🔴 Open - RF76 The cases the fold is most exposed in have no script of their own
+- **Severity:** Low
+- **Confidence:** High that the scripts are missing; the cases themselves pass
+- **Evidence:** Every case below was run for this review, folded against unfolded in both
+  runtimes, and passes; none is pinned by a script, a stress root or a unit test, so a later
+  change to the fold is not held to them. (1) Lowered bounds under change: the bound scripts
+  build `Chained`, `Shown` and `Spread` once each; no script takes a kept outer slot over a folded
+  inner chain through a prop write, a row move, a branch switch, a drop or a reload. (2) A reload
+  that splits or joins a chain in the middle: a level between two levels gains state (the chain
+  becomes a level on a component slot and a level below it), and a stateful end loses its state
+  (the chain grows by a level and moves to the element); `Reshaping` changes ends only. (3) A
+  failure inside a level after the build: a prop computation of an inner level, a default and a
+  block end's condition that fail in a flush, with the rollback and the next flush. (4) Three
+  levels with an alias through each and a handler at each, in keyed rows that move. (5) One
+  declaration folded in two namespaces (the level's shared record and its derived `Made` are kept
+  per declaration and namespace). (6) A leaf in a list sink whose item goes from a chain over a
+  stateful end to a level on a `for` of no rows and back, with a sibling after it (section 4b's
+  path with nothing to set).
+- **Recommendation:** Add the probe roots listed at the top of this section as a corpus program
+  (they are stress roots as soon as they have scripts), a `.v2` of it for (2), and bound variants
+  of two or three of its scripts with steps for (1).
+
+## Questions
+- RF70: is the slot-wide deferral guard a decision (then the spec changes) or a shortcut to be
+  finished before the Mac gate?
+- RF72: should the descriptor defect be fixed in this change, since it sits in one of D10's
+  kept-slot cases, or raised on its own?
+
+## Summary
+- The fold holds what D10 promises wherever it could be observed: 4,968 stress files equal
+  between the unfolded and the folded Rust engine, about 400 differential runs equal between the
+  two TypeScript builds, lowered bounds included, and the TypeScript replay of the folded emit
+  differing only where it differed before the fold. Section 4b's fix is right.
+- Open: RF70 (Medium, a TypeScript speed regression of an every-row prop update, and a scenario
+  clause that is not met), RF71 (Medium, spec and tasks ahead of the code, one of them visible in
+  the bound goldens), RF72 (Medium, a TypeScript stack overflow beside the fold), RF73 to RF76
+  (Low).
