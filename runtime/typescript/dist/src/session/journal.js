@@ -81,6 +81,13 @@ export class Journaled {
     #below = new Set();
     #comps = new Map();
     /**
+     * The slots that may hold a marked computation of their own part (an index below `LEVEL`): every
+     * slot that does is here, and a flush takes a slot out once it has run its own part
+     * ({@link Journaled.ownRan}). A slot not here has its own part skipped by the flush that runs its
+     * levels, so a level's write that defers every reader below it costs no look at each of them.
+     */
+    #ownMarked = new Set();
+    /**
      * The computations a write reached whose value it did not change ({@link Journaled.defer}): each
      * is owed the run the mark would have given it, which the flush charges without making it.
      */
@@ -352,6 +359,9 @@ export class Journaled {
                 return true;
             }
         }
+        if (!this.#ownMarked.has(id)) {
+            return false;
+        }
         const count = live.computations(id);
         for (let index = 0; index < count; index += 1) {
             if (this.markOf(compRef(id, index)) !== Mark.clean) {
@@ -359,6 +369,14 @@ export class Journaled {
             }
         }
         return false;
+    }
+    /** Whether the own part of slot `id` may hold a marked computation. */
+    ownMayHoldMark(id) {
+        return this.#ownMarked.has(id);
+    }
+    /** Notes that a flush ran the own part of slot `id` and left none of its computations marked. */
+    ownRan(id) {
+        this.#ownMarked.delete(id);
     }
     get marksEmpty() {
         return this.#marked.size === 0 && this.#below.size === 0 && this.#comps.size === 0 && this.#deferred.size === 0;
@@ -463,9 +481,12 @@ export class Journaled {
         const old = this.#comps.get(at);
         this.#comps.set(at, mark);
         this.#push({ k: "comp", at, old });
+        const slot = compSlot(at);
+        if (compIndex(at) < LEVEL) {
+            this.#ownMarked.add(slot);
+        }
         // A mark one computation of a slot puts on another while the flush runs the slot is taken
         // before the slot is left, so it does not mark the slot again.
-        const slot = compSlot(at);
         if (live.running === slot) {
             return;
         }
@@ -561,6 +582,9 @@ export class Journaled {
                 }
                 else {
                     this.#comps.set(record.at, record.old);
+                    if (compIndex(record.at) < LEVEL) {
+                        this.#ownMarked.add(compSlot(record.at));
+                    }
                 }
                 return;
             case "deferred":
@@ -699,6 +723,7 @@ export class Journaled {
                 copy.#marked = new Set(tables.#marked);
                 copy.#below = new Set(tables.#below);
                 copy.#comps = new Map(tables.#comps);
+                copy.#ownMarked = new Set(tables.#ownMarked);
                 copy.#deferred = new Set(tables.#deferred);
                 copy.#records = tables.#records.map(copiedRecord);
                 copy.#settled = tables.#settled;

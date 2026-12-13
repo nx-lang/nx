@@ -178,6 +178,13 @@ export class Journaled<T = unknown> {
   #below = new Set<number>();
   #comps = new Map<CompRef, number>();
   /**
+   * The slots that may hold a marked computation of their own part (an index below `LEVEL`): every
+   * slot that does is here, and a flush takes a slot out once it has run its own part
+   * ({@link Journaled.ownRan}). A slot not here has its own part skipped by the flush that runs its
+   * levels, so a level's write that defers every reader below it costs no look at each of them.
+   */
+  #ownMarked = new Set<number>();
+  /**
    * The computations a write reached whose value it did not change ({@link Journaled.defer}): each
    * is owed the run the mark would have given it, which the flush charges without making it.
    */
@@ -483,6 +490,9 @@ export class Journaled<T = unknown> {
         return true;
       }
     }
+    if (!this.#ownMarked.has(id)) {
+      return false;
+    }
     const count = live.computations(id);
     for (let index = 0; index < count; index += 1) {
       if (this.markOf(compRef(id, index)) !== Mark.clean) {
@@ -490,6 +500,16 @@ export class Journaled<T = unknown> {
       }
     }
     return false;
+  }
+
+  /** Whether the own part of slot `id` may hold a marked computation. */
+  ownMayHoldMark(id: number): boolean {
+    return this.#ownMarked.has(id);
+  }
+
+  /** Notes that a flush ran the own part of slot `id` and left none of its computations marked. */
+  ownRan(id: number): void {
+    this.#ownMarked.delete(id);
   }
 
   get marksEmpty(): boolean {
@@ -608,9 +628,12 @@ export class Journaled<T = unknown> {
     const old = this.#comps.get(at);
     this.#comps.set(at, mark);
     this.#push({ k: "comp", at, old });
+    const slot = compSlot(at);
+    if (compIndex(at) < LEVEL) {
+      this.#ownMarked.add(slot);
+    }
     // A mark one computation of a slot puts on another while the flush runs the slot is taken
     // before the slot is left, so it does not mark the slot again.
-    const slot = compSlot(at);
     if (live.running === slot) {
       return;
     }
@@ -709,6 +732,9 @@ export class Journaled<T = unknown> {
           this.#comps.delete(record.at);
         } else {
           this.#comps.set(record.at, record.old);
+          if (compIndex(record.at) < LEVEL) {
+            this.#ownMarked.add(compSlot(record.at));
+          }
         }
         return;
       case "deferred":
@@ -848,6 +874,7 @@ export class Journaled<T = unknown> {
         copy.#marked = new Set(tables.#marked);
         copy.#below = new Set(tables.#below);
         copy.#comps = new Map(tables.#comps);
+        copy.#ownMarked = new Set(tables.#ownMarked);
         copy.#deferred = new Set(tables.#deferred);
         copy.#records = tables.#records.map(copiedRecord);
         copy.#settled = tables.#settled;

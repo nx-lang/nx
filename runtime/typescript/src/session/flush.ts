@@ -55,6 +55,17 @@ export function attach(engine: Engine): void {
   engine.markEntries = (id, old, now, around) => markEntries(engine, id, old, now, around);
 }
 
+/** Whether a write may defer an exact read ({@link runsToSame}); only a test of the metered build turns it off. */
+let deferral = true;
+
+/**
+ * Turns part C3's deferral on or off for every session (`$session.setDeferral` of the metered
+ * build), so that a test can run a script both ways and compare the batches, fuel and meter.
+ */
+export function setDeferral(on: boolean): void {
+  deferral = on;
+}
+
 /**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
  * nothing; another marks every reader to run. Returns whether the value changed.
@@ -77,7 +88,7 @@ export function write(engine: Engine, cell: CellRef, value: NxCanonicalValue): b
   live.setCell(cell, value);
   const tables = engine.tables;
   // An exact read is run again only where the write changes what it gives (`runsToSame`).
-  const exact = !engine.runDeferred && engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
+  const exact = (!metered || deferral) && !engine.runDeferred && engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
   let deferred: CompRef[] | undefined;
   for (const reader of readers) {
     if (exact && tables.markOf(reader) === Mark.clean && runsToSame(engine, reader, cell, old, value)) {
@@ -118,14 +129,25 @@ function runsToSame(engine: Engine, reader: CompRef, cell: CellRef, old: NxCanon
   const live = engine.live;
   const id = compSlot(reader);
   const slot = live.get(id);
-  if (slot === undefined || live.running === id) {
+  if (slot === undefined) {
     return false;
   }
+  // A computation does not defer one of the position that is running: a level of the running slot
+  // or its own part. A reader in another position of the running slot is eligible, as it was when
+  // the positions were slots of their own (D10, *TypeScript's deferral*).
+  const running = live.running === id ? live.runningLevel : undefined;
   const index = compIndex(reader);
   if (index >= LEVEL) {
     // A level's prop computation, by its index among the level's.
     const level = live.levelOfComp(reader);
-    return level !== undefined && propRunsToSame(engine, level, index - LEVEL - level.comps, cell, old, now);
+    return (
+      level !== undefined &&
+      (running === undefined || running < 0 || levelAt(slot, running) !== level) &&
+      propRunsToSame(engine, level, index - LEVEL - level.comps, cell, old, now)
+    );
+  }
+  if (running === -1) {
+    return false;
   }
   switch (slot.kind) {
     case "block":
@@ -398,6 +420,7 @@ export function visit(engine: Engine, id: Id): void {
       rerun(engine, id);
     } finally {
       engine.live.running = undefined;
+      engine.live.runningLevel = -1;
     }
     if (!entries && tables.holdsMark(engine.live, id)) {
       return internal("A flush left a computation of a slot it ran marked.");
@@ -415,7 +438,7 @@ export function visit(engine: Engine, id: Id): void {
         visit(engine, child);
         continue;
       }
-      if (!marked) {
+      if (!marked || !tables.ownMayHoldMark(id)) {
         continue;
       }
       const entry = entryOf(instance, hole);
@@ -434,6 +457,9 @@ export function visit(engine: Engine, id: Id): void {
     if (tables.holdsMark(engine.live, id)) {
       return internal("A flush left a computation of a slot it ran marked.");
     }
+  }
+  if (marked) {
+    tables.ownRan(id);
   }
   const under = children(engine, id);
   if (!entries) {
@@ -546,11 +572,18 @@ function rerun(engine: Engine, id: Id): void {
   const levels = live.levelCount(id);
   for (let index = 0; index < levels; index += 1) {
     const at = atLevel(id, index);
+    live.runningLevel = index;
     const held = live.heldCompAt(at);
     if (held !== undefined && takeMark(engine, held)) {
       rerunHeld(engine, at);
     }
     rerunComponent(engine, at, live.level(at)?.plain.length ?? 0);
+  }
+  live.runningLevel = -1;
+  // An own part none of whose computations is marked has nothing to run: a level's write that
+  // deferred every reader below it leaves it so (D10, *TypeScript's deferral*).
+  if (!engine.tables.ownMayHoldMark(id)) {
+    return;
   }
   // A construction held directly runs first, as the leaf it stands for did.
   const own = atOwn(id);

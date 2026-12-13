@@ -135,6 +135,10 @@ export declare class Journaled<T = unknown> {
     markOf(at: CompRef): number;
     /** Whether a computation of slot `id` is marked. */
     holdsMark(live: MarkedTree, id: number): boolean;
+    /** Whether the own part of slot `id` may hold a marked computation. */
+    ownMayHoldMark(id: number): boolean;
+    /** Notes that a flush ran the own part of slot `id` and left none of its computations marked. */
+    ownRan(id: number): void;
     get marksEmpty(): boolean;
     /** How many computations are owed a run no flush has charged yet. */
     get deferredCount(): number;

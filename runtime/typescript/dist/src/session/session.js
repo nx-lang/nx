@@ -22,7 +22,7 @@ import { commit } from "./commit.js";
 import { runHandler } from "./dispatch.js";
 import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
-import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
+import { attach, finish, reset as resetOutput, setArguments, setDeferral, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live, ROOT, atOwn } from "./live.js";
@@ -1213,6 +1213,10 @@ class Session {
                 session.#undisposed();
                 return censusOf(session.#now.live);
             },
+            exactReads(session) {
+                session.#undisposed();
+                return session.#engine.exactReads;
+            },
             identity(session) {
                 session.#undisposed();
                 const live = session.#now.live;
@@ -1246,11 +1250,15 @@ export const sessionInternals = metered
         setLimits: (session, limits) => Session.internals.setLimits(session, limits),
         liveItems: (session) => Session.internals.liveItems(session),
         census: (session) => Session.internals.census(session),
+        /** How many exact reads the session's engine has counted: runs deferred and charged with none made, and the like. */
+        exactReads: (session) => Session.internals.exactReads(session),
         identity: (session) => Session.internals.identity(session),
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,
         shortcutCheck,
         /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
         setFoldBounds,
+        /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
+        setDeferral,
     }
     : undefined;

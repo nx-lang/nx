@@ -28,6 +28,11 @@ export type Change = {
 /** Sets the engine's hooks a flush answers. */
 export declare function attach(engine: Engine): void;
 /**
+ * Turns part C3's deferral on or off for every session (`$session.setDeferral` of the metered
+ * build), so that a test can run a script both ways and compare the batches, fuel and meter.
+ */
+export declare function setDeferral(on: boolean): void;
+/**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
  * nothing; another marks every reader to run. Returns whether the value changed.
  */

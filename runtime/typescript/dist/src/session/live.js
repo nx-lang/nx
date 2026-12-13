@@ -334,6 +334,11 @@ export class Live {
     /** The slot whose computation is running. */
     running;
     /**
+     * The position of {@link running} whose computations run: a level's index, or -1 for the own part
+     * (D10, *TypeScript's deferral*). A reader of the running slot in another position may be deferred.
+     */
+    runningLevel = -1;
+    /**
      * Whether a reserved slot was ever inserted in this tree or the trees it was forked from: until
      * one is, {@link buildInto} inserts with no lookup of its owner.
      */
@@ -374,6 +379,7 @@ export class Live {
         this.liveItems = from.liveItems;
         this.sequence = from.sequence;
         this.running = from.running;
+        this.runningLevel = from.runningLevel;
         this.#reserving = from.#reserving;
     }
     #kept = new KeptStore();
@@ -430,6 +436,7 @@ export class Live {
         this.liveItems = held.liveItems;
         this.sequence = held.sequence;
         this.running = held.running;
+        this.runningLevel = held.runningLevel;
     }
     // ------------------------------------------------------------------------------------ reading
     get(id) {

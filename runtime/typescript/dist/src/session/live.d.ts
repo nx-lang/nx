@@ -567,6 +567,11 @@ export declare class Live implements MarkedTree {
     sequence: number;
     /** The slot whose computation is running. */
     running: Id | undefined;
+    /**
+     * The position of {@link running} whose computations run: a level's index, or -1 for the own part
+     * (D10, *TypeScript's deferral*). A reader of the running slot in another position may be deferred.
+     */
+    runningLevel: number;
     constructor(from?: Live);
     /**
      * The results kept across calls, with the revision of each root value of the environment, to

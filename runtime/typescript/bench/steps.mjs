@@ -8,9 +8,12 @@
  *   node bench/steps.mjs [--repository <dir>] [--runtime <dir>] [--app <name=file>]...
  *                        [--rounds <n>] [--cold-rounds <n>] [--json <path>]
  *
- * The apps are `inline`, `app.nx`, whose row is the `tr` written in the `for` body, and `rowview`,
- * `app-rowview.nx`, whose row is a stateless `RowView` component; `--app name=file` replaces them
- * (`bench/steps-noclass.nx` is `app.nx` with a static row class, which prices the class hole). Each
+ * The apps are `inline`, `app.nx`, whose row is the `tr` written in the `for` body, `rowview`,
+ * `app-rowview.nx`, whose row is a stateless `RowView` component, and `rowprop`,
+ * `bench/steps-rowprop.nx`, whose `RowView` is given the selection itself, so that a selection
+ * changes every row's prop computation and two rows' class; `--app name=file` replaces them
+ * (`bench/steps-noclass.nx` is `app.nx` with a static row class, which prices the class hole, and
+ * `bench/steps-rowchain.nx` gives the selection through two levels of each row). Each
  * is compiled with `cargo run -p nx-cli` in `--repository`, this checkout by default, and run on
  * the built runtime in `--runtime`, `<repository>/runtime/typescript/dist/src` by default: naming
  * another checkout measures that revision's compiler and runtime with this script. A round starts
@@ -58,7 +61,7 @@ if (options.child !== undefined) {
 
 async function parent() {
   const jfb = join(checkout, "packages/web/bench/jfb");
-  const apps = (options.app ?? [`inline=${join(jfb, "app.nx")}`, `rowview=${join(jfb, "app-rowview.nx")}`]).map((entry) => {
+  const apps = (options.app ?? [`inline=${join(jfb, "app.nx")}`, `rowview=${join(jfb, "app-rowview.nx")}`, `rowprop=${join(here, "steps-rowprop.nx")}`]).map((entry) => {
     const at = entry.indexOf("=");
     if (at < 1) {
       throw new Error(`--app takes name=file, not ${entry}`);

@@ -23,7 +23,7 @@ import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
 import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath, type ReloadState } from "./identity.js";
-import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
+import { attach, finish, reset as resetOutput, setArguments, setDeferral, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live, ROOT, atOwn, type Census } from "./live.js";
@@ -1461,6 +1461,10 @@ class Session<R> implements NxSession<R> {
         session.#undisposed();
         return censusOf(session.#now.live);
       },
+      exactReads(session: Session<unknown>): number {
+        session.#undisposed();
+        return session.#engine.exactReads;
+      },
       identity(session: Session<unknown>): NxSessionIdentity {
         session.#undisposed();
         const live = session.#now.live;
@@ -1527,11 +1531,15 @@ export const sessionInternals = metered
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => Session.internals!.setLimits(session as Session<unknown>, limits),
     liveItems: (session: NxSession<unknown>): number => Session.internals!.liveItems(session as Session<unknown>),
     census: (session: NxSession<unknown>): Census => Session.internals!.census(session as Session<unknown>),
+    /** How many exact reads the session's engine has counted: runs deferred and charged with none made, and the like. */
+    exactReads: (session: NxSession<unknown>): number => Session.internals!.exactReads(session as Session<unknown>),
     identity: (session: NxSession<unknown>): NxSessionIdentity => Session.internals!.identity(session as Session<unknown>),
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,
     shortcutCheck,
     /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
     setFoldBounds,
+    /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
+    setDeferral,
   }
   : undefined;

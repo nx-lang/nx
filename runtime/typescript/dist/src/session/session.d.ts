@@ -12,6 +12,7 @@
 import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
 import { setFoldBounds } from "./engine.js";
+import { setDeferral } from "./flush.js";
 import { type Census } from "./live.js";
 import type { NxMeterReport } from "./meter.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
@@ -176,6 +177,8 @@ export declare const sessionInternals: {
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits) => void;
     liveItems: (session: NxSession<unknown>) => number;
     census: (session: NxSession<unknown>) => Census;
+    /** How many exact reads the session's engine has counted: runs deferred and charged with none made, and the like. */
+    exactReads: (session: NxSession<unknown>) => number;
     identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;
@@ -191,4 +194,6 @@ export declare const sessionInternals: {
     };
     /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
     setFoldBounds: typeof setFoldBounds;
+    /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
+    setDeferral: typeof setDeferral;
 } | undefined;
