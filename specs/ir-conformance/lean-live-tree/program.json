@@ -49,6 +49,11 @@
       "module": "main.nx",
       "component": "Forwarded",
       "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "KeptAround",
+      "batches": []
     }
   ]
 }

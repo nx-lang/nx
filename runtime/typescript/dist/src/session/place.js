@@ -912,10 +912,18 @@ function instantiate(engine, owner, fragment, ns) {
         ? componentFragment(engine, owner, fragment, keyNs, ns)
         : instance(engine, owner, fragment, key, keyNs, stream);
 }
+/**
+ * `value`, an object every slot of the process shares and nothing writes, frozen, so that a write
+ * to one fails rather than changing every placement of every session. Freezing them costs nothing
+ * `bench/steps.mjs` can see (*As built*, part 7).
+ */
+function shared(value) {
+    return Object.freeze(value);
+}
 /** A plain computation that has not run: one record every such entry shares, never written. */
-const UNRUN = { comp: NO_COMP, values: [] };
+const UNRUN = shared({ comp: NO_COMP, values: shared([]) });
 /** The plain computations of an instance or component that has none: never written. */
-const NO_PLAIN = [];
+const NO_PLAIN = shared([]);
 /** A list of exactly `count` plain computations that have not run. */
 function noPlain(count) {
     if (count === 0) {
@@ -1140,7 +1148,7 @@ function newComponent(engine, owner, made, linked, declaration, name, ns) {
     }
     const id = engine.live.insert(owner, {
         id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
-        kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: NO_CELLS, state: NO_CELLS, emits: NO_EMITS, plain: NO_PLAIN,
+        kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: NO_SLOT_CELLS, state: NO_SLOT_CELLS, emits: NO_EMITS, plain: NO_PLAIN,
         carried: EMPTY, aliases: NO_ALIASES, body: undefined, held: undefined,
     });
     number(engine, id, owner);
@@ -1148,15 +1156,19 @@ function newComponent(engine, owner, made, linked, declaration, name, ns) {
     return id;
 }
 /** The aliases of a component instance that has none: never written. */
-const NO_ALIASES = [];
-/** The props, state or emits of a component instance that has none: never written. */
-const NO_CELLS = [];
-const NO_EMITS = [];
+const NO_ALIASES = shared([]);
+/**
+ * The props or state cells of a component instance that has none: never written. (The engine's
+ * `NO_CELLS` is a list of cell references, of a computation that read none.)
+ */
+const NO_SLOT_CELLS = shared([]);
+/** The emits of a component instance that has none: never written. */
+const NO_EMITS = shared([]);
 /**
  * The cell an alias prop keeps in the props, so that a prop's index stays its declaration index: a
  * read of the prop reads the alias's source, so nothing reads or writes it, and every alias shares it.
  */
-const ALIASED = newCell([]);
+const ALIASED = shared(newCell(shared([])));
 /** How the template node of the component instance `id` gives its props. */
 export function propsAt(engine, id) {
     const made = engine.live.made(id) ?? internal("A component instance has no construction.");
@@ -1201,7 +1213,7 @@ function componentFragment(engine, owner, fragment, keyNs, ns) {
         // A list of exactly the props. A default that reads the props before it runs over those, so
         // the instance holds them when one runs.
         const count = props.props.length;
-        const cells = count === 0 ? NO_CELLS : new Array(count);
+        const cells = count === 0 ? NO_SLOT_CELLS : new Array(count);
         for (let prop = 0; prop < count; prop += 1) {
             if (aliases?.[prop] !== undefined) {
                 cells[prop] = ALIASED;
@@ -1254,23 +1266,30 @@ export function runProp(engine, id, holes, index, build = false) {
         engine.meter.holeRun(at);
         // A build reads an exact prop from the cells; a run again (whose value part C3's deferral has
         // found changed) runs the hole's body.
+        const mark = build && metered ? engine.checkMark() : undefined;
         const exact = build ? exactProp(engine, slot, made.linked, holes, index, scope, id) : INEXACT;
         if (exact !== INEXACT) {
+            if (metered && mark !== undefined) {
+                engine.recheck(mark, "props", exact, () => runPropHole(engine, slot, id, index, holes, at, scope));
+            }
             values = [exact];
         }
         else {
-            const body = {
-                what: "prop", module: made.module, node: made.node, sites: [at], holes, index, construction: made.node,
-                target: { linked: slot.linked, declaration: slot.declaration },
-            };
-            values = [
-                engine.run(made, scope, environmentOf(live, id, true), made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)),
-            ];
+            values = [runPropHole(engine, slot, id, index, holes, at, scope)];
         }
     }
     engine.record(compRef(id, index));
     const written = live.writableComponent(id);
     written.plain[index] = { comp: written.plain[index].comp, values };
+}
+/** The run of prop hole `index` of component `id`, at `at`, in `scope`. */
+function runPropHole(engine, slot, id, index, holes, at, scope) {
+    const made = slot.made ?? internal("A component instance has no construction.");
+    const body = {
+        what: "prop", module: made.module, node: made.node, sites: [at], holes, index, construction: made.node,
+        target: { linked: slot.linked, declaration: slot.declaration },
+    };
+    return engine.run(made, scope, environmentOf(engine.live, id, true), made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine));
 }
 /**
  * The value of prop hole `index` of component `id` read from the cells of its scope with no run,
@@ -1295,6 +1314,10 @@ function exactProp(engine, slot, linked, holes, index, scope, id) {
     const value = engine.exact(read, scope, id, true);
     const type = typeof value;
     if (type !== "boolean" && type !== "number" && type !== "string") {
+        // The hole is run after all, so it was no exact read: `exact` counted it.
+        if (metered && value !== INEXACT) {
+            engine.exactReads -= 1;
+        }
         return INEXACT;
     }
     const component = slot.declaration.kind;
@@ -1422,7 +1445,7 @@ export function start(engine, id) {
     // The state's defaults are evaluated once: what they read is no record of any computation. A
     // component that declares none (an expanded placement) has nothing to evaluate, and its run
     // would charge nothing and read nothing, so it is skipped.
-    let state = NO_STATE;
+    let state = NO_STATE_VALUES;
     if (component.state.length > 0) {
         const body = { what: "state", module: slot.module, node: NX_IR_NONE, sites: [], component: slot.declaration };
         state = engine.run({ linked: slot.linked, declaration: slot.declaration, node: component.body }, live.scopeRef(id, true), environmentUnder(live, id, PENDING), EMPTY, at, slot.ns, (context) => engine.bodies.run(body, context, engine));
@@ -1433,8 +1456,11 @@ export function start(engine, id) {
     }
     buildPosition(engine, id, spec, fill);
 }
-/** The state of a component that declares none: never written. */
-const NO_STATE = [];
+/**
+ * The state values of a component that declares none: never written. (The engine's `NO_STATE` is
+ * the walked state of a scope with none.)
+ */
+const NO_STATE_VALUES = shared([]);
 /** The declaration of the authored component named `name`: the entry module's, or the first linked module's that declares one. */
 function componentNamed(engine, name) {
     const known = engine.statics.components;

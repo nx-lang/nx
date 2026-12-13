@@ -32,8 +32,10 @@ export interface Rendered {
     readonly liveNodes: number;
     /** The rows and leaf items the build held. */
     readonly liveItems: number;
-    /** How many holes and conditions the build ran as exact reads, which the metered build alone counts. */
+    /** How many holes and conditions the build ran as exact reads, exact props among them, which the metered build alone counts. */
     readonly exactReads: number | undefined;
+    /** How many held constructions' fragments were made with no run, which the metered build alone counts. */
+    readonly heldFragments: number | undefined;
 }
 /**
  * Renders the root entrypoint `root` of the entry module once, a function or a component, with

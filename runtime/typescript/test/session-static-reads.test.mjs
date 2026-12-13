@@ -494,12 +494,15 @@ const plainBodies = { run: (body, context, engine) => $session.bodies.run(body, 
 
 /** The exact reads the metered build counted: over the engine's own bodies, and over `plainBodies`. */
 const exactReads = [0, 0];
+/** The held constructions' fragments made with no run, counted the same way. */
+const heldFragments = [0, 0];
 
 function outcome(program, root, args, options, bodies) {
   const meter = {};
   try {
     const rendered = $session.render(program, root, args, { ...options, meter }, bodies);
     exactReads[bodies === undefined ? 0 : 1] += rendered.exactReads;
+    heldFragments[bodies === undefined ? 0 : 1] += rendered.heldFragments;
     return { batch: Buffer.from(rendered.batch).toString("base64"), fuel: rendered.fuel, liveNodes: rendered.liveNodes, meter };
   } catch (error) {
     const diagnostic = error?.diagnostics?.[0];
@@ -534,14 +537,17 @@ for (const file of readdirSync(recordsRoot).sort()) {
   });
 }
 
-check("exact reads ran over the engine's own bodies, and none over bodies that turn them off", () => {
+check("exact reads and held fragments made with no run ran over the engine's own bodies, and none over bodies that turn them off", () => {
   assert(exactReads[0] > 100 && exactReads[1] === 0, `exact reads counted: ${exactReads[0]} with, ${exactReads[1]} without`);
+  assert(
+    heldFragments[0] > 100 && heldFragments[1] === 0, `held fragments made with no run: ${heldFragments[0]} with, ${heldFragments[1]} without`,
+  );
 });
 
 console.log(
   `# static reads: ${counts.exact} of ${counts.nodes} nodes are exact reads (${counts.withSlots} read a slot), `
   + `${counts.conditions} of ${counts.ifs} plain ifs have an exact condition, ${renders} entrypoints rendered both ways `
-  + `(${exactReads[0]} exact reads ran): `
+  + `(${exactReads[0]} exact reads ran, ${heldFragments[0]} held fragments made with no run): `
   + `${passed} pass, ${failures} fail`,
 );
 console.log(`# exact reads / exact conditions by program: ${byProgram.join(", ")}`);

@@ -621,7 +621,10 @@ The owner chose a speed pass after the Mac gate run (`packages/web/bench/jfb/res
 React) and gate 2 (`nx-sink-rowview` 11 to 13% slower than `nx-sink` on six rows, its heap 20%
 above). Every change is a TypeScript session optimization under "TypeScript session optimizations
 change no output": no batch, value, diagnostic, handler token, dispatch result, live item count,
-fuel or meter count moved, no golden was written again, and the Rust engine is unchanged. The
+fuel or meter count moved, no golden was written again, and the Rust engine is unchanged. (The
+package's own test count `Rendered.exactReads`, which no meter report holds and Rust has no
+counterpart of, did move: an exact prop is a hole run as an exact read and is counted there. See
+the review fixes at the end of this part.) The
 census and the meter totals of one create that `bench/steps.mjs` reports are the same before and
 after, for both apps.
 
@@ -657,7 +660,7 @@ of each run; cloud numbers, only indicative):
 | --- | --- | --- |
 | A component that declares no state skips its state run at start (the reload seed is still asked) | 14.5-15.0 to 12.8-14.1 | |
 | A prop hole whose node is an exact read giving a boolean, number or string is read from the cells at build (`exactProp`), normalized as the prop body normalizes it; a run again still runs the body | 12.6-14.2 to 11.7-13.1 | |
-| A held construction's fragment is made with no run (`Engine.heldFragment`): it reads no cell and no environment value and captures nothing, since every slot it reads is a cell of the scope; it falls back to the run under a forcing, a budget or the nesting limit. Checked field by field against the run on 8,332 fragments of the session scripts and 47,559 of the Rust stress replay before the check was taken out | 11.8-12.3 to 10.0-10.4 | 7.6-7.8 to 6.7-7.0 |
+| A held construction's fragment is made with no run (`Engine.heldFragment`): it reads no cell and no environment value and captures nothing, since every slot it reads is a cell of the scope; it falls back to the run under a forcing, a budget or the nesting limit. Checked field by field against the run on 8,332 fragments of the session scripts and 47,559 of the Rust stress replay; the check is now a test (`session-shortcuts.test.mjs`, review RF31) | 11.8-12.3 to 10.0-10.4 | 7.6-7.8 to 6.7-7.0 |
 | Exact-size props, plain computations and value entries; one shared empty list for a slot with none, one shared record for a plain computation not run, one shared placeholder cell for an alias | median 15.0-15.4 to 13.6-14.2 | |
 | The scope walk's lists cleared by a loop, not `fill` | | 6.8-6.9 to 6.5-6.8 |
 | The environment of a held construction's position walked only when it is data or the build holds kept results found at another place, and none for an exact prop | 9.7-10.8 to 9.1-9.4 | |
@@ -734,3 +737,44 @@ What is left for the gates, to be judged on the Mac:
    is not a component slot with a `Made` and a kept fragment (the fragment rebuilt from `Made` on
    demand, `Made` and `Held` folded into the placement, prop computations kept like value
    entries), a structural change past a speed pass.
+
+Review fixes (RF30 to RF33):
+
+- `Engine.heldFragment` gives markup no environment, as the run's `#fragment` does; it gave the
+  place's list where it had looked the place up for the kept results (RF30). Markup's
+  `Made.environment` is read by nothing but `carry`'s comparison (`flush.ts`): `forced`,
+  `environmentUnder` and `environmentOf` read a fragment's or a `Made`'s environment for data
+  only. The layer ids a skipped run does not take (`nextId`) are no concern: an environment state
+  is made for each evaluation call (`evaluate`, `newEnvironmentState`), a layer's id is only ever
+  compared for equality with a token taken in that same state, and ids only grow, so the ids a
+  skipped run would have taken are never another layer's.
+- The field-by-field check is kept as a test (RF31). Under the metered build's
+  `$session.shortcutCheck.on`, `Engine.recheck` makes each held fragment and each exact prop again
+  by the run from the state the value made with no run began in, and fails on any field of the
+  value, of the reads, or on a difference in what was forgotten of the kept results; the state the
+  value made with no run left stands after. `test/session-shortcuts.test.mjs` runs every session
+  script so, against Rust's goldens, and a quarter of the stress runs when CI writes them: 7,121
+  held fragments and 2,664 exact props on the scripts, 39,177 and 4,644 with all 516 stress runs
+  added (the stress test now also runs `KeptAround`, 516 runs where there were 512). A
+  new root, `lean-live-tree`'s `KeptAround` (script `main.nx--KeptAround`, written from Rust with
+  `NX_UPDATE_CORPUS=1`), reaches the branch where kept results stand: a record that holds markup,
+  a handler that reads the environment and markup holding a placement, each held as a provide's
+  body beside a `Greeter` that read the derived `greeting`, and a stateless `Facts` with exact
+  props of each scalar kind, an alias and a default that reads an earlier prop; it steps through
+  an override change, an undone flush and a reload to `lean-live-tree.v2`. The test requires held
+  fragments of markup under `$env` entries with kept results standing, ones that forget them, and
+  ones of data. With RF30's fault put back the goldens still pass and the check fails on the new
+  script's start (`value.environment.length`). No other golden moved.
+- `exactReads` counts an exact prop, as its doc now says, and no longer counts one whose read
+  gave no scalar and whose hole was run after all; `Rendered.heldFragments` counts the fragments
+  made with no run, and `session-static-reads.test.mjs` requires both with the engine's own
+  bodies and neither without (223 and 149 over the render-once entrypoints) (RF32).
+- The shared "never written" objects of `place.ts` are frozen (`shared`), so a write to one throws
+  rather than changing every placement: `bench/steps.mjs` saw no cost from it (create 1k warm least
+  inline 6.51, `RowView` 8.85 ms frozen against 6.51 to 6.82 and 8.96 to 9.76 at `fe7fc31`; every
+  other step within the runs' spread). `place.ts`'s `NO_CELLS` and `NO_STATE` are `NO_SLOT_CELLS`
+  and `NO_STATE_VALUES`, apart from the engine's constants of those names; `stream` and `run` have
+  their doc comments back; `streamOf` keys by `NAMESPACES`, the count of `Namespace`'s values (RF33).
+- Bundle size (minified, gzip level 9) of `dist/src/session/index.js`, the guarded build: 188,856 /
+  60,501 bytes at `fe7fc31`, 189,229 / 60,609 after; the check and its counts are in the metered
+  build alone (206,319 / 66,305 to 207,973 / 66,908).

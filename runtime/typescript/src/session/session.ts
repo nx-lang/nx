@@ -21,7 +21,7 @@ import { type LinkedModule, programOf, type NxPreparedProgram } from "../link.js
 import { irBodies } from "./bodies.js";
 import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
-import { Engine, statics } from "./engine.js";
+import { Engine, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath, type ReloadState } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
@@ -1530,5 +1530,6 @@ export const sessionInternals = metered
     identity: (session: NxSession<unknown>): NxSessionIdentity => Session.internals!.identity(session as Session<unknown>),
     takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
     probe,
+    shortcutCheck,
   }
   : undefined;

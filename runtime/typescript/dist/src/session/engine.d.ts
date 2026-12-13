@@ -35,6 +35,23 @@ export interface Reads {
     readonly overridden: boolean;
     readonly captured: boolean;
 }
+/**
+ * The check of the values the engine makes with no run, against the run (`Engine.checked`), and
+ * how often {@link Engine.heldFragment} took its branch under kept results: in the metered build,
+ * for the package's tests, which turn `on` and read the counts. Process-wide.
+ */
+export declare const shortcutCheck: {
+    /** Whether each value made with no run is made again by the run and compared. */
+    on: boolean;
+    /** Held fragments and exact props compared. */
+    fragments: number;
+    props: number;
+    /** Held fragments made while kept results stood: of markup under `$env` entries, forgetting them, of data. */
+    kept: number;
+    keptPlaced: number;
+    keptForgot: number;
+    keptData: number;
+};
 export declare function internal(message: string): never;
 /** What the engine does with a node when the evaluator reaches it. */
 export declare const Class: {
@@ -277,8 +294,13 @@ export declare class Engine implements EngineHooks {
     keeping: boolean;
     /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
     links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[];
-    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    /**
+     * How many holes and conditions answered as exact reads (`exact` below, an exact prop among
+     * them), which the metered build alone counts, for the package's tests.
+     */
     exactReads: number;
+    /** How many held constructions' fragments were made with no run ({@link heldFragment}), counted as {@link exactReads} is. */
+    heldFragments: number;
     /**
      * The construction being placed to be held directly at a block position: its parent and what the
      * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
@@ -413,7 +435,6 @@ export declare class Engine implements EngineHooks {
         readonly variant: VariantId | undefined;
         readonly reusable: boolean;
     };
-    /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     /**
      * The stream a node derives to and its key, as {@link stream} and {@link streamKey} give them,
      * the same objects each time for a stream of the program's own, so that a template placed many
@@ -423,15 +444,12 @@ export declare class Engine implements EngineHooks {
         readonly stream: Stream;
         readonly key: string;
     };
+    /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     stream(module: number, template: number, tnode: number, ns: number): Stream;
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
     propsOf(linked: LinkedModule, template: number, tnode: number, node: number): PropHoles | "whole";
     /** Charges one hole run at each of a body's sites, and runs it. */
     body(body: Body, context: EvalContext): unknown;
-    /**
-     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
-     * frame.
-     */
     /**
      * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
      * its reads as {@link run} would: the cells of the slots it reads, known from the
@@ -453,6 +471,28 @@ export declare class Engine implements EngineHooks {
      * {@link run}.
      */
     heldFragment(scope: ScopeRef, linked: LinkedModule, declaration: PreparedDeclaration, node: number, parent: Id, below: Id, around: readonly NxCanonicalValue[], ns: number): NxCanonicalValue | typeof INEXACT;
+    /**
+     * In the metered build under {@link shortcutCheck}, the state a value made with no run begins
+     * in, which {@link recheck} takes; elsewhere `undefined`.
+     */
+    checkMark(): {
+        readonly memo: unknown;
+        readonly reads: Reads;
+    } | undefined;
+    /**
+     * Makes `made`, a value made with no run from the state `mark` holds, again by `run` from that
+     * state and compares the two field by field, with the reads each leaves and whether each forgot
+     * the kept results found at another place; a difference fails. The state the value made with no
+     * run left stands after, so that the check changes nothing the session does.
+     */
+    recheck(mark: {
+        readonly memo: unknown;
+        readonly reads: Reads;
+    }, what: "fragments" | "props", made: unknown, run: () => unknown): void;
+    /**
+     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
+     * frame.
+     */
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;

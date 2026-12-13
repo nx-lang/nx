@@ -178,4 +178,13 @@ export declare const sessionInternals: {
     identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;
+    shortcutCheck: {
+        on: boolean;
+        fragments: number;
+        props: number;
+        kept: number;
+        keptPlaced: number;
+        keptForgot: number;
+        keptData: number;
+    };
 } | undefined;

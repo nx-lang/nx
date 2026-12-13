@@ -20,7 +20,7 @@ import { programOf } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { commit } from "./commit.js";
 import { runHandler } from "./dispatch.js";
-import { Engine, statics } from "./engine.js";
+import { Engine, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
@@ -1249,5 +1249,6 @@ export const sessionInternals = metered
         identity: (session) => Session.internals.identity(session),
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,
+        shortcutCheck,
     }
     : undefined;

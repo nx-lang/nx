@@ -1,7 +1,7 @@
-module main.nx fingerprint 14367478975597488706
+module main.nx fingerprint 7689031523141062670
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires conditional-properties-v1 update-records-v1 action-handlers-v1 ranges-v1 environment-v1 environment-v3 template-marks-v1
-entrypoints functions [label make at swapped without tree statefulTree spelled] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled Tag Forward RowLabel Wrap Forwarded]
+entrypoints functions [label make at swapped without tree statefulTree spelled] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled Tag Forward RowLabel Wrap Forwarded Greeter Facts KeptAround]
 
 component Command external @5:1-5:65
   props
@@ -418,6 +418,78 @@ component Forwarded state Forwarded.State @161:1-171:2
       </p>
     </div>
 
+value greeting: string @180:1-180:46 =
+  ("hi " concat env.locale)
+
+record Note @182:1-182:55
+  title: string required
+  content children: object*
+
+component Greeter @184:1-184:80
+  props
+    name: string required
+  body =
+    <Label text=((greeting concat ", ") concat name) />
+
+component Facts @186:1-188:2
+  props
+    flag: boolean required
+    count: int required
+    ratio: float64 required
+    word: string required
+    row: RowData required
+    shown: string = (word concat "!")
+  body =
+    <p class=shown>
+      word
+      count
+      ratio
+      if flag then
+        "on"
+      else
+        "off"
+      row.label
+    </p>
+
+component KeptAround state KeptAround.State @190:1-202:2
+  state
+    loc: string = "de-DE"
+    n: int = 1
+    r: float64 = 0.5
+    seen: string = ""
+    row: RowData = <RowData id=1 label="first" />
+  body =
+    <div>
+      <Command label="Next"
+        onTapped=handler Command.Tapped action@5:Command.Tapped owner KeptAround =>
+          <KeptAround.State.Update loc=(loc concat "!") n=(n add 1) r=(r add 1.0) />
+      >
+      </Command>
+      <Greeter name="outer" />
+      provide env.locale=loc
+      env.mode="fancy" {
+        <Note title=greeting>
+          <Label text=("note " concat text<int>(n)) />
+        </Note>
+      }
+      <Greeter name="again" />
+      <Label text=("seen " concat seen) />
+      provide env.locale=loc
+      env.mode="fancy" {
+        <Command label="Look"
+          onTapped=handler Command.Tapped action@6:Command.Tapped owner KeptAround reads env =>
+            <KeptAround.State.Update seen=((env.locale concat " ") concat env.mode) />
+        >
+        </Command>
+      }
+      provide env.locale=loc {
+        <Panel title="held">
+          <Greeter name="inner" />
+        </Panel>
+      }
+      <Facts flag=(n gt 1) count=(n add 1) ratio=(r add 1.0) word=(loc concat "?") row=row />
+    </div>
+
 record Rows.State @28:1-41:2
   table: Table required
   selected: int required
@@ -499,6 +571,20 @@ record Forwarded.State.Update update of Forwarded.State @161:1-171:2
   n: int
   seen: int
   shade: Shade
+
+record KeptAround.State @190:1-202:2
+  loc: string required
+  n: int required
+  r: float64 required
+  seen: string required
+  row: RowData required
+
+record KeptAround.State.Update update of KeptAround.State @190:1-202:2
+  loc: string
+  n: int
+  r: float64
+  seen: string
+  row: RowData
 
 templates
   template @14 in make
@@ -763,3 +849,61 @@ templates
       content[5]=<p> @401
         class={hole 8: value scalar @396}
         content[0]={hole 9: items scalar @400}
+  template @411 in Greeter
+    <Label> @411
+      text={hole 0: value @410}
+  template @425 in Facts
+    <p> @425
+      class={hole 0: value scalar @415}
+      content[0]={hole 1: items scalar @416}
+      content[1]={hole 2: items scalar @417}
+      content[2]={hole 3: items scalar @418}
+      content[3]={hole 4: items @422}
+      content[4]={hole 5: items scalar @424}
+  template @432 in KeptAround
+    <RowData> @432
+      id=1
+      label="first"
+  template @443 in KeptAround handler @444
+    <KeptAround.State.Update> @443
+      loc={hole 0: value @436}
+      n={hole 1: value @439}
+      r={hole 2: value @442}
+  template @456 in KeptAround
+    <Note> @456
+      title={hole 0: value @450}
+      children[0]=<Label> @455
+        text={hole 1: value @454}
+  template @472 in KeptAround handler @473
+    <KeptAround.State.Update> @472
+      seen={hole 0: value @471}
+  template @474 in KeptAround
+    <Command> @474
+      label="Look"
+      onTapped={hole 0: value @473}
+  template @480 in KeptAround
+    <Panel> @480
+      title="held"
+      children[0]=<Greeter> @479
+        name="inner"
+  template @496 in KeptAround
+    <div> @496
+      content[0]=<Command> @445
+        label="Next"
+        onTapped={hole 3: value @444}
+      content[1]=<Greeter> @447
+        name="outer"
+      content[2]={hole 0: items @457}
+      content[3]=<Greeter> @459
+        name="again"
+      content[4]=<Label> @463
+        text={hole 4: value @462}
+      content[5]={hole 1: items @475}
+      content[6]={hole 2: items @481}
+      content[7]=<Facts> @495
+        flag={hole 5: value @484}
+        count={hole 6: value @487}
+        ratio={hole 7: value @490}
+        word={hole 8: value @493}
+        row={hole 9: value alias @494}
+        shown={hole 10: default @414}

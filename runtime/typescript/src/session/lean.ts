@@ -136,14 +136,26 @@ function runHeld(
   // The leaf's run evaluates the construction, which makes its fragment and reads nothing: made
   // here with no run where ordinary evaluation would make the same.
   if (engine.bodies === irBodies) {
+    const mark = metered ? engine.checkMark() : undefined;
     const made = engine.heldFragment(scope, linked, declaration, node, parent, below, around, ctx.ns);
     if (made !== INEXACT) {
+      if (metered && mark !== undefined) {
+        engine.recheck(mark, "fragments", made, () => runLeaf(engine, parent, below, scope, around, linked, declaration, node, ctx, within));
+      }
       return made;
     }
   }
+  return runLeaf(engine, parent, below, scope, around, linked, declaration, node, ctx, within);
+}
+
+/** The leaf's run of {@link runHeld}. */
+function runLeaf(
+  engine: Engine, parent: Id, below: Id, scope: ScopeRef, around: readonly NxCanonicalValue[], linked: LinkedModule,
+  declaration: PreparedDeclaration, node: number, ctx: Ctx, within: Site | undefined,
+): NxCanonicalValue {
   const module = engine.module(linked);
   return engine.run(
-    { linked, declaration, node }, scope, environmentUnder(live, parent, below), around,
+    { linked, declaration, node }, scope, environmentUnder(engine.live, parent, below), around,
     within, ctx.ns, (context) => engine.bodies.run({ what: "leaf", module, node, sites: [] }, context, engine),
   ) as NxCanonicalValue;
 }

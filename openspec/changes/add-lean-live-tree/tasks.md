@@ -77,3 +77,8 @@
       this change and at the marking problem it records.
 - [ ] 4.5 Independent review loop on the implementation (`/openspecex-review`, fix, verify) before
       the owner's OK; sync and archive on the same PR.
+- [x] 4.6 The TypeScript speed pass after the Mac gate run (*As built*, part 7): every change under
+      "TypeScript session optimizations change no output", with no golden written again; checked by
+      `pnpm test` in `runtime/typescript` and `packages/web`, the stress replay, and
+      `session-shortcuts.test.mjs`, which holds each held fragment and exact prop made with no run
+      to the run over every session script and the stress runs (review RF30 to RF33).

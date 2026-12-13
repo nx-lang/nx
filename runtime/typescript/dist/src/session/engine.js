@@ -28,6 +28,61 @@ const TEMPLATES = "nx-ir-templates";
 /** The marks of a value or items hole's `extra` cell (`templates.ts`): bit 0 *scalar*, bit 1 *alias*. */
 const SCALAR = 1;
 const ALIAS = 2;
+/**
+ * The check of the values the engine makes with no run, against the run (`Engine.checked`), and
+ * how often {@link Engine.heldFragment} took its branch under kept results: in the metered build,
+ * for the package's tests, which turn `on` and read the counts. Process-wide.
+ */
+export const shortcutCheck = metered ? {
+    /** Whether each value made with no run is made again by the run and compared. */
+    on: false,
+    /** Held fragments and exact props compared. */
+    fragments: 0,
+    props: 0,
+    /** Held fragments made while kept results stood: of markup under `$env` entries, forgetting them, of data. */
+    kept: 0,
+    keptPlaced: 0,
+    keptForgot: 0,
+    keptData: 0,
+} : undefined;
+/**
+ * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
+ * object or primitive (`Object.is`), or lists or objects of one prototype whose own fields do. In
+ * the metered build alone, as {@link shortcutCheck}.
+ */
+const differenceOf = metered ? function differenceOf(a, b, path) {
+    if (Object.is(a, b)) {
+        return undefined;
+    }
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+        return path;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+            return `${path}.length`;
+        }
+        for (let index = 0; index < a.length; index += 1) {
+            const found = differenceOf(a[index], b[index], `${path}[${index}]`);
+            if (found !== undefined) {
+                return found;
+            }
+        }
+        return undefined;
+    }
+    if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) {
+        return `${path} (kind)`;
+    }
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+        const found = differenceOf(a[key], b[key], `${path}.${key}`);
+        if (found !== undefined) {
+            return found;
+        }
+    }
+    return undefined;
+} : undefined;
+/** The namespace contexts a node derives in: {@link Engine.streamOf} keeps its streams by node and context. */
+const NAMESPACES = Object.keys(Namespace).length;
 const NO_READS = { cells: [], inputs: [], overridden: false, captured: false };
 const NO_ORIGINS = [];
 export function internal(message) {
@@ -781,8 +836,13 @@ export class Engine {
     #around = EMPTY;
     #lastLinked;
     #lastTable;
-    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    /**
+     * How many holes and conditions answered as exact reads (`exact` below, an exact prop among
+     * them), which the metered build alone counts, for the package's tests.
+     */
     exactReads = 0;
+    /** How many held constructions' fragments were made with no run ({@link heldFragment}), counted as {@link exactReads} is. */
+    heldFragments = 0;
     /**
      * The construction being placed to be held directly at a block position: its parent and what the
      * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
@@ -1565,7 +1625,6 @@ export class Engine {
         return { variant, reusable: !captured && !data && !scoped };
     }
     // ----------------------------------------------------------------------------- derivations
-    /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     /**
      * The stream a node derives to and its key, as {@link stream} and {@link streamKey} give them,
      * the same objects each time for a stream of the program's own, so that a template placed many
@@ -1574,7 +1633,7 @@ export class Engine {
     streamOf(module, template, tnode, ns) {
         const byTemplate = (this.#byNode[module] ??= []);
         const byNode = (byTemplate[template] ??= []);
-        const at = tnode * 3 + ns;
+        const at = tnode * NAMESPACES + ns;
         const known = byNode[at];
         if (known !== undefined) {
             return known;
@@ -1592,6 +1651,7 @@ export class Engine {
     #byNode = [];
     /** {@link propsOf}'s answers, by module, template and node. */
     #propsByNode = [];
+    /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     stream(module, template, tnode, ns) {
         const key = streamKey(module, template, tnode, ns);
         const known = this.statics.streams.get(key) ?? this.#streams.get(key);
@@ -1636,10 +1696,6 @@ export class Engine {
         }
         return this.bodies.run(body, context, this);
     }
-    /**
-     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
-     * frame.
-     */
     /**
      * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
      * its reads as {@link run} would: the cells of the slots it reads, known from the
@@ -1754,8 +1810,15 @@ export class Engine {
         let environment;
         if (this.#memo !== NO_MEMO) {
             environment = environmentUnder(this.live, parent, below);
-            if (!samePlace(this.#place, environment) || !samePlace(this.#around, around)) {
+            const forgets = !samePlace(this.#place, environment) || !samePlace(this.#around, around);
+            if (forgets) {
                 this.#memo = NO_MEMO;
+            }
+            if (metered) {
+                shortcutCheck.kept += 1;
+                shortcutCheck.keptPlaced += !isData && environment.length > 0 ? 1 : 0;
+                shortcutCheck.keptForgot += forgets ? 1 : 0;
+                shortcutCheck.keptData += isData ? 1 : 0;
             }
         }
         if (isData) {
@@ -1763,13 +1826,53 @@ export class Engine {
         }
         const tnode = table.tnode[node];
         // Data holds the whole environment it was made in, which is the place's: the run's overrides
-        // are the ones it was given, so none is its own.
-        const fragment = new NxFragment(linked, declaration, 0, node, table.template[node], tnode, typeName, isData, EMPTY, around, environment ?? EMPTY, EMPTY, tnode !== 0 ? ns : undefined, undefined, scope, true).value;
+        // are the ones it was given, so none is its own. Markup holds none, as the run's fragment
+        // does (`#fragment`), even where the place was looked up for the kept results above.
+        const fragment = new NxFragment(linked, declaration, 0, node, table.template[node], tnode, typeName, isData, EMPTY, around, isData ? environment : EMPTY, EMPTY, tnode !== 0 ? ns : undefined, undefined, scope, true).value;
         this.reads = isData || this.statics.captures(linked, node)
             ? { cells: NO_CELLS, inputs: NO_INPUTS, overridden: isData, captured: this.statics.captures(linked, node) }
             : NO_READS;
+        if (metered) {
+            this.heldFragments += 1;
+        }
         return fragment;
     }
+    /**
+     * In the metered build under {@link shortcutCheck}, the state a value made with no run begins
+     * in, which {@link recheck} takes; elsewhere `undefined`.
+     */
+    checkMark() {
+        return metered && shortcutCheck.on ? { memo: this.#memo, reads: this.reads } : undefined;
+    }
+    /**
+     * Makes `made`, a value made with no run from the state `mark` holds, again by `run` from that
+     * state and compares the two field by field, with the reads each leaves and whether each forgot
+     * the kept results found at another place; a difference fails. The state the value made with no
+     * run left stands after, so that the check changes nothing the session does.
+     */
+    recheck(mark, what, made, run) {
+        // The guarded build holds none of the check.
+        if (!metered) {
+            return;
+        }
+        const after = { memo: this.#memo, reads: this.reads };
+        this.#memo = mark.memo;
+        this.reads = mark.reads;
+        const ran = run();
+        const differs = differenceOf(made, ran, "value")
+            ?? differenceOf(after.reads, this.reads, "reads")
+            ?? (after.memo === this.#memo ? undefined : "the kept results found at another place");
+        this.#memo = after.memo;
+        this.reads = after.reads;
+        if (differs !== undefined) {
+            internal(`A value made with no run (${what}) is not the run's: ${differs} differs.`);
+        }
+        shortcutCheck[what] += 1;
+    }
+    /**
+     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
+     * frame.
+     */
     run(where, scope, environment, around, at, ns, work) {
         const framed = frameOf(this.live, scope);
         const evaluation = this.evaluation;

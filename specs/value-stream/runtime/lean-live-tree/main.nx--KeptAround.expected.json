@@ -1,0 +1,2256 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 44,
+    "liveItems": 26,
+    "liveNodes": 11,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 438,
+          "ops": 9
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 55
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 59
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 61
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 55
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 59
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 59
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 61
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "hole": 10,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 63
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 421
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 448
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 449
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 464
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 465
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 476
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Facts"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Greeter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "KeptAround"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.locale"
+        },
+        {
+          "derivedRun": 2,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "greeting"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Next"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "hi en-US, outer"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "note 1"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "hi de-DE"
+                }
+              },
+              "record": "Note"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "hi en-US, again"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "seen "
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Look"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "hi de-DE, inner"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "held"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "element": "p",
+              "fields": {
+                "class": {
+                  "string": "de-DE?!"
+                },
+                "content": {
+                  "list": [
+                    {
+                      "string": "de-DE?"
+                    },
+                    {
+                      "int": "2"
+                    },
+                    {
+                      "float": "3ff8000000000000"
+                    },
+                    {
+                      "string": "off"
+                    },
+                    {
+                      "string": "first"
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 19,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 75,
+            "ops": 9
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 61
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 420
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 448
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 464
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 476
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 2"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen "
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!, inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!?"
+                      },
+                      {
+                        "int": "3"
+                      },
+                      {
+                        "float": "4004000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 25,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 2"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen de-DE! fancy"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!, inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!?"
+                      },
+                      {
+                        "int": "3"
+                      },
+                      {
+                        "float": "4004000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 17,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 65,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 61
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 448
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 464
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 476
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "undone": true,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 3"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen de-DE! fancy"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!!, inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!!?"
+                      },
+                      {
+                        "int": "4"
+                      },
+                      {
+                        "float": "400c000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "discarded": [
+        {
+          "dispatch": 2
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 3
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 17,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 65,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 61
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 448
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 464
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 476
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 3"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US, again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen de-DE! fancy"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!!, inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!!?"
+                      },
+                      {
+                        "int": "4"
+                      },
+                      {
+                        "float": "400c000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 44,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 443,
+            "ops": 9
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 3,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 61
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 62
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 61
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 422
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 450
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 451
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 466
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 467
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 478
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Facts"
+          },
+          {
+            "component": 3,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Greeter"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.locale"
+          },
+          {
+            "derivedRun": 2,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [],
+        "unmatched": []
+      },
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US; outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 3"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US; again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen de-DE! fancy"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!!; inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!!?"
+                      },
+                      {
+                        "int": "4"
+                      },
+                      {
+                        "float": "400c000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 25,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US; outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 3"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US; again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen de-DE!! fancy"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!!; inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!!?"
+                      },
+                      {
+                        "int": "4"
+                      },
+                      {
+                        "float": "400c000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "KeptAround"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 17,
+      "liveItems": 26,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 70,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 59
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 61
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 63
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 450
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 466
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 478
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "greeting"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US; outer"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "note 4"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "hi de-DE!!!"
+                  }
+                },
+                "record": "Note"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "hi en-US; again"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen de-DE!! fancy"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "hi de-DE!!!; inner"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "held"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "de-DE!!!?!"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "de-DE!!!?"
+                      },
+                      {
+                        "int": "5"
+                      },
+                      {
+                        "float": "4012000000000000"
+                      },
+                      {
+                        "string": "on"
+                      },
+                      {
+                        "string": "first"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

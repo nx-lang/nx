@@ -887,7 +887,7 @@ checked-in `dist`. Nothing else of the change was read again.
 
 - 4 findings opened: 1 Medium, 3 Low.
 
-### 🔴 Open - RF30 `Engine.heldFragment` gives markup the place's environment where the run gives none
+### 🟡 Fixed - RF30 `Engine.heldFragment` gives markup the place's environment where the run gives none
 - **Severity:** Low (no batch, fuel or meter count differs today; the fragment is not the run's)
 - **Confidence:** High (reproduced and counted; a one-line change removes it)
 - **Evidence:** `engine.ts:2034-2047`. When kept results stand (`#memo !== NO_MEMO`) the place's
@@ -923,8 +923,12 @@ checked-in `dist`. Nothing else of the change was read again.
 - **Recommendation:** pass `isData ? environment : EMPTY` (tried in a copy: 0 of 34,606 fragments
   differ, every carry finds the environments the same, and the driver's traces stay those of
   `cd65b7b`). Add the shape above to the corpus (RF31).
+- **Fix:** `heldFragment` passes `isData ? environment! : EMPTY` (`engine.ts`), with a comment
+  saying why. Answers to the two questions are under *Questions* below. With the fault put back,
+  the goldens still pass but `session-shortcuts.test.mjs` fails on the new `KeptAround` script's
+  start (`value.environment.length differs`).
 
-### 🔴 Open - RF31 No test holds the new paths to the run, and no script reaches the branches where they could differ
+### 🟡 Fixed - RF31 No test holds the new paths to the run, and no script reaches the branches where they could differ
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Part 7 says the field-by-field check of `heldFragment` against the run "was taken
@@ -947,8 +951,27 @@ checked-in `dist`. Nothing else of the change was read again.
   gives identical output on `cd65b7b` and `928296a`, so it records cleanly. (2) Keep the
   comparison of `heldFragment` and of `exactProp` against the run as a test: for example a hook of
   the metered build that makes both and throws on a difference, run over the session scripts.
+- **Fix:** (2) `Engine.checkMark` and `Engine.recheck`, metered only and under
+  `$session.shortcutCheck.on`: `runHeld` and `runProp` make the value made with no run, then the
+  run from the same starting state (kept-results memo and reads), and fail on any difference in
+  the value field by field, the reads, or whether the kept results were forgotten; the state the
+  value made with no run left stands after. New `test/session-shortcuts.test.mjs` (in `pnpm test`)
+  runs every session script with goldens compared and a quarter of the stress runs when
+  `NX_SESSION_STRESS_DIR` is set, and requires counts above zero for each branch. (1) New root
+  `lean-live-tree`'s `KeptAround` (also in `.v2`, with `Greeter` changed), script
+  `main.nx--KeptAround` written from Rust (`NX_UPDATE_CORPUS=1`, metered): a derived `greeting`
+  read by a `Greeter` before each of two provides; a record with markup content (`Note`, held as
+  data), a handler that reads the environment and a `Panel` holding a `Greeter` are each held as a
+  provide's body; a stateless `Facts` with exact boolean, int, float and string props, an alias and
+  a default that reads an earlier prop; steps through an override change, an undone flush and a
+  reload. A plain record (`RowData`) is not held directly (an inline record is a hole, not a
+  template root), so the data case uses a record that holds content. Counts: scripts 7,121 held
+  fragments and 2,664 exact props compared; kept-results branch 36 times, 4 of markup under `$env`
+  entries, 8 forgetting, 4 of data. With all 516 stress runs: 39,177 and 4,644, none differing. No
+  other golden moved; `cargo test -p nx-ir-runtime` (default and metered), `nx-value-stream`, and
+  `nx-api --features metered --test codegen_parity` pass.
 
-### 🔴 Open - RF32 `Rendered.exactReads` moved, and held fragments are counted nowhere
+### 🟡 Fixed - RF32 `Rendered.exactReads` moved, and held fragments are counted nowhere
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `exactProp` goes through `Engine.exact`, which counts in the metered build
@@ -960,8 +983,15 @@ checked-in `dist`. Nothing else of the change was read again.
 - **Recommendation:** say in part 7 that `exactReads` includes exact props, and count fragments
   made with no run beside it (metered only), so that the with-and-without check can require both
   as it requires exact reads today.
+- **Fix:** `exactReads` is a test count of the package's own (`Rendered`), held by no meter report
+  and with no Rust counterpart, documented as the holes and conditions run as exact reads, which an
+  exact prop is; so counting it is right and part 7 now says so (and that this count moved). The
+  case where `exactProp` read a value that is no scalar and then ran the hole is now taken back
+  (`place.ts`). New metered `Engine.heldFragments` / `Rendered.heldFragments`;
+  `session-static-reads.test.mjs` requires it above 100 with the engine's bodies and 0 without
+  (149 and 0), beside exact reads (223 and 0).
 
-### 🔴 Open - RF33 The shared "never written" objects are held by comment only, and small defects
+### 🟡 Fixed - RF33 The shared "never written" objects are held by comment only, and small defects
 - **Severity:** Low
 - **Confidence:** High (nothing writes to one today; the frozen copy passes everything)
 - **Evidence:** `UNRUN`, `NO_PLAIN`, `NO_CELLS`, `NO_EMITS`, `NO_STATE` (`place.ts:1010`, `1012`,
@@ -983,14 +1013,35 @@ checked-in `dist`. Nothing else of the change was read again.
 - **Recommendation:** freeze the shared objects (at least in the metered build, which the tests
   run) or type the fields `readonly`; rename the two `place.ts` constants; move the comments;
   derive the `3` from `Namespace` or assert `ns < 3`; add the part 7 task with its checks.
+- **Fix:** `place.ts`'s shared objects (`UNRUN` and its values, `NO_PLAIN`, `NO_SLOT_CELLS`,
+  `NO_EMITS`, `NO_STATE_VALUES`, `NO_ALIASES`, `ALIASED` and its value) go through `shared`, which
+  freezes them in every build: `bench/steps.mjs` showed no cost (frozen create 1k warm least
+  inline 6.51 ms, `RowView` 8.85, against 6.51 to 6.82 and 8.96 to 9.76 at `fe7fc31`, other steps
+  within the spread of the runs). `place.ts`'s `NO_CELLS` and `NO_STATE` are renamed
+  `NO_SLOT_CELLS` and `NO_STATE_VALUES`, with comments naming the engine's constants. The doc
+  comments of `stream` and `run` are back above them. `streamOf` keys by `NAMESPACES`
+  (`Object.keys(Namespace).length`). `tasks.md` has 4.6 for part 7 and its checks; part 7 has a
+  closing list of these fixes.
 
 ### Questions
 
 - RF30: is `Made.environment` of markup meant to be read anywhere? If not, `carry` could compare it
   for data only, which would make the comparison independent of how the fragment was made.
+  - **Answer:** No. Markup's `Made.environment` is read only by `carry`'s comparison
+    (`flush.ts:965`); `forced` (`engine.ts`), `environmentUnder` (`live.ts`, `slot.made.isData`)
+    and the fragment run read it for data only, and `dispatch.ts` reads a handler's, not a
+    fragment's. With the fix both ways of making a fragment give markup `EMPTY`, so the
+    comparison already agrees; it was left as is, to stay the run's and Rust's.
 - The run's `inEnvironment` raised `nextId` of the environment state for each entry layered, and
   `heldFragment`, `exactProp` and the skipped state run do not. Layer ids are only compared within
   one evaluation, so nothing was found that could see it; confirm none is kept across runs.
+  - **Answer:** Confirmed. The state is made per evaluation call (`evaluate` makes `env:
+    newEnvironmentState()`, `evaluate.ts:465`; the session calls `evaluate` for each call,
+    `session.ts:603`). A layer's id is read only by `environmentToken`, and tokens are only
+    compared with `===` against tokens taken in the same state (`KeptResult.reads` in
+    `state.derived`, which `#atPlace` swaps but never carries past the call); the engine's kept
+    variants hold `around`/`place` values, not ids. `nextId` only grows, so skipping some ids never
+    makes two layers share one.
 
 ### Summary
 

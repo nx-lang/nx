@@ -1,5 +1,5 @@
 // `lean-live-tree` after an edit, for its reload scripts: `Card` titles its panel another way, `Gains`
-// declares a state field, and `Loses` declares none.
+// declares a state field, `Loses` declares none, and `Greeter` writes its label another way.
 external component <Command label:string emits { Tapped { } } />
 external component <Panel title:string = "" extra?:object content children?:object+ />
 external component <Label text:string />
@@ -164,5 +164,36 @@ component <Forwarded /> = {
     <Forward label={label} tone={tone + ""} />
     <Wrap row=<RowData id={n} label={"row " + n} /> onPicked=<State.Update seen={action.id} /> />
     <p class={shade}>{"seen " + seen}</p>
+  </div>
+}
+
+// Kept results read at the outer place, then constructions held directly as a provide's body
+// (TypeScript's held fragments made with no run, review RF30 and RF31): `greeting` is read by a
+// `Greeter` placed beside each of the first two provides, so they are reached with kept results
+// standing; a record that holds markup, a handler that reads the environment and markup that holds
+// a placement reading `greeting` again are each held under an override that `Next` changes.
+// `Facts` is stateless, with exact props of each scalar kind, an alias and a default that reads an
+// earlier prop.
+let greeting: string = { "hi " + env.locale }
+
+type Note = { title:string content children?:object+ }
+
+component <Greeter name:string /> = { <Label text={greeting + "; " + name} /> }
+
+component <Facts flag:boolean count:int ratio:float64 word:string row:RowData shown:string = {word + "!"} /> = {
+  <p class={shown}>{word} {count} {ratio} {if flag { "on" } else { "off" }} {row.label}</p>
+}
+
+component <KeptAround /> = {
+  state { loc:string = "de-DE" n:int = 1 r:float64 = 0.5 seen:string = "" row:RowData = <RowData id=1 label="first" /> }
+  <div>
+    <Command label="Next" onTapped=<State.Update loc={loc + "!"} n={n + 1} r={r + 1.0} /> />
+    <Greeter name="outer" />
+    {provide env.locale={loc} env.mode="fancy" { <Note title={greeting}><Label text={"note " + n} /></Note> }}
+    <Greeter name="again" />
+    <Label text={"seen " + seen} />
+    {provide env.locale={loc} env.mode="fancy" { <Command label="Look" onTapped=<State.Update seen={env.locale + " " + env.mode} /> /> }}
+    {provide env.locale={loc} { <Panel title="held"><Greeter name="inner" /></Panel> }}
+    <Facts flag={n > 1} count={n + 1} ratio={r + 1.0} word={loc + "?"} row={row} />
   </div>
 }
