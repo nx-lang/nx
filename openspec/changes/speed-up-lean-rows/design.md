@@ -338,10 +338,9 @@ None. No format, API or golden changes. The change can be reverted commit by com
 
 ## Open Questions
 
-1. **Base revision.** The gate's base is the commit this change starts from (the archive of
-   `add-lean-live-tree`, `8946972a`, or the merge of PR #107 on `main` if it lands first).
-   *Recommendation:* whichever is on `main` when the change starts; the two differ only in OpenSpec
-   files.
+1. **Base revision.** Settled: PR #107 merged on `main` as `c83fd616` (2026-12-14), which is the
+   gate's base. It differs from the 2026-12-14 gate commit (`9f587f4b`) only in OpenSpec files,
+   bench results and a path in an opt-in test.
 2. **A diagnostic switch for the forced GC.** The 2026-12-14 no-GC Mac run was ad hoc.
    *Recommendation:* add `--no-forced-gc` to `bench-jfb.mjs`, refused together with `--gate`, and
    mark its results as diagnostic. The gate keeps the forced GC.
