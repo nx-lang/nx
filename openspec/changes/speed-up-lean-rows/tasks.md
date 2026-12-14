@@ -1,11 +1,11 @@
 ## 1. Baseline and profile (design D1)
 
 - [ ] 1.0 Get the owner's answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
-      the bundle budget, the append numbers) and write them into `design.md`. 1.1, 1.6, 6.4 and 8.3
+      the bundle budget, the append numbers) and write them into `design.md`. 1.1, 1.6, 5.4 and 7.3
       use them.
 - [ ] 1.1 Record the base: the commit this change starts from (open question 1), `pnpm test` in
       `runtime/typescript` green, and `bench/steps.mjs` (two runs) in the container for both apps
-      and `rowprop`.
+      (`rowprop` is not measured: select-all-props moved to *Later*).
 - [ ] 1.2 Profile append on the readable bundle (`NX_SESSION_READABLE=1`): split what an append of
       1k rows to 1k costs over a create of 1k between `runFor`, the key maps, the writes, the
       lengths and the move plan. Report back before 2.x if more than half of it is in `runFor`
@@ -15,7 +15,8 @@
       the map or constant it embedded. Order D3's fixes by that list.
 - [ ] 1.4 Heap snapshot of 1k `RowView` and inline rows, by shape, as in part 10 of
       `add-lean-live-tree`. From it, write D3's budget: what each candidate of the table saves per
-      `RowView` row. If the total is under 243 B a row, take open question 7 to the owner before 3.5.
+      `RowView` row. If the total is under 243 B a row, the heap gate may miss; say so in *As
+      built* and go on (open question 7, resolved).
 - [ ] 1.5 Profile `componentFragment` and its callees for `RowView` create, replace and append.
 - [ ] 1.6 If open question 2 is yes: add `--no-forced-gc` to `packages/web/scripts/bench-jfb.mjs`,
       refused with `--gate`, its results marked diagnostic.
@@ -44,7 +45,7 @@
       whose build appends; an append onto no rows.
 - [ ] 2.6 Measure: `steps.mjs` append, inline and `RowView`, before and after.
 
-## 3. Stable shapes and fewer objects per level (design D3)
+## 3. Stable shapes, and conditionally fewer objects per level (design D3)
 
 - [ ] 3.1 The reserved slot made with `levels` in its literal, set to its first level; no field
       added after it is made. 3.1 to 3.3 are built in the order of 1.3's list, and one that the
@@ -55,8 +56,10 @@
       every reader changed in *As built*. `levels` keeps `undefined` for a slot with no levels.
 - [ ] 3.4 Re-run 1.3's trace. Record the deopt counts before and after. Use the fallback of D3 only
       with the owner's yes (open question 6).
-- [ ] 3.5 Fewer objects per level, by 1.4's budget: the candidates of D3's table, largest first.
-      No cell or computation number changes. `pnpm test` green after each.
+- [ ] 3.5 Conditional: fewer objects per level, by 1.4's budget: the candidates of D3's table,
+      largest first. No cell or computation number changes. `pnpm test` green after each. Measure
+      each by a heap snapshot by shape and `steps.mjs` heap; keep it only if it saves at least 100 B
+      a `RowView` row, and otherwise take it out and record it and its measurement in *As built*.
 - [ ] 3.6 Measure: heap snapshot by shape, `steps.mjs` heap and create, before and after.
 
 ## 4. Lighter per-placement work (design D4)
@@ -68,48 +71,44 @@
 - [ ] 4.3 The depth of a loop's rows walked once per build of the loop and carried to the
       placements under its rows, if 1.5 shows `depthOf` at 0.05 ms per 1k rows or more; the
       metered build checks it against `depthOf` at every placement.
-- [ ] 4.4 The exact prop's record written directly; the metered shortcut check compares the record,
-      the mark and the links with `engine.record`'s.
+- [ ] 4.4 Conditional: the exact prop's record written directly; the metered shortcut check compares
+      the record, the mark and the links with `engine.record`'s. Keep it only if `steps.mjs`
+      `RowView` create, warm least, is at least 0.2 ms per 1k rows faster; otherwise take it out
+      and record it and its measurement in *As built*.
 - [ ] 4.5 Pass down what the `start`, `holdBody`, `placeBody` and `instantiateAt` wrappers look up
       again, as 1.5 names.
 - [ ] 4.6 Measure: `steps.mjs` `RowView` create, replace and append, before and after.
 
-## 5. Optional: select-all-props (design D5, open question 3)
+## 5. Conformance and stress
 
-- [ ] 5.1 Only if 1.x confirms the regression: the level fast paths of D5.
-- [ ] 5.2 The metered check that each `runsToSame` answer equals the base path's.
-- [ ] 5.3 Measure `rowprop` select, warm and cold, against `main` (9f4dfd16) run in turn. Drop any
-      candidate that moves a deferral.
-
-## 6. Conformance and stress
-
-- [ ] 6.1 `pnpm test` in `runtime/typescript` and `packages/web`: every session script, identity
+- [ ] 5.1 `pnpm test` in `runtime/typescript` and `packages/web`: every session script, identity
       comparison, render-once record and API check, byte for byte with Rust's goldens. No golden is
       written again; the census is unchanged.
-- [ ] 6.2 Replay the Rust stress emit (`NX_SESSION_STRESS_EMIT`, then `NX_SESSION_STRESS_DIR`),
+- [ ] 5.2 Replay the Rust stress emit (`NX_SESSION_STRESS_EMIT`, then `NX_SESSION_STRESS_DIR`),
       and `session-shortcuts` over a quarter of it.
-- [ ] 6.3 A longer stress run (several seeds, as part 13 of `add-lean-live-tree`) replayed in
+- [ ] 5.3 A longer stress run (several seeds, as part 13 of `add-lean-live-tree`) replayed in
       TypeScript.
-- [ ] 6.4 Bundle size of the guarded and metered session bundles, before and after (open question 4).
+- [ ] 5.4 Bundle size of the guarded and metered session bundles, before and after (open question 4).
 
-## 7. Review loop
+## 6. Review loop
 
-- [ ] 7.1 Independent review of the implementation (`/openspecex-review`), findings in `review.md`.
-- [ ] 7.2 Fix the findings (`/openspecex-review-fix`).
-- [ ] 7.3 Verify the fixes (`/openspecex-review-verify`). Repeat 7.1 to 7.3 until no open finding
+- [ ] 6.1 Independent review of the implementation (`/openspecex-review`), findings in `review.md`.
+- [ ] 6.2 Fix the findings (`/openspecex-review-fix`).
+- [ ] 6.3 Verify the fixes (`/openspecex-review-verify`). Repeat 6.1 to 6.3 until no open finding
       above Low.
 
-## 8. Mac gate (design D6)
+## 7. Mac gate (design D6)
 
-- [ ] 8.1 Ask the owner for the go-ahead to run the gate on the Mac.
-- [ ] 8.2 Run D6's protocol: the gate on the base and on the change, then `steps.mjs` for both
-      (and for `main` if D5 was built), in one session. Commit the JSON and the steps report under `packages/web/bench/jfb/results/`.
-- [ ] 8.3 Judge the goals by the numbers in *Goals*. On a miss, one profile-guided round (D1's stop rule), then the gate again
+- [ ] 7.1 Ask the owner for the go-ahead to run the gate on the Mac.
+- [ ] 7.2 Run D6's protocol: the gate on the base and on the change, then `steps.mjs` for both,
+      in one session. Commit the JSON and the steps report under `packages/web/bench/jfb/results/`.
+- [ ] 7.3 Judge the goals by the numbers in *Goals*. On a miss, one profile-guided round (D1's stop rule), then the gate again
       with the owner's go-ahead. A miss after that goes to the owner in writing in *As built*.
 
-## 9. Sync and archive
+## 8. Sync and archive
 
-- [ ] 9.1 Write *As built* in `design.md`: each item's profile, what was built, deviations,
-      before and after numbers, and the gate result.
-- [ ] 9.2 Sync the delta spec into `openspec/specs/typescript-ir-runtime/spec.md`.
-- [ ] 9.3 Archive the change once the owner accepts the result.
+- [ ] 8.1 Write *As built* in `design.md`: each item's profile, what was built, deviations,
+      before and after numbers, and the gate result. For each conditional item (3.5's candidates,
+      4.3, 4.4) say whether it was built, with the measurement against its bar.
+- [ ] 8.2 Sync the delta spec into `openspec/specs/typescript-ir-runtime/spec.md`.
+- [ ] 8.3 Archive the change once the owner accepts the result.

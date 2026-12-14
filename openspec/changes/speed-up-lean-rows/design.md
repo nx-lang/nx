@@ -19,7 +19,7 @@ runs; engine steps by `runtime/typescript/bench/steps.mjs`, least of 40 warm rou
 | heap, 1k rows | 1.23x (5.74 MB) | 1.09x (6.27 MB) | 1.89 MB | 2.55 MB |
 
 `rowprop` select (every row's prop changes) is slower than on `main`: 1.94 against 1.79 ms warm and
-10.01 against 8.55 cold.
+10.01 against 8.55 cold. This change leaves it (see *Later*).
 
 The profile of the same day (`lean-live-tree/profile-2026-12-14.md` in the project files, cloud
 Linux, ratios only) found:
@@ -55,7 +55,9 @@ The owner's Mac measurements of the same day split the `RowView` gap per 1k rows
 - Gate 2: `nx-sink-rowview` at or under 1.05x `nx-sink` on each of the nine rows and on the JS heap
   after 1k rows: the ratio of the medians of the five gate runs of the change, in D6's session,
   as the steps report prints it (two decimals). D2 takes the same time off both columns of the
-  append row, so that row's ratio moves only by D3 and D4.
+  append row, so that row's ratio moves only by D3 and D4. The heap part may miss if D3's
+  conditional storage changes are not built (open question 7). Then the miss is reported to the
+  owner, and the change is not widened.
 - Gate 1's append row improves: `nx-sink` / React on append 1k is at or under 1.08x in D6's run of
   the change (1.10x on 2026-12-14), and `steps.mjs` inline append 1k, warm least, is at least
   0.25 ms under the base's in the same session. Both numbers are proposals for the owner (open
@@ -63,8 +65,6 @@ The owner's Mac measurements of the same day split the `RowView` gap per 1k rows
   is a target, reported and not a goal.
 - No row of the nine, and not the heap, more than 3% slower than the baseline (gate 4, with this
   change's base in place of `main`); `nx-wasm` gets the same check against its own column.
-- If the optional item D5 is built: `rowprop` select at or under 1.03x `main`'s (9f4dfd16) least
-  time, warm and cold, by `steps.mjs` in D6's session, where `main` is run too.
 
 **Non-Goals:**
 
@@ -79,9 +79,19 @@ The owner's Mac measurements of the same day split the `RowView` gap per 1k rows
 - Dispatch and evaluator work (the `make` action's `normalizeFields`, ranked 6 in the profile),
   general allocation cuts in inline `instance` (ranked 5) and the bundle (ranked 7). They are
   listed under *Later*.
+- The select-all-props regression (`rowprop` select). Listed under *Later*.
 - A change to the gate protocol. The forced GC stays, as upstream's does.
 
 ## Decisions
+
+**Scope decisions.** The owner trimmed the scope on 2026-12-14. Committed: D2, the final shapes of
+D3, and D4's caches and passed-down values. Conditional, each built only if its measured gain
+clears a stated bar: D3's fewer objects per level (every level accessor gains a branch, other cases
+pay a little, and merged prop entries or codegen would do it better later) and D4's direct record
+for the exact prop (it repeats `engine.record`'s logic and could drift from it). D4's depth carry
+stays conditional, as before. D5 moved to *Later*: it adds caches inside the decision of which runs
+are deferred and charged, so fuel could move, for a gain of about 0.15 ms. A conditional item that
+is not built is recorded in *As built* with its measurement.
 
 ### D1. Profile first, and a stop rule
 
@@ -94,7 +104,7 @@ For D3, the profile must name the maps that die. The first run uses `--trace-deo
 the deopted functions with the map or constant each embedded. The fixes of D3 are then made in the
 order of that list.
 
-**Stop rule.** After D2 to D4 (and D5, if built) and the Mac gate run, one more profile-guided
+**Stop rule.** After D2 to D4 and the Mac gate run, one more profile-guided
 round is allowed for any goal that misses. If a goal still misses after it, the change stops. The
 misses go to the owner in writing in *As built*, with what the profile shows is left, as
 `add-lean-live-tree` did. No further round starts without the owner's go-ahead.
@@ -215,7 +225,14 @@ If the D1 trace shows that a map dies even in its final shape (no live object ho
 GC), the fallback is to keep one module-level instance of each final shape alive. That is a V8
 detail, not a design, so it is used only if the trace says so, and it is stated in *As built*.
 
-**Fewer objects per level.** The numbering stays as it is: a level numbers its captures, then every
+**Conditional: fewer objects per level.** Each candidate below is built only if it saves at least
+100 B a `RowView` row (0.1 MB per 1k rows) on the heap after 1k rows, by a heap snapshot by shape
+and `steps.mjs` heap. Heap is the measure because heap is what these change. A candidate that
+misses the bar is taken out again, and *As built* records it with its measurement. The reasons for
+the bar: every level accessor gains a branch, other cases pay a little for it, and merged prop
+entries or codegen would do it better later.
+
+The numbering stays as it is: a level numbers its captures, then every
 declared prop, an alias's placeholder included (part 8, deviation 2), and its computations from its
 `comps`. What changes is only how a level stores them:
 
@@ -238,7 +255,8 @@ most each can give by the 2026-12-14 snapshot:
 The prop's computation record, its cells and its readers (about 200 B) stay: removing them is the
 merged prop entry, a non-goal. So the reachable total is about 180 to 240 B a row, at or just under
 what the gate needs. Task 1.4 writes this budget from a fresh snapshot before any of it is built.
-If the budget is under 243 B a row, that goes to the owner before 3.5 starts (open question 7).
+If the candidates built come to less than 243 B a row, or none clears the bar, the heap gate may
+miss. That miss is reported to the owner, and the change is not widened (open question 7).
 A level's accessors (`levelAt`, `levelCellIndex`, `propsAt`, `propValue`, `cloneLevel`, the census
 and identity walks) are the readers to change; none of them numbers a cell or a computation
 differently. Each step is measured with a heap snapshot by shape, as in part 10.
@@ -266,30 +284,25 @@ In `componentFragment` and below:
   row's position); any other placement walks as today. If task 1.5 shows `depthOf` under 0.05 ms
   per 1k rows, this item is dropped. The metered build checks the carried depth against the walk
   at every placement. `maxComponentDepth` fails at the same placement, with the same diagnostic.
-- **The exact prop's record.** `exactProp` knows its cells (the slots of the static read, each a
-  cell of the scope), so it writes its record directly, without the general `engine.record`
-  path's work. It still clears the computation's mark and still links its inputs when the old or
-  the new record has any, as `engine.record` does. The metered shortcut check compares the record,
-  the mark and the links with what `engine.record` leaves.
+- **Conditional: the exact prop's record.** `exactProp` knows its cells (the slots of the static
+  read, each a cell of the scope), so it can write its record directly, without the general
+  `engine.record` path's work. It still clears the computation's mark and still links its inputs
+  when the old or the new record has any, as `engine.record` does. The metered shortcut check
+  compares the record, the mark and the links with what `engine.record` leaves. This repeats
+  `engine.record`'s logic and could drift from it, so it is kept only if it saves at least 0.2 ms
+  per 1k rows on `RowView` create, by `steps.mjs` warm least (two runs of each build, in turn).
+  Time is the measure because it saves no heap. If it misses the bar, it is taken out again and
+  *As built* records it with its measurement.
 - **The wrappers.** `start`, `holdBody`, `placeBody` and `instantiateAt` each look up things the
   caller has (`streamOf`, `heldCompAt`, `depthOf`). The profile of D1 names which are repeated, and
   those are passed down instead.
 
 None of these changes what is placed, in which order, or what is charged.
 
-### D5. Optional: the select-all-props regression
+### D5. Select-all-props: moved to *Later*
 
-The cold profile put the `rowprop` regression in `runsToSame` (`flush.ts`, inclusive 1.40 to 4.66
-ms) through `levelOfComp`, `propRunsToSame` and `entryRunsToSame`, in `environmentOf` and
-`environmentUnder` walking levels, and in the level accessors. Candidates: pass the level that
-`runsToSame` found to `propRunsToSame`; keep `levelOfComp`'s answer for a slot during one write's
-reader loop; keep a level's environment for one row's rerun.
-
-`runsToSame` decides which runs are deferred and charged without running. That decision must not
-move for any reader. So D5 is built only if each candidate leaves the decision the same by
-construction, and the metered build checks it: under the shortcut check, each `runsToSame` call is
-answered by the fast path and by the path of the base, and any difference fails. If a candidate
-cannot be made so, it is dropped and reported.
+The owner moved this item out of scope on 2026-12-14 (see *Scope decisions* and *Later*). The
+number is kept so that D6 keeps its name.
 
 ### D6. Measuring
 
@@ -298,7 +311,7 @@ The same Mac protocol as D8 of `add-lean-live-tree`, on the owner's Mac, in one 
 1. `bench-jfb.mjs --gate --apps react,solid,nx-wasm,nx-sink,nx-sink-rowview` on the base (the
    commit this change starts from), then on the change.
 2. `node runtime/typescript/bench/steps.mjs` with `--repository` for both, as in
-   `2026-12-14-mac-steps.md`, and for `main` (9f4dfd16) too if D5 was built.
+   `2026-12-14-mac-steps.md`.
 
 Gate 4 compares with the base run of the same session, not with the 2026-12-14 file (review RF14 of
 `add-lean-live-tree`: a file from another day drifts more than 3%). The 2026-12-14 file is the
@@ -321,14 +334,15 @@ The results go to `packages/web/bench/jfb/results/` as JSON and a steps report, 
 - **Shortcut drift.** A shortcut that is right today can drift from the general path. → Each one
   is checked against the general path in the metered build, on every script and on the stress
   replay.
-- **The deferral is subtle.** → D5 is optional, checked call by call, and dropped if it moves
-  anything.
 - **Append may stay above 1.05x React.** The append shortcut removes the re-check, not the loop's
   evaluation of every key, and inline append also pays general engine allocation. → Append's goal
   is an improvement; 1.05x is a target, and a miss goes to the owner.
 - **The heap gate may be out of reach.** The candidates of D3 add up to about 180 to 240 B a row
-  against the 243 the gate needs, and the largest needs a second form of a level. → Budgeted in
-  task 1.4 before it is built; a shortfall goes to the owner first (open question 7).
+  against the 243 the gate needs, the largest needs a second form of a level, and each is built
+  only if it clears its bar. → Budgeted in task 1.4 before it is built; a heap miss is reported to
+  the owner, and the change is not widened (open question 7).
+- **A conditional item is half built and left in.** → Each is measured against its bar right after
+  it is built; one that misses is taken out before the next starts, and *As built* says so.
 - **Bundle growth.** Per-kind copy functions and caches add code. → Measured and reported; see open
   question 4.
 
@@ -344,9 +358,7 @@ None. No format, API or golden changes. The change can be reverted commit by com
 2. **A diagnostic switch for the forced GC.** The 2026-12-14 no-GC Mac run was ad hoc.
    *Recommendation:* add `--no-forced-gc` to `bench-jfb.mjs`, refused together with `--gate`, and
    mark its results as diagnostic. The gate keeps the forced GC.
-3. **D5 (select-all-props).** *Recommendation:* build it only if D1's profile confirms the
-   regression on the Mac protocol and each candidate passes the call-by-call check; otherwise leave
-   it for a later change.
+3. **D5 (select-all-props).** Resolved 2026-12-14: the owner moved it to *Later*.
 4. **Bundle budget.** `add-lean-live-tree` grew the guarded session bundle by about 10.8 KB gzipped
    against `main`. *Recommendation:* no more than +1 KB gzipped for this change, reported; more
    goes to the owner.
@@ -358,15 +370,19 @@ None. No format, API or golden changes. The change can be reverted commit by com
 6. **The fallback of D3 (keeping instances alive to pin maps).** *Recommendation:* allowed only if
    the trace shows final shapes are not enough, and only with the owner's yes, since it ties the
    code to a V8 detail.
-
-7. **The heap gate if the budget falls short.** If task 1.4's budget is under 243 B a row, the
-   choices are: build what there is and accept a heap ratio of about 1.06x; or widen the change to
-   the merged prop entry (which moves Rust's goldens and is a non-goal here). *Recommendation:* the
-   first, with the miss reported.
+7. **The heap gate if the storage changes fall short.** Resolved 2026-12-14: D3's fewer objects
+   per level are conditional, so the heap gate may miss, by about 1.06x or more if none is built.
+   The miss is reported to the owner in *As built*. The change is not widened to the merged prop
+   entry, which moves Rust's goldens and is a non-goal here.
 
 ## Later
 
 - Merged prop entries (a simple prop folded into its reader), with compiled templates (codegen).
+- The select-all-props regression (`rowprop` select, 1.94 against 1.79 ms warm and 10.01 against
+  8.55 cold). The cold profile put it in `runsToSame` (`flush.ts`) through `levelOfComp`,
+  `propRunsToSame` and `entryRunsToSame`, in `environmentOf` and `environmentUnder`, and in the
+  level accessors. A fix adds caches inside the decision of which runs are deferred and charged, so
+  fuel could move, for a gain of about 0.15 ms. Moved here by the owner on 2026-12-14.
 - Inline engine allocation (`instance`, `Live.record`, `runEntry`; ranked 5 in the profile).
 - The `make` action's normalization in dispatch (ranked 6).
 - The bundle: level accessors folded into the component accessors; the templates checker (ranked 7).

@@ -43,18 +43,22 @@ owner's Mac measurements put the misses in three places:
   writes one splice at the old length, or none when the new rows hold no items. It builds no key
   map, no move plan and no length table.
 - **Stable shapes on the level path.** Records on the level path are made in their final shape,
-  with every field set in one order and of one type: the reserved slot, a slot's shell copy, a
-  level's copy. No object spread on these paths. Fewer objects per level where the numbering
-  allows it: packed `props`, `plain` and `aliases` lists, and no one-element `values` list
-  for an exact prop. The heap gate needs about 243 B less a row, and what these give is budgeted
-  from a snapshot before any of it is built (design D3).
+  with every field set in one order and of one type: the reserved slot (made with `levels` set), a
+  slot's shell copy (a copy function per kind), a level's copy (`carried` set in the constructor
+  only). No object spread on these paths.
+- **Conditional: fewer objects per level.** Packed `props`, `plain` and `aliases` lists, no list
+  for a level of up to two props, no `values` list for an exact prop's plain entry, and an alias
+  kept as a cell kind and number. Each is kept only if it saves at least 100 B a row on the heap
+  (design D3). Every level accessor gains a branch, other cases pay a little, and merged prop
+  entries or codegen would do it better later. The heap gate needs about 243 B less a row, so it
+  may miss without them; a miss goes to the owner.
 - **Lighter per-placement work.** The fold decision (per fold bounds), the first level's
   computation count and the static part of `aliasesOf` are cached per declaration and construction
-  node. The component depth of a loop's rows is walked once per build of the loop, not once per
-  row. An exact prop's record is written directly.
-- **Optional: the select-all-props regression** (`rowprop` select 1.79 to 1.94 ms warm, 8.55 to
-  10.01 cold on the Mac). A faster level path through `runsToSame`, only if every reader it defers
-  stays the same.
+  node. The wrappers get values their callers have instead of looking them up again. The component
+  depth of a loop's rows is walked once per build of the loop, if the profile shows it is worth it.
+- **Conditional: the exact prop's record written directly.** Kept only if it saves at least 0.2 ms
+  per 1k rows on `RowView` create (design D4). It repeats `engine.record`'s logic and could drift
+  from it.
 - **Profile first, then build, then measure.** Each item starts from a profile that confirms where
   the time goes. The Mac gate runs once at the end, with the owner's go-ahead. A goal that still
   misses after one profile-guided round goes to the owner in writing, with no further rounds.
@@ -66,6 +70,10 @@ engine is unchanged.
 Not in this change: folding a simple prop into its reader (D10's merged prop entries in
 `add-lean-live-tree`). It would renumber cells and computations in both runtimes and move the Rust
 goldens. It is a later option, best done with compiled templates (codegen, stage 5).
+
+Also not in this change: the select-all-props regression (`rowprop` select 1.79 to 1.94 ms warm,
+8.55 to 10.01 cold on the Mac). A fix adds caches inside the decision of which runs are deferred
+and charged, so fuel could move, for about 0.15 ms. The owner moved it to *Later* on 2026-12-14.
 
 ## Capabilities
 

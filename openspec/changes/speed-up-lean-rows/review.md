@@ -10,6 +10,11 @@ types, `LevelW`, `cloneSlot`, `cloneLevel`, `buildInto`, `addLevel`, `depthOf`),
 implementation exists yet. The Rust engine was not read line by line: the TypeScript general path already matches Rust's goldens, so
 the append shortcut was checked against the TypeScript general path.
 
+**Scope change after the review (2026-12-14).** The owner moved D5 (select-all-props) to *Later*,
+made D3's fewer objects per level and D4's direct record for the exact prop conditional on a
+measured bar, and resolved open questions 3 and 7. The task groups after 4 were renumbered (old 6
+to 9 are now 5 to 8). Task numbers below are those of the reviewed version.
+
 ## Findings
 
 ### 🟡 Fixed - RF1 D2 writes a splice even when the new rows hold no items, where the general path writes nothing
@@ -56,6 +61,8 @@ the append shortcut was checked against the TypeScript general path.
   (`place.ts:1475-1502`). The gate needs 6.27 to 6.03 MB, about 243 B a row; the candidates left give about 180 to 240.
 - **Recommendation:** Budget the candidates against 243 B before building; put a shortfall to the owner.
 - **Fix:** D3 "Fewer objects per level" rewritten with a table; risk added; open question 7; tasks 1.4 and 3.5; proposal bullet.
+- **Later:** On 2026-12-14 the owner made these candidates conditional (at least 100 B a row each). A heap miss is reported, and the
+  change is not widened (open question 7, resolved).
 
 ### 🟡 Fixed - RF6 D3's "`levels` is never `undefined`" contradicts the code and would change every inline instance
 - **Severity:** Medium
@@ -86,6 +93,7 @@ the append shortcut was checked against the TypeScript general path.
 - **Evidence:** "Back to `main`'s time" has no tolerance, and D6 ran `steps.mjs` only for the base and the change, not `main`.
 - **Recommendation:** Run `main` in the same session; set a tolerance.
 - **Fix:** *Goals* (1.03x of `main`'s least, warm and cold), D6 step 2, tasks 5.3 and 8.2.
+- **Later:** Moot since 2026-12-14: D5 moved to *Later*, with its goal, tasks and `main` run.
 
 ### 🟡 Fixed - RF10 The append tests are too thin, and the required count is met by any first build
 - **Severity:** Medium
@@ -118,7 +126,7 @@ the append shortcut was checked against the TypeScript general path.
 ## Questions
 - Open question 5: are 1.08x React on append and 0.25 ms off the inline append step the right numbers for the append goal? D2's ceiling
   is about 0.5 ms of a 2 ms gap.
-- Open question 7: if the heap budget is under 243 B a row, accept about 1.06x on the heap, or widen the change?
+- Open question 7: resolved 2026-12-14. A heap miss is reported to the owner; the change is not widened.
 - RF13: is a planted-fault switch for the shortcut check wanted?
 
 ## Summary
