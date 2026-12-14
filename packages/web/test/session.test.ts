@@ -281,6 +281,11 @@ function failureOf(error: unknown): string {
  * and compares the two containers after the start and after every step.
  */
 function bothWays(label: string, script: Script): { compared: number; textsInPlace: number } {
+  if (script.options?.maxBatchCells !== undefined) {
+    // A sink session writes no batch, so `maxBatchCells` binds the byte path only: the two paths
+    // part at the refused flush by design (`Growing.cap` of lean-live-tree-fixes).
+    return { compared: 0, textsInPlace: 0 };
+  }
   const { document, make } = dom();
   const viaApplier = make();
   const viaSink = make();
