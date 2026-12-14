@@ -3392,7 +3392,7 @@ TypeScript. Nothing in the tree was changed but this file.
 
 ## New Findings Discovered During 2026-12-13 22:20 Verification
 
-### 🟡 Fixed - RF90 RF82's fix of a stateful component's own part is pinned by no script
+### ✅ Verified - RF90 RF82's fix of a stateful component's own part is pinned by no script
 - **Severity:** Low (a test gap; the code is right)
 - **Confidence:** High (run)
 - **Evidence:** `carry` writes the new `Made` to one of three parts (`flush.ts:1054-1065`).
@@ -3417,8 +3417,13 @@ TypeScript. Nothing in the tree was changed but this file.
   found: `StampingStateful.fail` step 1 at `/flushed/live/slots/6/made/6/0/1/1/0: found undefined,
   expected 6291456`, and `StampingStateful.undo` at the same path after its undo. No engine source
   changed.
+- **Verification:** Verified. `StampingStateful.fail` and `.undo` are `Stamping.fail`'s and
+  `.undo`'s steps with the root's name changed, and nothing else. With the component branch of
+  `carry` put back (`component.made = { ...made, … }`, `flush.ts:1064`) in a scratch clone, both
+  fail in TypeScript at `/flushed/live/slots/6/made/6/0/1/1/0: found undefined, expected 6291456`
+  (14 of the program's 16 scripts pass); on the head all 16 pass.
 
-### 🟡 Fixed - RF91 The TypeScript replay's state after a failed flush is spliced from two dumps whose object numbers differ
+### ✅ Verified - RF91 The TypeScript replay's state after a failed flush is spliced from two dumps whose object numbers differ
 - **Severity:** Low (the runner's model; the engines agree. A thorough replay reports a script as
   differing that does not)
 - **Confidence:** High (run, and the same on the builds of `a9f28e4e` and `d8f5444a`)
@@ -3450,8 +3455,20 @@ TypeScript. Nothing in the tree was changed but this file.
   then ran from two base seeds, each emitted by the metered release build with every fix here in:
   6 seeds of 60 steps from 9001 and from 5001, 1,206 scripts each, all pass in TypeScript (2,412
   scripts, 574,650 steps on three runs). No engine source changed.
+- **Verification:** Verified. The 9001 run was emitted again by a metered release build of the
+  head (6 seeds of 60 steps, 1,206 scripts): `Shaded.seed-9003` passes, and fails at step 72 with
+  `dumpOf` put back (`found 364, expected 366`); all 1,206 pass. *Could the rewrite hide a
+  difference:* no. A number and the path of the first place name the same object within one dump,
+  so two whole dumps compare as before; only the splice changes, where the numbers were wrong.
+  `seenByPath` repeats the dump's walk (`session.ts:355-405`) outside the engine, so it was
+  checked against the engine: with `plain` made to write, beside each `$seen`, the path at which
+  it first wrote that object, every reference agrees (1,260,286 in the corpus scripts, 82 million
+  in the stress replay), and a reference the walk cannot name throws. The dumps are TypeScript's
+  alone (Rust has none), so nothing compared across runtimes moved. What is left as it was: a
+  reference from a settled section into `caches` or `itemFailures` is compared by where it points,
+  not by what the spliced section holds there; the numbers did the same.
 
-### 🟡 Fixed - RF92 Small points left by RF82 to RF89
+### ✅ Verified - RF92 Small points left by RF82 to RF89
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) *The spec's definition is narrower than the test.* "Two fragments SHALL be
@@ -3509,3 +3526,101 @@ TypeScript. Nothing in the tree was changed but this file.
   moved. Engine source: only the `export` of `folds` (no behaviour change). With the three new roots
   the program's stripped image (24,460 bytes) is above the damage sweep's limit, so
   `lean-live-tree-fixes` joins `LEFT_OUT_OF_THE_SWEEP` (`damage.rs`).
+- **Verification:** Verified, with RF93 and RF94 opened for wording. (1) The requirement names
+  what `same_fragment` (`kept.rs:406-451`) and `sameFragment` (`engine.ts:2773-2790`) compare, part
+  for part. (2) The decision is sound, and no outcome moves with it in any probe: see RF93 for what
+  was run and for two phrases of the sentence that are not what the engines do. (3) With `folds`
+  made to return `true` under a reserved slot the new check fails (1 of 96) and every session
+  script still passes. The test is TypeScript's alone: the same change to Rust's `folds`
+  (`place.rs:2122`) passes the whole metered release suite, so there only the debug assertion
+  holds it, which the finding allowed. (4) With the golden's `fuel` changed to 120, `Growing.cap`
+  fails in TypeScript (`the fuel after a batch refused for its size is 121, expected 120`); its
+  failed step has no `failedRun`, since no run failed. (5) A `component` site added to
+  `Depthed.depth-1`'s first `failedRun` fails the replay (`what the failed run charged differs at
+  /sites/1`). 33 failed steps of 23 goldens hold a `failedRun`, and 207 of the stress run's.
+  The two hook differences the fix names are looked at in RF94; neither hides anything.
+
+## Verification of RF90 to RF92 (2026-12-14 00:00)
+
+**Checked:** the fixes of `8dac58ab` against the delta spec, the design (part 13) and the code:
+`scripts.rs`, `damage.rs`, `place.ts`, `session-api.test.mjs`, `session-runner.mjs`, the new roots
+of `lean-live-tree-fixes` and their goldens, and the hooks (`session/mod.rs:66-126` and
+`1403-1419`, `session.ts:603-644` and `1475-1480`).
+**Run:** `cargo test -p nx-ir-runtime --release` and again with `--features metered`, both green
+(after `cargo clean` of the three crates); `npm test` in `runtime/typescript`, exit 0 with `dist`
+left as committed (208 of 208 session scripts, 96 session API checks); `OPENSPEC_TELEMETRY=0
+openspec validate add-lean-live-tree --strict` passes. In a scratch clone outside the repository:
+each fix taken out in turn (the lines above), the 9001 stress run emitted and replayed, the dump
+made to write its own paths, four probe programs for the call depth with a sweep of `maxCallDepth`
+written by Rust and replayed by TypeScript, and both runners made to record a failed run on steps
+that ended too. Nothing in the tree was changed but this file.
+
+- Verified as fixed: 3 (RF90, RF91, RF92).
+- Reopened: none.
+- New findings: RF93 (Low) and RF94 (Low). Neither is a defect of an engine, and neither changes
+  what a test compares.
+- Each regression check fails on the old code where the fix says so: `StampingStateful.fail` and
+  `.undo` (RF90), `Shaded.seed-9003` (RF91), the `folds` check, `Growing.cap`'s fuel and
+  `Depthed.depth-1`'s `failedRun` (RF92).
+- Task 5.13 can stay ticked: RF93 and RF94 ask for words, not for code.
+
+## New Findings Discovered During 2026-12-14 00:00 Verification
+
+### 🔴 Open - RF93 The sentence on a fragment's call depth says more than the engines do
+- **Severity:** Low (the decision not to compare the depth is right; two phrases of the
+  requirement are not)
+- **Confidence:** High for the two phrases (code and run); Medium that no outcome can move (four
+  probes and a reading, no proof)
+- **Evidence:** `spec.md:756-760`, repeated in `design.md:2437-2441` and in RF92's fix (2).
+  (a) *"only where the calls of its holes start counting toward the call depth".* The depth is
+  read in two places: where a fragment is forced (`engine.rs:1813` and `2607-2613`,
+  `engine.ts:1536`), and in the lean form's test that it is 0 (`lean.rs:963-964`,
+  `lean.ts:294-295`). A placed fragment's holes are computations of their own and count from 0:
+  `Made` holds no depth (`live.rs:169-191`). Probe: `let dMade(k:int): object = { <Shows q={…
+  k + deepen(3) …} /> }` placed directly and through `let dVia(k:int): object = { dMade(k) }`
+  needs `maxCallDepth` 4 either way. (b) *"only for a recursive function".* A wrapper is enough:
+  `dRec(1)` and `dRecVia(1)`, one record construction in one scope with equal captures, are forced
+  at depths 1 and 2 (the build passes from `maxCallDepth` 5 and from 6). (c) *Can keeping the
+  older depth change an outcome?* Not in any probe. Markup placed, a typed record read by a
+  stateless and by a stateful child, a record in an items source, and markup a handler writes to
+  state: after a flip between the direct call and the wrapper the session passes and fails at the
+  limits a new build does, for every `maxCallDepth` from 3 to 8, in Rust, and TypeScript replays
+  the last probe's 24 scripts the same. A typed record is forced in the run that makes it, so its
+  depth is spent before the same test can keep another. By the code, a difference needs a fragment
+  the test kept in a cell and a later forcing of that cell (a member read `eval.rs:1333`, a pattern
+  `eval.rs:1252`, a key `items.rs:539`); I reached none. It would be a `maxCallDepth` failure where
+  a new build has none, or the reverse, and no other value. One thing the requirement leaves out:
+  inside a realized item `maxCallDepth` is the item's failure, not the call's
+  (`items.rs:87-96`; the first probe's item is emptied with `itemFailures` at limits 2 and 3 and
+  the flush succeeds), so there the outcome would be an emptied item. The main spec already keeps
+  `maxCallDepth` out of the model's comparison (`openspec/specs/reactive-runtime/spec.md:1331`).
+- **Recommendation:** Reword, with no code change: the depth is where a *forced* fragment's
+  construction is evaluated, a placed fragment's holes count from 0, and two same fragments can
+  differ in it when one function is reached at two call depths from one computation (a recursion or
+  a wrapper). Say that the difference can only be a `maxCallDepth` failure, the item's when it is
+  inside a realized item. The same words in part 13 of the design.
+
+### 🔴 Open - RF94 Rust's failed-run hook is per thread, and the runner's stated reason for dropping it on a step that ended is not what happens
+- **Severity:** Low (test-only; nothing compared is wrong)
+- **Confidence:** High (run)
+- **Evidence:** `FAILED_CALL` is a thread local set by any session's failed run
+  (`session/mod.rs:91-97`, `120-126`), and `take_failed_call` takes it whatever session it is
+  called on (`mod.rs:1411-1412`). `with_failed_run` drops it for a step that ended, "though a run
+  inside it may have failed and been made again" (`scripts.rs:286-287`). With the runner made to
+  keep it there, 13 steps of 6 goldens hold one (held-records `Holder` 1, 3, 5, 8, 9; hot-reload
+  `Fixed` 1; question-flow `Flow` 1, 4, 5; rows-function `Page` 7 and `fourRows` 7; session-audit
+  `Linked.nesting` 255, 257), each 1 fuel and one `handlerRun`: the handler the rebuild check taps
+  on a clone of the session (`model.rs:126-128`), on the same thread. None is a run inside the
+  step's call. TypeScript's hook is the session's own (`session.ts:449-450`) and reports nothing
+  at those steps. *Does it matter:* not for what is compared. The rebuild check runs only after a
+  step that ended (`scripts.rs:595-613`), so a failed step's `failedRun` is its own run's, and the
+  runner empties the hook before each step. But the drop is needed, not a choice, and what a
+  failed first run charged in a flush that was run again and ended (`session.ts:660-680`) is
+  compared nowhere. *The other difference:* TypeScript refuses root values inside the run
+  (`session.ts:620-622`), so a refused `setEnvironment` leaves a run of 0 fuel and no site, where
+  Rust refuses before any run (`mod.rs:571-577`) and leaves none. Both runners read "charged
+  nothing" as none (`scripts.rs:297`, `session-runner.mjs:450`), and an empty run has nothing to
+  compare, so nothing is hidden.
+- **Recommendation:** Say in `scripts.rs` that the hook is the thread's (its doc comment does,
+  `mod.rs:1403`) and that the rebuild check's clones set it. If a failed first run is to be
+  compared, take the hook before `rebuilt` runs, or keep it in the session as TypeScript does.
