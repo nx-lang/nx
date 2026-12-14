@@ -69,13 +69,13 @@
       fold the spike's Node scripts into the runtime bench and remove the spike folder.
 - [x] 4.2 Engine steps in Node (warm and cold tier) before and after, inline and `RowView`, recorded
       in *As built*.
-- [ ] 4.3 The gate run of D8 on the owner's Mac (Remote Control, with the owner's go-ahead), with a
+- [x] 4.3 The gate run of D8 on the owner's Mac (Remote Control, with the owner's go-ahead), with a
       baseline run of `main` in the same session; results in `packages/web/bench/jfb/results/`, and
       a written account of any miss.
 - [x] 4.4 Docs: the session reference page (stateless components keep no instance; what that means
       for devtools and reload), and D10 of the archived `add-typescript-session` design pointed at
       this change and at the marking problem it records.
-- [ ] 4.5 Independent review loop on the implementation (`/openspecex-review`, fix, verify) before
+- [x] 4.5 Independent review loop on the implementation (`/openspecex-review`, fix, verify) before
       the owner's OK; sync and archive on the same PR.
 - [x] 4.6 The TypeScript speed pass after the Mac gate run (*As built*, part 7): every change under
       "TypeScript session optimizations change no output", with no golden written again; checked by
@@ -408,7 +408,7 @@
       RF92: every finding is verified or deferred (RF80, RF83) but RF90 to RF92, which are fixed
       (part 13 of *As built*) and await the verifier's check, all three Low and none a defect of an
       engine.
-- [ ] 5.14 The Mac re-gate: task 4.3 is run once, after 5.1 to 5.13 and after the owner has answered
+- [x] 5.14 The Mac re-gate: task 4.3 is run once, after 5.1 to 5.13 and after the owner has answered
       open question 3 if the container shows select still above 5%, with D8's gates unchanged, a
       baseline run of `main` in the same session, and the engine steps on the same machine. The
       results go in `packages/web/bench/jfb/results/`, with a written account of any miss.

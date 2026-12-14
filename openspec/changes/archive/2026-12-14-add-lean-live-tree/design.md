@@ -2455,3 +2455,30 @@ above the damage sweep's limit, so `lean-live-tree-fixes` joins `LEFT_OUT_OF_THE
 
 **Tests.** See RF90 to RF92 in `review.md`. The thorough replay ran from base seeds 9001 and 5001 (6
 seeds of 60 steps each, 2,412 scripts, 574,650 steps on three runs), all equal.
+
+### Part 14: the Mac re-gate and the owner's decision
+
+**The re-gate (task 5.14).** On the owner's Mac on 2026-12-14 (`2026-12-14-mac-steps.md`, branch
+9f587f4b against `main` 9f4dfd16, five runs each). Gate 1 misses: `nx-sink` is 1.07x React on create
+1k and 1.10x on append; replace passes at 1.02x. Gate 2 misses on four rows and the heap: `RowView`
+is 1.10x `nx-sink` on create, 1.11x on replace, 1.08x on append, 1.06x on create 10k and 1.09x on the
+heap. Gate 3 is in range (5.74 MB). Gate 4 passes (the worst row is 1.012x `main`). Every gate row
+moved the right way since 12-12: `RowView`'s heap ratio went from 1.20x to 1.09x, and its engine
+create step from 5.63 to 2.97 ms.
+
+**The profile after it.** Done the same day, in the container and on the Mac; report in the
+project's files (`lean-live-tree/profile-2026-12-14.md`). Style, layout and paint are equal for
+React and both NX apps; the misses are script and GC. `RowView`'s extra work is the prop's own
+computation (about 1 ms per 1k rows) and the placement (about 1 ms). Append re-checks and re-indexes
+every existing row (about 0.9 ms). The gate's forced major GC before each measured iteration made
+V8 drop more optimized code on the level path than on the inline path; a run without it on the Mac
+halved the `RowView` gap on create and replace (1.04x and 1.06x) but left append (1.07x) and create
+10k (1.07x), and gate 1 still missed. The gate keeps the forced GC, as upstream does.
+
+**The decision.** The owner accepted the gate 1 and 2 misses on 2026-12-14 and asked for this change
+to be archived and merged. The speed work the profile points to (append without re-indexing, stable
+object shapes and fewer objects per level, lighter per-placement work for `RowView`) is a separate
+change, measured against this one's gate as its baseline.
+
+**Left as it stands.** RF34, RF93 and RF94 (all Low; a test gap and two wording points) are fixed
+and not verified. RF80 and RF83 are deferred (`specs/future.md`), and so is task 5.11a.

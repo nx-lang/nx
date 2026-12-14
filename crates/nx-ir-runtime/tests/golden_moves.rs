@@ -1,6 +1,6 @@
-//! Writes `openspec/changes/add-lean-live-tree/golden-moves.md`: every runtime golden whose fuel
-//! or meter counts moved against a base commit, and the reason for each moved count, by the rule
-//! of D6 in that change's design.
+//! Writes `openspec/changes/archive/2026-12-14-add-lean-live-tree/golden-moves.md`: every runtime
+//! golden whose fuel or meter counts moved against a base commit, and the reason for each moved
+//! count, by the rule of D6 in that change's design.
 //!
 //! <para>Run with `NX_GOLDEN_MOVES=<base commit>` after the goldens are written again; without it
 //! the test does nothing. A count that fell at a `node` site whose node is a construction is a
@@ -461,7 +461,8 @@ fn golden_moves() {
             let _ = writeln!(out, "- {what}");
         }
     }
-    let path = repository().join("openspec/changes/add-lean-live-tree/golden-moves.md");
+    let path =
+        repository().join("openspec/changes/archive/2026-12-14-add-lean-live-tree/golden-moves.md");
     std::fs::write(&path, out).expect("golden-moves.md is written");
     assert!(
         unexplained.is_empty(),
