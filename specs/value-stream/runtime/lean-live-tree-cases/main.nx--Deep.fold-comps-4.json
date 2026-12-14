@@ -1,0 +1,117 @@
+{
+  "arguments": {},
+  "census": {
+    "folded": 0,
+    "placements": 12,
+    "slots": 32
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "foldBounds": {
+      "levelComputations": 4
+    }
+  },
+  "program": "lean-live-tree-cases",
+  "root": "Deep",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 5
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 4
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 6
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

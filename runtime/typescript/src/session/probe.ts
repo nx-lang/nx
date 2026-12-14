@@ -13,8 +13,10 @@ export interface Probe {
   tableWrites: number;
   /** Pages of the live tree copied to be written. */
   pageCopies: number;
-  /** Slots of the live tree copied to be written. */
+  /** Slots of the live tree copied to be written: their shells. */
   slotCopies: number;
+  /** Parts of slots copied to be written: an instance's or a component instance's own part, or a level (D10). */
+  partCopies: number;
   /** The parts of a live tree copied whole on their first write: free lists, node id runs and the kept-results store. */
   wholeCopies: number;
   /** The steps of a flush that were guarded: a snapshot of the tree taken so that the step alone can fail. */
@@ -26,7 +28,7 @@ export interface Probe {
 }
 
 export const probe: Probe = {
-  tableWrites: 0, pageCopies: 0, slotCopies: 0, wholeCopies: 0, guards: 0, faultAfterWrites: undefined, faultAtCall: false,
+  tableWrites: 0, pageCopies: 0, slotCopies: 0, partCopies: 0, wholeCopies: 0, guards: 0, faultAfterWrites: undefined, faultAtCall: false,
 };
 
 /** The error a planted fault throws: no diagnostic, as a panic of the Rust session is none. */
@@ -68,6 +70,12 @@ export function pageCopy(): void {
 export function slotCopy(): void {
   if (metered) {
     probe.slotCopies += 1;
+  }
+}
+
+export function partCopy(): void {
+  if (metered) {
+    probe.partCopies += 1;
   }
 }
 

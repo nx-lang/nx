@@ -1,6 +1,6 @@
 module main.nx fingerprint 16328952183350347641
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires update-records-v1 action-handlers-v1 ranges-v1
+requires update-records-v1 action-handlers-v1 ranges-v1 template-marks-v1
 entrypoints functions [label make at swapped fourRows] components [Command RowView Page]
 
 component Command external
@@ -164,10 +164,10 @@ templates
       id={hole 0: value @66}
   template @73 in RowView
     <tr> @73
-      class={hole 0: value @57}
+      class={hole 0: value scalar @57}
       content[0]=<td> @61
         class="col-md-1"
-        content[0]={hole 1: items @60}
+        content[0]={hole 1: items scalar @60}
       content[1]=<td> @70
         class="col-md-4"
         content[0]=<Command> @69
@@ -211,7 +211,7 @@ templates
       selected={hole 0: value @166}
   template @169 in Page
     <RowView> @169
-      row={hole 0: value @160}
+      row={hole 0: value alias @160}
       selected={hole 1: value @164}
       onPicked={hole 2: value @168}
   template @173 in Page

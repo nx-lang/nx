@@ -17,6 +17,9 @@ include = ["src/**", "README.md", "Cargo.toml"]
 # Counts every costed event of the template engine by source site. Released crates are built
 # without it.
 metered = []
+# Test-only switches that no released build has: the lowered fold bounds of the session scripts
+# (`foldBounds`). Only this crate's own tests enable it, through the dev-dependency below.
+test-hooks = []
 
 [dependencies]
 nx-ir = { workspace = true }
@@ -25,4 +28,5 @@ nx-value-stream = { workspace = true }
 serde = { workspace = true, features = ["rc"] }
 
 [dev-dependencies]
+nx-ir-runtime = { path = ".", features = ["test-hooks"] }
 serde_json = { workspace = true }

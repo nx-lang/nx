@@ -7,13 +7,16 @@
 import { NxFragment } from "../evaluate.js";
 import { fail } from "../image.js";
 import { eachString } from "./commit.js";
-import { internal, sameWritten } from "./engine.js";
+import { internal, sameData } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted } from "./journal.js";
 import { INEXACT } from "./static-reads.js";
-import { CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, } from "./live.js";
-import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, plainKey, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
+import { rerunEntry, rerunHeld } from "./lean.js";
+import { NO_SITE, holeSite } from "./meter.js";
+import { NX_IR_NONE } from "../image.js";
+import { creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, } from "./live.js";
+import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, plainKey, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** Sets the engine's hooks a flush answers. */
 export function attach(engine) {
@@ -21,6 +24,15 @@ export function attach(engine) {
         write(engine, cell, value);
     };
     engine.markEntries = (id, old, now, around) => markEntries(engine, id, old, now, around);
+}
+/** Whether a write may defer an exact read ({@link runsToSame}); only a test of the metered build turns it off. */
+let deferral = true;
+/**
+ * Turns part C3's deferral on or off for every session (`$session.setDeferral` of the metered
+ * build), so that a test can run a script both ways and compare the batches, fuel and meter.
+ */
+export function setDeferral(on) {
+    deferral = on;
 }
 /**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
@@ -32,7 +44,7 @@ export function write(engine, cell, value) {
     if (held === undefined) {
         return internal("A cell of the live tree is gone.");
     }
-    if (sameWritten(held.value, value)) {
+    if (sameData(held.value, value)) {
         return false;
     }
     const old = held.value;
@@ -44,7 +56,7 @@ export function write(engine, cell, value) {
     live.setCell(cell, value);
     const tables = engine.tables;
     // An exact read is run again only where the write changes what it gives (`runsToSame`).
-    const exact = !engine.runDeferred && engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
+    const exact = (!metered || deferral) && !engine.runDeferred && engine.bodies === irBodies && engine.evaluation.remaining === Infinity;
     let deferred;
     for (const reader of readers) {
         if (exact && tables.markOf(reader) === Mark.clean && runsToSame(engine, reader, cell, old, value)) {
@@ -81,33 +93,45 @@ const exactFrame = [];
  * read's own defers nothing.</para>
  */
 function runsToSame(engine, reader, cell, old, now) {
-    if (compIndex(reader) !== 0) {
-        return false;
-    }
     const live = engine.live;
     const id = compSlot(reader);
-    const block = live.block(id);
-    if (block === undefined || live.running === id) {
+    const slot = live.get(id);
+    if (slot === undefined) {
         return false;
     }
-    const content = block.content;
-    let read;
-    let condition;
-    if (content.kind === "if") {
-        condition = engine.statics.condition(block.linked, block.node);
-        read = condition?.read;
+    // A computation does not defer one of the position that is running: a level of the running slot
+    // or its own part. A reader in another position of the running slot is eligible, as it was when
+    // the positions were slots of their own (D10, *TypeScript's deferral*).
+    const running = live.running === id ? live.runningLevel : undefined;
+    const index = compIndex(reader);
+    if (index >= LEVEL && slot.levels !== undefined) {
+        // A level's prop computation, by its index among the level's.
+        const level = live.levelOfComp(reader);
+        return (level !== undefined &&
+            (running === undefined || running < 0 || levelAt(slot, running) !== level) &&
+            propRunsToSame(engine, level, index - LEVEL - level.comps, cell, old, now));
     }
-    else if (content.kind === "leaf" && !block.listed && content.items.length === 1 && content.items[0].placed.kind === "inline") {
-        read = engine.statics.exact(block.linked, block.node);
-    }
-    if (read === undefined) {
+    if (running === -1) {
         return false;
     }
+    switch (slot.kind) {
+        case "block":
+            return compIndex(reader) === 0 && blockRunsToSame(engine, slot, cell, old, now);
+        case "instance":
+            return entryRunsToSame(engine, slot, compIndex(reader) - slot.plain.length, cell, old, now);
+        case "component":
+            return propRunsToSame(engine, slot, compIndex(reader), cell, old, now);
+        default:
+            return false;
+    }
+}
+/** What an exact read over the cells of a record answers with `cell` at its old value and at its new, or `undefined` where either is not known. */
+function answers(engine, read, cells, cell, old, now) {
+    const live = engine.live;
     const slots = read.slots;
-    const cells = block.comp.cells;
     const count = slots.length;
     if (count === 0 || cells.length !== count) {
-        return false;
+        return undefined;
     }
     let written = -1;
     let bound = true;
@@ -138,25 +162,102 @@ function runsToSame(engine, reader, cell, old, now) {
     for (let index = 0; index < count; index += 1) {
         exactFrame[slots[index]] = undefined;
     }
-    if (before === INEXACT || after === INEXACT) {
-        return false;
-    }
-    if (condition !== undefined && content.kind === "if") {
-        return typeof before === "boolean" && before === after && (before ? condition.then : condition.otherwise) === content.taken;
-    }
-    if (content.kind !== "leaf") {
-        return false;
-    }
+    return before === INEXACT || after === INEXACT ? undefined : [before, after];
+}
+/** Whether an exact read answers the one text, boolean or number `held` holds both before and after. */
+function sameAnswer(found, held) {
+    const [before, after] = found;
     switch (typeof before) {
         case "string":
         case "boolean":
-            return before === after && content.items[0].value === before;
+            return before === after && held === before;
         case "number":
             // A NaN is the same as nothing, and `-0` is not `0`.
-            return Object.is(before, after) && before === before && Object.is(content.items[0].value, before);
+            return Object.is(before, after) && before === before && Object.is(held, before);
         default:
             return false;
     }
+}
+/** {@link runsToSame} for the computation of block `block`: an if block's exact condition, or a one-item leaf's exact read. */
+function blockRunsToSame(engine, block, cell, old, now) {
+    const content = block.content;
+    let read;
+    let condition;
+    if (content.kind === "if") {
+        condition = engine.statics.condition(block.linked, block.node);
+        read = condition?.read;
+    }
+    else if (content.kind === "leaf" && !block.listed && content.items.length === 1 && content.items[0].placed.kind === "inline") {
+        read = engine.statics.exact(block.linked, block.node);
+    }
+    const found = read === undefined ? undefined : answers(engine, read, block.comp.cells, cell, old, now);
+    if (found === undefined) {
+        return false;
+    }
+    if (condition !== undefined && content.kind === "if") {
+        const [before, after] = found;
+        return typeof before === "boolean" && before === after && (before ? condition.then : condition.otherwise) === content.taken;
+    }
+    return content.kind === "leaf" && sameAnswer(found, content.items[0].value);
+}
+/**
+ * {@link runsToSame} for value entry `entry` of `instance`: an exact read that gives the one item
+ * the entry holds, or an `if` with an exact condition and literal branches that takes the branch it
+ * took (D5 of add-lean-live-tree).
+ */
+function entryRunsToSame(engine, instance, entry, cell, old, now) {
+    const found = entry < 0 ? undefined : instance.entries[entry];
+    const src = found === undefined ? undefined : instance.info.holes[found.hole]?.src;
+    if (found === undefined || src?.kind !== "block") {
+        return false;
+    }
+    const linked = instance.made.linked;
+    const exact = engine.statics.exact(linked, src.node);
+    if (exact !== undefined) {
+        if (found.placed === undefined || found.listed) {
+            return false;
+        }
+        const answer = answers(engine, exact, found.comp.cells, cell, old, now);
+        return answer !== undefined && sameAnswer(answer, found.value);
+    }
+    const condition = engine.statics.condition(linked, src.node);
+    if (condition === undefined || found.branches.length !== 1 || !literal(engine, linked, condition.then) || !literal(engine, linked, condition.otherwise)) {
+        return false;
+    }
+    const answer = answers(engine, condition.read, found.comp.cells, cell, old, now);
+    if (answer === undefined) {
+        return false;
+    }
+    const [before, after] = answer;
+    return typeof before === "boolean" && before === after && (before ? condition.then : (condition.otherwise ?? NX_IR_NONE)) === found.branches[0];
+}
+/** Whether a branch is a literal, or none: a value an exact read gives with no slot. */
+function literal(engine, linked, node) {
+    if (node === undefined) {
+        return true;
+    }
+    const read = engine.statics.exact(linked, node);
+    return read !== undefined && read.slots.length === 0;
+}
+/** {@link runsToSame} for computation `index` of a component's template node: a prop's hole whose node is an exact read that gives the value it holds. */
+function propRunsToSame(engine, component, index, cell, old, now) {
+    const made = component.made;
+    const plain = component.plain[index];
+    if (made === undefined || plain === undefined) {
+        return false;
+    }
+    const holes = engine.propsOf(made.linked, made.template, made.tnode, made.node);
+    const hole = holes === "whole" ? undefined : holes.holes[index];
+    if (hole === undefined || hole.default || !("prop" in hole.target) || hole.node === NX_IR_NONE) {
+        return false;
+    }
+    const exact = engine.statics.exact(made.linked, hole.node);
+    const held = plain.values[0];
+    if (exact === undefined || held === undefined) {
+        return false;
+    }
+    const answer = answers(engine, exact, plain.comp.cells, cell, old, now);
+    return answer !== undefined && sameAnswer(answer, held);
 }
 /**
  * Charges the runs the flush owes: each computation a write noted and nothing marked since is
@@ -167,22 +268,61 @@ export function chargeDeferred(engine) {
     if (tables.deferredCount === 0) {
         return;
     }
-    const live = engine.live;
     for (const at of tables.takeDeferred()) {
-        const block = live.block(compSlot(at));
-        if (block === undefined) {
-            return internal("A computation owed a run is gone.");
-        }
-        const site = block.content.kind === "if" ? block.site : leafSite(engine, block);
+        const site = deferredSite(engine, at);
         if (site !== undefined) {
             engine.meter.holeRun(site);
         }
         if (metered) {
             engine.exactReads += 1;
+            engine.deferredRuns += 1;
         }
     }
 }
-/** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
+/** The site the run a computation is owed is charged at: a block's, a value entry's hole or a prop's hole. */
+function deferredSite(engine, at) {
+    const live = engine.live;
+    const slot = live.get(compSlot(at));
+    if (live.namesLevel(at)) {
+        const level = live.levelOfComp(at);
+        const made = level?.made;
+        if (level === undefined || made === undefined) {
+            return internal("A computation owed a run is gone.");
+        }
+        if (!metered) {
+            return NO_SITE;
+        }
+        const holes = engine.propsOf(made.linked, made.template, made.tnode, made.node);
+        if (holes === "whole") {
+            return internal("A computation owed a run is gone.");
+        }
+        return holeSite(made.module, made.template, holes.first + compIndex(at) - LEVEL - level.comps);
+    }
+    switch (slot?.kind) {
+        case "block":
+            return slot.content.kind === "if" ? slot.site : leafSite(engine, slot);
+        case "instance": {
+            const entry = slot.entries[compIndex(at) - slot.plain.length];
+            const src = entry === undefined ? undefined : slot.info.holes[entry.hole]?.src;
+            if (src?.kind !== "block") {
+                break;
+            }
+            return metered ? holeSite(slot.made.module, slot.made.template, src.hole) : NO_SITE;
+        }
+        case "component": {
+            const made = slot.made;
+            const holes = made === undefined ? "whole" : engine.propsOf(made.linked, made.template, made.tnode, made.node);
+            if (made === undefined || holes === "whole") {
+                break;
+            }
+            return metered ? holeSite(made.module, made.template, holes.first + compIndex(at)) : NO_SITE;
+        }
+        default:
+            break;
+    }
+    return internal("A computation owed a run is gone.");
+}
+/** Marks what reads the `$env` entries `source`, a slot or a level, supplies, which changed from `old` to `now`. */
 export function markEntries(engine, source, old, now, around) {
     const keys = new Set();
     const known = engine.entryKeys(old, keys) && engine.entryKeys(now, keys);
@@ -223,21 +363,64 @@ export function visit(engine, id) {
     if (!hasWork(engine, id) || !engine.live.holds(id)) {
         return;
     }
-    if (tables.clearMarked(id)) {
+    // A template instance's value entries run in hole order among its holes' blocks.
+    const found = engine.live.instance(id);
+    const entries = found !== undefined && found.entries.length > 0;
+    const marked = tables.clearMarked(id);
+    if (marked) {
         engine.live.running = id;
         try {
             rerun(engine, id);
         }
         finally {
             engine.live.running = undefined;
+            engine.live.runningLevel = -1;
+        }
+        if (!entries && tables.holdsMark(engine.live, id)) {
+            return internal("A flush left a computation of a slot it ran marked.");
+        }
+    }
+    if (entries) {
+        const info = found.info;
+        for (const hole of info.order) {
+            const instance = engine.live.instance(id);
+            const child = instance?.holes[hole];
+            if (instance === undefined || child === undefined) {
+                continue;
+            }
+            if (child !== ENTRY) {
+                visit(engine, child);
+                continue;
+            }
+            if (!marked || !tables.ownMayHoldMark(id)) {
+                continue;
+            }
+            const entry = entryOf(instance, hole);
+            if (entry === undefined) {
+                return internal("A template instance has no such value entry.");
+            }
+            engine.live.running = id;
+            try {
+                if (takeMark(engine, compRef(id, instance.plain.length + entry))) {
+                    rerunEntry(engine, id, info, entry);
+                }
+            }
+            finally {
+                engine.live.running = undefined;
+            }
         }
         if (tables.holdsMark(engine.live, id)) {
             return internal("A flush left a computation of a slot it ran marked.");
         }
     }
+    if (marked) {
+        tables.ownRan(id);
+    }
     const under = children(engine, id);
-    for (const child of under) {
-        visit(engine, child);
+    if (!entries) {
+        for (const child of under) {
+            visit(engine, child);
+        }
     }
     // The realized items of an instance's elements, after the instance's own content.
     visitItems(engine, id);
@@ -271,6 +454,8 @@ export function children(engine, id) {
     }
     const one = (child) => (child === undefined ? [] : [child]);
     switch (slot.kind) {
+        case "reserved":
+            return [];
         case "root":
             return one(slot.child);
         case "component":
@@ -281,7 +466,7 @@ export function children(engine, id) {
             const out = [];
             for (const hole of slot.info.order) {
                 const block = slot.holes[hole];
-                if (block !== undefined) {
+                if (block !== undefined && block !== ENTRY) {
                     out.push(block);
                 }
             }
@@ -329,8 +514,34 @@ export function takeMark(engine, at) {
     }
     return !holds;
 }
+/**
+ * Runs the marked computations of one slot: each level's, outermost first, in the order of the
+ * placement slots they replace, then the own part's (D10, *Flushing*).
+ */
 function rerun(engine, id) {
     const live = engine.live;
+    const levels = live.levelCount(id);
+    for (let index = 0; index < levels; index += 1) {
+        const at = atLevel(id, index);
+        live.runningLevel = index;
+        const held = live.heldCompAt(at);
+        if (held !== undefined && takeMark(engine, held)) {
+            rerunHeld(engine, at);
+        }
+        rerunComponent(engine, at, live.level(at)?.plain.length ?? 0);
+    }
+    live.runningLevel = -1;
+    // An own part none of whose computations is marked has nothing to run: a level's write that
+    // deferred every reader below it leaves it so (D10, *TypeScript's deferral*).
+    if (!engine.tables.ownMayHoldMark(id)) {
+        return;
+    }
+    // A construction held directly runs first, as the leaf it stands for did.
+    const own = atOwn(id);
+    const held = live.heldCompAt(own);
+    if (held !== undefined && takeMark(engine, held)) {
+        rerunHeld(engine, own);
+    }
     const slot = live.get(id);
     switch (slot?.kind) {
         case "block":
@@ -345,24 +556,26 @@ function rerun(engine, id) {
             }
             return;
         }
-        case "component": {
-            const count = slot.plain.length;
-            if (count === 0) {
-                return;
-            }
-            const holes = propsAt(engine, id);
-            if (holes === "whole") {
-                if (takeMark(engine, compRef(id, 0))) {
-                    setProps(engine, id, runProps(engine, id));
-                }
-                return;
-            }
-            rerunProps(engine, id, holes, count);
+        case "component":
+            rerunComponent(engine, own, slot.plain.length);
             return;
-        }
         default:
             return;
     }
+}
+/** Runs the marked prop computations of `id`, a component instance or a level, of which it holds `count`. */
+function rerunComponent(engine, id, count) {
+    if (count === 0) {
+        return;
+    }
+    const holes = propsAt(engine, id);
+    if (holes === "whole") {
+        if (takeMark(engine, compRef(atId(id), engine.live.compBase(id)))) {
+            setProps(engine, id, runProps(engine, id));
+        }
+        return;
+    }
+    rerunProps(engine, id, holes, count);
 }
 function defaultOf(holes, prop) {
     const parts = holes.props[prop].parts;
@@ -370,11 +583,13 @@ function defaultOf(holes, prop) {
     return only !== undefined && "hole" in only && holes.holes[only.hole]?.default === true ? only.hole : undefined;
 }
 function rerunProps(engine, id, holes, count) {
+    const base = engine.live.compBase(id);
+    const slot = atId(id);
     const changed = holes.props.map(() => false);
     let emits = false;
     for (let index = 0; index < count; index += 1) {
         const hole = holes.holes[index];
-        if (hole?.default === true || !takeMark(engine, compRef(id, index))) {
+        if (hole?.default === true || !takeMark(engine, compRef(slot, base + index))) {
             continue;
         }
         runProp(engine, id, holes, index);
@@ -393,12 +608,13 @@ function rerunProps(engine, id, holes, count) {
     holes.props.forEach((_, prop) => {
         let now = changed[prop];
         const fallback = defaultOf(holes, prop);
-        if (fallback !== undefined && takeMark(engine, compRef(id, fallback))) {
+        if (fallback !== undefined && takeMark(engine, compRef(slot, base + fallback))) {
             runProp(engine, id, holes, fallback);
             now = true;
         }
         if (now) {
-            write(engine, cellRef(CellKind.prop, id, prop), propValue(engine, id, holes, prop));
+            const value = propValue(engine, id, holes, prop);
+            write(engine, engine.live.propCellRef(id, prop), value);
         }
     });
     if (emits) {
@@ -418,7 +634,7 @@ function rerunPlain(engine, id, info, index) {
         }
         const now = values[src.at];
         const was = old[src.at];
-        if (now === undefined ? was === undefined : was !== undefined && sameWritten(was, now)) {
+        if (now === undefined ? was === undefined : was !== undefined && sameData(was, now)) {
             return;
         }
         const block = live.instance(id)?.holes[hole];
@@ -460,7 +676,7 @@ function rerunBlock(engine, id) {
             if (next === content.taken) {
                 return;
             }
-            const removed = content.body === undefined ? 0 : (live.block(content.body)?.len ?? 0);
+            const removed = live.lenOf(content.body);
             buildBranch(engine, id, next);
             const insert = [];
             blockRefs(engine, id, insert);
@@ -487,11 +703,11 @@ function rerunBlock(engine, id) {
                 const entry = runOverride(engine, id, index);
                 const now = live.block(id).content;
                 const held = now.kind === "provide" ? now.entries[index]?.[0] : undefined;
-                if (held !== undefined && sameWritten(held, entry)) {
+                if (held !== undefined && sameData(held, entry)) {
                     continue;
                 }
                 setEntry(engine, id, index, [entry]);
-                markEntries(engine, id, held === undefined ? [] : [held], [entry], true);
+                markEntries(engine, atOwn(id), held === undefined ? [] : [held], [entry], true);
             }
         }
     }
@@ -723,15 +939,26 @@ function increasing(ranks) {
     }
     return stays;
 }
-/** The instance or component instance an item placed that the fragment `now` would place again. */
+/**
+ * The instance or component instance an item placed that the fragment `now` would place again. The
+ * item's slot is compared at its outer position: level 0's fragment when it holds levels.
+ */
 function keptInstance(engine, old, now, ns) {
     const placed = old.placed;
     if ((placed.kind !== "instance" && placed.kind !== "component") || !(now instanceof NxFragment)) {
         return undefined;
     }
-    const made = engine.live.made(placed.id);
+    const at = engine.live.outer(placed.id);
+    return keptMade(engine, at, now, ns) ? at : undefined;
+}
+/**
+ * Whether `now` is a fragment of the template instance, component instance or level `id` was
+ * placed from: the same template of the same module, made in the same scope.
+ */
+export function keptMade(engine, id, now, ns) {
+    const made = engine.live.madeAt(id);
     if (made === undefined) {
-        return undefined;
+        return false;
     }
     let captured = 0;
     now.frame.forEach((value) => {
@@ -742,35 +969,48 @@ function keptInstance(engine, old, now, ns) {
     const same = made.linked === now.linked
         && made.template === now.template
         && made.tnode === now.tnode
-        && sameScope(made.creator, now.scope)
+        && sameScope(creatorAt(engine.live, id, made), now.scope)
         && made.through === now.through
         && made.ns === (now.ns ?? ns)
         && made.captures.length === captured
         && made.captures.every(([slot]) => now.frame[slot] !== undefined);
-    return same ? placed.id : undefined;
+    return same;
 }
-/** Gives an instance that is kept what the fragment that would place it again captured and was stamped with. */
-function carry(engine, id, fragment) {
+/** Gives an instance or a level that is kept what the fragment that would place it again captured and was stamped with. */
+export function carry(engine, id, fragment) {
     const live = engine.live;
-    const first = live.made(id);
+    const first = live.madeAt(id);
     if (first === undefined) {
         return;
     }
     first.captures.map(([slot]) => slot).forEach((slot, index) => {
         const value = fragment.frame[slot];
         if (value !== undefined) {
-            write(engine, cellRef(CellKind.capture, id, index), value);
+            write(engine, live.captureRef(id, index), value);
         }
     });
-    const made = live.made(id);
-    const sameStamps = sameWritten(made.stamps, fragment.stamps) && sameWritten(made.environment, fragment.environment);
-    const sameAround = sameWritten(made.around, fragment.around);
+    const made = live.madeAt(id);
+    const sameStamps = sameData(made.stamps, fragment.stamps) && sameData(made.environment, fragment.environment);
+    const sameAround = sameData(made.around, fragment.around);
     if (sameStamps && sameAround) {
         return;
     }
-    const slot = live.writable(id);
-    if (slot.kind === "instance" || slot.kind === "component") {
-        slot.made = { ...made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
+    // The new `Made` is built from the writable part's: the barrier copied its capture cells, which
+    // the `Made` read above may still share with the tree this one was forked from (review RF82).
+    if (isLevel(id)) {
+        const level = live.writableLevel(id);
+        level.made = { ...level.made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
+    }
+    else {
+        const slot = live.get(atId(id));
+        if (slot?.kind === "instance") {
+            const instance = live.writableInstance(atId(id));
+            instance.made = { ...instance.made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
+        }
+        else if (slot?.kind === "component") {
+            const component = live.writableComponent(atId(id));
+            component.made = { ...component.made, around: fragment.around, environment: fragment.environment, stamps: fragment.stamps };
+        }
     }
     if (!sameStamps) {
         if (made.isData) {
@@ -782,7 +1022,9 @@ function carry(engine, id, fragment) {
     }
     if (!sameAround) {
         engine.tables.markWatchers(live, id, false, undefined, true);
-        carryAround(engine, id, fragment.around);
+        if (!isLevel(id)) {
+            carryAround(engine, atId(id), fragment.around);
+        }
     }
 }
 /** Gives the component instances the component holes of an instance placed the overrides now around it. */
@@ -807,7 +1049,7 @@ function carryAround(engine, id, around) {
     });
     for (const [block, index, component, fragment] of uses) {
         const now = new NxFragment(fragment.linked, fragment.declaration, fragment.depth, fragment.node, fragment.template, fragment.tnode, fragment.typeName, fragment.isData, fragment.frame, around, fragment.environment, fragment.stamps, fragment.ns, fragment.deferred, fragment.scope, fragment.through);
-        carry(engine, component, now);
+        carry(engine, live.outer(component), now);
         const written = live.writableBlock(block);
         if (written.content.kind === "leaf") {
             const items = written.content.items.slice();
@@ -838,7 +1080,7 @@ export function reconcile(engine, id, ctx, given, listed) {
     if (sinkOf(engine, id).k === "value") {
         while (old.length > 0 && values.length > 0) {
             const was = old[old.length - 1];
-            if (was.placed.kind !== "inline" || !sameWritten(was.value, values[values.length - 1])) {
+            if (was.placed.kind !== "inline" || !sameData(was.value, values[values.length - 1])) {
                 break;
             }
             tail.push(old.pop());
@@ -861,7 +1103,7 @@ export function reconcile(engine, id, ctx, given, listed) {
             items.push({ value, placed: was.placed });
             continue;
         }
-        if (sameWritten(was.value, value)) {
+        if (sameData(was.value, value)) {
             offset += placedLen(engine, was.placed);
             items.push(was);
             continue;
@@ -870,12 +1112,14 @@ export function reconcile(engine, id, ctx, given, listed) {
         const placed = placeItem(engine, id, items.length, value, ctx.hint, ctx.ns);
         const removed = placedLen(engine, was.placed);
         const added = placedLen(engine, placed);
-        if (removed === 1 && added === 1) {
-            changes.push({ k: "set", at: offset, value: refs(engine, placed) });
+        // The items the placement is in the stream, flattened: a component whose body is a listed
+        // block of one item is that one item here, not a list of it (review RF68).
+        const insert = [];
+        refsInto(engine, placed, insert);
+        if (removed === 1 && insert.length === 1) {
+            changes.push({ k: "set", at: offset, value: insert[0] });
         }
         else {
-            const insert = [];
-            refsInto(engine, placed, insert);
             changes.push({ k: "splice", at: offset, remove: removed, insert });
         }
         offset += added;
@@ -957,6 +1201,7 @@ function sinkOf(engine, id) {
             case "realized":
                 return { k: "item", item: parent };
             case "component":
+            case "reserved":
                 break;
             case "row": {
                 const above = slot.parent;
@@ -982,7 +1227,7 @@ function sinkOf(engine, id) {
                         if (element === at) {
                             break;
                         }
-                        offset += live.block(element)?.len ?? 0;
+                        offset += live.lenOf(element);
                     }
                 }
                 else if (content.kind === "leaf") {
@@ -1023,7 +1268,7 @@ function sinkOf(engine, id) {
                 }
                 for (let index = 0; index < list.at; index += 1) {
                     const entry = list.entries[index];
-                    offset += entry === undefined ? 1 : (live.block(slot.holes[entry])?.len ?? 0);
+                    offset += entry === undefined ? 1 : live.holeLen(slot, entry);
                 }
                 const node = info.offsets[found.tnode];
                 if (node === undefined) {
@@ -1087,7 +1332,7 @@ function changedAt(engine, id, changes) {
             listOps(engine, sink.node, sink.field, sink.offset, changes);
     }
 }
-function listOps(engine, node, field, offset, changes) {
+export function listOps(engine, node, field, offset, changes) {
     for (const change of changes) {
         let op;
         switch (change.k) {
@@ -1124,7 +1369,7 @@ function free(engine, node, run, nodes, top) {
     engine.live.liveNodes = Math.max(0, engine.live.liveNodes - nodes);
 }
 /** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
-function release(engine, value) {
+export function release(engine, value) {
     // Most inline values are one scalar: a text is counted out, and any other holds no string and no handler.
     switch (value.tag) {
         case "string":
@@ -1190,6 +1435,11 @@ export function dropPlaced(engine, placed, top) {
             dropSlot(engine, placed.id, top);
     }
 }
+/** Forgets the computation of a slot held directly, and the one live item it counts as. */
+function forgetHeld(engine, at, comp) {
+    forget(engine, at, comp);
+    engine.live.liveItems = Math.max(0, engine.live.liveItems - 1);
+}
 export function dropSlot(engine, id, top) {
     const live = engine.live;
     if (!live.holds(id)) {
@@ -1197,6 +1447,15 @@ export function dropSlot(engine, id, top) {
     }
     engine.tables.clearSlot(live, id);
     const slot = live.remove(id);
+    // Its levels first, outermost first, as their placement slots were dropped.
+    for (let index = 0; slot !== undefined && index < levelCount(slot); index += 1) {
+        const level = levelAt(slot, index);
+        const first = LEVEL + level.comps;
+        if (level.held !== undefined) {
+            forgetHeld(engine, compRef(id, first + level.plain.length), level.held.comp);
+        }
+        level.plain.forEach((plain, index) => forget(engine, compRef(id, first + index), plain.comp));
+    }
     switch (slot?.kind) {
         case "row":
             live.liveItems = Math.max(0, live.liveItems - 1);
@@ -1205,25 +1464,46 @@ export function dropSlot(engine, id, top) {
             }
             return;
         case "component":
+            if (slot.held !== undefined) {
+                forgetHeld(engine, compRef(id, slot.plain.length), slot.held.comp);
+            }
             slot.plain.forEach((plain, index) => forget(engine, compRef(id, index), plain.comp));
             if (slot.body !== undefined) {
                 dropSlot(engine, slot.body, top);
             }
             return;
-        case "instance":
+        case "instance": {
+            const plains = slot.plain.length;
+            if (slot.held !== undefined) {
+                forgetHeld(engine, compRef(id, plains + slot.entries.length), slot.held.comp);
+            }
             slot.plain.forEach((plain, index) => forget(engine, compRef(id, index), plain.comp));
             if (slot.base !== 0xffffffff) {
                 live.own(slot.base, slot.info.addressable, undefined);
                 free(engine, slot.base, slot.info.addressable, slot.info.template.tnodes.length, top);
             }
-            for (const block of slot.holes) {
-                dropSlot(engine, block, false);
-            }
+            slot.holes.forEach((block, hole) => {
+                if (block !== ENTRY) {
+                    dropSlot(engine, block, false);
+                    return;
+                }
+                const entry = entryOf(slot, hole);
+                if (entry === undefined) {
+                    return;
+                }
+                const found = slot.entries[entry];
+                forget(engine, compRef(id, plains + entry), found.comp);
+                if (found.placed !== undefined) {
+                    live.liveItems = Math.max(0, live.liveItems - 1);
+                    release(engine, found.placed);
+                }
+            });
             // The items of its elements are released with it, before its nodes are freed.
             for (const [, item] of slot.realized) {
                 dropSlot(engine, item, true);
             }
             return;
+        }
         case "realized":
             dropRealized(engine, id, slot);
             return;
@@ -1281,25 +1561,50 @@ function againPlaced(engine, placed) {
             });
             return engine.create(placed.type, fields, named);
         }
-        case "instance": {
-            for (const block of engine.live.instance(placed.id)?.holes ?? []) {
-                againBlock(engine, block);
-            }
-            emitInstance(engine, placed.id);
+        case "instance":
+            againInstance(engine, placed.id);
             return placed;
-        }
-        case "component": {
-            const body = engine.live.component(placed.id)?.body;
-            if (body !== undefined) {
-                againBlock(engine, body);
-            }
+        case "component":
+            // A component's body, or what the slot of a folded chain holds.
+            againBlock(engine, placed.id);
             return placed;
-        }
     }
+}
+/** Writes again the ops that make a template instance and what its holes hold. */
+function againInstance(engine, id) {
+    const instance = engine.live.instance(id);
+    if (instance === undefined) {
+        return internal("A template instance of the live tree is gone.");
+    }
+    instance.holes.forEach((block, hole) => {
+        if (block !== ENTRY) {
+            againBlock(engine, block);
+            return;
+        }
+        // A value entry's item holds no node: its strings are counted again.
+        const entry = entryOf(instance, hole);
+        const placed = entry === undefined ? undefined : instance.entries[entry].placed;
+        if (placed !== undefined) {
+            holdPlaced(engine, { kind: "inline", value: placed });
+        }
+    });
+    emitInstance(engine, id);
 }
 function againBlock(engine, id) {
     const live = engine.live;
-    const content = live.block(id)?.content;
+    const slot = live.get(id);
+    // A construction held directly at the position: a template instance, or a component's body.
+    if (slot?.kind === "instance") {
+        againInstance(engine, id);
+        return;
+    }
+    if (slot?.kind === "component") {
+        if (slot.body !== undefined) {
+            againBlock(engine, slot.body);
+        }
+        return;
+    }
+    const content = slot?.kind === "block" ? slot.content : undefined;
     switch (content?.kind) {
         case "leaf": {
             const items = content.items.map((item) => ({ value: item.value, placed: againPlaced(engine, item.placed) }));

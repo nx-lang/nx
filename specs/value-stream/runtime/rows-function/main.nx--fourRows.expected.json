@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 50,
+    "fuel": 44,
     "liveItems": 26,
     "liveNodes": 29,
     "meter": {
@@ -85,25 +85,7 @@
           "holeRun": 4,
           "kind": "node",
           "module": "main.nx",
-          "node": 29
-        },
-        {
-          "holeRun": 4,
-          "kind": "node",
-          "module": "main.nx",
           "node": 110
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 114
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 116
         },
         {
           "component": 1,
@@ -535,7 +517,7 @@
     },
     {
       "batch": true,
-      "fuel": 33,
+      "fuel": 29,
       "liveItems": 46,
       "liveNodes": 49,
       "meter": {
@@ -580,12 +562,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 8
-          },
-          {
-            "holeRun": 4,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 29
           },
           {
             "holeRun": 4,
@@ -1168,7 +1144,7 @@
     },
     {
       "batch": true,
-      "fuel": 18,
+      "fuel": 17,
       "liveItems": 46,
       "liveNodes": 49,
       "meter": {
@@ -1185,12 +1161,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 2
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 28
           },
           {
             "holeRun": 8,
@@ -1958,7 +1928,7 @@
     },
     {
       "batch": true,
-      "fuel": 33,
+      "fuel": 29,
       "liveItems": 26,
       "liveNodes": 29,
       "meter": {
@@ -2003,12 +1973,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 8
-          },
-          {
-            "holeRun": 4,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 29
           },
           {
             "holeRun": 4,

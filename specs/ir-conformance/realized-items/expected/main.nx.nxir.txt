@@ -1,6 +1,6 @@
-module main.nx fingerprint 5616894957214432874
-requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
-entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template BrittleRow page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Brittle Fragile Shaded Solo Captions]
+module main.nx fingerprint 858219213468448153
+requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1 template-marks-v1
+entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template BrittleRow page compact row BoxRow firstNames] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Brittle Fragile Shaded Solo Captions Nodes Tagline Holding]
 
 component Node abstract external @5:1-5:37
 
@@ -407,6 +407,58 @@ function compact() @216:1-216:53 =
 function row() @217:1-217:57 =
   NoteRow(<Note text="one" />, 0)
 
+component Nodes external @222:1-222:114
+  props
+    ItemsSource: Node*
+    ItemTemplate: (<function Item:Node Index:int />: Node)?
+
+component Tagline @224:1-224:84
+  props
+    text: string required
+  body =
+    <Label text=("tag " concat text) />
+
+function BoxRow(Item: Node, Index: int): Node @226:1-226:88 =
+  <Panel title=("box " concat text<int>(Index))>
+    Item
+  </Panel>
+
+function firstNames(): string+ @227:1-227:44 =
+  ["ada", "kai"]
+
+component Holding state Holding.State @229:1-237:2
+  state
+    names: string+ = firstNames()
+    on: boolean = true
+  body =
+    <Panel title="holding">
+      <Button label="Add"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Holding =>
+          <Holding.State.Update names=[names, "lin"] />
+      >
+      </Button>
+      <Button label="Flip"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Holding =>
+          <Holding.State.Update on=(on eq false) />
+      >
+      </Button>
+      <Nodes ItemTemplate=BoxRow
+        ItemsSource=for n in names yield
+          <Label text=n />
+      >
+      </Nodes>
+      <Nodes ItemTemplate=BoxRow
+        ItemsSource=[
+          if on then
+            <Label text="x" />
+          else
+            <Tagline text="t" />
+          <Label text="y" />
+        ]
+      >
+      </Nodes>
+    </Panel>
+
 record Counter.State @59:1-64:2
   count: int required
 
@@ -473,6 +525,14 @@ record Shaded.State @196:1-202:2
 record Shaded.State.Update update of Shaded.State @196:1-202:2
   tone: string
 
+record Holding.State @229:1-237:2
+  names: string+ required
+  on: boolean required
+
+record Holding.State.Update update of Holding.State @229:1-237:2
+  names: string+
+  on: boolean
+
 templates
   template @13 in Counter handler @14
     <Counter.State.Update> @13
@@ -514,7 +574,7 @@ templates
     <Panel> @75
       title={hole 0: value @72}
       children[0]=<Counter> @74
-        start={hole 1: value @73}
+        start={hole 1: value alias @73}
   template @83 in ThingRow
     <Label> @83
       text={hole 0: value @82}
@@ -796,3 +856,43 @@ templates
   template @472 in row
     <Note> @472
       text="one"
+  template @478 in Tagline
+    <Label> @478
+      text={hole 0: value @477}
+  template @484 in BoxRow
+    <Panel> @484
+      title={hole 0: value @482}
+      children[0]={hole 1: items @483}
+  template @496 in Holding handler @497
+    <Holding.State.Update> @496
+      names={hole 0: value @495}
+  template @503 in Holding handler @504
+    <Holding.State.Update> @503
+      on={hole 0: value @502}
+  template @508 in Holding
+    <Label> @508
+      text={hole 0: value @507}
+  template @514 in Holding
+    <Label> @514
+      text="x"
+  template @516 in Holding
+    <Tagline> @516
+      text="t"
+  template @519 in Holding
+    <Label> @519
+      text="y"
+  template @523 in Holding
+    <Panel> @523
+      title="holding"
+      children[0]=<Button> @498
+        label="Add"
+        onTapped={hole 0: value @497}
+      children[1]=<Button> @505
+        label="Flip"
+        onTapped={hole 1: value @504}
+      children[2]=<Nodes> @511
+        ItemsSource={hole 2: value @509}
+        ItemTemplate={hole 3: value @510}
+      children[3]=<Nodes> @522
+        ItemsSource={hole 4: value @520}
+        ItemTemplate={hole 5: value @521}

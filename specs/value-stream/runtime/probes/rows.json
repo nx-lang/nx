@@ -12,7 +12,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -32,7 +32,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -52,7 +52,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -72,7 +72,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -92,7 +92,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -112,7 +112,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -132,7 +132,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -152,7 +152,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -172,7 +172,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -192,7 +192,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -212,7 +212,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -232,7 +232,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -252,7 +252,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -272,7 +272,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -292,7 +292,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -312,7 +312,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -332,7 +332,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -352,7 +352,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -372,7 +372,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -392,7 +392,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -412,7 +412,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -432,7 +432,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -452,7 +452,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -472,7 +472,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -492,7 +492,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveNodes"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -512,7 +512,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 9
+          "value": 8
         }
       ],
       "fixed": {
@@ -532,7 +532,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 11
+          "value": 10
         }
       ],
       "fixed": {
@@ -552,7 +552,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 12
+          "value": 11
         }
       ],
       "fixed": {
@@ -572,7 +572,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 13
+          "value": 12
         }
       ],
       "fixed": {
@@ -592,7 +592,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 14
+          "value": 13
         }
       ],
       "fixed": {
@@ -612,7 +612,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 15
+          "value": 14
         }
       ],
       "fixed": {
@@ -632,7 +632,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 16
+          "value": 15
         }
       ],
       "fixed": {
@@ -652,7 +652,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 17
+          "value": 16
         }
       ],
       "fixed": {
@@ -672,7 +672,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 22
+          "value": 19
         }
       ],
       "fixed": {
@@ -692,7 +692,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 25
+          "value": 21
         }
       ],
       "fixed": {
@@ -712,7 +712,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 26
+          "value": 22
         }
       ],
       "fixed": {
@@ -732,7 +732,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 27
+          "value": 23
         }
       ],
       "fixed": {
@@ -752,7 +752,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -772,7 +772,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 28
+          "value": 24
         }
       ],
       "fixed": {
@@ -792,7 +792,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 29
+          "value": 25
         }
       ],
       "fixed": {
@@ -812,7 +812,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 34
+          "value": 28
         }
       ],
       "fixed": {
@@ -832,7 +832,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 37
+          "value": 30
         }
       ],
       "fixed": {
@@ -852,7 +852,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 38
+          "value": 31
         }
       ],
       "fixed": {
@@ -872,7 +872,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 39
+          "value": 32
         }
       ],
       "fixed": {
@@ -892,7 +892,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -912,7 +912,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 40
+          "value": 33
         }
       ],
       "fixed": {
@@ -932,7 +932,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 41
+          "value": 34
         }
       ],
       "fixed": {
@@ -952,7 +952,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 46
+          "value": 37
         }
       ],
       "fixed": {
@@ -972,7 +972,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 49
+          "value": 39
         }
       ],
       "fixed": {
@@ -992,7 +992,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 50
+          "value": 40
         }
       ],
       "fixed": {
@@ -1012,7 +1012,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 51
+          "value": 41
         }
       ],
       "fixed": {
@@ -1032,7 +1032,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -2842,7 +2842,7 @@
           "outcomes": [
             "nx-ir-resource-limit:maxLiveItems"
           ],
-          "value": 52
+          "value": 42
         }
       ],
       "fixed": {
@@ -2882,7 +2882,7 @@
           "ok",
           "ok"
         ],
-        "value": 52
+        "value": 42
       }
     ],
     "maxLiveItems": [

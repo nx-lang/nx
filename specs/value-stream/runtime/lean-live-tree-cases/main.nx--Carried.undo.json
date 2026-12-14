@@ -1,0 +1,69 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree-cases",
+  "root": "Carried",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "undoFlush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

@@ -11,7 +11,7 @@ use super::encode::{SOp, Sv};
 use super::engine::{internal, Engine, Stream};
 use super::identity::{signature, written, Step};
 use super::live::{
-    BlockKind, Cell, CellRef, Comp, CompRef, Ctx, FailedOn, FieldRef, Id, ItemKey, Kind, Live,
+    At, BlockKind, Cell, CellRef, Comp, CompRef, Ctx, FailedOn, FieldRef, Id, ItemKey, Kind, Live,
     Realized,
 };
 use super::meter::{Meter as _, Site, SiteKind, MAX_FUEL};
@@ -231,8 +231,14 @@ impl<'p> Engine<'p> {
     // ------------------------------------------------------------------------------ reading
 
     /// The values a hole's block holds, as its computations gave them.
+    /// A construction held directly at a block position is the one value its leaf held.
+    /// A slot with levels is level 0's held construction, whatever its own part is (D10).
     fn block_values(&self, live: &Live, id: Id, out: &mut Vec<Value>) {
-        let Some(block) = live.block(id) else {
+        let block = live.block(id).filter(|_| live.levels(id).is_empty());
+        let Some(block) = block else {
+            if let Some(value) = self.held_value(live, live.outer(id)) {
+                out.push(value);
+            }
             return;
         };
         match &block.kind {
@@ -272,13 +278,23 @@ impl<'p> Engine<'p> {
 
     /// The value at `position` of a block's content, without reading the others, or how many
     /// values the block holds when it has no such position.
-    fn block_value(live: &Live, id: Id, position: usize) -> std::result::Result<Value, usize> {
-        let Some(block) = live.block(id) else {
-            return Err(0);
+    /// A construction held directly is one value, as [`Self::block_values`] reads it.
+    fn block_value(
+        &self,
+        live: &Live,
+        id: Id,
+        position: usize,
+    ) -> std::result::Result<Value, usize> {
+        let block = live.block(id).filter(|_| live.levels(id).is_empty());
+        let Some(block) = block else {
+            return match live.held(id) {
+                Some(_) if position == 0 => self.held_value(live, live.outer(id)).ok_or(0),
+                Some(_) => Err(1),
+                None => Err(0),
+            };
         };
         let mut before = 0usize;
-        let mut inner = |id: Id| match Self::block_value(live, id, position.saturating_sub(before))
-        {
+        let mut inner = |id: Id| match self.block_value(live, id, position.saturating_sub(before)) {
             Ok(value) if position >= before => Some(value),
             Ok(_) => None,
             Err(count) => {
@@ -329,7 +345,7 @@ impl<'p> Engine<'p> {
             .instance(instance)
             .and_then(|found| found.holes.get(hole as usize).copied())
         {
-            Some(block) => Self::block_value(&live, block, position),
+            Some(block) => self.block_value(&live, block, position),
             None => Err(0),
         }
     }
@@ -938,7 +954,7 @@ impl<'p> Engine<'p> {
         let hash = key.hash;
         let slot = self.live.borrow_mut().insert(
             Some(element.instance),
-            Kind::Realized(Box::new(Realized {
+            Kind::Realized(Arc::new(Realized {
                 item: item_id,
                 tnode: element.tnode,
                 node: element.node,
@@ -1057,13 +1073,14 @@ impl<'p> Engine<'p> {
     /// Empties realized item `id`, whose content failed, and reports the failure. The item
     /// stays realized, and waits on its cells and on the environment of its position.
     fn fail_item(&self, machine: &Machine<'p>, id: Id, error: NxIrRuntimeError) {
-        let overrides = self.environment_of(id, false);
+        let overrides = self.environment_of(At::own(id), false);
         // The state of a component in the content goes with the content.
         let lost_state = {
             let mut below: Vec<Id> = self.children(id);
             let mut found = false;
             while let Some(slot) = below.pop() {
-                if self.live.borrow().component(slot).is_some() {
+                let live = self.live.borrow();
+                if live.component(slot).is_some() || !live.levels(slot).is_empty() {
                     found = true;
                     break;
                 }
@@ -1705,7 +1722,7 @@ impl<'p> Engine<'p> {
                         && self.same(
                             machine,
                             &on.overrides,
-                            &self.environment_of(element.instance, true),
+                            &self.environment_of(At::own(element.instance), true),
                         )?
                 }
                 None => false,
@@ -1773,7 +1790,7 @@ impl<'p> Engine<'p> {
         };
         let slot = self.live.borrow_mut().insert(
             Some(element.instance),
-            Kind::Realized(Box::new(Realized {
+            Kind::Realized(Arc::new(Realized {
                 item: seed.item,
                 tnode: element.tnode,
                 node: element.node,

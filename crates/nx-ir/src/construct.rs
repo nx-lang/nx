@@ -517,7 +517,7 @@ impl<'a> ImageModule<'a> {
         &self.image
     }
 
-    fn string(&self, index: u32) -> &'a [u8] {
+    pub(crate) fn string(&self, index: u32) -> &'a [u8] {
         self.image.string_bytes(index).unwrap_or(&[])
     }
 
@@ -575,9 +575,18 @@ impl<'s, 'a> ImageSource<'s, 'a> {
         self.linked.and_then(|linked| linked(self.module, slot))
     }
 
+    /// The module the source describes.
+    pub(crate) fn module(&self) -> &'s ImageModule<'a> {
+        self.module
+    }
+
     /// The module in `slot` of `module`'s own table, which is where a type of one of its
     /// declarations names a nominal.
-    fn module_from(&self, module: &'s ImageModule<'a>, slot: u32) -> Option<&'s ImageModule<'a>> {
+    pub(crate) fn module_from(
+        &self,
+        module: &'s ImageModule<'a>,
+        slot: u32,
+    ) -> Option<&'s ImageModule<'a>> {
         if slot == 0 {
             return Some(module);
         }
@@ -597,8 +606,31 @@ impl<'s, 'a> ImageSource<'s, 'a> {
     }
 }
 
+/// A component declaration's cells: its props and its state fields, four cells each, and its
+/// flags.
+pub(crate) struct ComponentCells<'a> {
+    pub props: Cells<'a>,
+    pub state: Cells<'a>,
+    pub flags: u32,
+}
+
+/// The parts of a component declaration entry `[3, str, [field...], [field...], node?, flags,
+/// ...]`, or `None` when `cells` is no component's.
+pub(crate) fn component_cells(cells: Cells<'_>) -> Option<ComponentCells<'_>> {
+    if cells.get(0).map(i64::from) != Some(kinds::declaration::COMPONENT) {
+        return None;
+    }
+    let (props, end) = field_cells(cells, 2)?;
+    let (state, end) = field_cells(cells, end)?;
+    Some(ComponentCells {
+        props,
+        state,
+        flags: cells.get(end.checked_add(1)?)?,
+    })
+}
+
 /// A counted field list at `at`: its fields, four cells each, and the cell after them.
-fn field_cells<'a>(cells: Cells<'a>, at: usize) -> Option<(Cells<'a>, usize)> {
+pub(crate) fn field_cells<'a>(cells: Cells<'a>, at: usize) -> Option<(Cells<'a>, usize)> {
     let count = cells.get(at)? as usize;
     let end = at.checked_add(1)?.checked_add(count.checked_mul(4)?)?;
     Some((cells.slice(at.checked_add(1)?, end)?, end))

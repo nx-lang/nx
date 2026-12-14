@@ -1,0 +1,199 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 6,
+    "liveItems": 3,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 185,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Depthed"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "On"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Inner"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "element": "table",
+              "fields": {
+                "content": {
+                  "element": "tr",
+                  "fields": {},
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Depthed"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "discarded": [
+        {
+          "dispatch": 0
+        }
+      ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 27
+          }
+        ]
+      },
+      "failure": {
+        "code": "nx-ir-resource-limit",
+        "limit": "maxInstanceDepth"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 1
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Depthed"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "discarded": [
+        {
+          "dispatch": 1
+        }
+      ],
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 27
+          }
+        ]
+      },
+      "failure": {
+        "code": "nx-ir-resource-limit",
+        "limit": "maxInstanceDepth"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 2
+    }
+  ]
+}

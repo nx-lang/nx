@@ -18,6 +18,7 @@ import { signature } from "./identity.js";
 import { compRef } from "./journal.js";
 import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
+import { heldValue } from "./lean.js";
 import { compose, fill, itemBlock, keyCost } from "./place.js";
 import { guard } from "./probe.js";
 import { Namespace, TypeKind } from "./schema.js";
@@ -62,10 +63,26 @@ function paramsOf(declaration) {
     return kind.tag === "function" ? kind.params : internal("A realized item names no function.");
 }
 // ------------------------------------------------------------------------------------- reading
-/** The values a hole's block holds, as its computations gave them. */
+/** The fragment of the construction held directly at a block position by slot `id`, when `id` is one: its outer position's. */
+function heldAt(live, id) {
+    const value = heldValue(live, live.outer(id));
+    return value === undefined ? undefined : { value };
+}
+/**
+ * The values a hole's block holds, as its computations gave them. A construction held directly at
+ * a block position is the one value its leaf held.
+ */
 function blockValues(live, id, out) {
-    const content = live.block(id)?.content;
-    switch (content?.kind) {
+    // A slot with levels is level 0's held construction, whatever its own part is (D10).
+    const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
+    if (content === undefined) {
+        const held = heldAt(live, id);
+        if (held !== undefined) {
+            out.push(held.value);
+        }
+        return;
+    }
+    switch (content.kind) {
         case "leaf":
             for (const item of content.items) {
                 out.push(item.value);
@@ -108,9 +125,11 @@ function holeValues(engine, instance, hole) {
  * the block holds when it has no such position.
  */
 function blockValue(live, id, position) {
-    const content = live.block(id)?.content;
+    const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
     if (content === undefined) {
-        return 0;
+        // A construction held directly is one value, as `blockValues` reads it.
+        const held = heldAt(live, id);
+        return held === undefined ? 0 : position === 0 ? { value: held.value } : 1;
     }
     let before = 0;
     const inner = (below) => {

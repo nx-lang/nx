@@ -1,5 +1,5 @@
 module main.nx fingerprint 10166832050236846973
-requires occurrence-v1 environment-v1 environment-v4
+requires occurrence-v1 environment-v1 environment-v4 template-marks-v1
 entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card Relay IconBox]
 
 component Node abstract external
@@ -318,25 +318,25 @@ function otherMarkup() =
 templates
   template @2 in Icon
     <i> @2
-      tone={hole 0: value @1}
+      tone={hole 0: value scalar @1}
   template @4 in mark
     <b> @4
-      tone={hole 0: value @3}
+      tone={hole 0: value scalar @3}
   template @7 in badge
     <em> @7
-      tone={hole 0: value @6}
+      tone={hole 0: value scalar @6}
   template @11 in inDark
     <Panel> @11
       children[0]={hole 0: items @10}
   template @15 in viaArgument
     <b> @15
-      tone={hole 0: value @14}
+      tone={hole 0: value scalar @14}
   template @28 in inDarkSlot
     <Panel> @28
       children[0]={hole 0: items @27}
   template @32 in viaRecord
     <b> @32
-      tone={hole 0: value @31}
+      tone={hole 0: value scalar @31}
   template @34 in viaRecord
     <Slot> @34
       body={hole 0: value @33}
@@ -348,16 +348,16 @@ templates
       children[0]={hole 0: items @40}
   template @45 in viaList
     <b> @45
-      tone={hole 0: value @44}
+      tone={hole 0: value scalar @44}
   template @48 in viaList
     <em> @48
-      tone={hole 0: value @47}
+      tone={hole 0: value scalar @47}
   template @54 in inDarkText
     <Panel> @54
       children[0]={hole 0: items @53}
   template @64 in stamped
     <p> @64
-      tone={hole 0: value @62}
+      tone={hole 0: value scalar @62}
       content[0]=<Icon> @63
   template @69 in both
     <Panel> @69
@@ -367,10 +367,10 @@ templates
       children[0]={hole 0: items @72}
   template @78 in twice
     <b> @78
-      tone={hole 0: value @77}
+      tone={hole 0: value scalar @77}
   template @84 in never
     <b> @84
-      tone={hole 0: value @83}
+      tone={hole 0: value scalar @83}
   template @90 in sameIn
     <Label> @90
       text="dark"
@@ -382,24 +382,24 @@ templates
       children[0]={hole 0: items @98}
   template @101 in unrendered
     <b> @101
-      tone={hole 0: value @100}
+      tone={hole 0: value scalar @100}
   template @103 in unrendered
     <Box> @103
       body[0]={hole 0: items @102}
   template @106 in frame
     <div> @106
-      tone={hole 0: value @104}
+      tone={hole 0: value scalar @104}
       content[0]={hole 1: items @105}
   template @111 in forwarded
     <b> @111
-      tone={hole 0: value @110}
+      tone={hole 0: value scalar @110}
   template @119 in wrapEach
     <li> @119
-      tone={hole 0: value @117}
+      tone={hole 0: value scalar @117}
       content[0]={hole 1: items @118}
   template @125 in mapped
     <b> @125
-      tone={hole 0: value @124}
+      tone={hole 0: value scalar @124}
   template @132 in choice
     <LogoDark> @132
   template @133 in choice
@@ -412,7 +412,7 @@ templates
     <Logo> @143
   template @146 in Heading
     <h1> @146
-      content[0]={hole 0: items @145}
+      content[0]={hole 0: items scalar @145}
   template @148 in Card
     <Panel> @148
       children[0]={hole 0: items @147}
@@ -428,21 +428,21 @@ templates
     <IconBox> @155
   template @159 in iconGiven
     <b> @159
-      tone={hole 0: value @158}
+      tone={hole 0: value scalar @158}
   template @166 in failing
     <b> @166
-      tone={hole 0: value @162}
-      size={hole 1: value @165}
+      tone={hole 0: value scalar @162}
+      size={hole 1: value scalar @165}
   template @180 in boxed
     <b> @180
-      tone={hole 0: value @178}
-      size={hole 1: value @179}
+      tone={hole 0: value scalar @178}
+      size={hole 1: value scalar @179}
   template @182 in boxed
     <Box> @182
       body[0]={hole 0: items @181}
   template @202 in otherMarkup
     <b> @202
-      tone={hole 0: value @200}
+      tone={hole 0: value scalar @200}
       size="a"
   template @204 in otherMarkup
     <Box> @204

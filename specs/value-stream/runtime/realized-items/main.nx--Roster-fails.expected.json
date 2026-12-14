@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 23,
+    "fuel": 22,
     "liveItems": 14,
     "liveNodes": 10,
     "meter": {
@@ -119,12 +119,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 249
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 251
         },
         {
           "component": 1,
@@ -597,6 +591,36 @@
     },
     {
       "batch": false,
+      "failedRun": {
+        "fuel": 4,
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 51
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RatioRow"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-division-by-zero"
       },
@@ -1145,7 +1169,7 @@
     },
     {
       "batch": true,
-      "fuel": 34,
+      "fuel": 32,
       "items": [
         {
           "content": {
@@ -1366,12 +1390,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 26
-          },
-          {
-            "holeRun": 2,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 16
           },
           {
             "holeRun": 2,

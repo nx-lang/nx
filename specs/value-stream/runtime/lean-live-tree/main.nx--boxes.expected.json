@@ -1,0 +1,56 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 4,
+    "liveItems": 3,
+    "liveNodes": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 60,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 157
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 157
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Box"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "text": {
+              "string": "boxes plain"
+            }
+          },
+          "record": "Label"
+        }
+      ]
+    }
+  },
+  "steps": []
+}

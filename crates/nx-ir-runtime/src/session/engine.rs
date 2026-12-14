@@ -15,7 +15,9 @@
 //! in [`dispatch`](super::dispatch).</para>
 
 use super::encode::SOp;
-use super::live::{BlockKind, Cell as LiveCell, CellRef, CompRef, FieldRef, Id, Kind, Live, ROOT};
+use super::live::{
+    At, BlockKind, Cell as LiveCell, CellRef, CompRef, Decl, FieldRef, Id, Kind, Live, ROOT,
+};
 use super::meter::{Meter as _, Metering, Site, SiteKind};
 use super::options::SessionOptions;
 use super::tables::Journaled;
@@ -27,7 +29,7 @@ use crate::module::{DeclarationKind, Node, Ref, Type};
 use crate::program::ProgramData;
 use crate::value::ScopeRef;
 use crate::value::{Fragment, Record, Value};
-use nx_ir::kinds::template::{DEFAULT, HANDLER_FIELD, ITEMS, VALUE};
+use nx_ir::kinds::template::{ALIAS, DEFAULT, HANDLER_FIELD, ITEMS, SCALAR, VALUE};
 use nx_ir::{NxIrArtifact, NxIrTemplate, NONE};
 use nx_value_stream::schema::Declared;
 use nx_value_stream::templates::{derive, Derivation, Derived, HoleSource, StreamTemplate};
@@ -71,6 +73,102 @@ pub(crate) struct Statics {
     /// Whether what each construction node makes can capture the overrides written around it,
     /// found when the node is first made into a fragment.
     captures: std::sync::Mutex<HashMap<(u32, u32), bool>>,
+    /// Whether each component declaration folds (D10), found when it is first placed from a
+    /// fragment. A function of the declaration and the image alone.
+    folds: std::sync::Mutex<HashMap<(u32, u32), Option<Fold>>>,
+    /// What every placement of a component declaration in a namespace shares (D10), by module,
+    /// declaration and namespace.
+    decls: std::sync::Mutex<HashMap<(u32, u32, u32), Arc<Decl>>>,
+}
+
+/// What a component declaration that folds (D10) holds for the per-slot bounds: the sums over
+/// its walk, from the declaration on, of what its levels take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Fold {
+    /// The levels a chain that starts at the declaration adds.
+    pub levels: u32,
+    /// The props every level's declaration declares: an upper bound of the level cells their
+    /// prop entries take.
+    pub props: u32,
+    /// The computations of every level after the first, counted from the body nodes their
+    /// constructions are: each one's prop holes, a fixed group and a held record.
+    pub comps: u32,
+}
+
+/// The per-slot bounds of a chain of levels (D10, *References to a level*): the most levels on
+/// one slot, level cells and level computations. A chain past any keeps its outer slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FoldBounds {
+    pub levels: u32,
+    pub cells: u32,
+    pub comps: u32,
+}
+
+impl FoldBounds {
+    /// Whether a level whose chain has taken `taken` level cells before it, and whose `Made`
+    /// captures `captures` slots, fits the cell bound with the `props` its declaration and the
+    /// declarations after it declare: what the chain's level cells can still number (review
+    /// RF86). Level 0 has taken none; a later level counts what the levels before it took,
+    /// captures included, so a later level whose fragment a run made, which keeps its captures
+    /// as level cells, is counted as level 0's are.
+    pub(crate) fn cells_fit(self, taken: u32, captures: usize, props: u32) -> bool {
+        u64::from(taken)
+            .saturating_add(captures as u64)
+            .saturating_add(u64::from(props))
+            <= u64::from(self.cells)
+    }
+}
+
+impl Default for FoldBounds {
+    fn default() -> FoldBounds {
+        FoldBounds {
+            levels: 0xFF,
+            cells: 0x1_0000,
+            comps: crate::session::live::LEVEL,
+        }
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    /// The bounds a test lowered for the calls this thread makes (`foldBounds`).
+    static FOLD_BOUNDS: Cell<Option<FoldBounds>> = const { Cell::new(None) };
+}
+
+impl FoldBounds {
+    /// The bounds of a call: those of every build, or what a test lowered them to.
+    fn current() -> FoldBounds {
+        #[cfg(feature = "test-hooks")]
+        if let Some(bounds) = FOLD_BOUNDS.with(Cell::get) {
+            return bounds;
+        }
+        FoldBounds::default()
+    }
+}
+
+/// Lowers the fold bounds of the calls this thread makes from here on, each one given (`levels`,
+/// level cells, level computations), the others as in every build; `None` puts them back. Only
+/// the session scripts' `foldBounds` reach it.
+#[cfg(feature = "test-hooks")]
+pub fn set_fold_bounds(bounds: Option<(Option<u32>, Option<u32>, Option<u32>)>) {
+    let bounds = bounds.map(|(levels, cells, comps)| {
+        let every = FoldBounds::default();
+        FoldBounds {
+            levels: levels.unwrap_or(every.levels),
+            cells: cells.unwrap_or(every.cells),
+            comps: comps.unwrap_or(every.comps),
+        }
+    });
+    FOLD_BOUNDS.with(|found| found.set(bounds));
+}
+
+/// One step of the fold walk from a declaration's body.
+enum FoldStep {
+    /// The body is a construction of a stateless authored component that may fold, made at
+    /// tnode `tnode` of the declaration's module's template `template`.
+    Next { module: u32, index: u32, comps: u32 },
+    /// The body makes the end slot's own part, which takes at most `comps` computations.
+    End { comps: u32 },
 }
 
 /// Whether a value of type `ty` can hold nothing that captures: text, a number, a boolean, an
@@ -246,7 +344,150 @@ impl Statics {
             classes,
             streams,
             captures: std::sync::Mutex::new(HashMap::new()),
+            folds: std::sync::Mutex::new(HashMap::new()),
+            decls: std::sync::Mutex::new(HashMap::new()),
         })
+    }
+
+    /// What every placement of component declaration `index` of `module` named `name`, in
+    /// namespace `ns`, shares: one record for them all, which keeps the `Made` derived at their
+    /// body (D10, *The `Made` each level keeps*).
+    pub(crate) fn decl(&self, (module, index): (u32, u32), name: &str, ns: u32) -> Arc<Decl> {
+        let make = || {
+            Arc::new(Decl {
+                module,
+                index,
+                name: Arc::from(name),
+                ns,
+                body: std::sync::OnceLock::new(),
+            })
+        };
+        let Ok(mut known) = self.decls.lock() else {
+            return make();
+        };
+        let found = known.entry((module, index, ns)).or_insert_with(make);
+        if &*found.name == name {
+            Arc::clone(found)
+        } else {
+            make()
+        }
+    }
+
+    /// The fold of component declaration `index` of `module`, or `None` when its placements
+    /// keep their slots (D10, *Which placements fold*): its walk follows each body held directly
+    /// that constructs a stateless authored component with a body, and meets a declaration
+    /// already on the walk, or ends at an own part that takes [`LEVEL`] computations or more.
+    pub(crate) fn fold(&self, program: &ProgramData, module: u32, index: u32) -> Option<Fold> {
+        if let Ok(known) = self.folds.lock() {
+            if let Some(known) = known.get(&(module, index)) {
+                return *known;
+            }
+        }
+        let found = self.walk_fold(program, module, index);
+        if let Ok(mut known) = self.folds.lock() {
+            known.insert((module, index), found);
+        }
+        found
+    }
+
+    fn walk_fold(&self, program: &ProgramData, module: u32, index: u32) -> Option<Fold> {
+        let mut seen: Vec<(u32, u32)> = Vec::new();
+        let mut fold = Fold {
+            levels: 0,
+            props: 0,
+            comps: 0,
+        };
+        let (mut module, mut index) = (module, index);
+        loop {
+            if seen.contains(&(module, index)) {
+                return None;
+            }
+            seen.push((module, index));
+            let DeclarationKind::Component(component) =
+                &program.linked(module)?.module.declaration(index)?.kind
+            else {
+                return None;
+            };
+            // Only a component that declares no state folds.
+            if !component.state.is_empty() {
+                return None;
+            }
+            fold.levels = fold.levels.saturating_add(1);
+            fold.props = fold.props.saturating_add(component.props.len() as u32);
+            match self.fold_step(program, module, component.body?) {
+                FoldStep::Next {
+                    module: next,
+                    index: at,
+                    comps,
+                } => {
+                    fold.comps = fold.comps.saturating_add(comps);
+                    (module, index) = (next, at);
+                }
+                FoldStep::End { comps } => {
+                    return (comps < crate::session::live::LEVEL).then_some(fold);
+                }
+            }
+        }
+    }
+
+    /// Where a component's body node `body` of `module` leads the fold walk.
+    fn fold_step(&self, program: &ProgramData, module: u32, body: u32) -> FoldStep {
+        let Some(linked) = program.linked(module) else {
+            return FoldStep::End { comps: 0 };
+        };
+        let Class::Lazy { template, tnode } = self.class(module, body) else {
+            // A block: its one computation, or one more for each override of a provide.
+            let comps = match linked.module.node(body) {
+                Ok(Node::EnvProvide { overrides, .. }) => {
+                    (overrides.len() as u32).saturating_add(1)
+                }
+                _ => 1,
+            };
+            return FoldStep::End { comps };
+        };
+        let holes = self
+            .template(module, template)
+            .map_or(0, |(_, ir)| ir.holes.len() as u32);
+        let level_comps = self
+            .template(module, template)
+            .and_then(|(_, ir)| ir.nodes.get(tnode as usize))
+            .map_or(0, |found| found.hole_count)
+            .saturating_add(2);
+        let authored = matches!(
+            self.streams
+                .get(&(module, template, tnode, namespace::HTML))
+                .map(|stream| &**stream),
+            Some(Stream::Component)
+        );
+        let construct = match linked.module.node(body) {
+            Ok(Node::Component(construct)) if authored => construct,
+            // A template instance: its plain computations and value entries, at most two for
+            // each hole, and its held record.
+            _ => {
+                return FoldStep::End {
+                    comps: holes.saturating_mul(2).saturating_add(1),
+                }
+            }
+        };
+        let Ok((target, index, declaration)) = program.resolve(module, &construct.target) else {
+            return FoldStep::End { comps: 0 };
+        };
+        match &declaration.kind {
+            DeclarationKind::Component(component)
+                if component.body.is_some() && !component.is_abstract =>
+            {
+                if component.state.is_empty() {
+                    FoldStep::Next {
+                        module: target,
+                        index,
+                        comps: level_comps,
+                    }
+                } else {
+                    FoldStep::End { comps: level_comps }
+                }
+            }
+            _ => FoldStep::End { comps: 0 },
+        }
     }
 
     /// Whether evaluating node `node` of `module`, or anything it holds, can capture the
@@ -473,6 +714,8 @@ pub(crate) struct HoleInfo {
     /// The declared field the hole's value is normalized at, for a node that is not an element.
     pub(crate) field: Option<FieldRef>,
     pub(crate) src: Src,
+    /// Whether the compiler marked the hole scalar: a value entry of the instance, not a block.
+    pub(crate) scalar: bool,
 }
 
 /// One field a spread group gives.
@@ -583,6 +826,8 @@ pub(crate) struct PropHole {
     /// For a default, whether it reads a prop declared before it: it then runs over the props.
     pub(crate) reads: bool,
     pub(crate) target: PropTarget,
+    /// Whether the compiler marked the hole an alias of the cell its node reads.
+    pub(crate) alias: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -787,6 +1032,7 @@ impl StreamInfo {
             };
             let declared =
                 declared_field(program, schema, module, construction, tnode.ty, hole.field);
+            let mut scalar = false;
             let src = match &hole.source {
                 HoleSource::Hole { hole: index, .. } => {
                     let found = ir.holes.get(*index)?;
@@ -802,6 +1048,9 @@ impl StreamInfo {
                             at: 0,
                         }
                     } else {
+                        scalar = found.extra & SCALAR != 0
+                            && (found.kind == VALUE || found.kind == ITEMS)
+                            && found.node != NONE;
                         Src::Block {
                             hole: *index as u32,
                             node: found.node,
@@ -906,6 +1155,7 @@ impl StreamInfo {
                 layout,
                 field: declared,
                 src,
+                scalar,
             });
         }
         let first: Vec<u32> = template
@@ -1073,6 +1323,14 @@ pub(crate) struct Engine<'p> {
     pub(crate) links: RefCell<Vec<Link>>,
     /// The items of leaves being placed, innermost last.
     pub(crate) placing: RefCell<Vec<super::identity::Placing>>,
+    /// The construction being placed to be held directly at a block position: its parent and
+    /// what the slot made for it keeps, which the first slot made under the parent takes.
+    pub(crate) holding: RefCell<Option<(At, Arc<super::live::Held>)>>,
+    /// The held records [`Self::share_held`] gave last, by a round of four: most positions of
+    /// one list are alike.
+    shared_held: RefCell<([Option<Arc<super::live::Held>>; 4], usize)>,
+    /// The per-slot bounds a chain of levels is held to (D10, *References to a level*).
+    pub(crate) fold_bounds: FoldBounds,
     /// For a build of the rebuild model: the state each component instance starts with, by its
     /// identity path, in place of its defaults.
     pub(crate) seed: RefCell<Option<HashMap<Vec<super::identity::Step>, Vec<Value>>>>,
@@ -1154,6 +1412,9 @@ impl<'p> Engine<'p> {
             current: RefCell::new(None),
             links: RefCell::new(Vec::new()),
             placing: RefCell::new(Vec::new()),
+            holding: RefCell::new(None),
+            shared_held: RefCell::new((Default::default(), 0)),
+            fold_bounds: FoldBounds::current(),
             seed: RefCell::new(None),
             fresh: Cell::new(false),
             reload: RefCell::new(None),
@@ -1335,6 +1596,84 @@ impl<'p> Engine<'p> {
         };
         entries.extend(inner.iter().cloned());
         Value::seq(entries)
+    }
+
+    /// A held record that keeps no fragment (D10) alike in every field to `held`: one given
+    /// before, which is shared, since a write of a shared record copies it first; or `held`,
+    /// kept to share from here. So the positions of the rows of one list, which read nothing and
+    /// keep no fragment, hold one record.
+    pub(crate) fn share_held(&self, held: super::live::Held) -> Arc<super::live::Held> {
+        let mut shared = self.shared_held.borrow_mut();
+        let empty = |comp: &super::live::Comp| {
+            comp.cells.is_empty()
+                && comp.inputs.is_empty()
+                && comp.verified == 0
+                && !comp.overridden
+                && !comp.captured
+                && comp.sources.is_empty()
+                && comp.around == 0
+        };
+        if held.value.is_none() && empty(&held.comp) {
+            for found in shared.0.iter().flatten() {
+                if found.value.is_none()
+                    && empty(&found.comp)
+                    && found.ctx == held.ctx
+                    && found.listed == held.listed
+                    && found.within == held.within
+                {
+                    return Arc::clone(found);
+                }
+            }
+        }
+        let held = Arc::new(held);
+        let next = shared.1;
+        if let Some(entry) = shared.0.get_mut(next) {
+            *entry = Some(Arc::clone(&held));
+        }
+        shared.1 = next.wrapping_add(1) & 3;
+        held
+    }
+
+    /// The fragment held at `at`, a level or an own part: the one its held record keeps, or the
+    /// one its `Made` gives again (D10), with call depth 0 and no deferred node, as every held
+    /// construction's fragment has.
+    pub(crate) fn held_value(&self, live: &Live, at: At) -> Option<Value> {
+        let held = live.held_at(at)?;
+        if let Some(value) = &held.value {
+            return Some(value.clone());
+        }
+        let made = live.made_at(at)?;
+        let node = self
+            .program
+            .linked(made.module)
+            .and_then(|linked| linked.module.node(made.node).ok())?;
+        let type_name: Arc<str> = match node {
+            Node::Element(element) => Arc::clone(&element.tag),
+            Node::Component(construct) | Node::Record(construct) => {
+                Arc::clone(&construct.target.name)
+            }
+            Node::UnionCase(construct) => {
+                Arc::from(format!("{}.{}", construct.union.name, construct.case))
+            }
+            _ => return None,
+        };
+        Some(Value::Fragment(Arc::new(Fragment {
+            module: made.module,
+            declaration: made.declaration,
+            depth: 0,
+            node: made.node,
+            template: made.template,
+            tnode: made.tnode,
+            type_name,
+            frame: Vec::new(),
+            around: made.around.clone(),
+            environment: made.environment.clone(),
+            stamps: Vec::new(),
+            ns: (made.tnode != 0).then_some(made.ns),
+            deferred: None,
+            scope: live.creator_at(at),
+            through: true,
+        })))
     }
 
     /// Runs `work` as no computation: what it makes belongs to no scope and what it reads is
@@ -1663,6 +2002,7 @@ impl<'p> Engine<'p> {
                 default: hole.kind == DEFAULT,
                 reads,
                 target,
+                alias: hole.kind == VALUE && !handler && hole.extra & ALIAS != 0,
             });
         }
         let mut fixed = Vec::new();
@@ -1729,21 +2069,30 @@ impl<'p> Engine<'p> {
     /// The scope a computation of the block or row `id` runs in: the nearest row, template
     /// instance or component body at or above it, or the root.
     pub(crate) fn scope_at(&self, id: Id) -> ScopeRef {
+        self.scope_at_place(At::own(id))
+    }
+
+    /// The scope a computation at `at` runs in: a level's body, or the nearest row, template
+    /// instance, component body or level body at or above a slot's own part, or the root.
+    pub(crate) fn scope_at_place(&self, at: At) -> ScopeRef {
         let live = self.live.borrow();
-        let mut at = id;
+        let mut at = at;
         loop {
-            let Some(slot) = live.get(at) else {
+            if at.is_level() {
+                return live.scope_ref_at(at, true);
+            }
+            let Some(slot) = live.get(at.id) else {
                 return live.scope_ref(ROOT, true);
             };
             match &slot.kind {
-                Kind::Row(_) | Kind::Realized(_) => return live.scope_ref(at, true),
-                Kind::Instance(_) => return live.scope_ref(at, false),
-                Kind::Component(_) => return live.scope_ref(at, true),
+                Kind::Row(_) | Kind::Realized(_) => return live.scope_ref(at.id, true),
+                Kind::Instance(_) => return live.scope_ref(at.id, false),
+                Kind::Component(_) => return live.scope_ref(at.id, true),
                 Kind::Root(_) => return live.scope_ref(ROOT, true),
-                Kind::Block(_) => {}
+                Kind::Block(_) | Kind::Reserved => {}
             }
-            match slot.parent {
-                Some(parent) => at = parent,
+            match live.up(at) {
+                Some(next) => at = next,
                 None => return live.scope_ref(ROOT, true),
             }
         }
@@ -1777,6 +2126,43 @@ impl<'p> Engine<'p> {
             let Some(slot) = live.get(id) else {
                 return internal("A scope of the live tree is gone.");
             };
+            let place = At {
+                id,
+                level: scope.level,
+            };
+            if let Some(level) = live.level(place) {
+                let component = &level.component;
+                if scope.body {
+                    for (index, cell) in component.props.iter().enumerate() {
+                        let origin = live.prop_ref(place, index as u32);
+                        let cell = match component.aliases.get(index) {
+                            Some(Some(source)) => match live.cell(*source) {
+                                Some(found) => found,
+                                None => return internal("An alias's cell is gone."),
+                            },
+                            _ => cell,
+                        };
+                        put(&mut frame, index as u32, cell, origin)?;
+                    }
+                    break;
+                }
+                let Some(made) = &component.made else {
+                    break;
+                };
+                for (index, (slot, cell)) in made.captures.iter().enumerate() {
+                    put(
+                        &mut frame,
+                        *slot,
+                        cell,
+                        live.capture_ref(place, index as u32),
+                    )?;
+                }
+                match live.creator_at(place) {
+                    Some(creator) if made.through => scope = creator,
+                    _ => break,
+                }
+                continue;
+            }
             match &slot.kind {
                 Kind::Root(root) => {
                     for (index, (slot, cell)) in root.args.iter().enumerate() {
@@ -1804,12 +2190,17 @@ impl<'p> Engine<'p> {
                 }
                 Kind::Component(component) if scope.body => {
                     for (index, cell) in component.props.iter().enumerate() {
-                        put(
-                            &mut frame,
-                            index as u32,
-                            cell,
-                            CellRef::Prop(id, index as u32),
-                        )?;
+                        // An alias reads the cell its hole's node reads.
+                        // The source may itself be a prop cell of the placement above.
+                        let origin = live.prop_ref(At::own(id), index as u32);
+                        let cell = match component.aliases.get(index) {
+                            Some(Some(source)) => match live.cell(*source) {
+                                Some(found) => found,
+                                None => return internal("An alias's cell is gone."),
+                            },
+                            _ => cell,
+                        };
+                        put(&mut frame, index as u32, cell, origin)?;
                     }
                     let first = component.props.len();
                     for (index, cell) in component.state.iter().enumerate() {
@@ -1830,12 +2221,12 @@ impl<'p> Engine<'p> {
                     for (index, (slot, cell)) in made.captures.iter().enumerate() {
                         put(&mut frame, *slot, cell, CellRef::Capture(id, index as u32))?;
                     }
-                    match made.creator {
+                    match live.creator_at(At::own(id)) {
                         Some(creator) if made.through => scope = creator,
                         _ => break,
                     }
                 }
-                Kind::Block(_) => return internal("A block is no scope."),
+                Kind::Block(_) | Kind::Reserved => return internal("A block is no scope."),
             }
         }
         Ok(Framed {
@@ -1879,7 +2270,7 @@ impl<'p> Engine<'p> {
 
     /// The component instance whose body, or a function it called, made the scope: the owner of
     /// a handler made there. `None` for the root.
-    pub(crate) fn owner_of(&self, scope: ScopeRef) -> Option<Id> {
+    pub(crate) fn owner_of(&self, scope: ScopeRef) -> Option<At> {
         let mut scope = scope;
         loop {
             let next = {
@@ -1887,15 +2278,30 @@ impl<'p> Engine<'p> {
                 if !live.alive(scope) {
                     return None;
                 }
-                let slot = live.get(scope.id)?;
-                match &slot.kind {
-                    Kind::Root(_) | Kind::Block(_) | Kind::Realized(_) => return None,
-                    Kind::Component(_) if scope.body => return Some(scope.id),
-                    Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
-                    Kind::Row(_) => {
-                        let parent = slot.parent?;
-                        drop(live);
-                        self.scope_at(parent)
+                let place = At {
+                    id: scope.id,
+                    level: scope.level,
+                };
+                if place.is_level() {
+                    if scope.body {
+                        return Some(place);
+                    }
+                    live.creator_at(place)?
+                } else {
+                    let slot = live.get(scope.id)?;
+                    match &slot.kind {
+                        Kind::Root(_) | Kind::Block(_) | Kind::Realized(_) | Kind::Reserved => {
+                            return None
+                        }
+                        Kind::Component(_) if scope.body => return Some(place),
+                        Kind::Component(_) | Kind::Instance(_) => {
+                            live.creator_at(At::own(scope.id))?
+                        }
+                        Kind::Row(_) => {
+                            let parent = slot.parent?;
+                            drop(live);
+                            self.scope_at(parent)
+                        }
                     }
                 }
             };
@@ -1913,16 +2319,29 @@ impl<'p> Engine<'p> {
                 if !live.alive(scope) {
                     return None;
                 }
-                let slot = live.get(scope.id)?;
-                match &slot.kind {
-                    Kind::Realized(_) => return Some(scope.id),
-                    Kind::Root(_) | Kind::Block(_) => return None,
-                    Kind::Component(_) if scope.body => return None,
-                    Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
-                    Kind::Row(_) => {
-                        let parent = slot.parent?;
-                        drop(live);
-                        self.scope_at(parent)
+                let place = At {
+                    id: scope.id,
+                    level: scope.level,
+                };
+                if place.is_level() {
+                    if scope.body {
+                        return None;
+                    }
+                    live.creator_at(place)?
+                } else {
+                    let slot = live.get(scope.id)?;
+                    match &slot.kind {
+                        Kind::Realized(_) => return Some(scope.id),
+                        Kind::Root(_) | Kind::Block(_) | Kind::Reserved => return None,
+                        Kind::Component(_) if scope.body => return None,
+                        Kind::Component(_) | Kind::Instance(_) => {
+                            live.creator_at(At::own(scope.id))?
+                        }
+                        Kind::Row(_) => {
+                            let parent = slot.parent?;
+                            drop(live);
+                            self.scope_at(parent)
+                        }
                     }
                 }
             };
@@ -1930,29 +2349,50 @@ impl<'p> Engine<'p> {
         }
     }
 
-    /// The environment of the position of slot `child`, as `$env` entries, outermost first: the
-    /// provide scopes, the stamps of the template instances and the layers of the component
-    /// instances above it. `own` is whether the layers of `child` itself are among them, as they
-    /// are for the holes of an instance and the body of a component.
-    pub(crate) fn environment_of(&self, child: Id, own: bool) -> Value {
+    /// The environment of the position of `child`, a slot's own part or a level, as `$env`
+    /// entries, outermost first: the provide scopes, the stamps of the template instances and
+    /// the layers of the component instances and levels above it. `own` is whether the layers of
+    /// `child` itself are among them, as they are for the holes of an instance and the body of a
+    /// component.
+    pub(crate) fn environment_of(&self, child: At, own: bool) -> Value {
+        let at = if own {
+            Some(child)
+        } else {
+            self.live.borrow().up(child)
+        };
+        self.environment_under(at, child)
+    }
+
+    /// The environment of a position under `at` whose content is `below`: the walk of
+    /// [`environment_of`](Self::environment_of) from `at` up. A level reads as the stateless
+    /// component slot it folds.
+    pub(crate) fn environment_under(&self, at: Option<At>, below: At) -> Value {
         let live = self.live.borrow();
         // Innermost first, each layer's entries in order.
         let mut layers: Vec<&[Value]> = Vec::new();
         let mut whole: Option<&Value> = None;
-        let mut below = child;
-        let mut at = if own {
-            Some(child)
-        } else {
-            live.get(child).and_then(|slot| slot.parent)
-        };
-        while let Some(id) = at {
-            let Some(slot) = live.get(id) else {
+        let mut below = below;
+        let mut at = at;
+        while let Some(pos) = at {
+            let Some(slot) = live.get(pos.id) else {
                 break;
             };
+            if let Some(level) = live.level(pos) {
+                if Live::level_body(pos, below) {
+                    layers.push(&level.component.carried);
+                }
+                if let Some(made) = &level.component.made {
+                    layers.push(&made.stamps);
+                }
+                below = pos;
+                at = live.up(pos);
+                continue;
+            }
+            let body_of = |body: &Option<Id>| *body == Some(below.id) && below.id != pos.id;
             match &slot.kind {
                 Kind::Block(block) => {
                     if let BlockKind::Provide { entries, body, .. } = &block.kind {
-                        if *body == Some(below) {
+                        if body_of(body) {
                             for entry in entries.iter().rev() {
                                 layers.push(entry);
                             }
@@ -1969,17 +2409,17 @@ impl<'p> Engine<'p> {
                 Kind::Component(component) => {
                     // The body reads the layers a descriptor carried; the computations of the
                     // component's own template node do not.
-                    if component.body == Some(below) {
+                    if body_of(&component.body) {
                         layers.push(&component.carried);
                     }
                     if let Some(made) = &component.made {
                         layers.push(&made.stamps);
                     }
                 }
-                Kind::Row(_) | Kind::Root(_) | Kind::Realized(_) => {}
+                Kind::Row(_) | Kind::Root(_) | Kind::Realized(_) | Kind::Reserved => {}
             }
-            below = id;
-            at = slot.parent;
+            below = pos;
+            at = live.up(pos);
         }
         let mut entries: Vec<Value> = match whole {
             Some(Value::Seq(items)) => items.to_vec(),
@@ -1995,29 +2435,43 @@ impl<'p> Engine<'p> {
         }
     }
 
-    /// The overrides written around the position of slot `child`, which a handler or a fragment
+    /// The overrides written around the position of `child`, which a handler or a fragment
     /// made there captures before the provides its own computation evaluates: the around of the
     /// fragment whose instance the position is in, then the provide scopes between the two. A
-    /// component's body starts from nothing.
-    pub(crate) fn around_of(&self, child: Id, own: bool) -> Value {
+    /// component's body, and a level's, starts from nothing.
+    pub(crate) fn around_of(&self, child: At, own: bool) -> Value {
+        let at = if own {
+            Some(child)
+        } else {
+            self.live.borrow().up(child)
+        };
+        self.around_under(at, child)
+    }
+
+    /// The overrides written around a position under `at` whose content is `below`: the walk of
+    /// [`around_of`](Self::around_of) from `at` up.
+    pub(crate) fn around_under(&self, at: Option<At>, below: At) -> Value {
         let live = self.live.borrow();
         let mut layers: Vec<&[Value]> = Vec::new();
         let mut base: Option<&Value> = None;
         let mut item: Option<Id> = None;
-        let mut below = child;
-        let mut at = if own {
-            Some(child)
-        } else {
-            live.get(child).and_then(|slot| slot.parent)
-        };
-        while let Some(id) = at {
-            let Some(slot) = live.get(id) else {
+        let mut below = below;
+        let mut at = at;
+        while let Some(pos) = at {
+            let Some(slot) = live.get(pos.id) else {
                 break;
             };
+            if let Some(level) = live.level(pos) {
+                if !Live::level_body(pos, below) {
+                    base = level.component.made.as_ref().map(|made| &made.around);
+                }
+                break;
+            }
+            let body_of = |body: &Option<Id>| *body == Some(below.id) && below.id != pos.id;
             match &slot.kind {
                 Kind::Block(block) => {
                     if let BlockKind::Provide { entries, body, .. } = &block.kind {
-                        if *body == Some(below) {
+                        if body_of(body) {
                             for entry in entries.iter().rev() {
                                 layers.push(entry);
                             }
@@ -2029,24 +2483,24 @@ impl<'p> Engine<'p> {
                     break;
                 }
                 Kind::Component(component) => {
-                    if component.body != Some(below) {
+                    if !body_of(&component.body) {
                         base = component.made.as_ref().map(|made| &made.around);
                     }
                     break;
                 }
-                Kind::Row(_) => {}
+                Kind::Row(_) | Kind::Reserved => {}
                 Kind::Realized(_) => {
-                    item = Some(id);
+                    item = Some(pos.id);
                     break;
                 }
                 Kind::Root(_) => break,
             }
-            below = id;
-            at = slot.parent;
+            below = pos;
+            at = live.up(pos);
         }
         // A realized item's function body starts from the whole environment of the item's
         // position: a handler made there outside any component captures it.
-        let position = item.map(|id| self.environment_of(id, false));
+        let position = item.map(|id| self.environment_of(live.outer(id), false));
         if let Some(position) = &position {
             base = Some(position);
         }

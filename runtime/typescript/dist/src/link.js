@@ -173,7 +173,8 @@ export function tryLinkNxIrProgram(entry, options) {
  * were when the module was compiled. Under `allowVersionMismatch` the module linked can be another
  * revision, so the assumptions are checked against the declarations linked here. A module none of
  * whose templates holds a node of a linked declaration is not read at all, and neither is one that
- * passed these checks before against the same modules.</para>
+ * passed these checks before against the same modules. Every alias mark is confirmed from the
+ * declared types the images hold, so a module with one is read even when it links nothing.</para>
  */
 /**
  * For each module whose templates passed the link checks: the modules the checks read, in slot
@@ -198,7 +199,7 @@ function checkTemplates(modules, diagnostics) {
     };
     for (const linked of modules) {
         const section = linked.module.artifact.templatesSection;
-        if (section === undefined || section.linked.length === 0) {
+        if (section === undefined || (section.linked.length === 0 && section.aliased.length === 0)) {
             continue;
         }
         // The checks read the modules this one links and the modules those link, and nothing else, so

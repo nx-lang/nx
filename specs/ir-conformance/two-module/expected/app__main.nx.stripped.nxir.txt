@@ -1,7 +1,7 @@
-module app/main.nx fingerprint 12884743078104476298
-links shared/model.nx version "" fingerprint 14674601980650906756
-requires update-records-v1 action-handlers-v1
-entrypoints functions [total user card local nameOf root] components [Tap Panel]
+module app/main.nx fingerprint 2818161451418793538
+links shared/model.nx version "" fingerprint 12802433270399021142
+requires update-records-v1 action-handlers-v1 template-marks-v1
+entrypoints functions [total user card local nameOf root badge] components [Tap Panel]
 
 record Local extends shared/model.nx:Base
   id: int = 7
@@ -41,6 +41,9 @@ component Panel state Panel.State
     >
     </Tap>
 
+function badge(u: shared/model.nx:User) =
+  <shared/model.nx:Badge who=u />
+
 record Panel.State
   taps: int required
 
@@ -67,3 +70,6 @@ templates
     <Tap> @28
       count={hole 0: value @22}
       onTapped={hole 1: value @27}
+  template @30 in badge
+    <shared/model.nx:Badge> @30
+      #0={hole 0: value alias @29}

@@ -349,6 +349,170 @@
       "step": 14
     }
   ],
+  "main.nx--Holding": [
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",]",
+            "true"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",]",
+          "true"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "true"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "true"
+        ]
+      },
+      "step": 5
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "false"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "false"
+        ]
+      },
+      "step": 9
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "false"
+          ]
+        ],
+        [
+          "Holding#0/Tagline#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Hole(4), Node(0, 520), Node(0, 517), Node(0, 516), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0)]) }, Component(0, 57)]": [],
+        "[Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Realized(4, 1, \"P0\"), Node(0, 484), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Realized(4, 1, \"P0\")]) }, Instance(0, 70, 0), Hole(1), Node(0, 483), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0)]) }, Component(0, 57)]": [],
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "false"
+        ]
+      },
+      "step": 10
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "true"
+          ]
+        ],
+        [
+          "Holding#0/Tagline#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Hole(4), Node(0, 520), Node(0, 517), Node(0, 516), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0)]) }, Component(0, 57)]": [],
+        "[Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Realized(4, 1, \"P0\"), Node(0, 484), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Realized(4, 1, \"P0\")]) }, Instance(0, 70, 0), Hole(1), Node(0, 483), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0)]) }, Component(0, 57)]": [],
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "true"
+        ]
+      },
+      "step": 11
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "true"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "true"
+        ]
+      },
+      "step": 12
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "false"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "false"
+        ]
+      },
+      "step": 16
+    },
+    {
+      "instances": [
+        [
+          "Holding#0",
+          [
+            "[\"ada\",\"kai\",\"lin\",]",
+            "false"
+          ]
+        ],
+        [
+          "Holding#0/Tagline#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Hole(4), Node(0, 520), Node(0, 517), Node(0, 516), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0)]) }, Component(0, 57)]": [],
+        "[Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Realized(4, 1, \"P0\"), Node(0, 484), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0), Realized(4, 1, \"P0\")]) }, Instance(0, 70, 0), Hole(1), Node(0, 483), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60), Node(0, 523), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 60)]) }, Instance(0, 77, 0)]) }, Component(0, 57)]": [],
+        "[Component(0, 60)]": [
+          "[\"ada\",\"kai\",\"lin\",]",
+          "false"
+        ]
+      },
+      "step": 17
+    }
+  ],
   "main.nx--Members": [
     {
       "instances": [

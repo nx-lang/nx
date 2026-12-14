@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 13,
+    "fuel": 10,
     "liveItems": 9,
     "liveNodes": 5,
     "meter": {
@@ -57,24 +57,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 36
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 51
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 266
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 270
         },
         {
           "component": 1,
@@ -289,7 +271,7 @@
     },
     {
       "batch": true,
-      "fuel": 13,
+      "fuel": 10,
       "liveItems": 9,
       "liveNodes": 5,
       "meter": {
@@ -345,24 +327,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 36
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 53
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 280
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 284
           },
           {
             "component": 1,

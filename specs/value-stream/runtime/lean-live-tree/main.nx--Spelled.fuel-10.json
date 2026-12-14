@@ -1,0 +1,38 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "maxFuel": 10
+  },
+  "program": "lean-live-tree",
+  "root": "Spelled",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true,
+      "census": {
+        "valueEntries": 2
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "reset": true
+    },
+    {
+      "flush": true
+    }
+  ]
+}

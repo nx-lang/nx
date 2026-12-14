@@ -1,6 +1,6 @@
 module main.nx fingerprint 6563886007579087352
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires conditional-properties-v1 update-records-v1 update-intrinsics-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v2 environment-v3 environment-v4 record-keys-v1
+requires conditional-properties-v1 update-records-v1 update-intrinsics-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v2 environment-v3 environment-v4 record-keys-v1 template-marks-v1
 entrypoints functions [dropped placedFailing pick memberRead made madeAlike row threeRows helper slot boxedMarkup boxedPieces boxedText boxedChoice throughBodies tab inBox recordOfMarkup piece otherPiece pieceTab renamed inner viaMember viaApply failing failingTab diffAlike diffUnlike diffForced diffDeferred diffOther literal patternOverMarkup labelTwice labelMixed pair otherPair boxed sameList otherList sameRecord otherRecord namespaced ranged keyedPair ids keyInFunction hosted fuelPlain fuelDerived fuelGated fuelProvided same fuelInBlock fuelInExpression fuelFormula fuelUpdated fuelNested greeted entry entries at swapped rest reversed saver built inline makes order short] components [Node Label Button Panel Frame Leaf Box Inner Outer Card Gate Root Gated Counter Rows PairRows DarkBox PlacedPage FixedBox Written Badges ToneBox Carded PropCard Props Plain Saving Called Header Body Readers KeptPlain Kept Saver Defaulted FromEnvironment A B Both TabView Bodies Cards Owner Count Records Host Nest Keep Wrap Shapes Linked Owed]
 
 component Node abstract external @6:1-6:37
@@ -1830,7 +1830,7 @@ record Owed.State.Update update of Owed.State @493:1-522:2
 templates
   template @10 in dropped
     <li> @10
-      value={hole 0: value @9}
+      value={hole 0: value scalar @9}
   template @14 in dropped
     <ul> @14
       content[0]={hole 0: items @11}
@@ -1839,21 +1839,21 @@ templates
   template @19 in placedFailing
     <ul> @19
       content[0]=<li> @18
-        value={hole 0: value @17}
+        value={hole 0: value scalar @17}
   template @23 in memberRead
     <Item> @23
       label={hole 0: value @22}
   template @26 in memberRead
     <p> @26
-      content[0]={hole 0: items @25}
+      content[0]={hole 0: items scalar @25}
   template @28 in made
     <b> @28
-      content[0]={hole 0: items @27}
+      content[0]={hole 0: items scalar @27}
   template @42 in row
     <tr> @42
-      class={hole 0: value @39}
+      class={hole 0: value scalar @39}
       content[0]=<td> @41
-        content[0]={hole 1: items @40}
+        content[0]={hole 1: items scalar @40}
   template @46 in threeRows
     <@nx/prelude.nx:Range> @46
       #0=1
@@ -1864,25 +1864,25 @@ templates
       content[0]={hole 0: items @53}
   template @56 in Leaf
     <i> @56
-      content[0]={hole 0: items @55}
+      content[0]={hole 0: items scalar @55}
   template @60 in Box
     <div> @60
       content[0]={hole 0: items @59}
   template @62 in named
     <u> @62
-      content[0]={hole 0: items @61}
+      content[0]={hole 0: items scalar @61}
   template @65 in helper
     <s> @65
-      content[0]={hole 0: items @64}
+      content[0]={hole 0: items scalar @64}
   template @68 in slot
     <em> @68
-      content[0]={hole 0: items @67}
+      content[0]={hole 0: items scalar @67}
   template @70 in slot
     <Slot> @70
       body={hole 0: value @69}
   template @73 in boxedMarkup
     <b> @73
-      content[0]={hole 0: items @72}
+      content[0]={hole 0: items scalar @72}
   template @76 in boxedMarkup
     <Box> @76
       body[0]={hole 0: items @74}
@@ -1894,7 +1894,7 @@ templates
       body[2]={hole 2: items @84}
   template @90 in boxedText
     <b> @90
-      content[0]={hole 0: items @89}
+      content[0]={hole 0: items scalar @89}
   template @92 in boxedText
     <Box> @92
       body[0]={hole 0: items @88}
@@ -1914,14 +1914,14 @@ templates
       body[0]={hole 0: items @112}
   template @118 in throughBodies
     <b> @118
-      class={hole 0: value @116}
-      content[0]={hole 1: items @117}
+      class={hole 0: value scalar @116}
+      content[0]={hole 1: items scalar @117}
   template @120 in throughBodies
     <Outer> @120
       body[0]={hole 0: items @119}
   template @124 in tab
     <b> @124
-      content[0]={hole 0: items @123}
+      content[0]={hole 0: items scalar @123}
   template @126 in tab
     <Tab> @126
       title={hole 0: value @122}
@@ -1931,11 +1931,11 @@ templates
       children[0]={hole 0: items @128}
   template @138 in piece
     <b> @138
-      content[0]={hole 0: items @137}
+      content[0]={hole 0: items scalar @137}
   template @142 in otherPiece
     <b> @142
       class="x"
-      content[0]={hole 0: items @141}
+      content[0]={hole 0: items scalar @141}
   template @147 in pieceTab
     <Tab> @147
       title="t"
@@ -1954,8 +1954,8 @@ templates
       content[0]={hole 0: items @172}
   template @178 in failing
     <b> @178
-      class={hole 0: value @174}
-      size={hole 1: value @177}
+      class={hole 0: value scalar @174}
+      size={hole 1: value scalar @177}
   template @184 in failingTab
     <Tab> @184
       title="t"
@@ -1995,10 +1995,10 @@ templates
       content[0]={hole 0: items @230}
   template @246 in patternOverMarkup
     <p> @246
-      content[0]={hole 0: items @245}
+      content[0]={hole 0: items scalar @245}
   template @248 in modeLabel
     <span> @248
-      content[0]={hole 0: items @247}
+      content[0]={hole 0: items scalar @247}
   template @256 in labelTwice
     <div> @256
       content[0]={hole 0: items @252}
@@ -2018,20 +2018,20 @@ templates
   template @271 in boxed
     <Boxed> @271
       item=<b> @269
-        class={hole 0: value @268}
+        class={hole 0: value scalar @268}
       label="x"
   template @277 in sameList
     <p> @277
-      content[0]={hole 0: items @276}
+      content[0]={hole 0: items scalar @276}
   template @284 in otherList
     <p> @284
-      content[0]={hole 0: items @283}
+      content[0]={hole 0: items scalar @283}
   template @293 in sameRecord
     <p> @293
-      content[0]={hole 0: items @292}
+      content[0]={hole 0: items scalar @292}
   template @302 in otherRecord
     <p> @302
-      content[0]={hole 0: items @301}
+      content[0]={hole 0: items scalar @301}
   template @307 in namespaced
     <div> @307
       content[0]=<svg> @305
@@ -2044,7 +2044,7 @@ templates
       #2=true
   template @313 in ranged
     <b> @313
-      content[0]={hole 0: items @312}
+      content[0]={hole 0: items scalar @312}
   template @315 in ranged
     <p> @315
       content[0]={hole 0: items @314}
@@ -2059,13 +2059,13 @@ templates
       content[0]={hole 0: items @330}
   template @335 in Card
     <div> @335
-      content[0]={hole 0: items @334}
+      content[0]={hole 0: items scalar @334}
   template @337 in hosted
     <section> @337
       content[0]={hole 0: items @336}
   template @344 in Gate
     <b> @344
-      content[0]={hole 0: items @343}
+      content[0]={hole 0: items scalar @343}
   template @346 in fuelPlain
     <p> @346
   template @348 in fuelDerived
@@ -2076,23 +2076,23 @@ templates
       open=true
   template @353 in fuelProvided
     <p> @353
-      content[0]={hole 0: items @352}
+      content[0]={hole 0: items scalar @352}
   template @360 in fuelInBlock
     <p> @360
       content[0]={hole 0: items @359}
   template @367 in fuelInExpression
     <p> @367
-      content[0]={hole 0: items @366}
+      content[0]={hole 0: items scalar @366}
   template @374 in fuelFormula
     <b> @374
-      content[0]={hole 0: items @373}
+      content[0]={hole 0: items scalar @373}
   template @376 in fuelFormula
     <p> @376
-      content[0]={hole 0: items @372}
+      content[0]={hole 0: items scalar @372}
       content[1]={hole 1: items @375}
   template @385 in fuelUpdated
     <p> @385
-      content[0]={hole 0: items @384}
+      content[0]={hole 0: items scalar @384}
   template @397 in fuelNested
     <div> @397
       content[0]={hole 0: items @396}
@@ -2111,7 +2111,7 @@ templates
         label="Open"
         onTapped={hole 0: value @421}
       content[1]=<Gate> @424
-        open={hole 1: value @423}
+        open={hole 1: value alias @423}
   template @431 in entry
     <Entry> @431
       id={hole 0: value @426}
@@ -2354,7 +2354,7 @@ templates
         onTapped={hole 2: value @849}
       children[3]=<PropCard> @879
         title={hole 3: value @854}
-        count={hole 4: value @855}
+        count={hole 4: value alias @855}
         onReset={hole 5: value @859}
         body[0]=<Label> @861
           text="fixed"
@@ -2607,7 +2607,7 @@ templates
     <Tab> @1166
       title={hole 0: value @1163}
       body=<Count> @1165
-        start={hole 1: value @1164}
+        start={hole 1: value alias @1164}
   template @1173 in Records handler @1174
     <Records.State.Update> @1173
       heading={hole 0: value @1172}
@@ -2923,7 +2923,7 @@ templates
       #2=false
   template @1591 in Owed
     <li> @1591
-      content[0]={hole 0: items @1590}
+      content[0]={hole 0: items scalar @1590}
   template @1593 in Owed
     <ol> @1593
       content[0]={hole 0: items @1592}
@@ -2934,7 +2934,7 @@ templates
       #2=false
   template @1599 in Owed
     <li> @1599
-      content[0]={hole 0: items @1598}
+      content[0]={hole 0: items scalar @1598}
   template @1604 in Owed
     <ul> @1604
       content[0]={hole 0: items @1603}

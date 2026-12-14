@@ -1,6 +1,6 @@
 {
   "main.nx::page": {
-    "fuel": 2,
+    "fuel": 1,
     "meter": {
       "flushes": [
         {
@@ -14,12 +14,6 @@
           "kind": "template",
           "module": "main.nx",
           "template": 66
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 474
         }
       ]
     },

@@ -1,0 +1,82 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Switching",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 2,
+        "blocks": 6,
+        "components": 1,
+        "folded": 3,
+        "held": 3,
+        "instances": 2,
+        "placements": 0,
+        "propCells": 3,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 10,
+        "valueEntries": 0
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "aliases": 2,
+        "blocks": 6,
+        "components": 1,
+        "folded": 3,
+        "held": 3,
+        "instances": 2,
+        "placements": 0,
+        "propCells": 3,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 10,
+        "valueEntries": 0
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

@@ -1,0 +1,381 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 11,
+    "liveItems": 7,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 161,
+          "ops": 3
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 580
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Maybe"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "MaybeOuter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Switching"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Flip"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "maybe"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Switching"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 7,
+      "liveNodes": 3,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 580
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "outer"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Switching"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 7,
+      "liveNodes": 3,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 580
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "maybe"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Switching"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 7,
+      "liveNodes": 3,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 79
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 82
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 580
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Flip"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "outer"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

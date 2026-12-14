@@ -1,0 +1,80 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "lean-live-tree",
+  "root": "Reshaping",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "reload": "lean-live-tree.v2"
+    },
+    {
+      "census": {
+        "aliases": 0,
+        "blocks": 8,
+        "components": 2,
+        "folded": 2,
+        "held": 4,
+        "instances": 4,
+        "placements": 0,
+        "propCells": 3,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 15,
+        "valueEntries": 0
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "reload": "lean-live-tree"
+    },
+    {
+      "census": {
+        "aliases": 0,
+        "blocks": 8,
+        "components": 2,
+        "folded": 2,
+        "held": 4,
+        "instances": 4,
+        "placements": 0,
+        "propCells": 3,
+        "realized": 0,
+        "root": 1,
+        "rows": 0,
+        "slots": 15,
+        "valueEntries": 0
+      },
+      "flush": true
+    }
+  ]
+}

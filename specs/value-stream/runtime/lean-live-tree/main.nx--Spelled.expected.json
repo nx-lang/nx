@@ -1,0 +1,272 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 8,
+    "liveItems": 4,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 155,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 43
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 43
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 43
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 43
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Spelled"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "spelled"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Next"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "element": "p",
+              "fields": {
+                "class": {
+                  "string": "zero zero!"
+                },
+                "content": {
+                  "int": "0"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Spelled"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 15,
+      "liveItems": 4,
+      "liveNodes": 3,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 29,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 43
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 43
+          },
+          {
+            "call": 13,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "spelled"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "zero!!!!! zero!!!!!!"
+                  },
+                  "content": {
+                    "int": "5"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Spelled"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 25,
+      "liveItems": 4,
+      "liveNodes": 3,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 32,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 43
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 43
+          },
+          {
+            "call": 23,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "spelled"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "zero!!!!!!!!!! zero!!!!!!!!!!!"
+                  },
+                  "content": {
+                    "int": "10"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 module main.nx fingerprint 15305385633046883285
-requires environment-v1 environment-v2
+requires environment-v1 environment-v2 template-marks-v1
 entrypoints functions [radius gap space sectioned shown] components [Section Branded]
 
 union ColorMode @3:1-3:30
@@ -87,13 +87,13 @@ provide <env.Update
 templates
   template @21 in Section
     <span> @21
-      accent={hole 0: value @20}
+      accent={hole 0: value scalar @20}
   template @25 in Section
     <span> @25
-      accent={hole 0: value @24}
+      accent={hole 0: value scalar @24}
   template @30 in Branded
     <span> @30
-      accent={hole 0: value @29}
+      accent={hole 0: value scalar @29}
   template @38 in shown
     <Branded> @38
       look={hole 0: value @37}

@@ -56,7 +56,7 @@
     }
   },
   "main.nx::root": {
-    "fuel": 46,
+    "fuel": 41,
     "meter": {
       "flushes": [
         {
@@ -295,12 +295,6 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 1
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
           "node": 46
         },
         {
@@ -308,30 +302,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 47
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 49
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 53
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 148
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 149
         },
         {
           "component": 1,

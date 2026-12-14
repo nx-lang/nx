@@ -1,0 +1,14 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Splitting",
+      "batches": []
+    }
+  ]
+}

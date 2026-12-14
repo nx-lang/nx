@@ -5,10 +5,11 @@
  * what the stream holds, writing the ops that change it.
  */
 import type { NxCanonicalValue, NxHostRecord } from "../host.js";
+import { NxFragment } from "../evaluate.js";
 import { type SOp, type Sv } from "./commit.js";
 import { type Engine } from "./engine.js";
 import { type CompRef } from "./journal.js";
-import { type CellRef, type Comp, type Ctx, type Id, type Placed } from "./live.js";
+import { type At, type CellRef, type Comp, type Ctx, type Id, type Placed } from "./live.js";
 /** A change of the items a block's content is, at offsets in that content. */
 export type Change = {
     readonly k: "set";
@@ -27,6 +28,11 @@ export type Change = {
 /** Sets the engine's hooks a flush answers. */
 export declare function attach(engine: Engine): void;
 /**
+ * Turns part C3's deferral on or off for every session (`$session.setDeferral` of the metered
+ * build), so that a test can run a script both ways and compare the batches, fuel and meter.
+ */
+export declare function setDeferral(on: boolean): void;
+/**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
  * nothing; another marks every reader to run. Returns whether the value changed.
  */
@@ -36,8 +42,8 @@ export declare function write(engine: Engine, cell: CellRef, value: NxCanonicalV
  * charged the run a mark would have made, at the site that run is charged at.
  */
 export declare function chargeDeferred(engine: Engine): void;
-/** Marks what reads the `$env` entries slot `source` supplies, which changed from `old` to `now`. */
-export declare function markEntries(engine: Engine, source: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean): void;
+/** Marks what reads the `$env` entries `source`, a slot or a level, supplies, which changed from `old` to `now`. */
+export declare function markEntries(engine: Engine, source: At, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean): void;
 /** Runs every marked computation of the tree, from the root. */
 export declare function update(engine: Engine): void;
 export declare function visit(engine: Engine, id: Id): void;
@@ -51,12 +57,22 @@ export declare function children(engine: Engine, id: Id): Id[];
  */
 export declare function takeMark(engine: Engine, at: CompRef): boolean;
 /**
+ * Whether `now` is a fragment of the template instance, component instance or level `id` was
+ * placed from: the same template of the same module, made in the same scope.
+ */
+export declare function keptMade(engine: Engine, id: At, now: NxFragment, ns: number): boolean;
+/** Gives an instance or a level that is kept what the fragment that would place it again captured and was stamped with. */
+export declare function carry(engine: Engine, id: At, fragment: NxFragment): void;
+/**
  * Makes the items of a leaf the items `values` gives, keeping what is the same: an item whose
  * value is unchanged, and an instance the fragment in its place would make again. Returns whether
  * the items of the stream changed.
  */
 export declare function reconcile(engine: Engine, id: Id, ctx: Ctx, given: readonly NxCanonicalValue[], listed: boolean): boolean;
+export declare function listOps(engine: Engine, node: number, field: number, offset: number, changes: readonly Change[]): void;
 export declare function forget(engine: Engine, at: CompRef, comp: Comp): void;
+/** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
+export declare function release(engine: Engine, value: Sv): void;
 /**
  * Drops what was placed for an item: its instances, component instances and their state, their
  * computations and records, the tokens of its handlers and its nodes. `top` is whether the item

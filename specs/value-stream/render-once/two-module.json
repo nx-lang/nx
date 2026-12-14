@@ -1,6 +1,6 @@
 {
   "app/main.nx::card": {
-    "fuel": 2,
+    "fuel": 1,
     "meter": {
       "flushes": [
         {
@@ -14,12 +14,6 @@
           "kind": "template",
           "module": "app/main.nx",
           "template": 0
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "app/main.nx",
-          "node": 11
         }
       ]
     },
@@ -67,7 +61,7 @@
     }
   },
   "app/main.nx::root": {
-    "fuel": 7,
+    "fuel": 6,
     "meter": {
       "flushes": [
         {
@@ -95,12 +89,6 @@
           "kind": "hole",
           "module": "app/main.nx",
           "template": 2
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "app/main.nx",
-          "node": 20
         },
         {
           "call": 1,

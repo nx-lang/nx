@@ -1,4 +1,5 @@
 module main.nx fingerprint 5933433373916885200
+requires template-marks-v1
 entrypoints functions [add arithmetic integerDivision realDivision integerRemainder realRemainder comparisons moreComparisons ordered andSkipsRight orSkipsRight andTakesRight orTakesRight negation logicalNot greeting chooseBig small classify classified stageLabel reviewStage loadLabel idleLoad failedLoad bareLabel bareFailed doubled squares big maybe element root] components []
 
 value answer @2:1-2:16 =
@@ -169,5 +170,5 @@ templates
   template @174 in element
     <div> @174
       class="box"
-      count={hole 0: value @172}
+      count={hole 0: value scalar @172}
       content[0]=<span> @173

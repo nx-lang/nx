@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 45,
+    "fuel": 41,
     "liveItems": 25,
     "liveNodes": 12,
     "meter": {
@@ -242,12 +242,6 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 1
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
           "node": 46
         },
         {
@@ -255,24 +249,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 47
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 49
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 53
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 148
         },
         {
           "component": 1,

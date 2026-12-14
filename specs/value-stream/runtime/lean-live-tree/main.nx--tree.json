@@ -1,0 +1,11 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "maxStackBytes": 134217728
+  },
+  "program": "lean-live-tree",
+  "root": "tree",
+  "steps": []
+}

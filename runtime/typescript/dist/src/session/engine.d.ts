@@ -19,7 +19,7 @@ import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { Live, type CellRef, type Comp, type FieldRef, type Id, type Placed, type ScopeRef } from "./live.js";
+import { Live, type At, type CellRef, type Comp, type FieldRef, type Held, type LevelInfo, type Placed, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
@@ -35,6 +35,25 @@ export interface Reads {
     readonly overridden: boolean;
     readonly captured: boolean;
 }
+/**
+ * The check of the values the engine makes with no run, against the run (`Engine.checked`), and
+ * how often {@link Engine.heldFragment} took its branch under kept results: in the metered build,
+ * for the package's tests, which turn `on` and read the counts. Process-wide.
+ */
+export declare const shortcutCheck: {
+    /** Whether each value made with no run is made again by the run and compared. */
+    on: boolean;
+    /** Held fragments and exact props compared. */
+    fragments: number;
+    props: number;
+    /** Exact props whose value normalizing to the prop's type made another value than the one read. */
+    propsNormalized: number;
+    /** Held fragments made while kept results stood: of markup under `$env` entries, forgetting them, of data. */
+    kept: number;
+    keptPlaced: number;
+    keptForgot: number;
+    keptData: number;
+};
 export declare function internal(message: string): never;
 /** What the engine does with a node when the evaluator reaches it. */
 export declare const Class: {
@@ -98,6 +117,8 @@ export interface HoleInfo {
     /** The declared field the hole's value is normalized at, for a node that is not an element. */
     readonly field: FieldRef | undefined;
     readonly src: Src;
+    /** Whether the compiler marked the hole scalar: a value entry of the instance, not a block. */
+    readonly scalar: boolean;
 }
 /** One field a spread group gives. */
 export interface GroupField {
@@ -170,6 +191,8 @@ export interface PropHole {
     } | {
         readonly emit: number;
     };
+    /** Whether the compiler marked the hole an alias of the cell its node reads. */
+    readonly alias: boolean;
 }
 export interface PropParts {
     readonly parts: ({
@@ -184,6 +207,48 @@ export interface PropParts {
 export declare function onlyHole(parts: PropParts): number | undefined;
 /** The key of a derivation: the module, the template, the template node at its root and the namespace context. */
 export declare function streamKey(module: number, template: number, tnode: number, ns: number): string;
+/**
+ * What a component declaration that folds (D10) holds for the per-slot bounds: the sums over its
+ * walk, from the declaration on, of what its levels take.
+ */
+export interface Fold {
+    /** The levels a chain that starts at the declaration adds. */
+    readonly levels: number;
+    /** The props every level's declaration declares: an upper bound of the level cells their prop entries take. */
+    readonly props: number;
+    /** The computations of every level after the first, counted from the body nodes their constructions are. */
+    readonly comps: number;
+}
+/**
+ * The per-slot bounds of a chain of levels (D10, *References to a level*): the most levels on one
+ * slot, level cells and level computations. A chain past any keeps its outer slot.
+ */
+export interface FoldBounds {
+    readonly levels: number;
+    readonly cells: number;
+    readonly comps: number;
+}
+/**
+ * Whether a level whose chain has taken `taken` level cells before it, and whose `Made` captures
+ * `captures` slots, fits the cell bound with the `props` its declaration and the declarations after
+ * it declare: what the chain's level cells can still number (review RF86). Level 0 has taken none;
+ * a later level counts what the levels before it took, captures included, so a later level whose
+ * fragment a run made, which keeps its captures as level cells, is counted as level 0's are. Rust's
+ * `FoldBounds::cells_fit` is this test.
+ */
+export declare function cellsFit(bounds: FoldBounds, taken: number, captures: number, props: number): boolean;
+/** The bounds of every build. */
+export declare const FOLD_BOUNDS: FoldBounds;
+/**
+ * Lowers the fold bounds of the sessions started from here on, each one given, the others as in
+ * every build; `undefined` puts them back. Only the session scripts' `foldBounds` reach it, through
+ * the metered build's `$session`: no option of a session sets it.
+ */
+export declare function setFoldBounds(bounds: {
+    levels?: number;
+    cells?: number;
+    comps?: number;
+} | undefined): void;
 /**
  * What the engine reads of a program whatever it renders: its modules in link order, its schema,
  * the class of every node and every template derived in the HTML namespace.
@@ -214,6 +279,15 @@ export declare class Statics {
     exact(linked: LinkedModule, node: number): ExactRead | undefined;
     /** The exact condition `if` node `node` of `linked` has, if it has one: found from the image once. */
     condition(linked: LinkedModule, node: number): ExactCondition | undefined;
+    /** What every level of component declaration `declaration` of `linked` at namespace `ns` shares (D10). */
+    levelInfo(linked: LinkedModule, declaration: PreparedDeclaration, ns: number): LevelInfo;
+    /**
+     * The fold of component declaration `declaration` of `linked`, or `undefined` when its
+     * placements keep their slots (D10, *Which placements fold*): its walk follows each body held
+     * directly that constructs a stateless authored component with a body, and meets a declaration
+     * already on the walk, or ends at an own part that takes {@link LEVEL} computations or more.
+     */
+    fold(linked: LinkedModule, declaration: PreparedDeclaration): Fold | undefined;
     slots(linked: LinkedModule, node: number): readonly number[];
 }
 /** The statics of a program, built on its first render. A program with an image that has no templates section is refused. */
@@ -273,8 +347,31 @@ export declare class Engine implements EngineHooks {
     keeping: boolean;
     /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
     links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[];
-    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    /**
+     * How many holes and conditions answered as exact reads (`exact` below, an exact prop among
+     * them), which the metered build alone counts, for the package's tests.
+     */
     exactReads: number;
+    /** How many held constructions' fragments were made with no run ({@link heldFragment}), counted as {@link exactReads} is. */
+    heldFragments: number;
+    /** How many runs a write deferred and a flush charged with none made (`chargeDeferred`), counted as {@link exactReads} is. */
+    deferredRuns: number;
+    /**
+     * The construction being placed to be held directly at a block position: its parent and what the
+     * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
+     */
+    holding: {
+        readonly parent: At;
+        readonly held: Held;
+    } | undefined;
+    /**
+     * A held record with no fragment (D10) alike in every field to `held`: one given before, which is
+     * shared, since a record is replaced whole and never changed; or `held`, kept to share from here.
+     * So the positions of the rows of one list, which read nothing and keep no fragment, hold one record.
+     */
+    shareHeld(held: Held): Held;
+    /** The per-slot bounds a chain of levels is held to (D10, *References to a level*): those of every build, or what a test lowered them to. */
+    get foldBounds(): FoldBounds;
     /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
     runDeferred: boolean;
     /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
@@ -365,8 +462,8 @@ export declare class Engine implements EngineHooks {
     recordHolds(at: CompRef, comp: Comp): boolean;
     /** Writes a cell during a flush; the flush sets it. */
     write: (cell: CellRef, value: NxCanonicalValue) => void;
-    /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
-    markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
+    /** Marks the readers of the environment entries a slot or a level supplies; the flush sets it. */
+    markEntries: (id: At, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
     /**
      * The build of a reload, while one runs on this engine: what the old tree held, by reload path.
      * Set and taken by `Session.reload` around its build only (add-typescript-hot-reload D2), since
@@ -374,7 +471,7 @@ export declare class Engine implements EngineHooks {
      */
     reload: Build | undefined;
     /** The state a component instance starts from in place of its defaults: in a reload's build, what the old tree held for it. */
-    seeded(id: Id, state: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] | undefined;
+    seeded(id: At, state: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] | undefined;
     /** Records what the last computation to end read as the record of `at`, and clears its mark. */
     record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
@@ -401,16 +498,21 @@ export declare class Engine implements EngineHooks {
         readonly variant: VariantId | undefined;
         readonly reusable: boolean;
     };
+    /**
+     * The stream a node derives to and its key, as {@link stream} and {@link streamKey} give them,
+     * the same objects each time for a stream of the program's own, so that a template placed many
+     * times builds no key and looks up no string.
+     */
+    streamOf(module: number, template: number, tnode: number, ns: number): {
+        readonly stream: Stream;
+        readonly key: string;
+    };
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     stream(module: number, template: number, tnode: number, ns: number): Stream;
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
     propsOf(linked: LinkedModule, template: number, tnode: number, node: number): PropHoles | "whole";
     /** Charges one hole run at each of a body's sites, and runs it. */
     body(body: Body, context: EvalContext): unknown;
-    /**
-     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
-     * frame.
-     */
     /**
      * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
      * its reads as {@link run} would: the cells of the slots it reads, known from the
@@ -421,7 +523,48 @@ export declare class Engine implements EngineHooks {
      * <para>It builds no frame and no context and holds no track of what is read, which is most of
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
-    exact(read: ExactRead, scope: ScopeRef, block: Id): NxCanonicalValue | typeof INEXACT;
+    exact(read: ExactRead, scope: ScopeRef, block: At, own?: boolean): NxCanonicalValue | typeof INEXACT;
+    /**
+     * Whether the construction `node` of `linked`, held directly at the body position of a level
+     * under `parent` whose content is `below`, can be placed from its derived `Made` with no fragment
+     * (D10): where {@link heldFragment} would make its fragment with no run. Leaves the reads as that
+     * would, and forgets the kept results as it would, so the position's record is the same.
+     */
+    heldBody(linked: LinkedModule, node: number, parent: At, below: At): boolean;
+    /**
+     * The fragment the construction `node`, held directly at a block position under `parent` whose
+     * content is `below`, makes in `scope`, with the overrides `around`, at namespace `ns`, made with no run,
+     * and leaves its reads as {@link run} would: it reads no cell and no environment value, and it
+     * captures no slot, since every slot it reads is a cell of the scope. Returns {@link INEXACT},
+     * with nothing changed, where ordinary evaluation must decide (a forcing, an operation budget,
+     * the nesting limit, a node that is no lazy construction); the caller then runs the node with
+     * {@link run}.
+     */
+    heldFragment(scope: ScopeRef, linked: LinkedModule, declaration: PreparedDeclaration, node: number, parent: At, below: At, around: readonly NxCanonicalValue[], ns: number): NxCanonicalValue | typeof INEXACT;
+    /**
+     * In the metered build under {@link shortcutCheck}, the state a value made with no run begins
+     * in, which {@link recheck} takes; elsewhere `undefined`.
+     */
+    checkMark(): {
+        readonly memo: unknown;
+        readonly reads: Reads;
+    } | undefined;
+    /**
+     * Makes `made`, a value made with no run from the state `mark` holds, again by `run` from that
+     * state and compares the two field by field, with the reads each leaves and whether each forgot
+     * the kept results found at another place; a difference fails. The state the value made with no
+     * run left stands after, even when the run throws, so that the check changes nothing the session
+     * does. For an exact prop, `read` is the value read before it was normalized to the prop's type,
+     * counted in `propsNormalized` where normalizing changed it.
+     */
+    recheck(mark: {
+        readonly memo: unknown;
+        readonly reads: Reads;
+    }, what: "fragments" | "props", made: unknown, run: () => unknown, read?: unknown): void;
+    /**
+     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
+     * frame.
+     */
     run<T>(where: {
         readonly linked: LinkedModule;
         readonly declaration: PreparedDeclaration;
@@ -448,7 +591,15 @@ export interface Framed {
 export declare function frameOf(live: Live, scope: ScopeRef): Framed;
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
- * NaN the same as nothing.
+ * NaN the same as nothing. A fragment is the same as nothing: see {@link sameData}.
  */
 export declare function sameWritten(left: unknown, right: unknown): boolean;
+/**
+ * Whether two values the session compares, a cell's, an item's, a stamp's or an override's, are the
+ * same: as {@link sameWritten}, with a fragment inside either compared with what the other holds
+ * at the same place as *the same fragment* (review RF85): the same template of the same module, made
+ * by the same construction in the same scope, with equal captures by slot, and equal stamped
+ * overrides, around and data environment. Rust's `Engine::same` is this test.
+ */
+export declare function sameData(left: unknown, right: unknown): boolean;
 export { evalNode };

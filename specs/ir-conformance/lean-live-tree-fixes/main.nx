@@ -1,0 +1,136 @@
+// The cases of the Codex implementation review of add-lean-live-tree (review RF82 to RF89), each a
+// root with a session script: a kept fragment whose stamps change while its captures stay equal,
+// equal data that holds fragments, and a folded chain at the instance depth limit.
+external component <Command label:string emits { Tapped { } } />
+external component <Label text:string />
+
+environment mode: string = "plain"
+
+component <Holding content:object /> = { <div>{content}</div> }
+
+component <Shows q:int /> = { <p>{q}</p> }
+
+component <Divides d:int /> = { <Shows q={12 / d} /> }
+
+// A function's fragment captures its parameter, and the provide around the call stamps it. The
+// hole reads the capture only under one stamp, so a change of the stamp alone makes it stop or start
+// reading an unchanged capture cell: of a template instance (`wrapped`) and of a level (`shown`).
+// A flush that fails, and a flush that is undone, after such a change must leave the capture's
+// readers as they were (RF82).
+let wrapped(k:int): object = { <b>{if env.mode == "use" { k } else { 0 }}</b> }
+
+let shown(k:int): object = { <Shows q={if env.mode == "use" { k } else { 0 }} /> }
+
+component <Stamping /> = {
+  state { m:string = "use" p:int = 1 bad:int = 1 }
+  <div>
+    <Command label="Mode" onTapped=<State.Update m={if m == "use" { "skip" } else { "use" }} /> />
+    <Command label="Next" onTapped=<State.Update p={p + 1} /> />
+    <Command label="Fail" onTapped=<State.Update m="skip" bad=0 /> />
+    <Command label="Mend" onTapped=<State.Update bad=1 /> />
+    <Holding content={provide env.mode={m} { wrapped(p) }} />
+    <Holding content={provide env.mode={m} { shown(p) }} />
+    <Divides d={bad} />
+  </div>
+}
+
+// Equal data that holds fragments keeps what is placed inside it (RF85): a stateful child with a
+// handler, made again equal on every flip.
+component <Tapper label:string /> = {
+  state { taps:int = 0 }
+  <Command label={label + " " + taps} onTapped=<State.Update taps={taps + 1} /> />
+}
+
+let tapper(): object = { <Tapper label="t" /> }
+
+let bold(): object = { <b>a</b> }
+
+let heldTapper(): object = { <Holding content={<Tapper label="h" />} /> }
+
+component <Equaling /> = {
+  state { on:boolean = true }
+  <div>
+    <Command label="Flip" onTapped=<State.Update on={!on} /> />
+    <Holding content={<Holding content={if on { bold() } else { bold() }} />} />
+    <Holding content={<Holding content={if on { tapper() } else { tapper() }} />} />
+    <Holding content={if on { heldTapper() } else { heldTapper() }} />
+  </div>
+}
+
+// A chain of two stateless components that folds into one `td`, placed under one template instance
+// (the root's), and a chain whose `td` holds a template instance in a hole, an `if`'s branch (RF89).
+// A limit of one instance fails at the outer placement; a limit of two builds the first chain and
+// fails at the template instance inside the second's `td`, as with folding off.
+component <DepthEnd v:int /> = { <td>{v}</td> }
+
+component <DepthChain v:int /> = { <DepthEnd v={v} /> }
+
+component <DepthHeld v:int /> = { <td>{if v > 0 { <b>{v}</b> } else { <i>none</i> }}</td> }
+
+component <DepthHeldChain v:int /> = { <DepthHeld v={v} /> }
+
+component <Depthed /> = {
+  state { on:boolean = false inner:boolean = false n:int = 1 }
+  <div>
+    <Command label="On" onTapped=<State.Update on={!on} /> />
+    <Command label="Inner" onTapped=<State.Update inner={!inner} /> />
+    <table><tr>
+      {if on { <DepthChain v=1 /> }}
+      {if inner { <DepthHeldChain v={n} /> }}
+    </tr></table>
+  </div>
+}
+
+// RF82's fix for a stateful component placed from a kept fragment (review RF90): `Stamping`'s
+// capture read under one stamp, where the end of the placement is a component instance of its own.
+// A failed flush and an undone one after a change of the stamp alone must leave its readers as they
+// were.
+component <SShows q:int /> = {
+  state { z:int = 0 }
+  <p>{q + z}</p>
+}
+
+let counted(k:int): object = { <SShows q={if env.mode == "use" { k } else { 0 }} /> }
+
+component <StampingStateful /> = {
+  state { m:string = "use" p:int = 1 bad:int = 1 }
+  <div>
+    <Command label="Mode" onTapped=<State.Update m={if m == "use" { "skip" } else { "use" }} /> />
+    <Command label="Next" onTapped=<State.Update p={p + 1} /> />
+    <Command label="Fail" onTapped=<State.Update m="skip" bad=0 /> />
+    <Command label="Mend" onTapped=<State.Update bad=1 /> />
+    <Holding content={provide env.mode={m} { counted(p) }} />
+    <Divides d={bad} />
+  </div>
+}
+
+// A component whose fragment a run made below a folded chain (review RF92, 3): `CapMid`'s body is a
+// call, so the chain `CapTop`, `CapMid` ends at that call, and its fragment of `CapEnd` captures `k`.
+// `CapEnd` is not a later level of the chain: it is placed under the call's own part and starts a
+// chain of its own, whose cells count its capture. Under a cell bound of 2 it keeps its slot.
+component <CapEnd v:int w:int /> = { <td>{v + w}</td> }
+
+let capMade(k:int): object = { <CapEnd v={k} w={k} /> }
+
+component <CapMid x:int /> = { capMade(x) }
+
+component <CapTop x:int /> = { <CapMid x={x} /> }
+
+component <Capped /> = {
+  state { n:int = 1 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <table><tr><CapTop x={n} /></tr></table>
+  </div>
+}
+
+// A flush whose batch is refused for its size (review RF92): the run ended and set the fuel, so
+// the fuel the session reports after it is the run's, in both runtimes.
+component <Growing /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Grow" onTapped=<State.Update n={n + 40} /> />
+    <Command label="Bump" onTapped=<State.Update n={n + 1} /> />
+    {for i in 1..(1 + n) { <p>{i}</p> }}
+  </div>
+}

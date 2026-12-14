@@ -1,0 +1,39 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Stamping",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Equaling",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Depthed",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "StampingStateful",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Capped",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Growing",
+      "batches": []
+    }
+  ]
+}

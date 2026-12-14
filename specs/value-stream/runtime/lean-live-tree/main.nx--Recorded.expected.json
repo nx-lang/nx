@@ -1,0 +1,163 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 5,
+    "liveItems": 4,
+    "liveNodes": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 171,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 95
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 95
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 695
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "AsRow"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Recorded"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Next"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "id": {
+                  "int": "1"
+                },
+                "label": {
+                  "string": "as row 1"
+                }
+              },
+              "record": "RowData"
+            }
+          ]
+        },
+        "title": {
+          "string": "recorded"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Recorded"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 4,
+      "liveNodes": 2,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 28,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 695
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "int": "2"
+                  },
+                  "label": {
+                    "string": "as row 2"
+                  }
+                },
+                "record": "RowData"
+              }
+            ]
+          },
+          "title": {
+            "string": "recorded"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

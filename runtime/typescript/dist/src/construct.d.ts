@@ -263,6 +263,11 @@ export declare class ImageModule {
 }
 /** The modules an image links, by slot, for a source that can see them. */
 export type LinkedImages = (module: ImageModule, slot: number) => ImageModule | undefined;
+/** A counted field list at `at`: its fields, four cells each, and the cell after them. */
+export declare function fieldCells(cells: Uint32Array, at: number): {
+    fields: Uint32Array;
+    end: number;
+} | undefined;
 /** A module as its image's cells describe it, and the modules it links when the caller has them. */
 export declare class ImageSource implements ConstructionSource {
     #private;
@@ -271,6 +276,8 @@ export declare class ImageSource implements ConstructionSource {
     readonly names: Names;
     /** A source that sees the image alone, or with `linked` the modules it finds for the image's slots. */
     constructor(module: ImageModule, linked?: LinkedImages | undefined);
+    /** The module in `slot` of `module`'s own table, which is where a type of one of its declarations names a nominal. */
+    moduleFrom(module: ImageModule, slot: number): ImageModule | undefined;
     nodeHead(node: number): NodeHead | undefined;
     sees(slot: number): boolean;
     declaration(slot: number, name: number): DeclarationFacts | undefined;

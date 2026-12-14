@@ -18,12 +18,15 @@ use nx_ir::construct::{
     DeclarationFacts, FieldDefault, FieldFacts, ItemFacts, Literal, NodeClass, NodeHead, Resolver,
     Target as Built, TypeFacts, Unresolved,
 };
-use nx_ir::kinds::template::{CONDITIONAL, DEFAULT, ITEMS, SPREAD, VALUE};
+use nx_ir::kinds::template::{
+    ALIAS, CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, SCALAR, SPREAD, VALUE,
+};
 use nx_ir::{
     kinds, IrItem, NxIrArtifact, NxIrElementShape, NxIrHole, NxIrStaticEntry, NxIrTemplate,
     NxIrTemplateNode, NxIrTemplates, NONE,
 };
 use nx_program::RuntimeModuleId;
+use nx_types::{DeclaringOrigin, Primitive, Type};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -76,6 +79,7 @@ pub(crate) fn add_templates(
     program: &CodegenProgram,
     module: &CodegenModule,
     module_slots: &[RuntimeModuleId],
+    node_types: &[Option<Type>],
 ) -> Result<(), String> {
     let mut string_by_value = HashMap::with_capacity(artifact.strings.len());
     for (index, value) in artifact.strings.iter().enumerate() {
@@ -94,6 +98,9 @@ pub(crate) fn add_templates(
         shapes: Vec::new(),
         shape_by_tag: HashMap::new(),
         string_by_value,
+        node_types,
+        bindings: HashMap::new(),
+        marked: false,
         resolver: RefCell::new(Resolver::new(CodegenSource {
             artifact,
             program,
@@ -119,8 +126,19 @@ pub(crate) fn add_templates(
             ));
         }
     });
+    // A mark is a claim a runtime that predates it would refuse as a malformed `extra` cell, so
+    // a module with one lists the feature that names it.
+    let marked = extractor.marked;
+    if marked {
+        extractor.string_index(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1);
+    }
     let appended = std::mem::take(&mut extractor.appended);
     artifact.strings.extend(appended);
+    if marked {
+        artifact
+            .required_features
+            .push(nx_ir::NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1.to_string());
+    }
     artifact.templates = Some(templates);
     Ok(())
 }
@@ -345,6 +363,13 @@ struct Extractor<'a> {
     shape_by_tag: HashMap<String, usize>,
     /// The string table's indices by value, first occurrence.
     string_by_value: HashMap<String, u32>,
+    /// The checker's static type of each node, where it typed one.
+    node_types: &'a [Option<Type>],
+    /// The `for` node binding each slot of each declaration's frame, and whether the slot is the
+    /// loop's index: `(declaration, slot)` to `(node, index)`.
+    bindings: HashMap<(u32, u32), (u32, bool)>,
+    /// Whether some hole carries a mark.
+    marked: bool,
     /// What each construction builds: the one resolver, over the compiler's model.
     resolver: RefCell<Resolver<'a, CodegenSource<'a>>>,
 }
@@ -545,8 +570,15 @@ impl<'a> Extractor<'a> {
     }
 
     /// Frames: the declaration, union case and innermost handler each node is written in.
-    fn frames(&self) -> Vec<Option<(u32, u32, u32)>> {
+    #[allow(clippy::type_complexity)]
+    fn frames(
+        &self,
+    ) -> (
+        Vec<Option<(u32, u32, u32)>>,
+        HashMap<(u32, u32), (u32, bool)>,
+    ) {
         let mut frames = vec![None; self.artifact.nodes.len()];
+        let mut bindings = HashMap::new();
         for (index, declaration) in self.artifact.declarations.iter().enumerate() {
             let declaration = declaration.as_list().unwrap_or(&[]);
             let mut roots: Vec<(i64, u32)> = Vec::new();
@@ -616,6 +648,16 @@ impl<'a> Extractor<'a> {
                     }
                     *slot = Some((index as u32, case, handler));
                     let entry = self.node(node);
+                    if int_at(entry, 0) == kinds::node::FOR {
+                        bindings
+                            .entry((index as u32, int_at(entry, 1) as u32))
+                            .or_insert((node, false));
+                        if int_at(entry, 3) >= 0 {
+                            bindings
+                                .entry((index as u32, int_at(entry, 3) as u32))
+                                .or_insert((node, true));
+                        }
+                    }
                     let inner = if int_at(entry, 0) == kinds::node::ACTION_HANDLER {
                         node
                     } else {
@@ -627,7 +669,7 @@ impl<'a> Extractor<'a> {
                 }
             }
         }
-        frames
+        (frames, bindings)
     }
 
     fn extract(&mut self) -> Result<NxIrTemplates, String> {
@@ -646,7 +688,8 @@ impl<'a> Extractor<'a> {
                 }
             }
         }
-        let frames = self.frames();
+        let (frames, bindings) = self.frames();
+        self.bindings = bindings;
         let mut templates = Vec::new();
         for root in 0..count {
             if is_child[root as usize] || !self.is_construction(root) {
@@ -679,6 +722,217 @@ impl<'a> Extractor<'a> {
             shapes: std::mem::take(&mut self.shapes),
             templates,
         })
+    }
+
+    /// The marks of value or items hole `hole` of node `node`, which builds `target`, whose field no spread
+    /// sets, in the frame of IR declaration `declaration` (`ir-templates`, "The compiler marks
+    /// scalar holes and alias props"). A mark is set only where the static types say it holds.
+    fn marks(&self, target: &Target<'_>, declaration: u32, node: u32, hole: &NxIrHole) -> u32 {
+        match target {
+            Target::Element(_) => {
+                let Some(Some(ty)) = self.node_types.get(hole.node as usize) else {
+                    return 0;
+                };
+                let scalar = if hole.kind == VALUE {
+                    match ty {
+                        Type::Seq { item, occ } if occ.may_be_empty && !occ.may_be_many => {
+                            self.is_scalar_item(item)
+                        }
+                        ty => self.is_scalar_item(ty),
+                    }
+                } else {
+                    !matches!(
+                        self.kind(hole.node),
+                        kinds::node::IF
+                            | kinds::node::IF_IS
+                            | kinds::node::FOR
+                            | kinds::node::FOR_RANGE
+                            | kinds::node::ARRAY
+                            | kinds::node::ENV_PROVIDE
+                    ) && self.is_scalar_item(ty)
+                };
+                if scalar {
+                    SCALAR
+                } else {
+                    0
+                }
+            }
+            Target::Declared(_)
+                if hole.kind == VALUE
+                    && hole.field & HANDLER_FIELD == 0
+                    && self.is_alias(declaration, node, hole) =>
+            {
+                ALIAS
+            }
+            Target::Declared(_) => 0,
+        }
+    }
+
+    /// Whether a value of static type `ty`, exactly one, is one scalar: a primitive, a constrained
+    /// primitive, or a case of a union whose cases are all constant.
+    fn is_scalar_item(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Primitive(primitive) => *primitive != Primitive::Never,
+            Type::Constrained { .. } => true,
+            Type::UnionCase(case) => case.origin().is_some_and(|origin| {
+                self.union_cases(origin).is_some_and(|cases| {
+                    cases
+                        .iter()
+                        .any(|known| known.name == case.case.as_str() && known.is_constant)
+                })
+            }),
+            Type::Union(union) => union
+                .origin()
+                .is_some_and(|origin| self.all_constant(origin)),
+            Type::Named(named) => named
+                .origin()
+                .is_some_and(|origin| self.all_constant(origin)),
+            _ => false,
+        }
+    }
+
+    fn all_constant(&self, origin: &DeclaringOrigin) -> bool {
+        self.union_cases(origin)
+            .is_some_and(|cases| cases.iter().all(|case| case.is_constant))
+    }
+
+    /// The cases of the union `origin` names, when it names one the program declares.
+    fn union_cases(
+        &self,
+        origin: &DeclaringOrigin,
+    ) -> Option<&'a [crate::model::CodegenUnionCase]> {
+        let resolver = self.resolver.borrow();
+        let source = resolver.source();
+        let module = source
+            .program
+            .modules
+            .iter()
+            .find(|module| crate::ir::module_identity(module) == origin.module_identity())?;
+        match &module
+            .declarations
+            .iter()
+            .find(|declaration| declaration.reference.definition_id == origin.definition_id())?
+            .kind
+        {
+            CodegenDeclarationKind::Union { cases, .. } => Some(cases.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// Whether value hole `hole` of a component node can alias its prop: the component is
+    /// authored, the hole's node is a bare read of a parameter, prop or state field of the frame,
+    /// or of the item or index of a `for` whose iterable is a read of one or a member path from
+    /// one, and that source's declared type is the prop's declared type.
+    fn is_alias(&self, declaration: u32, component: u32, hole: &NxIrHole) -> bool {
+        let resolver = self.resolver.borrow();
+        let source = resolver.source();
+        let read = self.node(hole.node);
+        if int_at(read, 0) != kinds::node::SLOT {
+            return false;
+        }
+        let Some(prop) = self.prop_type(source, component, hole) else {
+            return false;
+        };
+        let Some(frame) = self.frame_declaration(source, declaration) else {
+            return false;
+        };
+        let slot = int_at(read, 1) as u32;
+        let source_type = match leading_type(frame, slot) {
+            Some(ty) => ty,
+            None => match self.bindings.get(&(declaration, slot)) {
+                Some((_, true)) => {
+                    return matches!(prop, CodegenTypeRef::Primitive { name } if name == "int");
+                }
+                Some((node, false)) => {
+                    let iterable = int_at(self.node(*node), 5) as u32;
+                    let Some(ty) = self.path_type(source, frame, iterable) else {
+                        return false;
+                    };
+                    match ty {
+                        CodegenTypeRef::Seq { item, .. } => item,
+                        ty => ty,
+                    }
+                }
+                None => return false,
+            },
+        };
+        same_type(source_type, prop)
+    }
+
+    /// The declared type of the prop the hole sets, when its component is authored.
+    fn prop_type(
+        &self,
+        source: &CodegenSource<'a>,
+        component: u32,
+        hole: &NxIrHole,
+    ) -> Option<&'a CodegenTypeRef> {
+        let node = self.node(component);
+        let module = source.module_at(u32::try_from(int_at(node, 1)).ok()?)?;
+        let name = self.string(int_at(node, 2));
+        let declaration = module
+            .declarations
+            .iter()
+            .find(|declaration| declaration.reference.name == name)?;
+        match &declaration.kind {
+            CodegenDeclarationKind::Component(component) if !component.is_external => component
+                .props
+                .get(hole.field as usize)
+                .map(|prop| &prop.resolved_ty),
+            _ => None,
+        }
+    }
+
+    /// The module's own declaration that IR declaration `index` is.
+    fn frame_declaration(
+        &self,
+        source: &CodegenSource<'a>,
+        index: u32,
+    ) -> Option<&'a CodegenDeclaration> {
+        let entry = self.artifact.declarations.get(index as usize)?.as_list()?;
+        let name = self.string(int_at(entry, 1));
+        source
+            .module
+            .declarations
+            .iter()
+            .find(|declaration| declaration.reference.name == name)
+    }
+
+    /// The declared type of a read of a parameter, prop or state field of `frame`, or of a member
+    /// path from one through records, each step's base exactly one record.
+    fn path_type(
+        &self,
+        source: &CodegenSource<'a>,
+        frame: &'a CodegenDeclaration,
+        node: u32,
+    ) -> Option<&'a CodegenTypeRef> {
+        let mut members = Vec::new();
+        let mut at = node;
+        let base = loop {
+            let entry = self.node(at);
+            match int_at(entry, 0) {
+                kinds::node::SLOT => break leading_type(frame, int_at(entry, 1) as u32)?,
+                kinds::node::MEMBER => {
+                    members.push(self.string(int_at(entry, 2)));
+                    at = u32::try_from(int_at(entry, 1)).ok()?;
+                }
+                _ => return None,
+            }
+        };
+        let mut ty = base;
+        for member in members.into_iter().rev() {
+            let CodegenTypeRef::Nominal { reference, .. } = ty else {
+                return None;
+            };
+            let declaration = source.declared_in(reference.module_id, &reference.name)?;
+            let CodegenDeclarationKind::Record { fields, .. } = &declaration.kind else {
+                return None;
+            };
+            ty = &fields
+                .iter()
+                .find(|field| field.name == member)?
+                .resolved_ty;
+        }
+        Some(ty)
     }
 
     /// Adds template node `pending` and, in pre-order, the template nodes under it.
@@ -859,6 +1113,13 @@ impl<'a> Extractor<'a> {
                 }
             }
         }
+        for hole in holes.iter_mut() {
+            if !matches!(hole.kind, VALUE | ITEMS) || spread_set.contains(&hole.field) {
+                continue;
+            }
+            hole.extra = self.marks(&target, template.declaration, index, hole);
+            self.marked |= hole.extra != 0;
+        }
         statics.sort_by_key(|entry| (entry.field, entry.position));
         template.nodes.push(NxIrTemplateNode {
             node: index,
@@ -885,5 +1146,72 @@ impl<'a> Extractor<'a> {
             )?;
         }
         Ok(())
+    }
+}
+
+/// The declared type of leading slot `slot` of a function or component frame: a parameter, or a
+/// prop or state field.
+fn leading_type(frame: &CodegenDeclaration, slot: u32) -> Option<&CodegenTypeRef> {
+    let slot = slot as usize;
+    match &frame.kind {
+        CodegenDeclarationKind::Function { params, .. } => {
+            params.get(slot).map(|param| &param.resolved_ty)
+        }
+        CodegenDeclarationKind::Component(component) => component
+            .props
+            .iter()
+            .chain(&component.state)
+            .nth(slot)
+            .map(|field| &field.resolved_ty),
+        _ => None,
+    }
+}
+
+/// Whether two resolved types are one type, as the IR writes them: nominals compared by declaring
+/// module and name, everything else by its operands.
+fn same_type(a: &CodegenTypeRef, b: &CodegenTypeRef) -> bool {
+    match (a, b) {
+        (CodegenTypeRef::Primitive { name: a }, CodegenTypeRef::Primitive { name: b }) => a == b,
+        (
+            CodegenTypeRef::Nominal { reference: a, .. },
+            CodegenTypeRef::Nominal { reference: b, .. },
+        ) => a.module_id == b.module_id && a.name == b.name,
+        (CodegenTypeRef::Seq { item: a, occ: p }, CodegenTypeRef::Seq { item: b, occ: q }) => {
+            p == q && same_type(a, b)
+        }
+        (
+            CodegenTypeRef::Function {
+                params: p,
+                return_type: a,
+            },
+            CodegenTypeRef::Function {
+                params: q,
+                return_type: b,
+            },
+        ) => {
+            same_type(a, b)
+                && p.len() == q.len()
+                && p.iter().zip(q).all(|(p, q)| {
+                    p.name == q.name
+                        && p.is_content == q.is_content
+                        && p.optional == q.optional
+                        && same_type(&p.ty, &q.ty)
+                })
+        }
+        (
+            CodegenTypeRef::AnyFunction { return_type: a },
+            CodegenTypeRef::AnyFunction { return_type: b },
+        ) => same_type(a, b),
+        (
+            CodegenTypeRef::Constrained {
+                base: a,
+                interval: p,
+            },
+            CodegenTypeRef::Constrained {
+                base: b,
+                interval: q,
+            },
+        ) => a == b && p == q,
+        _ => false,
     }
 }

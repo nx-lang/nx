@@ -1,6 +1,6 @@
 module main.nx fingerprint 8341898055363387057
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
+requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1 template-marks-v1
 entrypoints functions [entry first rest swapped tab held sized localized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Frame Nested Tabs Tally Mixed]
 
 component Node abstract external @6:1-6:37
@@ -507,7 +507,7 @@ templates
     <Tab> @254
       title={hole 0: value @251}
       body=<Counter> @253
-        start={hole 1: value @252}
+        start={hole 1: value alias @252}
   template @257 in held
     <Tab> @257
       title={hole 0: value @255}
@@ -549,7 +549,7 @@ templates
       #2=false
   template @314 in Mixed
     <li> @314
-      content[0]={hole 0: items @313}
+      content[0]={hole 0: items scalar @313}
   template @324 in Mixed
     <li> @324
       content[0]="even"
@@ -561,7 +561,7 @@ templates
       n={hole 0: value @341}
   template @346 in Mixed
     <ul> @346
-      class={hole 0: value @306}
+      class={hole 0: value scalar @306}
       content[0]=<li> @308
         content[0]="first"
       content[1]={hole 1: items @315}
@@ -574,7 +574,7 @@ templates
       content[5]=<Button> @344
         label="Shrink"
         onTapped={hole 5: value @343}
-      content[6]={hole 3: items @345}
+      content[6]={hole 3: items scalar @345}
   template @352 in sized
     <@nx/prelude.nx:Range> @352
       #0=0

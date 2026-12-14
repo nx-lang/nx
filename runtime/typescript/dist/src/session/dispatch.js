@@ -10,10 +10,10 @@ import { invokeHandler, isActionHandler, isUpdateRecordFor, propsFrame } from ".
 import { NxFragment, forcing, isFunctionReference, normalizeFields, resolveReference } from "../evaluate.js";
 import { internal } from "./engine.js";
 import { write } from "./flush.js";
-import { CellKind, cellRef, environmentOf, scopeAt } from "./live.js";
+import { CellKind, OWN, atId, creatorAt, atOf, atOwn, cellRef, environmentOf, environmentUnder, isLevel, scopeAt } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
-/** The component instance whose body the computations of `scope` belong to. */
+/** The component instance or the level whose body the computations of `scope` belong to. */
 export function ownerOf(engine, scope) {
     const live = engine.live;
     let at = scope;
@@ -21,16 +21,25 @@ export function ownerOf(engine, scope) {
         if (!live.alive(at)) {
             return undefined;
         }
+        if (at.level !== OWN) {
+            const place = atOf(at.id, at.level);
+            if (at.body) {
+                return place;
+            }
+            const made = live.madeAt(place);
+            at = made === undefined ? undefined : creatorAt(live, place, made);
+            continue;
+        }
         const slot = live.get(at.id);
         switch (slot?.kind) {
             case "component":
                 if (at.body) {
-                    return at.id;
+                    return atOwn(at.id);
                 }
-                at = slot.made?.creator;
+                at = slot.made === undefined ? undefined : creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "instance":
-                at = slot.made.creator;
+                at = creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "row":
                 at = slot.parent === undefined ? undefined : scopeAt(live, slot.parent);
@@ -52,6 +61,15 @@ export function itemOf(engine, scope) {
         if (!live.alive(at)) {
             return undefined;
         }
+        if (at.level !== OWN) {
+            if (at.body) {
+                return undefined;
+            }
+            const place = atOf(at.id, at.level);
+            const made = live.madeAt(place);
+            at = made === undefined ? undefined : creatorAt(live, place, made);
+            continue;
+        }
         const slot = live.get(at.id);
         switch (slot?.kind) {
             case "realized":
@@ -60,10 +78,10 @@ export function itemOf(engine, scope) {
                 if (at.body) {
                     return undefined;
                 }
-                at = slot.made?.creator;
+                at = slot.made === undefined ? undefined : creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "instance":
-                at = slot.made.creator;
+                at = creatorAt(live, atOwn(at.id), slot.made);
                 break;
             case "row":
                 at = slot.parent === undefined ? undefined : scopeAt(live, slot.parent);
@@ -91,7 +109,8 @@ export function runHandler(engine, handler, action, depth, effects) {
     };
     let owned;
     if (owner !== undefined) {
-        const component = live.component(owner) ?? internal("A handler's owner is no component instance.");
+        const component = live.componentAt(owner) ?? internal("A handler's owner is no component instance.");
+        const body = isLevel(owner) ? undefined : live.component(atId(owner))?.body;
         const kind = component.declaration.kind;
         if (kind.tag !== "component") {
             return internal("A component instance names no component.");
@@ -100,12 +119,15 @@ export function runHandler(engine, handler, action, depth, effects) {
         kind.state.forEach((field, index) => {
             state[field.name] = component.state[index]?.value ?? [];
         });
+        // A level's body is the next level or the slot's own part.
         owned = {
             id: owner, declaration: component.declaration, state,
-            environment: component.body === undefined ? [] : environmentOf(live, component.body, false),
+            environment: isLevel(owner)
+                ? environmentUnder(live, owner, atOwn(atId(owner)))
+                : body === undefined ? [] : environmentUnder(live, owner, atOwn(body)),
         };
     }
-    const ownerSlot = owned === undefined ? undefined : live.component(owned.id);
+    const ownerSlot = owned === undefined ? undefined : live.componentAt(owned.id);
     const at = !metered
         ? NO_SITE
         : ownerSlot !== undefined
@@ -121,7 +143,7 @@ export function runHandler(engine, handler, action, depth, effects) {
         // A handler with no owner that a realized item's function body made runs in the environment
         // of the item's position.
         const item = owned !== undefined || scope === undefined ? undefined : itemOf(engine, scope);
-        const environment = owned?.environment ?? (item === undefined ? [] : environmentOf(live, item, false));
+        const environment = owned?.environment ?? (item === undefined ? [] : environmentOf(live, live.outer(item), false));
         results = engine.outside(() => forcing(engine.evaluation, () => engine.inEnvironment(context, handler.body, environment, [], () => invokeHandler(engine.program, handler, action, liveState, engine.evaluation))));
     }
     finally {
@@ -140,7 +162,8 @@ export function runHandler(engine, handler, action, depth, effects) {
         }
         const stateKey = kind.stateRecord === undefined ? undefined : declarationKey(ownerSlot.linked, kind.stateRecord);
         if (stateKey !== undefined && isUpdateRecordFor(result, engine.program, stateKey)) {
-            patch(engine, owned.id, record);
+            // A level holds no state: only an own part is patched.
+            patch(engine, atId(owned.id), record);
             continue;
         }
         const emitted = kind.emits.findIndex((emit) => {
@@ -151,7 +174,7 @@ export function runHandler(engine, handler, action, depth, effects) {
                 return false;
             }
         });
-        const bound = emitted < 0 ? undefined : live.component(owned.id)?.emits[emitted];
+        const bound = emitted < 0 ? undefined : live.componentAt(owned.id)?.emits[emitted];
         if (bound !== undefined) {
             runHandler(engine, bound, record, depth + 1, effects);
         }

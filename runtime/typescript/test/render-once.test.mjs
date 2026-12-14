@@ -378,7 +378,12 @@ for (const name of readdirSync(scriptsRoot).sort()) {
     scripts += 1;
     check(`${name}/${stem}`, () => {
       const script = JSON.parse(readFileSync(join(dir, file), "utf8"));
-      const start = JSON.parse(readFileSync(join(dir, `${stem}.expected.json`), "utf8")).start;
+      const recorded = JSON.parse(readFileSync(join(dir, `${stem}.expected.json`), "utf8")).start;
+      // A script's start failure is recorded as its code and limit, which a render-once failure writes as one text.
+      const failed = recorded.failure;
+      const start = failed === undefined || typeof failed === "string"
+        ? recorded
+        : { ...recorded, failure: failed.limit === undefined ? failed.code : `${failed.code}:${failed.limit}` };
       const program = link(loadProgram(script.program), script.module);
       const options = { ...script.options };
       delete options.maxStackBytes;

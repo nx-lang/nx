@@ -16,3 +16,5 @@ component <Panel /> = {
   state { taps:int = 0 }
   <Tap count={taps} onTapped=<State.Update taps={taps + 1} /> />
 }
+// A prop given a parameter of the prop's own declared type, from the other module: an alias.
+let badge(u:User) = <Badge who={u} />

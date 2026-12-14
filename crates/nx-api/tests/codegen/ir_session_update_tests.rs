@@ -725,8 +725,9 @@ fn a_components_props_run_hole_by_hole() {
     assert!(run.text().contains("t0 0 t0! plain"), "{}", run.text());
     assert!(run.text().contains("s0 0 s0! plain"));
     // `b` changes: of the first card's holes its count and its loop run, and neither its title nor
-    // the default that reads it, and nothing of the second card's does. The loop is three runs
-    // with its one row, and the card's body runs its label and its content.
+    // the default that reads it, and nothing of the second card's does. The loop is its run and
+    // its one row's iteration, the row's label being held at the row with no run of its own, and
+    // the card's body runs its label and its content.
     run.tap_and_flush(1);
     let count = run.session.fuel_spent();
     assert!(run.text().contains("t0 1 t0! plain"));
@@ -747,7 +748,7 @@ fn a_components_props_run_hole_by_hole() {
     // The card's handler runs against the page.
     run.tap_and_flush(3);
     assert!(run.text().contains("t0 0 t0! plain"), "{}", run.text());
-    assert_eq!((count, title), (7, 8));
+    assert_eq!((count, title), (6, 8));
 }
 
 #[test]

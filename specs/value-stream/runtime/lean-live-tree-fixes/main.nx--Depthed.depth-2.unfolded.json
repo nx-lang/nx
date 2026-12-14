@@ -1,0 +1,43 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "foldBounds": {
+      "levels": 0
+    },
+    "maxInstanceDepth": 2
+  },
+  "program": "lean-live-tree-fixes",
+  "root": "Depthed",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

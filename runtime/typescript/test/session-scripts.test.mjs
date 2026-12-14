@@ -101,7 +101,7 @@ function outcomesOf(script) {
   mirror.apply(session.firstBatch);
   const realized = [];
   for (const step of script.steps) {
-    const kind = Object.keys(step).find((name) => name !== "epoch");
+    const kind = Object.keys(step).find((name) => name !== "epoch" && name !== "census");
     if (cut.includes(kind)) {
       break;
     }

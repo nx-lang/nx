@@ -459,11 +459,22 @@ fn check_render_once(
         .map_err(|error| format!("{}: {error}; run with NX_UPDATE_CORPUS=1", path.display()))?;
     let mut recorded: serde_json::Value =
         serde_json::from_str(&recorded).map_err(|error| format!("{}: {error}", path.display()))?;
-    if !cfg!(feature = "metered") {
-        for entry in recorded.as_object_mut().into_iter().flatten() {
+    let mut found = found;
+    // A change of the counting rule leaves everything but the counts as it was.
+    let without_counts = std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some();
+    for record in [&mut recorded, &mut found] {
+        for entry in record.as_object_mut().into_iter().flatten() {
             if let Some(entry) = entry.1.as_object_mut() {
-                entry.remove("meter");
+                if !cfg!(feature = "metered") || without_counts {
+                    entry.remove("meter");
+                }
+                if without_counts {
+                    entry.remove("fuel");
+                }
             }
+        }
+        if !without_counts {
+            break;
         }
     }
     if pretty(&recorded) != pretty(&found) {

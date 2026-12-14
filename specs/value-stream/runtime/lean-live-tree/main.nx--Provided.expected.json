@@ -1,0 +1,377 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 8,
+    "liveItems": 5,
+    "liveNodes": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 174,
+          "ops": 3
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 33
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 33
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 247
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Provided"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Relabel"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "seen "
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Look"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Provided"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 5,
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 34
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Relabel"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen first"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Provided"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 5,
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 18,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 33
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 247
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Relabel"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen first"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Provided"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 5,
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 34
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Relabel"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "seen first!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Look"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,279 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 53,
+    "liveItems": 33,
+    "liveNodes": 15,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 301,
+          "ops": 10
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 86
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 79
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 81
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 82
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 83
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 86
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 86
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "JoinEnd"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "JoinTop"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SplitEnd"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SplitMid"
+        },
+        {
+          "component": 3,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SplitTop"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Splitting"
+        },
+        {
+          "call": 1,
+          "iteration": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "make"
+        }
+      ]
+    },
+    "value": {
+      "element": "table",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "element": "tr",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "label": {
+                              "string": "Next"
+                            },
+                            "onTapped": {
+                              "action": "Command.Tapped",
+                              "handler": 0,
+                              "side": 0
+                            }
+                          },
+                          "record": "Command"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "2"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "text": {
+                              "string": "joined 1"
+                            }
+                          },
+                          "record": "Label"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "tr",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "3"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "text": {
+                              "string": "joined 2"
+                            }
+                          },
+                          "record": "Label"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "tr",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "int": "4"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "td",
+                      "fields": {
+                        "content": {
+                          "fields": {
+                            "text": {
+                              "string": "joined 3"
+                            }
+                          },
+                          "record": "Label"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": []
+}

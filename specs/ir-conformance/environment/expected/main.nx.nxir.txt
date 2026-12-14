@@ -1,6 +1,6 @@
 module main.nx fingerprint 1380572326154553818
 links design.nx version "" fingerprint 9671487728751124515
-requires environment-v1 environment-v2 environment-v4
+requires environment-v1 environment-v2 environment-v4 template-marks-v1
 entrypoints functions [readDefault readProvided readPath readBundle colors mode provideExpr nestedPath readsOutside cascade markup stacked bundle hosted inContent prose] components [Badge Stack]
 
 record Size @3:1-3:37
@@ -121,10 +121,10 @@ templates
       #1={hole 0: value @7}
   template @11 in Badge
     <span> @11
-      text={hole 0: value @10}
+      text={hole 0: value scalar @10}
   template @36 in markup
     <span> @36
-      mode={hole 0: value @35}
+      mode={hole 0: value scalar @35}
   template @38 in markup
     <div> @38
       content[0]=<Badge> @34
@@ -136,7 +136,7 @@ templates
       Children[0]=<Badge> @47
   template @53 in inContent
     <span> @53
-      mode={hole 0: value @52}
+      mode={hole 0: value scalar @52}
   template @56 in inContent
     <Stack> @56
       Children[0]=<Badge> @50

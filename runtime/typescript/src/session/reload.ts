@@ -22,7 +22,7 @@ import { isActionHandler } from "../lifecycle.js";
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Engine } from "./engine.js";
 import { Ordinals, enclosingInstance, writtenReloadPath, type ReloadPath, type ReloadState, type ReloadStep } from "./identity.js";
-import type { Id } from "./live.js";
+import type { At } from "./live.js";
 
 /** How `reload` treats component state. */
 export interface NxReloadOptions {
@@ -379,7 +379,7 @@ export class Build {
   readonly #seeds = new Map<string, Seed>();
   /** The paths of the old tree's instances, in tree order. */
   readonly #order: ReloadPath[] = [];
-  readonly #placed = new Map<Id, Placed>();
+  readonly #placed = new Map<At, Placed>();
   readonly #root = new Ordinals();
   readonly #changed: NxReloadEntry[] = [];
   readonly #below: NxReloadEntry[] = [];
@@ -413,13 +413,13 @@ export class Build {
   }
 
   /**
-   * The state component instance `id` starts with: the old tree's instance's at its reload path
+   * The state component instance or level `id` starts with: the old tree's instance's at its reload path
    * when its declaration is unchanged, its values fit the new program and no instance above it
    * started over, and `initial` otherwise. Throws when a kept value cannot be checked against its
    * new type for another reason than the type refusing it, as when the check reaches a limit.
    */
-  stateOf(engine: Engine, id: Id, initial: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] {
-    const slot = engine.live.component(id);
+  stateOf(engine: Engine, id: At, initial: readonly NxCanonicalValue[]): readonly NxCanonicalValue[] {
+    const slot = engine.live.componentAt(id);
     if (slot === undefined || slot.declaration.kind.tag !== "component") {
       return initial;
     }

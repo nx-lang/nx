@@ -1,0 +1,19 @@
+{
+  "main.nx::Cards": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 2515, "end": 2629},
+      {"path": "/content/0", "module": "main.nx", "start": 2525, "end": 2587},
+      {"path": "/content/1", "module": "main.nx", "start": 2592, "end": 2620}
+    ]
+  },
+  "main.nx::Changing": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 2895, "end": 3044},
+      {"path": "/content/0", "module": "main.nx", "start": 2905, "end": 2965},
+      {"path": "/content/1", "module": "main.nx", "start": 2970, "end": 3000},
+      {"path": "/content/2", "module": "main.nx", "start": 3005, "end": 3035}
+    ]
+  }
+}

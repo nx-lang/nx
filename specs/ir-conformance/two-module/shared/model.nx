@@ -6,3 +6,6 @@ export let answer(): int = { 42 }
 export external component <Card Title:string Theme:Theme = {Theme.light} />
 export let makeUser(id:int, name:string): User = <User id={id} name={name} />
 export abstract external component <Control emits { Tapped { } } />
+// A stateless component a template in the other module places, passing it a `User` read straight
+// through, so linking confirms an alias mark across the two images.
+export component <Badge who:User /> = { <b>{who.name}</b> }

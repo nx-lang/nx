@@ -1,0 +1,152 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Rows",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Cards",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Changing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Stamped",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Provided",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Spread",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Shown",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Spelled",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Forwarded",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "KeptAround",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Chained",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Framing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Stepping",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Switching",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Listing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Shapes",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Recorded",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "ProvidedFold",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Carrying",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Reshaping",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Realizing",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "InData",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Positions",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Boxed",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Exchanged",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Cardlists",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Selecting",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Cell2",
+      "props": {
+        "v": 7
+      },
+      "batches": []
+    }
+  ]
+}

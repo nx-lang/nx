@@ -121,6 +121,14 @@ export class Meter {
     return saved;
   }
 
+  /**
+   * The sites of what was counted since {@link saveCounts} gave `saved`, as {@link report} gives
+   * them: what a call that failed charged before it failed. The guarded build has none.
+   */
+  sitesSince(saved: unknown, names: SiteNames): NxMeterSite[] {
+    return metered ? sitesSince(this.#counts!, saved as Counts, names) : [];
+  }
+
   /** Puts back the counts {@link saveCounts} gave: a call that failed counted nothing. */
   restoreCounts(saved: unknown): void {
     if (metered) {
@@ -243,6 +251,18 @@ function count(counts: Counts, at: Site, event: MeterEvent): void {
   } else {
     held.count += 1;
   }
+}
+
+/** The sites of what `counts` counted past `before`. */
+function sitesSince(counts: Counts, before: Counts, names: SiteNames): NxMeterSite[] {
+  const since: Counts = new Map();
+  for (const [key, held] of counts) {
+    const count = held.count - (before.get(key)?.count ?? 0);
+    if (count > 0) {
+      since.set(key, { site: held.site, event: held.event, count });
+    }
+  }
+  return reportOf(since, names, 0, 0).sites ?? [];
 }
 
 function reportOf(counts: Counts, names: SiteNames, ops: number, cells: number): NxMeterReport {

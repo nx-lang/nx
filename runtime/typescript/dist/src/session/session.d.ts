@@ -11,7 +11,10 @@
  */
 import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
-import type { NxMeterReport } from "./meter.js";
+import { setFoldBounds } from "./engine.js";
+import { setDeferral } from "./flush.js";
+import { type Census } from "./live.js";
+import type { NxMeterReport, NxMeterSite } from "./meter.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
 import { type NxSink } from "./sink.js";
 /** The limits of a session, with the Rust runtime's names and defaults. */
@@ -173,7 +176,33 @@ export declare const sessionInternals: {
     clone: <R>(session: NxSession<R>) => NxSession<R>;
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits) => void;
     liveItems: (session: NxSession<unknown>) => number;
+    census: (session: NxSession<unknown>) => Census;
+    /** How many runs the session's engine deferred and charged with none made (part C3). */
+    deferredRuns: (session: NxSession<unknown>) => number;
+    /**
+     * The fuel and the meter sites the session's last run that failed charged before it failed,
+     * which the session itself reports nothing of; `undefined` when none failed since the last
+     * take. Test-only, as Rust's `Session::take_failed_call` (review RF89).
+     */
+    takeFailedCall: (session: NxSession<unknown>) => {
+        fuel: number;
+        sites: NxMeterSite[];
+    } | undefined;
     identity: (session: NxSession<unknown>) => NxSessionIdentity;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;
+    shortcutCheck: {
+        on: boolean;
+        fragments: number;
+        props: number;
+        propsNormalized: number;
+        kept: number;
+        keptPlaced: number;
+        keptForgot: number;
+        keptData: number;
+    };
+    /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
+    setFoldBounds: typeof setFoldBounds;
+    /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
+    setDeferral: typeof setDeferral;
 } | undefined;

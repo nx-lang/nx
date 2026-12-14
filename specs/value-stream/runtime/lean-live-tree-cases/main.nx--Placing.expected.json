@@ -1,0 +1,768 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 39,
+    "liveItems": 26,
+    "liveNodes": 13,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 325,
+          "ops": 11
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 5,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 36
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 41
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 42
+        },
+        {
+          "hole": 0,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 36
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 41
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 42
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 42
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 42
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 42
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 260
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 263
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 281
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 284
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 287
+        },
+        {
+          "component": 5,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Moded"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "ModedChain"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Placing"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Through"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Mode"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Next"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "mode plain"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "mode a"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "element": "section",
+              "fields": {
+                "content": {
+                  "fields": {
+                    "text": {
+                      "string": "mode a?"
+                    }
+                  },
+                  "record": "Label"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "p",
+              "fields": {
+                "content": {
+                  "fields": {
+                    "text": {
+                      "string": "mode plain"
+                    }
+                  },
+                  "record": "Label"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "fields": {
+                    "text": {
+                      "string": "n 0"
+                    }
+                  },
+                  "record": "Label"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "fields": {
+                    "text": {
+                      "string": "mode through"
+                    }
+                  },
+                  "record": "Label"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Placing"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 26,
+      "liveNodes": 13,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 28,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 34
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 281
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 284
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 287
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "mode plain"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "mode a!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "section",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode a!?"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode plain"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "n 0"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode through"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Placing"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 26,
+      "liveNodes": 13,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 28,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 36
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "mode plain"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "mode a!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "section",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode a!?"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode plain"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "n 1"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode through"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Placing"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Placing"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 6,
+      "liveItems": 26,
+      "liveNodes": 13,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 40,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 34
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 36
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 281
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 284
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 287
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Mode"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "mode plain"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "mode a!!"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "element": "section",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode a!!?"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode plain"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "n 2"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "text": {
+                        "string": "mode through"
+                      }
+                    },
+                    "record": "Label"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

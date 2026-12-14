@@ -1,6 +1,6 @@
 {
   "main.nx::content#false": {
-    "fuel": 3,
+    "fuel": 2,
     "meter": {
       "flushes": [
         {
@@ -21,12 +21,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 4
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 87
         }
       ]
     },
@@ -43,7 +37,7 @@
     }
   },
   "main.nx::content#true": {
-    "fuel": 3,
+    "fuel": 2,
     "meter": {
       "flushes": [
         {
@@ -64,12 +58,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 4
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 87
         }
       ]
     },
@@ -89,7 +77,7 @@
     }
   },
   "main.nx::numeric#0": {
-    "fuel": 3,
+    "fuel": 2,
     "meter": {
       "flushes": [
         {
@@ -110,12 +98,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 5
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 95
         }
       ]
     },
@@ -130,7 +112,7 @@
     }
   },
   "main.nx::numeric#2": {
-    "fuel": 3,
+    "fuel": 2,
     "meter": {
       "flushes": [
         {
@@ -151,12 +133,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 5
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 95
         }
       ]
     },
@@ -290,7 +266,7 @@
     }
   },
   "main.nx::root": {
-    "fuel": 10,
+    "fuel": 9,
     "meter": {
       "flushes": [
         {
@@ -344,12 +320,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 46
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 74
         },
         {
           "call": 1,
@@ -427,7 +397,7 @@
     }
   },
   "main.nx::sequenceComponent": {
-    "fuel": 3,
+    "fuel": 2,
     "meter": {
       "flushes": [
         {
@@ -448,12 +418,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 11
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 183
         }
       ]
     },

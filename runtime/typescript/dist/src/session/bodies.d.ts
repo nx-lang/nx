@@ -50,6 +50,14 @@ export type Body = Common & (
  | {
     readonly what: "content";
 }
+/**
+ * The value of a value entry's node, evaluated as ordinary evaluation evaluates it, with the
+ * branch each `if` and `ifIs` on the way to the value takes pushed on `branches`.
+ */
+ | {
+    readonly what: "entry";
+    readonly branches: number[];
+}
 /** A default hole: the declared default of `field`, or the field as the whole `construction` gives it. */
  | {
     readonly what: "default";

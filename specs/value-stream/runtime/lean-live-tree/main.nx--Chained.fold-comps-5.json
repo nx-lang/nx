@@ -1,0 +1,33 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "foldBounds": {
+      "levelComputations": 5
+    }
+  },
+  "program": "lean-live-tree",
+  "root": "Chained",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "folded": 1,
+        "placements": 1,
+        "slots": 7
+      },
+      "flush": true
+    }
+  ]
+}

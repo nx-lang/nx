@@ -7,7 +7,8 @@ the TypeScript runtime's tests and the Rust runtime's tests each evaluate them, 
 refuse every truncation of them and every cell overwrite of the small ones; another runtime starts
 here. Together the programs cover every node, type,
 constant and declaration kind of the schema, every binary operator and intrinsic, a program
-spanning two images, derived declarations, a snippet compiled against an implicitly imported
+spanning two images (one template of which places a component of the other with an alias prop
+linking confirms), derived declarations, a snippet compiled against an implicitly imported
 catalog, a document that is a single trailing element, components that bind action handlers,
 `held-records`, a component that holds records it built in its state and renders one, whose origins
 must survive every dispatch and which takes a record from the host in an action (the program
@@ -99,6 +100,18 @@ realized rows (`Listed`); and a new program fails to render (`Broken`) or refuse
 argument (`Sized`), an old program whose pending input fails (`Fixed`), and state of a type that
 names itself, which grows as deep as a test needs (`Nested`). Their session scripts and the
 runtime's reload tests drive them.
+
+`leaf-listed-body` holds a leaf whose one item is replaced by `Items`, a placement whose body is a
+`for` block, with one row and with two: the content comes in as a prop, so the hole is a leaf, beside
+a static sibling (`Picked`), as an element's only child and among an external component's children,
+with an `if` block beside a static sibling for contrast (`Shapes`). Its session scripts drive it.
+
+`lean-live-tree-cases` holds the cases the fold of stateless placements is most exposed in (one
+root each, see `specs/value-stream/README.md`): chains of levels in keyed rows, deferral within a
+slot, failures inside a level, one declaration folded in two namespaces and at several places, a
+leaf in a list sink whose item changes kind, descriptors in data, and chains that
+`lean-live-tree-cases.v2` splits and joins by giving a middle level state and taking a stateful
+end's away. Their session scripts drive them.
 
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,

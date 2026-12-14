@@ -1,6 +1,6 @@
 {
   "main.nx::fourRows": {
-    "fuel": 50,
+    "fuel": 44,
     "meter": {
       "flushes": [
         {
@@ -82,25 +82,7 @@
           "holeRun": 4,
           "kind": "node",
           "module": "main.nx",
-          "node": 29
-        },
-        {
-          "holeRun": 4,
-          "kind": "node",
-          "module": "main.nx",
           "node": 110
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 114
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 116
         },
         {
           "component": 1,

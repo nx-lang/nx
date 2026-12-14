@@ -1,0 +1,54 @@
+{
+  "arguments": {},
+  "census": {
+    "folded": 2,
+    "placements": 1
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {
+    "foldBounds": {
+      "levelCells": 2
+    }
+  },
+  "program": "lean-live-tree-fixes",
+  "root": "Capped",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "folded": 2,
+        "placements": 1
+      },
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Command.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "census": {
+        "folded": 2,
+        "placements": 1
+      },
+      "flush": true
+    }
+  ]
+}

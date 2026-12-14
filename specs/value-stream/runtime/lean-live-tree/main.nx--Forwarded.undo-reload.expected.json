@@ -1,0 +1,1231 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 21,
+    "liveItems": 17,
+    "liveNodes": 7,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 261,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 44
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 47
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 44
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 44
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 44
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 47
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 47
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 49
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Forward"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Forwarded"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "RowLabel"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Tag"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Wrap"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Label"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Tone"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Next"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "element": "p",
+              "fields": {
+                "class": {
+                  "string": "cool"
+                },
+                "content": {
+                  "list": [
+                    {
+                      "string": ""
+                    },
+                    {
+                      "int": "7"
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 1"
+                },
+                "onTapped": {
+                  "action": "Command.Tapped",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Command"
+            },
+            {
+              "element": "p",
+              "fields": {
+                "class": {
+                  "string": "cool"
+                },
+                "content": {
+                  "string": "seen 0"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forwarded"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 17,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Label"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "cool"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "!"
+                      },
+                      {
+                        "int": "7"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "cool"
+                  },
+                  "content": {
+                    "string": "seen 0"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forwarded"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 21,
+      "liveItems": 17,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 261,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 49
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forward"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forwarded"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowLabel"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tag"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Wrap"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [],
+        "unmatched": []
+      },
+      "undone": true,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Label"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "!"
+                      },
+                      {
+                        "int": "7"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "string": "seen 0"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "discarded": [],
+      "meter": {
+        "flushes": [],
+        "sites": []
+      },
+      "nextDispatchSequence": 2
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forwarded"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowLabel"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Wrap"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 17,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 33,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Label"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "!"
+                      },
+                      {
+                        "int": "7"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "string": "seen 1"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 21,
+      "liveItems": 17,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 261,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 44
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 49
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forward"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forwarded"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowLabel"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tag"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Wrap"
+          }
+        ]
+      },
+      "nextDispatchSequence": 0,
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [],
+        "unmatched": []
+      },
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Label"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "!"
+                      },
+                      {
+                        "int": "7"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "string": "seen 1"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Forwarded"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 17,
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 27,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 47
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 47
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Label"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Next"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "string": "!"
+                      },
+                      {
+                        "int": "7"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 2"
+                  },
+                  "onTapped": {
+                    "action": "Command.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Command"
+              },
+              {
+                "element": "p",
+                "fields": {
+                  "class": {
+                    "string": "warm"
+                  },
+                  "content": {
+                    "string": "seen 1"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

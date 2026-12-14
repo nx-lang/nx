@@ -1,0 +1,106 @@
+{
+  "main.nx::Picked": {
+    "batches": [],
+    "initial": {
+      "$type": "section",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "None",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "One",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Two",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Slot",
+          "content": {
+            "$type": "b",
+            "content": "none"
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::Shapes": {
+    "batches": [],
+    "initial": {
+      "$type": "section",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "None",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "One",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Two",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Only",
+          "content": {
+            "$type": "b",
+            "content": "none"
+          }
+        },
+        {
+          "$type": "Kids",
+          "content": {
+            "$type": "b",
+            "content": "none"
+          }
+        },
+        {
+          "$type": "div",
+          "content": [
+            {
+              "$type": "p",
+              "content": "head"
+            },
+            {
+              "$type": "b",
+              "content": "none"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

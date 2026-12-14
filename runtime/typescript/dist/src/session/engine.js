@@ -17,7 +17,7 @@ import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../im
 import { isActionHandler } from "../lifecycle.js";
 import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, } from "./live.js";
+import { BODY, CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, cellRef, environmentOf, environmentUnder, isLevel, levelAt, levelCount, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { INEXACT, exactCondition, exactRead } from "./static-reads.js";
@@ -25,6 +25,66 @@ import { Journaled, compSlot } from "./journal.js";
 import { computationUser } from "./kept.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 const TEMPLATES = "nx-ir-templates";
+/** The marks of a value or items hole's `extra` cell (`templates.ts`): bit 0 *scalar*, bit 1 *alias*. */
+const SCALAR = 1;
+const ALIAS = 2;
+/**
+ * The check of the values the engine makes with no run, against the run (`Engine.checked`), and
+ * how often {@link Engine.heldFragment} took its branch under kept results: in the metered build,
+ * for the package's tests, which turn `on` and read the counts. Process-wide.
+ */
+export const shortcutCheck = metered ? {
+    /** Whether each value made with no run is made again by the run and compared. */
+    on: false,
+    /** Held fragments and exact props compared. */
+    fragments: 0,
+    props: 0,
+    /** Exact props whose value normalizing to the prop's type made another value than the one read. */
+    propsNormalized: 0,
+    /** Held fragments made while kept results stood: of markup under `$env` entries, forgetting them, of data. */
+    kept: 0,
+    keptPlaced: 0,
+    keptForgot: 0,
+    keptData: 0,
+} : undefined;
+/**
+ * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
+ * object or primitive (`Object.is`), or lists or objects of one prototype whose own fields do. In
+ * the metered build alone, as {@link shortcutCheck}.
+ */
+const differenceOf = metered ? function differenceOf(a, b, path) {
+    if (Object.is(a, b)) {
+        return undefined;
+    }
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+        return path;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+            return `${path}.length`;
+        }
+        for (let index = 0; index < a.length; index += 1) {
+            const found = differenceOf(a[index], b[index], `${path}[${index}]`);
+            if (found !== undefined) {
+                return found;
+            }
+        }
+        return undefined;
+    }
+    if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) {
+        return `${path} (kind)`;
+    }
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+        const found = differenceOf(a[key], b[key], `${path}.${key}`);
+        if (found !== undefined) {
+            return found;
+        }
+    }
+    return undefined;
+} : undefined;
+/** The namespace contexts a node derives in: {@link Engine.streamOf} keeps its streams by node and context. */
+const NAMESPACES = Object.keys(Namespace).length;
 const NO_READS = { cells: [], inputs: [], overridden: false, captured: false };
 const NO_ORIGINS = [];
 export function internal(message) {
@@ -180,6 +240,7 @@ function streamInfo(linked, schema, ir, template) {
         const at = made?.fields.findIndex((declared) => declared.name === field.name) ?? -1;
         const declared = made === undefined || at < 0 ? undefined : { ...made, field: at };
         let src;
+        let scalar = false;
         const source = hole.source;
         if (source.kind === "hole") {
             const found = ir.holes[source.hole] ?? broken();
@@ -191,6 +252,7 @@ function streamInfo(linked, schema, ir, template) {
                 src = { kind: "plain", plain: plain.length - 1, at: 0 };
             }
             else {
+                scalar = (found.extra & SCALAR) !== 0 && (found.kind === IrHoleKind.value || found.kind === IrHoleKind.items) && found.node !== NX_IR_NONE;
                 src = { kind: "block", hole: source.hole, node: found.node };
             }
         }
@@ -253,6 +315,7 @@ function streamInfo(linked, schema, ir, template) {
             list: hole.position !== undefined && hole.kind === StreamHoleKind.items ? listOf(lists, hole.tnode, hole.field, hole.position) : undefined,
             field: declared,
             src,
+            scalar,
         });
     }
     const first = template.holes.map((hole) => firstHole(hole.source, ir));
@@ -437,11 +500,40 @@ function capturesAround(linked, node) {
     return false;
 }
 /**
+ * Whether a level whose chain has taken `taken` level cells before it, and whose `Made` captures
+ * `captures` slots, fits the cell bound with the `props` its declaration and the declarations after
+ * it declare: what the chain's level cells can still number (review RF86). Level 0 has taken none;
+ * a later level counts what the levels before it took, captures included, so a later level whose
+ * fragment a run made, which keeps its captures as level cells, is counted as level 0's are. Rust's
+ * `FoldBounds::cells_fit` is this test.
+ */
+export function cellsFit(bounds, taken, captures, props) {
+    return taken + captures + props <= bounds.cells;
+}
+/** The bounds of every build. */
+export const FOLD_BOUNDS = { levels: 0xff, cells: 0x10000, comps: LEVEL };
+/** The bounds a test lowered for the sessions it starts from here on (`foldBounds`); `undefined` for none. */
+let loweredBounds;
+/**
+ * Lowers the fold bounds of the sessions started from here on, each one given, the others as in
+ * every build; `undefined` puts them back. Only the session scripts' `foldBounds` reach it, through
+ * the metered build's `$session`: no option of a session sets it.
+ */
+export function setFoldBounds(bounds) {
+    loweredBounds = bounds === undefined
+        ? undefined
+        : { levels: bounds.levels ?? FOLD_BOUNDS.levels, cells: bounds.cells ?? FOLD_BOUNDS.cells, comps: bounds.comps ?? FOLD_BOUNDS.comps };
+}
+/**
  * What the engine reads of a program whatever it renders: its modules in link order, its schema,
  * the class of every node and every template derived in the HTML namespace.
  */
 export class Statics {
     program;
+    /** Whether each component declaration folds (D10), found when it is first placed from a fragment. */
+    #folds = new Map();
+    /** What the levels of each component declaration share, by namespace. */
+    #levelInfos = new Map();
     order;
     linked;
     schema;
@@ -561,6 +653,97 @@ export class Statics {
             known.set(node, exactCondition(linked, node));
         }
         return known.get(node);
+    }
+    /** What every level of component declaration `declaration` of `linked` at namespace `ns` shares (D10). */
+    levelInfo(linked, declaration, ns) {
+        let known = this.#levelInfos.get(declaration);
+        if (known === undefined) {
+            known = [];
+            this.#levelInfos.set(declaration, known);
+        }
+        let found = known[ns];
+        if (found === undefined) {
+            const kind = declaration.kind;
+            found = { linked, module: this.index(linked), declaration, ns, props: kind.tag === "component" ? kind.props.length : 0, body: undefined };
+            known[ns] = found;
+        }
+        return found;
+    }
+    /**
+     * The fold of component declaration `declaration` of `linked`, or `undefined` when its
+     * placements keep their slots (D10, *Which placements fold*): its walk follows each body held
+     * directly that constructs a stateless authored component with a body, and meets a declaration
+     * already on the walk, or ends at an own part that takes {@link LEVEL} computations or more.
+     */
+    fold(linked, declaration) {
+        let found = this.#folds.get(declaration);
+        if (found === undefined) {
+            found = this.#walkFold(linked, declaration) ?? null;
+            this.#folds.set(declaration, found);
+        }
+        return found ?? undefined;
+    }
+    #walkFold(linked, declaration) {
+        const seen = new Set();
+        let levels = 0;
+        let props = 0;
+        let comps = 0;
+        let at = linked;
+        let decl = declaration;
+        for (;;) {
+            if (seen.has(decl)) {
+                return undefined;
+            }
+            seen.add(decl);
+            const kind = decl.kind;
+            // Only a component that declares no state folds.
+            if (kind.tag !== "component" || kind.state.length > 0) {
+                return undefined;
+            }
+            levels += 1;
+            props += kind.props.length;
+            if (kind.body < 0) {
+                return undefined;
+            }
+            const step = this.#foldStep(at, kind.body);
+            if (!step.next) {
+                return step.comps < LEVEL ? { levels, props, comps } : undefined;
+            }
+            comps += step.comps;
+            at = step.linked;
+            decl = step.declaration;
+        }
+    }
+    /** Where a component's body node `body` of `linked` leads the fold walk. */
+    #foldStep(linked, body) {
+        const module = this.index(linked);
+        const table = this.#classes[module];
+        const image = linked.module.artifact;
+        const entry = image.entry("nodes", body);
+        if (table.kind[body] !== Class.lazy) {
+            // A block: its one computation, or one more for each override of a provide.
+            return { next: false, comps: entry[0] === nodeKinds.envProvide ? provideCells(entry).overrides.length + 1 : 1 };
+        }
+        const template = table.template[body];
+        const tnode = table.tnode[body];
+        const ir = this.template(module, template);
+        const holes = ir === undefined ? 0 : ir.holes.length;
+        const levelComps = (ir?.nodes[tnode]?.holeCount ?? 0) + 2;
+        const authored = this.streams.get(streamKey(module, template, tnode, Namespace.html)) === "component";
+        if (entry[0] !== nodeKinds.component || !authored) {
+            // A template instance: its plain computations and value entries, at most two for each hole, and its held record.
+            return { next: false, comps: holes * 2 + 1 };
+        }
+        const target = linked.slots[entry[1]];
+        const found = target?.module.declarationsByName.get(image.string(entry[2]));
+        if (target === undefined || found === undefined) {
+            return { next: false, comps: 0 };
+        }
+        const kind = found.kind;
+        if (kind.tag === "component" && kind.body >= 0 && !kind.isAbstract) {
+            return kind.state.length === 0 ? { next: true, linked: target, declaration: found, comps: levelComps } : { next: false, comps: levelComps };
+        }
+        return { next: false, comps: 0 };
     }
     slots(linked, node) {
         let known = this.#slots.get(linked);
@@ -775,8 +958,45 @@ export class Engine {
     #around = EMPTY;
     #lastLinked;
     #lastTable;
-    /** How many exact reads answered (`exact` below), which the metered build alone counts, for the package's tests. */
+    /**
+     * How many holes and conditions answered as exact reads (`exact` below, an exact prop among
+     * them), which the metered build alone counts, for the package's tests.
+     */
     exactReads = 0;
+    /** How many held constructions' fragments were made with no run ({@link heldFragment}), counted as {@link exactReads} is. */
+    heldFragments = 0;
+    /** How many runs a write deferred and a flush charged with none made (`chargeDeferred`), counted as {@link exactReads} is. */
+    deferredRuns = 0;
+    /**
+     * The construction being placed to be held directly at a block position: its parent and what the
+     * slot made for it keeps, which the first slot made under the parent takes (`place.ts`, `adopt`).
+     */
+    holding = undefined;
+    /** The held records {@link shareHeld} gave last, by a round of four: most positions of one list are alike. */
+    #sharedHeld = [undefined, undefined, undefined, undefined];
+    #sharedNext = 0;
+    /**
+     * A held record with no fragment (D10) alike in every field to `held`: one given before, which is
+     * shared, since a record is replaced whole and never changed; or `held`, kept to share from here.
+     * So the positions of the rows of one list, which read nothing and keep no fragment, hold one record.
+     */
+    shareHeld(held) {
+        const shared = this.#sharedHeld;
+        for (let index = 0; index < shared.length; index += 1) {
+            const found = shared[index];
+            if (found !== undefined && found.comp === held.comp && found.value === held.value && found.ctx === held.ctx && found.listed === held.listed
+                && found.within === held.within && found.linked === held.linked && found.declaration === held.declaration) {
+                return found;
+            }
+        }
+        shared[this.#sharedNext] = held;
+        this.#sharedNext = (this.#sharedNext + 1) & 3;
+        return held;
+    }
+    /** The per-slot bounds a chain of levels is held to (D10, *References to a level*): those of every build, or what a test lowered them to. */
+    get foldBounds() {
+        return loweredBounds ?? FOLD_BOUNDS;
+    }
     /** Whether the flush under way makes every run a write deferred, as a flush that failed is run again (`flush.ts`). */
     runDeferred = false;
     /** Whether a write has deferred a run since the session last cleared this: a call that fails after is run again. */
@@ -1119,13 +1339,17 @@ export class Engine {
         const live = this.live;
         const id = compSlot(at);
         const slot = live.get(id);
+        const place = live.compPlace(at);
         let found;
-        if (slot?.kind === "block") {
-            found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
+        if (isLevel(place) || slot?.kind === "instance" || slot?.kind === "component") {
+            // A held position's own computation stands where the leaf it replaces stood: above the
+            // position, not inside what it holds, as it runs and as `Live.sources` walks it.
+            const made = live.madeAt(place);
+            const own = live.heldCompAt(place) !== at;
+            found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own };
         }
-        else if (slot?.kind === "instance" || slot?.kind === "component") {
-            const made = slot.made;
-            found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own: true };
+        else if (slot?.kind === "block") {
+            found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
         }
         if (found === undefined) {
             return false;
@@ -1134,13 +1358,13 @@ export class Engine {
         const context = {
             program: this.program, linked: found.linked, declaration: found.declaration, frame: [], evaluation, depth: 0,
         };
-        const environment = environmentOf(live, id, found.own);
-        const around = aroundOf(live, id, found.own);
+        const environment = environmentOf(live, place, found.own);
+        const around = aroundOf(live, place, found.own);
         return this.outside(() => this.inEnvironment(context, found.node, environment, around, () => comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified) === "valid")));
     }
     /** Writes a cell during a flush; the flush sets it. */
     write = () => internal("A cell was written outside a flush.");
-    /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
+    /** Marks the readers of the environment entries a slot or a level supplies; the flush sets it. */
     markEntries = () => undefined;
     /**
      * The build of a reload, while one runs on this engine: what the old tree held, by reload path.
@@ -1551,6 +1775,32 @@ export class Engine {
         return { variant, reusable: !captured && !data && !scoped };
     }
     // ----------------------------------------------------------------------------- derivations
+    /**
+     * The stream a node derives to and its key, as {@link stream} and {@link streamKey} give them,
+     * the same objects each time for a stream of the program's own, so that a template placed many
+     * times builds no key and looks up no string.
+     */
+    streamOf(module, template, tnode, ns) {
+        const byTemplate = (this.#byNode[module] ??= []);
+        const byNode = (byTemplate[template] ??= []);
+        const at = tnode * NAMESPACES + ns;
+        const known = byNode[at];
+        if (known !== undefined) {
+            return known;
+        }
+        const key = streamKey(module, template, tnode, ns);
+        const stream = this.stream(module, template, tnode, ns);
+        const found = { stream, key };
+        // A stream a call derived may be taken back with the call; only the program's own are kept here.
+        if (this.statics.streams.get(key) === stream) {
+            byNode[at] = found;
+        }
+        return found;
+    }
+    /** {@link streamOf}'s streams, by module, template and node. */
+    #byNode = [];
+    /** {@link propsOf}'s answers, by module, template and node. */
+    #propsByNode = [];
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     stream(module, template, tnode, ns) {
         const key = streamKey(module, template, tnode, ns);
@@ -1574,12 +1824,18 @@ export class Engine {
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
     propsOf(linked, template, tnode, node) {
         const module = this.module(linked);
+        const byNode = ((this.#propsByNode[module] ??= [])[template] ??= []);
+        const known = byNode[tnode];
+        if (known !== undefined) {
+            return known;
+        }
         const key = `${module},${template},${tnode}`;
         let found = this.statics.props.get(key);
         if (found === undefined) {
             found = deriveProps(linked, this.statics.template(module, template), tnode, node) ?? "whole";
             this.statics.props.set(key, found);
         }
+        byNode[tnode] = found;
         return found;
     }
     // --------------------------------------------------------------------------------- running
@@ -1591,10 +1847,6 @@ export class Engine {
         return this.bodies.run(body, context, this);
     }
     /**
-     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
-     * frame.
-     */
-    /**
      * Runs an exact read over the cells of `scope`, at the place of the block `block`, and leaves
      * its reads as {@link run} would: the cells of the slots it reads, known from the
      * image, and nothing else, since it reads no environment value and makes nothing. Returns
@@ -1604,7 +1856,7 @@ export class Engine {
      * <para>It builds no frame and no context and holds no track of what is read, which is most of
      * what a computation costs a first build (the design's *As built (part C1)*).</para>
      */
-    exact(read, scope, block) {
+    exact(read, scope, block, own = false) {
         const evaluation = this.evaluation;
         // A session has no operation budget, so a node's operation is not counted; one that has is
         // counted node by node. The nesting limit is tested where each node is evaluated.
@@ -1647,8 +1899,7 @@ export class Engine {
             }
         }
         finally {
-            scratchFrame.fill(undefined, 0, length);
-            scratchOrigins.fill(undefined, 0, length);
+            clearScratch(length);
         }
         if (value === INEXACT) {
             return INEXACT;
@@ -1656,7 +1907,7 @@ export class Engine {
         // A run moves the build to its place and back, which forgets what was found valid at another.
         // Where nothing was found valid yet there is nothing to forget, and the place is not looked up.
         if (this.#memo !== NO_MEMO
-            && (!samePlace(this.#place, environmentOf(this.live, block, false)) || !samePlace(this.#around, aroundOf(this.live, block, false)))) {
+            && (!samePlace(this.#place, environmentOf(this.live, block, own)) || !samePlace(this.#around, aroundOf(this.live, block, own)))) {
             this.#memo = NO_MEMO;
         }
         this.reads = cells === undefined ? NO_READS : { cells, inputs: NO_INPUTS, overridden: false, captured: false };
@@ -1665,6 +1916,147 @@ export class Engine {
         }
         return value;
     }
+    /**
+     * Whether the construction `node` of `linked`, held directly at the body position of a level
+     * under `parent` whose content is `below`, can be placed from its derived `Made` with no fragment
+     * (D10): where {@link heldFragment} would make its fragment with no run. Leaves the reads as that
+     * would, and forgets the kept results as it would, so the position's record is the same.
+     */
+    heldBody(linked, node, parent, below) {
+        const evaluation = this.evaluation;
+        if (this.forcing !== 0 || evaluation.engine === undefined || evaluation.remaining !== Infinity
+            || evaluation.nesting >= MAX_EXPRESSION_NESTING) {
+            return false;
+        }
+        if (this.#memo !== NO_MEMO) {
+            // A body position starts from no around (`aroundUnder`), as its derived `Made` holds.
+            const environment = environmentUnder(this.live, parent, below);
+            if (!samePlace(this.#place, environment) || !samePlace(this.#around, EMPTY)) {
+                this.#memo = NO_MEMO;
+            }
+        }
+        this.reads = this.statics.captures(linked, node)
+            ? { cells: NO_CELLS, inputs: NO_INPUTS, overridden: false, captured: true }
+            : NO_READS;
+        return true;
+    }
+    /**
+     * The fragment the construction `node`, held directly at a block position under `parent` whose
+     * content is `below`, makes in `scope`, with the overrides `around`, at namespace `ns`, made with no run,
+     * and leaves its reads as {@link run} would: it reads no cell and no environment value, and it
+     * captures no slot, since every slot it reads is a cell of the scope. Returns {@link INEXACT},
+     * with nothing changed, where ordinary evaluation must decide (a forcing, an operation budget,
+     * the nesting limit, a node that is no lazy construction); the caller then runs the node with
+     * {@link run}.
+     */
+    heldFragment(scope, linked, declaration, node, parent, below, around, ns) {
+        const evaluation = this.evaluation;
+        if (this.forcing !== 0 || evaluation.engine === undefined || evaluation.remaining !== Infinity
+            || evaluation.nesting >= MAX_EXPRESSION_NESTING) {
+            return INEXACT;
+        }
+        const table = this.statics.classes(linked);
+        if (table.kind[node] !== Class.lazy) {
+            return INEXACT;
+        }
+        const image = linked.module.artifact;
+        const entry = image.entry("nodes", node);
+        let typeName;
+        let isData = false;
+        switch (entry[0]) {
+            case nodeKinds.element:
+            case nodeKinds.component:
+                typeName = image.string(entry[2]);
+                break;
+            case nodeKinds.record:
+                typeName = image.string(entry[2]);
+                isData = true;
+                break;
+            case nodeKinds.unionCase:
+                typeName = `${image.string(entry[2])}.${image.string(entry[3])}`;
+                isData = true;
+                break;
+            default:
+                return INEXACT;
+        }
+        // A run moves the build to its place and back, which forgets what was found valid at another,
+        // as `exact` does. The place is looked up only where it is needed.
+        let environment;
+        if (this.#memo !== NO_MEMO) {
+            environment = environmentUnder(this.live, parent, below);
+            const forgets = !samePlace(this.#place, environment) || !samePlace(this.#around, around);
+            if (forgets) {
+                this.#memo = NO_MEMO;
+            }
+            if (metered) {
+                shortcutCheck.kept += 1;
+                shortcutCheck.keptPlaced += !isData && environment.length > 0 ? 1 : 0;
+                shortcutCheck.keptForgot += forgets ? 1 : 0;
+                shortcutCheck.keptData += isData ? 1 : 0;
+            }
+        }
+        if (isData) {
+            environment ??= environmentUnder(this.live, parent, below);
+        }
+        const tnode = table.tnode[node];
+        // Data holds the whole environment it was made in, which is the place's: the run's overrides
+        // are the ones it was given, so none is its own. Markup holds none, as the run's fragment
+        // does (`#fragment`), even where the place was looked up for the kept results above.
+        const fragment = new NxFragment(linked, declaration, 0, node, table.template[node], tnode, typeName, isData, EMPTY, around, isData ? environment : EMPTY, EMPTY, tnode !== 0 ? ns : undefined, undefined, scope, true).value;
+        this.reads = isData || this.statics.captures(linked, node)
+            ? { cells: NO_CELLS, inputs: NO_INPUTS, overridden: isData, captured: this.statics.captures(linked, node) }
+            : NO_READS;
+        if (metered) {
+            this.heldFragments += 1;
+        }
+        return fragment;
+    }
+    /**
+     * In the metered build under {@link shortcutCheck}, the state a value made with no run begins
+     * in, which {@link recheck} takes; elsewhere `undefined`.
+     */
+    checkMark() {
+        return metered && shortcutCheck.on ? { memo: this.#memo, reads: this.reads } : undefined;
+    }
+    /**
+     * Makes `made`, a value made with no run from the state `mark` holds, again by `run` from that
+     * state and compares the two field by field, with the reads each leaves and whether each forgot
+     * the kept results found at another place; a difference fails. The state the value made with no
+     * run left stands after, even when the run throws, so that the check changes nothing the session
+     * does. For an exact prop, `read` is the value read before it was normalized to the prop's type,
+     * counted in `propsNormalized` where normalizing changed it.
+     */
+    recheck(mark, what, made, run, read) {
+        // The guarded build holds none of the check.
+        if (!metered) {
+            return;
+        }
+        const after = { memo: this.#memo, reads: this.reads };
+        this.#memo = mark.memo;
+        this.reads = mark.reads;
+        let differs;
+        try {
+            const ran = run();
+            differs = differenceOf(made, ran, "value")
+                ?? differenceOf(after.reads, this.reads, "reads")
+                ?? (after.memo === this.#memo ? undefined : "the kept results found at another place");
+        }
+        finally {
+            this.#memo = after.memo;
+            this.reads = after.reads;
+        }
+        if (differs !== undefined) {
+            internal(`A value made with no run (${what}) is not the run's: ${differs} differs.`);
+        }
+        shortcutCheck[what] += 1;
+        if (what === "props" && differenceOf(read, made, "value") !== undefined) {
+            shortcutCheck.propsNormalized += 1;
+        }
+    }
+    /**
+     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
+     * frame.
+     */
     run(where, scope, environment, around, at, ns, work) {
         const framed = frameOf(this.live, scope);
         const evaluation = this.evaluation;
@@ -1793,6 +2185,16 @@ export function frameOf(live, scope) {
     return { frame, origins, state: walkedState };
 }
 const NO_STATE = [0, 0];
+/**
+ * Clears the first `length` entries of the two lists {@link walkScopes} binds into. A loop: for the
+ * few slots a scope binds, `fill` over a range costs several times more.
+ */
+function clearScratch(length) {
+    for (let slot = 0; slot < length; slot += 1) {
+        scratchFrame[slot] = undefined;
+        scratchOrigins[slot] = undefined;
+    }
+}
 /** The state slots the last {@link walkScopes} found. */
 let walkedState = NO_STATE;
 /**
@@ -1831,9 +2233,52 @@ function walkScopes(live, scope, need) {
         const id = at.id;
         const slot = live.get(id);
         if (slot === undefined) {
-            scratchFrame.fill(undefined, 0, length);
-            scratchOrigins.fill(undefined, 0, length);
+            clearScratch(length);
             return internal("A scope of the live tree is gone.");
+        }
+        if (at.level !== OWN_LEVEL) {
+            // A level: its body binds its props, and its template node what its fragment captured,
+            // then its creator's scope.
+            const level = levelAt(slot, at.level);
+            if (level === undefined) {
+                clearScratch(length);
+                return internal("A scope of the live tree is gone.");
+            }
+            const made = level.made;
+            if (at.body) {
+                const props = level.props;
+                const aliases = level.aliases;
+                // The level cells of its props follow its captures.
+                const first = level.cells + (made === undefined ? 0 : made.captures.length);
+                for (let index = 0; index < props.length; index += 1) {
+                    const source = aliases.length === 0 ? undefined : aliases[index];
+                    if (source === undefined) {
+                        length = bind(index, props[index], cellRef(CellKind.level, id, first + index), under, length);
+                    }
+                    else {
+                        length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);
+                    }
+                }
+                break;
+            }
+            if (made === undefined) {
+                break;
+            }
+            const captures = made.captures;
+            for (let position = 0; position < captures.length; position += 1) {
+                const capture = captures[position];
+                length = bind(capture[0], capture[1], cellRef(CellKind.level, id, level.cells + position), under, length);
+            }
+            if (!made.through) {
+                break;
+            }
+            // A derived `Made` was made in the body of the level above, on the same slot.
+            const creator = made.creator === BODY ? { id, generation: at.generation, body: true, level: at.level - 1 } : made.creator;
+            if (creator === undefined) {
+                break;
+            }
+            at = creator;
+            continue;
         }
         if (slot.kind === "root" || slot.kind === "realized") {
             const kind = slot.kind === "root" ? CellKind.arg : CellKind.param;
@@ -1858,8 +2303,16 @@ function walkScopes(live, scope, need) {
         }
         if (slot.kind === "component" && at.body) {
             const props = slot.props;
+            const aliases = slot.aliases;
             for (let index = 0; index < props.length; index += 1) {
-                length = bind(index, props[index], cellRef(CellKind.prop, id, index), under, length);
+                // An alias reads the cell its hole's node reads.
+                const source = aliases.length === 0 ? undefined : aliases[index];
+                if (source === undefined) {
+                    length = bind(index, props[index], cellRef(CellKind.prop, id, index), under, length);
+                }
+                else {
+                    length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);
+                }
             }
             const first = props.length;
             const held = slot.state;
@@ -1871,9 +2324,8 @@ function walkScopes(live, scope, need) {
             }
             break;
         }
-        if (slot.kind === "block") {
-            scratchFrame.fill(undefined, 0, length);
-            scratchOrigins.fill(undefined, 0, length);
+        if (slot.kind === "block" || slot.kind === "reserved") {
+            clearScratch(length);
             return internal("A block is no scope.");
         }
         const made = slot.made;
@@ -1885,10 +2337,15 @@ function walkScopes(live, scope, need) {
             const capture = captures[position];
             length = bind(capture[0], capture[1], cellRef(CellKind.capture, id, position), under, length);
         }
-        if (made.creator === undefined || !made.through) {
+        if (!made.through) {
             break;
         }
-        at = made.creator;
+        // A derived `Made` was made in the body of the slot's innermost level.
+        const creator = made.creator === BODY ? { id, generation: at.generation, body: true, level: levelCount(slot) - 1 } : made.creator;
+        if (creator === undefined) {
+            break;
+        }
+        at = creator;
     }
     walkedState = state;
     return length;
@@ -1943,9 +2400,40 @@ function sameAsItself(value) {
 }
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
- * NaN the same as nothing.
+ * NaN the same as nothing. A fragment is the same as nothing: see {@link sameData}.
  */
 export function sameWritten(left, right) {
+    return sameValue(left, right, false);
+}
+/**
+ * Whether two values the session compares, a cell's, an item's, a stamp's or an override's, are the
+ * same: as {@link sameWritten}, with a fragment inside either compared with what the other holds
+ * at the same place as *the same fragment* (review RF85): the same template of the same module, made
+ * by the same construction in the same scope, with equal captures by slot, and equal stamped
+ * overrides, around and data environment. Rust's `Engine::same` is this test.
+ */
+export function sameData(left, right) {
+    return sameValue(left, right, true);
+}
+/** Whether `left` and `right` are *the same fragment*, each part compared as {@link sameData} compares. */
+function sameFragment(left, right) {
+    if (left.linked !== right.linked || left.declaration !== right.declaration || left.node !== right.node || left.template !== right.template
+        || left.tnode !== right.tnode || left.ns !== right.ns || left.deferred !== right.deferred || left.through !== right.through
+        || !sameScope(left.scope, right.scope)) {
+        return false;
+    }
+    const slots = Math.max(left.frame.length, right.frame.length);
+    for (let slot = 0; slot < slots; slot += 1) {
+        const was = left.frame[slot];
+        const now = right.frame[slot];
+        if (was === undefined ? now !== undefined : now === undefined || !sameValue(was, now, true)) {
+            return false;
+        }
+    }
+    return sameValue(left.stamps, right.stamps, true) && sameValue(left.around, right.around, true)
+        && sameValue(left.environment, right.environment, true);
+}
+function sameValue(left, right, fragments) {
     if (left === right) {
         if (typeof left !== "object" || left === null) {
             return typeof left !== "number" || left !== 0 || Object.is(left, right);
@@ -1960,7 +2448,7 @@ export function sameWritten(left, right) {
         if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
             return false;
         }
-        return left.every((item, index) => sameWritten(item, right[index]));
+        return left.every((item, index) => sameValue(item, right[index], fragments));
     }
     if (!isObject(left) || !isObject(right) || isFunctionReference(left) || isFunctionReference(right)) {
         return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
@@ -1969,13 +2457,13 @@ export function sameWritten(left, right) {
         return isActionHandler(left) && isActionHandler(right) && sameHandler(left, right);
     }
     if (left instanceof NxFragment || right instanceof NxFragment) {
-        return false;
+        return fragments && left instanceof NxFragment && right instanceof NxFragment && sameFragment(left, right);
     }
     const keys = Object.keys(left);
     if (keys.length !== Object.keys(right).length) {
         return false;
     }
-    return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && sameWritten(left[key], right[key]));
+    return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && sameValue(left[key], right[key], fragments));
 }
 /**
  * The computations of a component's template node, or `undefined` when its props are one
@@ -2043,7 +2531,10 @@ function deriveProps(linked, ir, tnode, node) {
         else {
             return undefined;
         }
-        holes.push({ node: hole.node, default: hole.kind === IrHoleKind.default, reads, target: targeted });
+        holes.push({
+            node: hole.node, default: hole.kind === IrHoleKind.default, reads, target: targeted,
+            alias: hole.kind === IrHoleKind.value && !handler && (hole.extra & ALIAS) !== 0,
+        });
     }
     const fixed = [];
     const add = (field, position, at) => {

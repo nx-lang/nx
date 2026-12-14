@@ -15,8 +15,10 @@ import { callFunction, linkNxIrProgram, prepareNxIrModule } from "../dist/src/in
 import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
-import { sameWritten } from "../dist/src/session/engine.js";
-import { Journaled } from "../dist/src/session/journal.js";
+import { cellsFit, sameData, sameWritten } from "../dist/src/session/engine.js";
+import { folds } from "../dist/src/session/place.js";
+import { Journaled, Mark, compRef } from "../dist/src/session/journal.js";
+import { Live, NO_COMP, NO_WATCHERS } from "../dist/src/session/live.js";
 import * as identity from "../dist/src/session/identity.js";
 import { firstDifference, nodesWithField } from "./session-runner.mjs";
 
@@ -381,7 +383,7 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
       const realized = [];
       same(`${at} start`, both[0].firstBatch, both[1].firstBatch, both);
       for (const [index, step] of script.steps.entries()) {
-        const kind = Object.keys(step).find((key) => key !== "epoch");
+        const kind = Object.keys(step).find((key) => key !== "epoch" && key !== "census");
         if (cutSteps.includes(kind)) {
           break;
         }
@@ -981,7 +983,10 @@ check("no module outside live.ts writes a slot of the live tree but through the 
   // that takes `readonly` off, or a suppressed error: none is in the session's source.
   const sessionRoot = resolve(testRoot, "../src/session");
   const barred = [
-    [/\bas\s+(?:Writable|RootW|BlockW|RowW|InstanceW|ComponentW)\b/, "a cast to a writable slot"],
+    [/\bas\s+(?:Writable|RootW|BlockW|RowW|InstanceW|ComponentW|RealizedW|ReservedW|LevelW|ComponentPartW|WritablePart)\b/, "a cast to a writable slot or part"],
+    // A slot's own part and its levels have barriers of their own past the shell's (D10, *Copying
+    // a written slot*): the shell `writable(id)` gives shares them with the tree it was copied from.
+    [/\.writable\([^)]*\)\.(?:made|plain|holes|entries|props|state|emits|held|levels|aliases|carried)\b/, "a write of a part through the shell's barrier"],
     [/-readonly\b/, "a mapped type that takes readonly off"],
     [/@ts-ignore|@ts-expect-error|@ts-nocheck/, "a suppressed type error"],
     [/\bas\s+any\b|:\s*any\b/, "an any"],
@@ -1014,13 +1019,17 @@ check("no module outside live.ts writes a slot of the live tree but through the 
   // And the barrier is the one way in: a slot a call did not write is the object the last call left.
   const live = readFileSync(join(sessionRoot, "live.ts"), "utf8");
   assert(/writable\(id: Id\)/.test(live) && /pageCopy\(\)/.test(live) && /slotCopy\(\)/.test(live), "live.ts has no write barrier that counts its copies");
+  assert(
+    /writableLevel\(at: At\)/.test(live) && /writableInstance\(id: Id\)/.test(live) && /writableComponent\(id: Id\)/.test(live) && /partCopy\(\)/.test(live),
+    "live.ts has no part barriers that count their copies",
+  );
   // The shared parts leave `live.ts` writable only through the accessors that copy them first.
   assert(/get kept\(\): KeptView \{/.test(live) && /keptMut\(\): KeptStore \{\s*if \(this\.#keptShared\)/.test(live), "Live.kept is not a read-only view, or keptMut() does not copy a shared store");
   assert(/get writableRuns\(\): NodeRuns \{\s*if \(this\.#runsShared\)/.test(live), "writableRuns does not copy shared runs");
   const handedOut = [...live.matchAll(/^  (?:get )?(\w+)\([^)]*\): (?:KeptStore|NodeRuns) \{/gm)].map((found) => found[1]);
   equal(handedOut, ["keptMut", "writableRuns"], "the members of Live that hand out the kept store or the runs");
   // The patterns above find what they are for.
-  const samples = ["engine.live.kept.sweep();", "this.live.kept.revision += 1;", "(live.kept as KeptStore).link(user, inputs)", "const runs = live.runs;", "held as unknown as NodeRuns"];
+  const samples = ["live.writable(id).plain[index] = plain;", "slot as LevelW", "engine.live.kept.sweep();", "this.live.kept.revision += 1;", "(live.kept as KeptStore).link(user, inputs)", "const runs = live.runs;", "held as unknown as NodeRuns"];
   for (const sample of samples) {
     assert(barred.some(([pattern]) => pattern.test(sample)), `the lint does not find: ${sample}`);
   }
@@ -2793,6 +2802,98 @@ check("a reload mends a session whose sink threw, and a sink session's reload is
   const begin = log.slice(frames).find((entry) => entry.begin !== undefined)?.begin;
   equal([begin?.epoch, begin?.sequence, begin?.reset], [1, 0, true], "the reload's frame");
   equal(session.flush(), undefined, "the session is mended");
+});
+
+check("an exact read in another position of the running slot is deferred, as with deferral off (RF70)", () => {
+  // `Deferring`: each `Picker` is one slot whose `Lit` level reads `on={id == sel}` of the outer
+  // level's prop computation `sel + 0`; `sel` goes 0, 5, 10, 15, so the taps leave `on` as it was
+  // in two rows, then one, then one. `Deep`: each row's own part (`tr`) reads `sel` of its `Deep3`
+  // level, a prop computation; a pick of the second row leaves three rows' class as it was. With
+  // deferral on those reads are deferred, though their slot is the one running; with it off they
+  // are marked and run. The batches, the fuel and the meter are the same either way.
+  for (const [root, taps, deferred] of [["Deferring", [0, 0, 0], 4], ["Deep", [5], 3]]) {
+    const runs = [true, false].map((on) => {
+      $session.setDeferral(on);
+      try {
+        const { session, mirror } = open("lean-live-tree-cases", root);
+        session.takeMeterReport();
+        const before = $session.deferredRuns(session);
+        const batches = [];
+        for (const handler of taps) {
+          session.dispatch(tap(session, mirror, handler));
+          batches.push(hex(flushInto(session, mirror)));
+        }
+        return { batches, fuel: session.fuelSpent, meter: session.takeMeterReport(), exact: $session.deferredRuns(session) - before };
+      } finally {
+        $session.setDeferral(true);
+      }
+    });
+    equal(runs[0].batches, runs[1].batches, `${root}: the batches with deferral on and off`);
+    equal(runs[0].fuel, runs[1].fuel, `${root}: the fuel with deferral on and off`);
+    equal(runs[0].meter, runs[1].meter, `${root}: the meter with deferral on and off`);
+    equal([runs[0].exact, runs[1].exact], [deferred, 0], `${root}: the runs deferred with deferral on and off`);
+  }
+});
+
+// A slot with no levels numbers its own part's computations from 0 with no bound, so an index of
+// `LEVEL` (0x80000) or more there is its own part's (review RF84): a provide block of 0x80000
+// overrides holds computations 0 to 0x80000. Before the fix the lookup took every such index for a
+// level's and found none, so a run's record was dropped and a mark was not taken.
+check("a slot with no levels holds computations at LEVEL and past it as its own part's (RF84)", () => {
+  const LEVEL = 0x80000;
+  const live = new Live();
+  const comps = Array.from({ length: LEVEL }, () => NO_COMP);
+  const id = live.insert(undefined, {
+    kind: "block", id: 0, generation: 0, parent: undefined, ordinal: 0, watchers: NO_WATCHERS, linked: undefined, module: 0,
+    declaration: undefined, node: 0, site: undefined, within: undefined, body: false, ctx: undefined, comp: NO_COMP,
+    content: { kind: "provide", entries: [], comps, body: undefined }, len: 0, listed: false,
+  });
+  equal(live.computations(id), LEVEL + 1, "the own part's computations");
+  equal(live.levelComputations(id), 0, "the levels' computations");
+  for (const index of [LEVEL - 1, LEVEL]) {
+    const at = compRef(id, index);
+    assert(live.compOf(at) !== undefined, `computation ${index.toString(16)} is found`);
+    equal(live.compPlace(at), live.compPlace(compRef(id, 0)), `computation ${index.toString(16)}'s place`);
+    live.record(at, [], [], false, false, 7);
+    equal(live.compOf(at)?.verified, 7, `computation ${index.toString(16)}'s record`);
+    const tables = new Journaled();
+    tables.mark(live, at, Mark.run);
+    equal(tables.markOf(at), Mark.run, `computation ${index.toString(16)}'s mark`);
+    assert(tables.holdsMark(live, id), `the slot holds computation ${index.toString(16)}'s mark`);
+  }
+});
+
+// The cell bound counts every level's captures (review RF86): the cases of Rust's
+// `the_cell_bound_counts_a_later_levels_captures`.
+check("the cell bound counts a later level's captures (RF86)", () => {
+  const bounds = { levels: 0xff, cells: 8, comps: 0x80000 };
+  const cases = [[0, 2, 6, true], [0, 3, 6, false], [4, 0, 4, true], [4, 1, 4, false], [5, 0, 3, true], [5, 1, 3, false]];
+  for (const [taken, captures, props, fits] of cases) {
+    equal(cellsFit(bounds, taken, captures, props), fits, `${taken} taken, ${captures} captures, ${props} props`);
+  }
+  const every = { levels: 0xff, cells: 0x10000, comps: 0x80000 };
+  equal([cellsFit(every, 0, 0, 0x10000), cellsFit(every, 1, 0, 0x10000)], [true, false], "the bound of every build");
+});
+
+// `folds` asks the cell bound again of a placement under a reserved slot, with the cells the levels
+// before it took and its own captures (review RF86, RF92). No program reaches a later level that
+// does not fit (a later level's fragment is the body construction's, with no captures), so a
+// reserved slot is made by hand here, with one level that took cells 3 to 4, under a declaration
+// whose walk declares 2 props.
+check("a placement under a reserved slot folds only when its cells fit (RF86)", () => {
+  const fold = { levels: 1, props: 2, comps: 0 };
+  const level = { cells: 3, cellCount: 2 };
+  const engineWith = (cells, levels) => ({
+    statics: { fold: () => fold },
+    live: { get: () => ({ kind: "reserved", levels }) },
+    foldBounds: { levels: 0xff, cells, comps: 0x80000 },
+  });
+  const cases = [[8, level, 1, true], [7, level, 1, false], [7, level, 0, true], [6, level, 0, false], [7, [level, { cells: 5, cellCount: 1 }], 0, false],
+    [8, [level, { cells: 5, cellCount: 1 }], 0, true]];
+  for (const [cells, levels, captures, fits] of cases) {
+    const taken = Array.isArray(levels) ? levels.length : 1;
+    equal(folds(engineWith(cells, levels), 0, undefined, undefined, undefined, captures), fits, `a bound of ${cells} cells, ${taken} level(s), ${captures} captures`);
+  }
 });
 
 if (failures > 0) {

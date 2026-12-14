@@ -449,7 +449,7 @@ export class ImageModule {
     }
 }
 /** A counted field list at `at`: its fields, four cells each, and the cell after them. */
-function fieldCells(cells, at) {
+export function fieldCells(cells, at) {
     const count = cells[at];
     if (count === undefined) {
         return undefined;
@@ -480,6 +480,9 @@ export class ImageSource {
         this.#nodes = nodes.count;
     }
     /** The module in `slot` of `module`'s own table, which is where a type of one of its declarations names a nominal. */
+    moduleFrom(module, slot) {
+        return this.#moduleFrom(module, slot);
+    }
     #moduleFrom(module, slot) {
         if (slot === 0) {
             return module;

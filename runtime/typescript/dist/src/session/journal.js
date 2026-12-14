@@ -35,6 +35,8 @@ export function refsSorted(refs) {
     const list = Array.isArray(refs) ? refs.slice() : Array.from(refs);
     return list.length < 2 ? list : list.sort((left, right) => left - right);
 }
+/** The first computation index of a slot's levels (`live.ts`'s `LEVEL`). */
+const LEVEL = 0x80000;
 /** Whether a record's inputs may depend on one of `keys`; with no keys, on anything of the environment. */
 export function readsAny(inputs, keys) {
     if (keys === undefined) {
@@ -78,6 +80,13 @@ export class Journaled {
     #marked = new Set();
     #below = new Set();
     #comps = new Map();
+    /**
+     * The slots that may hold a marked computation of their own part (an index below `LEVEL`): every
+     * slot that does is here, and a flush takes a slot out once it has run its own part
+     * ({@link Journaled.ownRan}). A slot not here has its own part skipped by the flush that runs its
+     * levels, so a level's write that defers every reader below it costs no look at each of them.
+     */
+    #ownMarked = new Set();
     /**
      * The computations a write reached whose value it did not change ({@link Journaled.defer}): each
      * is owed the run the mark would have given it, which the flush charges without making it.
@@ -344,6 +353,15 @@ export class Journaled {
         if (this.#comps.size === 0) {
             return false;
         }
+        const levels = live.levelComputations(id);
+        for (let index = LEVEL; index < LEVEL + levels; index += 1) {
+            if (this.markOf(compRef(id, index)) !== Mark.clean) {
+                return true;
+            }
+        }
+        if (!this.#ownMarked.has(id)) {
+            return false;
+        }
         const count = live.computations(id);
         for (let index = 0; index < count; index += 1) {
             if (this.markOf(compRef(id, index)) !== Mark.clean) {
@@ -351,6 +369,14 @@ export class Journaled {
             }
         }
         return false;
+    }
+    /** Whether the own part of slot `id` may hold a marked computation. */
+    ownMayHoldMark(id) {
+        return this.#ownMarked.has(id);
+    }
+    /** Notes that a flush ran the own part of slot `id` and left none of its computations marked. */
+    ownRan(id) {
+        this.#ownMarked.delete(id);
     }
     get marksEmpty() {
         return this.#marked.size === 0 && this.#below.size === 0 && this.#comps.size === 0 && this.#deferred.size === 0;
@@ -455,9 +481,13 @@ export class Journaled {
         const old = this.#comps.get(at);
         this.#comps.set(at, mark);
         this.#push({ k: "comp", at, old });
+        const slot = compSlot(at);
+        // An index from `LEVEL` is the own part's on a slot that holds no levels (review RF84).
+        if (compIndex(at) < LEVEL || live.levelComputations(slot) === 0) {
+            this.#ownMarked.add(slot);
+        }
         // A mark one computation of a slot puts on another while the flush runs the slot is taken
         // before the slot is left, so it does not mark the slot again.
-        const slot = compSlot(at);
         if (live.running === slot) {
             return;
         }
@@ -479,7 +509,7 @@ export class Journaled {
         }
     }
     /**
-     * Marks the computations whose environment takes entries from slot `source`: with `environment`
+     * Marks the computations whose environment takes entries from `source`, a slot or a level: with `environment`
      * the ones that read a value of `keys` (every reader with no keys) have their records checked,
      * and one that read through an override of its place runs; with `around` what captured the
      * entries runs.
@@ -513,6 +543,11 @@ export class Journaled {
     clearSlot(live, id) {
         if (this.marksEmpty) {
             return;
+        }
+        const levels = live.levelComputations(id);
+        for (let index = LEVEL; index < LEVEL + levels; index += 1) {
+            this.clearMark(compRef(id, index));
+            this.#undefer(compRef(id, index));
         }
         const count = live.computations(id);
         for (let index = 0; index < count; index += 1) {
@@ -548,6 +583,9 @@ export class Journaled {
                 }
                 else {
                     this.#comps.set(record.at, record.old);
+                    // The set is a superset, so a mark put back adds its slot whatever its index: one of
+                    // `LEVEL` or more is the own part's on a slot that holds no levels (review RF84).
+                    this.#ownMarked.add(compSlot(record.at));
                 }
                 return;
             case "deferred":
@@ -686,6 +724,7 @@ export class Journaled {
                 copy.#marked = new Set(tables.#marked);
                 copy.#below = new Set(tables.#below);
                 copy.#comps = new Map(tables.#comps);
+                copy.#ownMarked = new Set(tables.#ownMarked);
                 copy.#deferred = new Set(tables.#deferred);
                 copy.#records = tables.#records.map(copiedRecord);
                 copy.#settled = tables.#settled;

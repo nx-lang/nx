@@ -20,12 +20,13 @@ import { programOf } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { commit } from "./commit.js";
 import { runHandler } from "./dispatch.js";
-import { Engine, statics } from "./engine.js";
+import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
-import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
+import { attach, finish, reset as resetOutput, setArguments, setDeferral, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
-import { Live } from "./live.js";
+import { Live, ROOT, atOwn } from "./live.js";
+import { censusOf } from "./lean.js";
 import { readSessionLimits } from "./options.js";
 import { attachPlace, buildRoot } from "./place.js";
 import { callEntry, probe } from "./probe.js";
@@ -245,6 +246,8 @@ class Session {
     #epoch = 0;
     #inbound = 0;
     #fuel = 0;
+    /** What the last run that failed charged, for the metered build's `failedCall`. */
+    #failedCall;
     #disposed = false;
     /** Whether a sink threw while it was given a call's ops: every call but `reset`, `reload` and `dispose` is then refused. */
     #broken = false;
@@ -403,19 +406,21 @@ class Session {
                 evaluation.engine = engine;
                 beginEnvironment(program, evaluation);
                 evaluation.env.tracks = [];
-                try {
-                    const value = work(engine);
-                    // What the call kept, and the records it wrote, in the store's reverse indexes.
-                    engine.endCall();
-                    return value;
-                }
-                finally {
-                    this.#fuel = engine.meter.spent;
-                }
+                const value = work(engine);
+                // What the call kept, and the records it wrote, in the store's reverse indexes.
+                engine.endCall();
+                // Only a run that ends reports its fuel: one that fails leaves `fuelSpent` where the
+                // last one that ended left it, as Rust's does (review RF87).
+                this.#fuel = engine.meter.spent;
+                return value;
             });
         }
         catch (error) {
             tables.undoTo(mark);
+            if (metered && running !== undefined) {
+                // What the failed run charged, for the metered build's `failedCall`.
+                this.#failedCall = { fuel: running.meter.spent, sites: running.meter.sitesSince(saved, _a.#names(running)) };
+            }
             running?.meter.restoreCounts(saved);
             // A call that fails extended no schema and made no derivation, as Rust's drops its caches.
             if (caches !== undefined) {
@@ -581,7 +586,7 @@ class Session {
                     return;
                 }
                 engine.changeRoots(keys);
-                this.#tables.markWatchers(live, 0, true, keys, false);
+                this.#tables.markWatchers(live, atOwn(ROOT), true, keys, false);
                 // The root's arguments are bound again: a default the host left to the program may read
                 // the environment, and no computation of the live tree stands for it.
                 setArguments(engine, this.#root, held.arguments);
@@ -1084,10 +1089,14 @@ class Session {
     }
     /** The counts by site of `engine`, named by its program. */
     static #sitesOf(engine) {
-        return engine.meter.report({
+        return engine.meter.report(_a.#names(engine), 0, 0)?.sites ?? [];
+    }
+    /** The names of the sites of `engine`'s program. */
+    static #names(engine) {
+        return {
             identity: (module) => engine.statics.order[module].identity,
             declaration: (module, index) => engine.statics.order[module].declarations[index].name,
-        }, 0, 0)?.sites ?? [];
+        };
     }
     dispose() {
         if (this.#disposed) {
@@ -1208,6 +1217,20 @@ class Session {
                 session.#undisposed();
                 return session.#now.live.liveItems;
             },
+            census(session) {
+                session.#undisposed();
+                return censusOf(session.#now.live);
+            },
+            deferredRuns(session) {
+                session.#undisposed();
+                return session.#engine.deferredRuns;
+            },
+            takeFailedCall(session) {
+                session.#undisposed();
+                const failed = session.#failedCall;
+                session.#failedCall = undefined;
+                return failed;
+            },
             identity(session) {
                 session.#undisposed();
                 const live = session.#now.live;
@@ -1240,8 +1263,22 @@ export const sessionInternals = metered
         clone: (session) => Session.internals.clone(session),
         setLimits: (session, limits) => Session.internals.setLimits(session, limits),
         liveItems: (session) => Session.internals.liveItems(session),
+        census: (session) => Session.internals.census(session),
+        /** How many runs the session's engine deferred and charged with none made (part C3). */
+        deferredRuns: (session) => Session.internals.deferredRuns(session),
+        /**
+         * The fuel and the meter sites the session's last run that failed charged before it failed,
+         * which the session itself reports nothing of; `undefined` when none failed since the last
+         * take. Test-only, as Rust's `Session::take_failed_call` (review RF89).
+         */
+        takeFailedCall: (session) => Session.internals.takeFailedCall(session),
         identity: (session) => Session.internals.identity(session),
         takeMeterReport: (session) => Session.internals.takeMeterReport(session),
         probe,
+        shortcutCheck,
+        /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
+        setFoldBounds,
+        /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
+        setDeferral,
     }
     : undefined;

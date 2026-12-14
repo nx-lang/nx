@@ -1,0 +1,495 @@
+// `lean-live-tree` after an edit, for its reload scripts: `Card` titles its panel another way, `Gains`
+// declares a state field, `Loses` declares none, and `Greeter` writes its label another way.
+external component <Command label:string emits { Tapped { } } />
+external component <Panel title:string = "" extra?:object content children?:object+ />
+external component <Label text:string />
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+let label(i:int): string = { if i % 2 == 0 { "even row" } else { "odd row" } }
+let make(first:int, count:int): RowData* = { for i in first..(first + count) { <RowData id={i} label={label(i)} /> } }
+let at(position:int, rows?:RowData+): RowData* = { for row, i in rows { if i == position { row } } }
+let swapped(a:int, b:int, rows?:RowData+): RowData* = {
+  for row, i in rows { if i == a { at(b, rows) } else { if i == b { at(a, rows) } else { row } } }
+}
+let without(id:int, rows?:RowData+): RowData* = { for row in rows { if row.id != id { row } } }
+
+// A stateless row: `row` is an alias of the row's item, `selected` a prop computation, and the
+// `tr` holds a value entry for its `class` and one for the id.
+component <RowView row:RowData selected:boolean emits { Picked { id:int } } /> = {
+  <tr class={if selected { "danger" } else { "" }}>
+    <td>{row.id}</td>
+    <td><Command label={row.label} onTapped=<RowView.Picked id={row.id} /> /></td>
+  </tr>
+}
+
+component <Rows /> = {
+  state { table:Table = <Table rows={make(1, 4)} /> selected:int = 0 }
+  <div>
+    <Command label="Update" onTapped=<State.Update table=<Table rows={for row in table.rows { <RowData id={row.id} label={row.label + " !"} /> }} /> /> />
+    <Command label="Swap" onTapped=<State.Update table=<Table rows={swapped(0, 3, table.rows)} /> /> />
+    <Command label="Remove" onTapped=<State.Update table=<Table rows={without(selected, table.rows)} /> /> />
+    <Command label="Clear" onTapped=<State.Update table=<Table /> selected=0 /> />
+    <table>
+      {for row in table.rows {
+        <RowView row={row} selected={row.id == selected} onPicked=<State.Update selected={action.id} /> />
+      }}
+    </table>
+  </div>
+}
+
+// A stateful counter under a stateless card, whose title the page changes.
+component <Counter /> = {
+  state { count:int = 0 }
+  <Command label={"count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+
+component <Card title:string /> = { <Panel title={"v2 " + title}><Counter /></Panel> }
+
+component <Cards /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Rename" onTapped=<State.Update n={n + 1} /> />
+    <Card title={"card " + n} />
+  </div>
+}
+
+component <Gains label:string /> = {
+  state { taps:int = 0 }
+  <Command label={label + " " + taps} onTapped=<State.Update taps={taps + 1} /> />
+}
+
+component <Loses label:string /> = { <Label text={label} /> }
+
+component <Changing /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Gains label={"gains " + n} />
+    <Loses label={"loses " + n} />
+  </div>
+}
+
+// A stateless component that renders itself, and the same with a state field it never reads.
+component <Tree n:int /> = { <div><Tree n={n + 1} /></div> }
+
+component <StatefulTree n:int /> = {
+  state { unread:int = 0 }
+  <div><StatefulTree n={n + 1} /></div>
+}
+
+let tree() = <Tree n=0 />
+
+let statefulTree() = <StatefulTree n=0 />
+
+// A stateless component stamped by the provide around it in a property.
+environment locale: string = "en-US"
+
+component <DateLabel /> = { <Label text={"date in " + env.locale} /> }
+
+component <Stamped /> = {
+  state { n:int = 0 }
+  <Panel title={"stamped " + n} extra={provide env.locale="fr-FR" { <DateLabel /> }}>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+  </Panel>
+}
+
+// A construction held directly under a provide whose override changes.
+environment mode: string = "plain"
+
+component <Provided /> = {
+  state { label:string = "first" seen:string = "" }
+  <div>
+    <Command label="Relabel" onTapped=<State.Update label={label + "!"} /> />
+    <Label text={"seen " + seen} />
+    {provide env.mode={label} { <Command label="Look" onTapped=<State.Update seen={env.mode} /> /> }}
+  </div>
+}
+
+// A stateless component placed with a spread and an alias-marked prop on the same tnode.
+component <Badge label:string tone:string = "plain" /> = { <Label text={label + " " + tone} /> }
+
+component <Spread /> = {
+  state { label:string = "badge" on:boolean = false }
+  <div>
+    <Command label="Toggle" onTapped=<State.Update on={!on} /> />
+    <Command label="Relabel" onTapped=<State.Update label={label + "!"} /> />
+    <Badge label={label} if on { tone="warm" } />
+  </div>
+}
+
+// An expanded placement dropped with its branch.
+component <Shown /> = {
+  state { shown:boolean = true label:string = "badge" }
+  <div>
+    <Command label="Toggle" onTapped=<State.Update shown={!shown} /> />
+    {if shown { <Badge label={label} /> }}
+  </div>
+}
+
+// A value entry whose hole makes a call for each step of `n`, so a fuel limit can stop inside it.
+let spelled(n:int): string = { if n == 0 { "zero" } else { spelled(n - 1) + "!" } }
+
+component <Spelled /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 5} /> />
+    <p class={spelled(n) + " " + spelled(n + 1)}>{n}</p>
+  </div>
+}
+
+// A stateless component that forwards computed props, a scalar and a record, to a nested stateless
+// component, whose aliases read the prop cells of the placement above; and a scalar hole of a
+// constant union case.
+type Shade = cool | warm
+
+component <Tag label:string = "none" tone?:string count:int = 7 /> = { <p class={tone}>{label} {count}</p> }
+
+component <Forward label:string = "mid" tone?:string /> = { <Tag label={label} tone={tone} /> }
+
+component <RowLabel row:RowData emits { Picked { id:int } } /> = {
+  <Command label={row.label} onTapped=<RowLabel.Picked id={row.id} /> />
+}
+
+component <Wrap row:RowData emits { Picked { id:int } } /> = {
+  <RowLabel row={row} onPicked=<Wrap.Picked id={action.id} /> />
+}
+
+component <Forwarded /> = {
+  state { label:string = "" tone:string = "cool" n:int = 1 seen:int = 0 shade:Shade = {Shade.cool} }
+  <div>
+    <Command label="Label" onTapped=<State.Update label={label + "!"} /> />
+    <Command label="Tone" onTapped=<State.Update tone="warm" shade={Shade.warm} /> />
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Forward label={label} tone={tone + ""} />
+    <Wrap row=<RowData id={n} label={"row " + n} /> onPicked=<State.Update seen={action.id} /> />
+    <p class={shade}>{"seen " + seen}</p>
+  </div>
+}
+
+// Kept results read at the outer place, then constructions held directly as a provide's body
+// (TypeScript's held fragments made with no run, review RF30 and RF31): `greeting` is read by a
+// `Greeter` placed beside each of the first two provides, so they are reached with kept results
+// standing; a record that holds markup, a handler that reads the environment and markup that holds
+// a placement reading `greeting` again are each held under an override that `Next` changes.
+// `Facts` is stateless, with exact props of each scalar kind, an alias and a default that reads an
+// earlier prop; `tags` (a list) and `note` (optional) are given a string read exactly, which the
+// prop's type normalizes into another value (review RF34).
+let greeting: string = { "hi " + env.locale }
+
+type Note = { title:string content children?:object+ }
+
+component <Greeter name:string /> = { <Label text={greeting + "; " + name} /> }
+
+component <Facts
+  flag:boolean count:int ratio:float64 word:string row:RowData shown:string = {word + "!"} tags:string+ note?:string
+/> = {
+  <p class={shown}>{word} {count} {ratio} {if flag { "on" } else { "off" }} {row.label} {tags} {note}</p>
+}
+
+component <KeptAround /> = {
+  state { loc:string = "de-DE" n:int = 1 r:float64 = 0.5 seen:string = "" row:RowData = <RowData id=1 label="first" /> }
+  <div>
+    <Command label="Next" onTapped=<State.Update loc={loc + "!"} n={n + 1} r={r + 1.0} /> />
+    <Greeter name="outer" />
+    {provide env.locale={loc} env.mode="fancy" { <Note title={greeting}><Label text={"note " + n} /></Note> }}
+    <Greeter name="again" />
+    <Label text={"seen " + seen} />
+    {provide env.locale={loc} env.mode="fancy" { <Command label="Look" onTapped=<State.Update seen={env.locale + " " + env.mode} /> /> }}
+    {provide env.locale={loc} { <Panel title="held"><Greeter name="inner" /></Panel> }}
+    <Facts flag={n > 1} count={n + 1} ratio={r + 1.0} word={loc + "?"} row={row} tags={loc} note={loc} />
+  </div>
+}
+
+// ---------------------------------------------------------------------------------------------
+// Folded placements (D10 of add-lean-live-tree, task 5.9): a stateless placement made from a
+// fragment is a level on the slot its body makes, whatever that body is. Each root below is one
+// script; their goldens were written before the fold, and the fold must give the same.
+
+// Element ends: a chain of two folded into one `td`, and a stateless `Frame` over the stateful
+// `Counter` above, through a reload.
+component <Cell1 v:int /> = { <td>{v}</td> }
+
+component <Cell2 v:int /> = { <Cell1 v={v} /> }
+
+component <Chained /> = {
+  state { n:int = 1 }
+  <table><tr><Command label="Next" onTapped=<State.Update n={n + 1} /> /><Cell2 v={n} /></tr></table>
+}
+
+component <Frame /> = { <Counter /> }
+
+component <Framing /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Frame />
+    <Label text={"n " + n} />
+  </div>
+}
+
+// A stateful body: `step={step}` is no alias of the stateful `Stepper`, so each change is one prop
+// run that writes its own cell. One handler is made in its body, and one in its construction.
+component <Stepper step:int emits { Bumped { count:int } } /> = {
+  state { count:int = 0 }
+  <span>
+    <Command label={"count " + count} onTapped=<State.Update count={count + step} /> />
+    <Command label="Bump" onTapped=<Stepper.Bumped count={count} /> />
+  </span>
+}
+
+component <StepFrame step:int emits { Seen { count:int } } /> = {
+  <Stepper step={step} onBumped=<StepFrame.Seen count={action.count} /> />
+}
+
+component <Stepping /> = {
+  state { step:int = 1 seen:int = 0 }
+  <div>
+    <Command label="Step" onTapped=<State.Update step={step + 1} /> />
+    <StepFrame step={step} onSeen=<State.Update seen={action.count} /> />
+    <Label text={"seen " + seen} />
+  </div>
+}
+
+// Block ends: an `if` body whose branch switches both ways, and a chain that ends at it.
+component <Maybe on:boolean text:string /> = { if on { <Label text={text} /> } }
+
+component <MaybeOuter on:boolean /> = { <Maybe on={on} text="outer" /> }
+
+component <Switching /> = {
+  state { on:boolean = true }
+  <div>
+    <Command label="Flip" onTapped=<State.Update on={!on} /> />
+    <Maybe on={on} text="maybe" />
+    <MaybeOuter on={!on} />
+  </div>
+}
+
+// A keyed `for` body whose rows are added, removed and moved.
+component <Listed rows?:RowData+ /> = { for row in rows key row.id { <p>{row.label}</p> } }
+
+component <Listing /> = {
+  state { n:int = 3 swap:boolean = false }
+  <div>
+    <Command label="Add" onTapped=<State.Update n={n + 1} /> />
+    <Command label="Remove" onTapped=<State.Update n={n - 1} /> />
+    <Command label="Swap" onTapped=<State.Update swap={!swap} /> />
+    <Listed rows={if swap { swapped(0, 2, make(1, n)) } else { make(1, n) }} />
+  </div>
+}
+
+// A body that is a leaf (text), a body whose top is a provide, and an empty body placed in a list.
+component <Pair first:string second:string /> = { first + " " + second }
+
+component <Themed mode:string /> = { provide env.mode={mode} { <Label text={"mode " + env.mode} /> } }
+
+component <Nothing n:int /> = { for row in make(1, 0) { <p>{n}</p> } }
+
+component <Shapes /> = {
+  state { n:int = 1 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Pair first={"first " + n} second="second" />
+    <Themed mode={"mode " + n} />
+    <ul>{for row in make(1, n) { <Nothing n={row.id} /> }}</ul>
+  </div>
+}
+
+// A record held directly as the body, placed as data in a panel's content.
+component <AsRow id:int /> = { <RowData id={id} label={"as row " + id} /> }
+
+component <Recorded /> = {
+  state { n:int = 1 }
+  <Panel title="recorded"><Command label="Next" onTapped=<State.Update n={n + 1} /> /><AsRow id={n} /></Panel>
+}
+
+// Recursions through an `if` body and through a stateful component, a body that constructs its
+// own component, a two-declaration cycle and a declaration in front of it.
+component <IfTree n:int /> = { if n >= 0 { <div><IfTree n={n + 1} /></div> } }
+
+component <ViaStateful n:int /> = { <Holder n={n} /> }
+
+component <Holder n:int /> = {
+  state { seen:int = 0 }
+  <div><ViaStateful n={n + 1} /></div>
+}
+
+component <Loop /> = { <Loop /> }
+
+component <CycleA /> = { <CycleB /> }
+
+component <CycleB /> = { <CycleA /> }
+
+component <Front /> = { <CycleA /> }
+
+let ifTree() = <IfTree n=0 />
+
+let viaStateful() = <ViaStateful n=0 />
+
+let loop() = <Loop />
+
+let cycle() = <CycleA />
+
+let front() = <Front />
+
+// A folded placement held as a provide's body whose override changes: its `tr` makes a handler
+// and places a stateless component from its template; and a folded `Dark` whose `if` condition
+// reads the override.
+component <ModeRow emits { Seen { mode:string } } /> = {
+  <tr><td><Command label="look" onTapped=<ModeRow.Seen mode={env.mode} /> /></td><td><Gains label="in row" /></td></tr>
+}
+
+component <Dark /> = { if env.mode == "dark" { <Label text="dark" /> } else { <Label text="light" /> } }
+
+component <ProvidedFold /> = {
+  state { mode:string = "light" seen:string = "" }
+  <div>
+    <Command label="Mode" onTapped=<State.Update mode={if mode == "dark" { "light" } else { "dark" }} /> />
+    <Label text={"seen " + seen} />
+    <table>{provide env.mode={mode} { <ModeRow onSeen=<State.Update seen={action.mode} /> /> }}</table>
+    {provide env.mode={mode} { <Dark /> }}
+  </div>
+}
+
+// Folded placements a held `section`'s template places, with an instance end and a block end,
+// whose handlers capture the override around the section; the override changes (`carry_around`).
+component <Tapper emits { Tapped { } } /> = { <Command label="tap" onTapped=<Tapper.Tapped /> /> }
+
+component <TapperIf on:boolean emits { Tapped { } } /> = {
+  if on { <Command label="tap if" onTapped=<TapperIf.Tapped /> /> }
+}
+
+component <Carrying /> = {
+  state { m:string = "one" seen:string = "" }
+  <div>
+    <Command label="Next" onTapped=<State.Update m={m + "!"} /> />
+    <Label text={"seen " + seen} />
+    {provide env.mode={m} {
+      <section>
+        <Tapper onTapped=<State.Update seen={env.mode} /> />
+        <TapperIf on={true} onTapped=<State.Update seen={"if " + env.mode} /> />
+      </section>
+    }}
+  </div>
+}
+
+// A body that goes from one element to an `if` and back across two reloads, and stateless
+// components with `if` bodies that gain and lose state (`lean-live-tree.v2` edits all three).
+component <Reshape on:boolean /> = { if on { <Label text="if" /> } }
+
+component <GainsIf on:boolean /> = {
+  state { taps:int = 0 }
+  if on { <Label text={"gains if " + taps} /> }
+}
+
+component <LosesIf on:boolean /> = { if on { <Command label="loses if" /> } }
+
+component <Reshaping /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <Reshape on={n >= 0} />
+    <GainsIf on={n >= 0} />
+    <LosesIf on={n >= 0} />
+  </div>
+}
+
+// A folded placement as a realized item's whole function body (a leaf's item), and as the row
+// body of a `for` whose hole a realized list reads (held), with an instance end and a block end.
+external component <Nodes ItemsSource?:object+ ItemTemplate?:<function Item:object Index:int />: object />
+
+let <CellItem Item:object Index:int />: object = <Cell2 v={Index} />
+
+let <MaybeItem Item:object Index:int />: object = <Maybe on={Index == 0} text="item" />
+
+component <Realizing /> = {
+  state { n:int = 2 }
+  <div>
+    <Command label="Add" onTapped=<State.Update n={n + 1} /> />
+    <Nodes ItemsSource={for row in make(1, n) { <Cell2 v={row.id} /> }} ItemTemplate={CellItem} />
+    <Nodes ItemsSource={for row in make(1, n) { <Maybe on={row.id == 1} text="row" /> }} ItemTemplate={MaybeItem} />
+  </div>
+}
+
+// A stateless root and a descriptor in data keep their slots; what their bodies place folds.
+component <InData /> = {
+  state { held:object = <Cell1 v=5 /> n:int = 0 }
+  <table><tr><Command label="Next" onTapped=<State.Update n={n + 1} /> />{held}<Cell2 v={n} /></tr></table>
+}
+
+// The positions one slot answers for: a placement replaces a leaf's one item beside a static
+// sibling, as a chain that ends at a `for`, as a stateless frame over a stateful component whose
+// body is a `for`, and as `Plain` alone (one `LIST_SET` of the row's node each time).
+component <Plain rows?:RowData+ /> = { for row in rows { <p>{row.label}</p> } }
+
+component <Outer rows?:RowData+ /> = { <Plain rows={rows} /> }
+
+component <ForCounter rows?:RowData+ /> = {
+  state { taps:int = 0 }
+  for row in rows { <p>{row.label + " " + taps}</p> }
+}
+
+component <ForFrame rows?:RowData+ /> = { <ForCounter rows={rows} /> }
+
+component <Slotted content:object /> = { <div><p>head</p>{content}</div> }
+
+component <Positions /> = {
+  state { count:int = 0 }
+  <section>
+    <Command label="None" onTapped=<State.Update count=0 /> />
+    <Command label="One" onTapped=<State.Update count=1 /> />
+    <Command label="Two" onTapped=<State.Update count=2 /> />
+    <Slotted content={if count == 0 { <b>none</b> } else { <Outer rows={make(1, count)} /> }} />
+    <Slotted content={if count == 0 { <b>none</b> } else { <ForFrame rows={make(1, count)} /> }} />
+    <Slotted content={if count == 0 { <b>none</b> } else { <Plain rows={make(1, count)} /> }} />
+    <div>{if count > 0 { <Plain rows={make(1, count)} /> }}</div>
+  </section>
+}
+
+// A folded `Box` held at a field typed `object+` under a provide that reads a state cell, and a
+// root function whose result is a sequence and whose body is one folded construction.
+component <Box text:string /> = { <Label text={text + " " + env.mode} /> }
+
+component <Boxed /> = {
+  state { saved:string = "a" }
+  <Panel title="boxed">
+    <Command label="Next" onTapped=<State.Update saved={saved + "!"} /> />
+    {provide env.mode={saved} { <Box text="box" /> }}
+  </Panel>
+}
+
+let boxes(): object+ = <Box text="boxes" />
+
+// A call that drops a folded `Badge` whose prop computation is marked and places another; a
+// folded list of cards over folded `Card`s; and an outer level whose prop write leaves an inner
+// level's exact read unchanged.
+component <Exchanged /> = {
+  state { a:boolean = true word:string = "w" }
+  <div>
+    <Command label="Both" onTapped=<State.Update a={!a} word={word + "!"} /> />
+    {if a { <Badge label={word + " a"} /> } else { <Badge label={word + " b"} /> }}
+  </div>
+}
+
+component <CardList n:int /> = { <Card title={"list " + n} /> }
+
+component <Cardlists /> = {
+  state { n:int = 0 }
+  <div>
+    <Command label="Next" onTapped=<State.Update n={n + 1} /> />
+    <CardList n={n} />
+  </div>
+}
+
+component <Inner on:boolean /> = { <p class={if on { "on" } else { "off" }}>inner</p> }
+
+component <Outer2 id:int sel:int /> = { <Inner on={id == sel} /> }
+
+component <Selecting /> = {
+  state { sel:int = 0 }
+  <div>
+    <Command label="Select" onTapped=<State.Update sel={sel + 5} /> />
+    <Outer2 id={1} sel={sel} />
+    <Outer2 id={10} sel={sel} />
+  </div>
+}

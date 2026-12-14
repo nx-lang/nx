@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 23,
+    "fuel": 22,
     "liveItems": 14,
     "liveNodes": 10,
     "meter": {
@@ -119,12 +119,6 @@
           "kind": "node",
           "module": "main.nx",
           "node": 249
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 251
         },
         {
           "component": 1,
@@ -399,12 +393,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 4
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 16
           },
           {
             "holeRun": 1,
@@ -762,12 +750,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 4
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 16
           },
           {
             "holeRun": 1,
@@ -2019,12 +2001,6 @@
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 16
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
             "node": 29
           },
           {
@@ -2086,6 +2062,24 @@
           "dispatch": 4
         }
       ],
+      "failedRun": {
+        "fuel": 6,
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "key": 5,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ContactRow"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-duplicate-key"
       },

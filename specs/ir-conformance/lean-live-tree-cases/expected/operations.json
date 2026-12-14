@@ -1,0 +1,64 @@
+{
+  "counts": {
+    "main.nx::CapturedProp": {
+      "batches": [],
+      "initial": 39
+    },
+    "main.nx::Carried": {
+      "batches": [],
+      "initial": 21
+    },
+    "main.nx::Compared": {
+      "batches": [],
+      "initial": 38
+    },
+    "main.nx::Deep": {
+      "batches": [],
+      "initial": 213
+    },
+    "main.nx::Deferring": {
+      "batches": [],
+      "initial": 36
+    },
+    "main.nx::Described": {
+      "batches": [],
+      "initial": 75
+    },
+    "main.nx::Exchanging": {
+      "batches": [],
+      "initial": 33
+    },
+    "main.nx::Failing": {
+      "batches": [],
+      "initial": 86
+    },
+    "main.nx::HeldDescriptor": {
+      "batches": [],
+      "initial": 58
+    },
+    "main.nx::HeldItems": {
+      "batches": [],
+      "initial": 49
+    },
+    "main.nx::KeyedHeld": {
+      "batches": [],
+      "initial": 156
+    },
+    "main.nx::Namespaced": {
+      "batches": [],
+      "initial": 31
+    },
+    "main.nx::Placing": {
+      "batches": [],
+      "initial": 86
+    },
+    "main.nx::Sinking": {
+      "batches": [],
+      "initial": 28
+    },
+    "main.nx::Splitting": {
+      "batches": [],
+      "initial": 119
+    }
+  }
+}

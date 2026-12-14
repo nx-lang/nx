@@ -1,0 +1,66 @@
+{
+  "main.nx--Cards": [
+    {
+      "instances": [
+        [
+          "Cards#0",
+          [
+            "0"
+          ]
+        ],
+        [
+          "Cards#0/Card#0",
+          []
+        ],
+        [
+          "Cards#0/Card#0/Counter#0",
+          [
+            "0"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0)]) }, Component(0, 15), Node(0, 150), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0)]) }, Component(0, 15)]) }, Instance(0, 15, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0)]) }, Component(0, 15), Node(0, 150), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0)]) }, Component(0, 15)]) }, Instance(0, 15, 0)]) }, Component(0, 14)]": [
+          "0"
+        ],
+        "[Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16), Node(0, 164), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 16)]) }, Instance(0, 17, 0)]) }, Component(0, 15)]": [],
+        "[Component(0, 16)]": [
+          "0"
+        ]
+      },
+      "step": null
+    }
+  ],
+  "main.nx--Changing": [
+    {
+      "instances": [
+        [
+          "Changing#0",
+          [
+            "0"
+          ]
+        ],
+        [
+          "Changing#0/Gains#0",
+          [
+            "0"
+          ]
+        ],
+        [
+          "Changing#0/Loses#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 19), Node(0, 198), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Instance(0, 22, 0), Hole(0), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 198), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Instance(0, 22, 0)]) }, Component(0, 17)]": [
+          "0"
+        ],
+        "[Component(0, 19), Node(0, 198), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Instance(0, 22, 0), Hole(1), Node(0, 4294967295), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19), Node(0, 198), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 19)]) }, Instance(0, 22, 0)]) }, Component(0, 18)]": [],
+        "[Component(0, 19)]": [
+          "0"
+        ]
+      },
+      "step": null
+    }
+  ]
+}

@@ -21,8 +21,9 @@ import { internal, type Engine } from "./engine.js";
 import { children, dropSlot, forget, takeMark, visit, write } from "./flush.js";
 import { signature } from "./identity.js";
 import { compRef } from "./journal.js";
-import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell, type Cell, type Id, type ItemKey, type Live } from "./live.js";
+import { CellKind, NEW_GENERATION, NEW_ID, NO_COMP, NO_WATCHERS, cellRef, newCell, type Cell, type Held, type Id, type ItemKey, type Live } from "./live.js";
 import { NO_SITE, SiteKind, site } from "./meter.js";
+import { heldValue } from "./lean.js";
 import { compose, fill, itemBlock, keyCost } from "./place.js";
 import { guard } from "./probe.js";
 import { Namespace, TypeKind } from "./schema.js";
@@ -119,10 +120,27 @@ function paramsOf(declaration: PreparedDeclaration): readonly { name: string; ty
 
 // ------------------------------------------------------------------------------------- reading
 
-/** The values a hole's block holds, as its computations gave them. */
+/** The fragment of the construction held directly at a block position by slot `id`, when `id` is one: its outer position's. */
+function heldAt(live: Live, id: Id): { readonly value: NxCanonicalValue } | undefined {
+  const value = heldValue(live, live.outer(id));
+  return value === undefined ? undefined : { value };
+}
+
+/**
+ * The values a hole's block holds, as its computations gave them. A construction held directly at
+ * a block position is the one value its leaf held.
+ */
 function blockValues(live: Live, id: Id, out: NxCanonicalValue[]): void {
-  const content = live.block(id)?.content;
-  switch (content?.kind) {
+  // A slot with levels is level 0's held construction, whatever its own part is (D10).
+  const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
+  if (content === undefined) {
+    const held = heldAt(live, id);
+    if (held !== undefined) {
+      out.push(held.value);
+    }
+    return;
+  }
+  switch (content.kind) {
     case "leaf":
       for (const item of content.items) {
         out.push(item.value);
@@ -167,9 +185,11 @@ function holeValues(engine: Engine, instance: Id, hole: number): NxCanonicalValu
  * the block holds when it has no such position.
  */
 function blockValue(live: Live, id: Id, position: number): { readonly value: NxCanonicalValue } | number {
-  const content = live.block(id)?.content;
+  const content = live.levelCount(id) === 0 ? live.block(id)?.content : undefined;
   if (content === undefined) {
-    return 0;
+    // A construction held directly is one value, as `blockValues` reads it.
+    const held = heldAt(live, id);
+    return held === undefined ? 0 : position === 0 ? { value: held.value } : 1;
   }
   let before = 0;
   const inner = (below: Id | undefined): { readonly value: NxCanonicalValue } | undefined => {

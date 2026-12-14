@@ -269,7 +269,7 @@
     }
   },
   "main.nx::iconGiven": {
-    "fuel": 10,
+    "fuel": 9,
     "meter": {
       "flushes": [
         {
@@ -303,12 +303,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 38
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 153
         },
         {
           "holeRun": 1,
@@ -686,7 +680,7 @@
     }
   },
   "main.nx::stamped": {
-    "fuel": 11,
+    "fuel": 10,
     "meter": {
       "flushes": [
         {
@@ -733,12 +727,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 13
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 2
         },
         {
           "holeRun": 1,
@@ -945,7 +933,7 @@
     }
   },
   "main.nx::unrendered": {
-    "fuel": 10,
+    "fuel": 8,
     "meter": {
       "flushes": [
         {
@@ -991,19 +979,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 99
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
           "node": 102
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 103
         },
         {
           "component": 1,

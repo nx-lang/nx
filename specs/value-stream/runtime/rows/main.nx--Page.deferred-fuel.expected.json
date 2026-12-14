@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 52,
+    "fuel": 42,
     "liveItems": 27,
     "liveNodes": 25,
     "meter": {
@@ -51,13 +51,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 3
-        },
-        {
-          "hole": 0,
-          "holeRun": 3,
-          "kind": "hole",
-          "module": "main.nx",
-          "template": 12
         },
         {
           "hole": 1,
@@ -115,24 +108,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 13
-        },
-        {
-          "holeRun": 3,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 56
-        },
-        {
-          "holeRun": 3,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 73
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 173
         },
         {
           "component": 1,
@@ -475,7 +450,7 @@
     },
     {
       "batch": true,
-      "fuel": 5,
+      "fuel": 4,
       "liveItems": 27,
       "liveNodes": 25,
       "meter": {
@@ -499,12 +474,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 12
-          },
-          {
-            "holeRun": 1,
-            "kind": "node",
-            "module": "main.nx",
-            "node": 55
           }
         ]
       },
@@ -1181,6 +1150,73 @@
           "dispatch": 2
         }
       ],
+      "failedRun": {
+        "fuel": 93,
+        "sites": [
+          {
+            "instantiation": 10,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 2,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 3,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 11,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 2,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "iteration": 11,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "component": 10,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxFuel"
@@ -1224,7 +1260,7 @@
     },
     {
       "batch": true,
-      "fuel": 6,
+      "fuel": 5,
       "liveItems": 27,
       "liveNodes": 25,
       "meter": {
@@ -1255,13 +1291,6 @@
             "kind": "hole",
             "module": "main.nx",
             "template": 3
-          },
-          {
-            "hole": 0,
-            "holeRun": 1,
-            "kind": "hole",
-            "module": "main.nx",
-            "template": 12
           },
           {
             "hole": 1,
@@ -1652,6 +1681,73 @@
           "dispatch": 6
         }
       ],
+      "failedRun": {
+        "fuel": 93,
+        "sites": [
+          {
+            "instantiation": 10,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 2,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 3,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 11,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 2,
+            "holeRun": 10,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "iteration": 11,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "component": 10,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxFuel"

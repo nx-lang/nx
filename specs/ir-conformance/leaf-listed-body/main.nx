@@ -1,0 +1,44 @@
+// A leaf in a list sink that replaces its one item with a placement whose body is a listed block:
+// `Slot` takes its content as a prop, so the hole beside the static `p` is a leaf, and `Picked`
+// changes the content from `<b>none</b>` to `Items` with one row, then two, and back. With one
+// row the replacement is one item for one, written as one `LIST_SET` whose value is the row's
+// node, not a list of it (review RF68 of add-lean-live-tree).
+external component <Command label:string emits { Tapped { } } />
+type RowData = { id:int label:string }
+
+let make(count:int): RowData* = { for i in 1..(1 + count) { <RowData id={i} label={"row " + i} /> } }
+
+component <Items items?:RowData+ /> = { for row in items { <p>{row.label}</p> } }
+
+component <Slot content:object /> = { <div><p>head</p>{content}</div> }
+
+component <Picked /> = {
+  state { count:int = 0 }
+  <section>
+    <Command label="None" onTapped=<State.Update count=0 /> />
+    <Command label="One" onTapped=<State.Update count=1 /> />
+    <Command label="Two" onTapped=<State.Update count=2 /> />
+    <Slot content={if count == 0 { <b>none</b> } else { <Items items={make(count)} /> }} />
+  </section>
+}
+
+// The same replacements where the leaf is an element's only child (position 0) and among an
+// external component's children, and, for contrast, an `if` block beside a static sibling, which
+// is no leaf: it writes a splice of its body's items.
+external component <Panel content children?:object+ />
+
+component <Only content:object /> = { <div>{content}</div> }
+
+component <Kids content:object /> = { <Panel><p>head</p>{content}</Panel> }
+
+component <Shapes /> = {
+  state { count:int = 0 }
+  <section>
+    <Command label="None" onTapped=<State.Update count=0 /> />
+    <Command label="One" onTapped=<State.Update count=1 /> />
+    <Command label="Two" onTapped=<State.Update count=2 /> />
+    <Only content={if count == 0 { <b>none</b> } else { <Items items={make(count)} /> }} />
+    <Kids content={if count == 0 { <b>none</b> } else { <Items items={make(count)} /> }} />
+    <div><p>head</p>{if count == 0 { <b>none</b> } else { <Items items={make(count)} /> }}</div>
+  </section>
+}

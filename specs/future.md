@@ -2512,3 +2512,25 @@ previewer, the VS Code extension and the fiddle's console.
   template is the program's, and a limit may be either.
 - Privacy of values. A message can quote a value of the program's data, which a log that leaves
   the device must not carry without the host's say.
+
+## A Steps Bench For The Rust Session Engine
+
+`add-lean-live-tree` (task 5.11a) asked for a selection, an update of every row's prop and a flush
+that rewrites many leaf blocks to be timed in Rust's own engine-steps benches, and for the bytes a
+slot's shell takes and the heap per row, before and after the fold. `nx-ir-runtime` has no such
+bench: its tests count fuel and meter events, which no fold moves, and the TypeScript session's
+`runtime/typescript/bench/steps.mjs` is the only steps bench. A Rust counterpart would start
+`Session`s over the same jfb apps (`inline`, `rowview`, `rowprop`), time each step with
+`criterion` or a plain loop, and read the heap from a counting allocator, so that a change to the
+live tree in Rust is measured as one in TypeScript is.
+
+## A Handler With No Live Owner
+
+A handler made while another handler runs (for example `<State.Update held=<Btn … onGo=<State.Update n={n + 10} /> /> />`)
+has no owner scope, and a handler whose owner slot was replaced finds none. With no owner, every value it returns,
+a `State.Update` included, reaches the host as an effect with no component, and the state does not change. Both
+session runtimes behave the same, and so did the builds before `add-lean-live-tree`. The `reactive-runtime` spec has no
+rule for it. Proposed (review RF80 of `add-lean-live-tree`, which has the probes): a handler made during a handler's
+run takes the running handler's owner, and a dispatch to a handler whose owner is gone is reported as stale (or
+fails) rather than emitting an update record; then fix Rust's rebuild model (`tests/common/model.rs`) so session
+scripts can pin the cases. The owner chose to do this as its own change (2026-12-13).

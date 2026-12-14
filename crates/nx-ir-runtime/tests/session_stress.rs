@@ -481,16 +481,28 @@ fn reload(
         .collect();
     assert_eq!(paths(&report.below), below, "{at}: the instances below");
     assert_eq!(report.unmatched, [], "{at}: an instance was not matched");
-    // The new build holds the same instances, and each one that did not start over holds the
-    // state the flushed clone holds.
+    // The new build holds the same instances outside the ones that started over, and each of
+    // those holds the state the flushed clone holds. Below an instance that started over the
+    // instances follow its initial state, which may place others (a descriptor it held, RF81).
     let held = session.reload_instances();
+    let kept = |entries: &[(String, Vec<String>, bool)]| -> Vec<(String, Vec<String>)> {
+        entries
+            .iter()
+            .filter(|(path, _, _)| !under(path))
+            .map(|(path, state, _)| (path.clone(), state.clone()))
+            .collect()
+    };
+    let (expected_kept, held_kept) = (kept(&expected), kept(&held));
     assert_eq!(
-        held.iter().map(|(path, _, _)| path).collect::<Vec<_>>(),
-        expected.iter().map(|(path, _, _)| path).collect::<Vec<_>>(),
+        held_kept.iter().map(|(path, _)| path).collect::<Vec<_>>(),
+        expected_kept
+            .iter()
+            .map(|(path, _)| path)
+            .collect::<Vec<_>>(),
         "{at}: the reload built other instances"
     );
-    for ((path, state, holder), (_, found, _)) in expected.iter().zip(&held) {
-        if !holder && !under(path) {
+    for ((path, state), (_, found)) in expected_kept.iter().zip(&held_kept) {
+        if !holders.contains(&path.as_str()) {
             assert_eq!(found, state, "{at}: the state of {path}");
         }
     }

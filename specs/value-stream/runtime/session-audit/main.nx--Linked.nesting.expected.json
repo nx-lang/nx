@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 4,
+    "fuel": 3,
     "liveItems": 2,
     "liveNodes": 1,
     "meter": {
@@ -24,12 +24,6 @@
           "kind": "hole",
           "module": "main.nx",
           "template": 242
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 1456
         },
         {
           "component": 1,
@@ -4404,6 +4398,17 @@
     },
     {
       "batch": false,
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Linked"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxValueNesting"
@@ -4429,6 +4434,17 @@
     },
     {
       "batch": false,
+      "failedRun": {
+        "fuel": 1,
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Linked"
+          }
+        ]
+      },
       "failure": {
         "code": "nx-ir-resource-limit",
         "limit": "maxValueNesting"

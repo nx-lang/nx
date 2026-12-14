@@ -76,6 +76,11 @@ pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3: &str = "environment-v3";
 /// module by name.
 pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4: &str = "environment-v4";
 
+/// Required by a module whose templates section sets a mark, *scalar* or *alias*, on a value or
+/// items hole, so a runtime that predates the marks refuses the module by name rather than
+/// refusing the section's non-zero `extra` cells as malformed.
+pub const NX_IR_REQUIRED_FEATURE_TEMPLATE_MARKS_V1: &str = "template-marks-v1";
+
 /// The kind numbers of schema 5. A number, once assigned, is never reused for anything else.
 pub mod kinds {
     /// Node kinds: the first element of every `nodes` entry.
@@ -435,6 +440,15 @@ pub mod kinds {
         /// Bit 0 of a default hole's `extra` cell: the default applies only when no spread on the
         /// node set the field.
         pub const CONDITIONAL: u32 = 1;
+
+        /// Bit 0 of a value or items hole's `extra` cell, the *scalar* mark: the hole's value is
+        /// one scalar and never placed content (`template-marks-v1`).
+        pub const SCALAR: u32 = 1;
+        /// Bit 1 of a value hole's `extra` cell, the *alias* mark: the hole is a bare read whose
+        /// source's declared type is the prop's declared type (`template-marks-v1`).
+        pub const ALIAS: u32 = 2;
+        /// Every mark a value or items hole may carry.
+        pub const MARKS: u32 = SCALAR | ALIAS;
 
         pub const NAMES: &[(i64, &str)] = &[
             (VALUE as i64, "value"),

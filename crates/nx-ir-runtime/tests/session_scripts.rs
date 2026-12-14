@@ -383,6 +383,13 @@ fn run_every_session_script() {
     for path in &on_disk {
         let script: Json =
             serde_json::from_str(&fs::read_to_string(path).expect("a script")).expect("a script");
+        // A script tuned to a fuel count is compared once its limit is tuned again.
+        if std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some()
+            && script["options"].get("maxFuel").is_some()
+        {
+            println!("tuned to fuel: {}", path.display());
+            continue;
+        }
         let (stream, expected) = run(&corpus, &script);
         if expected["start"]["batch"] == json!(true) {
             built += 1;
@@ -407,7 +414,15 @@ fn run_every_session_script() {
         );
         let recorded = fs::read_to_string(&expected_path)
             .unwrap_or_else(|error| panic!("{}: {error}", expected_path.display()));
-        if cfg!(feature = "metered") {
+        if std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some() {
+            let recorded: Json = serde_json::from_str(&recorded).expect("the expectations");
+            assert_eq!(
+                pretty(&without_counts(recorded)),
+                pretty(&without_counts(expected.clone())),
+                "{}",
+                expected_path.display()
+            );
+        } else if cfg!(feature = "metered") {
             assert_eq!(recorded, pretty(&expected), "{}", expected_path.display());
         } else {
             let recorded: Json = serde_json::from_str(&recorded).expect("the expectations");
@@ -421,6 +436,21 @@ fn run_every_session_script() {
     }
     println!("{built} session scripts built and {failed} failed as recorded");
     assert!(built >= 15, "only {built} scripts built");
+}
+
+/// What a run recorded, without its fuel and meter counts: what a change of the counting rule
+/// leaves as it was (`NX_COMPARE_WITHOUT_COUNTS`).
+fn without_counts(recorded: Json) -> Json {
+    let mut recorded = without_meter(recorded);
+    if let Some(start) = recorded["start"].as_object_mut() {
+        start.remove("fuel");
+    }
+    for step in recorded["steps"].as_array_mut().into_iter().flatten() {
+        if let Some(step) = step.as_object_mut() {
+            step.remove("fuel");
+        }
+    }
+    recorded
 }
 
 /// A script's batches do not depend on what ran before it in the process.
@@ -495,6 +525,28 @@ fn record_the_identity_paths() {
     for path in scripts_on_disk() {
         let script: Json =
             serde_json::from_str(&fs::read_to_string(&path).expect("a script")).expect("a script");
+        let name = path
+            .file_name()
+            .expect("a script's name")
+            .to_string_lossy()
+            .trim_end_matches(".json")
+            .to_string();
+        let program = script["program"].as_str().expect("program").to_string();
+        // A script tuned to a fuel count is compared once its limit is tuned again.
+        if std::env::var_os("NX_COMPARE_WITHOUT_COUNTS").is_some()
+            && script["options"].get("maxFuel").is_some()
+        {
+            let recorded: Json = serde_json::from_str(
+                &fs::read_to_string(identity_root().join(format!("{program}.json")))
+                    .expect("the identity record"),
+            )
+            .expect("the identity record");
+            programs
+                .entry(program)
+                .or_default()
+                .insert(name.clone(), recorded[&name].clone());
+            continue;
+        }
         let mut entries: Vec<Json> = Vec::new();
         let mut last = None;
         run_watched(&corpus, &script, &mut |step, session| {
@@ -506,14 +558,8 @@ fn record_the_identity_paths() {
                 last = Some(found);
             }
         });
-        let name = path
-            .file_name()
-            .expect("a script's name")
-            .to_string_lossy()
-            .trim_end_matches(".json")
-            .to_string();
         programs
-            .entry(script["program"].as_str().expect("program").to_string())
+            .entry(program)
             .or_default()
             .insert(name, json!(entries));
     }
@@ -654,5 +700,75 @@ fn case_clashes_cover_files_and_directories() {
     assert_eq!(
         case_clashes(&paths(&["X/y/one", "x/Y/two"])),
         vec![paths(&["X", "x"]), paths(&["X/y", "x/Y"])]
+    );
+}
+
+/// The run a failed flush made before it failed, which the session reports nothing of (review
+/// RF89): the hand-made image of a stateless `Shell` whose body names an abstract `Missing`
+/// (`specs/ir-templates/run/`, review RF65) fails its flush once `on` places `Shell`. The
+/// diagnostic, the fuel and the meter events the failed run charged, the fuel the session reports
+/// after it and the tree after the rollback are the same with `Shell` folded and with folding
+/// off (a level bound of 0), and are recorded in `failed-call.json`, which TypeScript's
+/// `templates.test.mjs` checks in its metered build. A failed run leaves the fuel the session
+/// reports where the start left it, in both runtimes (review RF87).
+#[cfg(feature = "metered")]
+#[test]
+fn a_failed_flush_charges_what_the_unfolded_engine_charged() {
+    use nx_ir_runtime::{Environment, Program, Session, SessionOptions};
+    let dir = corpus_root().join("../ir-templates/run");
+    let image = fs::read(dir.join("body-naming-an-abstract-component.nxir")).expect("the image");
+    let program = Program::prepare(image).expect("the program");
+    let off = common::properties(Some(&json!({ "on": false })));
+    let on = common::properties(Some(&json!({ "on": true })));
+    let run = |unfolded: bool| -> Json {
+        nx_ir_runtime::set_fold_bounds(unfolded.then_some((Some(0), None, None)));
+        let (mut session, _) = Session::start(
+            &program,
+            "page",
+            &off,
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the session starts");
+        let start = session.fuel_spent();
+        let _ = session.take_meter_report();
+        let _ = session.take_failed_call();
+        session.set_arguments(&on).expect("set the arguments");
+        let before = session.fuel_spent();
+        let failure = session.flush().expect_err("the flush fails");
+        nx_ir_runtime::set_fold_bounds(None);
+        let (fuel, report) = session.take_failed_call().expect("the failed run");
+        assert_eq!(
+            session.fuel_spent(),
+            before,
+            "the failed flush moved the fuel"
+        );
+        let diagnostic = &failure.error.diagnostics[0];
+        json!({
+            "code": diagnostic.code,
+            "message": diagnostic.message,
+            "fuel": fuel,
+            "meter": serde_json::from_str::<Json>(&report.to_json()).expect("a report")["sites"],
+            "startFuel": start,
+            "fuelAfter": session.fuel_spent(),
+            "liveNodes": session.live_nodes(),
+        })
+    };
+    let folded = run(false);
+    let unfolded = run(true);
+    assert_eq!(
+        folded, unfolded,
+        "the fold moved what the failed run charged"
+    );
+    let recorded = json!({ "body-naming-an-abstract-component": folded });
+    let path = dir.join("failed-call.json");
+    if updating() {
+        fs::write(&path, pretty(&recorded)).expect("failed-call.json");
+    }
+    let held: Json =
+        serde_json::from_str(&fs::read_to_string(&path).expect("failed-call.json")).expect("json");
+    assert_eq!(
+        held, recorded,
+        "failed-call.json is stale; run with NX_UPDATE_CORPUS=1"
     );
 }

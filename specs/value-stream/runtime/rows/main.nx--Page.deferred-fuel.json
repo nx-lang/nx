@@ -3,7 +3,7 @@
   "environment": {},
   "module": "main.nx",
   "options": {
-    "maxFuel": 130
+    "maxFuel": 93
   },
   "program": "rows",
   "root": "Page",

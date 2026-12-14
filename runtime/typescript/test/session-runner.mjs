@@ -100,6 +100,53 @@ export function plain(value) {
   });
 }
 
+/**
+ * A parsed dump with each `{ $seen: n }` naming the path of the object it holds again in place of
+ * its number (review RF91). `$session.dump` numbers every object in the order it walks them, so an
+ * expected state spliced from two dumps, a failed flush's (the dump of the last settled state with
+ * the caches and item failures of the dump before the step), would number the objects after a
+ * spliced section as the other dump did. A path names the same object whatever was walked before
+ * it. The walk is the dump's: an array, a map, a set, bytes and an object each take a number when
+ * first met, a map's entries and a set's members are walked in order, and `{ $program: n }` takes
+ * none.
+ */
+export function seenByPath(dump) {
+  const paths = [];
+  const walk = (value, path) => {
+    if (typeof value !== "object" || value === null) {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      paths.push(path);
+      return value.map((inner, index) => walk(inner, `${path}/${index}`));
+    }
+    const keys = Object.keys(value);
+    const only = keys.length === 1 ? keys[0] : undefined;
+    if (only === "$seen") {
+      const at = paths[value.$seen];
+      if (at === undefined) {
+        throw new Error(`a dump names object ${value.$seen} before it holds it`);
+      }
+      return { $seen: at };
+    }
+    if (only === "$program") {
+      return value;
+    }
+    paths.push(path);
+    if (only === "$map") {
+      return { $map: value.$map.map(([key, held], index) => [walk(key, `${path}/$map/${index}/0`), walk(held, `${path}/$map/${index}/1`)]) };
+    }
+    if (only === "$set") {
+      return { $set: value.$set.map((held, index) => walk(held, `${path}/$set/${index}`)) };
+    }
+    if (only === "$bytes") {
+      return value;
+    }
+    return Object.fromEntries(keys.map((key) => [key, walk(value[key], `${path}/${key}`)]));
+  };
+  return walk(dump, "");
+}
+
 export function failureOf(error) {
   const diagnostic = error?.diagnostics?.[0];
   if (diagnostic === undefined) {
@@ -286,11 +333,42 @@ export function sameBytes(found, wanted, at) {
   }
 }
 
+/** The limits a script's options name: every option but the test-only `foldBounds`. */
+function limitsOf(options) {
+  if (options === undefined) {
+    return {};
+  }
+  const { foldBounds: _, ...limits } = options;
+  return limits;
+}
+
 /**
  * Runs one script on one entry. `inProcess` sends dispatches with `dispatchActions` in place of
  * bytes. Returns what a second run is compared with: the batches and the fuel of each call.
  */
 export function runScript(entry, label, script, expected, batches, inProcess, identities) {
+  // A script's `foldBounds` (test-only, as the Rust runner's `set_fold_bounds`) lowers the fold
+  // bounds of the sessions the metered build starts while the script runs; the guarded build has
+  // no switch, and its batches are the same either way.
+  const bounds = script.options?.foldBounds;
+  if (bounds !== undefined) {
+    for (const name of Object.keys(bounds)) {
+      if (!["levels", "levelCells", "levelComputations"].includes(name)) {
+        throw new Error(`${label}: foldBounds names no bound '${name}'`);
+      }
+    }
+    entry.$session.setFoldBounds?.({ levels: bounds.levels, cells: bounds.levelCells, comps: bounds.levelComputations });
+  }
+  try {
+    return runScriptBody(entry, label, script, expected, batches, inProcess, identities);
+  } finally {
+    if (bounds !== undefined) {
+      entry.$session.setFoldBounds?.(undefined);
+    }
+  }
+}
+
+function runScriptBody(entry, label, script, expected, batches, inProcess, identities) {
   const { startSession, $session } = entry;
   const metered = $session.metered;
   const program = link(loadProgram(script.program), script.module);
@@ -301,7 +379,7 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       root: script.root,
       arguments: script.arguments ?? {},
       environment: script.environment ?? {},
-      limits: script.options ?? {},
+      limits: limitsOf(script.options),
       // A script that undoes a flush starts its session with the undo kept.
       ...(script.steps.some((step) => step.undoFlush !== undefined) ? { keepUndo: true } : {}),
     });
@@ -362,6 +440,18 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       sameMeter($session.takeMeterReport(session), recorded.meter, at);
     }
   };
+  // What the run of a step whose call failed charged before it failed, which its meter report holds
+  // nothing of: Rust records it as the step's `failedRun` (review RF92). A run that charged nothing
+  // (a `setEnvironment` refused as its run began) is recorded as none.
+  const failedRun = (at, recorded, failed) => {
+    if (metered && recorded.meter !== undefined) {
+      const found = $session.takeFailedCall(session);
+      if (failed) {
+        const charged = found !== undefined && (found.fuel > 0 || found.sites.length > 0) ? found : null;
+        sameJson(charged, recorded.failedRun ?? null, `${at}: what the failed run charged`);
+      }
+    }
+  };
   wrote(`${label} start`, session.firstBatch, expected.start);
   meter(`${label} start`, expected.start);
 
@@ -397,8 +487,25 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
     counts.identities += 1;
   };
   sameIdentity(`${label} start`, -1);
+  // The counts a script's or a step's census names, against the session's census: a count left out is not checked.
+  const sameCensus = (at, wanted) => {
+    if (!metered || wanted === undefined) {
+      return;
+    }
+    const found = $session.census(session);
+    for (const [name, count] of Object.entries(wanted)) {
+      if (!(name in found)) {
+        throw new Error(`${at}: the census has no count named ${name}`);
+      }
+      if (found[name] !== count) {
+        throw new Error(`${at}: census ${name} is ${found[name]}, expected ${count}, of ${JSON.stringify(found)}`);
+      }
+    }
+  };
+  sameCensus(`${label} start`, script.census);
 
-  const dumpOf = () => (metered ? plain($session.dump(session)) : undefined);
+  // Each held-again object named by its path, so that states spliced from two dumps compare (RF91).
+  const dumpOf = () => (metered ? JSON.stringify(seenByPath(JSON.parse(plain($session.dump(session))))) : undefined);
   // The state the last call that settled one left: the start, a flush with an input, a reset or an
   // undo. A failed flush or reset goes back to it. A flush with no input settles nothing, and
   // neither does a call that takes no input, though it may hold another object for an equal value,
@@ -411,7 +518,8 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
   let undoable;
   for (let index = 0; index < script.steps.length; index += 1) {
     const step = script.steps[index];
-    const kind = Object.keys(step).find((name) => name !== "epoch");
+    // A step's census is written beside the step, before it, as the Rust runner sorts a step's keys.
+    const kind = Object.keys(step).find((name) => name !== "epoch" && name !== "census");
     const at = `${label} step ${index} (${kind})`;
     if (cut.includes(kind) || (process.env.NX_SCRIPT_CUT ?? "").split(",").includes(kind)) {
       cutAt.push(`${label} at step ${index} of ${script.steps.length} (${kind})`);
@@ -419,7 +527,12 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
     }
     counts.steps += 1;
     const recorded = expected.steps[index];
+    if (metered) {
+      // What a run that failed before this step charged is no part of it.
+      $session.takeFailedCall(session);
+    }
     const before = dumpOf();
+    const fuelBefore = session.fuelSpent;
     const inbound = session.nextDispatchSequence;
     let failure;
     let discarded;
@@ -588,6 +701,16 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       }
       sameJson(failure, recorded.failure, `${at}: the failure (${error.diagnostics[0].message})`);
       const note = error.diagnostics[0].note;
+      // A run that fails leaves the fuel where the last call that ended left it, in both runtimes
+      // (review RF87); a batch refused for its size comes after a run that ended, and the fuel is
+      // that run's, which Rust records (review RF92).
+      if ((kind === "flush" || kind === "reset") && failure.limit === "maxBatchCells") {
+        if (session.fuelSpent !== recorded.fuel) {
+          throw new Error(`${at}: the fuel after a batch refused for its size is ${session.fuelSpent}, expected ${recorded.fuel}`);
+        }
+      } else if ((kind === "flush" || kind === "reset") && session.fuelSpent !== fuelBefore) {
+        throw new Error(`${at}: the failed call moved fuelSpent from ${fuelBefore} to ${session.fuelSpent}`);
+      }
       if (kind === "flush" || kind === "reset") {
         discarded = (recorded.discarded ?? []).map(discardedName);
         const said = discarded.length === 0 ? undefined : `Discarded inputs: ${discarded.join(", ")}.`;
@@ -601,6 +724,7 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       throw new Error(`${at}: succeeded, expected ${JSON.stringify(recorded.failure)}`);
     }
     meter(at, recorded);
+    failedRun(at, recorded, failure !== undefined);
     // The inbound sequence is Rust's after every step, a failed one and an undo included: the
     // runner sends each dispatch with the session's own number, which would agree with itself.
     if (session.nextDispatchSequence !== recorded.nextDispatchSequence) {
@@ -664,7 +788,9 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
         undoable = after.undo === null ? undefined : { reload: held, settled };
         settled = after;
       } else if (failure === undefined && kind === "undoFlush" && undoable?.reload !== undefined) {
-        settled = undoable.settled;
+        // The undo used the session's one undo: the state a failed flush goes back to is the one
+        // settled before the reload, with no undo left (RF75 of add-lean-live-tree).
+        settled = { ...undoable.settled, undo: null };
         undoable = undefined;
       } else if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && held.inputs.length > 0))) {
         undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: held.itemFailures };
@@ -672,6 +798,7 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
       }
     }
     sameIdentity(at, index);
+    sameCensus(at, step.census);
   }
   session.dispose();
   session.dispose();

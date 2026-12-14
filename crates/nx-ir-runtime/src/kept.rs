@@ -22,7 +22,7 @@ use crate::environment::{EnvKey, Layer};
 use crate::error::{Result, RESOURCE_LIMIT};
 use crate::eval::{Cx, Machine, Meter, Stack};
 use crate::reuse::Derived;
-use crate::value::{handlers_equal, ScopeRef, Value};
+use crate::value::{handlers_equal, Fragment, ScopeRef, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -375,7 +375,7 @@ impl<'s> Session<'s> {
 
 /// Whether two values are the same as a host would see them written: the same number kind,
 /// `-0.0` distinct from `0.0`, a NaN the same as nothing, and, when `origins`, equal origins.
-/// Charged as `==` charges a comparison.
+/// A fragment is the same as nothing: see [`same_data`]. Charged as `==` charges a comparison.
 pub(crate) fn same_written(
     left: &Value,
     right: &Value,
@@ -383,8 +383,85 @@ pub(crate) fn same_written(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<bool> {
+    same_value(left, right, origins, false, meter, stack)
+}
+
+/// Whether two values a session compares, a cell's, an item's, a stamp's or an override's, are
+/// the same: as [`same_written`] with no origins, with a fragment inside either compared with
+/// what the other holds at the same place as *the same fragment* (review RF85): the same
+/// template of the same module, made by the same construction in the same scope, with equal
+/// captures by slot, and equal stamped overrides, around and data environment. TypeScript's
+/// `sameData` is this test.
+pub(crate) fn same_data(
+    left: &Value,
+    right: &Value,
+    meter: &Meter<'_, '_>,
+    stack: &Stack,
+) -> Result<bool> {
+    same_value(left, right, false, true, meter, stack)
+}
+
+/// Whether `left` and `right` are *the same fragment*, each part compared as [`same_data`]
+/// compares.
+fn same_fragment(
+    left: &Fragment,
+    right: &Fragment,
+    meter: &Meter<'_, '_>,
+    stack: &Stack,
+) -> Result<bool> {
+    if left.module != right.module
+        || left.declaration != right.declaration
+        || left.node != right.node
+        || left.template != right.template
+        || left.tnode != right.tnode
+        || left.ns != right.ns
+        || left.deferred != right.deferred
+        || left.through != right.through
+        || left.scope != right.scope
+        || left.stamps.len() != right.stamps.len()
+    {
+        return Ok(false);
+    }
+    for slot in 0..left.frame.len().max(right.frame.len()) {
+        let was = left.frame.get(slot).and_then(Option::as_ref);
+        let now = right.frame.get(slot).and_then(Option::as_ref);
+        let same = match (was, now) {
+            (None, None) => true,
+            (Some(was), Some(now)) => same_value(was, now, false, true, meter, stack)?,
+            _ => false,
+        };
+        if !same {
+            return Ok(false);
+        }
+    }
+    for (was, now) in left.stamps.iter().zip(&right.stamps) {
+        if !same_value(was, now, false, true, meter, stack)? {
+            return Ok(false);
+        }
+    }
+    Ok(
+        same_value(&left.around, &right.around, false, true, meter, stack)?
+            && same_value(
+                &left.environment,
+                &right.environment,
+                false,
+                true,
+                meter,
+                stack,
+            )?,
+    )
+}
+
+fn same_value(
+    left: &Value,
+    right: &Value,
+    origins: bool,
+    fragments: bool,
+    meter: &Meter<'_, '_>,
+    stack: &Stack,
+) -> Result<bool> {
     meter.charge(1)?;
-    if matches!(left, Value::Seq(_) | Value::Record(_)) && !stack.within() {
+    if matches!(left, Value::Seq(_) | Value::Record(_) | Value::Fragment(_)) && !stack.within() {
         return stack.value_too_deep();
     }
     Ok(match (left, right) {
@@ -406,7 +483,7 @@ pub(crate) fn same_written(
                 return Ok(false);
             }
             for (left, right) in left.iter().zip(right.iter()) {
-                if !same_written(left, right, origins, meter, stack)? {
+                if !same_value(left, right, origins, fragments, meter, stack)? {
                     return Ok(false);
                 }
             }
@@ -414,7 +491,7 @@ pub(crate) fn same_written(
         }
         (Value::Record(left), Value::Record(right)) => {
             if let Some(equal) = crate::value::formulas_equal(left, right, meter, |left, right| {
-                same_written(left, right, origins, meter, stack)
+                same_value(left, right, origins, fragments, meter, stack)
             })? {
                 return Ok(equal);
             }
@@ -436,11 +513,16 @@ pub(crate) fn same_written(
             for ((left_name, left), (right_name, right)) in
                 left.fields.iter().zip(right.fields.iter())
             {
-                if left_name != right_name || !same_written(left, right, origins, meter, stack)? {
+                if left_name != right_name
+                    || !same_value(left, right, origins, fragments, meter, stack)?
+                {
                     return Ok(false);
                 }
             }
             true
+        }
+        (Value::Fragment(left), Value::Fragment(right)) if fragments => {
+            same_fragment(left, right, meter, stack)?
         }
         _ => false,
     })

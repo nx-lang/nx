@@ -140,6 +140,69 @@
       "title": "groups"
     }
   },
+  "main.nx::Holding": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Add",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Flip",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Nodes",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Label",
+              "text": "ada"
+            },
+            {
+              "$type": "Label",
+              "text": "kai"
+            }
+          ]
+        },
+        {
+          "$type": "Nodes",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "BoxRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Label",
+              "text": "x"
+            },
+            {
+              "$type": "Label",
+              "text": "y"
+            }
+          ]
+        }
+      ],
+      "title": "holding"
+    }
+  },
   "main.nx::Members": {
     "batches": [],
     "initial": {

@@ -1,6 +1,6 @@
 {
   "input.nx::root": {
-    "fuel": 6,
+    "fuel": 5,
     "meter": {
       "flushes": [
         {
@@ -35,12 +35,6 @@
           "kind": "hole",
           "module": "input.nx",
           "template": 0
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "input.nx",
-          "node": 13
         },
         {
           "derivedRun": 1,

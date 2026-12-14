@@ -463,6 +463,16 @@ does not need them, and they are hidden from the crate's documentation; after ev
 tests compare what a mirror holds with that batch, the component state of the two
 (`Session::states`), and what a handler does when it is tapped in a clone of each.
 
+A component that declares no state keeps no slot of its own in the session's live tree: it is a
+*level* on the slot its body makes (an element's or external component's instance, a block, or a
+stateful component's instance), so a chain of them folds into one slot. A stateless root, a
+component placed from a descriptor in data and the declarations on a cycle keep a placement slot.
+`Session::census`, also hidden from the documentation, counts the live tree for the session
+scripts' `census` (`specs/value-stream/README.md`): `root`, `realized`, `components`,
+`placements` (the placement slots kept), `instances`, `blocks` and `rows`, whose sum is `slots()`,
+then `folded` (the levels, which are no slots), `held`, `value_entries`, `prop_cells` and
+`aliases`.
+
 ### Realized items
 
 A host that shows a few items of a long list realizes them one at a time, as a virtualized list in

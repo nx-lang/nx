@@ -1,0 +1,28 @@
+{
+  "counts": {
+    "main.nx::Capped": {
+      "batches": [],
+      "initial": 26
+    },
+    "main.nx::Depthed": {
+      "batches": [],
+      "initial": 38
+    },
+    "main.nx::Equaling": {
+      "batches": [],
+      "initial": 65
+    },
+    "main.nx::Growing": {
+      "batches": [],
+      "initial": 32
+    },
+    "main.nx::Stamping": {
+      "batches": [],
+      "initial": 112
+    },
+    "main.nx::StampingStateful": {
+      "batches": [],
+      "initial": 81
+    }
+  }
+}

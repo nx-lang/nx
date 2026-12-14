@@ -1,7 +1,7 @@
 module main.nx fingerprint 4477416778341812224
 links shared.nx version "" fingerprint 5641542836582198659
 links other.nx version "" fingerprint 1915734367421540943
-requires environment-v1 environment-v2 environment-v4
+requires environment-v1 environment-v2 environment-v4 template-marks-v1
 entrypoints functions [named direct record imported qualified qualifiedOverride tripled throughFunction element padded defaulted] components [Box]
 
 environment gap: int =
@@ -99,7 +99,7 @@ templates
       bottom={hole 1: value @10}
   template @47 in Box
     <span> @47
-      pad={hole 0: value @46}
+      pad={hole 0: value scalar @46}
   template @48 in box
     <Box> @48
       pad={hole 0: default @45}

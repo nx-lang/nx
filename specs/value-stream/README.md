@@ -97,10 +97,22 @@ A script is one JSON object:
 | `root` | A function or component entrypoint of that module. |
 | `arguments` | The root's arguments by name, as canonical NX values. |
 | `environment` | The root environment values by name, as canonical NX values. |
-| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. One more key is test-only, for the runners alone and no option of a session: `foldBounds`, an object that lowers the per-slot bounds of folded placements (`levels`, `levelCells`, `levelComputations`, each optional), so that a script reaches a chain past one. |
 | `steps` | What the host does after the start, in order. |
+| `census` | Optional. Counts of the session's live tree after the start, which a runner checks against its session's census; a count left out is not checked. |
 
-A step is an object with one member:
+A step is an object with one member, the step, and optionally `census`, checked as the script's is
+once the step is over. A census names its counts by kind: `root`, `realized` (realized items),
+`components` (component instances, of components that declare state), `placements` (the
+placement slots kept, of components that declare none: a stateless root, descriptors in data, the
+declarations on a cycle or whose fold walk ends at an own part with too many computations, and a
+placement kept at a per-slot bound), `instances` (template instances), `blocks`, `rows`, `slots`
+(the sum of those seven), `folded` (folded placements: the levels the slots hold, which are no
+slots), `held` (held positions: the constructions held directly at a block position, a level's
+among them), `valueEntries` (holes marked scalar, held by their instances), `propCells` (the prop
+computations of components, placements and levels) and `aliases` (alias props, which have no
+computation).
+The counts are the ones the scenarios of the reactive runtime's lean live tree state, written by hand.
 
 | Step | Meaning |
 | --- | --- |
@@ -169,6 +181,35 @@ component, a bound emit, new arguments and environment values, a refused argumen
 `rows` `Page.deferred-fuel` updates rows whose ids read the same after it and fails flushes under
 `maxFuel`, which pins the fuel of a run a runtime may charge without making. The
 scripts of `realized-items` realize and release items of templated lists. The scripts of
+`lean-live-tree` cover the lean live tree and check its census: the `RowView` rows page through a
+selection, an update, a swap, a removal and a clear (`Rows`), a stateful counter under a stateless
+card whose title changes (`Cards`, and `Cards.reload` through a reload with `lean-live-tree.v2`), a
+component that gains state and one that loses it across that reload (`Changing.reload`), alias props
+and value entries kept across a reload and its undo (`Forwarded.undo-reload`), a stateless
+component that renders itself and the same with an unread state field, which end at
+`maxComponentDepth` alike (`tree`, `statefulTree`), a stamped stateless component (`Stamped`), a
+held construction under a changing provide (`Provided`), a spread and an alias-marked prop on one
+tnode (`Spread`), an expanded placement dropped with its branch (`Shown`), and a `maxFuel` that stops
+a flush inside a value entry's calls (`Spelled.fuel-10`). The scripts of `lean-live-tree-cases`
+pin the cases the fold is most exposed in: keyed rows of three levels, with an alias through each,
+a default and a handler at each, picked, swapped, removed, cleared and refilled (`Deep`), an outer
+level's prop write that leaves an inner level's exact read as it was (`Deferring`), divisions by
+zero in a flush inside an inner level's prop, a default, a block end's condition and an outer
+level's prop, each rolled back (`Failing`), one declaration folded in HTML and inside an `svg`
+(`Namespaced`) and placed outside a provide, under one and under two, alone, in a chain and through
+a level whose body is a provide (`Placing`), a leaf in a list sink whose item goes through every end
+kind and back (`Sinking`), branches exchanged in one flush between chains of different ends
+(`Exchanging`), a descriptor in data whose prop holds markup and one replaced by another
+(`Described`), a chain's fragment compared with `==` and held as a state default (`Compared`), and
+chains in keyed rows that the reload to `lean-live-tree-cases.v2` splits (a level between two
+gains state) and joins (a stateful end loses it), with the reload undone (`Splitting.reload`).
+`Deep`, `Sinking`, `Exchanging` and `Splitting.reload` also run under lowered fold bounds
+(`.fold-levels-1`, `.fold-comps-4`, `.fold-cells-1`), so a kept outer slot over a folded chain
+meets prop writes, row moves, branch switches, drops and a reload. The scripts of `leaf-listed-body`
+replace a leaf's one item with a placement whose body is a `for` block, with one row and with two
+and back: beside a static sibling (`Picked`), as an element's only child and among an external
+component's children, beside an `if` block that does the same (`Shapes`); with one row the
+replacement is one `LIST_SET` whose value is the row's node. The scripts of
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
 flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values
 under kept derived results: one a kept default read, to a value that leaves the default as it

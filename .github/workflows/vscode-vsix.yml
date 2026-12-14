@@ -96,8 +96,12 @@ jobs:
         echo "vsix_path=${vsix_path}" >> "${GITHUB_OUTPUT}"
         echo "vsix_name=${vsix_path#./}" >> "${GITHUB_OUTPUT}"
     - name: List packaged VSIX contents
-      shell: bash
-      run: unzip -l "${{ steps.package.outputs.vsix_path }}"
+      # PowerShell's zip reader, since Windows runners no longer ship `unzip` in Git Bash.
+      shell: pwsh
+      run: |
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "${{ steps.package.outputs.vsix_path }}"))
+        try { $zip.Entries | ForEach-Object { "{0,10}  {1}" -f $_.Length, $_.FullName } } finally { $zip.Dispose() }
     - name: Upload VSIX artifact
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:

@@ -615,7 +615,10 @@ stored as an offset array over a flat pool of 32-bit cells, so entry `k` is addr
 without reading the entries before it. Sections of the image SHALL be listed in a directory in its
 header, and a reader SHALL skip a directory entry whose kind it does not know, so a section can be
 added without a schema change. The compiler SHALL also write a `templates` section, kind `7`,
-which describes the constructions of the node table (`ir-templates`) and lists no required feature;
+which describes the constructions of the node table (`ir-templates`). A module whose templates
+section sets a scalar or alias mark on any hole SHALL list the required feature
+`template-marks-v1`, so that a runtime that predates the marks refuses the module by name; a module
+with no mark SHALL list no feature for the section;
 a reader that does not use templates SHALL skip it like any unknown section. A reader that
 validates the section SHALL compare the names it checks as bytes, decoding no string to do so.
 

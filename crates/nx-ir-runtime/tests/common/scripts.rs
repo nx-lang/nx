@@ -3,8 +3,8 @@
 
 use super::{json as canonical_json, link, prepare_all, properties, CorpusProgram};
 use nx_ir_runtime::{
-    DiscardedInput, Environment, NxIrRuntimeError, RealizeItem, ReloadOptions, Session,
-    SessionOptions,
+    DiscardedInput, Environment, FlushFailure, NxIrRuntimeError, RealizeItem, ReloadOptions,
+    Session, SessionOptions,
 };
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::{json, Value as Json};
@@ -47,6 +47,9 @@ pub fn code(error: &NxIrRuntimeError) -> Json {
 pub fn options(script: &Json) -> SessionOptions {
     let mut options = SessionOptions::default();
     for (name, value) in script["options"].as_object().into_iter().flatten() {
+        if name == "foldBounds" {
+            continue;
+        }
         let value = value
             .as_u64()
             .unwrap_or_else(|| panic!("option {name} is not a count"));
@@ -65,6 +68,37 @@ pub fn options(script: &Json) -> SessionOptions {
         }
     }
     options
+}
+
+/// The fold bounds a script lowers (`options.foldBounds`, test-only), each one it names.
+pub fn fold_bounds(script: &Json) -> Option<(Option<u32>, Option<u32>, Option<u32>)> {
+    let bounds = script["options"].get("foldBounds")?;
+    for name in bounds.as_object().expect("foldBounds is an object").keys() {
+        assert!(
+            ["levels", "levelCells", "levelComputations"].contains(&name.as_str()),
+            "foldBounds names no bound '{name}'"
+        );
+    }
+    let bound = |name: &str| {
+        bounds
+            .get(name)
+            .and_then(Json::as_u64)
+            .map(|value| value as u32)
+    };
+    Some((
+        bound("levels"),
+        bound("levelCells"),
+        bound("levelComputations"),
+    ))
+}
+
+/// Puts the fold bounds back when a script's run ends, however it ends.
+struct FoldBoundsReset;
+
+impl Drop for FoldBoundsReset {
+    fn drop(&mut self) {
+        nx_ir_runtime::set_fold_bounds(None);
+    }
 }
 
 /// A script's action, in the tagged form, as the host value a dispatch batch carries: types by
@@ -192,6 +226,30 @@ pub fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
     );
 }
 
+/// What a failed flush or reset records. A run that fails leaves the fuel where the last call
+/// that ended left it, in both runtimes (review RF87); a batch refused for its size comes after
+/// a run that ended.
+fn failed(at: &str, session: &Session, fuel: u64, failure: &FlushFailure) -> Json {
+    let limit = failure.error.diagnostics[0].limit.map(|limit| limit.name);
+    let mut recorded = json!({
+        "batch": false,
+        "failure": code(&failure.error),
+        "discarded": discarded(&failure.discarded),
+    });
+    if limit == Some("maxBatchCells") {
+        // The run ended and set the fuel before its batch was refused: what the session reports
+        // then is recorded, and TypeScript's runner compares its own with it (review RF92).
+        recorded["fuel"] = json!(session.fuel_spent());
+    } else {
+        assert_eq!(
+            session.fuel_spent(),
+            fuel,
+            "{at}: the failed call moved fuelSpent"
+        );
+    }
+    recorded
+}
+
 pub fn discarded(inputs: &[DiscardedInput]) -> Json {
     Json::Array(
         inputs
@@ -221,6 +279,32 @@ pub fn with_meter(_session: &mut Session, recorded: Json) -> Json {
     recorded
 }
 
+/// Adds to a step whose call failed what its run charged before it failed (`failedRun`: its fuel
+/// and its meter sites), which the step's meter report holds nothing of (review RF92): the session
+/// keeps it only for the metered build's `take_failed_call`, and TypeScript's runner compares it
+/// with `$session.takeFailedCall`. A call that failed before its run charged anything has none,
+/// as TypeScript's runner reads an empty one. A call that ended records none: the hook is per
+/// thread, and after an ended step it holds what the rebuild check's handler taps on a clone
+/// charged (`model.rs`), not a run of the step's own call (review RF94). So what a failed first run
+/// of a retried flush charged is compared nowhere.
+#[cfg(feature = "metered")]
+fn with_failed_run(session: &mut Session, recorded: &mut Json) {
+    let failed = session.take_failed_call();
+    if recorded.get("failure").is_none() {
+        return;
+    }
+    if let Some((fuel, report)) = failed {
+        let report: Json = serde_json::from_str(&report.to_json()).expect("a report");
+        let sites = &report["sites"];
+        if fuel > 0 || sites.as_array().is_some_and(|sites| !sites.is_empty()) {
+            recorded["failedRun"] = json!({ "fuel": fuel, "sites": sites });
+        }
+    }
+}
+
+#[cfg(not(feature = "metered"))]
+fn with_failed_run(_session: &mut Session, _recorded: &mut Json) {}
+
 /// What is recorded without its meter reports, which the default build does not count.
 pub fn without_meter(mut recorded: Json) -> Json {
     if let Some(start) = recorded["start"].as_object_mut() {
@@ -229,9 +313,47 @@ pub fn without_meter(mut recorded: Json) -> Json {
     for step in recorded["steps"].as_array_mut().into_iter().flatten() {
         if let Some(step) = step.as_object_mut() {
             step.remove("meter");
+            step.remove("failedRun");
         }
     }
     recorded
+}
+
+/// The session's census (`Session::census`) by the names a script gives its counts.
+pub fn census_json(session: &Session) -> Json {
+    let census = session.census();
+    json!({
+        "root": census.root,
+        "realized": census.realized,
+        "components": census.components,
+        "placements": census.placements,
+        "instances": census.instances,
+        "blocks": census.blocks,
+        "rows": census.rows,
+        "held": census.held,
+        "valueEntries": census.value_entries,
+        "propCells": census.prop_cells,
+        "aliases": census.aliases,
+        "folded": census.folded,
+        "slots": census.slots(),
+    })
+}
+
+/// Checks the counts a script's `census` names, at its start or after a step, against the
+/// session's census. A script states the counts the spec's scenarios state; a count it does not
+/// name is not checked.
+pub fn check_census(at: &str, expected: Option<&Json>, session: &Session) {
+    let Some(expected) = expected.and_then(Json::as_object) else {
+        return;
+    };
+    let found = census_json(session);
+    for (name, count) in expected {
+        assert!(
+            found.get(name).is_some(),
+            "{at}: the census has no count named {name}"
+        );
+        assert_eq!(&found[name], count, "{at}: census {name}, of {found}");
+    }
 }
 
 /// The kinds of step a script holds.
@@ -285,7 +407,11 @@ impl Runner<'_> {
             session.next_sequence(),
         );
         let length = self.stream.len();
+        // What a run that failed before this step charged is no part of it.
+        #[cfg(feature = "metered")]
+        let _ = session.take_failed_call();
         let (mut recorded, undone) = self.run_step(at, session, step);
+        with_failed_run(session, &mut recorded);
         // The sequence number the next dispatch batch must carry, after every step: a failed
         // dispatch that was taken spends one, and an undone reset gives its own back.
         recorded["nextDispatchSequence"] = json!(session.next_dispatch_sequence());
@@ -364,6 +490,7 @@ pub fn run_step(
                 .find(|(name, _)| STEPS.contains(&name.as_str()))
         })
         .unwrap_or_else(|| panic!("{at}: a step names none of {STEPS:?}"));
+    let fuel = session.fuel_spent();
     match kind.as_str() {
         "setArguments" => match session.set_arguments(&properties(Some(body))) {
             Ok(()) => json!({ "batch": false }),
@@ -479,11 +606,7 @@ pub fn run_step(
                 with_items(session, mirror, &mut recorded);
                 recorded
             }
-            Err(failure) => json!({
-                "batch": false,
-                "failure": code(&failure.error),
-                "discarded": discarded(&failure.discarded),
-            }),
+            Err(failure) => failed(at, session, fuel, &failure),
         },
         "reset" => match session.reset() {
             Ok(batch) => {
@@ -492,11 +615,7 @@ pub fn run_step(
                 rebuilt(at, session, mirror);
                 recorded
             }
-            Err(failure) => json!({
-                "batch": false,
-                "failure": code(&failure.error),
-                "discarded": discarded(&failure.discarded),
-            }),
+            Err(failure) => failed(at, session, fuel, &failure),
         },
         // A reload names the corpus program to swap in, linked from the script's module.
         "reload" => {
@@ -550,6 +669,8 @@ pub fn run_watched(
     let arguments = properties(script.get("arguments"));
     let environment = Environment::root(properties(script.get("environment")));
     let steps = script["steps"].as_array().expect("steps");
+    nx_ir_runtime::set_fold_bounds(fold_bounds(script));
+    let _reset = FoldBoundsReset;
     // A script that undoes a flush starts its session with the undo kept.
     let options = SessionOptions {
         keep_undo: steps.iter().any(|step| step.get("undoFlush").is_some()),
@@ -581,11 +702,13 @@ pub fn run_watched(
                 "{at}: render_once"
             );
             watch(None, &session);
+            check_census(&at, script.get("census"), &session);
             let mut recorded: Vec<Json> = Vec::with_capacity(steps.len());
             for (index, found) in steps.iter().enumerate() {
                 let at = format!("{at} step {index}");
                 let (step, undone) = runner.step(&at, index, &mut session, found);
                 watch(Some(index), &session);
+                check_census(&at, found.get("census"), &session);
                 // The batch stays in the stream, and its step says that it was undone.
                 if let Some(undone) = undone {
                     recorded[undone]["undone"] = json!(true);

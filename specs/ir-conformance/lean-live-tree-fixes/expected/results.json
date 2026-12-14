@@ -1,0 +1,311 @@
+{
+  "main.nx::Capped": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "table",
+          "content": {
+            "$type": "tr",
+            "content": {
+              "$type": "CapTop",
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::Depthed": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "On",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Inner",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "table",
+          "content": {
+            "$type": "tr"
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::Equaling": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Flip",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Holding",
+            "content": {
+              "$type": "b",
+              "content": "a"
+            }
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Holding",
+            "content": {
+              "$type": "Tapper",
+              "label": "t"
+            }
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$type": "Holding",
+            "content": {
+              "$type": "Tapper",
+              "label": "h"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::Growing": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Grow",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Bump",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::Stamping": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Mode",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Fail",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Mend",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-4"
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$env": [
+              {
+                "path": [],
+                "to": "use",
+                "value": "main.nx::mode"
+              }
+            ],
+            "$type": "$content",
+            "around": [
+              {
+                "path": [],
+                "to": "use",
+                "value": "main.nx::mode"
+              }
+            ],
+            "declaration": "wrapped",
+            "fingerprint": "17145329149382410303",
+            "locals": {
+              "k": 1
+            },
+            "module": "main.nx",
+            "node": 16
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$env": [
+              {
+                "path": [],
+                "to": "use",
+                "value": "main.nx::mode"
+              }
+            ],
+            "$type": "$content",
+            "around": [
+              {
+                "path": [],
+                "to": "use",
+                "value": "main.nx::mode"
+              }
+            ],
+            "declaration": "shown",
+            "fingerprint": "17145329149382410303",
+            "locals": {
+              "k": 1
+            },
+            "module": "main.nx",
+            "node": 24
+          }
+        },
+        {
+          "$type": "Divides",
+          "d": 1
+        }
+      ]
+    }
+  },
+  "main.nx::StampingStateful": {
+    "batches": [],
+    "initial": {
+      "$type": "div",
+      "content": [
+        {
+          "$type": "Command",
+          "label": "Mode",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Next",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Fail",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Command",
+          "label": "Mend",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Command.Tapped",
+            "token": "h1-4"
+          }
+        },
+        {
+          "$type": "Holding",
+          "content": {
+            "$env": [
+              {
+                "path": [],
+                "to": "use",
+                "value": "main.nx::mode"
+              }
+            ],
+            "$type": "$content",
+            "around": [
+              {
+                "path": [],
+                "to": "use",
+                "value": "main.nx::mode"
+              }
+            ],
+            "declaration": "counted",
+            "fingerprint": "17145329149382410303",
+            "locals": {
+              "k": 1
+            },
+            "module": "main.nx",
+            "node": 175
+          }
+        },
+        {
+          "$type": "Divides",
+          "d": 1
+        }
+      ]
+    }
+  }
+}

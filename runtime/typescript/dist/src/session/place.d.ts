@@ -2,17 +2,26 @@
  * Building the live tree: blocks, items, template instances and component instances, and the ops
  * that create what they place, as the Rust session's `place.rs` builds them.
  */
+import { NxFragment } from "../evaluate.js";
 import { type NxCanonicalValue, type NxHostRecord } from "../host.js";
 import { type PreparedDeclaration } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import { type Looped } from "./bodies.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
-import { type BlockSlot, type Cell, type Ctx, type Id, type Placed } from "./live.js";
+import { type At, type BlockSlot, type Cell, type Ctx, type Id, type Made, type Placed } from "./live.js";
 import { type Site } from "./meter.js";
 import { type Declared } from "./schema.js";
+/** Where a value is placed, for the markup formulas it holds: the slot whose position it is, and the declaration of its node. */
+export interface Position {
+    readonly id: Id;
+    /** The level of slot `id` the position is under, when it is one (D10); a block's own part otherwise. */
+    readonly level?: number;
+    readonly linked: LinkedModule;
+    readonly declaration: PreparedDeclaration;
+}
 /** A block position to build: where its node is, what its computation is charged at and how its content is placed. */
-interface Spec {
+export interface Spec {
     readonly linked: LinkedModule;
     readonly module: number;
     readonly declaration: PreparedDeclaration;
@@ -72,7 +81,7 @@ export declare function signature(engine: Engine, value: NxCanonicalValue): stri
  * fragment of its markup, and every list spliced. The second result is whether the value was a
  * list.
  */
-export declare function itemsOf(engine: Engine, block: BlockSlot, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean];
+export declare function itemsOf(engine: Engine, block: Position, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean];
 /** Places the items of a new leaf. */
 export declare function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void;
 /** Places the item at `index` of a leaf, and counts the strings its values hold. */
@@ -94,12 +103,23 @@ export declare function refsInto(engine: Engine, placed: Placed, out: Sv[]): voi
 export declare function blockRefs(engine: Engine, id: Id, out: Sv[]): void;
 /** The whole value of a block's content: its one item, a list of its items, or `empty`. */
 export declare function compose(engine: Engine, id: Id): Sv;
+/**
+ * The whole value of position `position` of slot `id` (D10, *Which position a slot answers for*):
+ * every position holds the same items, and only its `listed` differs.
+ */
+export declare function composeAt(engine: Engine, id: Id, position: number): Sv;
 /** Sets the engine's hook that creates a data node. */
 export declare function attachPlace(engine: Engine): void;
+/**
+ * Places the construction held at a level's body position from its derived `Made` (D10), with no
+ * fragment: what {@link instantiateAt} does with the fragment that `Made` was derived from.
+ */
+export declare function placeBody(engine: Engine, owner: Id, made: Made, ns: number): Placed;
 /** Takes the node ids of a template instance whose holes hold their content, and writes its `INSTANCE`. */
 export declare function emitInstance(engine: Engine, id: Id): void;
 /** The whole value of a stream hole, as an `INSTANCE` writes it. */
 export declare function holeValue(engine: Engine, id: Id, index: number): Sv;
+export declare function holeCtx(info: StreamInfo, index: number): Ctx;
 /** The fragment of the component a component hole of instance `id` constructs: it reads what the instance's fragment captured. */
 export declare function holeFragment(engine: Engine, id: Id, src: {
     readonly tnode: number;
@@ -107,34 +127,46 @@ export declare function holeFragment(engine: Engine, id: Id, src: {
 }): NxCanonicalValue;
 /** Runs a plain computation of a template instance: a default, or a spread group. */
 export declare function runPlain(engine: Engine, id: Id, info: StreamInfo, index: number): (NxCanonicalValue | undefined)[];
-/** How the template node of the component instance `id` gives its props. */
-export declare function propsAt(engine: Engine, id: Id): PropHoles | "whole";
+/**
+ * Whether a placement of component `declaration` of `linked` from `fragment` under `owner` folds
+ * (D10): its declaration folds, and, when it would start a chain (its owner is no reserved slot),
+ * the chain passes none of the per-slot bounds of *References to a level*. The bounds count level
+ * 0's captures and computations from the fragment, and the rest from the declaration's walk. A
+ * later level is checked again against the cell bound with the cells the levels before it took and
+ * its own captures (review RF86): one that does not fit ends the chain as the reserved slot's own
+ * part. Exported for the session API test, which drives it with a reserved slot made by hand
+ * (review RF92).
+ */
+export declare function folds(engine: Engine, owner: Id, linked: LinkedModule, declaration: PreparedDeclaration, fragment: Pick<NxFragment, "linked" | "template" | "tnode">, captures: number): boolean;
+/** How the template node of the component instance or level `id` gives its props. */
+export declare function propsAt(engine: Engine, id: At): PropHoles | "whole";
 /**
  * Runs one computation of a component instance's template node and keeps what it gave: a hole,
- * which is one hole run, or the node's literals and child constructions.
+ * which is one hole run, or the node's literals and child constructions. In a `build` an exact
+ * prop is read from the cells with no run ({@link exactProp}).
  */
-export declare function runProp(engine: Engine, id: Id, holes: PropHoles, index: number): void;
+export declare function runProp(engine: Engine, id: At, holes: PropHoles, index: number, build?: boolean): void;
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
-export declare function propValue(engine: Engine, id: Id, holes: PropHoles, prop: number): NxCanonicalValue;
+export declare function propValue(engine: Engine, id: At, holes: PropHoles, prop: number): NxCanonicalValue;
 /** Binds each emit of a component instance to the handler its hole gave. */
-export declare function setEmits(engine: Engine, id: Id, holes: PropHoles): void;
+export declare function setEmits(engine: Engine, id: At, holes: PropHoles): void;
 /**
  * Runs the one computation of a component instance's template node whose props are one evaluation:
  * its construction, which gives the descriptor whose fields are the props. Each hole of the node
  * is one hole run.
  */
-export declare function runProps(engine: Engine, id: Id): Record<string, NxCanonicalValue>;
+export declare function runProps(engine: Engine, id: At): Record<string, NxCanonicalValue>;
 /**
  * Writes a component instance's props, its emits and the layers its descriptor carried from the
  * descriptor's fields. The props of an instance that has some are written as cells are, so their
  * readers run again.
  */
-export declare function setProps(engine: Engine, id: Id, descriptor: Record<string, NxCanonicalValue>): void;
+export declare function setProps(engine: Engine, id: At, descriptor: Record<string, NxCanonicalValue>): void;
 /**
  * Starts a component instance whose props are set: its state from its defaults, evaluated once and
  * forced at every depth, and its body.
  */
-export declare function start(engine: Engine, id: Id): void;
+export declare function start(engine: Engine, id: At): void;
 /** The root function's parameters bound from the host's arguments, as cells by slot. */
 export declare function rootArguments(engine: Engine, found: PreparedDeclaration, args: NxHostRecord): (readonly [number, Cell])[];
 /** The props of the root component normalized from the host's arguments, by prop. */
@@ -146,4 +178,3 @@ export declare function rootValue(engine: Engine): Sv;
  * that makes its content the root.
  */
 export declare function buildRoot(engine: Engine, root: string, args: NxHostRecord): void;
-export {};

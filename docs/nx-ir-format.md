@@ -536,8 +536,9 @@ hole:      kind, tnode, field?, position?, node?, extra
   and its `position` is its index in the node's property list, which orders spreads against each
   other and against plain properties.
 - `extra` is a default hole's flags (bit `0`: conditional) and, for a spread hole, the index into
-  the template's last list, which holds each spread hole's field references. It is `0` on value
-  and items holes.
+  the template's last list, which holds each spread hole's field references. On a value or items
+  hole it holds the hole's *marks*: bit `0` *scalar* and bit `1` *alias* (see *Marks*), with every
+  other bit `0`.
 - Templates are sorted by root node index, so a runtime finds a construction's template by binary
   search and its tnode by a scan of the template, or by an index it builds once.
 
@@ -625,6 +626,47 @@ a declaration in a linked module is a default hole whose node is `none`. A field
 default has no entry, and neither has an element's or an update record's left-out field, which
 normalization does not default.
 
+#### Marks
+
+The compiler sets two marks in a value or items hole's `extra` cell, each a claim about the
+hole that a session engine may build on, and sets none where it has no static type for what the
+mark claims. A module whose templates set a mark on any hole lists `template-marks-v1`, so a
+runtime that predates the marks refuses the module by name rather than as a malformed section; a
+module with no mark lists nothing for the section.
+
+- Bit `0`, *scalar*: the hole's value is one scalar and never placed content, so a change of it is
+  one `SET` or one `LIST_SET`. It is set only on a hole of an element tnode whose field no spread
+  sets: on a value hole of a single-valued field that no other hole on the tnode sets, when the
+  checker's static type of the hole's node is one primitive (a constrained one included) or a
+  case of a union whose cases are all constant, optional or not; and on an items hole whose node
+  is not an `if`, `ifIs`, `for`, `forRange`, `array` or `envProvide` and whose static type is
+  exactly one such primitive or case, never optional and never a sequence. A content `if` is not
+  scalar, since the block that places it today writes a `LIST_SPLICE` when its branch changes, and
+  neither is a record's or a component's hole, whose tnode may or may not be a stream tnode.
+- Bit `1`, *alias*: the prop's argument needs no normalization. It is set only on a value hole of
+  an authored component tnode whose field no spread and no other hole on the tnode sets, when the
+  node is a bare read (`slot`) of a parameter, prop or state field of the template's frame, or of
+  the item or index of a `for` whose iterable is such a read or a member path from one, and the
+  declared type of that source is the prop's declared type: the parameter's, prop's or state
+  field's type; for a loop item, the item type of the iterable's declared type, or of the
+  declared field the member path ends at, each step's base exactly one record; and `int` for an
+  index. `<RowView row={row} />` in a `for row in table.rows` over a state field `table:Table`
+  whose `rows` is `RowData+`, with `RowView` declaring `row:RowData`, is an alias; `size={count}`
+  with `count:int` and `size:float64` is not.
+
+A mark is the compiler's claim, and an image may come from a stranger. The reader checks where a
+mark may appear (see *Validation*). The alias claim is checked when either runtime links a program,
+from the declared types the images hold, and a mark the check does not confirm fails linking with
+`nx-ir-templates-link`, naming the template and the prop; types are compared by kind and operands,
+a primitive by name and a nominal by the module that declares it and its name. The format lets an
+image bind one slot from several nodes, and an engine reads a slot from its nearest binder, so the
+check also refuses an alias whose slot has more than one binder in the declaration (each `for` and
+`forRange` item and index and each handler's action slot, or a leading slot that a node binds
+again); the compiler gives every binder a slot of its own. The scalar claim is
+checked at run time by the session engine that relies on it. Runtimes that do not build on the
+marks accept them and evaluate exactly as they would without them. `nxlang ir explain` prints
+`scalar` and `alias` after a marked hole's kind, `class={hole 0: value scalar @3}`.
+
 #### Validation
 
 The Rust reader checks, when it opens an image, that the section follows its layout, with every
@@ -646,7 +688,14 @@ they first set them; that a conditional default's field is in a
 spread's list on its tnode and a default for a field in that list is conditional; that a `none`
 default node appears only for a linked declaration; that for a local declaration every defaulted
 field the node leaves out has exactly one default entry whose node is that field's declared default;
-and that field references are inside their shape or the local declaration's lists. A `unionCase` of
+that field references are inside their shape or the local declaration's lists; that a value or
+items hole's `extra` sets no bit but the two marks; that the scalar mark appears only on a hole of
+an element tnode whose field no spread hole's list names, on a value hole only when its field is
+single-valued, and on an items hole only when its node is not an `if`, `ifIs`, `for`, `forRange`,
+`array` or `envProvide`; that the alias mark appears only on a value hole of a component tnode,
+on a prop no spread hole's list names, whose node is a `slot` node, and, for a local component,
+not an external one; and that the module lists `template-marks-v1` exactly when some hole carries
+a mark. A `unionCase` of
 a linked union is accepted as a tnode or a static entry, since its constness is known only from the
 linked declaration. A section that fails is refused with the diagnostic `nx-ir-templates`. The
 reader checks the section in place over the image's cells, decoding no table into a model and no
@@ -658,7 +707,8 @@ field's occurrence, which fields have a default, and its emits) is checked when 
 links a program: `Program::link` makes the reader's checks again for every template that holds a
 node of a linked declaration, this time against the declarations linked, and a template that fails
 makes linking fail with `nx-ir-templates-link`, naming the module, the template and the declaration.
-Modules linked at the versions they were compiled against always pass; under
+Linking also confirms every alias mark of every template, local components' included, as *Marks*
+describes, and an unconfirmed mark fails the same way, naming the prop as well. Modules linked at the versions they were compiled against always pass; under
 `LinkOptions::allow_version_mismatch` a module compiled against another revision of a library may
 not. The TypeScript runtime makes the same checks, at `prepareNxIrModule` and at `linkNxIrProgram`,
 with the same two diagnostics and the same messages. `specs/ir-templates/refused` holds an image for
@@ -702,20 +752,20 @@ let page(selected: int, rows?: Row+) = <div class="container">
 
 `nxlang ir explain` ends with the templates block, one tree per template, each tnode as
 `field[position]=<tag> @node`, static entries as `name=value`, the literal as the image holds it, and
-holes as `name={hole k: kind @node}`:
+holes as `name={hole k: kind @node}`, with the hole's marks after its kind:
 
 ```
 templates
   template @20 in RowView
     <tr> @20
-      class={hole 0: value @3}
+      class={hole 0: value scalar @3}
       content[0]=<td> @7
         class="col-md-1"
-        content[0]={hole 1: items @6}
+        content[0]={hole 1: items scalar @6}
       content[1]=<td> @12
         class="col-md-4"
         content[0]=<a> @11
-          content[0]={hole 2: items @10}
+          content[0]={hole 2: items scalar @10}
       content[2]=<td> @17
         class="col-md-1"
         content[0]=<a> @16
@@ -740,7 +790,8 @@ templates
 pre-order, with the `tr` as tnode `0` and no frame beyond the declaration. Every `class` but the
 `tr`'s is a static entry naming its string node, and the only holes are the `tr`'s `class`, a value
 hole on the `if`, and the two member reads, items holes because element content takes any number of
-items. In `page`, the `for` splits the structure: the `div`s down to the `tbody` are one template,
+items. All three are scalar: the `if` yields a `string` and the reads an `int` and a `string`, so
+the module lists `template-marks-v1`. In `page`, the `for` splits the structure: the `div`s down to the `tbody` are one template,
 and the `for`, whose body calls `RowView`, is one items hole in the `tbody`'s content. Element
 fields are addressed through the shapes, one per tag, with names in the order they are first used.
 In this module `class` is used before any content, so `content` is field `1` of the `td` shape,
@@ -837,7 +888,9 @@ written. One that holds an `actionHandler` with the environment flag lists `envi
 runtime refuses such a module that does not list it, rather than running the handler without the
 overrides around it. One that holds an `envContent` node lists `environment-v4`, and a runtime
 refuses as malformed a module that holds one without listing it, rather than evaluating the markup
-where it is written. Constructing a range needs no feature: that is an
+where it is written. One whose templates section sets a scalar or alias mark on a hole lists
+`template-marks-v1`, and a reader refuses as malformed a module that sets a mark without listing it
+or lists it with no mark set. Constructing a range needs no feature: that is an
 ordinary record construction, and only iterating one is a node a runtime may not know. A `seq` type
 needs none either: it is a type kind, not a node, so a module that declares `string?` fields and
 never tests, steps through or falls back from one lists nothing. A runtime that does not know a
