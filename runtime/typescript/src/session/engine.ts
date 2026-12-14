@@ -81,6 +81,9 @@ export const shortcutCheck = metered ? {
   keptPlaced: 0,
   keptForgot: 0,
   keptData: 0,
+  /** Appended reruns of a keyed loop (`appendRows` in `flush.ts`) onto at least one held row, and those that inserted no item. */
+  appended: 0,
+  appendedEmpty: 0,
 } : undefined!;
 
 /**
@@ -88,7 +91,7 @@ export const shortcutCheck = metered ? {
  * object or primitive (`Object.is`), or lists or objects of one prototype whose own fields do. In
  * the metered build alone, as {@link shortcutCheck}.
  */
-const differenceOf = metered ? function differenceOf(a: unknown, b: unknown, path: string): string | undefined {
+export const differenceOf = metered ? function differenceOf(a: unknown, b: unknown, path: string): string | undefined {
   if (Object.is(a, b)) {
     return undefined;
   }

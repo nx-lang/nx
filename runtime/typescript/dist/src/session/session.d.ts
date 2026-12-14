@@ -12,7 +12,7 @@
 import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
 import { setFoldBounds } from "./engine.js";
-import { setDeferral } from "./flush.js";
+import { setAppendShortcut, setDeferral } from "./flush.js";
 import { type Census } from "./live.js";
 import type { NxMeterReport, NxMeterSite } from "./meter.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
@@ -200,9 +200,13 @@ export declare const sessionInternals: {
         keptPlaced: number;
         keptForgot: number;
         keptData: number;
+        appended: number;
+        appendedEmpty: number;
     };
     /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
     setFoldBounds: typeof setFoldBounds;
     /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
     setDeferral: typeof setDeferral;
+    /** Turns the append shortcut of a keyed loop's rerun off (`false`) or back on, for every session. */
+    setAppendShortcut: typeof setAppendShortcut;
 } | undefined;

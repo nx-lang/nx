@@ -27,18 +27,18 @@
 
 ## 2. Append without re-indexing (design D2)
 
-- [ ] 2.1 `flush.ts`: split the general path's plan out of `rerunFor` as a function with no write
+- [x] 2.1 `flush.ts`: split the general path's plan out of `rerunFor` as a function with no write
       and no build, used by the general path. `pnpm test` green before 2.2.
-- [ ] 2.2 `flush.ts`: the *appended* shortcut in `rerunFor`, after `sameRows`, in the order D2
+- [x] 2.2 `flush.ts`: the *appended* shortcut in `rerunFor`, after `sameRows`, in the order D2
       gives: a new `rows` list, no splice and no `changedAt` when the new rows hold no items.
-- [ ] 2.3 The metered shortcut check: call the planner for each appended rerun and fail unless its
+- [x] 2.3 The metered shortcut check: call the planner for each appended rerun and fail unless its
       changes, rows and length are the shortcut's; assert each old row's index cell holds its
       position and the block's old `len` is its rows' sum.
-- [ ] 2.4 `session-shortcuts.test.mjs`: count appended reruns onto at least one held row and those
+- [x] 2.4 `session-shortcuts.test.mjs`: count appended reruns onto at least one held row and those
       that inserted no item; require the first above zero on the session scripts and the stress
       replay; report both. If no session script appends to a held keyed list, add one (its golden
       written by the unchanged Rust engine).
-- [ ] 2.5 Tests of the append, each against the general path (the shortcut check on) and, where a
+- [x] 2.5 Tests of the append, each against the general path (the shortcut check on) and, where a
       session script covers it, Rust's golden: plain keys; record keys and a `-0` or NaN key
       (general path); an old row whose item changed; a key that repeats, among the new keys and
       against an old key (`nx-ir-duplicate-key`, no op written); new rows whose bodies are empty
@@ -46,7 +46,7 @@
       (under a level); a new row whose build fails (the same failure, fuel and meter, and the
       session as before); undo of a flush that appended, then the same append again; a reload
       whose build appends; an append onto no rows.
-- [ ] 2.6 Measure: `steps.mjs` append, inline and `RowView`, before and after.
+- [x] 2.6 Measure: `steps.mjs` append, inline and `RowView`, before and after.
 
 ## 3. Stable shapes, and conditionally fewer objects per level (design D3)
 

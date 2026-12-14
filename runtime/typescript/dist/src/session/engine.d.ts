@@ -53,7 +53,16 @@ export declare const shortcutCheck: {
     keptPlaced: number;
     keptForgot: number;
     keptData: number;
+    /** Appended reruns of a keyed loop (`appendRows` in `flush.ts`) onto at least one held row, and those that inserted no item. */
+    appended: number;
+    appendedEmpty: number;
 };
+/**
+ * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
+ * object or primitive (`Object.is`), or lists or objects of one prototype whose own fields do. In
+ * the metered build alone, as {@link shortcutCheck}.
+ */
+export declare const differenceOf: (a: unknown, b: unknown, path: string) => string | undefined;
 export declare function internal(message: string): never;
 /** What the engine does with a node when the evaluator reaches it. */
 export declare const Class: {

@@ -23,7 +23,7 @@ import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
 import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath, type ReloadState } from "./identity.js";
-import { attach, finish, reset as resetOutput, setArguments, setDeferral, update } from "./flush.js";
+import { attach, finish, reset as resetOutput, setAppendShortcut, setArguments, setDeferral, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live, ROOT, atOwn, type Census } from "./live.js";
@@ -1561,5 +1561,7 @@ export const sessionInternals = metered
     setFoldBounds,
     /** Turns part C3's deferral of exact reads off (`false`) or back on, for every session. */
     setDeferral,
+    /** Turns the append shortcut of a keyed loop's rerun off (`false`) or back on, for every session. */
+    setAppendShortcut,
   }
   : undefined;

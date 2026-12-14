@@ -511,3 +511,59 @@ again, `heldCompAt` 0.02 to 0.05, `shareHeld` 0.03 to 0.04 and `streamOf` under 
 collection before each measured iteration (the memory sample keeps its own collection). With
 `--gate` it is refused (exit 2). Its result has `protocol.forcedGc: false` and a `diagnostic` member,
 and the report starts with "Diagnostic run, not a gate number".
+
+### Part 2: append without re-indexing
+
+**Built as designed.** `flush.ts`:
+
+- `planRows`, the general path's plan split out of `rerunFor`: from the old rows, the new rows,
+  which are new, which old rows stay and each row's length, it gives the removal splices, the moves,
+  the splices of new rows, the rows that leave, the kept rows in their new order and the length
+  before and after. It writes nothing and builds nothing. The general path calls it; `pnpm test`
+  was green with the split alone, before the shortcut.
+- `appended` and `appendRows`, after `sameRows`: a keyed loop with more items than rows whose first
+  keys are the rows' keys by `sameKey` (a build from no rows included) writes each old row's item
+  cell, builds the new rows with `buildRow`, collects their refs, writes a new `rows` list (the old
+  one is copied, never pushed to), `listed`, `len` (old `len` plus the refs) and `adjust`, and
+  calls `changedAt` with one splice at the old `len` only when there are refs. The doc comment
+  states the three facts it rests on.
+- `checkAppended`, in the metered build under `shortcutCheck.on`: asserts each old row's index cell
+  holds its position and the block's old `len` is the sum of its rows' lengths, runs `planRows` for
+  the same rows and fails unless its changes, rows that leave, kept order and lengths are the
+  shortcut's (`differenceOf`, now exported from `engine.ts`), and counts `appended` (onto at least
+  one held row) and `appendedEmpty` (no item inserted).
+- `$session.setAppendShortcut(false)` (metered build) turns the shortcut off, as `setDeferral`
+  does for the deferral, so a test can run the general path on the same input.
+
+**Tests.** `session-shortcuts.test.mjs` reports the two counts and fails if no session script (and,
+with `NX_SESSION_STRESS_DIR`, no stress script) appended onto held rows: 45 appended reruns onto
+held rows in the session scripts, 0 inserting no item, all held to `planRows`. Since scripts do
+append to held keyed lists (`session-updates` 6, `lean-live-tree-cases` 10, `lean-live-tree` 2,
+`session-audit` 2, the rest in the limit probes' sweeps), no script and no golden was added. The new `test/session-append.test.mjs` (in `pnpm test`) compiles one program and
+runs each case twice, with the shortcut on and checked and with it off, and compares every step's
+batch, failure, fuel, meter report and `$session.dump`; it also requires the shortcut to have been
+taken as often as the case says: plain keys in a hole, rows whose bodies are empty (`ol`, no op
+written) and a list under the level `Listing` folds into (6 appended reruns, 2 inserting none); an
+append that changes an old row's item; a new key that an old row holds and two new rows of one key
+(`nx-ir-duplicate-key`, no batch, then an append that takes the shortcut); a new row whose build
+fails (`10 / 0`, same failure, fuel, meter and state); an undone append and the same append again
+(`keepUndo`); a reload, then an append; at the root, onto no rows (`Flat` from 0) and onto rows, of
+rows with items and with none (`Bare`); record keys and a held key `0` given `-0` (general path, 0
+appended; the same rows with `0` take the shortcut); and a realized item's loop of rows that hold no
+items (1 appended, inserting none). A NaN key cannot be written: the compiler refuses a float key,
+and an int is never NaN; `sameKey` refuses one anyway (`NaN !== NaN`).
+
+**Measured (task 2.6).** `steps.mjs`, eight runs of each build taken in turn (two sets of four),
+warm least, ms:
+
+| step | base | change | change - base |
+| --- | --- | --- | --- |
+| inline append 1k | 8.34 and 8.14 | 7.81 and 7.66 | -0.53 and -0.48 (about -6%) |
+| `RowView` append 1k | 10.86 and 10.81 | 9.91 and 10.10 | -0.95 and -0.71 |
+| inline replace 1k (general path) | 9.32 and 9.35 | 9.77 and 9.46 | +0.45 and +0.11 (noise: the second set's ranges overlap) |
+| inline create 1k (a build from no rows: the shortcut) | 7.07 and 7.14 | 7.11 and 7.04 | within noise |
+
+On the Mac, at about a third of these times, the inline append gain would be about 0.16 to 0.18 ms,
+short of the 0.25 ms goal (open question 5). That is judged in the gate session (task 7.3); what is
+left of the append's extra cost over a create is the dispatch's `make` over 2,000 rows and the loop's
+evaluation of the old keys in `runFor`, both outside D2.

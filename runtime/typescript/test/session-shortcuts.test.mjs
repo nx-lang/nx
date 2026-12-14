@@ -14,6 +14,11 @@
  * `$env` entries, some that forgot them, and some of data, and the exact props include some whose
  * value normalizing to the prop's type changed (a string given to a list prop), which
  * `lean-live-tree`'s `KeptAround` reaches.
+ *
+ * The append shortcut of a keyed loop's rerun (`appendRows` in `flush.ts`, design D2 of
+ * `speed-up-lean-rows`) is held to the general path's plan under the same switch; the count of
+ * appended reruns onto at least one held row must be above zero in the session scripts and, where
+ * it runs, in the stress replay, and the count of those that inserted no item is reported.
  */
 import { $session } from "../dist/src/session/metered.js";
 
@@ -21,9 +26,12 @@ const check = $session.shortcutCheck;
 check.on = true;
 
 await import("./session-scripts.test.mjs");
+const scripts = { appended: check.appended, appendedEmpty: check.appendedEmpty };
+let stress;
 if (process.env.NX_SESSION_STRESS_DIR) {
   process.env.NX_SESSION_STRESS_SHARD ??= "0/4";
   await import("./session-stress.test.mjs");
+  stress = { appended: check.appended - scripts.appended, appendedEmpty: check.appendedEmpty - scripts.appendedEmpty };
 }
 
 const { fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData } = check;
@@ -31,7 +39,14 @@ console.log(
   `# shortcuts: ${fragments} held fragments and ${props} exact props compared with the run, ${propsNormalized} of the props changed by normalizing; `
   + `${kept} fragments made under kept results, ${keptPlaced} of markup under $env entries, ${keptForgot} forgetting them, ${keptData} of data`,
 );
-const missing = Object.entries({ fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData }).filter(([, count]) => count === 0);
+console.log(
+  `# appended reruns held to the general path: ${scripts.appended} onto held rows and ${scripts.appendedEmpty} inserting no item in the session scripts`
+  + (stress === undefined ? "" : `, ${stress.appended} and ${stress.appendedEmpty} in the stress replay`),
+);
+const missing = Object.entries({
+  fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData,
+  appended: scripts.appended, ...(stress === undefined ? {} : { "appended (stress)": stress.appended }),
+}).filter(([, count]) => count === 0);
 if (missing.length > 0) {
   console.log(`not ok - shortcuts: no script reached ${missing.map(([name]) => name).join(", ")}`);
   process.exit(1);
