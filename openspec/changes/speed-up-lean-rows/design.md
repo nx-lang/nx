@@ -39,7 +39,10 @@ Linux, ratios only) found:
 - The heap gap is about 650 B a row: `LevelW` 117 B, its `props`, `plain` and `aliases` arrays
   186 B, the prop's computation record 78 B, its `cells` 57 B, a second `readers` list 62 B, the
   plain entry's `values` 54 B and the plain entries 62 B.
-- Append re-checks and re-indexes every existing row: about 0.9 ms per 1k-row append.
+- Append is not split in the profile. The code (`rerunFor`, `flush.ts`) re-checks and re-indexes
+  every existing row. The Mac steps bound it: inline append 1k is 2.67 ms and create 1k 2.19 ms
+  warm, so the re-check and the evaluation of the 1,000 old keys together are at most 0.48 ms
+  (0.49 for `RowView`), about 0.02x of the 23.3 ms gate row.
 
 The owner's Mac measurements of the same day split the `RowView` gap per 1k rows into the
 `selected` prop (about 1.0 ms on create, 1.2 on replace, 1.0 on append, 0.18 MB) and the placement
@@ -49,12 +52,19 @@ The owner's Mac measurements of the same day split the `RowView` gap per 1k rows
 
 **Goals:**
 
-- Gate 2: `nx-sink-rowview` within 5% of `nx-sink` on every row and on the JS heap.
-- Gate 1's append row improves toward 1.05x React (from 1.10x). 1.05x is the target, and so are
-  create and replace at or under 1.05x; only the improvement on append is a goal.
+- Gate 2: `nx-sink-rowview` at or under 1.05x `nx-sink` on each of the nine rows and on the JS heap
+  after 1k rows: the ratio of the medians of the five gate runs of the change, in D6's session,
+  as the steps report prints it (two decimals). D2 takes the same time off both columns of the
+  append row, so that row's ratio moves only by D3 and D4.
+- Gate 1's append row improves: `nx-sink` / React on append 1k is at or under 1.08x in D6's run of
+  the change (1.10x on 2026-12-14), and `steps.mjs` inline append 1k, warm least, is at least
+  0.25 ms under the base's in the same session. Both numbers are proposals for the owner (open
+  question 5); D2's ceiling is about 0.5 ms (see *Context*). 1.05x on create, replace and append
+  is a target, reported and not a goal.
 - No row of the nine, and not the heap, more than 3% slower than the baseline (gate 4, with this
   change's base in place of `main`); `nx-wasm` gets the same check against its own column.
-- `rowprop` select back to `main`'s time, if the optional item D5 is built.
+- If the optional item D5 is built: `rowprop` select at or under 1.03x `main`'s (9f4dfd16) least
+  time, warm and cold, by `steps.mjs` in D6's session, where `main` is run too.
 
 **Non-Goals:**
 
@@ -103,29 +113,65 @@ A second shortcut, *appended*, applies when:
   `sameRows` compares them (`sameKey`: one text, boolean or number). A key of any other kind takes
   the general path.
 
+A build from no rows (`old.length` of 0) meets both and takes the shortcut too.
+
+The shortcut rests on three facts, each stated here so that a later edit cannot lose it silently:
+
+- *The loop's keys are distinct.* `runFor` refuses a repeated key (`matchKeys`, `place.ts`,
+  `nx-ir-duplicate-key`) before `rerunFor` chooses a path, on both paths. So no new key is the key
+  of an old row, and the general path's key table would match each old row to its own position and
+  each new key to nothing.
+- *A row's index cell holds its position.* A row is built with it and the general path writes it;
+  `sameRows` and this shortcut leave it.
+- *A block's `len` is the sum of its rows' lengths.* `adjust` keeps it when a row's body changes.
+  The general path does not read `len`; this shortcut does.
+
+The metered check below asserts the second and third for every appended rerun.
+
 Then, in this order, which is the general path's order for the same input:
 
 1. For each old row, in position order, write its item cell. Its index is its position, so its
    index cell is not written (the general path's write of an equal index changes nothing). Its key
    is the one it holds, so it is not written.
 2. Build the new rows, in position order, with `buildRow`.
-3. Write one splice at the block's old length, removing nothing and inserting the new rows' refs
-   in order. The block's new length is the old length plus the new rows' lengths. The block's
-   `listed` flag is the loop's.
+3. Collect the new rows' refs in order (`blockRefs` of each row's body). The block's content
+   becomes a new `rows` list, the old rows then the new ones, written through `writableBlock`:
+   the old list is never pushed to, since a tree of an older generation and the undo journal
+   share it. The block's `len` is the old `len` plus the number of refs, its `listed` flag is the
+   loop's, and `adjust` is called with the number of refs.
+4. If there is at least one ref, call `changedAt` with one splice at the block's old `len`,
+   removing nothing and inserting the refs. If the new rows hold no items (each body is empty),
+   write no change and do not call `changedAt`, as the general path does not: under the root
+   `changedAt` writes a `root` op, and under a realized item it marks the item dirty, even for an
+   empty list of changes.
+
+The shortcut calls the same `write`, `buildRow`, `adjust` and `changedAt` as the general path, so a
+list under a level, under a realized item or at the root goes where the general path sends it, a
+new row that fails fails at the same point with the same writes and counts before it, and a reload
+or an undo sees the same slots.
 
 The general path gives the same changes for this input. No row is gone, so no removal splice. The
 kept rows are in their old order, so the increasing run holds them all and no move is written. The
 new rows are one run at the end, so one splice at the sum of the old rows' lengths, which is the
-block's old length. So the batch, the marks, the fuel and the meter are the same.
+block's old length, and none when the run inserts nothing. So the batch, the marks, the fuel and
+the meter are the same. Rust's goldens are what the general path already matches, so equality
+with the general path is equality with Rust.
 
-The metered build checks it. Under `$session.shortcutCheck.on` (the check `Engine.recheck` already
-runs for held fragments and exact props, review RF31 of `add-lean-live-tree`), each appended rerun
-also computes the general path's change list for the same rows and fails on any difference, and
-asserts that the block's old length is the sum of its old rows' lengths. `session-shortcuts.test.mjs`
-requires appended reruns on the session scripts and on the stress replay, and reports how many.
+The metered build checks it. The general path's plan (the rows that leave, the moves, the splices
+of new rows, the new length) is split out of `rerunFor` as a function of the old rows, the new
+rows, which of them are new and the rows' lengths, with no write and no build in it; the general
+path calls it, so there is one planner. Under `$session.shortcutCheck.on` (the switch of
+`Engine.recheck`, review RF31 of `add-lean-live-tree`), each appended rerun also calls the planner
+for the same rows and fails unless the planner's change list, row list and length are the
+shortcut's. It does not build a row twice. It also asserts that each old row's index cell holds
+its position and that the block's old `len` is the sum of its old rows' lengths.
+`session-shortcuts.test.mjs` counts appended reruns in two counters, those onto at least one held
+row and those that inserted no item, requires the first to be above zero on the session scripts
+and on the stress replay, and reports both. If no session script appends to a held keyed list, one
+is added; its golden is written by the unchanged Rust engine, and no existing golden changes.
 
 What this does not remove: `runFor` still evaluates the iterable and every key. The profile of D1
-says how much of the 0.9 ms that is. If most of it is in `runFor`, the design is reported back
+says how much of the append's extra cost that is. If more than half of it is in `runFor`, the design is reported back
 before going further: skipping the old keys' evaluation would need to know the iterable's prefix is
 unchanged, which is a separate decision.
 
@@ -143,22 +189,27 @@ The suspects, from the profile and the code (`live.ts`, `place.ts`):
   `info`.
 - `newComponent` inserts the reserved slot as a literal with no `levels`; `addLevel` then adds
   `levels` to it, a map transition on every row. `buildInto` later writes an instance or component
-  over it, with `levels` copied only when the shell had some.
+  over it. Those two literals already have `levels: undefined` as a member (`InstanceW`,
+  `ComponentW`), so the only slot that gains the member late is the reserved one.
 - Fields whose type changes over a slot's life: `levels` (`undefined`, one `LevelW` or an array),
   `held` (`undefined`, then a record), `made` (`undefined` or a `Made`).
 
 The rule: every record on the level path is made in its final shape, with every field present from
 its first write, in one order, and each field of one kind of value.
 
-- The reserved slot is made with `levels` set (to the first level, which `newComponent` already has
-  in hand, or to a shared empty marker). It does not gain a field later.
+- The reserved slot is made with `levels` as a member of its literal, set to its first level, which
+  `newComponent` makes before the insert (the first level's cells and computations start at 0, so
+  it needs nothing of the slot). It does not gain a field later.
 - `cloneSlot` copies each kind with a function that writes the kind's fields in its declared order,
   not a spread. The same for `cloneLevel`, with `carried` set in the constructor only.
-- A field that is `undefined` and later an object starts as a shared frozen marker of the same
-  shape where the readers allow it (for example a `NO_HELD` record). Where a reader tells the two
-  apart by `undefined`, it is changed to test the marker.
-- `levels` stays `LevelW | LevelW[]` (part 9, deviation 2, saves an array per row), but is never
-  `undefined` on a slot kind that can hold levels.
+- `levels` stays `LevelW | LevelW[] | undefined` (part 9, deviation 2, saves an array per row). A
+  slot with no levels keeps `undefined`: that test is what tells a level's computation numbers
+  from the own part's (`isLevelComp`, `levelOfComp`, `#cellW`, `levelCount`), and every inline
+  instance has no level. No marker stands in for it.
+- For `held` and `made`, a shared frozen marker in place of `undefined` (for example a `NO_HELD`
+  record) is used only for a field that D1's trace names as the cause of a deopt. Then every
+  reader of that field that tests `undefined` is listed in *As built* and changed to test the
+  marker, and the census, identity and reload goldens show that none was missed.
 
 If the D1 trace shows that a map dies even in its final shape (no live object holds it after the
 GC), the fallback is to keep one module-level instance of each final shape alive. That is a V8
@@ -168,16 +219,29 @@ detail, not a design, so it is used only if the trace says so, and it is stated 
 declared prop, an alias's placeholder included (part 8, deviation 2), and its computations from its
 `comps`. What changes is only how a level stores them:
 
-- A level whose `aliases` list is the same for every row of a declaration and construction node
-  (the same props are aliases, and each alias reads the same cell of the creator) shares one frozen
-  list. Where the cell refs differ per row, the list stays per row.
-- A level with one prop and one plain computation keeps them without a list of its own where the
-  accessors allow (the single-level fast path of part 10 is the model).
-- An exact prop's plain entry keeps its one value without a one-element `values` list, if the
-  readers of `values` allow it.
+The gate's `RowView` is the case to fit: two declared props (`row`, an alias, and `selected`), so a
+`props` list of two cells (the alias's is the shared `ALIASED`), a `plain` list of two entries
+(the alias's is the shared unrun one) and an `aliases` list of two. The alias reads the row's own
+item cell (`originOf`, `lean.ts`), so its cell ref differs in every row: a shared `aliases` list
+does not apply to it, and neither does a form for a level of one prop.
 
-Target: about 270 B less per `RowView` row, which brings the heap from 1.09x to about 1.05x. Each
-step is measured with a heap snapshot by shape, as in part 10.
+The gate needs 6.27 MB to come to 6.03 (1.05 x 5.74), about 243 B a row. The candidates, with the
+most each can give by the 2026-12-14 snapshot:
+
+| candidate | at most, B/row |
+| --- | --- |
+| `props`, `plain` and `aliases` in one packed list on the level (two list objects fewer) | about 124 |
+| no list at all for a level of up to two props: the cells, entries and alias refs as fields of the level | about 186, less the fields added |
+| an exact prop's plain entry holds its one value, with no `values` list | 54 |
+| an alias kept as the creator's cell kind and number, fixed per node, with the creator found from the level's `made` | up to 62, only with the row above |
+
+The prop's computation record, its cells and its readers (about 200 B) stay: removing them is the
+merged prop entry, a non-goal. So the reachable total is about 180 to 240 B a row, at or just under
+what the gate needs. Task 1.4 writes this budget from a fresh snapshot before any of it is built.
+If the budget is under 243 B a row, that goes to the owner before 3.5 starts (open question 7).
+A level's accessors (`levelAt`, `levelCellIndex`, `propsAt`, `propValue`, `cloneLevel`, the census
+and identity walks) are the readers to change; none of them numbers a cell or a computation
+differently. Each step is measured with a heap snapshot by shape, as in part 10.
 
 ### D4. Lighter per-placement work
 
@@ -185,19 +249,28 @@ In `componentFragment` and below:
 
 - **`folds`.** The declaration's fold is cached already (`Statics.fold`). The first level's
   computation count (`holeCount + 2` of the construction's template node) is cached per template
-  and node. The decision for a placement that starts a chain depends only on the declaration, the
-  node and its capture count, so it is cached per declaration and node, with the capture count in
-  the key.
+  and node. The decision for a placement that starts a chain depends on the declaration, the
+  node, its capture count and the fold bounds. The bounds are process-wide and a session script
+  lowers them (`setFoldBounds`, `engine.foldBounds`), while the statics outlive a session. So the
+  cached decision is used only under the bounds of every build (`FOLD_BOUNDS`); under lowered
+  bounds `folds` computes as today. The metered build computes it both ways and fails on a
+  difference.
 - **`aliasesOf`.** Which props are aliases, and of which cell of the creator, is fixed by the node
   and the declaration. That part is computed once per node and kept in the statics. Only the cell
   refs are made per row.
-- **`depthOf` for a level.** A level added to a reserved slot is one component step below the level
-  before it on the same slot. Its depth is that level's plus one, not a walk to the root. The
-  metered build checks it against the walk. `maxComponentDepth` fails at the same placement, with
-  the same diagnostic.
+- **`depthOf` for a level.** A level holds no depth, and a field for one would cost heap in every
+  row. The gate's level is also the first on its slot, so there is no level below it to count
+  from. What repeats is the walk from each row of one loop to the root, which gives the same depth
+  for every row. So the depth of a loop block is walked once per build or rerun of the loop and
+  carried in the build's context to the placements directly under its rows (a row's body at the
+  row's position); any other placement walks as today. If task 1.5 shows `depthOf` under 0.05 ms
+  per 1k rows, this item is dropped. The metered build checks the carried depth against the walk
+  at every placement. `maxComponentDepth` fails at the same placement, with the same diagnostic.
 - **The exact prop's record.** `exactProp` knows its cells (the slots of the static read, each a
   cell of the scope), so it writes its record directly, without the general `engine.record`
-  path's work. The metered shortcut check compares the record with the one `engine.record` writes.
+  path's work. It still clears the computation's mark and still links its inputs when the old or
+  the new record has any, as `engine.record` does. The metered shortcut check compares the record,
+  the mark and the links with what `engine.record` leaves.
 - **The wrappers.** `start`, `holdBody`, `placeBody` and `instantiateAt` each look up things the
   caller has (`streamOf`, `heldCompAt`, `depthOf`). The profile of D1 names which are repeated, and
   those are passed down instead.
@@ -225,7 +298,7 @@ The same Mac protocol as D8 of `add-lean-live-tree`, on the owner's Mac, in one 
 1. `bench-jfb.mjs --gate --apps react,solid,nx-wasm,nx-sink,nx-sink-rowview` on the base (the
    commit this change starts from), then on the change.
 2. `node runtime/typescript/bench/steps.mjs` with `--repository` for both, as in
-   `2026-12-14-mac-steps.md`.
+   `2026-12-14-mac-steps.md`, and for `main` (9f4dfd16) too if D5 was built.
 
 Gate 4 compares with the base run of the same session, not with the 2026-12-14 file (review RF14 of
 `add-lean-live-tree`: a file from another day drifts more than 3%). The 2026-12-14 file is the
@@ -253,6 +326,9 @@ The results go to `packages/web/bench/jfb/results/` as JSON and a steps report, 
 - **Append may stay above 1.05x React.** The append shortcut removes the re-check, not the loop's
   evaluation of every key, and inline append also pays general engine allocation. → Append's goal
   is an improvement; 1.05x is a target, and a miss goes to the owner.
+- **The heap gate may be out of reach.** The candidates of D3 add up to about 180 to 240 B a row
+  against the 243 the gate needs, and the largest needs a second form of a level. → Budgeted in
+  task 1.4 before it is built; a shortfall goes to the owner first (open question 7).
 - **Bundle growth.** Per-kind copy functions and caches add code. → Measured and reported; see open
   question 4.
 
@@ -275,12 +351,19 @@ None. No format, API or golden changes. The change can be reverted commit by com
 4. **Bundle budget.** `add-lean-live-tree` grew the guarded session bundle by about 10.8 KB gzipped
    against `main`. *Recommendation:* no more than +1 KB gzipped for this change, reported; more
    goes to the owner.
-5. **Append target.** 1.05x React on append may need work outside this change (dispatch and
-   evaluator, inline allocation). *Recommendation:* accept an improvement on append as this
-   change's goal, and decide on the rest from the profile in *As built*.
+5. **Append target.** 1.05x React on append needs work outside this change (dispatch and
+   evaluator, inline allocation): D2 can give at most about 0.5 ms of the 2 ms gap.
+   *Recommendation:* the goal is 1.08x or better in the gate session and 0.25 ms off the inline
+   append step, and the rest is decided from the profile in *As built*. The owner sets the
+   numbers.
 6. **The fallback of D3 (keeping instances alive to pin maps).** *Recommendation:* allowed only if
    the trace shows final shapes are not enough, and only with the owner's yes, since it ties the
    code to a V8 detail.
+
+7. **The heap gate if the budget falls short.** If task 1.4's budget is under 243 B a row, the
+   choices are: build what there is and accept a heap ratio of about 1.06x; or widen the change to
+   the merged prop entry (which moves Rust's goldens and is a non-goal here). *Recommendation:* the
+   first, with the miss reported.
 
 ## Later
 

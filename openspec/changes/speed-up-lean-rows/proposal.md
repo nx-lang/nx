@@ -15,7 +15,10 @@ owner's Mac measurements put the misses in three places:
 1. **Append re-checks every row.** A keyed list that only gains rows at its end goes through the
    general path of `rerunFor` (`flush.ts`): a key map of every old row, a write of every old row's
    item and index, a length per row, a longest increasing run and a move plan that moves nothing.
-   That is about 0.9 ms per 1k-row append.
+   Its cost is not measured yet. On the Mac an inline append of 1k rows to 1k is 0.48 ms slower
+   than a create of 1k (2.67 against 2.19 ms warm), and that difference also holds the loop's
+   evaluation of the 1,000 old keys, which stays. So the most this item can give is under 0.5 ms
+   of the 23.3 ms row, about 0.02x. Task 1.2 measures it.
 2. **The level path is fragile under the gate's forced GC.** bench-jfb forces a last-resort major
    GC before each measured iteration, as upstream does. After it V8 drops optimized code for 34
    functions on the `RowView` path against 13 inline. Almost all are level functions (`level`,
@@ -37,15 +40,18 @@ owner's Mac measurements put the misses in three places:
 - **Append without re-indexing.** When a keyed `for` reruns and its new keys start with exactly
   the keys its rows hold, in order, the old rows keep their positions. The rerun writes each old
   row's item cell (a write of an equal value changes nothing, as today), builds the new rows, and
-  writes one splice at the old length. It builds no key map, no move plan and no length table.
+  writes one splice at the old length, or none when the new rows hold no items. It builds no key
+  map, no move plan and no length table.
 - **Stable shapes on the level path.** Records on the level path are made in their final shape,
   with every field set in one order and of one type: the reserved slot, a slot's shell copy, a
   level's copy. No object spread on these paths. Fewer objects per level where the numbering
-  allows it: shared or packed `props`, `plain` and `aliases` lists, and no one-element `values` list
-  for an exact prop.
-- **Lighter per-placement work.** The fold decision, the first level's computation count and the
-  static part of `aliasesOf` are cached per declaration and construction node. A level's component
-  depth is taken from the level below it, not walked. An exact prop's record is written directly.
+  allows it: packed `props`, `plain` and `aliases` lists, and no one-element `values` list
+  for an exact prop. The heap gate needs about 243 B less a row, and what these give is budgeted
+  from a snapshot before any of it is built (design D3).
+- **Lighter per-placement work.** The fold decision (per fold bounds), the first level's
+  computation count and the static part of `aliasesOf` are cached per declaration and construction
+  node. The component depth of a loop's rows is walked once per build of the loop, not once per
+  row. An exact prop's record is written directly.
 - **Optional: the select-all-props regression** (`rowprop` select 1.79 to 1.94 ms warm, 8.55 to
   10.01 cold on the Mac). A faster level path through `runsToSame`, only if every reader it defers
   stays the same.

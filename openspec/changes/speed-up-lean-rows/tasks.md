@@ -1,16 +1,21 @@
 ## 1. Baseline and profile (design D1)
 
+- [ ] 1.0 Get the owner's answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
+      the bundle budget, the append numbers) and write them into `design.md`. 1.1, 1.6, 6.4 and 8.3
+      use them.
 - [ ] 1.1 Record the base: the commit this change starts from (open question 1), `pnpm test` in
       `runtime/typescript` green, and `bench/steps.mjs` (two runs) in the container for both apps
       and `rowprop`.
-- [ ] 1.2 Profile append on the readable bundle (`NX_SESSION_READABLE=1`): split the 0.9 ms per 1k
-      rows between `runFor`, the key maps, the writes, the lengths and the move plan. Report back
-      before 2.x if most of it is in `runFor` (design D2).
+- [ ] 1.2 Profile append on the readable bundle (`NX_SESSION_READABLE=1`): split what an append of
+      1k rows to 1k costs over a create of 1k between `runFor`, the key maps, the writes, the
+      lengths and the move plan. Report back before 2.x if more than half of it is in `runFor`
+      (design D2).
 - [ ] 1.3 Trace the deopts after the forced GC on the readable jfb page (`--trace-deopt-verbose`,
       `--trace-maps`) for inline and `RowView` create and replace. List each deopted function with
       the map or constant it embedded. Order D3's fixes by that list.
 - [ ] 1.4 Heap snapshot of 1k `RowView` and inline rows, by shape, as in part 10 of
-      `add-lean-live-tree`.
+      `add-lean-live-tree`. From it, write D3's budget: what each candidate of the table saves per
+      `RowView` row. If the total is under 243 B a row, take open question 7 to the owner before 3.5.
 - [ ] 1.5 Profile `componentFragment` and its callees for `RowView` create, replace and append.
 - [ ] 1.6 If open question 2 is yes: add `--no-forced-gc` to `packages/web/scripts/bench-jfb.mjs`,
       refused with `--gate`, its results marked diagnostic.
@@ -18,36 +23,53 @@
 
 ## 2. Append without re-indexing (design D2)
 
-- [ ] 2.1 `flush.ts`: the *appended* shortcut in `rerunFor`, after `sameRows`, in the order D2 gives.
-- [ ] 2.2 The metered shortcut check: compute the general path's change list for each appended
-      rerun and fail on any difference; assert the block's old length is its rows' sum.
-- [ ] 2.3 `session-shortcuts.test.mjs`: require appended reruns on the session scripts and the
-      stress replay, and report their count. A unit test with plain keys, record keys (general
-      path), an old row whose item changed, and an append of zero rows.
-- [ ] 2.4 Measure: `steps.mjs` append, inline and `RowView`, before and after.
+- [ ] 2.1 `flush.ts`: split the general path's plan out of `rerunFor` as a function with no write
+      and no build, used by the general path. `pnpm test` green before 2.2.
+- [ ] 2.2 `flush.ts`: the *appended* shortcut in `rerunFor`, after `sameRows`, in the order D2
+      gives: a new `rows` list, no splice and no `changedAt` when the new rows hold no items.
+- [ ] 2.3 The metered shortcut check: call the planner for each appended rerun and fail unless its
+      changes, rows and length are the shortcut's; assert each old row's index cell holds its
+      position and the block's old `len` is its rows' sum.
+- [ ] 2.4 `session-shortcuts.test.mjs`: count appended reruns onto at least one held row and those
+      that inserted no item; require the first above zero on the session scripts and the stress
+      replay; report both. If no session script appends to a held keyed list, add one (its golden
+      written by the unchanged Rust engine).
+- [ ] 2.5 Tests of the append, each against the general path (the shortcut check on) and, where a
+      session script covers it, Rust's golden: plain keys; record keys and a `-0` or NaN key
+      (general path); an old row whose item changed; a key that repeats, among the new keys and
+      against an old key (`nx-ir-duplicate-key`, no op written); new rows whose bodies are empty
+      (no op), at the root, under a realized item and in a hole; a list inside a folded component
+      (under a level); a new row whose build fails (the same failure, fuel and meter, and the
+      session as before); undo of a flush that appended, then the same append again; a reload
+      whose build appends; an append onto no rows.
+- [ ] 2.6 Measure: `steps.mjs` append, inline and `RowView`, before and after.
 
 ## 3. Stable shapes and fewer objects per level (design D3)
 
-- [ ] 3.1 The reserved slot made with `levels` set; no field added after it is made.
+- [ ] 3.1 The reserved slot made with `levels` in its literal, set to its first level; no field
+      added after it is made. 3.1 to 3.3 are built in the order of 1.3's list, and one that the
+      list does not support is reported and not built.
 - [ ] 3.2 `cloneSlot` per kind, writing the kind's fields in order, no spread; `cloneLevel` with
       `carried` set only in the constructor.
-- [ ] 3.3 Fields of one kind of value on the level path (`held`, `made`, `levels`), with shared
-      frozen markers where the readers allow it.
+- [ ] 3.3 A shared frozen marker for `held` or `made` only where 1.3's trace names the field; list
+      every reader changed in *As built*. `levels` keeps `undefined` for a slot with no levels.
 - [ ] 3.4 Re-run 1.3's trace. Record the deopt counts before and after. Use the fallback of D3 only
       with the owner's yes (open question 6).
-- [ ] 3.5 Fewer objects per level: shared `aliases` lists, no own list for a level's one prop and
-      plain computation where the accessors allow, no one-element `values` list for an exact prop.
-      No cell or computation number changes.
+- [ ] 3.5 Fewer objects per level, by 1.4's budget: the candidates of D3's table, largest first.
+      No cell or computation number changes. `pnpm test` green after each.
 - [ ] 3.6 Measure: heap snapshot by shape, `steps.mjs` heap and create, before and after.
 
 ## 4. Lighter per-placement work (design D4)
 
 - [ ] 4.1 Cache the first level's computation count and the chain-start fold decision per
-      declaration and node.
+      declaration and node, used only under `FOLD_BOUNDS`; the metered build compares it with the
+      computed decision. The `foldBounds` session scripts stay green.
 - [ ] 4.2 Cache the static part of `aliasesOf` per node; make only the cell refs per row.
-- [ ] 4.3 A level's depth from the level below it; the metered build checks it against `depthOf`.
-- [ ] 4.4 The exact prop's record written directly; the metered shortcut check compares it with
-      `engine.record`'s.
+- [ ] 4.3 The depth of a loop's rows walked once per build of the loop and carried to the
+      placements under its rows, if 1.5 shows `depthOf` at 0.05 ms per 1k rows or more; the
+      metered build checks it against `depthOf` at every placement.
+- [ ] 4.4 The exact prop's record written directly; the metered shortcut check compares the record,
+      the mark and the links with `engine.record`'s.
 - [ ] 4.5 Pass down what the `start`, `holdBody`, `placeBody` and `instantiateAt` wrappers look up
       again, as 1.5 names.
 - [ ] 4.6 Measure: `steps.mjs` `RowView` create, replace and append, before and after.
@@ -56,7 +78,8 @@
 
 - [ ] 5.1 Only if 1.x confirms the regression: the level fast paths of D5.
 - [ ] 5.2 The metered check that each `runsToSame` answer equals the base path's.
-- [ ] 5.3 Measure `rowprop` select, warm and cold. Drop any candidate that moves a deferral.
+- [ ] 5.3 Measure `rowprop` select, warm and cold, against `main` (9f4dfd16) run in turn. Drop any
+      candidate that moves a deferral.
 
 ## 6. Conformance and stress
 
@@ -79,9 +102,9 @@
 ## 8. Mac gate (design D6)
 
 - [ ] 8.1 Ask the owner for the go-ahead to run the gate on the Mac.
-- [ ] 8.2 Run D6's protocol: the gate on the base and on the change, then `steps.mjs` for both, in
-      one session. Commit the JSON and the steps report under `packages/web/bench/jfb/results/`.
-- [ ] 8.3 Judge the goals. On a miss, one profile-guided round (D1's stop rule), then the gate again
+- [ ] 8.2 Run D6's protocol: the gate on the base and on the change, then `steps.mjs` for both
+      (and for `main` if D5 was built), in one session. Commit the JSON and the steps report under `packages/web/bench/jfb/results/`.
+- [ ] 8.3 Judge the goals by the numbers in *Goals*. On a miss, one profile-guided round (D1's stop rule), then the gate again
       with the owner's go-ahead. A miss after that goes to the owner in writing in *As built*.
 
 ## 9. Sync and archive
