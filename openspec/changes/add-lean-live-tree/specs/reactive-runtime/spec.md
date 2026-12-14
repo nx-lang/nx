@@ -754,10 +754,13 @@ compared in ascending slot index, equal stamped overrides and equal around, each
 sequences, and an equal data environment (the environment a fragment whose root is a record or a
 union case is forced in); the engine SHALL use that test, and never forcing, wherever it compares
 cells. The call depth a fragment was made at SHALL NOT be compared: it is no part of the fragment's
-value, only where the calls of its holes start counting toward the call depth, and a held fragment
-the engine makes again from its construction has depth 0. A fragment kept for a same one SHALL keep
-its own depth, so the two can differ only where `maxCallDepth` is met, and only for a recursive
-function that makes one construction at two depths in one scope; no value they give differs. A fragment
+value, and it is read only when the fragment is forced (a member read, a pattern or a key), where it
+is the depth the calls of its holes start counting from; a placed fragment's holes count from 0, and
+a held fragment the engine makes again from its construction has depth 0. A fragment kept for a same
+one SHALL keep its own depth, so the two can differ only where `maxCallDepth` is met when the kept
+fragment is forced, for any construction made at two call depths in one scope (a recursive function
+or a plain wrapper); no value they give differs, and inside a realized item such a limit failure is
+that item's failure. A fragment
 that is never placed or forced SHALL never be evaluated, so a failure only its holes would raise is
 not raised.
 

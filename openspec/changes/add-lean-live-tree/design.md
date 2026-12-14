@@ -2436,9 +2436,11 @@ hold. `$session.dump` is unchanged.
 namespace, deferred formula, `through` and creating scope, then the captures, stamps, around and
 data environment. The call depth is left out on purpose, and the requirement says why: it is where
 the holes' calls start counting toward the call depth, no part of the value; a held fragment made
-again already has depth 0 (part 10); a fragment kept for a same one keeps its own depth, which can
-move only where `maxCallDepth` is met, for a recursive function making one construction at two
-depths in one scope. `folds` (`place.ts`) is exported for a session API test that drives it with a
+again already has depth 0 (part 10), and the depth is read only when a fragment is forced (a placed
+fragment's holes count from 0); a fragment kept for a same one keeps its own depth, which can move
+only where `maxCallDepth` is met when it is forced, for any construction made at two call depths in
+one scope (a recursive function or a plain wrapper; review RF93), and inside a realized item that is
+the item's failure. `folds` (`place.ts`) is exported for a session API test that drives it with a
 hand-made reserved slot, since no program reaches a later level that does not fit (a later level's
 fragment is its body construction, with no captures); `Capped` pins the nearest case, a run's
 fragment with a capture below a chain, which starts its own chain and keeps its slot under a cell

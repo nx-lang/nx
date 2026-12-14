@@ -3566,7 +3566,7 @@ that ended too. Nothing in the tree was changed but this file.
 
 ## New Findings Discovered During 2026-12-14 00:00 Verification
 
-### 🔴 Open - RF93 The sentence on a fragment's call depth says more than the engines do
+### 🟡 Fixed - RF93 The sentence on a fragment's call depth says more than the engines do
 - **Severity:** Low (the decision not to compare the depth is right; two phrases of the
   requirement are not)
 - **Confidence:** High for the two phrases (code and run); Medium that no outcome can move (four
@@ -3599,8 +3599,9 @@ that ended too. Nothing in the tree was changed but this file.
   differ in it when one function is reached at two call depths from one computation (a recursion or
   a wrapper). Say that the difference can only be a `maxCallDepth` failure, the item's when it is
   inside a realized item. The same words in part 13 of the design.
+- **Fix:** The requirement's sentence and design part 13 now say the depth is read only when a fragment is forced (a placed fragment's holes count from 0), that the difference arises for any construction made at two call depths in one scope (a recursive function or a plain wrapper), and that inside a realized item such a limit failure is the item's failure. Wording only.
 
-### 🔴 Open - RF94 Rust's failed-run hook is per thread, and the runner's stated reason for dropping it on a step that ended is not what happens
+### 🟡 Fixed - RF94 Rust's failed-run hook is per thread, and the runner's stated reason for dropping it on a step that ended is not what happens
 - **Severity:** Low (test-only; nothing compared is wrong)
 - **Confidence:** High (run)
 - **Evidence:** `FAILED_CALL` is a thread local set by any session's failed run
@@ -3624,3 +3625,4 @@ that ended too. Nothing in the tree was changed but this file.
 - **Recommendation:** Say in `scripts.rs` that the hook is the thread's (its doc comment does,
   `mod.rs:1403`) and that the rebuild check's clones set it. If a failed first run is to be
   compared, take the hook before `rebuilt` runs, or keep it in the session as TypeScript does.
+- **Fix:** The comment at `scripts.rs:282-290` now says the hook is per thread and that after an ended step it holds what the rebuild check's taps on a clone charged, so dropping it there is required; it names the gap (a failed first run of a retried flush is compared nowhere). Comment only; inner runs are left uncompared.

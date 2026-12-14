@@ -283,8 +283,10 @@ pub fn with_meter(_session: &mut Session, recorded: Json) -> Json {
 /// and its meter sites), which the step's meter report holds nothing of (review RF92): the session
 /// keeps it only for the metered build's `take_failed_call`, and TypeScript's runner compares it
 /// with `$session.takeFailedCall`. A call that failed before its run charged anything has none,
-/// as TypeScript's runner reads an empty one. A call that ended has none either, though a run
-/// inside it may have failed and been made again.
+/// as TypeScript's runner reads an empty one. A call that ended records none: the hook is per
+/// thread, and after an ended step it holds what the rebuild check's handler taps on a clone
+/// charged (`model.rs`), not a run of the step's own call (review RF94). So what a failed first run
+/// of a retried flush charged is compared nowhere.
 #[cfg(feature = "metered")]
 fn with_failed_run(session: &mut Session, recorded: &mut Json) {
     let failed = session.take_failed_call();
