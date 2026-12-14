@@ -20,6 +20,8 @@
 //                      so on when that exists; "-" writes none)
 //   --markdown <file>  also appends the markdown report to this file (a CI job summary)
 //   --traces <dir>     keeps each measured iteration's trace there, as <app>-<row>-<n>.json
+//   --no-forced-gc     skips the forced last-resort collection before each measured iteration, to
+//                      see what it costs; refused with --gate, and the results are marked diagnostic
 //
 // CHROME names the browser (default: playwright-core's Chromium). The NX apps are built first:
 // `app.nx` and the `rows` corpus program compiled with `@nx-lang/sdk-wasm`, and the pages bundled
@@ -51,6 +53,16 @@ const option = (name, fallback) => {
   return at === -1 ? fallback : argv[at + 1];
 };
 const gate = argv.includes("--gate");
+/**
+ * Whether each measured iteration starts with upstream's forced `last-resort` collection. Only
+ * `--no-forced-gc` turns it off, for a diagnostic run (speed-up-lean-rows, open question 2); a gate
+ * run keeps it.
+ */
+const forcedGc = !argv.includes("--no-forced-gc");
+if (gate && !forcedGc) {
+  console.error("--no-forced-gc is a diagnostic run, and --gate keeps the forced collection: give one of them");
+  process.exit(2);
+}
 const checkOnly = argv.includes("--check");
 const runs = gate ? 5 : Number(option("--runs", 1));
 const iterations = Number(option("--iterations", 15));
@@ -687,7 +699,9 @@ async function measureRow(browser, base, app, id) {
     const client = await page.context().newCDPSession(page);
     await page.goto(base + app.path, { waitUntil: "networkidle" });
     await row.init.call(row, page);
-    await page.evaluate("window.gc({ type: 'major', execution: 'sync', flavor: 'last-resort' })");
+    if (forcedGc) {
+      await page.evaluate("window.gc({ type: 'major', execution: 'sync', flavor: 'last-resort' })");
+    }
     if (row.slowdown !== undefined) {
       await client.send("Emulation.setCPUThrottlingRate", { rate: row.slowdown });
     }
@@ -806,6 +820,10 @@ function markdown(result) {
   const runCount = result.protocol.runs;
   lines.push(`## js-framework-benchmark, keyed (${runCount} full run${runCount === 1 ? "" : "s"})`);
   lines.push("");
+  if (result.diagnostic !== undefined) {
+    lines.push(`**Diagnostic run, not a gate number:** ${result.diagnostic}`);
+    lines.push("");
+  }
   lines.push(
     `${result.browser}; ${result.machine.cpu}, ${result.machine.cores} cores; commit ${result.commit.slice(0, 10)}` +
       `${result.dirty ? " with uncommitted changes" : ""}; ` +
@@ -1046,9 +1064,11 @@ const result = {
     node: process.version
   },
   vendor: JSON.parse(fs.readFileSync(path.join(vendorDir, "vendor.json"), "utf8")),
+  ...(forcedGc ? {} : { diagnostic: "no forced last-resort collection before each measured iteration (--no-forced-gc)" }),
   protocol: {
     runs,
     iterations,
+    forcedGc,
     create10kIterations: Math.max(1, Math.round(iterations / 3)),
     memoryIterations,
     attempts: ATTEMPTS,

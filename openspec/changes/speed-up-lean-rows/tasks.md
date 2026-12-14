@@ -1,26 +1,29 @@
 ## 1. Baseline and profile (design D1)
 
-- [ ] 1.0 Get the owner's answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
+- [x] 1.0 Get the owner's answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
       the bundle budget, the append numbers) and write them into `design.md`. 1.1, 1.6, 5.4 and 7.3
-      use them.
-- [ ] 1.1 Record the base: the commit this change starts from (open question 1), `pnpm test` in
+      use them. *Answered by the owner (Bret, 2026-12-14), accepting the recommendations:* Q1 base
+      `c83fd616`; Q2 yes, `--no-forced-gc`, refused with `--gate`, its results marked diagnostic;
+      Q4 bundle budget +1 KB gzipped, more is reported; Q5 append goal 1.08x React or better in the
+      gate session and 0.25 ms off the inline append step.
+- [x] 1.1 Record the base: the commit this change starts from (open question 1), `pnpm test` in
       `runtime/typescript` green, and `bench/steps.mjs` (two runs) in the container for both apps
       (`rowprop` is not measured: select-all-props moved to *Later*).
-- [ ] 1.2 Profile append on the readable bundle (`NX_SESSION_READABLE=1`): split what an append of
+- [x] 1.2 Profile append on the readable bundle (`NX_SESSION_READABLE=1`): split what an append of
       1k rows to 1k costs over a create of 1k between `runFor`, the key maps, the writes, the
       lengths and the move plan. Report back before 2.x if more than half of it is in `runFor`
       (design D2).
-- [ ] 1.3 Trace the deopts after the forced GC on the readable jfb page (`--trace-deopt-verbose`,
+- [x] 1.3 Trace the deopts after the forced GC on the readable jfb page (`--trace-deopt-verbose`,
       `--trace-maps`) for inline and `RowView` create and replace. List each deopted function with
       the map or constant it embedded. Order D3's fixes by that list.
-- [ ] 1.4 Heap snapshot of 1k `RowView` and inline rows, by shape, as in part 10 of
+- [x] 1.4 Heap snapshot of 1k `RowView` and inline rows, by shape, as in part 10 of
       `add-lean-live-tree`. From it, write D3's budget: what each candidate of the table saves per
       `RowView` row. If the total is under 243 B a row, the heap gate may miss; say so in *As
       built* and go on (open question 7, resolved).
-- [ ] 1.5 Profile `componentFragment` and its callees for `RowView` create, replace and append.
-- [ ] 1.6 If open question 2 is yes: add `--no-forced-gc` to `packages/web/scripts/bench-jfb.mjs`,
+- [x] 1.5 Profile `componentFragment` and its callees for `RowView` create, replace and append.
+- [x] 1.6 If open question 2 is yes: add `--no-forced-gc` to `packages/web/scripts/bench-jfb.mjs`,
       refused with `--gate`, its results marked diagnostic.
-- [ ] 1.7 Write the profile's findings into *As built*, part 1.
+- [x] 1.7 Write the profile's findings into *As built*, part 1.
 
 ## 2. Append without re-indexing (design D2)
 

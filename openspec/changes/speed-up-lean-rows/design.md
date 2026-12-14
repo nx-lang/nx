@@ -357,16 +357,18 @@ None. No format, API or golden changes. The change can be reverted commit by com
    bench results and a path in an opt-in test.
 2. **A diagnostic switch for the forced GC.** The 2026-12-14 no-GC Mac run was ad hoc.
    *Recommendation:* add `--no-forced-gc` to `bench-jfb.mjs`, refused together with `--gate`, and
-   mark its results as diagnostic. The gate keeps the forced GC.
+   mark its results as diagnostic. The gate keeps the forced GC. *Resolved 2026-12-14:* the owner
+   accepted the recommendation.
 3. **D5 (select-all-props).** Resolved 2026-12-14: the owner moved it to *Later*.
 4. **Bundle budget.** `add-lean-live-tree` grew the guarded session bundle by about 10.8 KB gzipped
    against `main`. *Recommendation:* no more than +1 KB gzipped for this change, reported; more
-   goes to the owner.
+   goes to the owner. *Resolved 2026-12-14:* the owner accepted the recommendation.
 5. **Append target.** 1.05x React on append needs work outside this change (dispatch and
    evaluator, inline allocation): D2 can give at most about 0.5 ms of the 2 ms gap.
    *Recommendation:* the goal is 1.08x or better in the gate session and 0.25 ms off the inline
    append step, and the rest is decided from the profile in *As built*. The owner sets the
-   numbers.
+   numbers. *Resolved 2026-12-14:* the owner accepted 1.08x React or better on append 1k in the
+   gate session and 0.25 ms off `steps.mjs` inline append 1k, warm least.
 6. **The fallback of D3 (keeping instances alive to pin maps).** *Recommendation:* allowed only if
    the trace shows final shapes are not enough, and only with the owner's yes, since it ties the
    code to a V8 detail.
@@ -386,3 +388,126 @@ None. No format, API or golden changes. The change can be reverted commit by com
 - Inline engine allocation (`instance`, `Live.record`, `runEntry`; ranked 5 in the profile).
 - The `make` action's normalization in dispatch (ranked 6).
 - The bundle: level accessors folded into the component accessors; the templates checker (ranked 7).
+
+## As built
+
+All numbers in these parts are from the cloud container (4 vCPU Linux, Node 22.23.5, Chromium from
+`/opt/pw-browsers/chromium`), about 3x the owner's Mac in Node. `steps.mjs` numbers are the warm
+least of 40 rounds, then the median of four runs of each build taken in turn (base, change, base,
+change, ...), with the range of the four; run-to-run noise is about ±5%. They are indicative only;
+the gate is the Mac run of section 7.
+
+### Part 1: baseline and profile
+
+**Base.** `c83fd616` (open question 1), the merge of PR #107; this branch adds only OpenSpec files
+on top of it before section 2. `pnpm test` in `runtime/typescript` is green on it, and `node
+build.mjs` gives the committed `dist` byte for byte. `steps.mjs`, inline and `RowView` (`rowprop`
+is not measured), warm least in ms and heap after 1k rows in KB:
+
+| step | inline | `RowView` |
+| --- | --- | --- |
+| create 1k | 7.07 (6.89 to 7.17) | 9.55 (9.42 to 9.70) |
+| replace 1k | 9.32 (9.11 to 9.53) | 12.56 (11.91 to 12.85) |
+| append 1k | 8.34 (8.10 to 8.47) | 10.86 (10.53 to 10.94) |
+| create 10k | 91.31 (88.37 to 94.09) | 121.89 (118.65 to 125.30) |
+| heap, 1k rows | 2,040 KB | 2,512 KB |
+
+**Append (task 1.2).** CPU profile of the measured step only (`/tmp/prof/scripts/drive.mjs`, the
+readable guarded bundle, 150 iterations, 100 µs sampling, so times are about 1.25x), inline, an
+append of 1k rows to 1k against a create of 1k from no rows, in ms per step:
+
+| part | create | append | append - create |
+| --- | --- | --- | --- |
+| `rerunFor`, inclusive | 6.88 | 7.58 | +0.70 |
+| of it `buildRow` | 6.25 | 6.18 | -0.07 |
+| of it `runFor` (iterable and keys) | 0.17 | 0.27 | +0.10 |
+| of it `rerunFor` self (key maps, the loops, lengths, the plan) | 0.28 | 0.75 | +0.47 |
+| of it `write` (each old row's item and index) | 0.04 | 0.12 | +0.08 |
+| of it `increasing` (the move plan's run) | 0.00 | 0.07 | +0.07 |
+| dispatch (`make` builds a list of 2,000) | 1.76 | 2.10 | +0.34 |
+
+So of the 0.70 ms the rerun adds, `runFor` is 0.10 (14%), well under half: D2 goes ahead as
+designed. The rest of the step's difference is the dispatch, which D2 does not touch. `RowView`
+splits the same way (`rerunFor` +0.95, `runFor` +0.07).
+
+**Deopts after the forced GC (task 1.3).** `--trace-deopt-verbose` on the readable jfb page
+(`dpage-readable.mjs`, the gate's `last-resort` GC after five creates), marks "embedded weak objects
+cleared" at the GC: `RowView` 43 on create and 29 on replace (rows kept), inline 7 and 18. Node
+reproduces it (`/tmp/sl/scripts/gcdeopt.mjs`: five creates, the same GC, then the measured step;
+`--trace-deopt`, reason "weak objects"), noisy because the count depends on which functions were
+optimized at the GC: `RowView` create 3 to 43 (median 22), replace 2 to 33 (median 32), append 50 to
+54; inline create 12 to 16, replace 0 to 10.
+
+`--log-maps` (V8's current name for `--trace-maps`) logs maps as they are made and transitioned, not which code embeds which, so the maps were named by elimination: a
+diagnostic copy of the base's readable bundle keeps the last object of one shape alive in a global
+(the fallback of D3 as an experiment, never shipped), and the marks are counted again (five runs
+each, `RowView`):
+
+| kept alive | create, marks | replace, marks |
+| --- | --- | --- |
+| nothing (base) | 3, 43, 18, 22, 25 | 33, 30, 32, 2, 32 |
+| a `LevelW` (its constructor's last instance) | 38, 18, 37, 3, 3 | 31, 34, 29, 2, 32 |
+| **the reserved slot once `addLevel` gave it `levels`** | 3, 3, 18, 19, 16 | 14, 14, 1, 15, 13 |
+| a `cloneSlot` result of each kind, with and without levels | 37, 22, 21, 42, 23 | 34, 33, 33, 19, 15 |
+| every slot `insert` and `buildInto` store, by kind | 16, 14, 19, 19, 5 | 13, 13, 2, 1, 14 |
+| all four | 18, 14, 16, 2, 2 | 11, 15, 15, 15, 14 |
+
+So the map that dies is the reserved slot's after `addLevel` adds `levels` to it: the literal's map
+lives in its allocation site, but the map it transitions to is held only weakly, and no object has
+it once `buildInto` writes the row's instance over the shell, so every full GC that does not retain
+maps (a `last-resort` one) clears it. Keeping it alive takes out of the list `record`,
+`writableLevel`, `writableComponentAt`, `walkScopes`, `start`, `originOf`, `newComponent`,
+`heldCompAt`, `compOf`, `#setComp`, `namesLevel`, `levelAt`, `level`, `componentAt`, `buildInto`,
+`setEmits`, `adopt`, `dropSlot`, `levelComp`, `levelComps`, the `LevelW` getters, `clearSlot`,
+`#cellW` and `madeAt`: the level path the profile named. What stays is what inline also has
+(`_NxFragment`, `runEntry`, `place`, `madeOf`, `itemsOf`, `isFormula`, `heldFragment`,
+`buildPosition`, `scan`, `replay`), plus `componentFragment`, `instantiateAt`, `aliasesOf` and
+`folds` on `RowView`, none of which keeping a slot or a level alive changes. Ordered list for D3:
+
+1. The reserved slot gains `levels` after it is made (task 3.1): supported, built first.
+2. `cloneSlot`'s spreads and `cloneLevel` (task 3.2): keeping their results alive changes no count,
+   so the list does not support it.
+3. `held` and `made` changing kind (task 3.3): no deopt in the trace names a field ("dependent
+   field type" marks are 6 in the whole page, none at the GC), so it is not built.
+
+**Heap by shape (task 1.4).** `v8.writeHeapSnapshot` after three creates of 1k rows, by
+constructor and first retainer (`snapret.py`), `RowView` against inline, base, bytes per row (Node,
+no pointer compression):
+
+| object | B/row |
+| --- | --- |
+| `LevelW` | 120 |
+| `LevelW.props`, `.plain`, `.aliases`: 3 x (array 32 + elements 32) | 192 |
+| the prop's computation record (`comp`) | 80 |
+| its `cells` and the second `readers` list | 56 + 56 |
+| the plain entry's `values` list | 56 |
+| plain entries and cell records (`Object <- Array.[]`, +3,506 objects) | 148 |
+
+D3's budget for the gate's `RowView` level (two props, an alias and `selected`):
+
+| candidate | saves, B/row | against the 100 B bar |
+| --- | --- | --- |
+| one packed list for `props`, `plain` and `aliases` (array 32 + elements 16 + 6 x 8 in place of 192) | about 96 | under |
+| no list for a level of up to two props: six fields on the level (+48) in place of the three lists | about 144 | over: built first |
+| an exact prop's plain entry with its one value, no `values` list | about 56 | under |
+| an alias as a cell kind and number in place of its ref | at most 30 here (the ref is a number already; what goes is its slot in the list, counted above) | under |
+
+Together at most about 144 + 56 + 30 = 230 B a row, under the 243 the heap gate needs, and only the
+second clears the bar on its own. So the heap gate may miss even with every candidate (open question
+7); the miss goes to the owner, and the change is not widened. The candidates under the bar are not
+built: their budget is the most each can give, so none can reach 100 B.
+
+**`componentFragment` (task 1.5).** `RowView`, profiled as above, inclusive ms per step (create /
+replace / append): `componentFragment` 7.56 / 7.95 / 7.81, of which `start` 4.78 / 5.28 / 5.19
+(the row's body, `buildPosition`), `runProp` 1.48 / 1.42 / 1.52 (`exactProp` 0.64 / 0.52 / 0.56,
+`engine.record` about 0.6), `newComponent` 0.52 / 0.45 / 0.45 (`number` 0.12, `addLevel` 0.08,
+`insert` 0.03, `adopt` 0.03, `depthOf` 0.02), `aliasesOf` 0.15 / 0.17 / 0.10, `folds` 0.07 / 0.06 /
+0.08, `madeOf` 0.07, `resolveReference` 0.09. `depthOf` anywhere in the step: 0.022 / 0.010 / 0.016
+ms, under D4's 0.05 ms bar, so the depth carry (task 4.3) is dropped. The wrappers' own time:
+`start` 0.07 to 0.13, `holdBody` 0.11, `placeBody` 0.10, `instantiateAt` 0.33; of what they look up
+again, `heldCompAt` 0.02 to 0.05, `shareHeld` 0.03 to 0.04 and `streamOf` under the sampling.
+
+**The diagnostic switch (task 1.6).** `bench-jfb.mjs --no-forced-gc` skips the forced `last-resort`
+collection before each measured iteration (the memory sample keeps its own collection). With
+`--gate` it is refused (exit 2). Its result has `protocol.forcedGc: false` and a `diagnostic` member,
+and the report starts with "Diagnostic run, not a gate number".
