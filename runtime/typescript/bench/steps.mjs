@@ -53,8 +53,8 @@ const { values: options } = parseArgs({
   },
 });
 options.repository = resolve(options.repository);
-if (!(Number(options["heap-runs"]) >= 1)) {
-  throw new Error(`--heap-runs takes a count of 1 or more, not ${options["heap-runs"]}`);
+if (!(Number.isInteger(Number(options["heap-runs"])) && Number(options["heap-runs"]) >= 1)) {
+  throw new Error(`--heap-runs takes a whole count of 1 or more, not ${options["heap-runs"]}`);
 }
 options.runtime = resolve(options.runtime ?? join(options.repository, "runtime/typescript/dist/src"));
 

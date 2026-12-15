@@ -116,12 +116,16 @@ to 9 are now 5 to 8). Task numbers below are those of the reviewed version.
   mark and the links of `engine.record` (`engine.ts:1661-1672`).
 - **Fix:** Tasks 1.0, 2.1, 3.1, 3.5, 4.4; D4 record bullet.
 
-### 🔴 Open - RF13 The scenario "A shortcut that differs from the general path fails the test" has no way to be exercised
+### ✅ Verified - RF13 The scenario "A shortcut that differs from the general path fails the test" has no way to be exercised
 - **Severity:** Low
 - **Evidence:** Nothing plants a wrong shortcut, so the scenario holds by reading the code only. The existing held-fragment and
   exact-prop checks have the same property.
 - **Recommendation:** Either a metered-only fault switch that makes the shortcut write a wrong splice once, or accept it as it is for
   the other two checks. Left for the owner; not fixed.
+- **Fix:** Built with RF-C1 (`ccd5c4da`): the metered-only switch `$session.setAppendFault(offset)` moves the shortcut's splice.
+- **Verification:** (2026-12-15 05:56 pass) `session-append` plants it through a reload and a flush, and `session-shortcuts` runs
+  `lean-live-tree/main.nx--Listing` with it and requires the check's error named by the step; both pass, and the guarded bundle
+  holds none of the switch.
 
 ## Questions
 - Open question 5: are 1.08x React on append and 0.25 ms off the inline append step the right numbers for the append goal? D2's ceiling
@@ -272,7 +276,7 @@ the reviewed version's.
   path's plan".
 - **Verification:** The proposal and the delta spec say the same; `openspec validate --strict` passes.
 
-### 🟡 Fixed - RF20 The gate run is committed, but tasks 7.1 and 7.2 are unticked and *As built* has no gate result
+### ✅ Verified - RF20 The gate run is committed, but tasks 7.1 and 7.2 are unticked and *As built* has no gate result
 - **Severity:** Low
 - **Evidence:** `5ede45d5` adds `2026-12-15-mac-speed.json`, `2026-12-15-mac-main-baseline.json` and `2026-12-15-mac-steps.md`
   (gate 1's append goal and gate 4 pass; gate 2 misses on create 1.09x, replace 1.06x and the heap 1.11x). `tasks.md` 7.1 to
@@ -282,6 +286,7 @@ the reviewed version's.
   the session that ran the gate: the judgement needs the owner, and this pass did not see the go-ahead.
 - **Fix:** *As built*, part 7, has the gate result, the heap and create analyses and the stop rule's question, put to the owner
   with the recommendation to accept without another round; tasks 7.1 to 7.3 are ticked, 8.x left for later.
+- **Verification:** *As built*, part 7, has the gate table, the heap and create analyses and the stop rule put to the owner; its ratios are the steps report's (append 1.05x, create 1.09x, replace 1.06x, heap 1.11x; `RowView` heap 6.32 against 6.27 MB on the base, 1.008x, from the two JSON files). Tasks 7.1 to 7.3 are ticked, 8.x open. The owner's decision on the further round stays a question, not a finding.
 
 ### RF13, looked at again
 The scenario was exercised by hand in this pass: with the shortcut's splice moved by one in the metered bundle (a planted fault,
@@ -309,7 +314,7 @@ ten are fixed below, with no golden written again, no Rust file touched, and eve
 the session scripts, the identity records and the full Rust stress replay (`/tmp/stress-rv`, 804 scripts) pass against the
 unchanged goldens.
 
-### 🟡 Fixed - RF-C1 A planner mismatch can be silently swallowed during reload (Codex #1)
+### ✅ Verified - RF-C1 A planner mismatch can be silently swallowed during reload (Codex #1)
 - **Severity:** High
 - **Evidence:** `checkAppended` failed through `internal()`, an `NxIrRuntimeError`, which `#reloadStates` catches and falls back
   from; a planted wrong splice offset reloaded as if nothing were wrong.
@@ -322,15 +327,17 @@ unchanged goldens.
   pending append and a flush both fail with the check's error, and `session-shortcuts.test.mjs` runs
   `lean-live-tree/main.nx--Listing` with the fault and requires "lean-live-tree/main.nx--Listing step 1 (flush): An appended
   rerun is not the general path's: plan.changes[0].at differs.".
+- **Verification:** Every metered shortcut assertion (`checkAppended`, `checkExactRecord`, `Engine.recheck`, the kept fold answer, `sameRebuilt`) goes through `shortcutFailed`. Each `catch` of the session modules was read: all that recover test `instanceof NxIrRuntimeError` (or `RangeError`, `Unfit`), so a plain `Error` passes through them; the sink's catch wraps any error, and no check runs under it. By mutation (not committed): with `checkAppended`'s last failure back on `internal`, `session-append` fails ("the reload: expected the shortcut check to fail ..., found no failure") and `session-shortcuts` fails; restored, both pass.
 
-### 🟡 Fixed - RF-C2 The failed-append tests compare the wrong fuel and meter counts (Codex #2)
+### ✅ Verified - RF-C2 The failed-append tests compare the wrong fuel and meter counts (Codex #2)
 - **Severity:** Medium
 - **Fix:** `both` in `session-append.test.mjs` takes `$session.takeFailedCall` after each step (and clears it before) and records,
   for a failed step, every diagnostic whole (code, message, note, location, limit) with the failed run's fuel and sites; the run
   with the shortcut is compared with the run without on all of it. The duplicate-key cases require `nx-ir-duplicate-key` and a
   failed run that charged fuel; the failing row build requires `nx-ir-division-by-zero` explicitly.
+- **Verification:** `both` clears and takes `takeFailedCall` around each step and compares `failed` (all diagnostics whole, the failed run's fuel and sites) between the two runs; the three failing cases require their codes and a failed run that charged fuel. Passes.
 
-### 🟡 Fixed - RF-C3 The direct-record checker repairs incorrect marks before inspecting them (Codex #3)
+### ✅ Verified - RF-C3 The direct-record checker repairs incorrect marks before inspecting them (Codex #3)
 - **Severity:** Medium
 - **Fix:** `recordExact` counts the engine's links before the direct write (metered, under the check). `checkExactRecord` then reads
   the direct write first: its mark is clean, no link was added, each cell read lists the computation. Only then does it put back
@@ -339,52 +346,60 @@ unchanged goldens.
   marks the computation where the direct path clears it: `session-shortcuts.test.mjs` requires `hot-reload/main.nx--Page` to fail
   at its start with "An exact prop's record written directly leaves its computation marked." (232 scripts and probes fail over the
   session scripts with the fault, none without).
+- **Verification:** The check reads the mark, the link count (taken before the direct write) and the readers before `Engine.record` runs, then runs it with the replaced plain computation put back. By mutation (not committed): a link pushed by the direct path fails the scripts with "An exact prop's record written directly added a link."; the committed fault switch shows the mark. Note: `Engine.record` runs after the direct record and readers are already written, so it is not a run against the wholly original state (Codex's "ideally"); the direct write's own state is read first, which is what the finding needed.
 
-### 🟡 Fixed - RF-C4 The reload test never exercises an append during reload (Codex #4)
+### ✅ Verified - RF-C4 The reload test never exercises an append during reload (Codex #4)
 - **Severity:** Medium
 - **Fix:** The case "a reload that carries a pending append, its undo, and the append after it" dispatches an append, reloads with
   it pending, undoes the reload (whose reset runs the pending append under the old program), taps an append, and reloads a second
   pending append. Per step the appended reruns are required ([0, 3, 0, 3, 3, 3, 0, 3], the reloads' 3 from their speculative
   update), and the batches, reload reports, fuel, meter, failures and dumps are compared with the shortcut off.
+- **Verification:** The case dispatches without a flush before each reload and requires the appended reruns per step, [0, 3, 0, 3, 3, 3, 0, 3], with the reload reports, batches, fuel, meter and dumps compared with the shortcut off, and the reload undone. Passes.
 
-### 🟡 Fixed - RF-C5 Shared-program fold-cache isolation lacks a regression test (Codex #5)
+### ✅ Verified - RF-C5 Shared-program fold-cache isolation lacks a regression test (Codex #5)
 - **Severity:** Medium
 - **Fix:** `runScript` takes an optional linked program. `session-shortcuts.test.mjs` runs `Chained` on one linked program under the
   default bounds, `levels` 1, `levelCells` 1, `levelComputations` 5 and the default again, then on a second program in the order
   `levelCells` 1, default, `levelComputations` 5, `levels` 1, default, each held to its own recording (batch bytes, fuel, meter,
   census with `folded`, identity). With the lowered-bound bypass in `folds` disabled by hand, the test fails at
   "Chained.fold-levels-1 [one program] step 1 (flush): census folded is 2, expected 1".
+- **Verification:** By mutation (not committed): with the lowered-bound bypass of `folds` disabled, the one-program run fails at `Chained.fold-levels-1 [one program] start` on the metered kept-answer check; with that check disabled too, it fails at step 1 with "census folded is 2, expected 1". Restored, both orders pass.
 
-### 🟡 Fixed - RF-C6 Several claimed append-path cases can pass without exercising their intended path (Codex #6)
+### ✅ Verified - RF-C6 Several claimed append-path cases can pass without exercising their intended path (Codex #6)
 - **Severity:** Low
 - **Fix:** `shortcutCheck.appendedOntoNone` counts appended reruns onto no held rows; `Flat` requires per step onto-none 1, then
   onto held rows 1, then none for the shrink. The record-key and `-0` cases require a successful step that wrote a batch, and the
   `-0` case requires the row of 0 to leave and a new row of -0 in its place while the row of 1 stays. The comment now says the
   general path keeps 0 and -0 in tables of their own (`plainKey`), so the row is replaced. Every case also requires the run
   without the shortcut to take it zero times.
+- **Verification:** By mutation (not committed): with `appended` refusing a rerun onto no held rows, `Flat` fails ("found [[0,0],[0,1],[0,0]], expected [[1,0],[0,1],[0,0]]"). The record-key and `-0` cases require a written batch, and the `-0` case the replaced row; the comment is right.
 
-### 🟡 Fixed - RF-C7 The full stress replay does not enable the append planner check (Codex #7)
+### ✅ Verified - RF-C7 The full stress replay does not enable the append planner check (Codex #7)
 - **Severity:** Low
 - **Fix:** Code made to match the delta spec: `shortcutCheck.appendPlans` holds each appended rerun to `planRows` apart from the
   dearer fragment and prop checks, and `session-stress.test.mjs` turns it on for the whole replay, reports the appended reruns,
   and fails a whole-directory replay that appended to no held list. Over `/tmp/stress-rv`: 804 of 804, 126 appended reruns onto
   held rows and 16 onto none held to the plan. `session-shortcuts` keeps its quarter for the dearer checks.
+- **Verification:** Replayed here over `/tmp/stress-rv` with `appendPlans` on: 804 of 804 scripts, 126 appended reruns onto held rows and 16 onto none held to the plan; `session-shortcuts` over the same directory passes (36 in its quarter). A failure of the check is caught per script and fails the replay.
 
-### 🟡 Fixed - RF-C8 The final-shape claim is broader than the implementation (Codex #8)
+### ✅ Verified - RF-C8 The final-shape claim is broader than the implementation (Codex #8)
 - **Severity:** Low
 - **Fix:** *As built*, part 3, item 1, now says the reserved slot gains no member after it is made, that a block slot still gains
   `levels` in `Live.buildInto` when it takes a reserved shell's place (292 times over the scripts), and that giving the block
   literal `levels` was not built or measured.
+- **Verification:** Part 3, item 1, claims the final shape for reserved slots only; `newBlock`'s literal has no `levels`, as it says.
 
-### 🟡 Fixed - RF-C9 The design attributes the wrong create measurement to `insertReserved` alone (Codex #9)
+### ✅ Verified - RF-C9 The design attributes the wrong create measurement to `insertReserved` alone (Codex #9)
 - **Severity:** Low
 - **Fix:** Part 3's parenthesis gives 3.1 alone 30.5 ms against the base's 26.2 ms, and the 26.1 ms to the build as kept (3.1 with
   section 4, without 3.5), and says 3.1 alone is not shown to recover create under the GC.
+- **Verification:** Part 3's numbers are part 6's table: 3.1 alone 30.5 ms, the base 26.2 ms, the build as kept 26.1 ms.
 
-### 🟡 Fixed - RF-C10 The gate report describes the heap aggregation incorrectly (Codex #10)
+### ✅ Verified - RF-C10 The gate report describes the heap aggregation incorrectly (Codex #10)
 - **Severity:** Nit
 - **Fix:** `2026-12-15-mac-steps.md` now says the heap is the median of the five run medians, each the median of that run's five
   measurements.
+- **Verification:** The report's sentence is what `overRuns` computes: the median of the runs' medians.
 
 ### What was run (2026-12-15, after the fixes)
 `pnpm test` in `runtime/typescript`: green (208 of 208 scripts, 4,046 identity comparisons, `session-append` 11 of 11, the planted
@@ -392,3 +407,34 @@ faults and the one-program fold-bounds runs in `session-shortcuts`). `packages/w
 51 and 7 of 7 (the harness's new heap test among them). The stress replay with the append plan check on: 804 of 804.
 `openspec validate speed-up-lean-rows --strict` passes. The guarded bundle is 209,174 B (+10 B, dead declarations of the metered
 checks; 67,082 B gzipped at level 9, +1 B).
+
+## New Findings Discovered During 2026-12-15 05:56 Verification
+
+**Scope.** RF20 and RF-C1 to RF-C10 (verified above, by reading and by mutations that were not committed), RF13 (closed by
+RF-C1's switch), the bench commit `4695dd45` and the test hooks of `ccd5c4da` (`setAppendFault`, `setExactRecordFault`,
+`NxShortcutCheckError`, `shortcutCheck.appendPlans`). RF1 to RF12, the spec review's, were not in this pass.
+
+**The hooks and the guarded build.** The guarded bundle `dist/src/session/index.js` (209,174 B) holds none of
+`NxShortcutCheckError`, `setAppendFault`, `setExactRecordFault`, `appendPlans`, `appendedOntoNone` or any check's message; the
+metered bundle holds each. In the source the faults are read only under `metered`, `sessionInternals` is `undefined` in the
+guarded build, and the package exports only the two session bundles and the root entry. `git diff c83fd616..HEAD --stat -- crates
+specs/value-stream specs/ir-conformance` is empty: no golden and no Rust file changed.
+
+**`4695dd45`.** `heapWithoutCode` reads the snapshot's `node_fields` and type table as V8 writes them and sums by type; the
+snapshot is taken at once after `JSHeapUsedSize`, which the D12 gate still reads. `steps.mjs` reads the heap before the census
+in the child, so the timed process's reading is like the others'. An observation, no finding: the snapshot (with V8's
+collections for it) now comes before `measureUserAgentSpecificMemory()`, so that reported figure is not strictly the one of
+earlier result files; no gate reads it.
+
+### ✅ Verified - RF21 `steps.mjs --heap-runs` takes a fraction
+- **Severity:** Nit
+- **Evidence:** `bench/steps.mjs` required only `Number(--heap-runs) >= 1`, so `--heap-runs 2.5` took three readings and
+  printed "the median of 2.5 readings".
+- **Fix:** The option must be a whole number of 1 or more.
+- **Verification:** `--heap-runs 2.5` and `0` are refused with the message; `--heap-runs 2` runs and reports.
+
+### What was run (2026-12-15 05:56 pass)
+`pnpm test` in `runtime/typescript`: green (no `not ok`). `packages/web` with `CHROME=/opt/pw-browsers/chromium`: 51 of 51 and 7
+of 7. The stress replay over `/tmp/stress-rv` with the append plan check: 804 of 804, 126 and 16 appended reruns held to the
+plan; `session-shortcuts` over it passes. Five mutations of the source, each caught by its test and none committed.
+`openspec validate speed-up-lean-rows --strict` passes.
