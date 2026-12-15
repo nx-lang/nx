@@ -324,6 +324,32 @@ number.
 
 The results go to `packages/web/bench/jfb/results/` as JSON and a steps report, as for 2026-12-14.
 
+**Addendum (2026-12-15, after the gate; the owner's direction): the heap without compiled code.**
+The gate's heap figures after 1k rows are `JSHeapUsedSize`, which counts V8's compiled code, and
+part 7 shows that the `RowView` heap difference of the gate run is that code, not what the session
+holds. From here:
+
+- `bench-jfb.mjs` reports beside `JSHeapUsedSize` a second heap, the JS heap without compiled code.
+  At the same moment, right after `JSHeapUsedSize` is read and with nothing run between, it takes a
+  heap snapshot (`HeapProfiler.takeHeapSnapshot`) and sums the self sizes of its nodes, less those
+  of type `code` (bytecode, baseline and optimized machine code and what V8 keeps beside them: the
+  DevTools summary's "(compiled code)") and of type `native` (Blink's C++ objects, outside the V8
+  heap that `JSHeapUsedSize` counts). The snapshot's code is reported too. A heap snapshot was
+  chosen over V8's heap statistics by space: CDP gives a page no per-space statistics, and code is
+  not only in code space (bytecode arrays live in old space), while the snapshot types each object.
+  Each figure is kept per run as the rows are: the median of a run's measurements, then the median
+  of the runs' medians.
+- NX against NX compares the heap without compiled code: gate 2's heap (`nx-sink-rowview` /
+  `nx-sink`, which the report now prints) and gate 4's heap (the change against the base). NX
+  against React (D12's memory gate, gate 1's comparisons) keeps `JSHeapUsedSize`, as
+  js-framework-benchmark measures it.
+- `steps.mjs` reads the heap in five warm processes of their own (`--heap-runs`), the timed one and
+  four that run the same warm rounds untimed, and reports the median of the readings, with each
+  reading in its JSON. One reading is two-moded on the Mac (part 7).
+
+The delta spec names no heap measure, so it is unchanged. The gate run of part 7 predates this; a
+later gate reads the new figures.
+
 ## Risks / Trade-offs
 
 - **The deopts may not be from shapes.** The mechanism is inferred; `--trace-deopt` does not name

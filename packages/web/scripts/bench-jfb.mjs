@@ -725,11 +725,62 @@ async function measureRow(browser, base, app, id) {
 }
 
 /**
+ * The node types of a V8 heap snapshot that {@link heapWithoutCode} leaves out: `code`, the
+ * compiled code (bytecode, baseline and optimized machine code, and what V8 keeps beside them, the
+ * DevTools summary's "(compiled code)"), and `native`, the embedder's (Blink's) C++ objects, which
+ * live outside the V8 heap that `JSHeapUsedSize` counts.
+ */
+const HEAP_LEFT_OUT = ["code", "native"];
+
+/**
+ * The JS heap without its compiled code, in bytes: the sum of the self sizes of a heap snapshot's
+ * nodes, less those whose type is in {@link HEAP_LEFT_OUT}. How much code V8 has compiled, and how
+ * much of it it optimized, moves with which functions ran hot, not with what the page holds, so a
+ * comparison of two builds of one engine reads this figure (speed-up-lean-rows, As built part 7).
+ * Returns it with the code's own bytes and the snapshot's whole sum.
+ */
+function heapWithoutCode(snapshot) {
+  const fields = snapshot.snapshot.meta.node_fields;
+  const typeAt = fields.indexOf("type");
+  const sizeAt = fields.indexOf("self_size");
+  const types = snapshot.snapshot.meta.node_types[typeAt];
+  const nodes = snapshot.nodes;
+  const byType = new Map();
+  for (let at = 0; at < nodes.length; at += fields.length) {
+    const type = types[nodes[at + typeAt]];
+    byType.set(type, (byType.get(type) ?? 0) + nodes[at + sizeAt]);
+  }
+  let total = 0;
+  for (const size of byType.values()) {
+    total += size;
+  }
+  const code = byType.get("code") ?? 0;
+  const leftOut = HEAP_LEFT_OUT.reduce((sum, type) => sum + (byType.get(type) ?? 0), 0);
+  return { withoutCode: total - leftOut, code, total };
+}
+
+/** A heap snapshot of the page `client` drives, parsed: the snapshot is taken after a collection of V8's own. */
+async function takeHeapSnapshot(client) {
+  const chunks = [];
+  const onChunk = ({ chunk }) => chunks.push(chunk);
+  client.on("HeapProfiler.addHeapSnapshotChunk", onChunk);
+  try {
+    await client.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
+  } finally {
+    client.off("HeapProfiler.addHeapSnapshotChunk", onChunk);
+  }
+  return JSON.parse(chunks.join(""));
+}
+
+/**
  * Memory after creating 1k rows, in MB: after a forced collection, the JS heap (`JSHeapUsedSize`,
- * which leaves out DOM and WebAssembly memory), the page's WebAssembly memory where the app reports
- * it, and `performance.measureUserAgentSpecificMemory()`, which js-framework-benchmark reads at the
- * pinned commit (null where the page is not cross-origin isolated or the measure does not settle
- * within 30 s). Chromium 158's figure for the sdk-wasm page leaves out its WebAssembly memory too.
+ * which leaves out DOM and WebAssembly memory); the same heap without its compiled code
+ * ({@link heapWithoutCode}), from a heap snapshot taken at once after it, with nothing run between;
+ * the page's WebAssembly memory where the app reports it, and
+ * `performance.measureUserAgentSpecificMemory()`, which js-framework-benchmark reads at the pinned
+ * commit (null where the page is not cross-origin isolated or the measure does not settle within
+ * 30 s). Chromium 158's figure for the sdk-wasm page leaves out its WebAssembly memory too.
+ * `JSHeapUsedSize` is what a comparison with React reads; NX against NX reads the heap without code.
  */
 async function measureMemory(browser, base, app) {
   const page = await browser.newPage();
@@ -754,6 +805,7 @@ async function measureMemory(browser, base, app) {
     await sleep(40);
     const { metrics } = await client.send("Performance.getMetrics");
     const heap = metrics.find((m) => m.name === "JSHeapUsedSize").value / 1024 / 1024;
+    const sizes = heapWithoutCode(await takeHeapSnapshot(client));
     const wasm = await page.evaluate(() => window.nx?.memoryBytes?.() ?? null);
     const userAgent = await page.evaluate(async () => {
       if (!window.crossOriginIsolated || performance.measureUserAgentSpecificMemory === undefined) {
@@ -766,6 +818,8 @@ async function measureMemory(browser, base, app) {
     });
     return {
       heap,
+      heapNoCode: sizes.withoutCode / 1024 / 1024,
+      heapCode: sizes.code / 1024 / 1024,
       wasm: wasm === null ? null : wasm / 1024 / 1024,
       userAgent: userAgent === null ? null : userAgent / 1024 / 1024,
       ready
@@ -796,6 +850,9 @@ async function factoryDom(browser, base, app) {
     await page.close();
   }
 }
+
+/** What {@link measureMemory} gives, each kept per run as the rows are. */
+const MEMORY_MEASURES = ["heap", "heapNoCode", "heapCode", "wasm", "userAgent", "ready"];
 
 const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -850,6 +907,8 @@ function markdown(result) {
     return m === undefined || m === null ? "" : `${f(m.median, digits)} (${f(m.min, digits)} to ${f(m.max, digits)})`;
   };
   lines.push(`| memory after 1k rows, JS heap (MB) | ${columns.map((c) => memoryCell(c, "heap", 2)).join(" | ")} |`);
+  lines.push(`| JS heap without compiled code (MB) | ${columns.map((c) => memoryCell(c, "heapNoCode", 2)).join(" | ")} |`);
+  lines.push(`| compiled code (MB) | ${columns.map((c) => memoryCell(c, "heapCode", 2)).join(" | ")} |`);
   lines.push(`| WebAssembly memory (MB) | ${columns.map((c) => memoryCell(c, "wasm", 1)).join(" | ")} |`);
   lines.push(
     `| measureUserAgentSpecificMemory (MB) | ${columns.map((c) => memoryCell(c, "userAgent", 2)).join(" | ")} |`
@@ -902,6 +961,17 @@ function markdown(result) {
     lines.push(`| ${ROWS[id].label} | ${cells.join(" | ")} |`);
   }
   lines.push("");
+  const rowview = result.apps["nx-sink-rowview"]?.memory;
+  const sinkMemory = result.apps["nx-sink"]?.memory;
+  if (rowview?.heapNoCode && sinkMemory?.heapNoCode) {
+    lines.push(
+      `Heap, NX against NX (speed-up-lean-rows' gate 2): ${result.apps["nx-sink-rowview"].name} / ` +
+        `${result.apps["nx-sink"].name} ${f(rowview.heapNoCode.median / sinkMemory.heapNoCode.median, 3)}x without ` +
+        `compiled code (${f(rowview.heapNoCode.median, 2)} against ${f(sinkMemory.heapNoCode.median, 2)} MB), ` +
+        `${f(rowview.heap.median / sinkMemory.heap.median, 3)}x by \`JSHeapUsedSize\`.`
+    );
+    lines.push("");
+  }
   if (result.gate !== undefined) {
     lines.push("Gate (D12), for the column it is judged on:");
     lines.push("");
@@ -977,7 +1047,11 @@ function markdown(result) {
     "Memory, after a forced collection: the JS heap is `JSHeapUsedSize`, which leaves out DOM and WebAssembly " +
       "memory; `measureUserAgentSpecificMemory()` is js-framework-benchmark's measure at the pinned commit " +
       "(empty where it did not settle), and does not count the WebAssembly memory reported beside it. With " +
-      "several runs each value is the median of the runs' medians."
+      "several runs each value is the median of the runs' medians. The heap without compiled code is the sum of " +
+      "the self sizes of a heap snapshot taken at once after `JSHeapUsedSize` is read, less its `code` nodes " +
+      "(bytecode and machine code, which move with what V8 chose to optimize) and its `native` ones (Blink's, " +
+      "outside the JS heap): NX against NX compares it (speed-up-lean-rows' gates 2 and 4), and NX against " +
+      "React compares `JSHeapUsedSize`."
   );
   lines.push("");
   if (columns.some((c) => c.startsWith("nx-"))) {
@@ -1157,9 +1231,11 @@ try {
         if (memory.length === 0) {
           continue;
         }
-        const entry = ((samples[app.key] ??= {}).memory ??= { heap: [], wasm: [], userAgent: [], ready: [] });
+        const entry = ((samples[app.key] ??= {}).memory ??= {
+          heap: [], heapNoCode: [], heapCode: [], wasm: [], userAgent: [], ready: []
+        });
         // One median per run for each measure, as for the rows: the value is the median of these.
-        for (const measure of ["heap", "wasm", "userAgent", "ready"]) {
+        for (const measure of MEMORY_MEASURES) {
           const values = memory.map((m) => m[measure]).filter((v) => v !== null);
           if (values.length > 0) {
             entry[measure].push({ median: median(values), all: values });
@@ -1181,6 +1257,8 @@ try {
         if (id === "memory") {
           target.memory = {
             heap: overRuns(entry.heap),
+            heapNoCode: overRuns(entry.heapNoCode),
+            heapCode: overRuns(entry.heapCode),
             wasm: overRuns(entry.wasm),
             userAgent: overRuns(entry.userAgent),
             ready: overRuns(entry.ready)
