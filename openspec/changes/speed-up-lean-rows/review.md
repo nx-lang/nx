@@ -136,3 +136,85 @@ to 9 are now 5 to 8). Task numbers below are those of the reviewed version.
   entry, and its deopt mechanism is still an inference that task 1.3 must confirm.
 - D2 cannot bring append near 1.05x React (ceiling about 0.02x) and does not move Gate 2's append ratio.
 - 12 of 13 findings fixed in the artifacts; `openspec validate speed-up-lean-rows --strict` passes.
+
+## New Findings Discovered During 2026-12-15 00:56 Review
+
+**Scope of this pass.** The implementation, `git diff c83fd616...35e64971` without the OpenSpec folder: `flush.ts` (`planRows`,
+`appended`, `appendRows`, `checkAppended`), `live.ts` (`LevelW`'s field form, `part*` accessors, `insertReserved`, `newRecord`),
+`place.ts` (`folds`, `startsChain`, `recordExact`, `checkExactRecord`, `start`), `lean.ts` (`aliasSlots`, `buildPosition`),
+`engine.ts`, `session.ts`, `test/session-append.test.mjs`, `test/session-shortcuts.test.mjs`, `bench-jfb.mjs`, and *As built*.
+
+**What was run.** `pnpm test` in `runtime/typescript` (green; 208 of 208 scripts, 45 appended reruns and 3,402 direct records
+checked) and in `packages/web` with `CHROME` set (6 of 6); the replay of the 804 Rust stress scripts and `session-shortcuts` over a
+quarter of them (36 appended reruns, 4,510 direct records). `node build.mjs` gives the committed `dist`. No golden and no Rust file
+is in the diff. The bundle sizes of part 5 were measured again and agree (+1,242 B gzipped, guarded).
+
+**Probes, not committed.** (a) A differential run of this build against the base's committed `dist` on a program of folded
+components with 0, 1, 2, 3 and 5 props, aliases, a default, three literal props in one computation, chains of two and three levels,
+in ten keyed lists, over append, change, select, remove, clear, undo and reload scripts, also with the fold bounds lowered and put
+back between sessions of one prepared program (so the statics' fold answers are reused after a lowered run): every batch, failure,
+fuel count, meter report and `$session.dump` equal, 290 appended reruns and 490 direct records checked. (b) A count of the level
+forms the session scripts reach: field-form levels of every count pattern in use (one and two props, with and without aliases), wide
+levels, copies of both, and the change from the field form to the wide one (three times). So the storage of 3.5 is held to Rust's
+goldens in both forms.
+
+**Read and found sound.** `appendRows` writes what the general path writes for the same input: the same writes in the same order,
+the same `buildRow` calls, a new `rows` list (the old one is copied), no `changedAt` for no refs, and `before` read from a `len`
+no build changes (`adjust` is called by reruns only; the first build of a nested loop is `place.ts`'s, with no `adjust`).
+`insertReserved` leaves the slot `insert` and `addLevel` left. `recordExact` leaves `Engine.record`'s record, mark and readers for
+a computation that holds `NO_COMP`. `chainStarts` and `aliasSlots` live in a program's `Statics` (a reload's program has its own),
+and the first is used only under `FOLD_BOUNDS`.
+
+### ✅ Verified - RF14 *As built* understates what 3.5 costs under the forced GC, and does not put the choice before the owner
+- **Severity:** Medium
+- **Evidence:** Part 3's own table: create after the forced GC is 37.8 ms on the base, 25.0 with 3.1 and 38.9 with 3.1 and 3.5,
+  and the marks go from a median of 4 back to 40. That is all of 3.1's create gain, where the text says "3.5 trades part of 3.1's
+  create gain". Gate 2's create row is measured under that GC, and heap is the one part of gate 2 the design already expects to miss.
+  The 100 B bar is cleared in Node only (147 to 159 B); the same part says Chromium, where the gate runs, saves about half. A level
+  with more than two computations (two props and a handler, for one: most of the wide levels the session scripts build) is stored wide
+  and is heavier than on the base (`LevelW` 120 to 164 B, and the `wide` object), which no part says. 3.5 is also the likely cause
+  of the `rowprop` cold regression and +607 of the +1,242 B. *Left for the owner* lists the fallback, the bundle and `rowprop`, but
+  not whether 3.5 stays.
+- **Recommendation:** Say it plainly in part 3 and add the choice to *Left for the owner*: keep 3.5 with the fallback (open
+  question 6), keep it without, or take it out (which also brings the bundle under budget). No code change in this review.
+- **Fix:** `design.md` part 3 now says 3.5 gives back all of 3.1's create gain under the forced GC, with the numbers, that Chromium's saving is about 75 B a row (under the bar there), and that a wide level is heavier than on the base; *Left for the owner* has the choice for 3.5 with what speaks for and against it. No code changed: whether 3.5 stays is the owner's.
+- **Verification:** Part 3 and *Left for the owner* read as recommended, and the numbers quoted are the table's (medians 4 and 40; 37.8, 25.0, 38.9 ms). The decision itself stays with the owner.
+
+### ✅ Verified - RF15 Part 5 says taking out 4.4 would bring the bundle under budget; by its own numbers it would not
+- **Severity:** Low
+- **Evidence:** +1,242 B less 4.4's 158 B is +1,084 B, 60 B over the 1,024 B budget (`design.md`, part 5, bundle size).
+- **Recommendation:** Correct the sentence: 4.4 alone leaves it 60 B over; 3.5 alone (+607) brings it to about +635 B.
+- **Fix:** Part 5 now says 4.4 alone leaves about +1,084 B (60 B over) and 3.5 alone about +635 B; *Left for the owner* says the same.
+- **Verification:** The sums are right: 1,242 - 158 = 1,084 and 1,242 - 607 = 635, against 1,024.
+
+### ✅ Verified - RF16 Task 1.0's text is broken by a note pasted into it
+- **Severity:** Low
+- **Evidence:** `tasks.md` 1.0 reads "Get the owner' *Dropped: `depthOf` is 0.010 to 0.022 ms per 1k rows (As built, part 1).*s
+  answers"; the note belongs to 4.3, which has it already.
+- **Recommendation:** Remove the pasted note.
+- **Fix:** The pasted note is out of task 1.0.
+- **Verification:** Task 1.0 reads whole; 4.3 keeps its note.
+
+### ✅ Verified - RF17 No test appends rows that hold items under a realized item
+- **Severity:** Low
+- **Evidence:** D2 step 4 names the realized item (`changedAt` marks it dirty). `session-append.test.mjs`'s realized case appends
+  rows that hold no items only, so the dirty mark after a shortcut append is compared with the general path nowhere by name (a
+  session script may reach it; nothing requires one to).
+- **Recommendation:** Add the case to `session-append.test.mjs`: a realized item whose loop gains rows with items, shortcut on and
+  off.
+- **Fix:** `session-append.test.mjs` has the case "an append of rows that hold items under a realized item" (`FullGroups`): one appended rerun, inserting items, the batch holds the new rows' labels, and every step's batch, fuel, meter and dump equal the general path's. 10 of 10 pass. Part 2 and part 5 of *As built* name it.
+- **Verification:** The case runs in `pnpm test` (10 of 10), takes the shortcut once with items inserted, and the general path gives the same batch, fuel, meter and dump. `pnpm test` in `runtime/typescript` is green after it.
+
+## Questions (2026-12-15 pass)
+- RF14: does 3.5 stay? The reviewer's view: take it out unless the owner says yes to the fallback. It clears its bar in Node only,
+  gives back 3.1's create gain under the gate's GC, is 607 B of a bundle 218 B over budget, and makes `rowprop` select cold about 9%
+  slower. With the fallback it keeps the heap and the create gain, at the price of a V8-specific pin.
+- 4.4 is at its bar (0.20 to 0.25 ms per 1k rows in the container, about 0.07 ms on the Mac) for 158 B; the metered check holds
+  every direct record to `Engine.record`. The reviewer's view: it may stay, and it is the first to go if the gate shows no gain.
+
+## Summary (2026-12-15 pass)
+- No behavioural defect found: the append shortcut, the reserved slot's shape, the field form of a small level, the two caches and
+  the direct record give the base's batches, fuel, meter and dumps in every case run, and Rust's goldens are untouched.
+- Four findings, one Medium (how *As built* states 3.5's cost) and three Low.
+- Verified the same day: RF14 to RF17 fixed and verified; no open finding of this pass. The owner's choices for 3.5, the fallback and
+  the bundle budget are in *Left for the owner*.

@@ -92,6 +92,17 @@ component <Keys ks?:int+ /> = { for k in ks key k { <b>{k}</b> } }
 let <GroupRow Item:Group Index:int />: Node =
   <Panel title={Item.name}>{for id in Item.ids key id { if id < 0 { <Label text="never" /> } }}</Panel>
 
+let <FullRow Item:Group Index:int />: Node =
+  <Panel title={Item.name}>{for id in Item.ids key id { <Label text={"id " + id} /> }}</Panel>
+
+component <FullGroups extends Node /> = {
+  state { shelf:Shelf = <Shelf groups={<Group name="g1" ids={1 2} /> <Group name="g2" ids={3} />} /> }
+  <Panel title="groups">
+    <Button label="Grow" onTapped=<State.Update shelf=<Shelf groups={for g, i in shelf.groups { if i == 0 { <Group name={g.name} ids={g.ids 10 11} /> } else { g } }} /> /> />
+    <List TItem=Group ItemsSource={shelf.groups} ItemTemplate={FullRow} />
+  </Panel>
+}
+
 component <Groups extends Node /> = {
   state { shelf:Shelf = <Shelf groups={<Group name="g1" ids={1 2} /> <Group name="g2" ids={3} />} /> }
   <Panel title="groups">
@@ -252,6 +263,16 @@ check("record keys and a -0 key take the general path", () => {
 check("an append of rows that hold no items under a realized item", () => {
   const { appended, empty } = both(program, "Groups", {}, [realize(0), tap(0)]);
   equal([appended, empty], [1, 1], "the realized item's loop, onto held rows and inserting none");
+});
+
+check("an append of rows that hold items under a realized item", () => {
+  // The item's content is written whole after the flush visits it: the shortcut marks it dirty
+  // through `changedAt`, as the general path does (design D2, step 4; review RF17).
+  const { appended, empty, record } = both(program, "FullGroups", {}, [realize(0), tap(0)]);
+  equal([appended, empty], [1, 0], "the realized item's loop, onto held rows and inserting none");
+  equal(record.slice(1).every((step) => step.failed === undefined && step.batch !== undefined), true, "each step wrote a batch");
+  // The item's content is written again, with the labels of the new rows.
+  equal(record[2].batch.includes(Buffer.from("id 11").toString("hex")), true, "the append's batch holds the new rows' labels");
 });
 
 console.log(`# append shortcut: ${passed} of ${passed + failures} cases`);

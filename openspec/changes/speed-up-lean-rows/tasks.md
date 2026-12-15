@@ -1,7 +1,6 @@
 ## 1. Baseline and profile (design D1)
 
-- [x] 1.0 Get the owner' *Dropped:
-      `depthOf` is 0.010 to 0.022 ms per 1k rows (As built, part 1).*s answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
+- [x] 1.0 Get the owner's answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
       the bundle budget, the append numbers) and write them into `design.md`. 1.1, 1.6, 5.4 and 7.3
       use them. *Answered by the owner (Bret, 2026-12-14), accepting the recommendations:* Q1 base
       `c83fd616`; Q2 yes, `--no-forced-gc`, refused with `--gate`, its results marked diagnostic;
@@ -101,9 +100,9 @@
 
 ## 6. Review loop
 
-- [ ] 6.1 Independent review of the implementation (`/openspecex-review`), findings in `review.md`.
-- [ ] 6.2 Fix the findings (`/openspecex-review-fix`).
-- [ ] 6.3 Verify the fixes (`/openspecex-review-verify`). Repeat 6.1 to 6.3 until no open finding
+- [x] 6.1 Independent review of the implementation (`/openspecex-review`), findings in `review.md`.
+- [x] 6.2 Fix the findings (`/openspecex-review-fix`).
+- [x] 6.3 Verify the fixes (`/openspecex-review-verify`). Repeat 6.1 to 6.3 until no open finding
       above Low.
 
 ## 7. Mac gate (design D6)

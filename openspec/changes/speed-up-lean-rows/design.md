@@ -550,7 +550,8 @@ fails (`10 / 0`, same failure, fuel, meter and state); an undone append and the 
 (`keepUndo`); a reload, then an append; at the root, onto no rows (`Flat` from 0) and onto rows, of
 rows with items and with none (`Bare`); record keys and a held key `0` given `-0` (general path, 0
 appended; the same rows with `0` take the shortcut); and a realized item's loop of rows that hold no
-items (1 appended, inserting none). A NaN key cannot be written: the compiler refuses a float key,
+items (1 appended, inserting none) and of rows that hold items (1 appended; the item is written
+again with the new rows, review RF17). A NaN key cannot be written: the compiler refuses a float key,
 and an int is never NaN; `sameKey` refuses one anyway (`NaN !== NaN`).
 
 **Measured (task 2.6).** `steps.mjs`, eight runs of each build taken in turn (two sets of four),
@@ -606,8 +607,11 @@ already showed it with 3.1 alone (keeping one `LevelW` alive took its marks from
 puts more of the level path on that map (`partProp`, `partPlain`, `setPartPlain` and the getters
 read its fields), so create's marks come back. Keeping one `LevelW` alive is D3's fallback, which
 needs the owner's yes (open question 6): **not built; it is the owner's call**, with the numbers
-above (create back to about 3.1's, append from 63 to 47 ms in this harness). Without it, 3.5 trades
-part of 3.1's create gain under the forced GC for its heap.
+above (create back to about 3.1's, append from 63 to 47 ms in this harness). Without it, 3.5 gives back
+all of 3.1's create gain under the forced GC in this harness (37.8 ms on the base, 25.0 with 3.1,
+38.9 with 3.5; a median of 4 marks back to 40) and keeps 3.1's replace gain, for its heap. Gate 2's
+create row is measured under that GC, so whether 3.5 stays is the owner's call too (*Left for the
+owner*, review RF14).
 
 **Fewer objects per level (task 3.5): the second candidate built and kept.** Part 1's budget put
 only "no list for a level of up to two props" over the 100 B bar; it was built first, and the
@@ -630,7 +634,11 @@ Its measurement against the bar: the heap snapshot by shape after three creates 
 from 11,809 to 11,662 KB (-147 B a row; `LevelW` 120 to 164 B, three lists of 64 B gone), and
 `steps.mjs` heap after 1k rows from 2,458 to 2,299 KB (-159 B a row, four runs each). Both clear
 100 B. In Chromium, with pointer compression, the saving per row is about half (the lists' words are
-4 bytes there).
+4 bytes there): about 75 B a row where the gate runs, under the bar, which D3 sets on the Node
+measures. A level with more than two prop cells, plain entries or alias refs (two props and a
+handler, for one) is stored wide and is heavier than on the base: its `LevelW` is 164 B against 120,
+and it holds the `wide` object besides its three lists. The gate's `RowView` is not one; many of
+the levels the session scripts build are.
 
 **Measured (task 3.6).** `steps.mjs`, four runs of each in turn, warm least, ms, against section 2:
 
@@ -701,7 +709,7 @@ within the noise on their own, as part 1's profile predicted (`folds` 0.07 ms, `
 
 **Tests (task 5.1).** `pnpm test` in `runtime/typescript`: green, every session script (208 of 208,
 5,466 steps on three runs), identity comparison (4,046), render-once record and API check byte for
-byte with Rust's goldens, and the new `session-append.test.mjs` (9 of 9). No golden was written
+byte with Rust's goldens, and the new `session-append.test.mjs` (10 of 10). No golden was written
 again and no census moved. `pnpm test` in `packages/web`: 51 of 51, and 4 of 6 in the browser
 tests with 2 skipped for want of playwright's own Chromium; with `CHROME=/opt/pw-browsers/chromium`
 all 6 pass.
@@ -729,7 +737,8 @@ steps on three runs).
 The guarded bundle grew 1,242 B gzipped, **218 B over the owner's 1 KB budget** (open question 4):
 reported to the owner. By section, gzipped: D2 +226, 3.1 +41, 3.5 +607 (the level's fields, its
 getters and setters and the `part*` accessors), 4.1, 4.2 and 4.5 +210, 4.4 +158. Taking out 4.4
-(at its bar) or folding the `part*` accessors would bring it under.
+(at its bar) alone leaves it at about +1,084 B, still 60 B over; taking out 3.5 alone brings it to
+about +635 B, under the budget.
 
 **Before and after, the whole change.** `steps.mjs`, four runs of each in turn, warm least, ms (this
 set ran on a faster moment of the container than the earlier parts: compare within the table):
@@ -752,7 +761,13 @@ goal; that is judged in the gate session.
 
 - D3's fallback (one `LevelW` kept alive): not built without the owner's yes (open question 6);
   part 3 measures what it would give.
-- The guarded bundle is 218 B gzipped over the 1 KB budget.
+- Whether 3.5 (no lists on a small level) stays. For it: 147 to 159 B a `RowView` row in Node, about
+  half of that in Chromium. Against it: without the fallback above it gives back 3.1's create gain
+  under the gate's forced GC (part 3), it is 607 B of the bundle's growth, a level with more than two
+  entries of a kind is heavier than before, and it is the likely cause of the `rowprop` cold
+  regression below. The choices: keep it with the fallback, keep it without, or take it out.
+- The guarded bundle is 218 B gzipped over the 1 KB budget. Taking out 3.5 brings it under; taking
+  out 4.4 alone does not.
 - `rowprop` select (out of scope, *Later*): cold least 21.9 and 22.1 ms on the base against 24.2
   and 23.8 on the change (about +9%), warm within the noise (4.34 and 4.66 against 4.40 and 4.88).
   The level accessors' new branch (3.5) is the likely cause; it is not a gate row.
