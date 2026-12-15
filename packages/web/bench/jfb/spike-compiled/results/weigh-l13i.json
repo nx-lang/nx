@@ -1,0 +1,109 @@
+{
+  "variant": "l13i",
+  "minified": 417221,
+  "gzipped": 136224,
+  "groups": {
+    "session engine (src/session)": {
+      "minified": 207438,
+      "share": 0.4973,
+      "gzippedByShare": 67744
+    },
+    "evaluator (evaluate, environment, lifecycle, construct, math, color)": {
+      "minified": 98834,
+      "share": 0.2369,
+      "gzippedByShare": 32277
+    },
+    "image reader (image, templates, prelude-image)": {
+      "minified": 55075,
+      "share": 0.132,
+      "gzippedByShare": 17986
+    },
+    "@nx-lang/web (DomSink, mount)": {
+      "minified": 18007,
+      "share": 0.0432,
+      "gzippedByShare": 5881
+    },
+    "@nx-lang/value-stream": {
+      "minified": 13531,
+      "share": 0.0324,
+      "gzippedByShare": 4419
+    },
+    "spike compiled module (compiled-app, rows, variants)": {
+      "minified": 12587,
+      "share": 0.0302,
+      "gzippedByShare": 4111
+    },
+    "linker and checks (link, limits, host)": {
+      "minified": 9664,
+      "share": 0.0232,
+      "gzippedByShare": 3156
+    },
+    "the app page (bench/jfb/nx)": {
+      "minified": 1869,
+      "share": 0.0045,
+      "gzippedByShare": 610
+    },
+    "runtime other (index, internals)": {
+      "minified": 122,
+      "share": 0.0003,
+      "gzippedByShare": 40
+    }
+  },
+  "modules": {
+    "runtime/typescript/src/environment.ts": 21636,
+    "runtime/typescript/src/image.ts": 26648,
+    "runtime/typescript/src/color.ts": 15845,
+    "runtime/typescript/src/math.ts": 1777,
+    "runtime/typescript/src/construct.ts": 7468,
+    "runtime/typescript/src/templates.ts": 27573,
+    "runtime/typescript/src/host.ts": 5115,
+    "runtime/typescript/src/evaluate.ts": 41454,
+    "runtime/typescript/src/limits.ts": 166,
+    "runtime/typescript/src/link.ts": 4383,
+    "runtime/typescript/src/prelude-image.ts": 854,
+    "runtime/typescript/src/lifecycle.ts": 10654,
+    "packages/value-stream/dist/src/wire.js": 8307,
+    "packages/value-stream/dist/src/index.js": 0,
+    "packages/value-stream/dist/src/dispatch.js": 2117,
+    "packages/value-stream/dist/src/encode.js": 2996,
+    "packages/value-stream/dist/src/mirror.js": 111,
+    "runtime/typescript/src/session/schema.ts": 5898,
+    "runtime/typescript/src/session/derive.ts": 9562,
+    "runtime/typescript/src/session/kept.ts": 2803,
+    "runtime/typescript/src/session/journal.ts": 7424,
+    "runtime/typescript/src/session/tables.ts": 763,
+    "runtime/typescript/src/session/live.ts": 21215,
+    "runtime/typescript/src/session/meter.ts": 1132,
+    "runtime/typescript/src/session/static-reads.ts": 2580,
+    "runtime/typescript/src/session/engine.ts": 31157,
+    "runtime/typescript/src/session/bodies.ts": 5314,
+    "runtime/typescript/src/session/commit.ts": 8023,
+    "runtime/typescript/src/session/options.ts": 836,
+    "runtime/typescript/src/session/identity.ts": 2946,
+    "runtime/typescript/src/session/items.ts": 14320,
+    "runtime/typescript/src/session/flush.ts": 23239,
+    "runtime/typescript/src/session/lean.ts": 9594,
+    "runtime/typescript/src/session/place.ts": 29888,
+    "runtime/typescript/src/session/dispatch.ts": 4136,
+    "runtime/typescript/src/session/reload.ts": 6821,
+    "runtime/typescript/src/session/sink.ts": 1041,
+    "runtime/typescript/src/session/session.ts": 13337,
+    "runtime/typescript/src/session/value-sink.ts": 4241,
+    "runtime/typescript/src/session/index.ts": 1168,
+    "runtime/typescript/src/index.ts": 0,
+    "runtime/typescript/src/internals.ts": 122,
+    "packages/web/bench/jfb/spike-compiled/compiled-app.mjs": 7876,
+    "packages/web/bench/jfb/spike-compiled/rows.mjs": 4164,
+    "packages/web/bench/jfb/spike-compiled/variants.mjs": 530,
+    "packages/web/bench/jfb/spike-compiled/out/entries/install-l13i.js": 17,
+    "packages/web/dist/src/shared.js": 1658,
+    "packages/web/dist/src/session/dom-sink.js": 15712,
+    "packages/web/dist/src/session/index.js": 0,
+    "packages/web/dist/src/session/mount.js": 637,
+    "packages/web/bench/jfb/nx/factories.js": 906,
+    "packages/web/bench/jfb/nx/labels.js": 642,
+    "packages/web/bench/jfb/nx/page.js": 71,
+    "packages/web/bench/jfb/nx/sink.js": 250,
+    "packages/web/bench/jfb/spike-compiled/out/entries/weigh-l13i.js": 0
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "app": "rowview",
+  "rounds": 60,
+  "node": "v22.23.5",
+  "steps": {
+    "create": {
+      "base": {
+        "median": 11.119,
+        "least": 6.304,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 10.677,
+        "least": 6.54,
+        "toBase": 0.96
+      },
+      "l13i": {
+        "median": 10.203,
+        "least": 5.801,
+        "toBase": 0.918
+      }
+    },
+    "replace": {
+      "base": {
+        "median": 14.274,
+        "least": 8.32,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 14.225,
+        "least": 8.294,
+        "toBase": 0.997
+      },
+      "l13i": {
+        "median": 13.133,
+        "least": 8.33,
+        "toBase": 0.92
+      }
+    },
+    "update": {
+      "base": {
+        "median": 3.217,
+        "least": 1.793,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 2.312,
+        "least": 1.288,
+        "toBase": 0.719
+      },
+      "l13i": {
+        "median": 2.408,
+        "least": 1.349,
+        "toBase": 0.749
+      }
+    },
+    "swap": {
+      "base": {
+        "median": 3.252,
+        "least": 1.808,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 1.566,
+        "least": 0.907,
+        "toBase": 0.481
+      },
+      "l13i": {
+        "median": 1.616,
+        "least": 0.847,
+        "toBase": 0.497
+      }
+    },
+    "select": {
+      "base": {
+        "median": 1.128,
+        "least": 0.547,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 1.114,
+        "least": 0.523,
+        "toBase": 0.988
+      },
+      "l13i": {
+        "median": 1.124,
+        "least": 0.597,
+        "toBase": 0.997
+      }
+    },
+    "remove": {
+      "base": {
+        "median": 2.513,
+        "least": 1.312,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 1.865,
+        "least": 1.029,
+        "toBase": 0.742
+      },
+      "l13i": {
+        "median": 1.925,
+        "least": 0.996,
+        "toBase": 0.766
+      }
+    },
+    "append": {
+      "base": {
+        "median": 11.874,
+        "least": 6.669,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 11.994,
+        "least": 6.328,
+        "toBase": 1.01
+      },
+      "l13i": {
+        "median": 10.663,
+        "least": 6.232,
+        "toBase": 0.898
+      }
+    },
+    "clear": {
+      "base": {
+        "median": 7.669,
+        "least": 4.681,
+        "toBase": 1
+      },
+      "l13": {
+        "median": 6.999,
+        "least": 4.189,
+        "toBase": 0.913
+      },
+      "l13i": {
+        "median": 8.118,
+        "least": 4.446,
+        "toBase": 1.058
+      }
+    }
+  }
+}

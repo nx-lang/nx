@@ -13,7 +13,8 @@
 //   --iterations <n>   measured iterations of each row (default 15; create 10k takes a third)
 //   --memory <n>       memory measurements per app and run (default 5)
 //   --apps <a,b>       the apps to run (react, solid, nx-wasm, nx-ts, nx-sink; opt-in: vanilla,
-//                      effect-ui, nx-sink-rowview)
+//                      effect-ui, nx-sink-rowview, and the compiled-bodies spike's nx-spike-<variant>
+//                      and nx-spike-<variant>-rowview, built by bench/jfb/spike-compiled/pages.mjs)
 //   --rows <a,b>       the rows to run, by id (01_run1k ... 09_clear1k_x8)
 //   --check            build and run the keyed checks only
 //   --out <file>       the JSON result (default bench/jfb/results/<date>.json, or <date>-2.json and
@@ -112,6 +113,18 @@ const APPS = [
     rows: ALL_ROWS,
     testOnly: true
   },
+  // SPIKE (add-compiled-hole-bodies D13): app.nx and app-rowview.nx built from source with the
+  // spike's hooks and a variant's hand-written compiled code (bench/jfb/spike-compiled). Opt-in.
+  ...["base", "l13", "l13s", "l13i", "l4"].flatMap((variant) => [
+    { key: `nx-spike-${variant}`, name: `NX spike ${variant}`, path: `/spike-${variant}-inline/index.html`, rows: ALL_ROWS, testOnly: true },
+    {
+      key: `nx-spike-${variant}-rowview`,
+      name: `NX spike ${variant}, RowView`,
+      path: `/spike-${variant}-rowview/index.html`,
+      rows: ALL_ROWS,
+      testOnly: true
+    }
+  ]),
   // A page that updates its rows in place, for the test that a non-keyed app is not reported.
   {
     key: "nonkeyed",
@@ -397,6 +410,15 @@ async function buildNx() {
   }
   const wasm = fs.readFileSync(path.join(buildDir, "nx.wasm"));
   sizes["nx-wasm"].module = { bytes: wasm.length, gzipped: gzipSize(wasm) };
+  // SPIKE (add-compiled-hole-bodies D13): the spike's pages, when a spike column runs.
+  const spikeVariants = [...new Set(apps.filter((app) => app.key.startsWith("nx-spike-")).map((app) => app.key.slice(9).replace(/-rowview$/, "")))];
+  if (spikeVariants.length > 0) {
+    const spike = await import(pathToFileURL(path.join(jfbDir, "spike-compiled", "pages.mjs")).href);
+    for (const [name, size] of Object.entries(await spike.buildPages({ minify: true, variants: spikeVariants }))) {
+      const [variant, app] = name.split(/-(?=inline$|rowview$)/);
+      sizes[`nx-spike-${variant}${app === "rowview" ? "-rowview" : ""}`] = { minified: size.minified, gzipped: size.gzipped };
+    }
+  }
   return sizes;
 }
 
@@ -447,6 +469,21 @@ function serve() {
     if (page !== null) {
       res.writeHead(200, { "content-type": "text/html", ...ISOLATION });
       res.end(nxPage(page[1]));
+      return;
+    }
+    // SPIKE (add-compiled-hole-bodies D13): the spike's pages and bundles.
+    const spikePage = /^\/spike-([\w-]+)\/index\.html$/.exec(name);
+    if (spikePage !== null) {
+      res.writeHead(200, { "content-type": "text/html", ...ISOLATION });
+      res.end(nxPage(spikePage[1]).replace(`/build/${spikePage[1]}.js`, `/spike/${spikePage[1]}.js`));
+      return;
+    }
+    if (name.startsWith("/spike/")) {
+      const file = path.join(jfbDir, "spike-compiled", "out", "pages", path.basename(name));
+      fs.readFile(file, (error, data) => {
+        res.writeHead(error ? 404 : 200, { "content-type": "text/javascript", ...ISOLATION });
+        res.end(error ? undefined : data);
+      });
       return;
     }
     const root = name.startsWith("/build/") || name.startsWith("/test/") ? jfbDir : vendorDir;

@@ -1,0 +1,3647 @@
+{
+  "date": "2026-12-15",
+  "commit": "5cfa20b24e907e0e6b2d1cf264c416eda3f74ec8",
+  "dirty": true,
+  "browser": "headless Chromium 158.0.8127.88",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cores": 4,
+    "memoryGB": 16,
+    "platform": "linux 6.18.44-fc-v1782",
+    "node": "v22.23.5"
+  },
+  "vendor": {
+    "repository": "https://github.com/krausest/js-framework-benchmark.git",
+    "commit": "c821254606a2450de0d90f5c95042ab4ab862e0b",
+    "apps": {
+      "react-hooks": {
+        "directory": "frameworks/keyed/react-hooks",
+        "license": "Apache-2.0",
+        "versions": {
+          "react": "19.2.0",
+          "react-dom": "19.2.0",
+          "scheduler": "0.27.0"
+        }
+      },
+      "solid": {
+        "directory": "frameworks/keyed/solid",
+        "license": "Apache-2.0",
+        "versions": {
+          "solid-js": "1.9.3",
+          "babel-preset-solid": "1.9.3",
+          "rollup": "4.24.3"
+        }
+      },
+      "vanillajs": {
+        "directory": "frameworks/keyed/vanillajs",
+        "license": "Apache-2.0",
+        "versions": {}
+      },
+      "effect-ui": {
+        "repository": "https://github.com/Effect-TS/ui.git",
+        "commit": "9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
+        "directory": "packages/ui/benchmark/js-framework-benchmark/effect-ui",
+        "license": "Apache-2.0",
+        "versions": {
+          "effect": "4.1.6",
+          "vite": "8.3.5"
+        }
+      }
+    }
+  },
+  "protocol": {
+    "runs": 1,
+    "iterations": 15,
+    "forcedGc": true,
+    "create10kIterations": 5,
+    "memoryIterations": 5,
+    "attempts": 3,
+    "slowdowns": {
+      "03_update10th1k_x16": 4,
+      "04_select1k": 4,
+      "05_swap1k": 4,
+      "06_remove-one-1k": 2,
+      "09_clear1k_x8": 4
+    },
+    "warmups": {
+      "01_run1k": 5,
+      "02_replace1k": 5,
+      "03_update10th1k_x16": 3,
+      "04_select1k": 5,
+      "05_swap1k": 5,
+      "06_remove-one-1k": 5,
+      "07_create10k": 5,
+      "08_create1k-after1k_x2": 5,
+      "09_clear1k_x8": 5
+    }
+  },
+  "rows": [
+    "01_run1k",
+    "02_replace1k",
+    "03_update10th1k_x16",
+    "04_select1k",
+    "05_swap1k",
+    "06_remove-one-1k",
+    "07_create10k",
+    "08_create1k-after1k_x2",
+    "09_clear1k_x8"
+  ],
+  "sizes": {
+    "nx-wasm": {
+      "minified": 69487,
+      "gzipped": 20540,
+      "module": {
+        "bytes": 6667955,
+        "gzipped": 2265509
+      }
+    },
+    "nx-ts": {
+      "minified": 412238,
+      "gzipped": 133767
+    },
+    "nx-sink": {
+      "minified": 405859,
+      "gzipped": 132310
+    },
+    "nx-sink-rowview": {
+      "minified": 405894,
+      "gzipped": 132329
+    },
+    "nx-spike-base": {
+      "minified": 412597,
+      "gzipped": 134352
+    },
+    "nx-spike-base-rowview": {
+      "minified": 412632,
+      "gzipped": 134371
+    },
+    "nx-spike-l13": {
+      "minified": 412596,
+      "gzipped": 134354
+    },
+    "nx-spike-l13-rowview": {
+      "minified": 412631,
+      "gzipped": 134373
+    },
+    "nx-spike-l13i": {
+      "minified": 412597,
+      "gzipped": 134353
+    },
+    "nx-spike-l13i-rowview": {
+      "minified": 412632,
+      "gzipped": 134373
+    },
+    "react": {
+      "minified": 194643,
+      "gzipped": 61195
+    },
+    "solid": {
+      "minified": 11563,
+      "gzipped": 4812
+    },
+    "vanilla": {
+      "minified": 9486,
+      "gzipped": 2523
+    },
+    "effect-ui": {
+      "minified": 184657,
+      "gzipped": 63175
+    }
+  },
+  "apps": {
+    "react": {
+      "name": "React 19",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": true
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 83.288,
+          "runMedians": [
+            83.288
+          ],
+          "min": 59.278,
+          "max": 130.533,
+          "iterations": [
+            130.533,
+            95.703,
+            67.345,
+            69.581,
+            59.278,
+            60.528,
+            83.288,
+            60.922,
+            61.779,
+            95.64,
+            113.094,
+            99.186,
+            89.693,
+            71.347,
+            89.444
+          ],
+          "script": {
+            "median": 18.711,
+            "min": 12.568,
+            "max": 27.95,
+            "n": 15
+          },
+          "parts": {
+            "style": 16.84,
+            "layout": 36.922,
+            "prePaint": 7.425,
+            "paint": 3.212,
+            "gc": 3.155,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 103.893,
+          "runMedians": [
+            103.893
+          ],
+          "min": 75.322,
+          "max": 131.78,
+          "iterations": [
+            84.456,
+            119.623,
+            86.595,
+            103.893,
+            121.743,
+            87.856,
+            131.78,
+            102.722,
+            124.991,
+            107.242,
+            116.714,
+            102.845,
+            75.322,
+            102.269,
+            129.175
+          ],
+          "script": {
+            "median": 35.241,
+            "min": 24.376,
+            "max": 43.084,
+            "n": 15
+          },
+          "parts": {
+            "style": 16.746,
+            "layout": 40.696,
+            "prePaint": 8.364,
+            "paint": 3.7,
+            "gc": 6.364,
+            "idle": 0.018
+          },
+          "fallbacks": 15,
+          "fallbackEvents": [
+            "FunctionCall"
+          ]
+        },
+        "03_update10th1k_x16": {
+          "value": 84.686,
+          "runMedians": [
+            84.686
+          ],
+          "min": 54.977,
+          "max": 172.767,
+          "iterations": [
+            78.308,
+            172.767,
+            90.673,
+            60.151,
+            110.233,
+            84.686,
+            106.724,
+            70.119,
+            57.873,
+            109.985,
+            130.195,
+            74.575,
+            124.663,
+            54.977,
+            66.929
+          ],
+          "script": {
+            "median": 16.684,
+            "min": 7.261,
+            "max": 29.821,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.082,
+            "layout": 43.368,
+            "prePaint": 13.804,
+            "paint": 9.704,
+            "gc": 0,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 18.639,
+          "runMedians": [
+            18.639
+          ],
+          "min": 8.266,
+          "max": 24.411,
+          "iterations": [
+            22.918,
+            15.129,
+            17.82,
+            15.843,
+            15.396,
+            20.325,
+            18.639,
+            19.183,
+            8.266,
+            17.259,
+            19.679,
+            24.411,
+            20.37,
+            23.107,
+            16.372
+          ],
+          "script": {
+            "median": 7.066,
+            "min": 4.124,
+            "max": 12.387,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.56,
+            "layout": 0,
+            "prePaint": 0.062,
+            "paint": 7.366,
+            "gc": 0,
+            "idle": 0.01
+          },
+          "fallbacks": 15,
+          "fallbackEvents": [
+            "FunctionCall"
+          ]
+        },
+        "05_swap1k": {
+          "value": 396.53,
+          "runMedians": [
+            396.53
+          ],
+          "min": 278.765,
+          "max": 615.521,
+          "iterations": [
+            396.53,
+            369.815,
+            601.903,
+            413.698,
+            321.44,
+            424.269,
+            489.952,
+            278.765,
+            615.521,
+            291.444,
+            299.315,
+            357.507,
+            456.598,
+            416.519,
+            317.459
+          ],
+          "script": {
+            "median": 59.34,
+            "min": 36.909,
+            "max": 92.754,
+            "n": 15
+          },
+          "parts": {
+            "style": 83.743,
+            "layout": 169.227,
+            "prePaint": 60.293,
+            "paint": 20.04,
+            "gc": 0,
+            "idle": 0.018
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 45.699,
+          "runMedians": [
+            45.699
+          ],
+          "min": 33.251,
+          "max": 96.401,
+          "iterations": [
+            33.251,
+            46.604,
+            42.139,
+            39.467,
+            39.7,
+            41.955,
+            47.434,
+            45.699,
+            96.401,
+            52.274,
+            36.404,
+            40.383,
+            50.37,
+            66.677,
+            68.078
+          ],
+          "script": {
+            "median": 3.955,
+            "min": 2.451,
+            "max": 7.279,
+            "n": 15
+          },
+          "parts": {
+            "style": 4.789,
+            "layout": 10.36,
+            "prePaint": 15.84,
+            "paint": 6.831,
+            "gc": 0,
+            "idle": 0.013
+          },
+          "fallbacks": 15,
+          "fallbackEvents": [
+            "FunctionCall"
+          ]
+        },
+        "07_create10k": {
+          "value": 769.145,
+          "runMedians": [
+            769.145
+          ],
+          "min": 755.378,
+          "max": 823.782,
+          "iterations": [
+            769.145,
+            755.378,
+            814.33,
+            760.799,
+            823.782
+          ],
+          "script": {
+            "median": 207.578,
+            "min": 203.793,
+            "max": 251.993,
+            "n": 5
+          },
+          "parts": {
+            "style": 141.571,
+            "layout": 313.822,
+            "prePaint": 78.058,
+            "paint": 20.655,
+            "gc": 24.17,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 85.938,
+          "runMedians": [
+            85.938
+          ],
+          "min": 67.091,
+          "max": 122.226,
+          "iterations": [
+            77.283,
+            84.471,
+            106.277,
+            122.226,
+            112.503,
+            101.97,
+            67.091,
+            94.494,
+            84.398,
+            69.295,
+            115.336,
+            107.764,
+            76.964,
+            69.5,
+            85.938
+          ],
+          "script": {
+            "median": 18.922,
+            "min": 13.246,
+            "max": 22.247,
+            "n": 15
+          },
+          "parts": {
+            "style": 13.058,
+            "layout": 39.804,
+            "prePaint": 10.133,
+            "paint": 4.516,
+            "gc": 3.431,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 52.872,
+          "runMedians": [
+            52.872
+          ],
+          "min": 45.135,
+          "max": 99.207,
+          "iterations": [
+            71.101,
+            94.339,
+            46.44,
+            51.679,
+            72.593,
+            48.021,
+            54.062,
+            46.629,
+            48.956,
+            45.135,
+            99.207,
+            49.899,
+            68.113,
+            58.494,
+            52.872
+          ],
+          "script": {
+            "median": 46.636,
+            "min": 39.777,
+            "max": 90.039,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.756,
+            "layout": 0.845,
+            "prePaint": 0.123,
+            "paint": 2.506,
+            "gc": 3.402,
+            "idle": 0.013
+          },
+          "fallbacks": 15,
+          "fallbackEvents": [
+            "FunctionCall"
+          ]
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 4.680915832519531,
+          "min": 4.680652618408203,
+          "max": 4.681949615478516,
+          "n": 5,
+          "runMedians": [
+            4.680915832519531
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.1810121536254883,
+          "min": 3.176419258117676,
+          "max": 3.181756019592285,
+          "n": 5,
+          "runMedians": [
+            3.1810121536254883
+          ]
+        },
+        "heapCode": {
+          "median": 0.8181190490722656,
+          "min": 0.8181037902832031,
+          "max": 0.8181190490722656,
+          "n": 5,
+          "runMedians": [
+            0.8181190490722656
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 4.983738899230957,
+          "min": 4.8864946365356445,
+          "max": 5.020634651184082,
+          "n": 5,
+          "runMedians": [
+            4.983738899230957
+          ]
+        },
+        "ready": {
+          "median": 48.78000000026077,
+          "min": 42,
+          "max": 54.75499999988824,
+          "n": 5,
+          "runMedians": [
+            48.78000000026077
+          ]
+        }
+      }
+    },
+    "solid": {
+      "name": "Solid",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": true
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 65.896,
+          "runMedians": [
+            65.896
+          ],
+          "min": 54.415,
+          "max": 95.825,
+          "iterations": [
+            87.254,
+            75.113,
+            54.431,
+            79.228,
+            56.363,
+            64.837,
+            77.515,
+            62.419,
+            65.896,
+            95.825,
+            89.63,
+            64.647,
+            79.854,
+            58.222,
+            54.415
+          ],
+          "script": {
+            "median": 8.747,
+            "min": 6.617,
+            "max": 12.379,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.383,
+            "layout": 33.208,
+            "prePaint": 7.863,
+            "paint": 3.161,
+            "gc": 1.789,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 93.312,
+          "runMedians": [
+            93.312
+          ],
+          "min": 62.852,
+          "max": 123.19,
+          "iterations": [
+            101.701,
+            103.681,
+            102.24,
+            83.89,
+            70.225,
+            72.628,
+            123.19,
+            91.728,
+            99.513,
+            65.326,
+            93.312,
+            105.282,
+            79.455,
+            62.852,
+            114.046
+          ],
+          "script": {
+            "median": 18.109,
+            "min": 13.028,
+            "max": 45.93,
+            "n": 15
+          },
+          "parts": {
+            "style": 15.582,
+            "layout": 40.181,
+            "prePaint": 11.661,
+            "paint": 3.86,
+            "gc": 2.087,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 69.694,
+          "runMedians": [
+            69.694
+          ],
+          "min": 47.175,
+          "max": 107.426,
+          "iterations": [
+            107.426,
+            66.228,
+            87.336,
+            69.694,
+            75.938,
+            63.911,
+            55.878,
+            49.554,
+            51.726,
+            82.88,
+            80.765,
+            101.56,
+            52.366,
+            47.175,
+            83.915
+          ],
+          "script": {
+            "median": 4.499,
+            "min": 0.786,
+            "max": 8.107,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.081,
+            "layout": 33.763,
+            "prePaint": 12.068,
+            "paint": 7.948,
+            "gc": 0,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 11.944,
+          "runMedians": [
+            11.944
+          ],
+          "min": 9.059,
+          "max": 20.215,
+          "iterations": [
+            16.446,
+            13.503,
+            15.889,
+            11.718,
+            12.344,
+            11.944,
+            9.059,
+            10.702,
+            9.149,
+            19.51,
+            11.556,
+            9.313,
+            20.215,
+            12.696,
+            9.139
+          ],
+          "script": {
+            "median": 1.712,
+            "min": 1.014,
+            "max": 4.401,
+            "n": 15
+          },
+          "parts": {
+            "style": 1.099,
+            "layout": 0,
+            "prePaint": 0.056,
+            "paint": 6.644,
+            "gc": 0,
+            "idle": 0.009
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 78.295,
+          "runMedians": [
+            78.295
+          ],
+          "min": 50.591,
+          "max": 95.071,
+          "iterations": [
+            90.894,
+            78.295,
+            81.738,
+            89.447,
+            95.071,
+            59.085,
+            85.905,
+            83.346,
+            69.024,
+            56.923,
+            50.591,
+            61.84,
+            66.347,
+            74.341,
+            79.657
+          ],
+          "script": {
+            "median": 3.303,
+            "min": 0.816,
+            "max": 10.228,
+            "n": 15
+          },
+          "parts": {
+            "style": 7.975,
+            "layout": 32.626,
+            "prePaint": 11.232,
+            "paint": 14.713,
+            "gc": 0,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 42.213,
+          "runMedians": [
+            42.213
+          ],
+          "min": 32.899,
+          "max": 65.555,
+          "iterations": [
+            35.005,
+            39.128,
+            32.899,
+            37.123,
+            42.213,
+            40.241,
+            51.85,
+            57.539,
+            39.866,
+            49.939,
+            41.041,
+            62.606,
+            56.714,
+            56.542,
+            65.555
+          ],
+          "script": {
+            "median": 1.093,
+            "min": 0.647,
+            "max": 1.548,
+            "n": 15
+          },
+          "parts": {
+            "style": 4.717,
+            "layout": 10.997,
+            "prePaint": 18.094,
+            "paint": 8.494,
+            "gc": 0,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 597.507,
+          "runMedians": [
+            597.507
+          ],
+          "min": 567.096,
+          "max": 813.727,
+          "iterations": [
+            597.507,
+            613.155,
+            567.096,
+            568.29,
+            813.727
+          ],
+          "script": {
+            "median": 53.559,
+            "min": 51.56,
+            "max": 69.738,
+            "n": 5
+          },
+          "parts": {
+            "style": 129.085,
+            "layout": 315.114,
+            "prePaint": 76.622,
+            "paint": 19.609,
+            "gc": 15.441,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 77.723,
+          "runMedians": [
+            77.723
+          ],
+          "min": 65.369,
+          "max": 120.137,
+          "iterations": [
+            75.671,
+            75.606,
+            97.819,
+            108.48,
+            120.137,
+            76.255,
+            66.976,
+            75.94,
+            65.369,
+            68.102,
+            101.185,
+            77.723,
+            96.856,
+            92.892,
+            84.563
+          ],
+          "script": {
+            "median": 8.194,
+            "min": 6.212,
+            "max": 11.84,
+            "n": 15
+          },
+          "parts": {
+            "style": 16.262,
+            "layout": 39.829,
+            "prePaint": 10.762,
+            "paint": 4.901,
+            "gc": 1.53,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 32.838,
+          "runMedians": [
+            32.838
+          ],
+          "min": 30.389,
+          "max": 48.921,
+          "iterations": [
+            32.039,
+            31.291,
+            32.073,
+            40.898,
+            32.181,
+            37.392,
+            32.838,
+            30.389,
+            34.077,
+            31.958,
+            32.501,
+            34.614,
+            35.143,
+            48.921,
+            37.061
+          ],
+          "script": {
+            "median": 26.611,
+            "min": 24.544,
+            "max": 39.886,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.491,
+            "layout": 0.45,
+            "prePaint": 0.586,
+            "paint": 3.07,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 3.0409774780273438,
+          "min": 3.040180206298828,
+          "max": 3.0411911010742188,
+          "n": 5,
+          "runMedians": [
+            3.0409774780273438
+          ]
+        },
+        "heapNoCode": {
+          "median": 2.1058778762817383,
+          "min": 2.10518741607666,
+          "max": 2.1060914993286133,
+          "n": 5,
+          "runMedians": [
+            2.1058778762817383
+          ]
+        },
+        "heapCode": {
+          "median": 0.4122314453125,
+          "min": 0.41217803955078125,
+          "max": 0.4122314453125,
+          "n": 5,
+          "runMedians": [
+            0.4122314453125
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 3.2089061737060547,
+          "min": 3.1293230056762695,
+          "max": 3.212820053100586,
+          "n": 5,
+          "runMedians": [
+            3.2089061737060547
+          ]
+        },
+        "ready": {
+          "median": 31.140000000130385,
+          "min": 26.27500000037253,
+          "max": 37.31999999983236,
+          "n": 5,
+          "runMedians": [
+            31.140000000130385
+          ]
+        }
+      }
+    },
+    "nx-sink": {
+      "name": "NX TS DomSink",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 72.387,
+          "runMedians": [
+            72.387
+          ],
+          "min": 64.198,
+          "max": 109.923,
+          "iterations": [
+            68.257,
+            74.026,
+            72.387,
+            69.426,
+            109.923,
+            83.428,
+            74.379,
+            64.198,
+            69.215,
+            64.22,
+            66.819,
+            69.613,
+            99.065,
+            73.198,
+            79.543
+          ],
+          "script": {
+            "median": 18.571,
+            "min": 16.9,
+            "max": 28.488,
+            "n": 15
+          },
+          "parts": {
+            "style": 11.741,
+            "layout": 29.149,
+            "prePaint": 7.644,
+            "paint": 3.098,
+            "gc": 2.683,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 102.102,
+          "runMedians": [
+            102.102
+          ],
+          "min": 82.462,
+          "max": 144.855,
+          "iterations": [
+            133.262,
+            92.387,
+            87.3,
+            87.805,
+            124.104,
+            137.753,
+            84.978,
+            92.023,
+            109.552,
+            101.548,
+            136.842,
+            144.855,
+            125.165,
+            82.462,
+            102.102
+          ],
+          "script": {
+            "median": 38.036,
+            "min": 25.69,
+            "max": 46.828,
+            "n": 15
+          },
+          "parts": {
+            "style": 16.481,
+            "layout": 38.227,
+            "prePaint": 10.875,
+            "paint": 3.999,
+            "gc": 3.828,
+            "idle": 0.017
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 89.125,
+          "runMedians": [
+            89.125
+          ],
+          "min": 63.53,
+          "max": 133.132,
+          "iterations": [
+            133.132,
+            89.688,
+            63.53,
+            84.037,
+            130.519,
+            83.387,
+            82.942,
+            89.125,
+            103.032,
+            87.694,
+            99.403,
+            78.482,
+            88.218,
+            91.216,
+            95.522
+          ],
+          "script": {
+            "median": 29.927,
+            "min": 22.379,
+            "max": 48.714,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.092,
+            "layout": 34.908,
+            "prePaint": 11.989,
+            "paint": 7.708,
+            "gc": 4.448,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 23.535,
+          "runMedians": [
+            23.535
+          ],
+          "min": 14.623,
+          "max": 43.112,
+          "iterations": [
+            26.15,
+            23.535,
+            14.623,
+            33.771,
+            21.512,
+            24.469,
+            21.332,
+            22.38,
+            16.761,
+            29.229,
+            14.75,
+            28,
+            17.893,
+            26.227,
+            43.112
+          ],
+          "script": {
+            "median": 11.579,
+            "min": 4.22,
+            "max": 23.991,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.205,
+            "layout": 0,
+            "prePaint": 0.063,
+            "paint": 7.083,
+            "gc": 0,
+            "idle": 0.008
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 97.17,
+          "runMedians": [
+            97.17
+          ],
+          "min": 64.226,
+          "max": 135.5,
+          "iterations": [
+            105.89,
+            81.575,
+            108.946,
+            114.493,
+            135.5,
+            91.474,
+            92.955,
+            91.866,
+            74.623,
+            104.161,
+            120.13,
+            110.858,
+            64.226,
+            71.096,
+            97.17
+          ],
+          "script": {
+            "median": 33.516,
+            "min": 13.457,
+            "max": 55.013,
+            "n": 15
+          },
+          "parts": {
+            "style": 7.459,
+            "layout": 27.347,
+            "prePaint": 9.306,
+            "paint": 14.852,
+            "gc": 4.985,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 44.196,
+          "runMedians": [
+            44.196
+          ],
+          "min": 35.767,
+          "max": 77.109,
+          "iterations": [
+            77.109,
+            39.216,
+            46.383,
+            73.125,
+            69.78,
+            44.196,
+            35.767,
+            58.654,
+            40.666,
+            43.877,
+            48.912,
+            38.208,
+            75.362,
+            43.916,
+            42.015
+          ],
+          "script": {
+            "median": 8.318,
+            "min": 7.352,
+            "max": 15.136,
+            "n": 15
+          },
+          "parts": {
+            "style": 4.039,
+            "layout": 9.597,
+            "prePaint": 14.14,
+            "paint": 6.165,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 712.586,
+          "runMedians": [
+            712.586
+          ],
+          "min": 677.058,
+          "max": 971.904,
+          "iterations": [
+            960.488,
+            712.586,
+            708.063,
+            677.058,
+            971.904
+          ],
+          "script": {
+            "median": 171.508,
+            "min": 148.949,
+            "max": 197.555,
+            "n": 5
+          },
+          "parts": {
+            "style": 137.746,
+            "layout": 322.081,
+            "prePaint": 78.652,
+            "paint": 22.892,
+            "gc": 27.181,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 94.941,
+          "runMedians": [
+            94.941
+          ],
+          "min": 73.515,
+          "max": 138.504,
+          "iterations": [
+            120.6,
+            116.54,
+            138.504,
+            98.815,
+            116.246,
+            105.771,
+            136.221,
+            74.684,
+            85.889,
+            91.895,
+            84.949,
+            73.515,
+            81.888,
+            94.941,
+            88.28
+          ],
+          "script": {
+            "median": 26.485,
+            "min": 20.329,
+            "max": 36.604,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.603,
+            "layout": 38.44,
+            "prePaint": 10.127,
+            "paint": 3.883,
+            "gc": 4.022,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 60.82,
+          "runMedians": [
+            60.82
+          ],
+          "min": 43.838,
+          "max": 159.696,
+          "iterations": [
+            43.838,
+            102.808,
+            48.994,
+            62.881,
+            51.512,
+            75.876,
+            49.213,
+            159.696,
+            98.479,
+            49.628,
+            54.177,
+            51.871,
+            98.544,
+            79.828,
+            60.82
+          ],
+          "script": {
+            "median": 53.845,
+            "min": 38.522,
+            "max": 145.663,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.652,
+            "layout": 0.83,
+            "prePaint": 0.686,
+            "paint": 3.463,
+            "gc": 3.585,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 5.775440216064453,
+          "min": 5.765804290771484,
+          "max": 5.780387878417969,
+          "n": 5,
+          "runMedians": [
+            5.775440216064453
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.1448793411254883,
+          "min": 3.1438493728637695,
+          "max": 3.145726203918457,
+          "n": 5,
+          "runMedians": [
+            3.1448793411254883
+          ]
+        },
+        "heapCode": {
+          "median": 2.0630264282226562,
+          "min": 2.0525779724121094,
+          "max": 2.0669898986816406,
+          "n": 5,
+          "runMedians": [
+            2.0630264282226562
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 6.355451583862305,
+          "min": 6.3017120361328125,
+          "max": 6.389742851257324,
+          "n": 5,
+          "runMedians": [
+            6.355451583862305
+          ]
+        },
+        "ready": {
+          "median": 81.2050000000745,
+          "min": 57.3000000002794,
+          "max": 84.02000000001863,
+          "n": 5,
+          "runMedians": [
+            81.2050000000745
+          ]
+        }
+      }
+    },
+    "nx-sink-rowview": {
+      "name": "NX TS DomSink, RowView component",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 91.718,
+          "runMedians": [
+            91.718
+          ],
+          "min": 72.535,
+          "max": 140.113,
+          "iterations": [
+            119.073,
+            91.718,
+            116.453,
+            112.774,
+            118.791,
+            96.716,
+            81.666,
+            90.123,
+            78.894,
+            83.081,
+            81.634,
+            140.113,
+            134.736,
+            72.535,
+            72.787
+          ],
+          "script": {
+            "median": 35.368,
+            "min": 25.847,
+            "max": 46.531,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.039,
+            "layout": 29.802,
+            "prePaint": 8.195,
+            "paint": 3.723,
+            "gc": 5.147,
+            "idle": 0.019
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 105.738,
+          "runMedians": [
+            105.738
+          ],
+          "min": 87.663,
+          "max": 134.501,
+          "iterations": [
+            99.62,
+            134.501,
+            119.931,
+            110.239,
+            111.86,
+            120.813,
+            105.738,
+            95.13,
+            108.55,
+            87.663,
+            88.079,
+            91.175,
+            100.32,
+            94.885,
+            124.591
+          ],
+          "script": {
+            "median": 41.633,
+            "min": 34.679,
+            "max": 50.103,
+            "n": 15
+          },
+          "parts": {
+            "style": 13.015,
+            "layout": 35.034,
+            "prePaint": 9.678,
+            "paint": 3.417,
+            "gc": 4.64,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 110.653,
+          "runMedians": [
+            110.653
+          ],
+          "min": 63.628,
+          "max": 143.593,
+          "iterations": [
+            95.355,
+            88.086,
+            127.268,
+            66.179,
+            88.748,
+            132.349,
+            110.653,
+            128.869,
+            115.504,
+            63.628,
+            80.018,
+            143.187,
+            116.961,
+            74.633,
+            143.593
+          ],
+          "script": {
+            "median": 38.661,
+            "min": 21.302,
+            "max": 51.743,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.105,
+            "layout": 40.884,
+            "prePaint": 12.23,
+            "paint": 8.158,
+            "gc": 4.14,
+            "idle": 0.018
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 29.338,
+          "runMedians": [
+            29.338
+          ],
+          "min": 15.087,
+          "max": 50.615,
+          "iterations": [
+            39.459,
+            42.76,
+            27.73,
+            30.941,
+            24.97,
+            38.909,
+            23.35,
+            29.338,
+            26.505,
+            34.468,
+            50.615,
+            15.087,
+            47.97,
+            27.324,
+            25.852
+          ],
+          "script": {
+            "median": 17.105,
+            "min": 8.425,
+            "max": 29.102,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.829,
+            "layout": 0,
+            "prePaint": 0.124,
+            "paint": 8.641,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 80.027,
+          "runMedians": [
+            80.027
+          ],
+          "min": 46.257,
+          "max": 136.249,
+          "iterations": [
+            136.249,
+            87.458,
+            46.257,
+            87.292,
+            65.196,
+            63.556,
+            68.603,
+            91.666,
+            95.547,
+            91.15,
+            73.525,
+            78.645,
+            84.886,
+            80.027,
+            76.552
+          ],
+          "script": {
+            "median": 21.567,
+            "min": 14.883,
+            "max": 49.665,
+            "n": 15
+          },
+          "parts": {
+            "style": 4.9,
+            "layout": 25.778,
+            "prePaint": 7.566,
+            "paint": 13.726,
+            "gc": 2.568,
+            "idle": 0.01
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 42.565,
+          "runMedians": [
+            42.565
+          ],
+          "min": 39.106,
+          "max": 71.531,
+          "iterations": [
+            55.617,
+            67.606,
+            45.548,
+            43.913,
+            39.106,
+            40.856,
+            41.587,
+            71.531,
+            41.874,
+            46.32,
+            45.398,
+            41.524,
+            42.551,
+            39.638,
+            42.565
+          ],
+          "script": {
+            "median": 8.601,
+            "min": 7.619,
+            "max": 14.19,
+            "n": 15
+          },
+          "parts": {
+            "style": 3.54,
+            "layout": 9.268,
+            "prePaint": 13.456,
+            "paint": 6.049,
+            "gc": 0,
+            "idle": 0.011
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 894.853,
+          "runMedians": [
+            894.853
+          ],
+          "min": 744.72,
+          "max": 1048.176,
+          "iterations": [
+            1048.176,
+            1009.005,
+            823.447,
+            744.72,
+            894.853
+          ],
+          "script": {
+            "median": 262.384,
+            "min": 196.117,
+            "max": 272.232,
+            "n": 5
+          },
+          "parts": {
+            "style": 213.365,
+            "layout": 318.383,
+            "prePaint": 93.261,
+            "paint": 20.008,
+            "gc": 32.448,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 96.911,
+          "runMedians": [
+            96.911
+          ],
+          "min": 80.524,
+          "max": 143.987,
+          "iterations": [
+            98.73,
+            124.486,
+            86.483,
+            89.02,
+            135.649,
+            80.524,
+            88.081,
+            86.441,
+            134.067,
+            138.854,
+            96.911,
+            90.852,
+            143.987,
+            95.448,
+            124.525
+          ],
+          "script": {
+            "median": 31.685,
+            "min": 26.318,
+            "max": 40.702,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.382,
+            "layout": 37.413,
+            "prePaint": 10.481,
+            "paint": 3.88,
+            "gc": 3.996,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 57.827,
+          "runMedians": [
+            57.827
+          ],
+          "min": 45.324,
+          "max": 106.307,
+          "iterations": [
+            82.7,
+            50.765,
+            54.323,
+            57.827,
+            53.091,
+            90.794,
+            86.282,
+            62.169,
+            53.539,
+            54.763,
+            95.783,
+            45.324,
+            54.004,
+            58.232,
+            106.307
+          ],
+          "script": {
+            "median": 50.189,
+            "min": 40.566,
+            "max": 94.866,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.145,
+            "layout": 0.861,
+            "prePaint": 0.611,
+            "paint": 3.073,
+            "gc": 2.792,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 6.3806610107421875,
+          "min": 6.369068145751953,
+          "max": 6.382270812988281,
+          "n": 5,
+          "runMedians": [
+            6.3806610107421875
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.5179529190063477,
+          "min": 3.5156145095825195,
+          "max": 3.5192880630493164,
+          "n": 5,
+          "runMedians": [
+            3.5179529190063477
+          ]
+        },
+        "heapCode": {
+          "median": 2.285877227783203,
+          "min": 2.274791717529297,
+          "max": 2.2873153686523438,
+          "n": 5,
+          "runMedians": [
+            2.285877227783203
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 6.86883544921875,
+          "min": 6.849839210510254,
+          "max": 6.94022274017334,
+          "n": 5,
+          "runMedians": [
+            6.86883544921875
+          ]
+        },
+        "ready": {
+          "median": 64.11000000033528,
+          "min": 58.830000000074506,
+          "max": 78.56499999994412,
+          "n": 5,
+          "runMedians": [
+            64.11000000033528
+          ]
+        }
+      }
+    },
+    "nx-spike-base": {
+      "name": "NX spike base",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 79.812,
+          "runMedians": [
+            79.812
+          ],
+          "min": 62.623,
+          "max": 110.097,
+          "iterations": [
+            75.667,
+            107.266,
+            62.623,
+            80.75,
+            107.412,
+            75.166,
+            79.812,
+            110.097,
+            71.123,
+            63.2,
+            103.839,
+            108.219,
+            75.945,
+            69.771,
+            81.765
+          ],
+          "script": {
+            "median": 21.839,
+            "min": 16.503,
+            "max": 29.25,
+            "n": 15
+          },
+          "parts": {
+            "style": 13.902,
+            "layout": 31.213,
+            "prePaint": 7.822,
+            "paint": 3.218,
+            "gc": 2.738,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 107.347,
+          "runMedians": [
+            107.347
+          ],
+          "min": 79.815,
+          "max": 163.279,
+          "iterations": [
+            102.051,
+            80.637,
+            90.38,
+            80.767,
+            107.79,
+            86.98,
+            155.312,
+            80.336,
+            163.279,
+            135.33,
+            108.46,
+            79.815,
+            122.037,
+            107.347,
+            116.848
+          ],
+          "script": {
+            "median": 35.643,
+            "min": 27.302,
+            "max": 59.925,
+            "n": 15
+          },
+          "parts": {
+            "style": 16.923,
+            "layout": 38.271,
+            "prePaint": 9.424,
+            "paint": 3.166,
+            "gc": 3.539,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 81.225,
+          "runMedians": [
+            81.225
+          ],
+          "min": 57.077,
+          "max": 132.977,
+          "iterations": [
+            75.251,
+            81.225,
+            71.384,
+            115.987,
+            112.392,
+            122.173,
+            109.654,
+            71.245,
+            132.977,
+            74.501,
+            78.936,
+            83.969,
+            57.077,
+            72.144,
+            121.727
+          ],
+          "script": {
+            "median": 28.29,
+            "min": 23.07,
+            "max": 46.905,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.103,
+            "layout": 29.023,
+            "prePaint": 12.131,
+            "paint": 7.023,
+            "gc": 4.634,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 24.937,
+          "runMedians": [
+            24.937
+          ],
+          "min": 16.855,
+          "max": 34.992,
+          "iterations": [
+            17.73,
+            34.992,
+            28.649,
+            23.014,
+            24.937,
+            33.535,
+            16.855,
+            21.295,
+            23.527,
+            32.45,
+            18.064,
+            26.889,
+            19.178,
+            25.304,
+            29.538
+          ],
+          "script": {
+            "median": 14.164,
+            "min": 6.776,
+            "max": 22.9,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.288,
+            "layout": 0,
+            "prePaint": 0.078,
+            "paint": 7.44,
+            "gc": 0,
+            "idle": 0.008
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 80.606,
+          "runMedians": [
+            80.606
+          ],
+          "min": 65.6,
+          "max": 116.676,
+          "iterations": [
+            83.667,
+            116.676,
+            72.189,
+            75.957,
+            85.647,
+            65.6,
+            83.021,
+            69.735,
+            93.56,
+            76.55,
+            80.606,
+            67.868,
+            95.179,
+            87.351,
+            80.355
+          ],
+          "script": {
+            "median": 27.253,
+            "min": 17.014,
+            "max": 48.04,
+            "n": 15
+          },
+          "parts": {
+            "style": 5.686,
+            "layout": 23.554,
+            "prePaint": 8.116,
+            "paint": 11.708,
+            "gc": 4.901,
+            "idle": 0.011
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 45.026,
+          "runMedians": [
+            45.026
+          ],
+          "min": 35.969,
+          "max": 52.64,
+          "iterations": [
+            35.969,
+            43.529,
+            44.237,
+            47.311,
+            49.711,
+            45.235,
+            43.795,
+            41.474,
+            46.044,
+            47.011,
+            47.978,
+            44.762,
+            52.64,
+            43.585,
+            45.026
+          ],
+          "script": {
+            "median": 8.061,
+            "min": 5.987,
+            "max": 10.648,
+            "n": 15
+          },
+          "parts": {
+            "style": 3.729,
+            "layout": 9.885,
+            "prePaint": 14.45,
+            "paint": 6.2,
+            "gc": 0,
+            "idle": 0.011
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 785.99,
+          "runMedians": [
+            785.99
+          ],
+          "min": 689.508,
+          "max": 848.74,
+          "iterations": [
+            785.99,
+            706.722,
+            689.508,
+            817.84,
+            848.74
+          ],
+          "script": {
+            "median": 174.268,
+            "min": 145.672,
+            "max": 204.17,
+            "n": 5
+          },
+          "parts": {
+            "style": 144.669,
+            "layout": 313.997,
+            "prePaint": 77.438,
+            "paint": 17.824,
+            "gc": 27.492,
+            "idle": 0.016
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 91.504,
+          "runMedians": [
+            91.504
+          ],
+          "min": 77.948,
+          "max": 145.068,
+          "iterations": [
+            77.948,
+            88.571,
+            126.982,
+            91.491,
+            108.756,
+            91.836,
+            145.068,
+            90.466,
+            95.364,
+            88.688,
+            91.504,
+            125.385,
+            84.081,
+            141.067,
+            85.999
+          ],
+          "script": {
+            "median": 25.21,
+            "min": 21.643,
+            "max": 34.418,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.241,
+            "layout": 37.634,
+            "prePaint": 9.837,
+            "paint": 3.988,
+            "gc": 3.814,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 53.096,
+          "runMedians": [
+            53.096
+          ],
+          "min": 48.147,
+          "max": 79.16,
+          "iterations": [
+            79.16,
+            50.634,
+            70,
+            50.744,
+            61.337,
+            55.082,
+            57.075,
+            61.909,
+            48.147,
+            51.737,
+            50.198,
+            48.948,
+            53.096,
+            51.438,
+            58.509
+          ],
+          "script": {
+            "median": 46.734,
+            "min": 42.72,
+            "max": 70.376,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.501,
+            "layout": 0.58,
+            "prePaint": 0.661,
+            "paint": 2.703,
+            "gc": 3.321,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 5.884864807128906,
+          "min": 5.874980926513672,
+          "max": 5.8854522705078125,
+          "n": 5,
+          "runMedians": [
+            5.884864807128906
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.1548776626586914,
+          "min": 3.1547060012817383,
+          "max": 3.1554460525512695,
+          "n": 5,
+          "runMedians": [
+            3.1548776626586914
+          ]
+        },
+        "heapCode": {
+          "median": 2.1622314453125,
+          "min": 2.1517601013183594,
+          "max": 2.1631736755371094,
+          "n": 5,
+          "runMedians": [
+            2.1622314453125
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 7.806487083435059,
+          "min": 7.761292457580566,
+          "max": 7.891960144042969,
+          "n": 5,
+          "runMedians": [
+            7.806487083435059
+          ]
+        },
+        "ready": {
+          "median": 78.25999999977648,
+          "min": 64.58499999996275,
+          "max": 99.68500000052154,
+          "n": 5,
+          "runMedians": [
+            78.25999999977648
+          ]
+        }
+      }
+    },
+    "nx-spike-l13": {
+      "name": "NX spike l13",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 96.793,
+          "runMedians": [
+            96.793
+          ],
+          "min": 66.568,
+          "max": 106.045,
+          "iterations": [
+            106.045,
+            105.115,
+            66.568,
+            66.947,
+            72.447,
+            96.793,
+            105.658,
+            102.378,
+            100.869,
+            78.794,
+            70.497,
+            103.819,
+            89.661,
+            101.878,
+            67.548
+          ],
+          "script": {
+            "median": 24.132,
+            "min": 16.201,
+            "max": 27.113,
+            "n": 15
+          },
+          "parts": {
+            "style": 17.816,
+            "layout": 39.338,
+            "prePaint": 9.687,
+            "paint": 4.024,
+            "gc": 2.972,
+            "idle": 0.017
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 93.96,
+          "runMedians": [
+            93.96
+          ],
+          "min": 78.716,
+          "max": 145.842,
+          "iterations": [
+            125.995,
+            94.535,
+            145.842,
+            90.949,
+            139.905,
+            80.674,
+            84.035,
+            78.716,
+            91.853,
+            88.646,
+            79.137,
+            93.96,
+            133.336,
+            116.307,
+            122.041
+          ],
+          "script": {
+            "median": 35.164,
+            "min": 26.683,
+            "max": 48.028,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.108,
+            "layout": 34.555,
+            "prePaint": 9.877,
+            "paint": 3.602,
+            "gc": 4.357,
+            "idle": 0.018
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 85.563,
+          "runMedians": [
+            85.563
+          ],
+          "min": 64.632,
+          "max": 131.032,
+          "iterations": [
+            89.893,
+            95.401,
+            70.631,
+            68.498,
+            88.25,
+            64.632,
+            83.613,
+            101.575,
+            101.029,
+            85.563,
+            131.032,
+            111.224,
+            72.147,
+            82.283,
+            74.947
+          ],
+          "script": {
+            "median": 24.318,
+            "min": 13.963,
+            "max": 38.626,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.545,
+            "layout": 35.272,
+            "prePaint": 11.349,
+            "paint": 8.041,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 24.152,
+          "runMedians": [
+            24.152
+          ],
+          "min": 14.118,
+          "max": 32.507,
+          "iterations": [
+            32.507,
+            23.603,
+            24.3,
+            17.86,
+            14.118,
+            18.226,
+            30.397,
+            26.03,
+            24.152,
+            25.765,
+            15.004,
+            22.622,
+            24.174,
+            18.936,
+            31.124
+          ],
+          "script": {
+            "median": 12.431,
+            "min": 4.369,
+            "max": 19.972,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.199,
+            "layout": 0,
+            "prePaint": 0.063,
+            "paint": 7.418,
+            "gc": 0,
+            "idle": 0.009
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 74.411,
+          "runMedians": [
+            74.411
+          ],
+          "min": 51.552,
+          "max": 107.081,
+          "iterations": [
+            83.435,
+            74.953,
+            74.411,
+            57.26,
+            91.809,
+            80.97,
+            51.854,
+            51.552,
+            61.048,
+            107.081,
+            85.979,
+            65.079,
+            67.758,
+            84.276,
+            67.617
+          ],
+          "script": {
+            "median": 15.484,
+            "min": 5.608,
+            "max": 21.727,
+            "n": 15
+          },
+          "parts": {
+            "style": 4.594,
+            "layout": 26.54,
+            "prePaint": 8.494,
+            "paint": 11.956,
+            "gc": 0,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 41.126,
+          "runMedians": [
+            41.126
+          ],
+          "min": 36.286,
+          "max": 73.612,
+          "iterations": [
+            73.612,
+            44.097,
+            36.286,
+            40.038,
+            40.074,
+            40.429,
+            38.839,
+            41.215,
+            42.473,
+            41.126,
+            40.923,
+            45.762,
+            45.984,
+            44.316,
+            37.807
+          ],
+          "script": {
+            "median": 7.464,
+            "min": 6.508,
+            "max": 13.854,
+            "n": 15
+          },
+          "parts": {
+            "style": 3.431,
+            "layout": 9.145,
+            "prePaint": 13.136,
+            "paint": 5.765,
+            "gc": 1.08,
+            "idle": 0.01
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 819.469,
+          "runMedians": [
+            819.469
+          ],
+          "min": 716.297,
+          "max": 1017.866,
+          "iterations": [
+            1017.866,
+            819.469,
+            820.314,
+            716.297,
+            720.64
+          ],
+          "script": {
+            "median": 161.397,
+            "min": 151.157,
+            "max": 201.095,
+            "n": 5
+          },
+          "parts": {
+            "style": 154.226,
+            "layout": 333.251,
+            "prePaint": 79.806,
+            "paint": 19.388,
+            "gc": 26.608,
+            "idle": 0.018
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 87.971,
+          "runMedians": [
+            87.971
+          ],
+          "min": 78.067,
+          "max": 135.334,
+          "iterations": [
+            101.851,
+            135.334,
+            86.903,
+            109.812,
+            78.067,
+            90.537,
+            93.124,
+            82.733,
+            81.166,
+            80.55,
+            87.971,
+            89.441,
+            80.806,
+            129.639,
+            82.48
+          ],
+          "script": {
+            "median": 22.662,
+            "min": 20.248,
+            "max": 30.918,
+            "n": 15
+          },
+          "parts": {
+            "style": 11.93,
+            "layout": 35.136,
+            "prePaint": 10.266,
+            "paint": 3.933,
+            "gc": 2.618,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 51.366,
+          "runMedians": [
+            51.366
+          ],
+          "min": 37.718,
+          "max": 77.72,
+          "iterations": [
+            49.092,
+            53.059,
+            37.718,
+            67.992,
+            51.253,
+            49.157,
+            49.198,
+            46.762,
+            77.72,
+            76.652,
+            68.042,
+            55.237,
+            54.27,
+            46.915,
+            51.366
+          ],
+          "script": {
+            "median": 44.996,
+            "min": 32.32,
+            "max": 69.097,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.111,
+            "layout": 0.555,
+            "prePaint": 0.593,
+            "paint": 2.902,
+            "gc": 2.674,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 5.873374938964844,
+          "min": 5.872440338134766,
+          "max": 5.874755859375,
+          "n": 5,
+          "runMedians": [
+            5.873374938964844
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.162835121154785,
+          "min": 3.1609277725219727,
+          "max": 3.163926124572754,
+          "n": 5,
+          "runMedians": [
+            3.162835121154785
+          ]
+        },
+        "heapCode": {
+          "median": 2.1433334350585938,
+          "min": 2.1431198120117188,
+          "max": 2.1442413330078125,
+          "n": 5,
+          "runMedians": [
+            2.1433334350585938
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 7.850295066833496,
+          "min": 7.787403106689453,
+          "max": 7.8577680587768555,
+          "n": 5,
+          "runMedians": [
+            7.850295066833496
+          ]
+        },
+        "ready": {
+          "median": 77.5,
+          "min": 68.65499999932945,
+          "max": 100.20999999996275,
+          "n": 5,
+          "runMedians": [
+            77.5
+          ]
+        }
+      }
+    },
+    "nx-spike-l13i": {
+      "name": "NX spike l13i",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 76.701,
+          "runMedians": [
+            76.701
+          ],
+          "min": 62.375,
+          "max": 124.551,
+          "iterations": [
+            105.348,
+            124.551,
+            112.497,
+            71.022,
+            64.695,
+            112.013,
+            92.219,
+            62.375,
+            76.037,
+            69.746,
+            76.701,
+            68.841,
+            79.073,
+            110.394,
+            71.038
+          ],
+          "script": {
+            "median": 19.971,
+            "min": 15.603,
+            "max": 36.233,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.103,
+            "layout": 31.123,
+            "prePaint": 8.874,
+            "paint": 3.426,
+            "gc": 3.202,
+            "idle": 0.018
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 117.906,
+          "runMedians": [
+            117.906
+          ],
+          "min": 74.212,
+          "max": 150.13,
+          "iterations": [
+            133.325,
+            117.906,
+            80.383,
+            120.289,
+            87.454,
+            74.212,
+            104.335,
+            81.799,
+            90.594,
+            150.13,
+            140.826,
+            144.238,
+            131.546,
+            106.789,
+            131.305
+          ],
+          "script": {
+            "median": 37.096,
+            "min": 24.983,
+            "max": 57.081,
+            "n": 15
+          },
+          "parts": {
+            "style": 18.578,
+            "layout": 44.136,
+            "prePaint": 12.307,
+            "paint": 4.579,
+            "gc": 5.056,
+            "idle": 0.018
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 95.231,
+          "runMedians": [
+            95.231
+          ],
+          "min": 57.775,
+          "max": 148.959,
+          "iterations": [
+            118.495,
+            89.136,
+            84.895,
+            100.836,
+            76.357,
+            104.154,
+            57.775,
+            72.071,
+            143.467,
+            83.214,
+            66.152,
+            148.959,
+            99.762,
+            95.231,
+            116.491
+          ],
+          "script": {
+            "median": 27.296,
+            "min": 7.861,
+            "max": 45.453,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.174,
+            "layout": 43.175,
+            "prePaint": 13.088,
+            "paint": 7.573,
+            "gc": 0,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 24.57,
+          "runMedians": [
+            24.57
+          ],
+          "min": 12.162,
+          "max": 45.024,
+          "iterations": [
+            25.451,
+            34.894,
+            29.089,
+            24.57,
+            12.162,
+            21.703,
+            22.502,
+            22.539,
+            19.501,
+            26.578,
+            19.525,
+            22.115,
+            45.024,
+            30.036,
+            39.255
+          ],
+          "script": {
+            "median": 13.342,
+            "min": 7.718,
+            "max": 23.752,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.659,
+            "layout": 0,
+            "prePaint": 0.097,
+            "paint": 7.706,
+            "gc": 0,
+            "idle": 0.01
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 69.545,
+          "runMedians": [
+            69.545
+          ],
+          "min": 55.106,
+          "max": 103.299,
+          "iterations": [
+            103.299,
+            75.271,
+            55.106,
+            61.272,
+            79.695,
+            82.363,
+            55.453,
+            89.672,
+            73.06,
+            62.641,
+            73.436,
+            59.184,
+            59.293,
+            69.545,
+            62.617
+          ],
+          "script": {
+            "median": 11.191,
+            "min": 6.201,
+            "max": 21.252,
+            "n": 15
+          },
+          "parts": {
+            "style": 5.329,
+            "layout": 26.282,
+            "prePaint": 8.108,
+            "paint": 10.801,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 45.151,
+          "runMedians": [
+            45.151
+          ],
+          "min": 35.434,
+          "max": 65.227,
+          "iterations": [
+            44.79,
+            65.227,
+            35.434,
+            46.249,
+            44.424,
+            49.784,
+            54.423,
+            49.387,
+            45.151,
+            49.76,
+            51.572,
+            40.365,
+            40.54,
+            37.863,
+            38.984
+          ],
+          "script": {
+            "median": 7.769,
+            "min": 6.557,
+            "max": 10.272,
+            "n": 15
+          },
+          "parts": {
+            "style": 3.817,
+            "layout": 10.065,
+            "prePaint": 14.964,
+            "paint": 6.024,
+            "gc": 1.081,
+            "idle": 0.011
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 724.748,
+          "runMedians": [
+            724.748
+          ],
+          "min": 639.52,
+          "max": 795.303,
+          "iterations": [
+            686.391,
+            724.748,
+            795.303,
+            639.52,
+            753.51
+          ],
+          "script": {
+            "median": 155.133,
+            "min": 123.998,
+            "max": 164.349,
+            "n": 5
+          },
+          "parts": {
+            "style": 145.962,
+            "layout": 304.619,
+            "prePaint": 77.532,
+            "paint": 19.738,
+            "gc": 23.621,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 87.81,
+          "runMedians": [
+            87.81
+          ],
+          "min": 72.544,
+          "max": 111.659,
+          "iterations": [
+            87.81,
+            90.723,
+            81.314,
+            90.652,
+            93.061,
+            96.401,
+            80.481,
+            111.659,
+            84.711,
+            72.544,
+            82.335,
+            77.242,
+            94.616,
+            107.008,
+            74.456
+          ],
+          "script": {
+            "median": 21.668,
+            "min": 18.018,
+            "max": 28.937,
+            "n": 15
+          },
+          "parts": {
+            "style": 11.83,
+            "layout": 36.309,
+            "prePaint": 9.226,
+            "paint": 4.097,
+            "gc": 2.472,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 52.399,
+          "runMedians": [
+            52.399
+          ],
+          "min": 46.532,
+          "max": 81.155,
+          "iterations": [
+            46.532,
+            48.868,
+            81.155,
+            71.762,
+            66.464,
+            47.487,
+            55.169,
+            63.703,
+            55.612,
+            49.603,
+            62.006,
+            47.198,
+            52.399,
+            51.168,
+            47.83
+          ],
+          "script": {
+            "median": 45.422,
+            "min": 40.961,
+            "max": 75.318,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.481,
+            "layout": 0.585,
+            "prePaint": 0.301,
+            "paint": 2.993,
+            "gc": 3.178,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 5.853736877441406,
+          "min": 5.851612091064453,
+          "max": 5.859489440917969,
+          "n": 5,
+          "runMedians": [
+            5.853736877441406
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.1706056594848633,
+          "min": 3.170121192932129,
+          "max": 3.17116641998291,
+          "n": 5,
+          "runMedians": [
+            3.1706056594848633
+          ]
+        },
+        "heapCode": {
+          "median": 2.1376380920410156,
+          "min": 2.1363143920898438,
+          "max": 2.1429061889648438,
+          "n": 5,
+          "runMedians": [
+            2.1376380920410156
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 7.8592529296875,
+          "min": 7.849356651306152,
+          "max": 7.866050720214844,
+          "n": 5,
+          "runMedians": [
+            7.8592529296875
+          ]
+        },
+        "ready": {
+          "median": 102.41500000003725,
+          "min": 98.81499999947846,
+          "max": 132.5800000000745,
+          "n": 5,
+          "runMedians": [
+            102.41500000003725
+          ]
+        }
+      }
+    },
+    "nx-spike-l13i-rowview": {
+      "name": "NX spike l13i, RowView",
+      "keyedCheck": {
+        "keyed": true,
+        "scope": "full",
+        "run": true,
+        "swap": true,
+        "remove": true,
+        "markup": {
+          "tags": true,
+          "classes": true,
+          "ariaHidden": false
+        }
+      },
+      "rows": {
+        "01_run1k": {
+          "value": 113.563,
+          "runMedians": [
+            113.563
+          ],
+          "min": 72.869,
+          "max": 140.934,
+          "iterations": [
+            80.937,
+            72.869,
+            87.043,
+            109.699,
+            109.418,
+            113.563,
+            117.306,
+            140.934,
+            81.313,
+            109.117,
+            118.66,
+            115.067,
+            119.979,
+            126.685,
+            118.633
+          ],
+          "script": {
+            "median": 35.225,
+            "min": 25.236,
+            "max": 46.31,
+            "n": 15
+          },
+          "parts": {
+            "style": 17.676,
+            "layout": 42.608,
+            "prePaint": 12.268,
+            "paint": 4.237,
+            "gc": 5.432,
+            "idle": 0.021
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "02_replace1k": {
+          "value": 115.02,
+          "runMedians": [
+            115.02
+          ],
+          "min": 97.358,
+          "max": 177.833,
+          "iterations": [
+            113.946,
+            102.443,
+            177.833,
+            139.556,
+            97.917,
+            116.313,
+            119.051,
+            106.603,
+            141.86,
+            130.178,
+            101.063,
+            97.358,
+            114.705,
+            115.02,
+            137.25
+          ],
+          "script": {
+            "median": 51.551,
+            "min": 35.347,
+            "max": 73.469,
+            "n": 15
+          },
+          "parts": {
+            "style": 14.3,
+            "layout": 36.73,
+            "prePaint": 9.842,
+            "paint": 3.459,
+            "gc": 6.689,
+            "idle": 0.015
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "03_update10th1k_x16": {
+          "value": 75.936,
+          "runMedians": [
+            75.936
+          ],
+          "min": 65.108,
+          "max": 112.599,
+          "iterations": [
+            66.726,
+            97.712,
+            112.599,
+            85.598,
+            97.984,
+            74.368,
+            79.712,
+            65.108,
+            74.02,
+            83.033,
+            67.825,
+            75.936,
+            90.123,
+            72.359,
+            65.337
+          ],
+          "script": {
+            "median": 20.104,
+            "min": 14.517,
+            "max": 38.673,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.368,
+            "layout": 30.821,
+            "prePaint": 10.767,
+            "paint": 7.142,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "04_select1k": {
+          "value": 26.098,
+          "runMedians": [
+            26.098
+          ],
+          "min": 18.415,
+          "max": 54.337,
+          "iterations": [
+            30.76,
+            36.931,
+            26.098,
+            54.337,
+            24.469,
+            20.442,
+            36.835,
+            24.94,
+            18.557,
+            36.868,
+            27.096,
+            18.415,
+            35.076,
+            24.097,
+            25.132
+          ],
+          "script": {
+            "median": 15.118,
+            "min": 9.544,
+            "max": 34.146,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.467,
+            "layout": 0,
+            "prePaint": 0.058,
+            "paint": 7.093,
+            "gc": 0,
+            "idle": 0.009
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "05_swap1k": {
+          "value": 61.359,
+          "runMedians": [
+            61.359
+          ],
+          "min": 51.15,
+          "max": 127.436,
+          "iterations": [
+            78.544,
+            60.708,
+            61.359,
+            95.902,
+            60.489,
+            94.425,
+            127.436,
+            115.699,
+            53.813,
+            53.364,
+            78.531,
+            55.167,
+            51.308,
+            51.15,
+            64.323
+          ],
+          "script": {
+            "median": 12.493,
+            "min": 6.775,
+            "max": 27.463,
+            "n": 15
+          },
+          "parts": {
+            "style": 5.083,
+            "layout": 23.833,
+            "prePaint": 8.241,
+            "paint": 12.28,
+            "gc": 0,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "06_remove-one-1k": {
+          "value": 44.989,
+          "runMedians": [
+            44.989
+          ],
+          "min": 33.644,
+          "max": 76.871,
+          "iterations": [
+            55.334,
+            38.016,
+            43,
+            49.342,
+            76.871,
+            69.059,
+            43.257,
+            37.243,
+            33.644,
+            68.104,
+            40.185,
+            62.406,
+            40.107,
+            44.989,
+            70.951
+          ],
+          "script": {
+            "median": 7.386,
+            "min": 5.894,
+            "max": 11.895,
+            "n": 15
+          },
+          "parts": {
+            "style": 3.5,
+            "layout": 10.511,
+            "prePaint": 15.21,
+            "paint": 6.25,
+            "gc": 0,
+            "idle": 0.012
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "07_create10k": {
+          "value": 1001.376,
+          "runMedians": [
+            1001.376
+          ],
+          "min": 915.582,
+          "max": 1115.251,
+          "iterations": [
+            915.582,
+            1008.144,
+            1115.251,
+            918.818,
+            1001.376
+          ],
+          "script": {
+            "median": 261.622,
+            "min": 239.543,
+            "max": 275.099,
+            "n": 5
+          },
+          "parts": {
+            "style": 211.75,
+            "layout": 385.048,
+            "prePaint": 95.559,
+            "paint": 22.378,
+            "gc": 33.038,
+            "idle": 0.019
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "08_create1k-after1k_x2": {
+          "value": 92.08,
+          "runMedians": [
+            92.08
+          ],
+          "min": 75.873,
+          "max": 134.452,
+          "iterations": [
+            78.341,
+            81.549,
+            94.296,
+            125.163,
+            110.318,
+            86.86,
+            102.001,
+            75.873,
+            87.417,
+            89.322,
+            94.626,
+            134.452,
+            120.146,
+            83.632,
+            92.08
+          ],
+          "script": {
+            "median": 26.192,
+            "min": 21.257,
+            "max": 37.36,
+            "n": 15
+          },
+          "parts": {
+            "style": 12.083,
+            "layout": 36.844,
+            "prePaint": 10.864,
+            "paint": 3.816,
+            "gc": 3.583,
+            "idle": 0.013
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        },
+        "09_clear1k_x8": {
+          "value": 57.181,
+          "runMedians": [
+            57.181
+          ],
+          "min": 43.011,
+          "max": 104.392,
+          "iterations": [
+            53.655,
+            69.598,
+            74.409,
+            87.536,
+            45.508,
+            60.1,
+            104.392,
+            52.648,
+            77.167,
+            51.514,
+            57.181,
+            56.834,
+            52.393,
+            43.011,
+            87.693
+          ],
+          "script": {
+            "median": 50.049,
+            "min": 37.756,
+            "max": 93.052,
+            "n": 15
+          },
+          "parts": {
+            "style": 0.432,
+            "layout": 0.906,
+            "prePaint": 0.629,
+            "paint": 3.082,
+            "gc": 2.774,
+            "idle": 0.014
+          },
+          "fallbacks": 0,
+          "fallbackEvents": []
+        }
+      },
+      "memory": {
+        "heap": {
+          "median": 6.4639129638671875,
+          "min": 6.4637451171875,
+          "max": 6.468608856201172,
+          "n": 5,
+          "runMedians": [
+            6.4639129638671875
+          ]
+        },
+        "heapNoCode": {
+          "median": 3.5449724197387695,
+          "min": 3.5443925857543945,
+          "max": 3.5451784133911133,
+          "n": 5,
+          "runMedians": [
+            3.5449724197387695
+          ]
+        },
+        "heapCode": {
+          "median": 2.3643455505371094,
+          "min": 2.3642044067382812,
+          "max": 2.3687210083007812,
+          "n": 5,
+          "runMedians": [
+            2.3643455505371094
+          ]
+        },
+        "wasm": null,
+        "userAgent": {
+          "median": 8.394837379455566,
+          "min": 8.337260246276855,
+          "max": 8.422636985778809,
+          "n": 5,
+          "runMedians": [
+            8.394837379455566
+          ]
+        },
+        "ready": {
+          "median": 84.97000000067055,
+          "min": 66.51500000059605,
+          "max": 90.62000000011176,
+          "n": 5,
+          "runMedians": [
+            84.97000000067055
+          ]
+        }
+      }
+    }
+  },
+  "failures": [],
+  "spikeEquivalence": {
+    "same": true,
+    "spike": true,
+    "domSink": true,
+    "length": 232990
+  },
+  "engine": {
+    "ops": {
+      "median": 16.944999999832362,
+      "min": 9.695000000298023,
+      "max": 33.80999999959022,
+      "runs": 40
+    },
+    "batch": {
+      "median": 13.81000000005588,
+      "min": 10.070000000298023,
+      "max": 29.904999999329448,
+      "runs": 40
+    },
+    "reactScript": 18.711
+  },
+  "createParts": {
+    "1k": {
+      "build": {
+        "median": 6.842499999795109,
+        "min": 4.490000000223517,
+        "max": 18.740000000223517,
+        "runs": 40
+      },
+      "batch": {
+        "median": 6.522499999962747,
+        "min": 4.800000000745058,
+        "max": 23.46499999985099,
+        "runs": 40
+      },
+      "applier": {
+        "median": 16.332500000018626,
+        "min": 10.995000000111759,
+        "max": 33.549999999813735,
+        "runs": 40
+      },
+      "sink": {
+        "median": 12.81000000005588,
+        "min": 10.054999999701977,
+        "max": 30.350000000558794,
+        "runs": 40
+      },
+      "domSink": {
+        "median": 12.847500000149012,
+        "min": 8.239999999292195,
+        "max": 29.394999999552965,
+        "runs": 40
+      }
+    },
+    "10k": {
+      "build": {
+        "median": 87.29749999940395,
+        "min": 64.9300000006333,
+        "max": 120.94000000040978,
+        "runs": 8
+      },
+      "batch": {
+        "median": 91.53749999962747,
+        "min": 61.37999999988824,
+        "max": 174.05499999970198,
+        "runs": 8
+      },
+      "applier": {
+        "median": 165.61000000033528,
+        "min": 135.09499999973923,
+        "max": 267.20000000018626,
+        "runs": 8
+      },
+      "sink": {
+        "median": 151.1549999997951,
+        "min": 130.17000000085682,
+        "max": 185.7299999995157,
+        "runs": 8
+      },
+      "domSink": {
+        "median": 140.60499999998137,
+        "min": 117.34499999973923,
+        "max": 170.90500000026077,
+        "runs": 8
+      }
+    }
+  },
+  "gate": {
+    "1. geometric mean / Solid <= 1.35": "1.30",
+    "2. geometric mean / React 19 <= 1.0": "0.88",
+    "3. no row above 1.10 x React 19": "create 1k rows 0.87x, replace all 1k rows 0.98x, update every 10th of 1k 1.05x, select a row 1.26x, swap rows 0.25x, remove a row 0.97x, create 10k rows 0.93x, append 1k to 1k 1.10x, clear 1k rows 1.15x",
+    "4. memory after 1k rows <= React 19's": "JS heap 5.78 MB against 4.68 MB (the page's live session)"
+  }
+}
