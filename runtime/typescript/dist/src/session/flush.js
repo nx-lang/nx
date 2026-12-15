@@ -7,7 +7,7 @@
 import { NxFragment } from "../evaluate.js";
 import { fail } from "../image.js";
 import { eachString } from "./commit.js";
-import { differenceOf, internal, sameData, shortcutCheck } from "./engine.js";
+import { differenceOf, internal, sameData, shortcutCheck, shortcutFailed } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted } from "./journal.js";
@@ -43,6 +43,16 @@ let appendShortcut = true;
  */
 export function setAppendShortcut(on) {
     appendShortcut = on;
+}
+/** How far the append shortcut's splice is moved: a fault a test of the metered build plants, 0 otherwise. */
+let appendFault = 0;
+/**
+ * Moves the splice {@link appendRows} writes by `offset` (`$session.setAppendFault` of the metered
+ * build), so that a test can show that its check against the general path's plan fails, through a
+ * reload's update of pending inputs too; 0 takes the fault out. The guarded build holds none of it.
+ */
+export function setAppendFault(offset) {
+    appendFault = offset;
 }
 /**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
@@ -961,8 +971,8 @@ function appendRows(engine, id, old, looped) {
         }
     }
     const before = live.block(id).len;
-    const changes = insert.length > 0 ? [{ k: "splice", at: before, remove: 0, insert }] : [];
-    if (metered && shortcutCheck.on) {
+    const changes = insert.length > 0 ? [{ k: "splice", at: metered ? before + appendFault : before, remove: 0, insert }] : [];
+    if (metered && (shortcutCheck.on || shortcutCheck.appendPlans)) {
         checkAppended(engine, old, rows, before, changes);
     }
     const block = live.writableBlock(id);
@@ -976,9 +986,11 @@ function appendRows(engine, id, old, looped) {
     }
 }
 /**
- * In the metered build under `shortcutCheck`, fails unless {@link appendRows}'s changes, rows and
- * length are what {@link planRows} gives for the same rows, each old row's index cell holds its
- * position, and the block's old length is the sum of its old rows' lengths; and counts the rerun.
+ * In the metered build under `shortcutCheck` (`on` or `appendPlans`), fails unless
+ * {@link appendRows}'s changes, rows and length are what {@link planRows} gives for the same rows,
+ * each old row's index cell holds its position, and the block's old length is the sum of its old
+ * rows' lengths; and counts the rerun, onto held rows or onto none. A failure is
+ * {@link shortcutFailed}'s, which no recovery of the session takes for the program's.
  */
 const checkAppended = metered ? function checkAppended(engine, old, rows, before, changes) {
     const live = engine.live;
@@ -986,21 +998,22 @@ const checkAppended = metered ? function checkAppended(engine, old, rows, before
     old.forEach((row, position) => {
         const index = live.cell(cellRef(CellKind.index, row, 0))?.value;
         if (index !== position) {
-            internal(`An appended rerun's row ${position} holds index ${String(index)}.`);
+            shortcutFailed(`An appended rerun's row ${position} holds index ${String(index)}.`);
         }
         sum += rowLen(engine, row);
     });
     if (sum !== before) {
-        internal(`An appended rerun's block holds length ${before}, and its rows ${sum}.`);
+        shortcutFailed(`An appended rerun's block holds length ${before}, and its rows ${sum}.`);
     }
     const isNew = rows.map((_, position) => position >= old.length);
     const plan = planRows(engine, old, rows, isNew, old.map(() => true), (row) => rowLen(engine, row));
     const shortcut = { changes, dropped: [], current: old, before, len: before + changes.reduce((total, change) => total + (change.k === "splice" ? change.insert.length : 0), 0) };
     const differs = differenceOf(shortcut, plan, "plan") ?? differenceOf(rows, [...plan.current, ...rows.slice(old.length)], "rows");
     if (differs !== undefined) {
-        internal(`An appended rerun is not the general path's: ${differs} differs.`);
+        shortcutFailed(`An appended rerun is not the general path's: ${differs} differs.`);
     }
     shortcutCheck.appended += old.length > 0 ? 1 : 0;
+    shortcutCheck.appendedOntoNone += old.length === 0 ? 1 : 0;
     shortcutCheck.appendedEmpty += changes.length === 0 ? 1 : 0;
 } : undefined;
 /** Whether a row holds `key` already, told without a walk: one text, boolean or number, or no key at all. */

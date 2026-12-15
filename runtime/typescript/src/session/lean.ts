@@ -20,7 +20,7 @@ import { NX_IR_NONE, admitsEmpty, fail, nodeKinds, type PreparedDeclaration } fr
 import type { LinkedModule } from "../link.js";
 import { irBodies } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, type Sv } from "./commit.js";
-import { Class, internal, onlyHole, sameData, sameWritten, type Engine, type HoleInfo, type PropHoles, type Reads, type StreamInfo } from "./engine.js";
+import { Class, internal, onlyHole, sameData, sameWritten, shortcutFailed, type Engine, type HoleInfo, type PropHoles, type Reads, type StreamInfo } from "./engine.js";
 import { carry, keptMade, listOps, release, type Change } from "./flush.js";
 import { compRef } from "./journal.js";
 import {
@@ -196,7 +196,7 @@ function sameRebuilt(rebuilt: NxCanonicalValue | undefined, given: NxFragment): 
     && made.deferred === given.deferred && sameScope(made.scope as ScopeRef | undefined, given.scope as ScopeRef | undefined)
     && made.through === given.through;
   if (!same) {
-    internal("A held position's fragment made again is not the one it was given.");
+    shortcutFailed("A held position's fragment made again is not the one it was given.");
   }
 }
 

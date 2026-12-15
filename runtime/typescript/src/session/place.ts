@@ -15,7 +15,7 @@ import type { LinkedModule } from "../link.js";
 import { finishProp, irBodies, normalized, type Body, type Looped } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue, type Sv } from "./commit.js";
 import {
-  Class, FOLD_BOUNDS, cellsFit, differenceOf, internal, nested, onlyHole, sameData, shortcutCheck, type Engine, type Fold, type FoldBounds, type PropHoles, type StreamInfo,
+  Class, FOLD_BOUNDS, cellsFit, differenceOf, internal, nested, onlyHole, sameData, shortcutCheck, shortcutFailed, type Engine, type Fold, type FoldBounds, type PropHoles, type StreamInfo,
 } from "./engine.js";
 import { Mark, compRef, refsSorted, type CompRef, type Refs } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
@@ -1432,7 +1432,7 @@ export function folds(
     known = { captures, folds: startsChain(engine, fold, bounds, module, fragment, captures) };
     byNode[fragment.tnode] = known;
   } else if (metered && known.folds !== startsChain(engine, fold, bounds, module, fragment, captures)) {
-    internal("A placement's kept answer of whether it starts a chain is not the one it gives.");
+    shortcutFailed("A placement's kept answer of whether it starts a chain is not the one it gives.");
   }
   return known.folds;
 }
@@ -1585,6 +1585,21 @@ export function runProp(engine: Engine, id: At, holes: PropHoles, index: number,
   written.plain[index] = { comp: written.plain[index]!.comp, values };
 }
 
+/** The metered check's count of the engine's links before {@link recordExact}'s direct write. */
+let linksBefore = 0;
+
+/** Whether {@link recordExact} leaves its computation marked: a fault a test of the metered build plants. */
+let exactRecordFault = false;
+
+/**
+ * Makes {@link recordExact} mark its computation to be checked where it clears the mark
+ * (`$session.setExactRecordFault` of the metered build), so that a test can show that its check
+ * reads the direct write before `Engine.record` runs over it. The guarded build holds none of it.
+ */
+export function setExactRecordFault(on: boolean): void {
+  exactRecordFault = on;
+}
+
 /**
  * Writes the record of exact prop `index` of component part `id`, built just now, directly, with
  * the value it gave: what {@link Engine.record} and the write after it in {@link runProp} leave for
@@ -1602,29 +1617,56 @@ function recordExact(engine: Engine, id: At, index: number, values: NxCanonicalV
     return false;
   }
   const at = compRef(atId(id), live.compBase(id) + index);
+  if (metered && shortcutCheck.on) {
+    // The check's links are counted before the direct write, so that a link it added would be seen.
+    linksBefore = engine.links.length;
+  }
   const comp = live.newRecord(at, reads.cells, reads.inputs, live.kept.revision);
-  engine.tables.clearMark(at);
+  if (metered && exactRecordFault) {
+    engine.tables.mark(live, at, Mark.check);
+  } else {
+    engine.tables.clearMark(at);
+  }
   written.plain[index] = { comp, values };
   if (metered && shortcutCheck.on) {
-    checkExactRecord(engine, at, reads.cells);
+    checkExactRecord(engine, id, index, at, plain, reads.cells, linksBefore);
   }
   return true;
 }
 
 /**
- * In the metered build, fails unless the record {@link recordExact} wrote is the one
- * `Engine.record` writes again over it from the same reads, each cell read lists the computation
- * among its readers, its mark is clear and no link was added; and counts it.
+ * In the metered build, fails unless what {@link recordExact} wrote at `at` holds by itself and is
+ * what `Engine.record` writes from the state before it; and counts it. The direct write is read
+ * first, before anything runs that could repair it: its mark is clear, each cell read lists the
+ * computation among its readers, and no link was added since `links` was counted before it. Then
+ * `Engine.record` runs from that state, with `before`, the plain computation the direct write
+ * replaced, put back, and its record, links and readers are compared with the direct write's.
+ * The direct write stands after.
  */
-const checkExactRecord = metered ? function checkExactRecord(engine: Engine, at: CompRef, cells: readonly CellRef[]): void {
+const checkExactRecord = metered ? function checkExactRecord(
+  engine: Engine, id: At, index: number, at: CompRef, before: Plain, cells: readonly CellRef[], links: number,
+): void {
   const live = engine.live;
+  const directPlain = live.writableComponentAt(id).plain[index]!;
   const direct = live.compOf(at);
-  const links = engine.links.length;
+  const readersOf = (): CompRef[][] => cells.map((cell) => refsSorted(live.cell(cell)?.readers ?? NO_READERS));
+  const directReaders = readersOf();
+  if (engine.tables.markOf(at) !== Mark.clean) {
+    shortcutFailed("An exact prop's record written directly leaves its computation marked.");
+  }
+  if (engine.links.length !== links) {
+    shortcutFailed("An exact prop's record written directly added a link.");
+  }
+  if (directReaders.some((readers) => !readers.includes(at))) {
+    shortcutFailed("An exact prop's record written directly is missing from a cell's readers.");
+  }
+  live.writableComponentAt(id).plain[index] = before;
   engine.record(at);
-  const differs = differenceOf(direct, live.compOf(at), "record");
-  if (differs !== undefined || engine.links.length !== links || engine.tables.markOf(at) !== Mark.clean
-    || cells.some((cell) => !refsSorted(live.cell(cell)?.readers ?? NO_READERS).includes(at))) {
-    internal(`An exact prop's record written directly is not Engine.record's: ${differs ?? "its links, mark or readers"} differ.`);
+  const differs = differenceOf(direct, live.compOf(at), "record") ?? differenceOf(directReaders, readersOf(), "readers");
+  const linked = engine.links.length !== links;
+  live.writableComponentAt(id).plain[index] = directPlain;
+  if (differs !== undefined || linked) {
+    shortcutFailed(`An exact prop's record written directly is not Engine.record's: ${differs ?? "its links"} differ.`);
   }
   shortcutCheck.exactRecords += 1;
 } : undefined!;

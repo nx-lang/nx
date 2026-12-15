@@ -23,14 +23,14 @@ import { commit, type SOp } from "./commit.js";
 import { runHandler, type Produced } from "./dispatch.js";
 import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath, type ReloadState } from "./identity.js";
-import { attach, finish, reset as resetOutput, setAppendShortcut, setArguments, setDeferral, update } from "./flush.js";
+import { attach, finish, reset as resetOutput, setAppendFault, setAppendShortcut, setArguments, setDeferral, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live, ROOT, atOwn, type Census } from "./live.js";
 import { censusOf } from "./lean.js";
 import type { NxMeterReport, NxMeterSite, SiteNames } from "./meter.js";
 import { readSessionLimits, type SessionLimits } from "./options.js";
-import { attachPlace, buildRoot } from "./place.js";
+import { attachPlace, buildRoot, setExactRecordFault } from "./place.js";
 import { callEntry, probe } from "./probe.js";
 import type { Schema } from "./schema.js";
 import { Build, type NxReloadOptions, type NxReloadReport, type NxSessionReloaded } from "./reload.js";
@@ -1563,5 +1563,9 @@ export const sessionInternals = metered
     setDeferral,
     /** Turns the append shortcut of a keyed loop's rerun off (`false`) or back on, for every session. */
     setAppendShortcut,
+    /** Moves the append shortcut's splice by an offset, a fault its check must catch; 0 takes it out. */
+    setAppendFault,
+    /** Makes the direct write of an exact prop's record leave its computation marked, a fault its check must catch; `false` takes it out. */
+    setExactRecordFault,
   }
   : undefined;

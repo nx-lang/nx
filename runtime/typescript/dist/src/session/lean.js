@@ -17,7 +17,7 @@ import { NxFragment } from "../evaluate.js";
 import { NX_IR_NONE, admitsEmpty, fail, nodeKinds } from "../image.js";
 import { irBodies } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY } from "./commit.js";
-import { Class, internal, onlyHole, sameData, sameWritten } from "./engine.js";
+import { Class, internal, onlyHole, sameData, sameWritten, shortcutFailed } from "./engine.js";
 import { carry, keptMade, listOps, release } from "./flush.js";
 import { compRef } from "./journal.js";
 import { BODY, creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
@@ -179,7 +179,7 @@ function sameRebuilt(rebuilt, given) {
         && made.deferred === given.deferred && sameScope(made.scope, given.scope)
         && made.through === given.through;
     if (!same) {
-        internal("A held position's fragment made again is not the one it was given.");
+        shortcutFailed("A held position's fragment made again is not the one it was given.");
     }
 }
 /** Makes `at`, a level or an own part just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */

@@ -22,13 +22,13 @@ import { commit } from "./commit.js";
 import { runHandler } from "./dispatch.js";
 import { Engine, setFoldBounds, shortcutCheck, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
-import { attach, finish, reset as resetOutput, setAppendShortcut, setArguments, setDeferral, update } from "./flush.js";
+import { attach, finish, reset as resetOutput, setAppendFault, setAppendShortcut, setArguments, setDeferral, update } from "./flush.js";
 import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live, ROOT, atOwn } from "./live.js";
 import { censusOf } from "./lean.js";
 import { readSessionLimits } from "./options.js";
-import { attachPlace, buildRoot } from "./place.js";
+import { attachPlace, buildRoot, setExactRecordFault } from "./place.js";
 import { callEntry, probe } from "./probe.js";
 import { Build } from "./reload.js";
 import { replay } from "./sink.js";
@@ -1282,5 +1282,9 @@ export const sessionInternals = metered
         setDeferral,
         /** Turns the append shortcut of a keyed loop's rerun off (`false`) or back on, for every session. */
         setAppendShortcut,
+        /** Moves the append shortcut's splice by an offset, a fault its check must catch; 0 takes it out. */
+        setAppendFault,
+        /** Makes the direct write of an exact prop's record leave its computation marked, a fault its check must catch; `false` takes it out. */
+        setExactRecordFault,
     }
     : undefined;

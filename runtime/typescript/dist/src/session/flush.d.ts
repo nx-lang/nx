@@ -39,6 +39,12 @@ export declare function setDeferral(on: boolean): void;
  */
 export declare function setAppendShortcut(on: boolean): void;
 /**
+ * Moves the splice {@link appendRows} writes by `offset` (`$session.setAppendFault` of the metered
+ * build), so that a test can show that its check against the general path's plan fails, through a
+ * reload's update of pending inputs too; 0 takes the fault out. The guarded build holds none of it.
+ */
+export declare function setAppendFault(offset: number): void;
+/**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
  * nothing; another marks every reader to run. Returns whether the value changed.
  */

@@ -56,9 +56,25 @@ export declare const shortcutCheck: {
     /** Appended reruns of a keyed loop (`appendRows` in `flush.ts`) onto at least one held row, and those that inserted no item. */
     appended: number;
     appendedEmpty: number;
+    /**
+     * Whether each appended rerun is held to the general path's plan when `on` is off: the stress
+     * replay turns it on alone, as the plan is cheap beside the fragments' and props' runs again.
+     */
+    appendPlans: boolean;
+    /** Appended reruns of a keyed loop onto no held rows: a build of a loop's first rows by a rerun. */
+    appendedOntoNone: number;
     /** Exact props whose record was written directly (`recordExact` in `place.ts`) and held to `Engine.record`'s. */
     exactRecords: number;
 };
+/**
+ * Fails a metered build's check of a shortcut against the path it stands in for. The error is a
+ * plain `Error` named `NxShortcutCheckError`, by which the session runner tells it apart: no
+ * `NxIrRuntimeError`, which a reload's speculative update, an item that fails alone or a check of
+ * a kept variant would take for a failure of the program and recover from, and no `RangeError`,
+ * which an item turns into the `engine` limit. So it leaves the call that met it, and the session
+ * runner names the script and the step.
+ */
+export declare const shortcutFailed: (message: string) => never;
 /**
  * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
  * object or primitive (`Object.is`), or lists or objects of one prototype whose own fields do. In

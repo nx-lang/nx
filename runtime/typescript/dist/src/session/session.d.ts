@@ -12,9 +12,10 @@
 import { type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
 import { setFoldBounds } from "./engine.js";
-import { setAppendShortcut, setDeferral } from "./flush.js";
+import { setAppendFault, setAppendShortcut, setDeferral } from "./flush.js";
 import { type Census } from "./live.js";
 import type { NxMeterReport, NxMeterSite } from "./meter.js";
+import { setExactRecordFault } from "./place.js";
 import { type NxReloadOptions, type NxSessionReloaded } from "./reload.js";
 import { type NxSink } from "./sink.js";
 /** The limits of a session, with the Rust runtime's names and defaults. */
@@ -202,6 +203,8 @@ export declare const sessionInternals: {
         keptData: number;
         appended: number;
         appendedEmpty: number;
+        appendPlans: boolean;
+        appendedOntoNone: number;
         exactRecords: number;
     };
     /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
@@ -210,4 +213,8 @@ export declare const sessionInternals: {
     setDeferral: typeof setDeferral;
     /** Turns the append shortcut of a keyed loop's rerun off (`false`) or back on, for every session. */
     setAppendShortcut: typeof setAppendShortcut;
+    /** Moves the append shortcut's splice by an offset, a fault its check must catch; 0 takes it out. */
+    setAppendFault: typeof setAppendFault;
+    /** Makes the direct write of an exact prop's record leave its computation marked, a fault its check must catch; `false` takes it out. */
+    setExactRecordFault: typeof setExactRecordFault;
 } | undefined;

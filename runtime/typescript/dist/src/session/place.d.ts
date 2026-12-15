@@ -146,6 +146,12 @@ export declare function propsAt(engine: Engine, id: At): PropHoles | "whole";
  * prop is read from the cells with no run ({@link exactProp}).
  */
 export declare function runProp(engine: Engine, id: At, holes: PropHoles, index: number, build?: boolean): void;
+/**
+ * Makes {@link recordExact} mark its computation to be checked where it clears the mark
+ * (`$session.setExactRecordFault` of the metered build), so that a test can show that its check
+ * reads the direct write before `Engine.record` runs over it. The guarded build holds none of it.
+ */
+export declare function setExactRecordFault(on: boolean): void;
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
 export declare function propValue(engine: Engine, id: At, holes: PropHoles, prop: number): NxCanonicalValue;
 /** Binds each emit of a component instance to the handler its hole gave. */
