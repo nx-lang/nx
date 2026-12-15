@@ -17,7 +17,7 @@ import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../im
 import { isActionHandler } from "../lifecycle.js";
 import { MAX_EXPRESSION_NESTING } from "../limits.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { partProp, partPropCount, partAlias, BODY, CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, cellRef, environmentOf, environmentUnder, isLevel, levelAt, levelCount, sameScope, scopeAt, } from "./live.js";
+import { BODY, CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, cellRef, environmentOf, environmentUnder, isLevel, levelAt, levelCount, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { INEXACT, exactCondition, exactRead } from "./static-reads.js";
@@ -2259,13 +2259,14 @@ function walkScopes(live, scope, need) {
             }
             const made = level.made;
             if (at.body) {
+                const props = level.props;
+                const aliases = level.aliases;
                 // The level cells of its props follow its captures.
                 const first = level.cells + (made === undefined ? 0 : made.captures.length);
-                const count = partPropCount(level);
-                for (let index = 0; index < count; index += 1) {
-                    const source = partAlias(level, index);
+                for (let index = 0; index < props.length; index += 1) {
+                    const source = aliases.length === 0 ? undefined : aliases[index];
                     if (source === undefined) {
-                        length = bind(index, partProp(level, index), cellRef(CellKind.level, id, first + index), under, length);
+                        length = bind(index, props[index], cellRef(CellKind.level, id, first + index), under, length);
                     }
                     else {
                         length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);

@@ -66,6 +66,9 @@
       largest first. No cell or computation number changes. `pnpm test` green after each. Measure
       each by a heap snapshot by shape and `steps.mjs` heap; keep it only if it saves at least 100 B
       a `RowView` row, and otherwise take it out and record it and its measurement in *As built*.
+      *Built and measured ("no list for a level of up to two props": -147 to -159 B a row in Node,
+      about -75 B in Chromium); not kept: taken out on 2026-12-15 by the owner's decision (review
+      RF14), with the numbers without it (As built, parts 3 and 6).*
 - [x] 3.6 Measure: heap snapshot by shape, `steps.mjs` heap and create, before and after.
 
 ## 4. Lighter per-placement work (design D4)
@@ -118,5 +121,6 @@
 - [ ] 8.1 Write *As built* in `design.md`: each item's profile, what was built, deviations,
       before and after numbers, and the gate result. For each conditional item (3.5's candidates,
       4.3, 4.4) say whether it was built, with the measurement against its bar.
+      *So far: 3.5 built, then taken out (part 6); 4.3 dropped; 4.4 kept (part 4).*
 - [ ] 8.2 Sync the delta spec into `openspec/specs/typescript-ir-runtime/spec.md`.
 - [ ] 8.3 Archive the change once the owner accepts the result.

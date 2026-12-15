@@ -12,7 +12,7 @@ import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./comm
 import { Class, FOLD_BOUNDS, cellsFit, differenceOf, internal, nested, onlyHole, sameData, shortcutCheck, } from "./engine.js";
 import { Mark, compRef, refsSorted } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
-import { BODY, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, partPlain, scopeAt, setPartPlain, } from "./live.js";
+import { BODY, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, scopeAt, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
 import { DECLARED_ANY, Namespace } from "./schema.js";
 import { INEXACT } from "./static-reads.js";
@@ -1436,7 +1436,7 @@ export function runProp(engine, id, holes, index, build = false) {
     }
     engine.record(compRef(atId(id), live.compBase(id) + index));
     const written = live.writableComponentAt(id);
-    setPartPlain(written, index, { comp: partPlain(written, index).comp, values });
+    written.plain[index] = { comp: written.plain[index].comp, values };
 }
 /**
  * Writes the record of exact prop `index` of component part `id`, built just now, directly, with
@@ -1450,14 +1450,14 @@ function recordExact(engine, id, index, values) {
     const live = engine.live;
     const reads = engine.reads;
     const written = live.writableComponentAt(id);
-    const plain = partPlain(written, index);
+    const plain = written.plain[index];
     if (plain === undefined || plain.comp !== NO_COMP || reads.inputs.length > 0 || reads.overridden || reads.captured) {
         return false;
     }
     const at = compRef(atId(id), live.compBase(id) + index);
     const comp = live.newRecord(at, reads.cells, reads.inputs, live.kept.revision);
     engine.tables.clearMark(at);
-    setPartPlain(written, index, { comp, values });
+    written.plain[index] = { comp, values };
     if (metered && shortcutCheck.on) {
         checkExactRecord(engine, at, reads.cells);
     }
@@ -1537,9 +1537,9 @@ export function propValue(engine, id, holes, prop) {
     const parts = holes.props[prop] ?? internal("A component's template node has no such prop.");
     const only = onlyHole(parts);
     if (only !== undefined) {
-        return partPlain(slot, only)?.values[0] ?? [];
+        return slot.plain[only]?.values[0] ?? [];
     }
-    const given = (index, at) => partPlain(slot, index)?.values[at] ?? [];
+    const given = (index, at) => slot.plain[index]?.values[at] ?? [];
     const values = parts.parts.map((part) => ("hole" in part ? given(part.hole, 0) : given(holes.holes.length, part.fixed)));
     const component = slot.declaration.kind;
     if (component.tag !== "component") {
@@ -1560,7 +1560,7 @@ export function propValue(engine, id, holes, prop) {
 export function setEmits(engine, id, holes) {
     const slot = engine.live.writableComponentAt(id);
     slot.emits = holes.emits.length === 0 ? NO_EMITS : holes.emits.map((hole) => {
-        const given = hole === undefined ? undefined : partPlain(slot, hole)?.values[0];
+        const given = hole === undefined ? undefined : slot.plain[hole]?.values[0];
         return given !== undefined && isActionHandler(given) ? given : undefined;
     });
 }

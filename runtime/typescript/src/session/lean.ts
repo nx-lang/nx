@@ -24,7 +24,7 @@ import { Class, internal, onlyHole, sameData, sameWritten, type Engine, type Hol
 import { carry, keptMade, listOps, release, type Change } from "./flush.js";
 import { compRef } from "./journal.js";
 import {
-  partPropCount, partAliasCount, BODY, creatorAt, CellKind, ENTRY, NO_COMP, type Census, type Live, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf,
+  BODY, creatorAt, CellKind, ENTRY, NO_COMP, type Census, type Live, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf,
   environmentUnder, isLevel, levelOf, sameScope, scopeAtPlace, scopeAt, type At, type CellRef, type Ctx, type Held, type Id, type LevelSlot, type Made, type Placed, type ScopeRef, type ValueEntry,
 } from "./live.js";
 import { NO_SITE, holeSite, type Site } from "./meter.js";
@@ -414,7 +414,7 @@ function originOf(engine: Engine, id: At, slot: number): CellRef | undefined {
     const level = live.level(place);
     if (level !== undefined) {
       if (scope.body) {
-        const props = Math.max(partPropCount(level), partAliasCount(level));
+        const props = Math.max(level.props.length, level.aliases.length);
         return slot < props ? live.propRef(place, slot) : undefined;
       }
       const held = level.made;
@@ -459,7 +459,7 @@ function originOf(engine: Engine, id: At, slot: number): CellRef | undefined {
       case "component":
       case "instance": {
         if (found.kind === "component" && scope.body) {
-          const props = Math.max(found.props.length, partAliasCount(found));
+          const props = Math.max(found.props.length, found.aliases.length);
           if (slot < props) {
             return live.propRef(atOwn(at), slot);
           }

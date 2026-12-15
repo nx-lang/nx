@@ -610,10 +610,13 @@ needs the owner's yes (open question 6): **not built; it is the owner's call**, 
 above (create back to about 3.1's, append from 63 to 47 ms in this harness). Without it, 3.5 gives back
 all of 3.1's create gain under the forced GC in this harness (37.8 ms on the base, 25.0 with 3.1,
 38.9 with 3.5; a median of 4 marks back to 40) and keeps 3.1's replace gain, for its heap. Gate 2's
-create row is measured under that GC, so whether 3.5 stays is the owner's call too (*Left for the
-owner*, review RF14).
+create row is measured under that GC, so whether 3.5 stays was put to the owner (review RF14),
+who took it out on 2026-12-15 (part 6).
 
-**Fewer objects per level (task 3.5): the second candidate built and kept.** Part 1's budget put
+**Fewer objects per level (task 3.5): the second candidate built, measured, then taken out.** It
+cleared its bar and was committed with 3.1 (`fcc98200`); on 2026-12-15 the owner decided to take it
+out (review RF14), and *Part 6* has the numbers without it. What follows is what was built and
+measured. Part 1's budget put
 only "no list for a level of up to two props" over the 100 B bar; it was built first, and the
 others were not (each at most 56 B). A `LevelW` holds its prop cells, plain entries and alias refs
 as six fields (`cell0`, `cell1`, `plain0`, `plain1`, `alias0`, `alias1`) with their counts in one
@@ -734,14 +737,14 @@ steps on three runs).
 | metered session `dist/src/session/metered.js` | 228,852 / 73,614 | 234,430 / 75,451 | +5,578 / +1,837 |
 | jfb `nx-sink` page (esbuild production) | 403,807 / 131,713 | 408,136 / 132,878 | +4,329 / +1,165 |
 
-The guarded bundle grew 1,242 B gzipped, **218 B over the owner's 1 KB budget** (open question 4):
-reported to the owner. By section, gzipped: D2 +226, 3.1 +41, 3.5 +607 (the level's fields, its
-getters and setters and the `part*` accessors), 4.1, 4.2 and 4.5 +210, 4.4 +158. Taking out 4.4
+With 3.5 the guarded bundle grew 1,242 B gzipped, **218 B over the owner's 1 KB budget** (open
+question 4): reported to the owner; with 3.5 taken out it is under (part 6). By section,
+gzipped: D2 +226, 3.1 +41, 3.5 +607 (the level's fields, its getters and setters and the `part*` accessors), 4.1, 4.2 and 4.5 +210, 4.4 +158. Taking out 4.4
 (at its bar) alone leaves it at about +1,084 B, still 60 B over; taking out 3.5 alone brings it to
 about +635 B, under the budget.
 
-**Before and after, the whole change.** `steps.mjs`, four runs of each in turn, warm least, ms (this
-set ran on a faster moment of the container than the earlier parts: compare within the table):
+**Before and after, the whole change (with 3.5, as of section 5; part 6 has it without).**
+`steps.mjs`, four runs of each in turn, warm least, ms (this set ran on a faster moment of the container than the earlier parts: compare within the table):
 
 | step | inline base | inline change | `RowView` base | `RowView` change |
 | --- | --- | --- | --- | --- |
@@ -760,14 +763,78 @@ goal; that is judged in the gate session.
 **Left for the owner.**
 
 - D3's fallback (one `LevelW` kept alive): not built without the owner's yes (open question 6);
-  part 3 measures what it would give.
-- Whether 3.5 (no lists on a small level) stays. For it: 147 to 159 B a `RowView` row in Node, about
-  half of that in Chromium. Against it: without the fallback above it gives back 3.1's create gain
-  under the gate's forced GC (part 3), it is 607 B of the bundle's growth, a level with more than two
-  entries of a kind is heavier than before, and it is the likely cause of the `rowprop` cold
-  regression below. The choices: keep it with the fallback, keep it without, or take it out.
-- The guarded bundle is 218 B gzipped over the 1 KB budget. Taking out 3.5 brings it under; taking
-  out 4.4 alone does not.
-- `rowprop` select (out of scope, *Later*): cold least 21.9 and 22.1 ms on the base against 24.2
-  and 23.8 on the change (about +9%), warm within the noise (4.34 and 4.66 against 4.40 and 4.88).
-  The level accessors' new branch (3.5) is the likely cause; it is not a gate row.
+  part 3 measures what it would give, and part 6 says why it still bears on create.
+- `rowprop` select (out of scope, *Later*): with 3.5 it was about +9% cold against the base; without
+  it, it is within the noise (part 6).
+
+### Part 6: 3.5 taken out (2026-12-15)
+
+**The owner's decision.** Of the three choices review RF14 put (keep 3.5 with the fallback, keep it
+without, take it out), the owner took it out on 2026-12-15, the reviewer's recommendation: it
+cleared its 100 B bar in Node only (147 to 159 B a row; about 75 B in Chromium, where the gate
+needs 243), gave back 3.1's create gain under the gate's forced GC, was 607 B of a guarded bundle
+218 B over budget, made a level with more than two entries of a kind heavier than on the base, and
+was the likely cause of the `rowprop` cold regression. It is taken out by a commit on top of
+section 6, not by rewriting history: `LevelW` holds its `props`, `plain` and `aliases` lists as on
+the base again, and the `part*` accessors, `setPartPlain`, `WideLevel` and `LevelW.copy` are gone,
+their readers back to the lists (`recordExact`, from 4.4, reads and writes `plain` directly). 3.1
+(`Live.insertReserved`), D2, D4's caches and 4.4 are kept.
+
+**Tests.** `pnpm test` in `runtime/typescript`: green, 208 of 208 session scripts (5,466 steps on
+three runs), 3,402 exact props' records written directly and held to `Engine.record`'s, 45 appended
+reruns held to `planRows`, `session-append.test.mjs` 10 of 10. `packages/web`: 51 of 51, and 6 of 6
+browser tests with `CHROME=/opt/pw-browsers/chromium`. The stress emit of task 5.2 (`/tmp/stress1`)
+replays 804 of 804 (123,636 steps), and `session-shortcuts` over a quarter of it 201 of 201 (4,510
+exact props, 36 appended reruns). No golden was written again and no census moved.
+
+**`steps.mjs`.** Six runs of each build, the order alternated (base, with 3.5, without; then the
+other way), warm least, ms, median of the six with their range. This container was noisier than in
+the earlier parts (ranges of ±10%): compare within the table.
+
+| step | base `c83fd616` | with 3.5 (`f3c9b080`) | without 3.5 |
+| --- | --- | --- | --- |
+| inline create 1k | 6.28 (5.60 to 6.65) | 6.04 (5.29 to 6.44) | 6.29 (5.83 to 6.45) |
+| inline replace 1k | 8.06 (7.36 to 9.44) | 8.37 (6.96 to 9.07) | 8.50 (7.57 to 9.21) |
+| inline append 1k | 7.15 (6.65 to 8.15) | 6.78 (6.23 to 7.10) | 7.00 (6.40 to 7.57) |
+| inline heap, 1k rows | 1,944 KB | 1,955 KB | 1,920 KB |
+| `RowView` create 1k | 8.20 (7.01 to 8.81) | 7.90 (7.00 to 8.21) | 7.62 (6.39 to 7.90) |
+| `RowView` replace 1k | 11.17 (9.37 to 12.00) | 10.43 (8.90 to 11.53) | 10.86 (10.21 to 11.32) |
+| `RowView` append 1k | 9.62 (8.17 to 10.19) | 8.54 (7.34 to 9.03) | 8.32 (7.19 to 8.81) |
+| `RowView` heap, 1k rows | 2,485 KB | 2,301 KB | 2,469 KB |
+| `rowprop` select, cold least | 24.41 (23.21 to 27.18) | 27.46 (23.89 to 28.75) | 24.98 (21.50 to 26.67) |
+| `rowprop` select, warm least | 5.44 | 5.28 | 5.51 |
+
+So the `RowView` heap goes back to about the base's (-16 KB, against -184 KB with 3.5): the heap
+part of gate 2 is expected to miss (open question 7), as it was with 3.5. The times are within the
+noise of the builds with and without 3.5; `rowprop` select cold, +12% with 3.5 in this set, is
+within the noise of the base without it.
+
+**The deopt marks under the forced GC** (`gcdeopt.mjs` as in part 3, readable guarded bundle,
+`RowView`; the marks "weak objects" at the GC and the measured step's ms after it, medians):
+
+| build | runs | create, marks | create, ms | replace, marks | append, marks | replace / append, ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| base | 5 | 19 (4 to 45) | 26.2 | 31 | 49 | 48.9 / 64.7 |
+| with 3.5 (`f3c9b080`) | 25 | 37 (15 to 42; 2 runs under 30) | 32.8 | 15 | 52 | 33.5 / 53.7 |
+| without 3.5 | 25 | 34 (3 to 39; 12 runs at 15 or under) | 26.1 | 14 | 44 | 34.5 / 49.7 |
+| 3.1 alone (`fcc98200` without 3.5, no section 4) | 20 | 28.5 (3 to 43; 10 runs at 20 or under) | 30.5 | | | |
+
+Create's marks are two-moded in every build: about 3 to 20 when the `LevelW` map survives the GC,
+about 35 to 43 when it dies (the high runs list the `LevelW` getters, `get linked`, `get module`,
+`get declaration`, with `walkScopes`, `compOf`, `#cellW` and the level path of part 1). With 3.5
+nearly every run is high; without it about half are low, and the median create after the GC is the
+base's (26.1 against 26.2 ms; 32.8 with 3.5). Part 3's 3.1 median of 4 was five runs, and twenty
+runs of 3.1 alone here give 28.5: it was the low mode's luck, not a second effect. Replace keeps
+3.1's gain (31 marks to 14, 48.9 ms to 34.5). What decides create is the `LevelW` map, which only
+D3's fallback (open question 6) holds; that stays the owner's call.
+
+**Bundle size.** Minified, gzipped at level 9, bytes:
+
+| bundle | base | with 3.5 | without 3.5 | without - base |
+| --- | --- | --- | --- | --- |
+| guarded session `dist/src/session/index.js` | 207,119 / 66,433 | 211,439 / 67,675 | 209,164 / 67,077 | +2,045 / **+644** |
+| metered session `dist/src/session/metered.js` | 228,852 / 73,614 | 234,430 / 75,451 | 232,155 / 74,820 | +3,303 / +1,206 |
+| jfb `nx-sink` page (esbuild production) | 403,807 / 131,713 | 408,136 / 132,878 | 405,859 / 132,310 | +2,052 / +597 |
+
+The guarded bundle is 644 B gzipped over the base, **380 B under the owner's 1 KB budget** (open
+question 4; part 5 estimated +635); taking 3.5 out saved 598 B gzipped.

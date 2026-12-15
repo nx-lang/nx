@@ -20,7 +20,7 @@ import { SV_ABSENT, SV_EMPTY } from "./commit.js";
 import { Class, internal, onlyHole, sameData, sameWritten } from "./engine.js";
 import { carry, keptMade, listOps, release } from "./flush.js";
 import { compRef } from "./journal.js";
-import { partPropCount, partAliasCount, BODY, creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
+import { BODY, creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
 import { NO_SITE, holeSite } from "./meter.js";
 import { fillLeaf, holeCtx, holdPlaced, itemsOf, newBlock, place, placeBody } from "./place.js";
 import { INEXACT } from "./static-reads.js";
@@ -366,7 +366,7 @@ function originOf(engine, id, slot) {
         const level = live.level(place);
         if (level !== undefined) {
             if (scope.body) {
-                const props = Math.max(partPropCount(level), partAliasCount(level));
+                const props = Math.max(level.props.length, level.aliases.length);
                 return slot < props ? live.propRef(place, slot) : undefined;
             }
             const held = level.made;
@@ -411,7 +411,7 @@ function originOf(engine, id, slot) {
             case "component":
             case "instance": {
                 if (found.kind === "component" && scope.body) {
-                    const props = Math.max(found.props.length, partAliasCount(found));
+                    const props = Math.max(found.props.length, found.aliases.length);
                     if (slot < props) {
                         return live.propRef(atOwn(at), slot);
                     }

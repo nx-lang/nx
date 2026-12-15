@@ -21,7 +21,7 @@ import { Mark, compRef, refsSorted, type CompRef, type Refs } from "./journal.js
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
 import {
   BODY, CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, cellRef,
-  depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, partPlain, scopeAt, setPartPlain, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
+  depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, scopeAt, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
   type FieldRef, type InstanceSlot, type Item, type LevelSlot, type Made, type Placed, type Plain, type ScopeRef,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
@@ -1582,7 +1582,7 @@ export function runProp(engine: Engine, id: At, holes: PropHoles, index: number,
   }
   engine.record(compRef(atId(id), live.compBase(id) + index));
   const written = live.writableComponentAt(id);
-  setPartPlain(written, index, { comp: partPlain(written, index)!.comp, values });
+  written.plain[index] = { comp: written.plain[index]!.comp, values };
 }
 
 /**
@@ -1597,14 +1597,14 @@ function recordExact(engine: Engine, id: At, index: number, values: NxCanonicalV
   const live = engine.live;
   const reads = engine.reads;
   const written = live.writableComponentAt(id);
-  const plain = partPlain(written, index);
+  const plain = written.plain[index];
   if (plain === undefined || plain.comp !== NO_COMP || reads.inputs.length > 0 || reads.overridden || reads.captured) {
     return false;
   }
   const at = compRef(atId(id), live.compBase(id) + index);
   const comp = live.newRecord(at, reads.cells, reads.inputs, live.kept.revision);
   engine.tables.clearMark(at);
-  setPartPlain(written, index, { comp, values });
+  written.plain[index] = { comp, values };
   if (metered && shortcutCheck.on) {
     checkExactRecord(engine, at, reads.cells);
   }
@@ -1696,9 +1696,9 @@ export function propValue(engine: Engine, id: At, holes: PropHoles, prop: number
   const parts = holes.props[prop] ?? internal("A component's template node has no such prop.");
   const only = onlyHole(parts);
   if (only !== undefined) {
-    return partPlain(slot, only)?.values[0] ?? [];
+    return slot.plain[only]?.values[0] ?? [];
   }
-  const given = (index: number, at: number): NxCanonicalValue => partPlain(slot, index)?.values[at] ?? [];
+  const given = (index: number, at: number): NxCanonicalValue => slot.plain[index]?.values[at] ?? [];
   const values = parts.parts.map((part) => ("hole" in part ? given(part.hole, 0) : given(holes.holes.length, part.fixed)));
   const component = slot.declaration.kind;
   if (component.tag !== "component") {
@@ -1720,7 +1720,7 @@ export function propValue(engine: Engine, id: At, holes: PropHoles, prop: number
 export function setEmits(engine: Engine, id: At, holes: PropHoles): void {
   const slot = engine.live.writableComponentAt(id);
   slot.emits = holes.emits.length === 0 ? NO_EMITS : holes.emits.map((hole) => {
-    const given = hole === undefined ? undefined : partPlain(slot, hole)?.values[0];
+    const given = hole === undefined ? undefined : slot.plain[hole]?.values[0];
     return given !== undefined && isActionHandler(given) ? given : undefined;
   });
 }

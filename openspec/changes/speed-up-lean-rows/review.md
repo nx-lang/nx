@@ -209,6 +209,8 @@ and the first is used only under `FOLD_BOUNDS`.
 - RF14: does 3.5 stay? The reviewer's view: take it out unless the owner says yes to the fallback. It clears its bar in Node only,
   gives back 3.1's create gain under the gate's GC, is 607 B of a bundle 218 B over budget, and makes `rowprop` select cold about 9%
   slower. With the fallback it keeps the heap and the create gain, at the price of a V8-specific pin.
+  *Answered 2026-12-15: the owner took 3.5 out (a commit on top); the guarded bundle is +644 B gzipped, under budget
+  (design.md, As built, part 6).*
 - 4.4 is at its bar (0.20 to 0.25 ms per 1k rows in the container, about 0.07 ms on the Mac) for 158 B; the metered check holds
   every direct record to `Engine.record`. The reviewer's view: it may stay, and it is the first to go if the gate shows no gain.
 
