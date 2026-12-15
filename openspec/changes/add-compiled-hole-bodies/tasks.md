@@ -5,18 +5,21 @@
 
 ## 1. Spike (design D13, part 0)
 
-- [ ] 1.1 On a draft branch, split the script time of create, replace, append, update and swap in
+- [x] 1.1 On a draft branch, split the script time of create, replace, append, update and swap in
       Chromium by phase (handler and functions, engine build, op log, `DomSink` replay, the rest),
       on the readable bundle, with a CPU profile.
-- [ ] 1.2 Hand-write the compiled module for `app.nx` (`make`, `updated`, `swapped`, `without`, the
+- [x] 1.2 Hand-write the compiled module for `app.nx` (`make`, `updated`, `swapped`, `without`, the
       six handlers, the row's hole bodies), with a minimal handler hook. Check the `rows` session
-      scripts and the jfb page give the same batches.
+      scripts and the jfb page give the same batches. *(The jfb page and its scripts: identical. The
+      `rows` session scripts pass through the spike bundles, but the module covers `app.nx` only.)*
 - [ ] 1.3 Price level 4: a hand-written builder for the row template, inline and `RowView`.
-- [ ] 1.4 Price direct DOM: the same builder writing DOM nodes, measured only.
-- [ ] 1.5 Price the fuel hooks with site constants (design D5) and weigh the bundle by module
+      *(Inline only; it adds 0.16 ms on the Mac, so `RowView` was not written.)*
+- [x] 1.4 Price direct DOM: the same builder writing DOM nodes, measured only.
+- [x] 1.5 Price the fuel hooks with site constants (design D5) and weigh the bundle by module
       (esbuild metafile, design D9).
-- [ ] 1.6 Run `steps.mjs` in the container and one jfb run on the owner's Mac.
-- [ ] 1.7 Write the report into *As built*: each phase in ms, each variant's ratios, the projected
+- [ ] 1.6 Run `steps.mjs` in the container and one jfb run on the owner's Mac. *(Container half done;
+      the Mac command is in* As built.*)*
+- [x] 1.7 Write the report into *As built*: each phase in ms, each variant's ratios, the projected
       gates. Put go or no-go to the owner (design D13). Stop until the owner answers.
 
 ## 2. Generator and loading (part 1)

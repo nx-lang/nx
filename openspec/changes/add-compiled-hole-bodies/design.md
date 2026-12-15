@@ -398,3 +398,120 @@ today. No golden, ABI or format changes. Rollback is removing the option from a 
    with the spike's numbers to choose between them.
 10. **Part 6.** Build the evaluator-free client entry in this change? *Recommended: only if the
     spike shows the evaluator, reader and checks are at least 40% of the gzipped runtime (D9).*
+
+## As built
+
+### Part 0: the spike (2026-12-15, container only)
+
+Code: `packages/web/bench/jfb/spike-compiled/` (throwaway, not for `main`; see its `build.mjs` header).
+It bundles the runtime from TypeScript source with text hooks (`irBodies` dispatches to a
+hand-written module when its program matches, `runHandler` looks a compiled handler up, `buildRow`
+can be replaced), so no file under `runtime/typescript` changed. `bench-jfb.mjs` gains test-only
+columns `nx-spike-<variant>` and `nx-spike-<variant>-rowview`. Variants: `base` (hooks, nothing
+installed), `l13` (levels 1 to 3: the six handlers, `make`, `updated`, `swapped`, `without`, `at`
+and the row loop's body, fuel through the engine's hooks), `l13s` (the same with D5's site
+constants), `l13n` (no fuel), `l13i` (`l13s` with records built inline), `l4` (`l13i` plus a
+hand-written row builder, inline layout, guarded build only). Raw results are in `results/`. All
+container numbers are cloud and noisy (about 10%); ratios are what carry over.
+
+**Equality.** `check-batches.mjs` runs a 16-step script (create, replace, update, swap, select,
+remove, append, clear, create 10k, ...) on `app.nx` and `app-rowview.nx`, guarded and metered
+builds. `l13`, `l13s`, `l13i` and `l4` give byte-identical batches, the same fuel after dispatch and
+after flush, the same live nodes, meter reports and effects. `l13n` gives the same batches and
+differs only in fuel and meter, as expected. The keyed check of `bench-jfb.mjs` passes for every
+spike column. The runtime's session scripts (208 of 208, 5,466 steps) pass through the `base`,
+`l13`, `l13i` and `l4` bundles, but the hand-written module covers `app.nx` only, so that proves the
+hooks inert, not compiled `rows` code.
+
+**Phase split** (Chromium, CPU profile at 50 us, readable bundle, `base`, inline, ms of the click
+task; Mac column scales the create shares to the Mac's 5.52 ms):
+
+| step | script | handler + functions | hole bodies | engine build | op log | DomSink | GC |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| create 1k | 14.92 | 1.13 | 0.16 | 7.02 | 1.18 | 5.31 | 0.10 |
+| create 1k, Mac | 5.52 | 0.42 | 0.06 | 2.60 | 0.44 | 1.96 | |
+| replace 1k | 30.04 | 1.54 | 0.29 | 12.80 | 2.01 | 13.22 | 0.16 |
+| append 1k | 20.79 | 3.16 | 0.28 | 9.69 | 1.55 | 6.03 | 0.08 |
+| update 10th | 4.72 | 1.20 | 0.04 | 2.96 | 0.09 | 0.39 | 0.02 |
+| swap | 3.29 | 1.30 | 0.07 | 1.64 | 0.06 | 0.17 | 0.01 |
+| create 1k, RowView | 29.82 | 1.34 | 0.60 | 15.57 | 1.64 | 6.26 | 4.39 |
+
+In Node (`steps.mjs` and `ab-node.mjs`, null sink) the engine is 66% of create and the handler 11%.
+The evaluator's share of create is under 10%; the engine (`buildRow`, records, place, emit) and
+`DomSink` are 80%. That bounds what compiled bodies can win on the gate rows.
+
+**Variants in Node** (`ab-node.mjs`, interleaved, 80 rounds, warm least ms, inline):
+
+| step | base | l13 | l13s | l13n | l13i | l4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| create 1k | 4.91 | 4.61 | 4.68 | 4.72 | 4.32 | 3.96 |
+| replace 1k | 6.35 | 6.16 | 6.54 | 6.24 | 5.87 | 5.61 |
+| append 1k | 5.23 | 4.92 | 4.96 | 4.99 | 4.53 | 4.29 |
+| update 10th | 1.47 | 1.11 | 1.11 | 1.12 | 1.14 | 1.09 |
+| swap | 1.65 | 0.84 | 0.81 | 0.81 | 0.78 | 0.76 |
+| remove | 1.22 | 0.90 | 0.90 | 0.91 | 0.92 | 0.85 |
+
+`RowView` (60 rounds): create 6.30, 6.54, 5.80 for base, `l13`, `l13i`; update 1.79, 1.29, 1.35;
+swap 1.81, 0.91, 0.85. Cold first runs gain more (`steps.mjs` cold create 32.9 ms base, 27.5 ms
+`l4`). The cloud jfb run (`results/jfb-cloud-1.*`, one run) shows the same shape in script time:
+swap 27.3, 15.5 and 11.2 ms for base, `l13`, `l13i`; create within noise.
+
+**Fuel (D5).** Hooks, site constants and no fuel are within noise of each other (create 4.61, 4.68,
+4.72; update 1.11 each). Option A costs nothing measurable here; site constants are not needed for
+speed.
+
+**Direct DOM** (`direct-dom.mjs`, page, 25 reps): cloning the row template and setting its three
+holes for 1k rows is 2.72 ms (append 2.73) against 6.49 ms of op log and `DomSink` replay in the
+interpreted create, about 1.4 ms saved on the Mac (create and append), 1.2 ms on replace.
+
+**Bundle** (spike base page, 412.6 KB minified, 134.4 KB gzipped; by module of the minified
+bundle): session engine 53.0%, evaluator group (evaluate, environment, lifecycle, construct, math,
+color) 22.9%, image reader (image, templates, prelude) 13.6%, `DomSink` 4.6%, value stream 3.5%,
+linker and checks 2.0%, app 0.5%. Evaluator, reader and checks are 38.5%, under D9's 40%, and less
+in practice because environment, math and color stay. The hand-written module is 7.9 KB minified
+for `app.nx` and 4.2 KB for the row builder; spike pages are 2.0 KB gzipped above `nx-sink` because
+the hooks import all internals.
+
+**Projection to the owner's Mac** (from the 2026-12-15 baseline). Create, replace and append save
+the Node warm-least delta times 0.44 (Mac over cloud for `steps.mjs` create); create 10k ten times
+create's; update, swap, remove and select apply the Node ratio to the Mac script; clear saves
+nothing. Ratios are total to Solid / to React:
+
+| variant | create | replace | append | update | swap | create 10k | 7-row geomean / Solid | 9-row / Solid |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| base (`nx-sink`) | 1.19 / 1.06 | 1.25 / 1.01 | 1.14 / 1.05 | 0.67 / 1.20 | 0.78 / 0.24 | 1.16 / 0.75 | 1.175 | 1.055 |
+| levels 1-3 (`l13`) | 1.18 / 1.05 | 1.25 / 1.00 | 1.14 / 1.04 | 0.60 / 1.07 | 0.63 / 0.19 | 1.15 / 0.75 | 1.164 | 1.010 |
+| levels 1-3, inline records (`l13i`) | 1.17 / 1.05 | 1.24 / 1.00 | 1.13 / 1.04 | 0.61 / 1.08 | 0.61 / 0.19 | 1.14 / 0.74 | 1.159 | 1.005 |
+| + level 4 (`l4`) | 1.16 / 1.04 | 1.23 / 0.99 | 1.12 / 1.03 | 0.60 / 1.06 | 0.61 / 0.19 | 1.13 / 0.74 | 1.153 | 0.999 |
+| + direct DOM | 1.08 / 0.97 | 1.17 / 0.94 | 1.05 / 0.96 | 0.60 / 1.06 | 0.61 / 0.19 | 1.05 / 0.68 | 1.110 | 0.969 |
+
+Create 1k saves 0.13 ms (`l13`), 0.26 ms (`l13i`), 0.42 ms (`l4`) and 1.81 ms (direct DOM).
+
+**Go or no-go (D13).** No-go for levels 1 to 3 on jfb: they project create 1k 0.26 ms faster at
+best (go needs 1.0 ms) and the seven-row geomean at 1.16x (go needs 1.12x). Level 4 adds 0.16 ms
+(it needs 0.7 ms): not built. Gate 1 (1.10x on create, replace and append) misses for every
+variant but direct DOM, which still misses replace (1.17x). The gain is real on handler-heavy rows
+(update 0.78x, swap 0.46x, remove 0.75x of base script), which is the ReachMe argument of D13's
+second choice, but jfb's gate rows are engine and `DomSink` work.
+
+**Where this ends up.** Best case to Solid: about 1.16x on create and 1.15x geomean with every
+compiled level; about 1.08x create, 1.17x replace, 1.05x append and 1.11x geomean with direct DOM
+on top. What remains after that is the engine's own build (about 2.6 ms of create's 5.52 ms on the
+Mac: row records, place, emit, adopt), replace's removal half, and clear (1.32x), which no variant
+touches.
+
+**The Mac run.** One session, nothing else running, from the repository root on this branch:
+
+```bash
+pnpm install && pnpm -r build
+node packages/web/bench/jfb/spike-compiled/build.mjs
+cd packages/web
+node scripts/bench-jfb.mjs --runs 3 \
+  --apps react,solid,nx-sink,nx-spike-base,nx-spike-l13,nx-spike-l13i,nx-spike-l4,nx-sink-rowview,nx-spike-l13i-rowview \
+  --out bench/jfb/spike-compiled/results/mac-2026-12-15.json \
+  --markdown bench/jfb/spike-compiled/results/mac-2026-12-15.md
+node --expose-gc bench/jfb/spike-compiled/ab-node.mjs --variants base,l13,l13i,l4 --app inline \
+  --rounds 80 --json bench/jfb/spike-compiled/results/mac-ab-node-inline.json
+```
+
+Read the spike columns' totals against `nx-spike-base` (the hooks' own cost) and Solid.
