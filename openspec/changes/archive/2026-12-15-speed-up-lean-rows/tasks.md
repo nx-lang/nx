@@ -121,9 +121,9 @@
 
 ## 8. Sync and archive
 
-- [ ] 8.1 Write *As built* in `design.md`: each item's profile, what was built, deviations,
+- [x] 8.1 Write *As built* in `design.md`: each item's profile, what was built, deviations,
       before and after numbers, and the gate result. For each conditional item (3.5's candidates,
       4.3, 4.4) say whether it was built, with the measurement against its bar.
       *So far: 3.5 built, then taken out (part 6); 4.3 dropped; 4.4 kept (part 4).*
-- [ ] 8.2 Sync the delta spec into `openspec/specs/typescript-ir-runtime/spec.md`.
-- [ ] 8.3 Archive the change once the owner accepts the result.
+- [x] 8.2 Sync the delta spec into `openspec/specs/typescript-ir-runtime/spec.md`.
+- [x] 8.3 Archive the change once the owner accepts the result.

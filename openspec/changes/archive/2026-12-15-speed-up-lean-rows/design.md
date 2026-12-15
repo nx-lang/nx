@@ -910,3 +910,11 @@ decision is the owner's.** The recommendation is to accept the result without an
 heap miss is compiled code, not the session's storage, and the script time a round would take off
 create is mostly eaten by the GC and other work, as this round's was.
 Tasks 8.x (*As built* complete, sync, archive) wait for that decision.
+
+### Part 8: the owner's decision
+
+On 2026-12-15 the owner accepted the result without another profile-guided round (task 7.3, D1's
+stop rule): gate 1 create (1.06x React) and gate 2 create (1.09x), replace (1.06x) and heap
+(about 1.12x without compiled code) stay missed. What is left on create and the heap is the prop's
+own computation and cells per `RowView` row and V8's handling of level code under the forced GC;
+merged prop entries or compiled templates (*Later*) are the levers for it.
