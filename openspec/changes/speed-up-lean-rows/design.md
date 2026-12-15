@@ -873,3 +873,40 @@ D3's fallback (open question 6) holds; that stays the owner's call.
 
 The guarded bundle is 644 B gzipped over the base, **380 B under the owner's 1 KB budget** (open
 question 4; part 5 estimated +635); taking 3.5 out saved 598 B gzipped.
+
+### Part 7: the Mac gate (2026-12-15)
+
+The owner ran D6's protocol on the Mac in one session: the gate on the base `c83fd616` and on the
+change `6b1f1b1b`, then `steps.mjs` for both (`packages/web/bench/jfb/results/2026-12-15-mac-steps.md`,
+with `2026-12-15-mac-speed.json` and `2026-12-15-mac-main-baseline.json`). Tasks 7.1 and 7.2.
+
+**The goals (task 7.3).**
+
+| goal | result |
+| --- | --- |
+| Gate 1: `nx-sink` append 1k at or under 1.08x React | **Pass**: 1.05x (1.10x on 2026-12-14) |
+| Gate 1: `steps.mjs` inline append 1k, warm least, at least 0.25 ms under the base | **Pass**: 2.40 against 2.66 ms, -0.26 ms |
+| Gate 1 target (reported, not a goal): create, replace, append at or under 1.05x React | create 1.06x, a miss; replace 1.01x and append 1.05x meet it |
+| Gate 2: `RowView` within 5% of `nx-sink` on every row and the heap | **Miss** on create 1.09x, replace 1.06x and the heap 1.11x; create 10k (1.051x) and append (1.046x) pass as printed, narrowly |
+| Gate 4: no row, nor the heap, more than 3% slower than the base | **Pass**: the worst is 1.020x (`nx-sink` remove) |
+
+**The heap.** Heap snapshots by shape after 1k rows hold the same per-row objects on the base and
+on the change: no object the session keeps per row differs between them. The browser heap's
+difference is V8's compiled code: the `RowView` page holds about 49 KB more of it on the change,
+optimized code for `aliasesOf`, `buildPosition` and a scope lookup. That is what gate 2's and gate 4's heap ratios saw, and why D6 now has a heap without
+compiled code (D6's addendum). In `steps.mjs` one heap reading is two-moded on the Mac, about 1.63
+or 2.15 MB for `RowView` in either build, so the `RowView` / inline heap ratio's move from 1.22x to
+1.28x is noise: one reading of each build fell in a different mode. `steps.mjs` now reports the
+median of five readings.
+
+**Create.** `RowView` create's script time in the gate run fell from 7.92 to 7.53 ms, but the GC
+and other work took most of that back: the row is only 0.31 ms faster than the base, so gate 2's
+create ratio barely moved (1.10x to 1.09x).
+
+**The stop rule (D1).** Goal 1's append goals pass and gate 4 passes; gate 2 misses on create,
+replace and the heap, the heap as the design foresaw once 3.5 was taken out (open question 7), and
+by a measure that counts compiled code. D1 allows one profile-guided round on a miss. **The
+decision is the owner's.** The recommendation is to accept the result without another round: the
+heap miss is compiled code, not the session's storage, and the script time a round would take off
+create is mostly eaten by the GC and other work, as this round's was.
+Tasks 8.x (*As built* complete, sync, archive) wait for that decision.

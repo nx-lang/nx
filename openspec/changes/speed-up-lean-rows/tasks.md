@@ -110,11 +110,14 @@
 
 ## 7. Mac gate (design D6)
 
-- [ ] 7.1 Ask the owner for the go-ahead to run the gate on the Mac.
-- [ ] 7.2 Run D6's protocol: the gate on the base and on the change, then `steps.mjs` for both,
+- [x] 7.1 Ask the owner for the go-ahead to run the gate on the Mac.
+- [x] 7.2 Run D6's protocol: the gate on the base and on the change, then `steps.mjs` for both,
       in one session. Commit the JSON and the steps report under `packages/web/bench/jfb/results/`.
-- [ ] 7.3 Judge the goals by the numbers in *Goals*. On a miss, one profile-guided round (D1's stop rule), then the gate again
+- [x] 7.3 Judge the goals by the numbers in *Goals*. On a miss, one profile-guided round (D1's stop rule), then the gate again
       with the owner's go-ahead. A miss after that goes to the owner in writing in *As built*.
+      *Judged in As built, part 7: gate 1's append goals and gate 4 pass, gate 2 misses on create,
+      replace and the heap. The stop rule's further round is the owner's to decide; the
+      recommendation is to accept the result without another round.*
 
 ## 8. Sync and archive
 
