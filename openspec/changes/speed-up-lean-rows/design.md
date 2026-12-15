@@ -567,3 +567,83 @@ On the Mac, at about a third of these times, the inline append gain would be abo
 short of the 0.25 ms goal (open question 5). That is judged in the gate session (task 7.3); what is
 left of the append's extra cost over a create is the dispatch's `make` over 2,000 rows and the loop's
 evaluation of the old keys in `runFor`, both outside D2.
+
+### Part 3: stable shapes, and fewer objects per level
+
+**Built, in the order of part 1's list.**
+
+1. **The reserved slot made with its first level (task 3.1).** `Live.insertReserved` makes the
+   first `LevelW` (cells and computations from 0) and inserts the reserved slot as one literal with
+   `levels` a member, set to it; `newComponent` calls it to start a chain and `addLevel` only for a
+   later level. No slot gains a member after it is made.
+2. **`cloneSlot` per kind and `cloneLevel` (task 3.2): not built.** Part 1's list does not support
+   it: keeping a clone of every kind alive changed no count on create or replace, and on append
+   (where old rows are copied) keeping clones alive left 49 to 54 marks against 48 to 54. The
+   spreads stay.
+3. **A frozen marker for `held` or `made` (task 3.3): not built.** No deopt names either field; no
+   reader was changed. `levels` keeps `undefined` for a slot with no levels.
+
+**The trace again (task 3.4).** Marks "weak objects" at the forced GC in Node (`gcdeopt.mjs`, five
+runs each, sorted), and the measured step's time after the GC, `RowView`:
+
+| build | create, marks | replace, marks | append, marks | create / replace / append, ms (median) |
+| --- | --- | --- | --- | --- |
+| base | 6, 39, 43, 44, 48 | 31, 31, 31, 32, 33 | 48, 49, 50, 51, 54 | 37.8 / 46.5 / 62.2 |
+| 3.1 | 3, 3, 4, 16, 38 | 13, 13, 14, 14, 14 | 47, 47, 48, 49, 50 | 25.0 / 37.1 / 60.4 |
+| 3.1 and 3.5 (as committed) | 38, 39, 40, 42, 43 | 12, 14, 15, 15, 17 | 53, 53, 54, 56, 57 | 38.9 / 38.6 / 63.3 |
+| 3.1 and 3.5, one `LevelW` kept alive (diagnostic only) | 3, 15, 16 | | 22, 22, 23 | 26.9 / - / 47.3 |
+
+Inline is unchanged (create 2 to 16, replace 0 to 11, append 19 to 20). In Chromium, the readable
+page's marks at the GC moved from 0, 47, 44 to 18, 17, 49 on create and from 29, 22, 16 to 20, 20,
+20 on replace with 3.1; the page's engine time for the 6th create is too noisy here to tell the
+builds apart (medians of seven pages: base 32.2 ms, 3.1 38.9, 3.1 and 3.5 32.1 on create; 38.0,
+30.1 and 28.4 on replace).
+
+So 3.1 does what part 1 predicted on create and replace. What is left is the map of `LevelW`
+itself: it is a class instance's map, reached from the constructor's initial map through
+transitions that hold it weakly, and once `clear` drops the last level nothing keeps it. Append
+already showed it with 3.1 alone (keeping one `LevelW` alive took its marks from 48 to 21), and 3.5
+puts more of the level path on that map (`partProp`, `partPlain`, `setPartPlain` and the getters
+read its fields), so create's marks come back. Keeping one `LevelW` alive is D3's fallback, which
+needs the owner's yes (open question 6): **not built; it is the owner's call**, with the numbers
+above (create back to about 3.1's, append from 63 to 47 ms in this harness). Without it, 3.5 trades
+part of 3.1's create gain under the forced GC for its heap.
+
+**Fewer objects per level (task 3.5): the second candidate built and kept.** Part 1's budget put
+only "no list for a level of up to two props" over the 100 B bar; it was built first, and the
+others were not (each at most 56 B). A `LevelW` holds its prop cells, plain entries and alias refs
+as six fields (`cell0`, `cell1`, `plain0`, `plain1`, `alias0`, `alias1`) with their counts in one
+number (`counts`, two bits each), or in `wide` (three lists) once any list has more than two. The
+`props`, `plain` and `aliases` members of the part are getters and setters: a getter of the field
+form makes a new list (so the cold readers, the census, the dump, identity, reload, keep working
+unchanged) and a setter stores into the fields. The hot readers and the two writers of one plain
+entry go through `partProp`, `partPropCount`, `partPlain`, `partPlainCount`, `partAlias`,
+`partAliasCount` and `setPartPlain` (`live.ts`), which read the fields of a level and the lists of a
+component instance: `#cellW`, `levelCellIndex`'s cell, `compOf`, `#setComp`, `heldCompAt`,
+`levelComps`, `propRef`, `propRunsToSame`, the level rerun count and the forgetting of a dropped
+slot's levels (`flush.ts`), the body scope's prop count (`lean.ts`), `walkScopes` (`engine.ts`),
+`propValue`, `setEmits` and `runProp`'s write (`place.ts`). `cloneLevel` copies the fields
+(`LevelW.copy`). No cell or computation number changed; the census, identity and reload goldens
+pass unchanged.
+
+Its measurement against the bar: the heap snapshot by shape after three creates of 1k rows went
+from 11,809 to 11,662 KB (-147 B a row; `LevelW` 120 to 164 B, three lists of 64 B gone), and
+`steps.mjs` heap after 1k rows from 2,458 to 2,299 KB (-159 B a row, four runs each). Both clear
+100 B. In Chromium, with pointer compression, the saving per row is about half (the lists' words are
+4 bytes there).
+
+**Measured (task 3.6).** `steps.mjs`, four runs of each in turn, warm least, ms, against section 2:
+
+| step | section 2 | section 3 |
+| --- | --- | --- |
+| `RowView` create 1k | 9.41 (9.34 to 9.71) | 9.58 (9.45 to 9.73) |
+| `RowView` replace 1k | 12.48 (12.29 to 12.67) | 12.51 (12.28 to 12.77) |
+| `RowView` append 1k | 10.12 (9.83 to 10.37) | 10.15 (10.08 to 10.32) |
+| `RowView` heap, 1k rows | 2,458 KB | 2,299 KB |
+| inline create, replace, append | 6.98, 9.47, 7.73 | 7.12, 9.40, 7.83 |
+| inline heap | 1,898 KB | 1,910 KB |
+
+`steps.mjs` forces no GC, so 3.1 does not show in it; the first try of 3.5 made the setters rebuild
+all three lists and cost 0.9 ms on `RowView` replace, and the setters now write only their own
+fields. The heap gate needs 6.03 MB on the Mac (243 B a row less than 6.27); 3.5 gives about 150 B in
+Node and less in Chromium, so the heap part of gate 2 may still miss (open question 7).

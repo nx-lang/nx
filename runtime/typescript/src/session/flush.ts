@@ -19,7 +19,7 @@ import { NO_SITE, holeSite, type Site } from "./meter.js";
 import { NX_IR_NONE } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import {
-  creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, type At, type CellRef, type Comp,
+  partPlain, partPlainCount, creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, type At, type CellRef, type Comp,
   type ComponentPart, type Ctx, type Id, type Item, type Placed, type ScopeRef, type Slot,
 } from "./live.js";
 import {
@@ -297,7 +297,7 @@ function propRunsToSame(
   engine: Engine, component: ComponentPart, index: number, cell: CellRef, old: NxCanonicalValue, now: NxCanonicalValue,
 ): boolean {
   const made = component.made;
-  const plain = component.plain[index];
+  const plain = partPlain(component, index);
   if (made === undefined || plain === undefined) {
     return false;
   }
@@ -590,7 +590,8 @@ function rerun(engine: Engine, id: Id): void {
     if (held !== undefined && takeMark(engine, held)) {
       rerunHeld(engine, at);
     }
-    rerunComponent(engine, at, live.level(at)?.plain.length ?? 0);
+    const level = live.level(at);
+    rerunComponent(engine, at, level === undefined ? 0 : partPlainCount(level));
   }
   live.runningLevel = -1;
   // An own part none of whose computations is marked has nothing to run: a level's write that
@@ -1642,9 +1643,11 @@ export function dropSlot(engine: Engine, id: Id, top: boolean): void {
     const level = levelAt(slot, index)!;
     const first = LEVEL + level.comps;
     if (level.held !== undefined) {
-      forgetHeld(engine, compRef(id, first + level.plain.length), level.held.comp);
+      forgetHeld(engine, compRef(id, first + partPlainCount(level)), level.held.comp);
     }
-    level.plain.forEach((plain, index) => forget(engine, compRef(id, first + index), plain.comp));
+    for (let index = 0; index < partPlainCount(level); index += 1) {
+      forget(engine, compRef(id, first + index), partPlain(level, index)!.comp);
+    }
   }
   switch (slot?.kind) {
     case "row":

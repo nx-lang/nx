@@ -15,7 +15,7 @@ import { INEXACT } from "./static-reads.js";
 import { rerunEntry, rerunHeld } from "./lean.js";
 import { NO_SITE, holeSite } from "./meter.js";
 import { NX_IR_NONE } from "../image.js";
-import { creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, } from "./live.js";
+import { partPlain, partPlainCount, creatorAt, CellKind, ENTRY, LEVEL, ROOT, aroundOf, atId, atLevel, atOwn, cellRef, entryOf, environmentOf, isLevel, levelAt, levelCount, sameScope, } from "./live.js";
 import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, leafSite, plainKey, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 /** Sets the engine's hooks a flush answers. */
@@ -252,7 +252,7 @@ function literal(engine, linked, node) {
 /** {@link runsToSame} for computation `index` of a component's template node: a prop's hole whose node is an exact read that gives the value it holds. */
 function propRunsToSame(engine, component, index, cell, old, now) {
     const made = component.made;
-    const plain = component.plain[index];
+    const plain = partPlain(component, index);
     if (made === undefined || plain === undefined) {
         return false;
     }
@@ -538,7 +538,8 @@ function rerun(engine, id) {
         if (held !== undefined && takeMark(engine, held)) {
             rerunHeld(engine, at);
         }
-        rerunComponent(engine, at, live.level(at)?.plain.length ?? 0);
+        const level = live.level(at);
+        rerunComponent(engine, at, level === undefined ? 0 : partPlainCount(level));
     }
     live.runningLevel = -1;
     // An own part none of whose computations is marked has nothing to run: a level's write that
@@ -1568,9 +1569,11 @@ export function dropSlot(engine, id, top) {
         const level = levelAt(slot, index);
         const first = LEVEL + level.comps;
         if (level.held !== undefined) {
-            forgetHeld(engine, compRef(id, first + level.plain.length), level.held.comp);
+            forgetHeld(engine, compRef(id, first + partPlainCount(level)), level.held.comp);
         }
-        level.plain.forEach((plain, index) => forget(engine, compRef(id, first + index), plain.comp));
+        for (let index = 0; index < partPlainCount(level); index += 1) {
+            forget(engine, compRef(id, first + index), partPlain(level, index).comp);
+        }
     }
     switch (slot?.kind) {
         case "row":

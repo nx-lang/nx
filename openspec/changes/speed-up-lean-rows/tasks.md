@@ -50,20 +50,20 @@
 
 ## 3. Stable shapes, and conditionally fewer objects per level (design D3)
 
-- [ ] 3.1 The reserved slot made with `levels` in its literal, set to its first level; no field
+- [x] 3.1 The reserved slot made with `levels` in its literal, set to its first level; no field
       added after it is made. 3.1 to 3.3 are built in the order of 1.3's list, and one that the
       list does not support is reported and not built.
-- [ ] 3.2 `cloneSlot` per kind, writing the kind's fields in order, no spread; `cloneLevel` with
+- [x] 3.2 `cloneSlot` per kind, writing the kind's fields in order, no spread; `cloneLevel` with
       `carried` set only in the constructor.
-- [ ] 3.3 A shared frozen marker for `held` or `made` only where 1.3's trace names the field; list
+- [x] 3.3 A shared frozen marker for `held` or `made` only where 1.3's trace names the field; list
       every reader changed in *As built*. `levels` keeps `undefined` for a slot with no levels.
-- [ ] 3.4 Re-run 1.3's trace. Record the deopt counts before and after. Use the fallback of D3 only
+- [x] 3.4 Re-run 1.3's trace. Record the deopt counts before and after. Use the fallback of D3 only
       with the owner's yes (open question 6).
-- [ ] 3.5 Conditional: fewer objects per level, by 1.4's budget: the candidates of D3's table,
+- [x] 3.5 Conditional: fewer objects per level, by 1.4's budget: the candidates of D3's table,
       largest first. No cell or computation number changes. `pnpm test` green after each. Measure
       each by a heap snapshot by shape and `steps.mjs` heap; keep it only if it saves at least 100 B
       a `RowView` row, and otherwise take it out and record it and its measurement in *As built*.
-- [ ] 3.6 Measure: heap snapshot by shape, `steps.mjs` heap and create, before and after.
+- [x] 3.6 Measure: heap snapshot by shape, `steps.mjs` heap and create, before and after.
 
 ## 4. Lighter per-placement work (design D4)
 

@@ -495,16 +495,29 @@ export declare const BODY: ScopeRef;
  * its `held` is the record of the position that holds it, with no fragment.
  */
 declare class LevelW implements ComponentPartW {
+    #private;
     /** The generation of the tree that may write the level in place. */
     generation: number;
     /** The computations whose environment takes entries from the level. */
     watchers: RefsW;
     made: Made | undefined;
     readonly info: LevelInfo;
-    props: Cell[];
+    /**
+     * How many prop cells, plain entries and alias refs the level holds, two bits each (props, then
+     * plain, then aliases), when each list has at most two and they are the fields below; `WIDE` when
+     * they are the lists of {@link wide} (speed-up-lean-rows D3: a level of up to two props holds no
+     * list). Read through {@link props}, {@link plain} and {@link aliases}, or, on a hot path, through
+     * {@link partProp}, {@link partPlain}, {@link partPlainCount} and {@link partAlias}.
+     */
+    counts: number;
+    cell0: Cell | undefined;
+    cell1: Cell | undefined;
+    plain0: Plain | undefined;
+    plain1: Plain | undefined;
+    alias0: CellRef | undefined;
+    alias1: CellRef | undefined;
+    wide: WideLevel | undefined;
     emits: (NxCanonicalValue | undefined)[];
-    plain: Plain[];
-    aliases: readonly (CellRef | undefined)[];
     held: Held | undefined;
     /** The `$env` entries of a construction whose props are evaluated whole (`setProps`); none for most. */
     carried: readonly NxCanonicalValue[];
@@ -513,6 +526,16 @@ declare class LevelW implements ComponentPartW {
     /** Its first computation, counted from {@link LEVEL}. */
     readonly comps: number;
     constructor(generation: number, watchers: RefsW, made: Made | undefined, info: LevelInfo, props: Cell[], emits: (NxCanonicalValue | undefined)[], plain: Plain[], aliases: readonly (CellRef | undefined)[], held: Held | undefined, cells: number, comps: number, carried?: readonly NxCanonicalValue[]);
+    /** The prop cells, as a list: a new one for a level that holds them as fields, so a write to it is lost (write through the setter). */
+    get props(): Cell[];
+    set props(props: Cell[]);
+    /** The plain entries, as a list, as {@link props} gives its cells; one is written through {@link setPartPlain}. */
+    get plain(): Plain[];
+    set plain(plain: Plain[]);
+    get aliases(): readonly (CellRef | undefined)[];
+    set aliases(aliases: readonly (CellRef | undefined)[]);
+    /** A copy that shares nothing a write changes in place: each cell and plain entry list copied. */
+    copy(generation: number): LevelW;
     get linked(): LinkedModule;
     get module(): number;
     get declaration(): PreparedDeclaration;
@@ -521,6 +544,26 @@ declare class LevelW implements ComponentPartW {
     /** How many level cells it may use: its captures, then one for each prop its component declares. */
     get cellCount(): number;
 }
+/** The lists of a level that holds more than two of one (`LevelW.wide`). */
+interface WideLevel {
+    readonly props: Cell[];
+    readonly plain: Plain[];
+    readonly aliases: readonly (CellRef | undefined)[];
+}
+/** Prop cell `index` of a component instance or a level, with no list made for a level. */
+export declare function partProp(part: ComponentPart, index: number): Cell | undefined;
+/** How many prop cells a component instance or a level holds, with no list made for a level. */
+export declare function partPropCount(part: ComponentPart): number;
+/** How many plain entries a component instance or a level holds, with no list made for a level. */
+export declare function partPlainCount(part: ComponentPart): number;
+/** Plain entry `index` of a component instance or a level, with no list made for a level. */
+export declare function partPlain(part: ComponentPart, index: number): Plain | undefined;
+/** How many alias refs a component instance or a level holds, with no list made for a level. */
+export declare function partAliasCount(part: ComponentPart): number;
+/** Alias ref `index` of a component instance or a level, with no list made for a level. */
+export declare function partAlias(part: ComponentPart, index: number): CellRef | undefined;
+/** Writes plain entry `index`, one the part holds, of a writable component instance or level. */
+export declare function setPartPlain(part: WritablePart, index: number, plain: Plain): void;
 /** The value entry of stream hole `hole` of an instance, by its index among the entries. */
 export declare function entryOf(instance: {
     readonly holes: readonly Id[];
@@ -696,6 +739,15 @@ export declare class Live implements MarkedTree {
      * `id`, after its other levels: its cells and computations are numbered after theirs.
      */
     addLevel(id: Id, made: Made, info: LevelInfo): At;
+    /**
+     * Inserts under `owner` the reserved slot a chain of levels starts on (D10), with its first level,
+     * for `made`, already in it: the slot is made in its final shape, `levels` a member of its literal,
+     * so that it gains no member later (speed-up-lean-rows D3: the shape it would change to is held
+     * by no object once the slot's own part is built into it, and a full collection that keeps no
+     * maps clears it from the code that embeds it). The first level's cells and computations start at
+     * 0, so it needs nothing of the slot.
+     */
+    insertReserved(owner: Id, made: Made, info: LevelInfo): At;
     /** Removes a slot, and returns what it held. Its id is free at once, with a new generation. */
     remove(id: Id): Slot | undefined;
     /** Gives the `count` node ids from `base` to `instance`, or to none. */

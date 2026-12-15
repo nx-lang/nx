@@ -35,7 +35,7 @@ import {
 } from "./derive.js";
 import type { SOp } from "./commit.js";
 import {
-  BODY, CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, atId, atOf, atOwn, cellRef, environmentOf, environmentUnder, isLevel, levelAt, levelCount, sameScope, scopeAt, type At, type Cell, type CellRef,
+  partProp, partPropCount, partAlias, BODY, CellKind, LEVEL, Live, OWN as OWN_LEVEL, aroundOf, atId, atOf, atOwn, cellRef, environmentOf, environmentUnder, isLevel, levelAt, levelCount, sameScope, scopeAt, type At, type Cell, type CellRef,
   type Comp, type FieldRef, type Held, type Id, type LevelInfo, type Placed, type ScopeRef,
 } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
@@ -2599,14 +2599,13 @@ function walkScopes(live: Live, scope: ScopeRef, need?: readonly number[]): numb
       }
       const made = level.made;
       if (at.body) {
-        const props = level.props;
-        const aliases = level.aliases;
         // The level cells of its props follow its captures.
         const first = level.cells + (made === undefined ? 0 : made.captures.length);
-        for (let index = 0; index < props.length; index += 1) {
-          const source = aliases.length === 0 ? undefined : aliases[index];
+        const count = partPropCount(level);
+        for (let index = 0; index < count; index += 1) {
+          const source = partAlias(level, index);
           if (source === undefined) {
-            length = bind(index, props[index]!, cellRef(CellKind.level, id, first + index), under, length);
+            length = bind(index, partProp(level, index)!, cellRef(CellKind.level, id, first + index), under, length);
           } else {
             length = bind(index, live.cell(source) ?? internal("An alias's cell is gone."), source, under, length);
           }

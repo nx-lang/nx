@@ -592,13 +592,25 @@ class LevelW implements ComponentPartW {
   watchers: RefsW;
   made: Made | undefined;
   readonly info: LevelInfo;
-  props: Cell[];
+  /**
+   * How many prop cells, plain entries and alias refs the level holds, two bits each (props, then
+   * plain, then aliases), when each list has at most two and they are the fields below; `WIDE` when
+   * they are the lists of {@link wide} (speed-up-lean-rows D3: a level of up to two props holds no
+   * list). Read through {@link props}, {@link plain} and {@link aliases}, or, on a hot path, through
+   * {@link partProp}, {@link partPlain}, {@link partPlainCount} and {@link partAlias}.
+   */
+  counts: number;
+  cell0: Cell | undefined;
+  cell1: Cell | undefined;
+  plain0: Plain | undefined;
+  plain1: Plain | undefined;
+  alias0: CellRef | undefined;
+  alias1: CellRef | undefined;
+  wide: WideLevel | undefined;
   emits: (NxCanonicalValue | undefined)[];
-  plain: Plain[];
-  aliases: readonly (CellRef | undefined)[];
   held: Held | undefined;
   /** The `$env` entries of a construction whose props are evaluated whole (`setProps`); none for most. */
-  carried: readonly NxCanonicalValue[] = NO_CARRIED;
+  carried: readonly NxCanonicalValue[];
   /** Its first number among the slot's level cells: its captures, then one for each prop its component declares. */
   readonly cells: number;
   /** Its first computation, counted from {@link LEVEL}. */
@@ -609,18 +621,118 @@ class LevelW implements ComponentPartW {
     plain: Plain[], aliases: readonly (CellRef | undefined)[], held: Held | undefined, cells: number, comps: number,
     carried: readonly NxCanonicalValue[] = NO_CARRIED,
   ) {
-    this.carried = carried;
     this.generation = generation;
     this.watchers = watchers;
     this.made = made;
     this.info = info;
-    this.props = props;
+    this.counts = 0;
+    this.cell0 = undefined;
+    this.cell1 = undefined;
+    this.plain0 = undefined;
+    this.plain1 = undefined;
+    this.alias0 = undefined;
+    this.alias1 = undefined;
+    this.wide = undefined;
     this.emits = emits;
-    this.plain = plain;
-    this.aliases = aliases;
     this.held = held;
+    this.carried = carried;
     this.cells = cells;
     this.comps = comps;
+    this.#store(props, plain, aliases);
+  }
+
+  /** Keeps the three lists as fields when each has at most two, and as {@link wide} otherwise or once it is. */
+  #store(props: Cell[], plain: Plain[], aliases: readonly (CellRef | undefined)[]): void {
+    if (this.wide !== undefined || props.length > 2 || plain.length > 2 || aliases.length > 2) {
+      this.counts = WIDE;
+      this.wide = { props, plain, aliases };
+      return;
+    }
+    this.counts = props.length | (plain.length << 2) | (aliases.length << 4);
+    this.cell0 = props[0];
+    this.cell1 = props[1];
+    this.plain0 = plain[0];
+    this.plain1 = plain[1];
+    this.alias0 = aliases[0];
+    this.alias1 = aliases[1];
+  }
+
+  /** The prop cells, as a list: a new one for a level that holds them as fields, so a write to it is lost (write through the setter). */
+  get props(): Cell[] {
+    if (this.wide !== undefined) {
+      return this.wide.props;
+    }
+    const count = this.counts & 3;
+    return count === 0 ? NO_LEVEL_CELLS : count === 1 ? [this.cell0!] : [this.cell0!, this.cell1!];
+  }
+
+  set props(props: Cell[]) {
+    if (this.wide !== undefined || props.length > 2) {
+      this.#store(props, this.plain, this.aliases);
+      return;
+    }
+    this.counts = (this.counts & ~3) | props.length;
+    this.cell0 = props[0];
+    this.cell1 = props[1];
+  }
+
+  /** The plain entries, as a list, as {@link props} gives its cells; one is written through {@link setPartPlain}. */
+  get plain(): Plain[] {
+    if (this.wide !== undefined) {
+      return this.wide.plain;
+    }
+    const count = (this.counts >> 2) & 3;
+    return count === 0 ? NO_LEVEL_PLAIN : count === 1 ? [this.plain0!] : [this.plain0!, this.plain1!];
+  }
+
+  set plain(plain: Plain[]) {
+    if (this.wide !== undefined || plain.length > 2) {
+      this.#store(this.props, plain, this.aliases);
+      return;
+    }
+    this.counts = (this.counts & ~12) | (plain.length << 2);
+    this.plain0 = plain[0];
+    this.plain1 = plain[1];
+  }
+
+  get aliases(): readonly (CellRef | undefined)[] {
+    if (this.wide !== undefined) {
+      return this.wide.aliases;
+    }
+    const count = (this.counts >> 4) & 3;
+    return count === 0 ? NO_LEVEL_ALIASES : count === 1 ? [this.alias0] : [this.alias0, this.alias1];
+  }
+
+  set aliases(aliases: readonly (CellRef | undefined)[]) {
+    if (this.wide !== undefined || aliases.length > 2) {
+      this.#store(this.props, this.plain, aliases);
+      return;
+    }
+    this.counts = (this.counts & ~48) | (aliases.length << 4);
+    this.alias0 = aliases[0];
+    this.alias1 = aliases[1];
+  }
+
+  /** A copy that shares nothing a write changes in place: each cell and plain entry list copied. */
+  copy(generation: number): LevelW {
+    const copy = new LevelW(
+      generation, copyRefs(this.watchers), this.made === undefined ? undefined : cloneMade(this.made), this.info, NO_LEVEL_CELLS,
+      this.emits.slice(), NO_LEVEL_PLAIN, NO_LEVEL_ALIASES, this.held, this.cells, this.comps, this.carried,
+    );
+    const wide = this.wide;
+    if (wide !== undefined) {
+      copy.counts = WIDE;
+      copy.wide = { props: wide.props.map(cloneCell), plain: clonePlain(wide.plain), aliases: wide.aliases };
+    } else {
+      copy.counts = this.counts;
+      copy.cell0 = this.cell0 === undefined ? undefined : cloneCell(this.cell0);
+      copy.cell1 = this.cell1 === undefined ? undefined : cloneCell(this.cell1);
+      copy.plain0 = this.plain0;
+      copy.plain1 = this.plain1;
+      copy.alias0 = this.alias0;
+      copy.alias1 = this.alias1;
+    }
+    return copy;
   }
 
   get linked(): LinkedModule {
@@ -650,8 +762,70 @@ class LevelW implements ComponentPartW {
   }
 }
 
+/** The lists of a level that holds more than two of one (`LevelW.wide`). */
+interface WideLevel {
+  readonly props: Cell[];
+  readonly plain: Plain[];
+  readonly aliases: readonly (CellRef | undefined)[];
+}
+
+/** `LevelW.counts` of a level whose lists are its `wide` ones. */
+const WIDE = -1;
+
+/** Prop cell `index` of a component instance or a level, with no list made for a level. */
+export function partProp(part: ComponentPart, index: number): Cell | undefined {
+  if (part instanceof LevelW && part.wide === undefined) {
+    return index >= (part.counts & 3) ? undefined : index === 0 ? part.cell0 : part.cell1;
+  }
+  return part.props[index];
+}
+
+/** How many prop cells a component instance or a level holds, with no list made for a level. */
+export function partPropCount(part: ComponentPart): number {
+  return part instanceof LevelW && part.wide === undefined ? part.counts & 3 : part.props.length;
+}
+
+/** How many plain entries a component instance or a level holds, with no list made for a level. */
+export function partPlainCount(part: ComponentPart): number {
+  return part instanceof LevelW && part.wide === undefined ? (part.counts >> 2) & 3 : part.plain.length;
+}
+
+/** Plain entry `index` of a component instance or a level, with no list made for a level. */
+export function partPlain(part: ComponentPart, index: number): Plain | undefined {
+  if (part instanceof LevelW && part.wide === undefined) {
+    return index >= ((part.counts >> 2) & 3) ? undefined : index === 0 ? part.plain0 : part.plain1;
+  }
+  return part.plain[index];
+}
+
+/** How many alias refs a component instance or a level holds, with no list made for a level. */
+export function partAliasCount(part: ComponentPart): number {
+  return part instanceof LevelW && part.wide === undefined ? (part.counts >> 4) & 3 : part.aliases.length;
+}
+
+/** Alias ref `index` of a component instance or a level, with no list made for a level. */
+export function partAlias(part: ComponentPart, index: number): CellRef | undefined {
+  if (part instanceof LevelW && part.wide === undefined) {
+    return index >= ((part.counts >> 4) & 3) ? undefined : index === 0 ? part.alias0 : part.alias1;
+  }
+  return part.aliases[index];
+}
+
+/** Writes plain entry `index`, one the part holds, of a writable component instance or level. */
+export function setPartPlain(part: WritablePart, index: number, plain: Plain): void {
+  if (part instanceof LevelW && part.wide === undefined) {
+    if (index === 0) {
+      part.plain0 = plain;
+    } else {
+      part.plain1 = plain;
+    }
+    return;
+  }
+  part.plain[index] = plain;
+}
+
 /** How many computations a level holds: its prop computations, then its held record. */
-const levelComps = (level: LevelSlot): number => level.plain.length + (level.held === undefined ? 0 : 1);
+const levelComps = (level: LevelSlot): number => partPlainCount(level) + (level.held === undefined ? 0 : 1);
 
 
 /** The value entry of stream hole `hole` of an instance, by its index among the entries. */
@@ -807,10 +981,7 @@ function copyOwn(slot: InstanceW | ComponentW, generation: number): void {
 /** A copy of a level that shares nothing a write changes in place with the level it was made from. */
 function cloneLevel(level: LevelW, generation: number): LevelW {
   partCopy();
-  return new LevelW(
-    generation, copyRefs(level.watchers), level.made === undefined ? undefined : cloneMade(level.made), level.info, level.props.map(cloneCell),
-    level.emits.slice(), clonePlain(level.plain), level.aliases, level.held, level.cells, level.comps, level.carried,
-  );
+  return level.copy(generation);
 }
 
 /**
@@ -1164,7 +1335,7 @@ export class Live implements MarkedTree {
   heldCompAt(at: At): CompRef | undefined {
     if (isLevel(at)) {
       const level = this.level(at);
-      return level?.held === undefined ? undefined : compRef(atId(at), LEVEL + level.comps + level.plain.length);
+      return level?.held === undefined ? undefined : compRef(atId(at), LEVEL + level.comps + partPlainCount(level));
     }
     const id = atId(at);
     const slot = this.#slots.get(id);
@@ -1206,7 +1377,7 @@ export class Live implements MarkedTree {
   /** The cell a read of prop `index` of `at` reads: an alias's source, or the prop's own cell. */
   propRef(at: At, index: number): CellRef {
     const component = this.componentAt(at);
-    return component?.aliases[index] ?? this.propCellRef(at, index);
+    return (component === undefined ? undefined : partAlias(component, index)) ?? this.propCellRef(at, index);
   }
 
   /** The cell prop `index` of `at` holds itself, whether or not the prop reads an alias. */
@@ -1438,6 +1609,22 @@ export class Live implements MarkedTree {
     return atLevel(id, count);
   }
 
+  /**
+   * Inserts under `owner` the reserved slot a chain of levels starts on (D10), with its first level,
+   * for `made`, already in it: the slot is made in its final shape, `levels` a member of its literal,
+   * so that it gains no member later (speed-up-lean-rows D3: the shape it would change to is held
+   * by no object once the slot's own part is built into it, and a full collection that keeps no
+   * maps clears it from the code that embeds it). The first level's cells and computations start at
+   * 0, so it needs nothing of the slot.
+   */
+  insertReserved(owner: Id, made: Made, info: LevelInfo): At {
+    const level = new LevelW(this.#generation, NO_REFS, made, info, NO_LEVEL_CELLS, NO_LEVEL_EMITS, NO_LEVEL_PLAIN, NO_LEVEL_ALIASES, undefined, 0, 0);
+    const id = this.insert(owner, {
+      id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS, kind: "reserved", levels: level,
+    });
+    return atLevel(id, 0);
+  }
+
   /** Removes a slot, and returns what it held. Its id is free at once, with a new generation. */
   remove(id: Id): Slot | undefined {
     const slot = this.#slots.get(id);
@@ -1506,7 +1693,7 @@ export class Live implements MarkedTree {
       const level = this.writableLevel(atLevel(id, index));
       const at = n - level.cells;
       const captures = level.made === undefined ? NO_CAPTURES : level.made.captures;
-      return (at < captures.length ? captures[at]![1] : level.props[at - captures.length]) as CellW | undefined;
+      return (at < captures.length ? captures[at]![1] : partProp(level, at - captures.length)) as CellW | undefined;
     }
     if (this.cell(cell) === undefined) {
       return undefined;
@@ -1548,7 +1735,7 @@ export class Live implements MarkedTree {
         return undefined;
       }
       const local = index - LEVEL - level.comps;
-      return local < level.plain.length ? level.plain[local]!.comp : level.held?.comp;
+      return local < partPlainCount(level) ? partPlain(level, local)!.comp : level.held?.comp;
     }
     switch (slot?.kind) {
       case "block":
@@ -1580,10 +1767,10 @@ export class Live implements MarkedTree {
       }
       const level = this.writableLevel(place);
       const local = index - LEVEL - level.comps;
-      const plain = level.plain[local];
+      const plain = partPlain(level, local);
       if (plain !== undefined) {
-        level.plain[local] = { comp, values: plain.values };
-      } else if (local === level.plain.length && level.held !== undefined) {
+        setPartPlain(level, local, { comp, values: plain.values });
+      } else if (local === partPlainCount(level) && level.held !== undefined) {
         const held = level.held;
         level.held = {
           comp, value: held.value, ctx: held.ctx, listed: held.listed, within: held.within, linked: held.linked, declaration: held.declaration,
@@ -2061,7 +2248,7 @@ function levelCellOf(slot: Slot, n: number): Cell | undefined {
   }
   const at = n - level.cells;
   const captures = level.made === undefined ? NO_CAPTURES : level.made.captures;
-  return at < captures.length ? captures[at]![1] : level.props[at - captures.length];
+  return at < captures.length ? captures[at]![1] : partProp(level, at - captures.length);
 }
 
 /** Whether `body`, the body of slot `id`, is what a walk up came from, `below`: a child, and not a level of the slot. */

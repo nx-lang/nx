@@ -21,7 +21,7 @@ import { compRef } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
 import {
   BODY, CellKind, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, cellRef,
-  depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, scopeAt, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
+  depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, partPlain, scopeAt, setPartPlain, type At, type CellRef, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id,
   type FieldRef, type InstanceSlot, type Item, type Made, type Placed, type Plain, type ScopeRef,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
@@ -1364,11 +1364,13 @@ function newComponent(
   let at: At;
   if (fold) {
     const reserved = live.get(owner)?.kind === "reserved";
-    const id = reserved ? owner : live.insert(owner, {
-      id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS,
-      kind: "reserved",
-    });
-    at = live.addLevel(id, made ?? internal("A level has no construction."), engine.statics.levelInfo(linked, declaration, ns));
+    const info = engine.statics.levelInfo(linked, declaration, ns);
+    // A chain starts on a reserved slot made with its first level, so that the slot never gains a
+    // member (speed-up-lean-rows D3); a later level is added to it.
+    at = reserved
+      ? live.addLevel(owner, made ?? internal("A level has no construction."), info)
+      : live.insertReserved(owner, made ?? internal("A level has no construction."), info);
+    const id = atId(at);
     // Every level cell the chain may number is below the cell bound (review RF86).
     if (metered) {
       const level = live.level(at)!;
@@ -1557,7 +1559,7 @@ export function runProp(engine: Engine, id: At, holes: PropHoles, index: number,
   }
   engine.record(compRef(atId(id), live.compBase(id) + index));
   const written = live.writableComponentAt(id);
-  written.plain[index] = { comp: written.plain[index]!.comp, values };
+  setPartPlain(written, index, { comp: partPlain(written, index)!.comp, values });
 }
 
 /** The run of prop hole `index` of component `id`, at `at`, in `scope`. */
@@ -1624,9 +1626,9 @@ export function propValue(engine: Engine, id: At, holes: PropHoles, prop: number
   const parts = holes.props[prop] ?? internal("A component's template node has no such prop.");
   const only = onlyHole(parts);
   if (only !== undefined) {
-    return slot.plain[only]?.values[0] ?? [];
+    return partPlain(slot, only)?.values[0] ?? [];
   }
-  const given = (index: number, at: number): NxCanonicalValue => slot.plain[index]?.values[at] ?? [];
+  const given = (index: number, at: number): NxCanonicalValue => partPlain(slot, index)?.values[at] ?? [];
   const values = parts.parts.map((part) => ("hole" in part ? given(part.hole, 0) : given(holes.holes.length, part.fixed)));
   const component = slot.declaration.kind;
   if (component.tag !== "component") {
@@ -1648,7 +1650,7 @@ export function propValue(engine: Engine, id: At, holes: PropHoles, prop: number
 export function setEmits(engine: Engine, id: At, holes: PropHoles): void {
   const slot = engine.live.writableComponentAt(id);
   slot.emits = holes.emits.length === 0 ? NO_EMITS : holes.emits.map((hole) => {
-    const given = hole === undefined ? undefined : slot.plain[hole]?.values[0];
+    const given = hole === undefined ? undefined : partPlain(slot, hole)?.values[0];
     return given !== undefined && isActionHandler(given) ? given : undefined;
   });
 }
