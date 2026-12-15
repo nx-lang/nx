@@ -576,7 +576,11 @@ evaluation of the old keys in `runFor`, both outside D2.
 1. **The reserved slot made with its first level (task 3.1).** `Live.insertReserved` makes the
    first `LevelW` (cells and computations from 0) and inserts the reserved slot as one literal with
    `levels` a member, set to it; `newComponent` calls it to start a chain and `addLevel` only for a
-   later level. No slot gains a member after it is made.
+   later level. The reserved slot gains no member after it is made. A block slot still can: `newBlock`
+   makes its literal without `levels`, and `Live.buildInto` sets `levels` on it when the block takes
+   the place of a reserved shell (a folded stateless component whose body is a `for`; 292 times over
+   the session scripts, review-codex-impl #8). Giving the block literal `levels` from the start was
+   not built or measured, so the final-shape claim covers reserved slots only.
 2. **`cloneSlot` per kind and `cloneLevel` (task 3.2): not built.** Part 1's list does not support
    it: keeping a clone of every kind alive changed no count on create or replace, and on append
    (where old rows are copied) keeping clones alive left 49 to 54 marks against 48 to 54. The
@@ -602,7 +606,10 @@ builds apart (medians of seven pages: base 32.2 ms, 3.1 38.9, 3.1 and 3.5 32.1 o
 
 So 3.1 does what part 1 predicted on create and replace. (The create half did not hold up on a
 larger sample: part 6 has twenty runs of 3.1 alone with a median of 28.5 marks, in two modes, and
-create after the GC at the base's time, 26.1 against 26.2 ms. The replace half did.) What is left
+create after the GC at 30.5 ms against the base's 26.2 ms. The 26.1 ms of part 6 is the build as
+kept, 3.1 with section 4 and without 3.5, so create after the GC came back to the base's only with
+section 4's lighter placement work in it, and 3.1 alone is not shown to recover it (review-codex-impl
+#9). The replace half did hold.) What is left
 is the map of `LevelW` itself: it is a class instance's map, reached from the constructor's initial map through
 transitions that hold it weakly, and once `clear` drops the last level nothing keeps it. Append
 already showed it with 3.1 alone (keeping one `LevelW` alive took its marks from 48 to 21), and 3.5
