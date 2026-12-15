@@ -1,6 +1,7 @@
 ## 1. Baseline and profile (design D1)
 
-- [x] 1.0 Get the owner's answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
+- [x] 1.0 Get the owner' *Dropped:
+      `depthOf` is 0.010 to 0.022 ms per 1k rows (As built, part 1).*s answers to open questions 1, 2, 4 and 5 (base revision, the no-GC switch,
       the bundle budget, the append numbers) and write them into `design.md`. 1.1, 1.6, 5.4 and 7.3
       use them. *Answered by the owner (Bret, 2026-12-14), accepting the recommendations:* Q1 base
       `c83fd616`; Q2 yes, `--no-forced-gc`, refused with `--gate`, its results marked diagnostic;
@@ -70,20 +71,22 @@
 
 ## 4. Lighter per-placement work (design D4)
 
-- [ ] 4.1 Cache the first level's computation count and the chain-start fold decision per
+- [x] 4.1 Cache the first level's computation count and the chain-start fold decision per
       declaration and node, used only under `FOLD_BOUNDS`; the metered build compares it with the
       computed decision. The `foldBounds` session scripts stay green.
-- [ ] 4.2 Cache the static part of `aliasesOf` per node; make only the cell refs per row.
-- [ ] 4.3 The depth of a loop's rows walked once per build of the loop and carried to the
+- [x] 4.2 Cache the static part of `aliasesOf` per node; make only the cell refs per row.
+- [x] 4.3 The depth of a loop's rows walked once per build of the loop and carried to the
       placements under its rows, if 1.5 shows `depthOf` at 0.05 ms per 1k rows or more; the
-      metered build checks it against `depthOf` at every placement.
-- [ ] 4.4 Conditional: the exact prop's record written directly; the metered shortcut check compares
+      metered build checks it against `depthOf` at every placement. *Dropped: `depthOf` is 0.010 to
+      0.022 ms per 1k rows (As built, part 1).*
+- [x] 4.4 Conditional: the exact prop's record written directly; the metered shortcut check compares
       the record, the mark and the links with `engine.record`'s. Keep it only if `steps.mjs`
       `RowView` create, warm least, is at least 0.2 ms per 1k rows faster; otherwise take it out
-      and record it and its measurement in *As built*.
-- [ ] 4.5 Pass down what the `start`, `holdBody`, `placeBody` and `instantiateAt` wrappers look up
+      and record it and its measurement in *As built*. *Kept: about 0.20 to 0.25 ms (As built,
+      part 4).*
+- [x] 4.5 Pass down what the `start`, `holdBody`, `placeBody` and `instantiateAt` wrappers look up
       again, as 1.5 names.
-- [ ] 4.6 Measure: `steps.mjs` `RowView` create, replace and append, before and after.
+- [x] 4.6 Measure: `steps.mjs` `RowView` create, replace and append, before and after.
 
 ## 5. Conformance and stress
 
