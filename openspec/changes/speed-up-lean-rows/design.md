@@ -696,3 +696,63 @@ This set was noisier than the others (inline, which none of section 4 touches, m
 `RowView`); the six balanced runs of 4.4 above are the better measure of it. 4.1, 4.2 and 4.5 are
 within the noise on their own, as part 1's profile predicted (`folds` 0.07 ms, `aliasesOf` 0.10 to
 0.17 ms per 1k rows profiled).
+
+### Part 5: conformance, stress and size
+
+**Tests (task 5.1).** `pnpm test` in `runtime/typescript`: green, every session script (208 of 208,
+5,466 steps on three runs), identity comparison (4,046), render-once record and API check byte for
+byte with Rust's goldens, and the new `session-append.test.mjs` (9 of 9). No golden was written
+again and no census moved. `pnpm test` in `packages/web`: 51 of 51, and 4 of 6 in the browser
+tests with 2 skipped for want of playwright's own Chromium; with `CHROME=/opt/pw-browsers/chromium`
+all 6 pass.
+
+**The Rust stress emit (task 5.2).** `NX_SESSION_STRESS_EMIT=/tmp/stress1 cargo test --release -p
+nx-ir-runtime --features metered --test session_stress` (the default four seeds of 40 steps) passes
+and writes 804 scripts; `session-stress.test.mjs` replays all 804 (123,636 steps on three runs,
+2,666 failing steps compared as such), all equal. `session-shortcuts.test.mjs` over a quarter of
+them passes: 201 scripts, 18,965 held fragments and 4,510 exact props compared with the run, 4,510
+exact props' records written directly and held to `Engine.record`'s, and 36 appended reruns onto
+held rows in the stress replay (45 in the session scripts), each held to `planRows`.
+
+**A longer stress run (task 5.3).** Six seeds of 60 steps from base seed 9001 (release, metered):
+Rust passes in 87 s and writes 1,206 scripts; the TypeScript replay passes 1,206 of 1,206 (285,426
+steps on three runs).
+
+**Bundle size (task 5.4).** Minified, then gzipped at level 9, bytes:
+
+| bundle | base | change | delta |
+| --- | --- | --- | --- |
+| guarded session `dist/src/session/index.js` | 207,119 / 66,433 | 211,439 / 67,675 | +4,320 / **+1,242** |
+| metered session `dist/src/session/metered.js` | 228,852 / 73,614 | 234,430 / 75,451 | +5,578 / +1,837 |
+| jfb `nx-sink` page (esbuild production) | 403,807 / 131,713 | 408,136 / 132,878 | +4,329 / +1,165 |
+
+The guarded bundle grew 1,242 B gzipped, **218 B over the owner's 1 KB budget** (open question 4):
+reported to the owner. By section, gzipped: D2 +226, 3.1 +41, 3.5 +607 (the level's fields, its
+getters and setters and the `part*` accessors), 4.1, 4.2 and 4.5 +210, 4.4 +158. Taking out 4.4
+(at its bar) or folding the `part*` accessors would bring it under.
+
+**Before and after, the whole change.** `steps.mjs`, four runs of each in turn, warm least, ms (this
+set ran on a faster moment of the container than the earlier parts: compare within the table):
+
+| step | inline base | inline change | `RowView` base | `RowView` change |
+| --- | --- | --- | --- | --- |
+| create 1k | 5.13 | 5.11 | 6.79 | 6.50 (-4%) |
+| replace 1k | 6.97 | 6.96 | 9.23 | 8.78 (-5%) |
+| append 1k | 6.07 | 5.60 (-8%) | 7.84 | 6.96 (-11%) |
+| create 10k | 66.83 | 63.29 | 89.09 | 82.75 (-7%) |
+| heap, 1k rows | 2,052 KB | 1,954 KB | 2,518 KB | 2,291 KB (-9%) |
+
+`RowView` over inline goes from 1.32 to 1.27 on create, 1.32 to 1.26 on replace, 1.29 to 1.24 on
+append and 1.23 to 1.17 on the heap in Node, where no GC is forced; the gate's forced GC is what
+3.1 and the fallback of part 3 are about, and only the Mac gate (section 7) says where the ratios
+land. The inline append's -0.47 ms here is about -0.16 ms at the Mac's speed, short of the 0.25 ms
+goal; that is judged in the gate session.
+
+**Left for the owner.**
+
+- D3's fallback (one `LevelW` kept alive): not built without the owner's yes (open question 6);
+  part 3 measures what it would give.
+- The guarded bundle is 218 B gzipped over the 1 KB budget.
+- `rowprop` select (out of scope, *Later*): cold least 21.9 and 22.1 ms on the base against 24.2
+  and 23.8 on the change (about +9%), warm within the noise (4.34 and 4.66 against 4.40 and 4.88).
+  The level accessors' new branch (3.5) is the likely cause; it is not a gate row.

@@ -90,14 +90,14 @@
 
 ## 5. Conformance and stress
 
-- [ ] 5.1 `pnpm test` in `runtime/typescript` and `packages/web`: every session script, identity
+- [x] 5.1 `pnpm test` in `runtime/typescript` and `packages/web`: every session script, identity
       comparison, render-once record and API check, byte for byte with Rust's goldens. No golden is
       written again; the census is unchanged.
-- [ ] 5.2 Replay the Rust stress emit (`NX_SESSION_STRESS_EMIT`, then `NX_SESSION_STRESS_DIR`),
+- [x] 5.2 Replay the Rust stress emit (`NX_SESSION_STRESS_EMIT`, then `NX_SESSION_STRESS_DIR`),
       and `session-shortcuts` over a quarter of it.
-- [ ] 5.3 A longer stress run (several seeds, as part 13 of `add-lean-live-tree`) replayed in
+- [x] 5.3 A longer stress run (several seeds, as part 13 of `add-lean-live-tree`) replayed in
       TypeScript.
-- [ ] 5.4 Bundle size of the guarded and metered session bundles, before and after (open question 4).
+- [x] 5.4 Bundle size of the guarded and metered session bundles, before and after (open question 4).
 
 ## 6. Review loop
 
