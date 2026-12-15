@@ -220,3 +220,82 @@ and the first is used only under `FOLD_BOUNDS`.
 - Four findings, one Medium (how *As built* states 3.5's cost) and three Low.
 - Verified the same day: RF14 to RF17 fixed and verified; no open finding of this pass. The owner's choices for 3.5, the fallback and
   the bundle budget are in *Left for the owner*.
+
+## New Findings Discovered During 2026-12-15 05:17 Review
+
+**Scope of this pass.** Two pieces that landed after the last pass: `6b1f1b1b` (3.5 taken out of the TypeScript session; 16 files)
+and `d2bb764a` (the owner's scope trim of proposal, design, tasks and this report), with *As built* parts 3 to 6 and the tasks
+against the code at `5ede45d5`. RF13 was looked at again.
+
+**The removal, by diff.** Against the base `c83fd616`, `live.ts` now differs by two added methods only (`Live.insertReserved`,
+`Live.newRecord`): `LevelW`, `cloneLevel`, `cloneSlot`, `levelAt`, `levelCount`, `levelComps`, `#cellW`, `compOf`, `#setComp`,
+`propRef`, the census, dump, identity and reload walks are the base's text, so a level of 0, 1, 2, 3 or more props, with
+aliases or captures, is stored and read as on the base. `flush.ts` and `session.ts` are byte for byte what they were before
+section 3 (`git diff fcc98200^ HEAD` is empty for both), `engine.ts` differs from the base by the `shortcutCheck` counters, the
+exported `differenceOf` and the two `Statics` caches, `lean.ts` by `aliasSlots` and `buildPosition`'s level argument, `place.ts`
+by `insertReserved`'s call, the `folds` cache, `recordExact` with its check, and `start`'s part. No `part*` accessor, `WideLevel`,
+`counts`, `wide`, field of the field form or `LevelW.copy` is left in `src`, `test`, `bench` or `packages/web` (the only hits
+are in the ignored `bench/out/`). `recordExact` and `runProp` write `written.plain[index]` in place, as the base's `runProp`
+did, on a part from `writableComponentAt` (a copy of an older generation's level has its own `plain`, `cloneLevel`).
+`insertReserved` makes the level `addLevel` made for a first level (generation, `NO_*` lists, cells and computations 0).
+No golden and no test file is in `6b1f1b1b`.
+
+**What was run.** `pnpm test` in `runtime/typescript`: green (208 of 208 scripts, 5,466 steps, 4,046 identity comparisons,
+`session-append` 10 of 10), and after its `node build.mjs` the tree is clean, so the committed `dist` is the source's.
+`packages/web` with `CHROME=/opt/pw-browsers/chromium`: 51 of 51 and 6 of 6. A fresh Rust stress emit (release, metered, the
+default seeds; 804 scripts) replays 804 of 804 (123,636 steps), and `session-shortcuts` over a quarter of it passes (201
+scripts, 4,510 direct records, 36 appended reruns; 45 in the session scripts). Bundles measured again: guarded 209,164 /
+67,077 B and metered 232,155 / 74,820 B, part 6's numbers. `openspec validate speed-up-lean-rows --strict` passes.
+
+**The scope trim.** Proposal, design (*Goals*, *Non-Goals*, *Scope decisions*, D1's stop rule, D3, D4, D5's stub, D6, risks,
+open questions 3 and 7, *Later*), tasks (renumbered 5 to 8; 1.0's references 5.4 and 7.3; 3.5 and 4.4 with their bars; 8.1)
+and this report's notes agree with each other; the delta spec never named D5 and needs no change. No reference to a `main`
+run, to `rowprop` as a goal or to an old task number is left outside this report's first pass, which says its numbers are
+the reviewed version's.
+
+### ✅ Verified - RF18 Part 3 still says 3.1 fixed create under the forced GC; part 6's larger sample says it did not
+- **Severity:** Low
+- **Evidence:** `design.md`, part 3, "So 3.1 does what part 1 predicted on create and replace", from five runs (median 4
+  marks, 25.0 ms). Part 6 has twenty runs of 3.1 alone (median 28.5 marks, two modes) and calls the 4 "the low mode's luck";
+  create after the GC is the base's without 3.5 (26.1 against 26.2 ms). The Mac gate agrees (`RowView` create 1.09x against
+  1.10x). A reader of part 3 alone takes 3.1 as a create fix.
+- **Recommendation:** A sentence in part 3 that points to part 6's correction.
+- **Fix:** Part 3 now says, after that sentence, that the create half did not hold up on a larger sample and names part 6.
+- **Verification:** The sentence is there and its numbers are part 6's (28.5 marks over twenty runs; 26.1 against 26.2 ms).
+
+### ✅ Verified - RF19 The proposal says the spec names "checks of each shortcut"; the delta spec requires the append shortcut's check only
+- **Severity:** Low
+- **Evidence:** `proposal.md`, *Modified Capabilities*, against the delta spec's "That append shortcut SHALL be checked"
+  (RF11 narrowed it). The held-fragment, exact-prop and direct-record checks exist in the package but are not the spec's.
+- **Recommendation:** Reword the proposal line.
+- **Fix:** The line now reads "names the append shortcut, the census and the metered check of that shortcut against the general
+  path's plan".
+- **Verification:** The proposal and the delta spec say the same; `openspec validate --strict` passes.
+
+### 🔴 Open - RF20 The gate run is committed, but tasks 7.1 and 7.2 are unticked and *As built* has no gate result
+- **Severity:** Low
+- **Evidence:** `5ede45d5` adds `2026-12-15-mac-speed.json`, `2026-12-15-mac-main-baseline.json` and `2026-12-15-mac-steps.md`
+  (gate 1's append goal and gate 4 pass; gate 2 misses on create 1.09x, replace 1.06x and the heap 1.11x). `tasks.md` 7.1 to
+  7.3 and 8.1 are open, and `design.md` has no part for the gate, so the artifacts do not yet say that goal 1 of *Goals* missed
+  or whether D1's one further round is taken.
+- **Recommendation:** Tick 7.1 and 7.2, write the gate result and the judgement of 7.3 (the stop rule) into *As built*. Left to
+  the session that ran the gate: the judgement needs the owner, and this pass did not see the go-ahead.
+
+### RF13, looked at again
+The scenario was exercised by hand in this pass: with the shortcut's splice moved by one in the metered bundle (a planted fault,
+not committed), `session-append` fails 5 of its cases, `session-shortcuts` fails, and `session-scripts` fails 12 scripts, each
+naming the script and the step ("lean-live-tree/main.nx--Listing step 1 (flush): ... An appended rerun is not the general
+path's: plan.changes[0].at differs."). So the check does what the scenario says. A switch that plants the fault in the metered
+build would add code and a second way to fail for a property the two older shortcut checks also hold by reading. The
+reviewer's view: leave it as it is, and close RF13 as accepted when the owner agrees.
+
+## Questions (2026-12-15 05:17 pass)
+- RF20: who writes the gate result into *As built*, and is the one further round of D1's stop rule taken for gate 2?
+- RF13: may it be closed as accepted?
+
+## Summary (2026-12-15 05:17 pass)
+- The removal of 3.5 is complete: the level storage and every reader of it are the base's text, nothing of the field form is
+  left, `dist` is the source's, no golden moved, and all tests and the stress replay pass.
+- The scope trim is consistent across proposal, design, tasks, delta spec and this report.
+- Three Low findings: two in the artifacts' wording, fixed and verified; one (the gate result is not in the artifacts yet)
+  left open for the session that ran the gate.

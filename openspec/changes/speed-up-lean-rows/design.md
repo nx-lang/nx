@@ -600,8 +600,10 @@ page's marks at the GC moved from 0, 47, 44 to 18, 17, 49 on create and from 29,
 builds apart (medians of seven pages: base 32.2 ms, 3.1 38.9, 3.1 and 3.5 32.1 on create; 38.0,
 30.1 and 28.4 on replace).
 
-So 3.1 does what part 1 predicted on create and replace. What is left is the map of `LevelW`
-itself: it is a class instance's map, reached from the constructor's initial map through
+So 3.1 does what part 1 predicted on create and replace. (The create half did not hold up on a
+larger sample: part 6 has twenty runs of 3.1 alone with a median of 28.5 marks, in two modes, and
+create after the GC at the base's time, 26.1 against 26.2 ms. The replace half did.) What is left
+is the map of `LevelW` itself: it is a class instance's map, reached from the constructor's initial map through
 transitions that hold it weakly, and once `clear` drops the last level nothing keeps it. Append
 already showed it with 3.1 alone (keeping one `LevelW` alive took its marks from 48 to 21), and 3.5
 puts more of the level path on that map (`partProp`, `partPlain`, `setPartPlain` and the getters

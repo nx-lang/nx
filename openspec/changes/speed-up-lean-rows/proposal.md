@@ -84,7 +84,7 @@ None.
 ### Modified Capabilities
 
 - `typescript-ir-runtime`: "TypeScript session optimizations change no output" names the append
-  shortcut, the census and the package's checks of each shortcut against the general path.
+  shortcut, the census and the metered check of that shortcut against the general path's plan.
 
 ## Impact
 
