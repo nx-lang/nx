@@ -18,7 +18,7 @@ import type { NxCanonicalValue } from "../host.js";
 import { type PreparedDeclaration } from "../image.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
-import { type Census, type Live, type At, type CellRef, type Ctx, type Id } from "./live.js";
+import { type Census, type Live, type At, type CellRef, type Ctx, type Id, type LevelSlot } from "./live.js";
 import { type Spec } from "./place.js";
 /**
  * Builds block position `spec` under `parent`, which names its content: the construction held there
@@ -26,7 +26,7 @@ import { type Spec } from "./place.js";
  * reads the environment of the position. A level's body position is built into the level's
  * reserved slot, as the next level or the slot's own part (D10).
  */
-export declare function buildPosition(engine: Engine, parent: At, spec: Spec, fill: (engine: Engine, id: Id) => void): Id;
+export declare function buildPosition(engine: Engine, parent: At, spec: Spec, fill: (engine: Engine, id: Id) => void, level?: LevelSlot): Id;
 /** Makes `at`, a level or an own part just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
 export declare function adopt(engine: Engine, at: At, owner: Id): void;
 /**

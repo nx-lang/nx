@@ -6,7 +6,7 @@
  * census are read once.
  *
  *   node bench/steps.mjs [--repository <dir>] [--runtime <dir>] [--app <name=file>]...
- *                        [--rounds <n>] [--cold-rounds <n>] [--json <path>]
+ *                        [--rounds <n>] [--cold-rounds <n>] [--heap-runs <n>] [--json <path>]
  *
  * The apps are `inline`, `app.nx`, whose row is the `tr` written in the `for` body, `rowview`,
  * `app-rowview.nx`, whose row is a stateless `RowView` component, and `rowprop`,
@@ -22,7 +22,11 @@
  * `--rounds` (40) warm rounds and `--cold-rounds` (15) cold ones, in ms.
  *
  * The heap is what a started session holds once it has 1k rows, over an empty one, after two
- * collections. The census is the live tree after one create (1,000 rows), from `$session.census`
+ * collections, read once after the warm rounds. One reading is two-moded on the owner's Mac (about
+ * 1.63 or 2.15 MB for `rowview`; speed-up-lean-rows, As built part 7), so the heap is read in
+ * `--heap-runs` (5) warm child processes of their own, the timed one and others that run the same
+ * warm rounds untimed, and the report gives the median of the readings, with each one in the JSON
+ * (`heap.samples`). The census is the live tree after one create (1,000 rows), from `$session.census`
  * where the metered build has it, and otherwise by slot kind from `$session.dump`; with it, the
  * meter totals of that create. The JSON goes to `--json`, `bench/out/steps.json` by default, or is
  * printed in place of the table with `--json -`.
@@ -43,11 +47,15 @@ const { values: options } = parseArgs({
     app: { type: "string", multiple: true },
     rounds: { type: "string", default: "40" },
     "cold-rounds": { type: "string", default: "15" },
+    "heap-runs": { type: "string", default: "5" },
     json: { type: "string", default: join(here, "out/steps.json") },
     child: { type: "string" },
   },
 });
 options.repository = resolve(options.repository);
+if (!(Number.isInteger(Number(options["heap-runs"])) && Number(options["heap-runs"]) >= 1)) {
+  throw new Error(`--heap-runs takes a whole count of 1 or more, not ${options["heap-runs"]}`);
+}
 options.runtime = resolve(options.runtime ?? join(options.repository, "runtime/typescript/dist/src"));
 
 /** The members of a meter site that name it rather than count its events. */
@@ -84,7 +92,12 @@ async function parent() {
         );
       const warm = run([], Number(options.rounds), { heap: true, census: true });
       const cold = run(["--no-opt", "--no-maglev"], Number(options["cold-rounds"]), {});
-      report.apps[app.name] = { file: app.file, warm: warm.steps, cold: cold.steps, heap: warm.heap, census: warm.census, meter: warm.meter };
+      // The heap's other readings, each after the same warm rounds in a process of its own.
+      const samples = [warm.heap];
+      for (let reading = 1; reading < Number(options["heap-runs"]); reading++) {
+        samples.push(run([], Number(options.rounds), { heap: true }).heap);
+      }
+      report.apps[app.name] = { file: app.file, warm: warm.steps, cold: cold.steps, heap: heapOf(samples), census: warm.census, meter: warm.meter };
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -101,7 +114,10 @@ async function parent() {
     ([label, key]) => [label, ...names.flatMap((name) => [report.apps[name].warm[key], report.apps[name].cold[key]].map((s) => (s === undefined ? "" : `${s.min} (${s.median})`)))],
   );
   rows.push(["heap, 1k rows", ...names.flatMap((name) => [`${(report.apps[name].heap.session1kKB / 1024).toFixed(2)} MB`, ""])]);
-  console.log(`ms, least (median); ${options.rounds} warm rounds, ${options["cold-rounds"]} cold (--no-opt --no-maglev)`);
+  console.log(
+    `ms, least (median); ${options.rounds} warm rounds, ${options["cold-rounds"]} cold (--no-opt --no-maglev); `
+      + `the heap the median of ${options["heap-runs"]} readings, each in a warm process of its own`,
+  );
   for (const row of [head, ...rows]) {
     console.log(`| ${row.join(" | ")} |`);
   }
@@ -109,6 +125,22 @@ async function parent() {
     console.log(`${name} census with 1,000 rows: ${JSON.stringify(report.apps[name].census)}`);
   }
   console.log(`JSON: ${options.json}`);
+}
+
+/** The median of an odd or even list of numbers. */
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+}
+
+/** The heap of an app from its separate readings: the median of each figure, and the readings. */
+function heapOf(samples) {
+  return {
+    emptySessionKB: median(samples.map((sample) => sample.emptySessionKB)),
+    session1kKB: median(samples.map((sample) => sample.session1kKB)),
+    samples,
+  };
 }
 
 /** The image `cargo run -p nx-cli` in `--repository` builds of `file`. */

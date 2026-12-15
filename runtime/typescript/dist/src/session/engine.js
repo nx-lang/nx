@@ -46,13 +46,38 @@ export const shortcutCheck = metered ? {
     keptPlaced: 0,
     keptForgot: 0,
     keptData: 0,
+    /** Appended reruns of a keyed loop (`appendRows` in `flush.ts`) onto at least one held row, and those that inserted no item. */
+    appended: 0,
+    appendedEmpty: 0,
+    /**
+     * Whether each appended rerun is held to the general path's plan when `on` is off: the stress
+     * replay turns it on alone, as the plan is cheap beside the fragments' and props' runs again.
+     */
+    appendPlans: false,
+    /** Appended reruns of a keyed loop onto no held rows: a build of a loop's first rows by a rerun. */
+    appendedOntoNone: 0,
+    /** Exact props whose record was written directly (`recordExact` in `place.ts`) and held to `Engine.record`'s. */
+    exactRecords: 0,
+} : undefined;
+/**
+ * Fails a metered build's check of a shortcut against the path it stands in for. The error is a
+ * plain `Error` named `NxShortcutCheckError`, by which the session runner tells it apart: no
+ * `NxIrRuntimeError`, which a reload's speculative update, an item that fails alone or a check of
+ * a kept variant would take for a failure of the program and recover from, and no `RangeError`,
+ * which an item turns into the `engine` limit. So it leaves the call that met it, and the session
+ * runner names the script and the step.
+ */
+export const shortcutFailed = metered ? function shortcutFailed(message) {
+    const error = new Error(message);
+    error.name = "NxShortcutCheckError";
+    throw error;
 } : undefined;
 /**
  * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
  * object or primitive (`Object.is`), or lists or objects of one prototype whose own fields do. In
  * the metered build alone, as {@link shortcutCheck}.
  */
-const differenceOf = metered ? function differenceOf(a, b, path) {
+export const differenceOf = metered ? function differenceOf(a, b, path) {
     if (Object.is(a, b)) {
         return undefined;
     }
@@ -551,6 +576,14 @@ export class Statics {
     #slots = new Map();
     /** How each component template node gives its props. */
     props = new Map();
+    /**
+     * Whether a placement that starts a chain folds under {@link FOLD_BOUNDS}, by the construction's
+     * module, template and node (which fix its declaration and level 0's computations) and its
+     * captures: the last answer at each node (`folds` in `place.ts`; speed-up-lean-rows D4).
+     */
+    chainStarts = [];
+    /** The props of each component template node that are aliases, with the slot each one's node reads (`aliasesOf` in `lean.ts`). */
+    aliasSlots = new Map();
     /** The authored component each name stands for: the entry module's, or the first linked module's that declares one. */
     components = new Map();
     constructor(program) {
@@ -2046,7 +2079,7 @@ export class Engine {
             this.reads = after.reads;
         }
         if (differs !== undefined) {
-            internal(`A value made with no run (${what}) is not the run's: ${differs} differs.`);
+            shortcutFailed(`A value made with no run (${what}) is not the run's: ${differs} differs.`);
         }
         shortcutCheck[what] += 1;
         if (what === "props" && differenceOf(read, made, "value") !== undefined) {

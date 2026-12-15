@@ -869,6 +869,21 @@ export class Live {
         }
         return atLevel(id, count);
     }
+    /**
+     * Inserts under `owner` the reserved slot a chain of levels starts on (D10), with its first level,
+     * for `made`, already in it: the slot is made in its final shape, `levels` a member of its literal,
+     * so that it gains no member later (speed-up-lean-rows D3: the shape it would change to is held
+     * by no object once the slot's own part is built into it, and a full collection that keeps no
+     * maps clears it from the code that embeds it). The first level's cells and computations start at
+     * 0, so it needs nothing of the slot.
+     */
+    insertReserved(owner, made, info) {
+        const level = new LevelW(this.#generation, NO_REFS, made, info, NO_LEVEL_CELLS, NO_LEVEL_EMITS, NO_LEVEL_PLAIN, NO_LEVEL_ALIASES, undefined, 0, 0);
+        const id = this.insert(owner, {
+            id: NEW_ID, generation: NEW_GENERATION, parent: undefined, ordinal: 0, watchers: NO_WATCHERS, kind: "reserved", levels: level,
+        });
+        return atLevel(id, 0);
+    }
     /** Removes a slot, and returns what it held. Its id is free at once, with a new generation. */
     remove(id) {
         const slot = this.#slots.get(id);
@@ -1368,6 +1383,23 @@ export class Live {
             return;
         }
         this.#setComp(at, nothing ? NO_COMP : { cells, inputs, verified, overridden, captured, sources, around });
+    }
+    /**
+     * The record of a new computation `at` that read `cells` and nothing else at revision `verified`,
+     * with `at` joined to the readers of each cell: what {@link record} writes for it over the empty
+     * record it starts with, which the caller writes itself (`recordExact` in `place.ts`;
+     * speed-up-lean-rows D4).
+     */
+    newRecord(at, cells, inputs, verified) {
+        for (const cell of cells) {
+            const held = this.#cellW(cell);
+            if (held !== undefined) {
+                held.readers = joined(held.readers, at);
+            }
+        }
+        return cells.length === 0 && inputs.length === 0 && verified === 0
+            ? NO_COMP
+            : { cells, inputs, verified, overridden: false, captured: false, sources: NO_SOURCES, around: 0 };
     }
     /** Marks the record of `at` as found to hold at revision `verified`. */
     verify(at, verified) {

@@ -7,7 +7,7 @@
 import { NxFragment } from "../evaluate.js";
 import { fail } from "../image.js";
 import { eachString } from "./commit.js";
-import { internal, sameData } from "./engine.js";
+import { differenceOf, internal, sameData, shortcutCheck, shortcutFailed } from "./engine.js";
 import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { irBodies } from "./bodies.js";
 import { Mark, compIndex, compRef, compSlot, refsCount, refsSorted } from "./journal.js";
@@ -33,6 +33,26 @@ let deferral = true;
  */
 export function setDeferral(on) {
     deferral = on;
+}
+/** Whether a keyed loop's rerun may take {@link appendRows}; only a test of the metered build turns it off. */
+let appendShortcut = true;
+/**
+ * Turns the append shortcut of {@link rerunFor} on or off for every session
+ * (`$session.setAppendShortcut` of the metered build), so that a test can run a script both ways
+ * and compare the batches, fuel and meter.
+ */
+export function setAppendShortcut(on) {
+    appendShortcut = on;
+}
+/** How far the append shortcut's splice is moved: a fault a test of the metered build plants, 0 otherwise. */
+let appendFault = 0;
+/**
+ * Moves the splice {@link appendRows} writes by `offset` (`$session.setAppendFault` of the metered
+ * build), so that a test can show that its check against the general path's plan fails, through a
+ * reload's update of pending inputs too; 0 takes the fault out. The guarded build holds none of it.
+ */
+export function setAppendFault(offset) {
+    appendFault = offset;
 }
 /**
  * Writes a cell. A value the same as the one held, as a host would see them written, changes
@@ -732,6 +752,10 @@ function rerunFor(engine, id) {
         }
         return;
     }
+    if ((!metered || appendShortcut) && appended(engine, old, looped)) {
+        appendRows(engine, id, old, looped);
+        return;
+    }
     let matched;
     if (looped.keys !== undefined) {
         // A plain key is looked up as it is, and any other by its signature (`plainKey`).
@@ -782,7 +806,28 @@ function rerunFor(engine, id) {
     for (const row of rows) {
         lens.set(row, rowLen(engine, row));
     }
-    const lenOf = (row) => lens.get(row) ?? 0;
+    const plan = planRows(engine, old, rows, isNew, stays, (row) => lens.get(row) ?? 0);
+    const block = live.writableBlock(id);
+    block.content = { kind: "for", rows };
+    block.listed = looped.listed;
+    block.len = plan.len;
+    adjust(engine, id, plan.len - plan.before);
+    if (plan.changes.length > 0) {
+        changedAt(engine, id, plan.changes);
+    }
+    for (const row of plan.dropped) {
+        dropSlot(engine, row, true);
+    }
+}
+/**
+ * What a rerun of a loop changes, planned from the rows it held (`old`), the rows it gives in their
+ * order (`rows`), which of those are new, which of the old stay, and each row's length: the splices
+ * of the rows that leave, the moves of the rows that stay, the splices of the new rows, the rows
+ * that leave, the kept rows in their new order, and the block's length before and after. It writes
+ * nothing and builds nothing, so the metered build can hold a shortcut of {@link rerunFor} to it.
+ */
+function planRows(engine, old, rows, isNew, stays, lenOf) {
+    const live = engine.live;
     // The rows that are gone leave first, each maximal run of them as one splice.
     const changes = [];
     const current = [];
@@ -875,18 +920,102 @@ function rerunFor(engine, id) {
     for (const row of old) {
         before += lenOf(row);
     }
+    return { changes, dropped, current, before, len: at };
+}
+/**
+ * Whether a keyed loop that ran again gives the rows the block holds, each where it is, followed by
+ * new rows: more items than rows, and its first keys the keys the rows hold, compared as
+ * {@link sameKey} compares them. A build from no rows is one too. {@link appendRows} writes it.
+ */
+function appended(engine, old, looped) {
+    const keys = looped.keys;
+    if (keys === undefined || looped.count <= old.length) {
+        return false;
+    }
+    const live = engine.live;
+    for (let position = 0; position < old.length; position += 1) {
+        const key = keys[position];
+        if (key === undefined || !sameKey(live.row(old[position])?.key, key)) {
+            return false;
+        }
+    }
+    return true;
+}
+/**
+ * Writes a rerun of a loop that kept its rows in their order and gained rows at its end
+ * ({@link appended}), in the order and with the changes of the general path of {@link rerunFor}
+ * (design D2 of `speed-up-lean-rows`). It rests on three facts. The loop's keys are distinct:
+ * `runFor` refuses a repeated key (`matchKeys`) before a path is chosen, so no new key is an old
+ * row's. A row's index cell holds its position: a row is built with it, the general path writes
+ * it, and {@link sameRows} and this leave it. A block's `len` is the sum of its rows' lengths:
+ * `adjust` keeps it. So each old row takes its item, nothing leaves or moves, and the new rows are
+ * one splice at the block's old length, or none when they hold no items. The metered build holds
+ * the result to {@link planRows} under `shortcutCheck`.
+ */
+function appendRows(engine, id, old, looped) {
+    const live = engine.live;
+    for (let position = 0; position < old.length; position += 1) {
+        // Its index is its position, and its key the one it holds.
+        write(engine, cellRef(CellKind.item, old[position], 0), looped.item(position));
+    }
+    const keys = looped.keys;
+    const rows = old.slice();
+    for (let position = old.length; position < looped.count; position += 1) {
+        rows.push(buildRow(engine, id, position, looped.item(position), keys[position]));
+    }
+    const insert = [];
+    for (let position = old.length; position < rows.length; position += 1) {
+        const body = live.row(rows[position])?.body;
+        if (body !== undefined) {
+            blockRefs(engine, body, insert);
+        }
+    }
+    const before = live.block(id).len;
+    const changes = insert.length > 0 ? [{ k: "splice", at: metered ? before + appendFault : before, remove: 0, insert }] : [];
+    if (metered && (shortcutCheck.on || shortcutCheck.appendPlans)) {
+        checkAppended(engine, old, rows, before, changes);
+    }
     const block = live.writableBlock(id);
+    // The old list is never written: a tree of an older generation and the journal share it.
     block.content = { kind: "for", rows };
     block.listed = looped.listed;
-    block.len = at;
-    adjust(engine, id, at - before);
+    block.len = before + insert.length;
+    adjust(engine, id, insert.length);
     if (changes.length > 0) {
         changedAt(engine, id, changes);
     }
-    for (const row of dropped) {
-        dropSlot(engine, row, true);
-    }
 }
+/**
+ * In the metered build under `shortcutCheck` (`on` or `appendPlans`), fails unless
+ * {@link appendRows}'s changes, rows and length are what {@link planRows} gives for the same rows,
+ * each old row's index cell holds its position, and the block's old length is the sum of its old
+ * rows' lengths; and counts the rerun, onto held rows or onto none. A failure is
+ * {@link shortcutFailed}'s, which no recovery of the session takes for the program's.
+ */
+const checkAppended = metered ? function checkAppended(engine, old, rows, before, changes) {
+    const live = engine.live;
+    let sum = 0;
+    old.forEach((row, position) => {
+        const index = live.cell(cellRef(CellKind.index, row, 0))?.value;
+        if (index !== position) {
+            shortcutFailed(`An appended rerun's row ${position} holds index ${String(index)}.`);
+        }
+        sum += rowLen(engine, row);
+    });
+    if (sum !== before) {
+        shortcutFailed(`An appended rerun's block holds length ${before}, and its rows ${sum}.`);
+    }
+    const isNew = rows.map((_, position) => position >= old.length);
+    const plan = planRows(engine, old, rows, isNew, old.map(() => true), (row) => rowLen(engine, row));
+    const shortcut = { changes, dropped: [], current: old, before, len: before + changes.reduce((total, change) => total + (change.k === "splice" ? change.insert.length : 0), 0) };
+    const differs = differenceOf(shortcut, plan, "plan") ?? differenceOf(rows, [...plan.current, ...rows.slice(old.length)], "rows");
+    if (differs !== undefined) {
+        shortcutFailed(`An appended rerun is not the general path's: ${differs} differs.`);
+    }
+    shortcutCheck.appended += old.length > 0 ? 1 : 0;
+    shortcutCheck.appendedOntoNone += old.length === 0 ? 1 : 0;
+    shortcutCheck.appendedEmpty += changes.length === 0 ? 1 : 0;
+} : undefined;
 /** Whether a row holds `key` already, told without a walk: one text, boolean or number, or no key at all. */
 function sameKey(held, key) {
     return held === key && (typeof key !== "object" || key === null) && (typeof key !== "number" || key !== 0 || Object.is(held, key));

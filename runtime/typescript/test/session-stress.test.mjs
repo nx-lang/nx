@@ -14,12 +14,19 @@
  * stack (`docs/nx-ir-format.md`, *The stack*). The Rust runtime bounds its stack in bytes, so a
  * step it failed naming `maxStackBytes` may run here, and how deep that is depends on how the Rust
  * test was built. The run says how many scripts were stopped there.
+ *
+ * Every appended rerun of a keyed loop (`appendRows` in `flush.ts`, design D2 of
+ * `speed-up-lean-rows`) is held to the general path's plan throughout, by the metered build's
+ * `shortcutCheck.appendPlans`, apart from the dearer checks `session-shortcuts.test.mjs` turns on
+ * over a quarter of the scripts. A difference fails the script, naming its step. A replay of the
+ * whole directory (no shard, no `NX_SCRIPT_ONLY`) must have appended to a list that held rows.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { splitBatches } from "@nx-lang/value-stream";
 
+import { $session } from "../dist/src/session/metered.js";
 import { counts, cutAt, runThrice } from "./session-runner.mjs";
 
 const given = process.env.NX_SESSION_STRESS_DIR;
@@ -40,6 +47,10 @@ if (shard === null || Number(shard[1]) >= Number(shard[2])) {
   process.exit(1);
 }
 const [shardIndex, shardCount] = [Number(shard[1]), Number(shard[2])];
+const check = $session.shortcutCheck;
+const plans = check.appendPlans;
+check.appendPlans = true;
+const appendedBefore = [check.appended, check.appendedOntoNone];
 let found = 0;
 let scripts = 0;
 let passed = 0;
@@ -88,7 +99,10 @@ for (const name of readdirSync(root).sort()) {
   }
 }
 
+check.appendPlans = plans;
+const [appended, ontoNone] = [check.appended - appendedBefore[0], check.appendedOntoNone - appendedBefore[1]];
 console.log(`# session stress: ${passed} of ${scripts} scripts pass, ${counts.steps} steps run on three runs, ${failed} of a script's steps fail`);
+console.log(`# session stress: ${appended} appended reruns onto held rows and ${ontoNone} onto none held to the general path's plan`);
 if (stopped > 0) {
   console.log(`# ${stopped} scripts stopped at a step Rust failed naming maxStackBytes, an expected difference (docs/nx-ir-format.md, The stack)`);
 }
@@ -101,5 +115,9 @@ if (found === 0) {
 }
 if (failures > 0) {
   console.log(`# ${failures} stress scripts differ`);
+  process.exit(1);
+}
+if (appended === 0 && shardCount === 1 && only === undefined) {
+  console.log("not ok - session stress: no script appended to a list that held rows, so the append shortcut's check was never made");
   process.exit(1);
 }

@@ -696,6 +696,15 @@ export declare class Live implements MarkedTree {
      * `id`, after its other levels: its cells and computations are numbered after theirs.
      */
     addLevel(id: Id, made: Made, info: LevelInfo): At;
+    /**
+     * Inserts under `owner` the reserved slot a chain of levels starts on (D10), with its first level,
+     * for `made`, already in it: the slot is made in its final shape, `levels` a member of its literal,
+     * so that it gains no member later (speed-up-lean-rows D3: the shape it would change to is held
+     * by no object once the slot's own part is built into it, and a full collection that keeps no
+     * maps clears it from the code that embeds it). The first level's cells and computations start at
+     * 0, so it needs nothing of the slot.
+     */
+    insertReserved(owner: Id, made: Made, info: LevelInfo): At;
     /** Removes a slot, and returns what it held. Its id is free at once, with a new generation. */
     remove(id: Id): Slot | undefined;
     /** Gives the `count` node ids from `base` to `instance`, or to none. */
@@ -744,6 +753,13 @@ export declare class Live implements MarkedTree {
      * it reads now, and watches the slots that supply its environment when it read any of it.
      */
     record(at: CompRef, cells: readonly CellRef[], inputs: readonly KeptInput[], overridden: boolean, captured: boolean, verified: number): void;
+    /**
+     * The record of a new computation `at` that read `cells` and nothing else at revision `verified`,
+     * with `at` joined to the readers of each cell: what {@link record} writes for it over the empty
+     * record it starts with, which the caller writes itself (`recordExact` in `place.ts`;
+     * speed-up-lean-rows D4).
+     */
+    newRecord(at: CompRef, cells: readonly CellRef[], inputs: readonly KeptInput[], verified: number): Comp;
     /** Marks the record of `at` as found to hold at revision `verified`. */
     verify(at: CompRef, verified: number): void;
     /** Takes a computation that is gone, whose record was `comp`, out of what it read. */

@@ -147,6 +147,22 @@ export function seenByPath(dump) {
   return walk(dump, "");
 }
 
+/**
+ * The name of the error a metered shortcut check throws (`shortcutFailed` in `engine.ts`): no
+ * `NxIrRuntimeError`, so that nothing in the session recovers from it.
+ */
+export const SHORTCUT_FAILED = "NxShortcutCheckError";
+
+/** `error`, or for a shortcut check's failure an error that names the script and the step `at` it failed at. */
+export function named(error, at) {
+  if (error?.name !== SHORTCUT_FAILED) {
+    return error;
+  }
+  const annotated = new Error(`${at}: ${error.message}`, { cause: error });
+  annotated.name = SHORTCUT_FAILED;
+  return annotated;
+}
+
 export function failureOf(error) {
   const diagnostic = error?.diagnostics?.[0];
   if (diagnostic === undefined) {
@@ -344,9 +360,11 @@ function limitsOf(options) {
 
 /**
  * Runs one script on one entry. `inProcess` sends dispatches with `dispatchActions` in place of
- * bytes. Returns what a second run is compared with: the batches and the fuel of each call.
+ * bytes. `program`, when given, is the linked program the session starts from in place of one
+ * linked for this run, so that a test can run several scripts on one prepared program. Returns what
+ * a second run is compared with: the batches and the fuel of each call.
  */
-export function runScript(entry, label, script, expected, batches, inProcess, identities) {
+export function runScript(entry, label, script, expected, batches, inProcess, identities, program) {
   // A script's `foldBounds` (test-only, as the Rust runner's `set_fold_bounds`) lowers the fold
   // bounds of the sessions the metered build starts while the script runs; the guarded build has
   // no switch, and its batches are the same either way.
@@ -360,7 +378,7 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
     entry.$session.setFoldBounds?.({ levels: bounds.levels, cells: bounds.levelCells, comps: bounds.levelComputations });
   }
   try {
-    return runScriptBody(entry, label, script, expected, batches, inProcess, identities);
+    return runScriptBody(entry, label, script, expected, batches, inProcess, identities, program);
   } finally {
     if (bounds !== undefined) {
       entry.$session.setFoldBounds?.(undefined);
@@ -368,10 +386,10 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
   }
 }
 
-function runScriptBody(entry, label, script, expected, batches, inProcess, identities) {
+function runScriptBody(entry, label, script, expected, batches, inProcess, identities, given) {
   const { startSession, $session } = entry;
   const metered = $session.metered;
-  const program = link(loadProgram(script.program), script.module);
+  const program = given ?? link(loadProgram(script.program), script.module);
   const trace = [];
   let session;
   try {
@@ -384,7 +402,7 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
       ...(script.steps.some((step) => step.undoFlush !== undefined) ? { keepUndo: true } : {}),
     });
   } catch (error) {
-    const failure = failureOf(error);
+    const failure = failureOf(named(error, `${label} start`));
     sameJson(failure, expected.start.failure, `${label} start: the outcome (${error.diagnostics[0].message})`);
     return trace;
   }
@@ -693,7 +711,7 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
       }
     } catch (error) {
       if (error?.diagnostics === undefined) {
-        throw error;
+        throw named(error, at);
       }
       failure = failureOf(error);
       if (recorded.failure === undefined) {

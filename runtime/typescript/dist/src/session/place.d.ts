@@ -9,7 +9,7 @@ import type { LinkedModule } from "../link.js";
 import { type Looped } from "./bodies.js";
 import { type Sv } from "./commit.js";
 import { type Engine, type PropHoles, type StreamInfo } from "./engine.js";
-import { type At, type BlockSlot, type Cell, type Ctx, type Id, type Made, type Placed } from "./live.js";
+import { type At, type BlockSlot, type Cell, type ComponentPart, type Ctx, type Id, type Made, type Placed } from "./live.js";
 import { type Site } from "./meter.js";
 import { type Declared } from "./schema.js";
 /** Where a value is placed, for the markup formulas it holds: the slot whose position it is, and the declaration of its node. */
@@ -146,6 +146,12 @@ export declare function propsAt(engine: Engine, id: At): PropHoles | "whole";
  * prop is read from the cells with no run ({@link exactProp}).
  */
 export declare function runProp(engine: Engine, id: At, holes: PropHoles, index: number, build?: boolean): void;
+/**
+ * Makes {@link recordExact} mark its computation to be checked where it clears the mark
+ * (`$session.setExactRecordFault` of the metered build), so that a test can show that its check
+ * reads the direct write before `Engine.record` runs over it. The guarded build holds none of it.
+ */
+export declare function setExactRecordFault(on: boolean): void;
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
 export declare function propValue(engine: Engine, id: At, holes: PropHoles, prop: number): NxCanonicalValue;
 /** Binds each emit of a component instance to the handler its hole gave. */
@@ -166,7 +172,7 @@ export declare function setProps(engine: Engine, id: At, descriptor: Record<stri
  * Starts a component instance whose props are set: its state from its defaults, evaluated once and
  * forced at every depth, and its body.
  */
-export declare function start(engine: Engine, id: At): void;
+export declare function start(engine: Engine, id: At, part?: ComponentPart): void;
 /** The root function's parameters bound from the host's arguments, as cells by slot. */
 export declare function rootArguments(engine: Engine, found: PreparedDeclaration, args: NxHostRecord): (readonly [number, Cell])[];
 /** The props of the root component normalized from the host's arguments, by prop. */

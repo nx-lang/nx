@@ -17,7 +17,7 @@ import { NxFragment } from "../evaluate.js";
 import { NX_IR_NONE, admitsEmpty, fail, nodeKinds } from "../image.js";
 import { irBodies } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY } from "./commit.js";
-import { Class, internal, onlyHole, sameData, sameWritten } from "./engine.js";
+import { Class, internal, onlyHole, sameData, sameWritten, shortcutFailed } from "./engine.js";
 import { carry, keptMade, listOps, release } from "./flush.js";
 import { compRef } from "./journal.js";
 import { BODY, creatorAt, CellKind, ENTRY, NO_COMP, NO_ENTRIES, PENDING, aroundOf, aroundUnder, atId, atOf, atOwn, cellRef, entryOf, environmentOf, environmentUnder, isLevel, levelOf, sameScope, scopeAt, } from "./live.js";
@@ -52,7 +52,7 @@ function holdsDirectly(engine, spec) {
  * reads the environment of the position. A level's body position is built into the level's
  * reserved slot, as the next level or the slot's own part (D10).
  */
-export function buildPosition(engine, parent, spec, fill) {
+export function buildPosition(engine, parent, spec, fill, level) {
     const live = engine.live;
     const owner = atId(parent);
     // Whether the parent is an own part that names its content.
@@ -79,7 +79,8 @@ export function buildPosition(engine, parent, spec, fill) {
     if (!names) {
         // A level's body: once a held construction there gave its derived `Made`, every later one is
         // placed from it, with no fragment (D10, *The `Made` each level keeps*).
-        const body = (live.level(parent) ?? internal("A level is gone.")).info.body;
+        // `start` passes the level it built the body of.
+        const body = (level ?? live.level(parent) ?? internal("A level is gone.")).info.body;
         const mark = metered && body !== undefined ? engine.checkMark() : undefined;
         if (body !== undefined && body.node === spec.node && body.linked === spec.linked && engine.bodies === irBodies
             && engine.heldBody(spec.linked, spec.node, parent, below)) {
@@ -178,7 +179,7 @@ function sameRebuilt(rebuilt, given) {
         && made.deferred === given.deferred && sameScope(made.scope, given.scope)
         && made.through === given.through;
     if (!same) {
-        internal("A held position's fragment made again is not the one it was given.");
+        shortcutFailed("A held position's fragment made again is not the one it was given.");
     }
 }
 /** Makes `at`, a level or an own part just made under `owner`, the content held directly at the position the engine is building under `owner`, when it is building one. */
@@ -291,29 +292,51 @@ const EMPTY_FRAME = [];
  * node reads. A component that declares state has none. `undefined` when no prop is an alias.
  */
 export function aliasesOf(engine, id, declaration, holes, fragment) {
-    const kind = declaration.kind;
-    if (kind.tag !== "component" || kind.state.length > 0) {
+    const slots = aliasSlots(engine, declaration, holes, fragment);
+    if (slots.length === 0) {
         return undefined;
     }
     let aliases;
-    const image = fragment.linked.module.artifact;
-    holes.props.forEach((parts, prop) => {
-        const only = onlyHole(parts);
-        const found = only === undefined ? undefined : holes.holes[only];
-        if (found === undefined || !found.alias || found.default || found.node === NX_IR_NONE) {
-            return;
-        }
-        const entry = image.entry("nodes", found.node);
-        if (entry[0] !== nodeKinds.slot) {
-            return;
-        }
-        const source = originOf(engine, id, entry[1]);
+    for (const [prop, slot] of slots) {
+        const source = originOf(engine, id, slot);
         if (source !== undefined) {
             (aliases ??= holes.props.map(() => undefined))[prop] = source;
         }
-    });
+    }
     return aliases;
 }
+/**
+ * What {@link aliasesOf} reads of the declaration and the template node alone, found once per node
+ * (speed-up-lean-rows D4): each prop whose one hole the compiler marked an alias and whose node
+ * reads a slot, with that slot, in prop order. None for a component that declares state.
+ */
+function aliasSlots(engine, declaration, holes, fragment) {
+    const known = engine.statics.aliasSlots.get(holes);
+    if (known !== undefined) {
+        return known;
+    }
+    const found = [];
+    const kind = declaration.kind;
+    if (kind.tag === "component" && kind.state.length === 0) {
+        const image = fragment.linked.module.artifact;
+        holes.props.forEach((parts, prop) => {
+            const only = onlyHole(parts);
+            const hole = only === undefined ? undefined : holes.holes[only];
+            if (hole === undefined || !hole.alias || hole.default || hole.node === NX_IR_NONE) {
+                return;
+            }
+            const entry = image.entry("nodes", hole.node);
+            if (entry[0] === nodeKinds.slot) {
+                found.push([prop, entry[1]]);
+            }
+        });
+    }
+    const slots = found.length === 0 ? NO_ALIAS_SLOTS : found;
+    engine.statics.aliasSlots.set(holes, slots);
+    return slots;
+}
+/** The alias slots of a node that has none. */
+const NO_ALIAS_SLOTS = Object.freeze([]);
 /**
  * The cell slot `slot` is read from in the construction of the fragment component `id`, a component
  * instance or a level, was placed from: one of its captures, or a cell of the scope that made it.

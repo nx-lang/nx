@@ -48,3 +48,25 @@ test("an app that fails the keyed checks is not timed", { skip: missing && `no C
   assert.match(fs.readFileSync(markdownFile, "utf8"), /nonkeyed FAILED \(full\)/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// The memory measure's second heap (speed-up-lean-rows, As built part 7): the JS heap without its
+// compiled code, from a heap snapshot taken at once after `JSHeapUsedSize` is read. It is kept per
+// run beside `JSHeapUsedSize`, is less than it, and the code it leaves out is reported too.
+test("the memory measure reports the heap without compiled code", { skip: missing && `no Chromium at ${browser}` }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nx-jfb-"));
+  const out = path.join(dir, "result.json");
+  execFileSync(
+    process.execPath,
+    [script, ...["--apps", "vanilla", "--rows", "01_run1k", "--iterations", "1", "--memory", "2", "--out", out]],
+    { env: { ...process.env, CHROME: browser }, stdio: "pipe", timeout: 300_000 }
+  );
+  const memory = JSON.parse(fs.readFileSync(out, "utf8")).apps.vanilla.memory;
+  for (const measure of ["heap", "heapNoCode", "heapCode"]) {
+    assert.equal(memory[measure].n, 2, `${measure}: one value per measurement`);
+    assert.equal(memory[measure].runMedians.length, 1, `${measure}: one median per run`);
+    assert.ok(memory[measure].median > 0, `${measure}: measured`);
+  }
+  assert.ok(memory.heapNoCode.median < memory.heap.median, "the heap without code is less than JSHeapUsedSize");
+  assert.ok(memory.heapNoCode.median + memory.heapCode.median <= memory.heap.median * 1.25, "code and the rest add up to about the heap");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
