@@ -2139,6 +2139,24 @@ export class Live implements MarkedTree {
     this.#setComp(at, nothing ? NO_COMP : { cells, inputs, verified, overridden, captured, sources, around });
   }
 
+  /**
+   * The record of a new computation `at` that read `cells` and nothing else at revision `verified`,
+   * with `at` joined to the readers of each cell: what {@link record} writes for it over the empty
+   * record it starts with, which the caller writes itself (`recordExact` in `place.ts`;
+   * speed-up-lean-rows D4).
+   */
+  newRecord(at: CompRef, cells: readonly CellRef[], inputs: readonly KeptInput[], verified: number): Comp {
+    for (const cell of cells) {
+      const held = this.#cellW(cell);
+      if (held !== undefined) {
+        held.readers = joined(held.readers, at);
+      }
+    }
+    return cells.length === 0 && inputs.length === 0 && verified === 0
+      ? NO_COMP
+      : { cells, inputs, verified, overridden: false, captured: false, sources: NO_SOURCES, around: 0 };
+  }
+
   /** Marks the record of `at` as found to hold at revision `verified`. */
   verify(at: CompRef, verified: number): void {
     const comp = this.compOf(at);

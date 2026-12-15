@@ -54,11 +54,14 @@
       added after it is made. 3.1 to 3.3 are built in the order of 1.3's list, and one that the
       list does not support is reported and not built.
 - [x] 3.2 `cloneSlot` per kind, writing the kind's fields in order, no spread; `cloneLevel` with
-      `carried` set only in the constructor.
+      `carried` set only in the constructor. *Not built: part 1's list does not support it (As built,
+      part 3).*
 - [x] 3.3 A shared frozen marker for `held` or `made` only where 1.3's trace names the field; list
-      every reader changed in *As built*. `levels` keeps `undefined` for a slot with no levels.
+      every reader changed in *As built*. `levels` keeps `undefined` for a slot with no levels. *Not built:
+      the trace names no field (As built, part 3).*
 - [x] 3.4 Re-run 1.3's trace. Record the deopt counts before and after. Use the fallback of D3 only
-      with the owner's yes (open question 6).
+      with the owner's yes (open question 6). *The fallback is not used; its effect is measured for
+      the owner in As built, part 3.*
 - [x] 3.5 Conditional: fewer objects per level, by 1.4's budget: the candidates of D3's table,
       largest first. No cell or computation number changes. `pnpm test` green after each. Measure
       each by a heap snapshot by shape and `steps.mjs` heap; keep it only if it saves at least 100 B

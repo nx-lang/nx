@@ -49,6 +49,8 @@ export const shortcutCheck = metered ? {
     /** Appended reruns of a keyed loop (`appendRows` in `flush.ts`) onto at least one held row, and those that inserted no item. */
     appended: 0,
     appendedEmpty: 0,
+    /** Exact props whose record was written directly (`recordExact` in `place.ts`) and held to `Engine.record`'s. */
+    exactRecords: 0,
 } : undefined;
 /**
  * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
@@ -554,6 +556,14 @@ export class Statics {
     #slots = new Map();
     /** How each component template node gives its props. */
     props = new Map();
+    /**
+     * Whether a placement that starts a chain folds under {@link FOLD_BOUNDS}, by the construction's
+     * module, template and node (which fix its declaration and level 0's computations) and its
+     * captures: the last answer at each node (`folds` in `place.ts`; speed-up-lean-rows D4).
+     */
+    chainStarts = [];
+    /** The props of each component template node that are aliases, with the slot each one's node reads (`aliasesOf` in `lean.ts`). */
+    aliasSlots = new Map();
     /** The authored component each name stands for: the entry module's, or the first linked module's that declares one. */
     components = new Map();
     constructor(program) {

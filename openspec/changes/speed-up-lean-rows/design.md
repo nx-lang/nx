@@ -647,3 +647,52 @@ from 11,809 to 11,662 KB (-147 B a row; `LevelW` 120 to 164 B, three lists of 64
 all three lists and cost 0.9 ms on `RowView` replace, and the setters now write only their own
 fields. The heap gate needs 6.03 MB on the Mac (243 B a row less than 6.27); 3.5 gives about 150 B in
 Node and less in Chromium, so the heap part of gate 2 may still miss (open question 7).
+
+### Part 4: lighter per-placement work
+
+**Built.**
+
+- **`folds` (task 4.1).** Under `FOLD_BOUNDS` the answer for a placement that starts a chain is
+  kept per construction node (`Statics.chainStarts`, by module, template and node, which fix the
+  declaration and level 0's computations), with the capture count it was found for; a lowered
+  bound (`setFoldBounds`) computes it every time, as before, since the statics outlive the script
+  that lowered it. The metered build computes it again on every kept answer and fails on a
+  difference. The `foldBounds` scripts pass unchanged.
+- **`aliasesOf` (task 4.2).** Which props are aliases and the slot each one's node reads is kept per
+  `PropHoles` (`Statics.aliasSlots`); only the walk to each slot's cell (`originOf`) runs per row.
+- **The depth carry (task 4.3): dropped.** Part 1 measured `depthOf` at 0.010 to 0.022 ms per 1k
+  rows, under the 0.05 ms bar.
+- **The exact prop's record (task 4.4, conditional): built and kept.** `recordExact` (`place.ts`)
+  writes the record of an exact prop in a build directly when the computation still has the empty
+  record and read cells alone (no input, not overridden, not captured): `Live.newRecord` joins the
+  computation to each cell's readers and gives the record `Live.record` would, the mark is cleared,
+  no link is added (none is due with no input on either side), and the plain entry is written once
+  with the record and the value (before, `Engine.record` wrote it with the old values and `runProp`
+  wrote it again). Under `shortcutCheck` the metered build runs `Engine.record` again over it from
+  the same reads and fails unless the record is the same, no link was added, the mark is clear and
+  every cell lists the computation; `session-shortcuts.test.mjs` counts them (3,402, every exact
+  prop) and requires one. Its measurement against the bar, `steps.mjs` `RowView` create warm least,
+  without and with it: four runs in one order, 9.59 against 9.29 ms (-0.30; inline, which has no
+  prop, moved -0.30 too in that set), then six runs in both orders, 9.29 against 9.04 (-0.25;
+  inline -0.05). So about 0.20 to 0.25 ms per 1k rows: at the bar, and kept. It repeats
+  `Engine.record`'s logic for this one case, which the metered check holds to it.
+- **The wrappers (task 4.5).** Of what part 1 named, the part `componentFragment` just made is
+  passed to `start` (no `componentAt` again), and `start` passes a level to `buildPosition` (no
+  `live.level` again for its body's `Made`). `heldCompAt`, `shareHeld` and `streamOf` look up
+  what the callee makes or keys by its own arguments (0.02 to 0.05 ms each), so nothing is passed
+  for them; `depthOf` is part 4.3's.
+
+**Measured (task 4.6).** `steps.mjs`, warm least, ms, four runs of each in turn:
+
+| step | section 3 | 4.1, 4.2, 4.5 | and 4.4 |
+| --- | --- | --- | --- |
+| `RowView` create 1k | 9.70 (9.22 to 10.05) | 9.59 (9.03 to 9.78) | 9.29 (9.25 to 9.63) |
+| `RowView` replace 1k | 12.72 (12.18 to 14.08) | 12.55 (12.35 to 14.11) | 12.41 (12.32 to 12.49) |
+| `RowView` append 1k | 10.32 (10.03 to 10.67) | 10.21 (10.04 to 10.83) | 9.83 (9.70 to 9.96) |
+| `RowView` heap | 2,288 KB | 2,321 KB | 2,298 KB |
+| inline create, replace, append | 7.29, 10.24, 8.09 | 7.33, 10.00, 8.25 | 7.03, 9.77, 7.60 |
+
+This set was noisier than the others (inline, which none of section 4 touches, moved by as much as
+`RowView`); the six balanced runs of 4.4 above are the better measure of it. 4.1, 4.2 and 4.5 are
+within the noise on their own, as part 1's profile predicted (`folds` 0.07 ms, `aliasesOf` 0.10 to
+0.17 ms per 1k rows profiled).

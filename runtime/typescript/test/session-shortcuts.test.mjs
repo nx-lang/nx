@@ -18,7 +18,9 @@
  * The append shortcut of a keyed loop's rerun (`appendRows` in `flush.ts`, design D2 of
  * `speed-up-lean-rows`) is held to the general path's plan under the same switch; the count of
  * appended reruns onto at least one held row must be above zero in the session scripts and, where
- * it runs, in the stress replay, and the count of those that inserted no item is reported.
+ * it runs, in the stress replay, and the count of those that inserted no item is reported. So is
+ * an exact prop's record written directly (`recordExact` in `place.ts`), which is held to the one
+ * `Engine.record` writes again over it.
  */
 import { $session } from "../dist/src/session/metered.js";
 
@@ -34,17 +36,18 @@ if (process.env.NX_SESSION_STRESS_DIR) {
   stress = { appended: check.appended - scripts.appended, appendedEmpty: check.appendedEmpty - scripts.appendedEmpty };
 }
 
-const { fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData } = check;
+const { fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData, exactRecords } = check;
 console.log(
   `# shortcuts: ${fragments} held fragments and ${props} exact props compared with the run, ${propsNormalized} of the props changed by normalizing; `
-  + `${kept} fragments made under kept results, ${keptPlaced} of markup under $env entries, ${keptForgot} forgetting them, ${keptData} of data`,
+  + `${kept} fragments made under kept results, ${keptPlaced} of markup under $env entries, ${keptForgot} forgetting them, ${keptData} of data; `
+  + `${exactRecords} exact props' records written directly and held to Engine.record's`,
 );
 console.log(
   `# appended reruns held to the general path: ${scripts.appended} onto held rows and ${scripts.appendedEmpty} inserting no item in the session scripts`
   + (stress === undefined ? "" : `, ${stress.appended} and ${stress.appendedEmpty} in the stress replay`),
 );
 const missing = Object.entries({
-  fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData,
+  fragments, props, propsNormalized, kept, keptPlaced, keptForgot, keptData, exactRecords,
   appended: scripts.appended, ...(stress === undefined ? {} : { "appended (stress)": stress.appended }),
 }).filter(([, count]) => count === 0);
 if (missing.length > 0) {

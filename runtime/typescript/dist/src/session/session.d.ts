@@ -202,6 +202,7 @@ export declare const sessionInternals: {
         keptData: number;
         appended: number;
         appendedEmpty: number;
+        exactRecords: number;
     };
     /** Lowers the fold bounds of the sessions started from here on (`foldBounds` of a session script); `undefined` puts them back. */
     setFoldBounds: typeof setFoldBounds;

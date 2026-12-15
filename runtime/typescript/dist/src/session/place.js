@@ -9,8 +9,8 @@ import { NX_IR_NONE, admitsEmpty, fail, failLimit, nodeKinds } from "../image.js
 import { isActionHandler, lengthCost, resolveParentHandlersInProps, splitHandlerProperties } from "../lifecycle.js";
 import { finishProp, irBodies, normalized } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
-import { Class, cellsFit, internal, nested, onlyHole, sameData, } from "./engine.js";
-import { compRef } from "./journal.js";
+import { Class, FOLD_BOUNDS, cellsFit, differenceOf, internal, nested, onlyHole, sameData, shortcutCheck, } from "./engine.js";
+import { Mark, compRef, refsSorted } from "./journal.js";
 import { adopt, aliasesOf, buildEntry, buildPosition, entryValue } from "./lean.js";
 import { BODY, EMPTY_LEAF, NEW_GENERATION, NEW_ID, NO_COMP, NO_ENTRIES, NO_ITEMS, NO_WATCHERS, OWN, PENDING, ROOT, aroundOf, atId, atOf, atOwn, depthOf, environmentOf, environmentUnder, isLevel, levelAt, levelCount, levelOf, newCell, partPlain, scopeAt, setPartPlain, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
@@ -1280,8 +1280,26 @@ export function folds(engine, owner, linked, declaration, fragment, captures) {
         const last = count === 0 ? undefined : levelAt(reserved, count - 1);
         return cellsFit(engine.foldBounds, last === undefined ? 0 : last.cells + last.cellCount, captures, fold.props);
     }
-    const first = (engine.statics.template(engine.module(fragment.linked), fragment.template)?.nodes[fragment.tnode]?.holeCount ?? 0) + 2;
     const bounds = engine.foldBounds;
+    const module = engine.module(fragment.linked);
+    if (bounds !== FOLD_BOUNDS) {
+        // A session script lowered the bounds, and the statics outlive it: no answer is kept.
+        return startsChain(engine, fold, bounds, module, fragment, captures);
+    }
+    const byNode = ((engine.statics.chainStarts[module] ??= [])[fragment.template] ??= []);
+    let known = byNode[fragment.tnode];
+    if (known === undefined || known.captures !== captures) {
+        known = { captures, folds: startsChain(engine, fold, bounds, module, fragment, captures) };
+        byNode[fragment.tnode] = known;
+    }
+    else if (metered && known.folds !== startsChain(engine, fold, bounds, module, fragment, captures)) {
+        internal("A placement's kept answer of whether it starts a chain is not the one it gives.");
+    }
+    return known.folds;
+}
+/** Whether a placement that starts a chain folds under `bounds`: level 0's captures and computations from the fragment, the rest from the declaration's walk. */
+function startsChain(engine, fold, bounds, module, fragment, captures) {
+    const first = (engine.statics.template(module, fragment.template)?.nodes[fragment.tnode]?.holeCount ?? 0) + 2;
     return fold.levels <= bounds.levels && cellsFit(bounds, 0, captures, fold.props) && first + fold.comps <= bounds.comps;
 }
 /** The aliases of a component instance that has none: never written. */
@@ -1363,7 +1381,7 @@ function componentFragment(engine, owner, fragment, keyNs, ns, given) {
         part.props = cells;
         setEmits(engine, id, props);
     }
-    start(engine, id);
+    start(engine, id, part);
     return { kind: "component", id: atId(id) };
 }
 /** Whether hole `hole` of a component's template node gives a prop that is an alias. */
@@ -1408,6 +1426,9 @@ export function runProp(engine, id, holes, index, build = false) {
                 engine.recheck(mark, "props", exact, () => runPropHole(engine, slot, id, index, holes, at, scope), given.value);
             }
             values = [exact];
+            if (recordExact(engine, id, index, values)) {
+                return;
+            }
         }
         else {
             values = [runPropHole(engine, slot, id, index, holes, at, scope)];
@@ -1417,6 +1438,50 @@ export function runProp(engine, id, holes, index, build = false) {
     const written = live.writableComponentAt(id);
     setPartPlain(written, index, { comp: partPlain(written, index).comp, values });
 }
+/**
+ * Writes the record of exact prop `index` of component part `id`, built just now, directly, with
+ * the value it gave: what {@link Engine.record} and the write after it in {@link runProp} leave for
+ * a computation that starts with the empty record and read cells alone (speed-up-lean-rows D4,
+ * conditional). Its readers are joined and its mark cleared; with no input it links nothing.
+ * Returns false, writing nothing, where that does not hold. The metered build under
+ * `shortcutCheck` holds the result to `Engine.record`'s.
+ */
+function recordExact(engine, id, index, values) {
+    const live = engine.live;
+    const reads = engine.reads;
+    const written = live.writableComponentAt(id);
+    const plain = partPlain(written, index);
+    if (plain === undefined || plain.comp !== NO_COMP || reads.inputs.length > 0 || reads.overridden || reads.captured) {
+        return false;
+    }
+    const at = compRef(atId(id), live.compBase(id) + index);
+    const comp = live.newRecord(at, reads.cells, reads.inputs, live.kept.revision);
+    engine.tables.clearMark(at);
+    setPartPlain(written, index, { comp, values });
+    if (metered && shortcutCheck.on) {
+        checkExactRecord(engine, at, reads.cells);
+    }
+    return true;
+}
+/**
+ * In the metered build, fails unless the record {@link recordExact} wrote is the one
+ * `Engine.record` writes again over it from the same reads, each cell read lists the computation
+ * among its readers, its mark is clear and no link was added; and counts it.
+ */
+const checkExactRecord = metered ? function checkExactRecord(engine, at, cells) {
+    const live = engine.live;
+    const direct = live.compOf(at);
+    const links = engine.links.length;
+    engine.record(at);
+    const differs = differenceOf(direct, live.compOf(at), "record");
+    if (differs !== undefined || engine.links.length !== links || engine.tables.markOf(at) !== Mark.clean
+        || cells.some((cell) => !refsSorted(live.cell(cell)?.readers ?? NO_READERS).includes(at))) {
+        internal(`An exact prop's record written directly is not Engine.record's: ${differs ?? "its links, mark or readers"} differ.`);
+    }
+    shortcutCheck.exactRecords += 1;
+} : undefined;
+/** The readers of a cell that is gone. */
+const NO_READERS = [];
 /** The run of prop hole `index` of component `id`, at `at`, in `scope`. */
 function runPropHole(engine, slot, id, index, holes, at, scope) {
     const made = slot.made ?? internal("A component instance has no construction.");
@@ -1565,9 +1630,10 @@ export function setProps(engine, id, descriptor) {
  * Starts a component instance whose props are set: its state from its defaults, evaluated once and
  * forced at every depth, and its body.
  */
-export function start(engine, id) {
+export function start(engine, id, part) {
     const live = engine.live;
-    const slot = live.componentAt(id) ?? internal("A component instance is gone.");
+    // The caller that just made the part passes it (speed-up-lean-rows D4).
+    const slot = part ?? live.componentAt(id) ?? internal("A component instance is gone.");
     const component = slot.declaration.kind;
     if (component.tag !== "component" || component.body < 0) {
         return internal("A component instance has no body.");
@@ -1600,7 +1666,7 @@ export function start(engine, id) {
     if (seeded.length > 0 && !isLevel(id)) {
         live.writableComponent(atId(id)).state = seeded.map(newCell);
     }
-    buildPosition(engine, id, spec, fill);
+    buildPosition(engine, id, spec, fill, isLevel(id) ? slot : undefined);
 }
 /** The context of a component's body position, one per namespace: a body has no field and no result. */
 const bodyCtxs = [];

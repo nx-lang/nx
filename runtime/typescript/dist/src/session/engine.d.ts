@@ -56,6 +56,8 @@ export declare const shortcutCheck: {
     /** Appended reruns of a keyed loop (`appendRows` in `flush.ts`) onto at least one held row, and those that inserted no item. */
     appended: number;
     appendedEmpty: number;
+    /** Exact props whose record was written directly (`recordExact` in `place.ts`) and held to `Engine.record`'s. */
+    exactRecords: number;
 };
 /**
  * Where `a` and `b`, two values or records of reads, differ, as a path, or `undefined`: the same
@@ -271,6 +273,17 @@ export declare class Statics {
     readonly streams: Map<string, Stream>;
     /** How each component template node gives its props. */
     readonly props: Map<string, PropHoles | "whole">;
+    /**
+     * Whether a placement that starts a chain folds under {@link FOLD_BOUNDS}, by the construction's
+     * module, template and node (which fix its declaration and level 0's computations) and its
+     * captures: the last answer at each node (`folds` in `place.ts`; speed-up-lean-rows D4).
+     */
+    readonly chainStarts: ({
+        readonly captures: number;
+        readonly folds: boolean;
+    } | undefined)[][][];
+    /** The props of each component template node that are aliases, with the slot each one's node reads (`aliasesOf` in `lean.ts`). */
+    readonly aliasSlots: Map<PropHoles, readonly (readonly [number, number])[]>;
     /** The authored component each name stands for: the entry module's, or the first linked module's that declares one. */
     readonly components: Map<string, {
         linked: LinkedModule;
