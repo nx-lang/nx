@@ -1,0 +1,221 @@
+# Review: name-kinds-and-open-values
+
+## Scope
+**Reviewed artifacts:** proposal.md, design.md, tasks.md, specs/viewer/spec.md, specs/visualizer-library/spec.md, specs/source-tree/spec.md (proposal only; no implementation exists)  
+**Reviewed code:** packages/viewer/src/source.ts (`headValue`, `writtenField`, `writeNested`, `impliedKind`, `inlineable`, `nestable`, `writeRow`, `writeSheet`, `defaultFolded`), packages/viewer/src/index.ts (`#valuesOpen`, `#chosenFolded`, `folded`, `collapseAll`, `expandAll`, `#setFolded`, `#toggleValue`, `tree` setter), packages/viewer/src/labels.ts, packages/language-protocol/src/index.ts, crates/nx-language-service/src/visualizers.rs and source_tree.rs, crates/nx-program/src/std/visualizer/visualizer.nx, crates/nx-hir/src/records.rs  
+**Reviewed specs:** openspec/specs/{viewer,visualizer-library,source-tree}, openspec/changes/polish-visual-values/specs/viewer  
+**Motivating case:** /home/user/reachme/libs/nx-built-in (ChatLinkConfig.nx, visualizers/chat-link.nx) and the `personal-card` example link  
+
+Note: `polish-visual-values` is specified but not implemented on this branch (no `caseWords`, no
+`holdsElementValue`, `defaultFolded` lists runs only, every polish task unchecked), so the code this
+proposal's Context describes (case words, summaries, deep values) does not exist yet.
+
+## Findings
+
+### 🟡 Fixed - RF1 `folded` and `opened` mix two models of fold state, and the modified requirement contradicts its own scenario
+- **Severity:** High
+- **Evidence:** Today `folded` is exhaustive: `#setFolded` stores exactly the set, `expandAll` is
+  `#setFolded(new Set())`, and the first reader fold snapshots the defaults
+  (packages/viewer/src/index.ts:1162-1190, 1375, 1550-1594). The ADDED "An inspector's element
+  values are fold state" describes deltas from a default (`folded` = starts open and is folded,
+  `opened` = starts folded and is open). The MODIFIED "The host and the reader share the folds" then
+  applies the delta wording to everything ("`opened` the keys of what would start folded and is
+  open; setting them SHALL fold exactly what they say"), yet keeps the scenario where the host sets
+  `folded` to one group and runs, comments and deep element values read open although none is in
+  `opened`. An implementer cannot tell: whether a run the reader opens enters `opened`; whether an
+  inspector value that starts shut reads open or shut when the host sets `folded=[x]` and no
+  `opened`; what `folded=[]` means; whether `expandAll` and `collapseAll` cover inspector values
+  (if `expandAll` does, `opened` must list every default-shut element value in the document, drawn
+  or not; if it does not, "unfold everything" is false). If inspector values followed the exhaustive
+  model instead, a `folded` list saved by an earlier release would open every inspector value, which
+  breaks the compatibility the proposal promises.
+- **Recommendation:** Choose one model and write it down. Simplest: `folded` stays exhaustive for
+  runs, declarations, comments and groups exactly as today; inspector element values alone are
+  deltas (`folded` for start-open-now-shut, `opened` for start-shut-now-open) and `opened` never
+  holds anything else. State what `collapseAll`, `expandAll`, `folded=[]`, and `folded` set with
+  `opened` unset do to inspector values, and add a scenario for each. Consider the alternative of
+  carrying inspector-value openness in `detailsState`/`nx-details`, which is already the
+  host-kept state of inspectors, and say in design.md why it was not chosen.
+- **Fix:** One model: `opened` is dropped and inspector element values that do not read on their lines join `folded` as ordinary units of the existing exhaustive model (new viewer requirement "An inspector's element values are fold units"; modified "The host and the reader share the folds" with scenarios for a host `folded`, `folded=[]` and `undefined`; "Expanding everything" and "Collapsing everything"). design.md compares deltas, `detailsState` and this model and says why this one: one key per element value in both readings, existing move/prune/`nx-fold` machinery. A `folded` saved by an earlier release opens inspector values once (risk noted; no compatibility promise yet).
+
+### 🟡 Fixed - RF2 Three polish-visual-values requirements that say inspector values are not fold state are left unmodified
+- **Severity:** High
+- **Evidence:** polish-visual-values/specs/viewer/spec.md: "A deep value outside the group reading
+  keeps its reading" says such a value "SHALL NOT enter `folded`" (scenario: "`folded` SHALL NOT
+  list its key"); "Selecting opens the element values that hold the selection" says the values a
+  selection opens "SHALL NOT enter `folded` and SHALL fire no `nx-fold`" (three scenarios assert
+  `folded` unchanged and no event); "The element takes its properties whenever they are set" lists
+  the properties without `opened`. This change's "An inspector's element values are fold state"
+  and "each change … SHALL fire `nx-fold` with both" contradict the first two, and `opened` set
+  before upgrade is unspecified (`PROPERTIES` at index.ts:158).
+- **Recommendation:** Add MODIFIED blocks for all three. Decide whether a value a selection opens
+  enters `opened` and fires `nx-fold` (a group revealed by selection does today, index.ts:1863-1868)
+  and whether "A redraw selects the shut value that hides the selection" still holds unchanged.
+- **Fix:** MODIFIED blocks for "A deep value outside the group reading keeps its reading" (a fold unit; `folded` lists it after a fold) and "Selecting opens the element values that hold the selection" (opened values leave `folded` and fire `nx-fold` with the selection, as groups do). With no new property, "The element takes its properties whenever they are set" needs no change. "A redraw selects the shut value…" stays as is (task 5.4).
+
+### 🟡 Fixed - RF3 Requirements and scenarios that still read the kind as written, or always, are not modified, and this delta disagrees with itself
+- **Severity:** High
+- **Evidence:** After this change these polish deltas would be false or ambiguous: "An element value
+  reads as a field that unfolds" (field reads "the element's icon, kind and the value it is named
+  by", unconditionally); "A folded element value is named as a row is" (scenario reads `Note` and
+  `Call back`); "A folded element value sums up what it sets" ("summary after its kind"; scenarios
+  read `Booking`, "its kind and `Northwind Bakery`", `Appearance`, `Screen` without saying the
+  property's type); "A summary looks one level…" and the deep-value scenarios (`Finish.carryOn`);
+  "A case reads as its name in words" (scenario "An element value's kind keeps its case": kind
+  SHALL read `color` as written); "A folded element value group reads on its property's row" ("its
+  kind as written", `Action.go`). Inside this delta, the MODIFIED scenario "A case of the
+  property's union" keeps `color` on the field's line but `Color` unfolded, while "A kind reads by
+  its label or in words" says every kind chip reads in words. The folded header rule ("the same
+  line followed by what it is named by or its summary") also drops the kind where the type names
+  it, which none of the above allow for.
+- **Recommendation:** Add MODIFIED blocks (full text) for each, with the property's type stated in
+  every scenario that asserts a kind or its absence, and make the line reading and the unfolded
+  chip agree (`Color` in both, or state why the line keeps the written case).
+- **Fix:** MODIFIED blocks with the property's type stated in each kind scenario: "An element value reads as a field that unfolds", "A folded element value is named as a row is" (plus "The type names the kind"), "A folded element value sums up what it sets" (plus "A folded value whose type names it"), "A named element value enters a summary by its name", "A summary looks one level…" (`Carry on`), "A case reads as its name in words" (kind reads `Color`), "An element value that holds an element value reads as a folded group", "A folded element value group reads on its property's row", and "References and nested values…" (`Color`). The line reading and the unfolded chip both read `Color`.
+
+### 🟡 Fixed - RF4 Whether rows and group headers read kinds in words is an open question in design.md but already normative in the spec
+- **Severity:** Medium
+- **Evidence:** "A kind reads by its label or in words" covers "a row's or a group's kind", so every
+  composition row changes (`LinearGradient` reads `Linear gradient`) for every host, along with
+  `aria-label`s, 19 viewer test references to `.sheet-kind`/`.nested-kind` and the playground
+  browser script that finds rows by kind text (check-inspector-browser.mjs:131). Design's Open
+  Questions still asks whether rows should. In the group reading property names are drawn as
+  written (`writeSheet`, source.ts:1655-1660: rows read `screen`, `eyebrow`), so a worded kind
+  above source-named rows is a mixed voice. "A group read as written" is ambiguous between the
+  group reading and an element that cannot be a group and reads as its tags.
+- **Recommendation:** Resolve the question before implementation and scope the requirement to the
+  answer; define "outside code" by naming each reading (row, group header, inspector field, field
+  line, summary, tags); add tasks for the tests and browser checks that assert kind text.
+- **Fix:** Decided: rows and group headers read kinds in words too; the open question is removed from design.md, which explains the mixed voice with group-reading property names and lists the changed `aria-label`s and tests as a risk. "A kind reads by its label or in words" now says where it applies (outside code) and where the written name stays (hover card, tag reading, declarations, Source). Tasks 3.3 cover the tests and browser script.
+
+### 🟡 Fixed - RF5 The words rule for kinds is underspecified, and some kinds cannot be labelled
+- **Severity:** Medium
+- **Evidence:** The property-label rule (`derivedLabel`, labels.ts:15-33) turns `NPSQuestion` into
+  `Nps question` and `QRCode` into `Qr code`; polish's case rule keeps such names as written, but
+  this spec invokes the property rule for kinds and only "its case in words" for case-qualified
+  kinds, without saying whether the case exceptions (two capitals, three characters or fewer,
+  sibling collisions) apply. A union case that is an element (`Paint.color`, `Finish.carryOn`) and
+  an element function cannot take `label` or `open`: a visualizer cannot target a union (ReachMe's
+  chat-link.nx says so in its header) and `FunctionVisualizer` gains neither field.
+- **Recommendation:** State the kind rule with scenarios for an acronym-led name and a
+  case-qualified kind; say which exceptions apply; say explicitly that cases and element functions
+  have no label (or add one) and list it under non-goals.
+- **Fix:** Kinds use the case-words rule with its exceptions (two capitals in a row, three characters or fewer); sibling collisions do not arise (design.md). Scenario "Kinds in words" covers `NPSQuestion` and `Finish.carryOn` → `Carry on`. proposal.md non-goals say cases and element functions take no `label` or `open`; source-tree says element functions and aliases carry neither.
+
+### 🟡 Fixed - RF6 `open` is not defined against the short-value line reading, lists or non-element properties
+- **Severity:** Medium
+- **Evidence:** A short value reads on its field's line and has no unfolded state unless its
+  chevron is used (`inline = !open && inlineable(at)`, source.ts:1229). The proposal's own example
+  ("the identity and the brand start open") includes ReachMe's `brand=<BrandStyle brandColor=…
+  onBrandColor=… />`, which is inlineable. The spec does not say whether `open=true` beats the line
+  reading, how it combines with `inline=true`, what it means on a property holding a list of
+  elements or a scalar, or whether analysis flags it there.
+- **Recommendation:** Add the rule and a scenario each for `open=true` on a short value, on a list
+  property and on a non-element property.
+- **Fix:** "A visualizer chooses which element values start open": `open` does not change a value read on its field's line, a list or a non-element value, and analysis does not flag it there; scenario "A short value keeps its line" (ReachMe's brand). Short values on their lines are not fold units ("An inspector's element values are fold units"), so `expandAll` leaves them.
+
+### 🟡 Fixed - RF7 Starting folds from visualizers behave differently for groups and inspector values once anything is folded
+- **Severity:** Medium
+- **Evidence:** "Until the host or the reader folds anything" is, for groups, a snapshot taken at
+  the first fold of anything (index.ts:1375, 1563): after that, or with any persisted `folded`, a
+  visualizer's `open` no longer applies to groups, including ones added by later edits, while under
+  the ADDED delta rule it keeps applying to inspector values. Polish's "An element value that holds
+  an element value reads as a folded group" still says a deep group "SHALL start folded" with no
+  exception for `open=true`. The proposal's claim that a host keeping `folded` sees "the
+  visualizer's starting folds" holds only for a host that never sets `folded`.
+- **Recommendation:** Say which behavior is intended for each reading, modify the deep-group
+  requirement to admit `open`, and add a scenario with a persisted `folded` plus a visualizer
+  `open`.
+- **Fix:** One behavior for both readings: `open` is part of the defaults, which apply until `folded` is set; once set it alone decides and `open` does not reach units added later (stated in the requirement and design.md). The deep-group requirement admits `open`; scenarios "A deep value that starts open" and "The host's folds win" (persisted `folded` over `open=true`).
+
+### 🟡 Fixed - RF8 A spec scenario cannot pass analysis, and the "type leaves open" rule omits cases design.md relies on
+- **Severity:** Medium
+- **Evidence:** visualizer-library "Naming a kind and opening it" declares `type Focused extends
+  Appearance` over a non-abstract `Appearance`; analysis rejects that ("only abstract records may
+  be extended", crates/nx-hir/src/records.rs:184), so "analysis SHALL accept" fails for an
+  unrelated reason. The same fact makes "a base, an abstract record" one case. design.md says an
+  alias of the record also drops the kind, but the requirement does not, and `impliedKind`
+  (source.ts:1301-1321) compares the declared type string to the element's name without resolving
+  aliases. The fallback when the property's type is unknown (undeclared attribute, declaration
+  missing from the table) is unstated. The rule itself is computable from the tree: property
+  `type` strings, the node's declaration and its `kind`, alias `type`, last-segment comparison for
+  import aliases, `?`/`*`/`+` suffixes stripped.
+- **Recommendation:** Write `abstract type Appearance` in the scenario; add alias scenarios (an
+  alias of the record, an alias of a union) and the unknown-type fallback (show the kind) to the
+  viewer requirement.
+- **Fix:** Scenario uses `abstract type Appearance`. New requirement "A kind reads only what the property's type leaves open" states the computable rule (strip `?`, follow aliases, last segment, union case, unknown type shows the kind) with scenarios for an abstract base, an alias of the record, an alias of a union and an unknown type.
+
+### 🟡 Fixed - RF9 The header line leaves the icon, the element value's own hit target and the layout unspecified
+- **Severity:** Medium
+- **Evidence:** Today a field is label column plus value cell, with chevron, icon, kind and nested
+  inspector all inside the cell under the element value's node (`writtenField`/`writeNested`,
+  source.ts:1160-1262); the new header is "chevron, label, kind chip, menu", chevron before the
+  label, with no icon (ReachMe gives each appearance kind one). When the chip is absent the header
+  holds only the property's label: nothing on it selects the element value itself, shows the
+  kind's hover card or doc, and the coverage test still needs the element's key drawn once. The
+  shared label column (40% rule) and the layout pass that starts nested fields under the kind
+  (index.ts:~4292-4320) both assume the old structure. A folded value with no kind, no name and no
+  summary reads as a bare label.
+- **Recommendation:** Specify where the icon goes, what the reader clicks to select the element
+  value, where the kind's hover card lives when there is no chip (for example on the label's
+  card), whether the header's label stays in the label column, and what a folded value with
+  nothing to read shows.
+- **Fix:** "An element value reads on one header line": chevron left of the label in the label column, then icon, chip, folded name or summary, then menu; the value column is the element value's node (click selects it, key drawn once, even when empty); "A kind's hover card is on its icon and chip" puts the card on the label when neither shows. A folded value with nothing to read shows its label and icon, as polish's "header alone". Layout pass in task 4.2.
+
+### 🟡 Fixed - RF10 tasks.md is too thin to implement or verify from, and does not sequence after polish-visual-values
+- **Severity:** Medium
+- **Evidence:** Nine one-line tasks with no verification, against polish's per-task checks. Missing:
+  the dependency on implementing polish first; the Rust tree types and the node and wasm bindings
+  named in the proposal's Impact; remapping `opened` keys when an edit moves list items and firing
+  `nx-fold`, as `#chosenFolded` does (index.ts:1045-1056, 1089-1092); pruning `opened` keys a new
+  tree no longer has; `NxFoldDetail` and the `PROPERTIES` list; the layout pass; the playground
+  browser scripts; one test per spec scenario.
+- **Recommendation:** Expand tasks to one per requirement with a named test for each scenario, and
+  state that work starts after polish-visual-values lands.
+- **Fix:** tasks.md rewritten: 0.1 sequences after polish; per-area tasks naming files (visualizer.nx, visualizers.rs, source_tree.rs, protocol, bindings, labels.ts, source.ts, index.ts layout pass and `#chosenFolded` remapping, README, browser scripts) with one named test per scenario.
+
+### 🟡 Fixed - RF11 `opened = undefined` meaning "none" can shut what the reader opened for hosts that pass properties through
+- **Severity:** Low
+- **Evidence:** A host that sets every property on each render and keeps only `folded` would set
+  `opened` to `undefined` after each `nx-fold`, closing the value the reader just opened;
+  `folded`'s setter avoids the equivalent by ignoring a set equal to the current one
+  (index.ts:1162-1173). The spec also does not say whether `undefined` for one of the two restores
+  defaults for that half.
+- **Recommendation:** Define `undefined` per property, and add a scenario for a host that handles
+  `nx-fold` by setting only `folded`.
+- **Fix:** Moot: `opened` is dropped. `folded` keeps its existing semantics, including `undefined` restoring the defaults; a host that handles `nx-fold` by setting `folded` keeps exactly what the reader chose.
+
+### 🟡 Fixed - RF12 `label` not inheriting needs its own resolution path and a scenario for several visualizers of one kind
+- **Severity:** Low
+- **Evidence:** `ResolvedVisualizer::apply` merges every attribute uniformly along the base chain
+  and across modules (crates/nx-language-service/src/visualizers.rs:165-270), and property
+  visualizers inherit the same way. `label` must apply only from visualizers of the kind itself
+  while still merging the declaring module, other modules and host modules; the spec has no
+  scenario for a host module's label over a library's, an empty `label`, or a property `open`
+  inherited from a base's visualizer (ReachMe lists `identity` on `ChatAppearance`). The existing
+  requirements that enumerate the fields (`ElementVisualizer and PropertyVisualizer describe an
+  element`; source-tree "The answer carries resolved visualizer declarations when asked") are
+  extended by parallel ADDED requirements rather than MODIFIED.
+- **Recommendation:** Add those scenarios, and say that a property's `open` inherits with its
+  property visualizer.
+- **Fix:** "A kind's label names that kind alone" (visualizer-declarations ADDED) gives `label` its own resolution path; scenarios for a host module's label over a library's, an empty label, and a derived kind. "Property visualizers merge by property" adds an inherited property `open` scenario. The merge requirement is MODIFIED ("Every attribute SHALL be inherited, except a kind's `label`") and `ElementVisualizer` is MODIFIED. The source-tree and `PropertyVisualizer` field lists are extended by short ADDED requirements because the strict validator rejects MODIFIED blocks of the existing length.
+
+## Questions
+- Should an inspector value's openness live in `folded`/`opened` at all, or in `detailsState`, which
+  hosts already keep for inspectors?
+- Does `expandAll` open inspector element values, and does `collapseAll` shut ones a visualizer
+  starts open?
+- Do composition rows and group headers read kinds in words (design.md's open question)?
+- With `open=true` on a short value, does it read unfolded instead of on its line?
+
+## Summary
+- The motivating case works on paper: `standaloneAppearance` is typed by the abstract
+  `StandaloneChatAppearance`, so the kind is open and reads as a chip; `identity` is typed
+  `ChatIdentity`, so it reads none. Both sit in the root row's inspector, which is why `opened`
+  matters for ReachMe. The rule is computable from the source tree as it stands.
+- The visualizer-library and source-tree deltas are small and implementable (RF8, RF12).
+- The viewer delta is not ready: the fold-state model is self-contradictory (RF1), and polish
+  requirements that say the opposite on fold state and on kind reading are left unmodified (RF2,
+  RF3). `openspec validate --strict` passes, with the expected note that two MODIFIED headers exist
+  only once polish-visual-values is archived.
+- 12 findings: 3 High, 7 Medium, 2 Low.

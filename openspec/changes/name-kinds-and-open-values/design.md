@@ -1,53 +1,97 @@
 ## Context
 
 The viewer draws an inspector's element value in `writtenField` / `writeNested`
-(`packages/viewer/src/source.ts`): a field with a chevron, the kind and `headValue`, and, open,
-a nested inspector whose fields start under the kind. The short-value line reading already shows
-only the part of the kind the property's type leaves open. Which inspector values are open lives in
-the private `#valuesOpen` (`packages/viewer/src/index.ts`), outside `folded`. `polish-visual-values`
-adds case words (`labels.ts`), summaries, and deep element values in groups that start folded.
+(`packages/viewer/src/source.ts`): a label column and a value cell holding a chevron, the icon, the
+kind and `headValue`, and, open, a nested inspector whose fields start under the kind (the layout
+pass in `index.ts` aligns them). The short-value line reading already drops the part of the kind the
+property's type names (`impliedKind`). Which inspector values are open lives in the private
+`#valuesOpen` (`packages/viewer/src/index.ts`), outside `folded`, which is exhaustive once set: the
+first fold snapshots the defaults, `expandAll` sets it empty.
+
+`polish-visual-values` (nx #106) is specified but not implemented. It adds case words (`labels.ts`),
+summaries, deep element values read as folded groups, and selection that opens inspector values
+without entering `folded`. This change modifies several of its requirements, so it is implemented
+and archived after it.
 
 ## Goals / Non-Goals
 
-Goals: one line per nested value, kinds in words, visualizer-chosen starting folds, inspector values
-in host-kept fold state. Non-goals: in proposal.md.
+Goals: one header line per element value, kinds in words or by label, visualizer-chosen starting
+folds, inspector element values in host-kept fold state. Non-goals: in proposal.md.
 
 ## Decisions
 
-**Kind shown only when the type leaves it open.** The tree gives the property's declared `type` and
-the element's declaration. When the declaration is the type itself (or the type is an alias of it),
-the kind carries no information and is dropped; for a base, an abstract record or a union the kind
-is what the reader needs. This is the line reading's rule, so the two readings agree.
+**When a kind reads.** Computed from the tree: take the property's declared `type`, strip `?`;
+follow an alias to what it names; compare by the last name segment (so an import alias matches).
+If it is the element's own declaration, no kind reads. If it is a union and the element is one of
+its cases (`Paint.color` in a `Paint` property), the case reads, in words. Otherwise (an abstract
+base, any other type, an undeclared property, a type the declaration table does not hold) the kind
+reads. A kind that reads where nothing else names the value is the only thing the reader needs, so
+the fallback errs toward showing it. Composition rows always read their kind: a row is not a
+property's value, so no type implies it.
+
+**Words by the case rule.** Kinds read by `polish-visual-values`' rule for case words (the
+property-label split and acronyms, keeping a name as written when it holds two capitals in a row or
+is three characters or fewer). That keeps `NPSQuestion` and `QRCode` as written instead of `Nps
+question`. Sibling collisions do not arise for kinds (one name, one declaration). Everywhere outside
+code reads kinds this way, rows and group headers included, so the reading has one voice; the group
+reading's property names stay as written, which is the reading's existing contract for group rows,
+and the kind's hover card always gives the written name.
 
 **Labels never inherit; `open` does.** `label="Appearance"` on a base would mislabel every derived
-kind; `open` is a reading preference that a family of kinds shares, like `icon`.
+kind, so `label` applies only from visualizer declarations of the kind itself (still merged across
+its module, other modules and host modules). `open` is a reading preference a family shares, like
+`icon`, and a property visualizer's `open` inherits with the property visualizer. An empty `label`
+names nothing. Cases and element functions take neither: a visualizer cannot target a union, and
+`FunctionVisualizer` has no kind to name.
 
-**Words by the property-label rule.** One rule for property labels, cases and kinds, so a reader sees
-one voice. `polish-visual-values`' acronym list applies (`AI`, `URL`).
+**One fold model: inspector values join `folded` as ordinary units.** Considered: (a) deltas (`folded`
+lists start-open-now-shut, a new `opened` lists start-shut-now-open); (b) inspector openness in
+`detailsState`; (c) inspector values as ordinary units of the exhaustive `folded`. Chosen (c). Deltas
+mix two meanings in one property and make `expandAll`, `folded=[]` and hosts that pass `folded` alone
+ambiguous. `detailsState` holds inspectors, not values, and a deep element value is both a group in
+the group reading and a field in its parent's inspector: one key should fold it in both, and fold
+units already follow moved items, prune dropped keys and report through `nx-fold`. Under (c) nothing
+new is added to the API; a `folded` saved before this release lacks inspector values and opens them
+once, which is acceptable with no compatibility promise yet.
 
-**`opened` beside `folded`.** `folded` keeps meaning "what is folded"; for values that start folded
-the host needs the opposite list, so a second array is simpler than an inverted meaning per key.
-`undefined` means none, so a host that never sets it sees today's behavior plus the visualizer's
-starting folds.
+**Which inspector values are units.** An element value an inspector draws that does not read on its
+field's line (too long, deep, `inline=false`, or a value that cannot read on a line). A short value
+read on its line stays as today: its chevron opens it for as long as the inspector is open, privately,
+so `expandAll` does not turn every short value into a nested group, and `open` does not affect it.
 
-**Precedence.** Host and reader state over property `open` over kind `open` over the viewer's rule.
-A property knows its context (an agent in an assistant) better than the kind does.
+**Defaults and precedence.** Until `folded` is set, by the host or by the reader's first fold, which
+snapshots the defaults, each unit reads by its default: property `open`, else kind `open`, else the
+viewer's rule (runs, their declarations, long comments, deep groups and inspector values start
+folded; everything else open). Once set, `folded` is exact, as today: a visualizer's `open` does not
+reach a unit an edit adds later, which reads open, as a group added later does today. Hosts that keep
+`folded` keep what the reader chose; a host that never sets it sees the visualizer's starting folds on
+every tree.
+
+**Selection opens by changing `folded`.** A selection the host sets inside shut inspector values
+unfolds them as it unfolds groups: they leave `folded` and `nx-fold` fires with the selection. This
+replaces polish's rule that such values do not enter `folded`.
+
+**The header line.** Label in the shared label column (the 40% rule unchanged), the chevron hanging
+left of the label as fold controls do, then in the value cell the element's icon, the kind chip when
+a kind reads, and, folded, what names it or its summary; the menu after. The value cell is the
+element value's node: a click anywhere in it selects the element value, and its key is drawn there
+once even when the cell holds nothing visible (no icon function, no chip, open). The kind's hover
+card is on the icon and the chip; when neither shows, the label's hover card adds the kind's written
+name after the property's. Nested fields start under the label, a step in, replacing the old
+alignment under the kind.
 
 ## Migration Plan
 
-Archive after `polish-visual-values`: two of this change's modified viewer requirements are added by
-it ("An element value on its line reads the kind its type leaves open", "The host and the reader
-share the folds"), so this delta applies only once that one is archived. Then an NX release, and a
-ReachMe change that raises NX and sets labels and `open` in its chat-link visualizer module.
+Implement and archive after `polish-visual-values`: several modified viewer requirements are added by
+it, so this delta applies only once it is archived. Then an NX release, and a ReachMe change that
+raises NX and sets labels and `open` in its chat-link visualizer module.
 
 ## Risks / Trade-offs
 
 - A derived kind's words can be long (`Focused standalone chat appearance`) until a host sets
   `label`; still words rather than a type name.
-- Hosts that persisted `folded` from before see inspector values keyed in it for the first time;
-  keys are node keys as before, so old lists stay valid.
-
-## Open Questions
-
-- Should a group's header (a row's kind in a list, such as a `MessageAction` starter) also read the
-  label? Proposed yes, by "A kind reads by its label or in words"; say if rows should keep type names.
+- Every multi-word kind on a row changes (`LinearGradient` reads `Linear gradient`), with its
+  `aria-label`; tests and browser scripts that find rows by kind text change with it.
+- A `folded` saved by an earlier release opens inspector values once.
+- A unit added by an edit after `folded` is set reads open even when its visualizer says `false`,
+  as groups do today.
