@@ -286,9 +286,22 @@ export const styles = `
 .source .inspector .boolean-field .sheet-boolean.false, .source .inspector .boolean-field .more-value { color: transparent; border-color: var(--nx-viewer-quiet-color, light-dark(#8c959f, #858585)); }
 .source .inspector .boolean-field .more-value::before { content: none; }
 .source .row-element > .sheet-held { padding-top: 0; }
-/* An element value: its icon, kind and the value it is named by, unfolding into a nested group of its fields. */
-/* Open, it goes under its label, a step in, its fields under it. */
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { grid-column: 1 / -1; padding: 0 0 0 2ch; background: none; }
+/* An element value: on its property's line, its icon, kind and the value it is named by, its fold
+   left of the label, unfolding into a nested group of its fields under the label, a step in. */
+.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-bottom: 0; background: none; }
+.source .field-lead > .value-fold { margin-right: 0; }
+/* A kind: a quiet chip, in words. */
+.source .nested-kind.kind-chip {
+  display: inline-block;
+  padding: 0 0.6ch;
+  border-radius: 4px;
+  background: var(--nx-viewer-kind-chip-background, light-dark(#0000000d, #ffffff12));
+  color: var(--nx-viewer-quiet-color, light-dark(#57606a, #9da5ae));
+  font-family: var(--nx-viewer-prose-font-family, inherit);
+  font-size: 0.85em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
 .source .nested-head { display: block; min-width: 0; }
 /* Folded, it shares its line with the row menu's anchor after it. */
 .source .nested-field:not(.open) .nested-head { display: inline; }
@@ -317,11 +330,13 @@ export const styles = `
 }
 /* An id that names its element reads as the title does: plain, with no chip. */
 .source .row-title.row-id > .id-value { background: none; padding: 0; color: inherit; font-family: var(--nx-viewer-source-font-family, var(--mono)); }
-.source .inspector.nested-inspector { margin: 2px 0 2px var(--inspector-inset, 0); padding: 0; }
+/* Its fields start under its label, a step in: the viewer measures how far left of the value
+   column the label starts. */
+.source .inspector.nested-inspector { margin: 2px 0 2px calc(var(--inspector-inset, 0px) + 2ch); padding: 0; }
 /* An open element value keeps its menu on its label's line, at the end, where a closed one has it,
    not on a line of its own under its fields. */
 .source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { position: relative; }
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value > .row-anchor { position: absolute; right: 0; bottom: calc(100% + 2px); }
+.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value > .row-anchor { position: absolute; right: 0; top: 0; }
 .source button.fold { border: 0; padding: 0; background: none; font: inherit; opacity: 1; flex-shrink: 0; }
 .source .sheet-head, .source .sheet-held, .source .sheet-note { grid-column: 1 / -1; }
 .source .sheet-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding-left: 2ch; }

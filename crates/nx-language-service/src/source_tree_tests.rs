@@ -2519,6 +2519,19 @@ fn preview_metadata_resolves_inheritance_and_entry_overrides() {
 }
 
 #[test]
+fn a_label_names_its_own_kind_alone() {
+    let source = "import \"@nx/visualizer\"\nabstract type Appearance = { }\ntype Focused extends Appearance = { }\ntype Split extends Appearance = { }\ntype Page = { appearance: Appearance }\nvisualizer Appearance = <ElementVisualizer icon=\"frame\" label=\"Look\"/>\nvisualizer Focused = <ElementVisualizer label=\"Focused\"/>\n<Page appearance=<Focused/>/>";
+    let snapshot = snapshot_for(source);
+    let tree = with_visualizers(&snapshot, &[]);
+    assert_eq!(visualizer(&tree, "Appearance").label.as_deref(), Some("Look"));
+    assert_eq!(visualizer(&tree, "Focused").label.as_deref(), Some("Focused"));
+    assert_eq!(visualizer(&tree, "Focused").icon.as_deref(), Some("frame"));
+    // A kind takes its base's icon but not its base's label.
+    let split = tree.declarations.iter().find(|d| d.name == "Split");
+    assert_eq!(split.and_then(|d| d.visualizer.as_ref()).and_then(|v| v.label.as_deref()), None);
+}
+
+#[test]
 fn unreferenced_library_previews_are_opt_in_and_helper_icons_are_library_owned() {
     let snapshot = snapshot_for("import \"@nx/graphics\" as g\nlet root() = 42");
     let plain = with_visualizers(&snapshot, &[]);

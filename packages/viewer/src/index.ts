@@ -4307,17 +4307,16 @@ export class NxViewerElement extends ElementBase {
         inspector.style.setProperty("--inspector-inset", `${Math.round(inset)}px`);
       }
     }
-    // An unfolded element value's fields start under its kind too, as a row's do.
+    // An unfolded element value's fields start under its property's label, which is left of the
+    // value column the value's head is in.
     for (const inspector of this.#body.querySelectorAll<HTMLElement>(".nested-head > .nested-inspector")) {
       const head = inspector.parentElement!;
-      const kind = head.querySelector<HTMLElement>(":scope > .nested-kind");
-      if (kind === null) {
+      const lead = head.closest(".nested-field")?.querySelector<HTMLElement>(":scope > .field-lead");
+      if (lead == null) {
         continue;
       }
-      const inset = kind.getBoundingClientRect().left - head.getBoundingClientRect().left;
-      if (inset > 0) {
-        inspector.style.setProperty("--inspector-inset", `${Math.round(inset)}px`);
-      }
+      const inset = lead.getBoundingClientRect().left - head.getBoundingClientRect().left;
+      inspector.style.setProperty("--inspector-inset", `${Math.round(inset)}px`);
     }
   }
 

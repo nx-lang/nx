@@ -172,7 +172,7 @@ impl ProgramVisualizers {
             for visualizer in self.of(step) {
                 let current = resolved
                     .get_or_insert_with(|| ResolvedVisualizer::new(visualizer.value.record));
-                current.apply(&visualizer.value);
+                current.apply(&visualizer.value, step == origin);
             }
         }
         resolved
@@ -194,6 +194,9 @@ pub(crate) struct ResolvedVisualizer {
     pub id: Option<String>,
     pub id_position: Option<String>,
     pub icon: Option<String>,
+    /// The name the kind reads by. Only a visualizer declaration of the kind itself sets it: a kind
+    /// does not inherit its base's.
+    pub label: Option<String>,
     /// `true` or `false`: whether an element value reads its properties on its field's line.
     pub inline: Option<String>,
     pub preview: Option<String>,
@@ -249,8 +252,9 @@ impl ResolvedVisualizer {
         }
     }
 
-    /// Applies one visualizer declaration's value over what earlier ones resolved.
-    fn apply(&mut self, value: &VisualizerValue) {
+    /// Applies one visualizer declaration's value over what earlier ones resolved; `own` when it
+    /// is a declaration of the resolved kind itself rather than of a base.
+    fn apply(&mut self, value: &VisualizerValue, own: bool) {
         let text = |name: &str| {
             value
                 .attribute(name)
@@ -267,6 +271,11 @@ impl ResolvedVisualizer {
         ] {
             if let Some(value) = text(name) {
                 *slot = Some(value);
+            }
+        }
+        if own {
+            if let Some(label) = text("label") {
+                self.label = Some(label);
             }
         }
         if let Some(preview) = &value.preview {

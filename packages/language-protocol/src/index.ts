@@ -560,6 +560,11 @@ export interface SourceVisualizer {
   /** The name of the Lucide icon that marks the element where it starts. */
   icon?: string;
   /**
+   * The name the element's kind reads by, set by a visualizer declaration of that kind itself; a
+   * kind does not inherit its base's. Absent, a viewer writes the kind's name in words.
+   */
+  label?: string;
+  /**
    * Whether an element value reads its set properties on its field's line: `true` whenever each
    * property is one simple value on a line, `false` never. Absent, a viewer decides by the value's
    * size.

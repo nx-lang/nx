@@ -32,6 +32,19 @@ export function derivedLabel(name: string, boolean = false): string {
     .join(" ");
 }
 
+/**
+ * The words an element's kind reads by: its visualizer's label, else its name in words, as a
+ * property's label is derived, so `FocusedStandaloneChatAppearance` reads `Focused standalone chat
+ * appearance`. A name of three characters or fewer, or with two capitals in a row, as `NPSQuestion`,
+ * reads as written.
+ */
+export function kindLabel(name: string, visualizer: SourceVisualizer | undefined): string {
+  if (visualizer?.label !== undefined) {
+    return visualizer.label;
+  }
+  return name.length <= 3 || /[A-Z]{2}/.test(name) ? name : derivedLabel(name);
+}
+
 /** How one property presents itself. */
 export interface Presentation {
   readonly name: string;
