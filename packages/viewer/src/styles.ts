@@ -311,6 +311,8 @@ export const styles = `
 .source .nested-head > .element-icon { margin-right: 0.5ch; }
 .source .nested-kind { font-family: var(--nx-viewer-source-font-family, var(--mono)); }
 .source .nested-head > .nested-value { display: inline-block; vertical-align: bottom; max-width: 100%; margin-left: 1ch; }
+/* Right after the icon, a value sits as close to it as its inline properties do. */
+.source .nested-head > .element-icon + .nested-value { margin-left: 0; }
 /* A short element value reads its set properties on its field's line, each label beside its value,
    wrapping under the first where the line runs out. */
 .source .nested-field:not(.open) .nested-head.inline-head { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: top; }
