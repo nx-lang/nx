@@ -217,7 +217,8 @@ overriding only what it sets. The order is:
    names them.
 
 Overriding works attribute by attribute: an attribute a later visualizer declaration sets replaces the
-earlier value, and one it leaves unset keeps it. Every attribute is inherited. `PropertyVisualizer`s
+earlier value, and one it leaves unset keeps it. Every attribute is inherited but `ElementVisualizer`'s `label`, which
+applies only to the kind its declarations name. `PropertyVisualizer`s
 merge by their `property`, attribute by attribute too. With the survey library above and the module
 before this section, a `SingleChoice` takes its title and id from `Question` and its own icon,
 `list-checks`, and a `Choice` keeps its title, id and icon from the library while its id moves to the

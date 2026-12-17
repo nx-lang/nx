@@ -310,9 +310,10 @@ describe("inspectors", () => {
     element.selection = "panel.value";
     const badge = drawn(element, "panel.value.badge");
     assert.ok(badge.classList.contains("nested-field"));
+    assert.ok(badge.querySelector(":scope > .field-lead > .value-fold"), "its fold is left of its label");
     badge.querySelector<HTMLElement>(".value-fold")!.click();
     assert.ok(drawn(element, "panel.value.badge").classList.contains("open"));
-    assert.equal(drawn(element, "panel.value.badge").querySelector(".nested-kind")!.textContent, "Badge", "open, its kind reads");
+    assert.equal(drawn(element, "panel.value.badge").querySelector(".nested-kind"), null, "open, the kind its type names still reads no more");
     drawn(element, "panel.value.badge.value.count.value").click();
     const field = element.shadowRoot!.querySelector<HTMLElement>(".field")!;
     field.textContent = "4";
@@ -481,8 +482,35 @@ describe("inspectors", () => {
     element.selection = "holder.value";
     for (const key of ["holder.value.badge", "holder.value.box"]) {
       assert.equal(drawn(element, key).querySelector(".inline-prop"), null, key);
-      assert.ok(drawn(element, key).querySelector(".nested-kind"), key);
+      assert.ok(drawn(element, key).querySelector(".nested-head"), key);
     }
+  });
+
+  it("reads an element value's kind on its property's line only where the property's type leaves it open, in words", async () => {
+    const source = [
+      'import "@nx/visualizer"',
+      "abstract type Look = { }",
+      "type FocusedPageLook extends Look = { }",
+      "type SplitPageLook extends Look = { }",
+      "type NPSQuestion extends Look = { }",
+      "type PlainLook extends Look = { }",
+      "type Tag = { }",
+      "type Mark = Tag",
+      "type Page = { look?: Look focus?: Look nps?: Look plain?: Look tag?: Mark }",
+      'visualizer Look = <ElementVisualizer label="Any look" />',
+      'visualizer FocusedPageLook = <ElementVisualizer label="Focused" />',
+      'visualizer PlainLook = <ElementVisualizer label="" />',
+      "let page = <Page look=<SplitPageLook /> focus=<FocusedPageLook /> nps=<NPSQuestion /> plain=<PlainLook /> tag=<Tag /> />",
+      ""
+    ].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///page.nx", identity: "page.nx", source }], { visualizers: { modules: [] } }));
+    element.selection = "page.value";
+    const kind = (key: string) => drawn(element, key).querySelector(".nested-kind")?.textContent ?? null;
+    assert.equal(kind("page.value.look"), "Split page look", "an abstract base's kind reads in words, not its base's label");
+    assert.equal(kind("page.value.focus"), "Focused", "a kind's own label");
+    assert.equal(kind("page.value.nps"), "NPSQuestion", "a name with two capitals in a row as written");
+    assert.equal(kind("page.value.plain"), "Plain look", "an empty label reads as none");
+    assert.equal(kind("page.value.tag"), null, "an alias of its kind says it");
   });
 
   it("closes and reopens the selected row's inspector on a click on its row or Enter, the selection kept", async () => {

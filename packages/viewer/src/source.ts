@@ -10,7 +10,7 @@ import type { SourceDeclarationKind, SourceNode, SourceTree, SourceValueFormat }
 
 import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
-import { isBooleanType, presentationOf, type Presentation } from "./labels.js";
+import { isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
 import { attributeElement, elementProperties, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
@@ -1203,8 +1203,10 @@ export function renderSource(
     });
 
   /**
-   * An element value in its property's field: its icon, kind and the value it is named by, which unfold into a
-   * nested group of its own fields, edited as any others.
+   * An element value in its property's field, on the property's line: its fold left of the label,
+   * then its icon, the kind its property's type leaves open, and the value it is named by. It
+   * unfolds into a nested group of its own fields, under the label and a step in, edited as any
+   * others.
    */
   const writeNested = (field: HTMLElement, cell: HTMLElement, at: number): void => {
     const node = tree.nodes[at]!;
@@ -1224,12 +1226,14 @@ export function renderSource(
     toggle.dataset["valueKey"] = node.key;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} ${node.name ?? "value"}`);
-    head.append(toggle);
+    // The fold hangs left of the property's label, as a group's does left of its name.
+    field.querySelector<HTMLElement>(":scope > .field-lead")?.prepend(toggle);
     const inline = !open && inlineable(at);
-    // Inline, the kind reads only where the property's type leaves it open: a union's case alone,
-    // and nothing for the one record the type names.
-    const implied = inline ? impliedKind(at) : "none";
-    const marker = implied === "none" ? elementIcon(at) : undefined;
+    // The kind reads only where the property's type leaves it open: a union's case alone, as
+    // written, and a record's kind in words. Its icon reads with it, and alone on a folded value
+    // whose kind the type names, to mark it as an element; unfolded, its fields say that.
+    const implied = impliedKind(at);
+    const marker = implied === "all" && open ? undefined : elementIcon(at);
     if (marker !== undefined) {
       head.append(marker);
     }
@@ -1237,9 +1241,16 @@ export function renderSource(
       const kind = document.createElement("span");
       kind.className = "nested-kind";
       hoverable(kind, at);
-      const end = nameEnd(text, node, start);
-      const caseAt = implied === "case" ? text.lastIndexOf(".", end - 1) + 1 : start + 1;
-      writeText(kind, Math.max(caseAt, start + 1), end);
+      const declaration = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
+      if (implied === "case" || declaration?.kind === "union") {
+        // A union's case reads as written: alone where the type names its union, else with it.
+        const end = nameEnd(text, node, start);
+        writeText(kind, implied === "case" ? Math.max(text.lastIndexOf(".", end - 1) + 1, start + 1) : start + 1, end);
+      } else {
+        const name = declaration?.name ?? node.name ?? "";
+        kind.classList.add("kind-chip");
+        kind.append(kindLabel(name.slice(name.lastIndexOf(".") + 1), declaration?.visualizer));
+      }
       head.append(kind);
     }
     if (inline) {
@@ -1306,8 +1317,20 @@ export function renderSource(
       return "none";
     }
     const declared = (elementProperties(tree, tree.nodes[owner]!) ?? []).find((property) => property.name === attribute.name);
-    const type = (declared?.type ?? "").replace(/[?*+]$/, "").trim();
     const last = (name: string): string => name.slice(name.lastIndexOf(".") + 1);
+    const bare = (spelled: string | undefined): string => (spelled ?? "").replace(/[?*+]$/, "").trim();
+    let type = bare(declared?.type);
+    // An alias says what it names: one of exactly the type's name, else the only one that shares its
+    // last segment, and none where another declaration has exactly that name.
+    for (let depth = 0; depth < 8 && type !== ""; depth++) {
+      const exact = tree.declarations.filter((entry) => entry.name === type);
+      const near = tree.declarations.filter((entry) => entry.kind === "alias" && last(entry.name) === last(type));
+      const alias = exact.length > 0 ? exact.find((entry) => entry.kind === "alias") : near.length === 1 ? near[0] : undefined;
+      if (alias?.type === undefined) {
+        break;
+      }
+      type = bare(alias.type);
+    }
     const name = node.name ?? "";
     const declaration = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
     if (type === "") {

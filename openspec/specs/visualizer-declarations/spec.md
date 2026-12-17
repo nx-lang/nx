@@ -5,7 +5,9 @@ Defines visualizer declarations: `visualizer Target = <…Visualizer …/>` modu
 type or in any module that can see it, that tell a viewer how to present a record, action, component,
 alias or element-style function. Covers which targets can have one, how the value is checked against `@nx/visualizer`, how
 declarations merge along inheritance and across the program and the host's modules, and their diagnostics.
+
 ## Requirements
+
 ### Requirement: A `visualizer` declaration presents one declaration
 The system SHALL accept, as a module member, a visualizer declaration `visualizer Target = Value`, where
 `Target` is a type name, qualified or not, and `Value` is an expression. `visualizer` SHALL be a keyword
@@ -144,11 +146,11 @@ later one overriding only what it sets. The order SHALL be: for each declaration
 base to the declaration itself, first the visualizer declaration in the module that declares that
 declaration, then visualizer declarations in other modules of the program, then the host's visualizer modules
 in the order the host names them. Overriding SHALL work attribute by attribute: an attribute a later
-visualizer declaration sets SHALL replace the earlier value, and one it leaves unset SHALL keep it.
+one sets SHALL replace the earlier value, and one it leaves unset SHALL keep it.
 `PropertyVisualizer` children SHALL merge by their `property`, attribute by attribute. The resolved
 order of `PropertyVisualizer`s SHALL be the later declaration's, in its order, followed by the
-earlier declaration's that the later one does not name, in their order. Every attribute SHALL be
-inherited.
+earlier declaration's that the later one does not name, in their order. Every attribute but `label`
+SHALL be inherited.
 
 #### Scenario: A derived kind inherits its base's visualizer
 - **WHEN** an abstract component `Question` with props `id` and `label` has `visualizer Question = <ElementVisualizer title=label id=id icon="list-checks" />`, and `SingleChoice extends Question` has `visualizer SingleChoice = <ElementVisualizer icon="list" />`
@@ -291,3 +293,11 @@ A viewer SHALL derive a label for a property without one from its name.
 - **WHEN** a base element's visualizer gives `x` the label `"X"` and the editor hint `min=0`, and a derived element's visualizer gives `x` only the label `"Left"`
 - **THEN** the derived element's `x` SHALL resolve to the label `Left` and keep `min` 0
 
+### Requirement: A kind's label names that kind alone
+`ElementVisualizer`'s `label` SHALL resolve, in the merge order, only from the visualizer
+declarations of the declaration itself, across the program's modules and the host's; a kind SHALL
+not inherit its base's label.
+
+#### Scenario: A kind does not inherit its base's label
+- **WHEN** abstract `Appearance` has `visualizer Appearance = <ElementVisualizer icon="frame" label="Look" />`, `Focused extends Appearance` has `visualizer Focused = <ElementVisualizer label="Focused" />` and `Split extends Appearance` has no visualizer
+- **THEN** `Focused` SHALL resolve the label `Focused` and the icon `frame`, and `Split` the icon `frame` and no label

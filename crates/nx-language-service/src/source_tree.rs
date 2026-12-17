@@ -340,6 +340,9 @@ pub struct SourceVisualizer {
     /// The name of the Lucide icon that marks the element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// The name the element's kind reads by, set by a visualizer declaration of that kind itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// Whether an element value reads its set properties on its field's line, when the visualizer
     /// says; otherwise a viewer decides by the value's size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2528,6 +2531,7 @@ impl<'a> TreeBuilder<'a> {
                 .map(|_| resolved.id_position.unwrap_or_else(|| "start".to_string())),
             id: resolved.id,
             icon: resolved.icon,
+            label: resolved.label,
             inline: resolved.inline.map(|inline| inline == "true"),
             preview: resolved
                 .preview

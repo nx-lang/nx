@@ -27,6 +27,9 @@ export type ElementVisualizer = {
   /// The name of the icon that marks the element where it starts, from the Lucide set
   /// (https://lucide.dev/icons), such as `"list-checks"`. A kind that extends another inherits it.
   icon?: string
+  /// The name the kind reads by where a viewer names it, as `"Focused"`; unset, its name in words.
+  /// Unlike the other hints, a kind that extends another does not inherit it.
+  label?: string
   /// Whether an element used as a property's value reads its set properties on that property's
   /// line, each editable there: `true` whenever each property is one simple value on a line, `false`
   /// never. Unset, a short element does.
