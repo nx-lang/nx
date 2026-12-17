@@ -5,7 +5,9 @@ Defines the `@nx/visualizer` standard library: the records a visualizer declarat
 (`ElementVisualizer`, `PropertyVisualizer`, `ValueVisualizer`, `PreviewVisualizer`,
 `FunctionVisualizer`) and the unions and editor hints they use. The library is unstable and
 provides declarative presentation metadata for Visual views and host previewers.
+
 ## Requirements
+
 ### Requirement: The visualizer library is the standard library `@nx/visualizer`
 The system SHALL provide a standard library with root `@nx/visualizer` and one module,
 `@nx/visualizer/visualizer.nx`, whose exports are exactly the types `ElementVisualizer`,
@@ -107,3 +109,10 @@ value.
 - **WHEN** `let <Star cx:float64 cy:float64 points:int = 5 /> = …` has `visualizer Star = <FunctionVisualizer icon="star"><PropertyVisualizer property=points label="Points" /></FunctionVisualizer>`
 - **THEN** analysis SHALL accept the visualizer, checking `points` against `Star.Props.Property`
 
+### Requirement: `ElementVisualizer` names its kind with `label`
+`ElementVisualizer` SHALL have an optional field `label:string`, the name its target kind reads by
+where a viewer names the kind.
+
+#### Scenario: A kind's label
+- **WHEN** a module declares `type Focused = { }` and `visualizer Focused = <ElementVisualizer label="Focused" />`
+- **THEN** analysis SHALL accept the visualizer

@@ -8,7 +8,9 @@ sentences and handlers as events, and declarations read as headed sections. The 
 every node of the tree is rendered once, carries its key and opens to the exact source behind it.
 Hover and reference expansion come from the tree's declaration table, and a shared selection by key
 lets a host such as the playground move between the reading and the editor.
+
 ## Requirements
+
 ### Requirement: One element shows a source tree in any host
 The repository SHALL publish `@nx-lang/viewer`, which defines an `<nx-viewer>` custom element that
 shows a `SourceTree`, as `@nx-lang/language-protocol` types it, together with the text of the
@@ -944,9 +946,9 @@ hides them again, and the inspector SHALL forget the choice when it closes. Tab 
 inspector's last field SHALL reach that line. A field SHALL show the property's resolved label on the
 left and its value on the right; a field SHALL show no icon; the labels SHALL share a
 column as wide as the longest, up to about 40% of the inspector, and a longer label SHALL wrap. A
-value over several lines, as a list of elements, or an unfolded element value SHALL read under its
-label, a step in; an unfolded element value's own fields SHALL start under its kind, as a row's
-inspector starts under the row's kind, and its menu SHALL stay on its label's line. A boolean SHALL read as a checkbox beside its label. A property the element does
+value over several lines, as a list of elements, SHALL read under its label, a step in; an unfolded
+element value's fields SHALL start under its property's label, a step in, and its menu SHALL stay
+on its label's line. A boolean SHALL read as a checkbox beside its label. A property the element does
 not write SHALL show as an empty value with a dashed outline and its default, if any, as a quiet
 placeholder, else, for text, "Add" and its label, as `Add description`; setting it SHALL write it,
 and a menu on a written property SHALL offer Reset to default or Remove as the row menu does today.
@@ -1009,17 +1011,16 @@ color, or when the tree's suggestion with that name has a color preview, the tok
 color's swatch before its braces. The token's menu SHALL offer Go to and the name, as Go to `blue`,
 when the name starts from a declaration of this document, selecting the value it names; Replace
 with value, as "Choosing a named value writes its name" says, when the host has set `editable`; and
-Show in Source. A property whose value is an element SHALL read as a field with the element's icon,
-kind and the value it is named by, and SHALL unfold into a nested group of that element's fields, edited the same
+Show in Source. A property whose value is an element SHALL read as its header line, as "An element value reads on
+one header line" says, and SHALL unfold into a nested group of that element's fields, edited the same
 way. A short element value SHALL instead read its set properties on its field's line, each its label
 and its value, edited and scrubbed there as an inspector's fields are, wrapping under the first where
 the line runs out: one that holds only properties, one to four of them, each one simple value on one
 line (a number, a boolean, a color, a bare case, a reference, or a string of at most 24 characters).
 Its visualizer's `inline` SHALL decide instead when it is set: `true` reads any such value of one-line
 properties on its line, `false` never does. A sole property, or the title, SHALL read without its
-label. On its line its kind SHALL read only what the property's type leaves open: nothing for the
-record the type names, and the case alone for a case of the union it names. Its chevron SHALL still
-unfold it into the nested group, its kind in full, where the properties it does not set are. An action value, a component's `State.Update` included, SHALL show the action icon. Any other expression SHALL read as written, code-styled, and open in Source.
+label. Its kind SHALL read as "A kind reads only what the property's type leaves open" says. Its chevron
+SHALL unfold it into the nested group, where the properties it does not set are. An action value, a component's `State.Update` included, SHALL show the action icon. Any other expression SHALL read as written, code-styled, and open in Source.
 
 #### Scenario: A shared paint
 - **WHEN** Star writes `fill={blue}` and `let blue: Paint = <Paint.color color=#2563eb/>`
@@ -1213,3 +1214,38 @@ offering it only for a color inside sRGB.
   Replace with value in the token's menu, types `14` and presses Enter
 - **THEN** the element SHALL fire `nx-edit` setting the number `14`
 
+### Requirement: An element value reads on one header line
+An element value in an inspector SHALL read on its property's line: its fold chevron left of the
+property's label, then in the value column its icon, its kind as a quiet chip where it reads, the
+value it is named by, and its menu. No line SHALL read only its kind. Folded, it SHALL always show
+an icon; unfolded, its icon SHALL show only with its kind. A title or inline properties SHALL sit
+as close to the icon as each other.
+
+#### Scenario: Unfolded under its label
+- **WHEN** a ChatLinkConfig writes `standaloneAppearance=<FocusedStandaloneChatAppearance identity=<ChatIdentity name="Jamie Rivera" /> />` and the reader unfolds `Standalone appearance`
+- **THEN** that line SHALL read the chevron, `Standalone appearance`, the icon and the kind chip, and
+  `Identity` SHALL read under the label, a step in, folded, with its icon and `Jamie Rivera`
+
+### Requirement: A kind reads only what the property's type leaves open
+An element value's kind SHALL read, folded or unfolded, only what its property's type leaves open,
+the type taken without `?` and an alias followed, names compared by their last segment: nothing
+when the type names the element's own declaration, the case alone, as written, for a case of the
+union it names, and the kind otherwise, as for an abstract base or an unknown type.
+
+#### Scenario: A named record and an abstract base
+- **WHEN** `identity` is typed `ChatIdentity` and holds a ChatIdentity, and `standaloneAppearance`
+  is typed by the abstract `StandaloneChatAppearance` and holds a `FocusedStandaloneChatAppearance`
+- **THEN** `Identity` SHALL read no kind and `Standalone appearance` SHALL read its kind
+
+#### Scenario: An alias
+- **WHEN** `type Mark = Tag` and `tag?: Mark` holds a `Tag`
+- **THEN** `Tag` SHALL read no kind
+
+### Requirement: A kind reads by its label or in words
+A kind SHALL read by its resolved visualizer's `label`, and otherwise in words by the rule a
+property's label is derived with, except that a name of three characters or fewer, or with two
+capitals in a row, SHALL read as written. Its hover card SHALL keep the written name.
+
+#### Scenario: Words, a label, and a name as written
+- **WHEN** the kinds `SplitPageLook`, `FocusedPageLook` with `label="Focused"` and `NPSQuestion` read
+- **THEN** they SHALL read `Split page look`, `Focused` and `NPSQuestion`
