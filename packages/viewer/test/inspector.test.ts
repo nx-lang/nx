@@ -508,7 +508,6 @@ describe("inspectors", () => {
     assert.equal(kind("page.value.focus"), "Focused", "a kind's own label");
     assert.equal(kind("page.value.nps"), "NPSQuestion", "a name with two capitals in a row as written");
     assert.equal(kind("page.value.tag"), null, "an alias of its kind says it");
-    assert.equal(drawn(element, "page.value.tag").querySelector(".element-icon"), null, "nor does its icon");
   });
 
   it("closes and reopens the selected row's inspector on a click on its row or Enter, the selection kept", async () => {

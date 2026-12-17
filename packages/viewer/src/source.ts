@@ -1229,10 +1229,11 @@ export function renderSource(
     // The fold hangs left of the property's label, as a group's does left of its name.
     field.querySelector<HTMLElement>(":scope > .field-lead")?.prepend(toggle);
     const inline = !open && inlineable(at);
-    // The kind, and the icon that marks it, read only where the property's type leaves the kind
-    // open: a union's case alone, as written, and a record's kind in words.
+    // The kind reads only where the property's type leaves it open: a union's case alone, as
+    // written, and a record's kind in words. Its icon reads with it, and alone on a folded value
+    // whose kind the type names, to mark it as an element; unfolded, its fields say that.
     const implied = impliedKind(at);
-    const marker = implied === "all" ? undefined : elementIcon(at);
+    const marker = implied === "all" && open ? undefined : elementIcon(at);
     if (marker !== undefined) {
       head.append(marker);
     }
