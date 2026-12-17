@@ -290,6 +290,8 @@ export const styles = `
    left of the label, unfolding into a nested group of its fields under the label, a step in. */
 .source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-bottom: 0; background: none; }
 .source .field-lead > .value-fold { margin-right: 0; }
+/* Open with no icon or kind to show, its head still holds its label's line above its fields. */
+.source .nested-field.open > .sheet-value > .nested-head:not(:has(> .element-icon, > .nested-kind))::before { content: "\\200b"; display: block; }
 /* A kind: a quiet chip, in words. */
 .source .nested-kind.kind-chip {
   display: inline-block;
