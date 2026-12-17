@@ -39,7 +39,7 @@ export function derivedLabel(name: string, boolean = false): string {
  * reads as written.
  */
 export function kindLabel(name: string, visualizer: SourceVisualizer | undefined): string {
-  if (visualizer?.label !== undefined) {
+  if (visualizer?.label !== undefined && visualizer.label.trim() !== "") {
     return visualizer.label;
   }
   return name.length <= 3 || /[A-Z]{2}/.test(name) ? name : derivedLabel(name);

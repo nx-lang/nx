@@ -307,7 +307,6 @@ export const styles = `
 .source .nested-head { display: block; min-width: 0; }
 /* Folded, it shares its line with the row menu's anchor after it. */
 .source .nested-field:not(.open) .nested-head { display: inline; }
-.source .nested-head > .value-fold { margin-left: 0; width: 1em; opacity: 1; }
 .source .nested-head > .element-icon { margin-right: 0.5ch; }
 .source .nested-kind { font-family: var(--nx-viewer-source-font-family, var(--mono)); }
 .source .nested-head > .nested-value { display: inline-block; vertical-align: bottom; max-width: 100%; margin-left: 1ch; }
@@ -316,7 +315,6 @@ export const styles = `
 /* A short element value reads its set properties on its field's line, each label beside its value,
    wrapping under the first where the line runs out. */
 .source .nested-field:not(.open) .nested-head.inline-head { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: top; }
-.source .nested-head.inline-head > .value-fold { align-self: flex-start; height: 1lh; margin-right: 0.3ch; flex: none; }
 .source .nested-head.inline-head > .nested-kind { flex: none; margin-right: 1ch; }
 .source .inline-props { display: inline-flex; flex-wrap: wrap; column-gap: 2ch; min-width: 0; }
 .source .inline-prop { display: inline-flex; align-items: baseline; gap: 0.8ch; white-space: nowrap; }

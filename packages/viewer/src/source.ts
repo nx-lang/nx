@@ -1241,11 +1241,12 @@ export function renderSource(
       const kind = document.createElement("span");
       kind.className = "nested-kind";
       hoverable(kind, at);
-      if (implied === "case") {
+      const declaration = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
+      if (implied === "case" || declaration?.kind === "union") {
+        // A union's case reads as written: alone where the type names its union, else with it.
         const end = nameEnd(text, node, start);
-        writeText(kind, Math.max(text.lastIndexOf(".", end - 1) + 1, start + 1), end);
+        writeText(kind, implied === "case" ? Math.max(text.lastIndexOf(".", end - 1) + 1, start + 1) : start + 1, end);
       } else {
-        const declaration = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
         const name = declaration?.name ?? node.name ?? "";
         kind.classList.add("kind-chip");
         kind.append(kindLabel(name.slice(name.lastIndexOf(".") + 1), declaration?.visualizer));
@@ -1320,8 +1321,12 @@ export function renderSource(
     const bare = (spelled: string | undefined): string => (spelled ?? "").replace(/[?*+]$/, "").trim();
     let type = bare(declared?.type);
     // An alias says what it names.
+    // An alias says what it names: one of exactly the type's name, else the only one that shares its
+    // last segment, and none where another declaration has exactly that name.
     for (let depth = 0; depth < 8 && type !== ""; depth++) {
-      const alias = tree.declarations.find((entry) => entry.kind === "alias" && (entry.name === type || last(entry.name) === last(type)));
+      const exact = tree.declarations.filter((entry) => entry.name === type);
+      const near = tree.declarations.filter((entry) => entry.kind === "alias" && last(entry.name) === last(type));
+      const alias = exact.length > 0 ? exact.find((entry) => entry.kind === "alias") : near.length === 1 ? near[0] : undefined;
       if (alias?.type === undefined) {
         break;
       }

@@ -495,7 +495,7 @@ describe("inspectors", () => {
       "type NPSQuestion extends Look = { }",
       "type Tag = { }",
       "type Mark = Tag",
-      "type Page = { look?:Look focus?:Look nps?:Look tag?:Mark }",
+      "type Page = { look?: Look focus?: Look nps?: Look tag?: Mark }",
       'visualizer Look = <ElementVisualizer label="Any look" />',
       'visualizer FocusedPageLook = <ElementVisualizer label="Focused" />',
       "let page = <Page look=<SplitPageLook /> focus=<FocusedPageLook /> nps=<NPSQuestion /> tag=<Tag /> />",
