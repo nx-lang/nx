@@ -32,7 +32,8 @@ property's value, so no type implies it.
 **Words by the case rule.** Kinds read by `polish-visual-values`' rule for case words (the
 property-label split and acronyms, keeping a name as written when it holds two capitals in a row or
 is three characters or fewer). That keeps `NPSQuestion` and `QRCode` as written instead of `Nps
-question`. Sibling collisions do not arise for kinds (one name, one declaration). Everywhere outside
+question`. A plain kind cannot collide (one name, one declaration); a case-qualified kind keeps polish's
+sibling-collision exception, as its case does. Everywhere outside
 code reads kinds this way, rows and group headers included, so the reading has one voice; the group
 reading's property names stay as written, which is the reading's existing contract for group rows,
 and the kind's hover card always gives the written name.
@@ -54,8 +55,10 @@ units already follow moved items, prune dropped keys and report through `nx-fold
 new is added to the API; a `folded` saved before this release lacks inspector values and opens them
 once, which is acceptable with no compatibility promise yet.
 
-**Which inspector values are units.** An element value an inspector draws that does not read on its
-field's line (too long, deep, `inline=false`, or a value that cannot read on a line). A short value
+**Which inspector values are units.** Defined from the tree, not from what is drawn, so closed
+inspectors' values enter the defaults snapshot and `collapseAll` (today `collapseAll` gathers keys
+from drawn fold controls; it gathers these from the tree): every property's element value that does
+not read on its field's line (too long, deep, `inline=false`, or a value that cannot read on a line). A short value
 read on its line stays as today: its chevron opens it for as long as the inspector is open, privately,
 so `expandAll` does not turn every short value into a nested group, and `open` does not affect it.
 

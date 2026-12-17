@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: An element value reads on one header line
-An element value an inspector draws as a field SHALL read one header line: a chevron hanging left
-of the property's label in the label column; then its icon, a kind chip when a kind reads, and,
-folded, what names it or its summary; then its menu. No line SHALL read only the kind. Unfolded,
-its fields SHALL read under its label, a step in. A click anywhere in the value column, empty or
-not, SHALL select the element value, whose key SHALL be drawn there once.
+An element value an inspector draws as a field, unless read on its field's line, SHALL read one
+header line: a chevron left of the property's label in the label column; then its icon, a kind chip
+when a kind reads, and, folded, what names it or its summary; then its menu. No line SHALL read only
+the kind. Unfolded, its fields SHALL read under its label, a step in. A click anywhere in its value
+column SHALL select the element value, whose key SHALL be drawn there once.
 
 #### Scenario: The type names the kind
 - **WHEN** a ChatLinkConfig writes `identity=<ChatIdentity name="Jamie Rivera" … />`, its `identity`
@@ -62,8 +62,8 @@ included, reads the kind. A composition row SHALL always read its kind.
 ### Requirement: A kind reads by its label or in words
 Wherever the reading names an element's kind outside code, it SHALL read the kind's visualizer
 `label` when set, and otherwise its name, or a case-qualified kind's case, in words as "A case's
-words come from its name" gives a case's, keeping the name as written when it holds two capitals in
-a row or is three characters or fewer; its `aria-label` SHALL read the same. Its hover card, an
+words come from its name" gives a case's, with its exceptions (a plain kind has no siblings to
+collide with); its `aria-label` SHALL read the same. Its hover card, an
 element read as its tags, a declaration and Source SHALL keep the written name.
 
 #### Scenario: A labelled kind
@@ -111,10 +111,10 @@ alone SHALL decide, and `open` SHALL NOT reach a unit an edit adds later.
 - **THEN** it SHALL read folded
 
 ### Requirement: An inspector's element values are fold units
-An element value an inspector draws that does not read on its field's line SHALL be a fold unit
-keyed by its element, one unit wherever it is drawn. It SHALL start folded by the viewer's own rule,
-SHALL be in `folded` while folded, and SHALL fold and unfold by its chevron, `collapseAll` and
-`expandAll`, each change by the reader firing `nx-fold`; its key SHALL follow a moved item and drop
+Each property's element value in the tree that would not read on its field's line SHALL be a fold
+unit keyed by its element, drawn or not, one unit wherever drawn. It SHALL start folded by the
+viewer's own rule, be in `folded` while folded, and fold and unfold by its chevron, `collapseAll`
+and `expandAll`, the reader's changes firing `nx-fold`; its key SHALL follow a moved item and drop
 with its value. A value read on its line SHALL NOT be one: its chevron opens it while its inspector
 is open.
 
@@ -132,6 +132,12 @@ is open.
 #### Scenario: Collapsing everything
 - **WHEN** a visualizer starts the Agent value open and the host calls `collapseAll`
 - **THEN** the Agent value SHALL read folded and its key SHALL be in `folded`
+
+#### Scenario: Values in closed inspectors
+- **WHEN** no inspector is open, a Link's `agent` value, too long for its line, has a visualizer that
+  starts it open, and the host calls `collapseAll`
+- **THEN** `folded` SHALL list the Agent value's key, and opening the Link's inspector SHALL show it
+  folded
 
 ### Requirement: An inspector shows unset properties on request
 When an inspector's element's type declares properties it does not show, its last line SHALL read
@@ -263,6 +269,18 @@ describes. It SHALL read after its kind when its kind reads, and directly after 
 #### Scenario: The type names the kind
 - **WHEN** the property is typed `Note` instead
 - **THEN** its field SHALL read its label and `Call back`, and no kind
+
+### Requirement: A short element value reads on its field's line
+An element value that holds only properties, one to four, each one simple value on one line (a
+number, a boolean, a color, a case, a reference, or a string of at most 24 characters), SHALL read
+its set properties on its field's line, each its label and its value, edited and scrubbed there,
+wrapping where the line runs out. Its visualizer's `inline`, when set, SHALL decide instead: `true`
+for any one-line properties, `false` never. A sole property, or the title, reads without its label.
+
+#### Scenario: A visualizer keeps a value off its line
+- **WHEN** a property typed by the abstract `Item` holds a `Note` that sets two short strings, and
+  `Note`'s visualizer sets `inline=false`
+- **THEN** its field SHALL read folded, with the chevron and the kind `Note`, and not its properties
 
 ### Requirement: An element value on its line reads the kind its type leaves open
 On its field's line an element value's kind SHALL read only what the property's type leaves open,
@@ -434,7 +452,7 @@ in, a row to each of its properties.
   and `primaryAction` typed `Action`, and the reader unfolds it
 - **THEN** a row `screen` SHALL read, folded, no kind and `Thanks · See you soon · Your answers are
   in.`, and unfolding it SHALL show rows `eyebrow`, `headline`, `body` and `primaryAction`, the last
-  reading `Go` and `Keep chatting` as a line on its row
+  reading `go`, kept as written as a name of three characters or fewer, and `Keep chatting` as a line on its row
 
 ### Requirement: The host and the reader share the folds
 Until the host or the reader folds anything, each run, each declaration in it, each long comment
