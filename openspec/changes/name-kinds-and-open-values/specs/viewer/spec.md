@@ -112,11 +112,10 @@ alone SHALL decide, and `open` SHALL NOT reach a unit an edit adds later.
 
 ### Requirement: An inspector's element values are fold units
 Each property's element value in the tree that an inspector reads as a field (its tag holding
-properties alone) and not on its line SHALL be a fold unit keyed by its element, drawn or not. It SHALL start folded by the
-viewer's own rule, be in `folded` while folded, and fold and unfold by its chevron, `collapseAll`
-and `expandAll`, the reader's changes firing `nx-fold`; its key SHALL follow a moved item and drop
-with its value. A value read on its line SHALL NOT be one: its chevron opens it while its inspector
-is open.
+properties alone, no comment among them) and not on its line SHALL be a fold unit keyed by its
+element, drawn or not. It SHALL start folded by the viewer's own rule, be in `folded` while folded,
+and fold by its chevron, `collapseAll` and `expandAll`, the reader's changes firing `nx-fold`; its
+key SHALL follow a moved item and drop with its value.
 
 #### Scenario: Keeping an opened value across views
 - **WHEN** the reader unfolds an Agent value in an inspector, the host keeps `folded` from `nx-fold`,
@@ -167,6 +166,15 @@ property's name as written in source.
 #### Scenario: A label's hover card
 - **WHEN** the pointer rests on the label `Center X` of Star's `cx`
 - **THEN** a hover card SHALL give `cx` and no browser tooltip SHALL show
+
+### Requirement: A value read on its line is not a fold unit
+An element value read on its field's line SHALL NOT be a fold unit: its chevron SHALL open it while
+its inspector is open, and `collapseAll` and `expandAll` SHALL leave it on its line.
+
+#### Scenario: A short value opened by its chevron
+- **WHEN** the reader opens a short Thickness value by its chevron, closes the inspector and opens it
+  again
+- **THEN** the Thickness SHALL read on its line, and `folded` SHALL not have changed
 
 ## MODIFIED Requirements
 
@@ -457,7 +465,7 @@ in, a row to each of its properties.
 ### Requirement: The host and the reader share the folds
 Until the host or the reader folds anything, each run, each declaration in it, each long comment
 block, each element value holding an element value that reads as a group and each inspector element
-value that does not read on its field's line SHALL be folded and everything else open, so the content
+value that is a fold unit SHALL be folded and everything else open, so the content
 comes first, except where a visualizer's `open` chooses otherwise, as "A visualizer chooses which
 element values start open" says. `folded` SHALL hold the keys of what is folded; setting it SHALL
 fold exactly those, and `undefined` SHALL restore the defaults. `collapseAll` and `expandAll` SHALL

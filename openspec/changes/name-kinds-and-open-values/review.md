@@ -231,7 +231,7 @@ proposal's Context describes (case words, summaries, deep values) does not exist
 - **Fix:** Scenario now reads `go` (three characters or fewer kept as written). The kind rule takes polish's case-words exceptions whole, sibling collision included for case-qualified kinds; design.md corrected.
 - **Verification:** "Unfolding a deep value" now reads `go`, kept as written; "A kind reads by its label or in words" takes "A case's words come from its name" with its exceptions, so a case-qualified kind keeps the sibling-collision exception and reads as its chip does, and design.md says the same. No other scenario asserts a kind of three characters or fewer in words. Left for implementation, not reopening: task 3.1's parenthesis names only two of the three exceptions and gives `kindWords(name)` no siblings to compare; the requirement governs.
 
-### 🟡 Fixed - RF14 Inspector element values that are not drawn are not placed in or out of the fold state
+### ✅ Verified - RF14 Inspector element values that are not drawn are not placed in or out of the fold state
 - **Severity:** Medium
 - **Evidence:** The unit is "an element value an inspector draws … one unit wherever it is drawn",
   but an inspector draws its values only while it is open, and most are closed. The defaults ("each
@@ -251,6 +251,8 @@ proposal's Context describes (case words, summaries, deep values) does not exist
   inspector: its Agent value reads folded) and name the tree walk in tasks 5.2 and 5.3.
 - **Fix:** Fold units are defined from the tree (every property's element value not read on its line, drawn or not); scenario "Values in closed inspectors"; design.md and tasks 5.2/5.3 say `collapseAll` and the defaults snapshot gather keys from the tree, not drawn controls.
 - **Verification:** Done as asked: the unit is defined from the tree, "drawn or not"; scenario "Values in closed inspectors"; design.md and tasks 5.2/5.3 gather the defaults and `collapseAll` from the tree (`inlineable` is computable from the tree, source.ts:1270-1295). Still wrong: the definition is now wider than what an inspector can fold. "Each property's element value in the tree that would not read on its field's line" takes in a value an inspector cannot draw as a field at all (`nestable`, source.ts:1178, 1199-1203: a tag holding content or a comment among its attributes reads as written, with no chevron). (a) It contradicts this delta's own "A deep value that cannot be a group" ("SHALL NOT start folded and SHALL NOT enter `folded`"): by the fold-unit requirement that value is a unit, starts folded and is listed by `collapseAll`. (b) A property's element value that holds items is not deep and reads as an ordinary group in the group reading, open by default today; read literally it now starts folded, since it is "a property's element value that would not read on its field's line", keyed by the same element. design.md's "or a value that cannot read on a line" has the same width, and tasks 5.2/5.3 repeat it. To close: restrict the unit to an element value an inspector reads as a field (its tag holds properties alone, with no comment among them) that does not read on its line, in the requirement, design.md and tasks 5.2/5.3, as the original recommendation worded it.
+- **Fix:** Fold units are now element values an inspector reads as a field (tag holding properties alone, no comment among them, as `nestable` decides) that do not read on their line, drawn or not. Values read as written are no units, consistent with "A deep value that cannot be a group". Updated in the fold-unit requirement, design.md and task 5.2.
+- **Verification:** (2026-12-17 12:31) The unit is now "each property's element value in the tree that an inspector reads as a field (its tag holding properties alone) and not on its line … drawn or not", which is the set `writtenField` nests (`nestable`, source.ts:1175, 1199-1203) less `inlineable`. Both points of the 12:28 reopening are closed: (a) a value with a comment among its attributes is not read as a field, so it is no unit, does not start folded and is not listed by `collapseAll`, as "A deep value that cannot be a group" says; (b) a value that holds items is not read as a field, so the group reading's open default stands. design.md ("A value an inspector cannot read as a field reads as written and is no unit") and task 5.2 (per `nestable`) say the same; task 5.3's "inspector units" takes 5.2's definition. "Values in closed inspectors" is kept. The edit pushed the requirement text past 500 characters, which fails `openspec validate --strict`: RF17. Wording left for implementation, not reopening: the requirement's parenthesis omits "no comment among them", which design.md and task 5.2 state and `nestable` checks; "The host and the reader share the folds" still says "each inspector element value that does not read on its field's line", to be read as the units this requirement defines; and a deep value whose tag holds properties alone but which "a row cannot show" is a unit by its inspector field, so its key can be in `folded` while the group reading draws it as written with no fold.
 
 ### ✅ Verified - RF15 One polish scenario still asserts a kind without the property's type
 - **Severity:** Low
@@ -319,3 +321,24 @@ proposal's Context describes (case words, summaries, deep values) does not exist
 
 ## Fix after 12:28 verification
 - **RF14 Fix:** Fold units are now element values an inspector reads as a field (tag holding properties alone, no comment among them, as `nestable` decides) that do not read on their line, drawn or not. Values read as written are no units, consistent with "A deep value that cannot be a group". Updated in the fold-unit requirement, design.md and task 5.2.
+
+## Verification (2026-12-17 12:31)
+- RF14: verified. RF1 to RF16 are all verified.
+- New: RF17 (Low), open.
+- `openspec validate name-kinds-and-open-values --strict`: fails (exit 1) on one WARNING, RF17; the
+  expected INFO about `polish-visual-values` is unchanged.
+
+## New Findings Discovered During 2026-12-17 12:31 Verification
+
+### 🟡 Fixed - RF17 The fold-unit requirement text is now over 500 characters and fails strict validation
+- **Severity:** Low
+- **Evidence:** `openspec validate name-kinds-and-open-values --strict` exits 1 with `WARNING
+  viewer/spec.md: ADDED "An inspector's element values are fold units": Requirement text is very
+  long (>500 characters)`. It was valid at the 12:26 and 12:28 verifications; the RF14 fix added
+  "that an inspector reads as a field (its tag holding properties alone)" to the requirement's
+  first sentence, on an unwrapped line.
+- **Recommendation:** Shorten the requirement below 500 characters or split it, for example move
+  "A value read on its line SHALL NOT be one: its chevron opens it while its inspector is open" to
+  a requirement of its own with the "Expanding everything" Thickness case as its scenario, and
+  rewrap the line to 100 columns. Keep "reads as a field" in the definition.
+- **RF17 Fix:** The fold-unit requirement is shortened (the line-read sentence moved to its own requirement "A value read on its line is not a fold unit", with a scenario); its parenthesis now says "no comment among them", and "The host and the reader share the folds" says "each inspector element value that is a fold unit". `openspec validate --strict` passes again.
