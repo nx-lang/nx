@@ -2523,12 +2523,23 @@ fn a_label_names_its_own_kind_alone() {
     let source = "import \"@nx/visualizer\"\nabstract type Appearance = { }\ntype Focused extends Appearance = { }\ntype Split extends Appearance = { }\ntype Page = { appearance: Appearance }\nvisualizer Appearance = <ElementVisualizer icon=\"frame\" label=\"Look\"/>\nvisualizer Focused = <ElementVisualizer label=\"Focused\"/>\n<Page appearance=<Focused/>/>";
     let snapshot = snapshot_for(source);
     let tree = with_visualizers(&snapshot, &[]);
-    assert_eq!(visualizer(&tree, "Appearance").label.as_deref(), Some("Look"));
-    assert_eq!(visualizer(&tree, "Focused").label.as_deref(), Some("Focused"));
+    assert_eq!(
+        visualizer(&tree, "Appearance").label.as_deref(),
+        Some("Look")
+    );
+    assert_eq!(
+        visualizer(&tree, "Focused").label.as_deref(),
+        Some("Focused")
+    );
     assert_eq!(visualizer(&tree, "Focused").icon.as_deref(), Some("frame"));
     // A kind takes its base's icon but not its base's label.
     let split = tree.declarations.iter().find(|d| d.name == "Split");
-    assert_eq!(split.and_then(|d| d.visualizer.as_ref()).and_then(|v| v.label.as_deref()), None);
+    assert_eq!(
+        split
+            .and_then(|d| d.visualizer.as_ref())
+            .and_then(|v| v.label.as_deref()),
+        None
+    );
 }
 
 #[test]

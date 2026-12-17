@@ -493,12 +493,14 @@ describe("inspectors", () => {
       "type FocusedPageLook extends Look = { }",
       "type SplitPageLook extends Look = { }",
       "type NPSQuestion extends Look = { }",
+      "type PlainLook extends Look = { }",
       "type Tag = { }",
       "type Mark = Tag",
-      "type Page = { look?: Look focus?: Look nps?: Look tag?: Mark }",
+      "type Page = { look?: Look focus?: Look nps?: Look plain?: Look tag?: Mark }",
       'visualizer Look = <ElementVisualizer label="Any look" />',
       'visualizer FocusedPageLook = <ElementVisualizer label="Focused" />',
-      "let page = <Page look=<SplitPageLook /> focus=<FocusedPageLook /> nps=<NPSQuestion /> tag=<Tag /> />",
+      'visualizer PlainLook = <ElementVisualizer label="" />',
+      "let page = <Page look=<SplitPageLook /> focus=<FocusedPageLook /> nps=<NPSQuestion /> plain=<PlainLook /> tag=<Tag /> />",
       ""
     ].join("\n");
     const element = show(await treeOf([{ uri: "nx:///page.nx", identity: "page.nx", source }], { visualizers: { modules: [] } }));
@@ -507,6 +509,7 @@ describe("inspectors", () => {
     assert.equal(kind("page.value.look"), "Split page look", "an abstract base's kind reads in words, not its base's label");
     assert.equal(kind("page.value.focus"), "Focused", "a kind's own label");
     assert.equal(kind("page.value.nps"), "NPSQuestion", "a name with two capitals in a row as written");
+    assert.equal(kind("page.value.plain"), "Plain look", "an empty label reads as none");
     assert.equal(kind("page.value.tag"), null, "an alias of its kind says it");
   });
 

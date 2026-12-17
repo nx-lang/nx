@@ -1320,7 +1320,6 @@ export function renderSource(
     const last = (name: string): string => name.slice(name.lastIndexOf(".") + 1);
     const bare = (spelled: string | undefined): string => (spelled ?? "").replace(/[?*+]$/, "").trim();
     let type = bare(declared?.type);
-    // An alias says what it names.
     // An alias says what it names: one of exactly the type's name, else the only one that shares its
     // last segment, and none where another declaration has exactly that name.
     for (let depth = 0; depth < 8 && type !== ""; depth++) {
