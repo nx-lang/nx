@@ -111,8 +111,8 @@ alone SHALL decide, and `open` SHALL NOT reach a unit an edit adds later.
 - **THEN** it SHALL read folded
 
 ### Requirement: An inspector's element values are fold units
-Each property's element value in the tree that would not read on its field's line SHALL be a fold
-unit keyed by its element, drawn or not, one unit wherever drawn. It SHALL start folded by the
+Each property's element value in the tree that an inspector reads as a field (its tag holding
+properties alone) and not on its line SHALL be a fold unit keyed by its element, drawn or not. It SHALL start folded by the
 viewer's own rule, be in `folded` while folded, and fold and unfold by its chevron, `collapseAll`
 and `expandAll`, the reader's changes firing `nx-fold`; its key SHALL follow a moved item and drop
 with its value. A value read on its line SHALL NOT be one: its chevron opens it while its inspector

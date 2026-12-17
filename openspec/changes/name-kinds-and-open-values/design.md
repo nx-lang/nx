@@ -57,8 +57,9 @@ once, which is acceptable with no compatibility promise yet.
 
 **Which inspector values are units.** Defined from the tree, not from what is drawn, so closed
 inspectors' values enter the defaults snapshot and `collapseAll` (today `collapseAll` gathers keys
-from drawn fold controls; it gathers these from the tree): every property's element value that does
-not read on its field's line (too long, deep, `inline=false`, or a value that cannot read on a line). A short value
+from drawn fold controls; it gathers these from the tree): every property's element value an inspector reads as a field (its tag
+holding properties alone, no comment among them) that does not read on its line (too long, deep or
+`inline=false`). A value an inspector cannot read as a field reads as written and is no unit. A short value
 read on its line stays as today: its chevron opens it for as long as the inspector is open, privately,
 so `expandAll` does not turn every short value into a nested group, and `open` does not affect it.
 

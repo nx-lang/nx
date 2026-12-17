@@ -214,7 +214,7 @@ proposal's Context describes (case words, summaries, deep values) does not exist
 
 ## New Findings Discovered During 2026-12-17 12:26 Verification
 
-### 🟡 Fixed - RF13 A two-letter case reads `Go`, against the kind rule, and case-qualified kinds can collide
+### ✅ Verified - RF13 A two-letter case reads `Go`, against the kind rule, and case-qualified kinds can collide
 - **Severity:** Low
 - **Evidence:** "A kind reads by its label or in words" keeps a name as written "when it holds two
   capitals in a row or is three characters or fewer", and reads a case-qualified kind as its case.
@@ -229,6 +229,7 @@ proposal's Context describes (case words, summaries, deep values) does not exist
   say whether a case-qualified kind takes the collision exception so a case reads the same as a chip
   and as a kind.
 - **Fix:** Scenario now reads `go` (three characters or fewer kept as written). The kind rule takes polish's case-words exceptions whole, sibling collision included for case-qualified kinds; design.md corrected.
+- **Verification:** "Unfolding a deep value" now reads `go`, kept as written; "A kind reads by its label or in words" takes "A case's words come from its name" with its exceptions, so a case-qualified kind keeps the sibling-collision exception and reads as its chip does, and design.md says the same. No other scenario asserts a kind of three characters or fewer in words. Left for implementation, not reopening: task 3.1's parenthesis names only two of the three exceptions and gives `kindWords(name)` no siblings to compare; the requirement governs.
 
 ### 🟡 Fixed - RF14 Inspector element values that are not drawn are not placed in or out of the fold state
 - **Severity:** Medium
@@ -249,8 +250,9 @@ proposal's Context describes (case words, summaries, deep values) does not exist
   whether or not their inspector is open, add a scenario (collapse everything, then open a row's
   inspector: its Agent value reads folded) and name the tree walk in tasks 5.2 and 5.3.
 - **Fix:** Fold units are defined from the tree (every property's element value not read on its line, drawn or not); scenario "Values in closed inspectors"; design.md and tasks 5.2/5.3 say `collapseAll` and the defaults snapshot gather keys from the tree, not drawn controls.
+- **Verification:** Done as asked: the unit is defined from the tree, "drawn or not"; scenario "Values in closed inspectors"; design.md and tasks 5.2/5.3 gather the defaults and `collapseAll` from the tree (`inlineable` is computable from the tree, source.ts:1270-1295). Still wrong: the definition is now wider than what an inspector can fold. "Each property's element value in the tree that would not read on its field's line" takes in a value an inspector cannot draw as a field at all (`nestable`, source.ts:1178, 1199-1203: a tag holding content or a comment among its attributes reads as written, with no chevron). (a) It contradicts this delta's own "A deep value that cannot be a group" ("SHALL NOT start folded and SHALL NOT enter `folded`"): by the fold-unit requirement that value is a unit, starts folded and is listed by `collapseAll`. (b) A property's element value that holds items is not deep and reads as an ordinary group in the group reading, open by default today; read literally it now starts folded, since it is "a property's element value that would not read on its field's line", keyed by the same element. design.md's "or a value that cannot read on a line" has the same width, and tasks 5.2/5.3 repeat it. To close: restrict the unit to an element value an inspector reads as a field (its tag holds properties alone, with no comment among them) that does not read on its line, in the requirement, design.md and tasks 5.2/5.3, as the original recommendation worded it.
 
-### 🟡 Fixed - RF15 One polish scenario still asserts a kind without the property's type
+### ✅ Verified - RF15 One polish scenario still asserts a kind without the property's type
 - **Severity:** Low
 - **Evidence:** polish-visual-values "A short element value reads on its field's line", scenario "A
   visualizer keeps a value off its line": "its field SHALL read its kind folded, with the chevron,
@@ -260,8 +262,9 @@ proposal's Context describes (case words, summaries, deep values) does not exist
 - **Recommendation:** Add a MODIFIED block for that requirement with the property's type stated
   (for example typed by an abstract base, so the kind reads) and what follows the kind.
 - **Fix:** Polish's "A short element value reads on its field's line" is MODIFIED: the scenario states a property typed by the abstract `Item` and reads the kind `Note`.
+- **Verification:** "A short element value reads on its field's line" is MODIFIED with polish's requirement text unchanged and its one scenario restated: a property typed by the abstract `Item` holds a `Note` with `inline=false`, and the field reads folded with the chevron and the kind `Note`, consistent with "A folded value named by its one setting". Task 3.4 lists it. The scenario does not say what follows the kind (by "A folded element value sums up what it sets", the two strings as a summary); "not its properties" is read as not as fields on its line.
 
-### 🟡 Fixed - RF16 The header line requirement does not allow for a short value read on its line
+### ✅ Verified - RF16 The header line requirement does not allow for a short value read on its line
 - **Severity:** Low
 - **Evidence:** "An element value reads on one header line" covers every element value an inspector
   draws as a field and lists what the value column holds ("its icon, a kind chip when a kind reads,
@@ -275,6 +278,7 @@ proposal's Context describes (case words, summaries, deep values) does not exist
   summary, and that a click in the value column selects the element value except on something inside
   it that is itself a node.
 - **Fix:** The header-line requirement now excludes a value read on its field's line, which keeps its line reading with its properties as their own nodes; task 4.1 says so.
+- **Verification:** "An element value reads on one header line" now applies to an element value an inspector draws as a field "unless read on its field's line", so a short value keeps its line with its properties as their own nodes, clicked and scrubbed as polish says; opened by its chevron it reads under the header line, whose chip reads what its line read. Task 4.1 says the same. The click rule needs no exception once line-read values are excluded: a header line's value column holds the icon, the chip and the name or summary, none a node of its own.
 
 ## Questions
 - Should an inspector value's openness live in `folded`/`opened` at all, or in `detailsState`, which
@@ -304,3 +308,14 @@ proposal's Context describes (case words, summaries, deep values) does not exist
   MODIFIED viewer requirements depend on polish (twelve it adds, and "References and nested values
   read by what they name", whose text it rewrites), not two as the summary above said. Each keeps
   polish's scenarios or replaces them on purpose.
+
+## Verification (2026-12-17 12:28)
+- RF13, RF15, RF16: verified. RF14: reopened (the fold unit is defined wider than what an inspector
+  can fold, against "A deep value that cannot be a group" and the group reading's open default).
+- RF1 to RF12: left as verified. No new findings.
+- `openspec validate name-kinds-and-open-values --strict`: valid, with the expected INFO that archive
+  would refuse the viewer delta until `polish-visual-values` is archived (it names the first header
+  not found, "An element value reads as a field that unfolds").
+
+## Fix after 12:28 verification
+- **RF14 Fix:** Fold units are now element values an inspector reads as a field (tag holding properties alone, no comment among them, as `nestable` decides) that do not read on their line, drawn or not. Values read as written are no units, consistent with "A deep value that cannot be a group". Updated in the fold-unit requirement, design.md and task 5.2.
