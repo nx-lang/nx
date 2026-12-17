@@ -63,7 +63,7 @@ A union cannot have a visualizer yet.
 
 | Type | Fields | Notes |
 | --- | --- | --- |
-| `ElementVisualizer` | `title?`, `id?`, `idPosition: IdPosition = start`, `icon?`, `inline?: boolean`, `preview?: PreviewVisualizer`, content `properties?: PropertyVisualizer+` | `title` and `id` name a property of the target. |
+| `ElementVisualizer` | `title?`, `id?`, `idPosition: IdPosition = start`, `icon?`, `label?`, `inline?: boolean`, `preview?: PreviewVisualizer`, content `properties?: PropertyVisualizer+` | `title` and `id` name a property of the target. |
 | `PreviewVisualizer` | `renderer: string` | Nonempty literal host renderer ID; see [Preview descriptors](#preview-descriptors). |
 | `FunctionVisualizer` | `icon?: string`, content `properties?: PropertyVisualizer+` | Like `ElementVisualizer`, for element-style function invocations; its target is the function's props. |
 | `IdPosition` | `start`, `end` | Where the element's id reads. |
@@ -81,6 +81,12 @@ A union cannot have a visualizer yet.
   [Lucide](https://lucide.dev/icons) set, such as `"list-checks"`. Visual shows it at the start of the
   element's row; an element with none takes one for its kind of declaration. A kind that extends
   another inherits it.
+- `label` is the name the kind reads by where Visual names it: on a property's line, when the
+  property's type leaves the kind open, as an abstract base does. `label="Focused"` makes
+  `FocusedStandaloneChatAppearance` read `Focused`. Without one, the kind reads in words,
+  `Focused standalone chat appearance`; a name of three characters or fewer, or with two capitals in
+  a row, as `NPSQuestion`, reads as written. Unlike the other attributes, a kind that extends another
+  does not inherit it.
 - `inline` says whether an element used as a property's value reads its set properties on that
   property's line, each editable there, as a design tool shows a size or a position:
   `View box  X 0  Y 0  Width 400  Height 240`. Unset, Visual does this for a short value: one to four

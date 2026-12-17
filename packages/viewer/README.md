@@ -109,8 +109,10 @@ the inspector next closes. Booleans read as checkboxes. A short element value, s
 `X 0  Y 0  Width 400  Height 240`, each edited there, with no kind where its property's type implies it;
 a visualizer's `inline=true` or `inline=false` decides instead. A value written in braces keeps them,
 quiet, so `{width / 2}` reads as computed; a reference to a color, as `{blue}`, leads with its swatch,
-and its `⋯` menu's Go to selects the `let` it names. Element values unfold in place, under
-their label. Dragging a number field's label scrubs its value: Shift steps ten
+and its `⋯` menu's Go to selects the `let` it names. An element value reads on its label's line, its
+fold left of the label, then its icon and its kind, a quiet chip, only where the property's type
+leaves the kind open: `Standalone appearance  Focused standalone chat appearance`. A kind reads in
+words, or by its visualizer's `label`. Element values unfold in place, under their label, a step in. Dragging a number field's label scrubs its value: Shift steps ten
 times faster, Alt ten times finer, and the change commits once, as one undo step.
 
 ```ts
