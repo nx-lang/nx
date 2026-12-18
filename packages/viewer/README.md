@@ -112,7 +112,9 @@ quiet, so `{width / 2}` reads as computed; a reference to a color, as `{blue}`, 
 and its `⋯` menu's Go to selects the `let` it names. An element value reads on its label's line, its
 fold left of the label, then its icon and its kind, a quiet chip, only where the property's type
 leaves the kind open: `Standalone appearance  Focused standalone chat appearance`. A kind reads in
-words, or by its visualizer's `label`. Element values unfold in place, under their label, a step in. Dragging a number field's label scrubs its value: Shift steps ten
+words, or by its visualizer's `label`. A union's case reads as its bare name, as written, however
+source qualifies it; on a property's line, the note its union's `UnionVisualizer` gives it follows,
+quieter: `Kind  person  round mark`. Element values unfold in place, under their label, a step in. Dragging a number field's label scrubs its value: Shift steps ten
 times faster, Alt ten times finer, and the change commits once, as one undo step.
 
 ```ts
@@ -341,7 +343,7 @@ viewer.liveTypingDelay = 0; // every keystroke goes live
 | A string, `uitext` or an id                        | A field in the value's place, holding it without quotes or escapes |
 | An `int`, `float32` or `float64`, or an alias of one | A number field: the up and down arrows step by 1, Shift by 10; dragging the field's lead sideways scrubs it, committed once on release |
 | A boolean                                          | Toggles: a click on its mark, or Space                         |
-| A bare case of a union                             | A popover of the union's cases that hold no properties, each with its doc, filtered as the reader types |
+| A bare case of a union                             | A popover listing the union's cases that hold no properties, each with its note or else its doc under its name, filtered as the reader types; five or fewer list with the filter out of sight |
 | A string formatted as `color`                      | A popover with a hex field and the browser's color picker      |
 | A color literal, as `#2563eb` or `#2563ebcc`        | In an inspector, its parts in place, as a design tool shows them: a click on the swatch opens the color picker, a click on the hex or the opacity edits it, and dragging the `%` sideways scrubs the opacity. Elsewhere, the same popover, with the hex of the color alone and its opacity in whole percent |
 | A run of text on one line                          | A one-line field                                              |
@@ -353,7 +355,6 @@ Editor hints from the tree's visualizers shape the editors:
 | `editor=field`                               | The number field every number has                          |
 | `min`, `max`, `step`                         | Arrows and scrubbing stay in the range and step by `step`; a typed number outside it stays in the field with a note, as `At most 64` |
 | `ValueChoice` content (`choices`)            | A list under a number's or a string's field: each choice's label, then its value, quieter, or the value alone when none has a label; the default's row, `Default 16`, leads it |
-| `editor=segmented`                           | A case's popover shows the cases as one row of buttons, or the list past five cases or when they do not fit |
 | `multiline`                                  | Enter breaks the line, and Ctrl or Cmd+Enter commits      |
 | `placeholder`                                | Shown, quieter, in the empty field; never written         |
 

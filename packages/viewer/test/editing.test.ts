@@ -569,7 +569,7 @@ describe("editing in place", () => {
     press(filter, "Enter");
     assert.deepEqual(edits, [{ key: "latte.value.size.value", edit: { kind: "setValue", value: { kind: "case", name: "large" } } }]);
     assert.equal(popover.hidden, true);
-    assert.equal(rendered(element, "latte.value.size.value").textContent, "large");
+    assert.equal(rendered(element, "latte.value.size.value").querySelector(".case-name")?.textContent, "large");
   });
 
   it("closes a case's popover on a click on its value, as a dropdown does", async (t) => {
@@ -965,13 +965,27 @@ describe("editor hints", () => {
     assert.equal(open.textContent, "10", "kept at the most");
   });
 
-  it("shows a segmented union as a row of buttons", async () => {
+  it("follows a case with the note its union's visualizer gives it, and lists each case's note", async () => {
+    const element = show(await fixture("adding"));
+    const value = rendered(element, "card.value.mode.value");
+    const note = (): string | null | undefined => value.parentElement?.querySelector(":scope > .case-note")?.textContent;
+    assert.equal(note(), "", "light has no note");
+    value.click();
+    const docs = Array.from(popover(element).querySelectorAll<HTMLElement>(".option")).map((option) => option.querySelector(".option-doc")?.textContent);
+    assert.deepEqual(docs, [undefined, "light text on black"], "a note reads under its case's name");
+    press(root(element).querySelector(".popover-filter")!, "ArrowDown");
+    press(root(element).querySelector(".popover-filter")!, "Enter");
+    assert.equal(value.querySelector(".case-name")?.textContent, "dark");
+    assert.equal(note(), "light text on black", "the chosen case's note follows it");
+  });
+
+  it("lists a few cases with their filter out of sight, still taking the keys", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
     rendered(element, "card.value.mode.value").click();
-    assert.ok(popover(element).classList.contains("segmented"));
+    assert.ok(popover(element).classList.contains("short"));
     const filter = root(element).querySelector(".popover-filter")!;
-    press(filter, "ArrowRight");
+    press(filter, "ArrowDown");
     press(filter, "Enter");
     assert.deepEqual(edits, [{ key: "card.value.mode.value", edit: { kind: "setValue", value: { kind: "case", name: "dark" } } }]);
   });

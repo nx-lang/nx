@@ -8,6 +8,7 @@
 import type {
   SourceBounds,
   SourceCase,
+  SourceCaseVisualizer,
   SourceDeclaration,
   SourceEdit,
   SourceEditorHints,
@@ -40,6 +41,8 @@ export interface EditTarget {
   readonly colorLiteral?: boolean;
   /** The cases a case's popover lists: those of its union that hold no properties. */
   readonly cases?: readonly SourceCase[];
+  /** The notes its union's visualizer gives its cases. */
+  readonly caseNotes?: readonly SourceCaseVisualizer[];
   /**
    * Whether a number may be negative here: only an unbraced attribute or `let` value takes a sign,
    * since in a sequence or inside braces `-` reads as an operator.
@@ -324,7 +327,8 @@ function targetOf(
   if (node.role === "case") {
     const union = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
     const cases = union?.kind === "union" ? (union.cases ?? []).filter((candidate) => (candidate.properties ?? []).length === 0) : [];
-    return cases.length > 0 && node.name !== undefined ? { at, key, kind: "case", value: node.name, cases, ...extra } : undefined;
+    const caseNotes = union?.visualizer?.cases ?? [];
+    return cases.length > 0 && node.name !== undefined ? { at, key, kind: "case", value: node.name, cases, caseNotes, ...extra } : undefined;
   }
   const written = node.value ?? "";
   if (isHexColor(written)) return { at, key, kind: "color", value: written, colorLiteral: true, ...extra };
@@ -494,6 +498,7 @@ function declarationNamed(index: TreeIndex, name: string, kind: "alias" | "union
 export interface TypeEditor {
   readonly kind: Exclude<EditorKind, "run">;
   readonly cases?: readonly SourceCase[];
+  readonly caseNotes?: readonly SourceCaseVisualizer[];
   readonly signed?: boolean;
 }
 
@@ -527,7 +532,7 @@ export function editorOfType(
   }
   const union = declarationNamed(index, base, "union");
   const cases = (union?.cases ?? []).filter((candidate) => (candidate.properties ?? []).length === 0);
-  return cases.length > 0 ? { kind: "case", cases } : undefined;
+  return cases.length > 0 ? { kind: "case", cases, caseNotes: union?.visualizer?.cases ?? [] } : undefined;
 }
 
 /**

@@ -10,7 +10,8 @@ import type { SourceDeclarationKind, SourceNode, SourceTree, SourceValueFormat }
 
 import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
-import { isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
+import { caseNote, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
+import { isWholeValue } from "./edit.js";
 import { attributeElement, elementProperties, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
@@ -453,6 +454,38 @@ export function renderSource(
     }
   };
 
+  /**
+   * A union's case as a value: its bare name, however source writes it, bare, qualified or braced.
+   * What source writes, its qualifier's node included, is drawn hidden in it.
+   */
+  const writeCaseChip = (element: HTMLElement, at: number, start: number, end: number): void => {
+    const node = tree.nodes[at]!;
+    const name = node.name ?? text.slice(start, end);
+    element.classList.add("case-chip");
+    const written = document.createElement("span");
+    written.className = "case-written";
+    written.hidden = true;
+    writeNodes(written, index.children[at] ?? [], start, end);
+    const shown = document.createElement("span");
+    shown.className = "case-name";
+    shown.textContent = name.slice(name.lastIndexOf(".") + 1);
+    element.append(written, shown);
+  };
+
+  /**
+   * The note the union's visualizer gives the case at `at`, to follow its value: empty where it
+   * gives none, so a case chosen in its place can show its own.
+   */
+  const caseNoteOf = (at: number): HTMLElement => {
+    const node = tree.nodes[at]!;
+    const union = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
+    const name = node.name ?? "";
+    const note = document.createElement("span");
+    note.className = "case-note";
+    note.textContent = caseNote(union?.kind === "union" ? union.visualizer?.cases : undefined, name.slice(name.lastIndexOf(".") + 1));
+    return note;
+  };
+
   const writeNodes = (
     parent: HTMLElement,
     children: readonly number[],
@@ -535,6 +568,12 @@ export function renderSource(
         const square = quoted || node.color !== undefined || text[start] === "#" ? swatch(child, start, end) : undefined;
         if (square !== undefined) {
           element.append(square);
+        }
+        if (node.role === "case" && isWholeValue(index, child)) {
+          writeCaseChip(element, child, start, end);
+          parent.append(element, caseNoteOf(child));
+          at = end;
+          continue;
         }
         writeNodes(element, index.children[child] ?? [], start, end, idPlans.get(child));
       }

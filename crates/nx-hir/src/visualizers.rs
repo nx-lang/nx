@@ -27,6 +27,8 @@ pub enum VisualizerRecord {
     Value,
     /// `FunctionVisualizer`, for an element-style function invocation.
     Function,
+    /// `UnionVisualizer`, for a union.
+    Union,
 }
 
 impl VisualizerRecord {
@@ -36,6 +38,7 @@ impl VisualizerRecord {
             VisualizerRecord::Element => "ElementVisualizer",
             VisualizerRecord::Value => "ValueVisualizer",
             VisualizerRecord::Function => "FunctionVisualizer",
+            VisualizerRecord::Union => "UnionVisualizer",
         }
     }
 }
@@ -72,9 +75,9 @@ pub enum VisualizerTargetError {
 /// decides which visualizer record it takes.
 ///
 /// <para>A record, an action (an inline emitted action included) or a component takes an
-/// `ElementVisualizer`, and an alias of a primitive type a `ValueVisualizer`. A generic declaration,
-/// a derived one, a union, a paren-style function, a value and an alias of any other type cannot have a
-/// visualizer in this release. An element-style function takes a presentation-only
+/// `ElementVisualizer`, an alias of a primitive type a `ValueVisualizer`, and a union a
+/// `UnionVisualizer`. A generic declaration, a derived one, a paren-style function, a value and an
+/// alias of any other type cannot have a visualizer in this release. An element-style function takes a presentation-only
 /// `FunctionVisualizer`.</para>
 pub fn resolve_visualizer_target(
     module: &PreparedModule,
@@ -171,7 +174,14 @@ fn classify(
         Item::Union(union_def) if union_def.property_target().is_some() => {
             not_allowed("it is a derived property union")
         }
-        Item::Union(_) => not_allowed("it is a union, and unions cannot have visualizers yet"),
+        Item::Union(union_def) => Ok(VisualizerTarget {
+            origin,
+            declared_name: union_def.name.clone(),
+            kind_label: "union",
+            record: VisualizerRecord::Union,
+            target_type: Some(target.clone()),
+            is_component: false,
+        }),
         // A constrained alias of a primitive, `type Ratio = float32 where in 0.0..=1.0`, is still
         // an alias of that primitive.
         Item::TypeAlias(alias) => match match &alias.ty {

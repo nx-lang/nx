@@ -170,6 +170,9 @@ const SCRUB_STEP = 3;
 /** The tooltip of a value's choices chevron. */
 const CHOICES_TITLE = "Choices (Alt+\u2193)";
 
+/** The most cases a case's popover lists with no filter in sight. */
+const FILTERED_CASES = 5;
+
 /** How long the pointer rests on a name or a value before its first card opens, in milliseconds. */
 const CARD_DELAY = 1000;
 
@@ -3306,23 +3309,13 @@ export class NxViewerElement extends ElementBase {
     list.id = "nx-viewer-options";
     list.setAttribute("role", "listbox");
     const current = this.#currentOf(target);
-    const options = caseOptions(document, target.cases ?? [], current);
+    const options = caseOptions(document, target.cases ?? [], current, target.caseNotes);
     options.forEach((option, position) => (option.id = `nx-viewer-option-${position}`));
     list.append(...options);
-    // Segmented, a few short cases read as one row of buttons; more than five, or a row too wide
-    // for the reading, read as the list.
-    const segmented = target.hints?.kind === "segmented" && options.length <= 5;
-    this.#popover.className = segmented ? "popover cases segmented" : "popover cases";
+    // A few cases list without a filter in sight; it still takes what is typed.
+    this.#popover.className = options.length <= FILTERED_CASES ? "popover cases short" : "popover cases";
     this.#popover.replaceChildren(input, list);
     this.#popover.hidden = false;
-    if (segmented) {
-      list.setAttribute("aria-orientation", "horizontal");
-      const room = this.#body.clientWidth;
-      if (room > 0 && list.scrollWidth > room) {
-        this.#popover.className = "popover cases";
-        list.removeAttribute("aria-orientation");
-      }
-    }
     span.classList.add("editing");
     const session: EditSession = { target, span, input, options, active: undefined, closed: false };
     this.#session = session;
@@ -3488,10 +3481,8 @@ export class NxViewerElement extends ElementBase {
     if (session.options !== undefined) {
       const shown = session.options.filter((option) => !option.hidden);
       const at = session.active === undefined ? -1 : shown.indexOf(session.active);
-      // A row of buttons steps sideways too.
-      const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 };
-      const sideways = event.key === "ArrowRight" || event.key === "ArrowLeft";
-      if (steps[event.key] !== undefined && (!sideways || this.#popover.classList.contains("segmented"))) {
+      const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+      if (steps[event.key] !== undefined) {
         event.preventDefault();
         const next = shown[Math.max(0, Math.min(shown.length - 1, at + steps[event.key]!))];
         this.#setActive(session, next);
@@ -4248,6 +4239,7 @@ export class NxViewerElement extends ElementBase {
         kind: editor.kind,
         value: start,
         ...(editor.cases === undefined ? {} : { cases: editor.cases }),
+        ...(editor.caseNotes === undefined ? {} : { caseNotes: editor.caseNotes }),
         signed: true,
         ...(hints === undefined ? {} : { hints }),
         property: { element: key, name: property.name },
@@ -5176,7 +5168,7 @@ export class NxViewerElement extends ElementBase {
         return editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
       case "case":
         return editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
-          ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases }, value: preview.value }
+          ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseNotes: editor.caseNotes ?? [] }, value: preview.value }
           : undefined;
       default:
         return undefined;

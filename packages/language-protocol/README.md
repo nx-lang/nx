@@ -197,8 +197,9 @@ Optional properties of a node or a declaration are absent rather than `null` whe
 A request with `visualizers: {}` (or `visualizers: { modules: [...] }`, naming further visualizer
 modules the host supplies) also resolves visualizer declarations: each declaration that has one
 carries a `visualizer`, with its title, id and icon, optional `preview: { renderer: string }`, its properties in the order to show them, and,
-for each property or alias, a `format` and an `editor`. `editor` holds the editor hints that fit the
-type: `kind` (`field`, `dropdown` or `segmented`), `min`, `max`, `step`, `multiline`,
+for each property or alias, a `format` and an `editor`; a union's carries `cases`, each case its
+`UnionVisualizer` gives a note with that `note`. `editor` holds the editor hints that fit the
+type: `kind` (`field` or `dropdown`), `min`, `max`, `step`, `multiline`,
 `placeholder` and `choices`. Each choice's `value` is typed as a `sourceEdit` `setValue` value, so a
 client passes it on as it is to write the choice:
 

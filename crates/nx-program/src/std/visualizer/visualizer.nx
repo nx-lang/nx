@@ -4,8 +4,8 @@
 // UNSTABLE. These declarations may change incompatibly in any NX release, including a patch
 // release. See https://nxlang.org/reference/libraries/visualizer.
 //
-// ElementVisualizer, PropertyVisualizer and ValueVisualizer take the declaration they describe
-// as their type parameter `Target`. Inside a
+// ElementVisualizer, PropertyVisualizer, ValueVisualizer, UnionVisualizer and CaseVisualizer take
+// the declaration they describe as their type parameter `Target`. Inside a
 // `visualizer` declaration, `Target` is bound for you: write `visualizer Choice =
 // <ElementVisualizer title=label />`, not `<ElementVisualizer Target=Choice ... />`. For a
 // component or an element-style function, `Target` is its props record, so property names are its
@@ -108,6 +108,25 @@ export type ValueVisualizer = {
                                   /// and never restrict: any value of the type may still be written.
 }
 
+/// How a viewer presents the cases of a union.
+export type UnionVisualizer = {
+  // The union this visualizer describes. Bound by the `visualizer` declaration.
+  Target: type
+  content cases?: <CaseVisualizer Target=Target />+  /// How individual cases read.
+}
+
+/// How one case of a union reads.
+export type CaseVisualizer = {
+  // The union whose case this describes. Bound by the `visualizer` declaration.
+  Target: type
+  case: Target    /// The case this describes.
+
+  /// A few words that say what the case means where its name does not, such as `"round mark"`. A
+  /// viewer shows them, quieter, after the case wherever a value is the case, and beside it where
+  /// the case is offered.
+  note?: string
+}
+
 /// A value a viewer offers to pick, such as a size on a type's scale. Picking it writes the value,
 /// never the label.
 export type ValueChoice = {
@@ -127,7 +146,5 @@ export type ValueFormat =
 export type ValueEditor =
   /// A number field, with arrow-key steps, even when the number has a range.
   | field
-  /// A list of a union's cases.
+  /// A list of a union's cases, each with its note or doc under it.
   | dropdown
-  /// A union's cases as one row of buttons.
-  | segmented

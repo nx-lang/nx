@@ -10,12 +10,14 @@ use nx_hir::{InterfaceItemKind, Visibility};
 
 const VISUALIZER_ROOT: &str = "@nx/visualizer";
 
-const VISUALIZER_TYPES: [&str; 9] = [
+const VISUALIZER_TYPES: [&str; 11] = [
+    "CaseVisualizer",
     "ElementVisualizer",
     "FunctionVisualizer",
     "IdPosition",
     "PreviewVisualizer",
     "PropertyVisualizer",
+    "UnionVisualizer",
     "ValueChoice",
     "ValueEditor",
     "ValueFormat",
@@ -176,11 +178,59 @@ fn hints_take_signed_and_real_numbers() {
 }
 
 #[test]
-fn a_segmented_case() {
+fn a_union_s_cases_take_notes() {
+    assert_clean(
+        "type Size = small | medium | large\n\
+         visualizer Size = <UnionVisualizer>\n\
+           <CaseVisualizer case=small note=\"a cup for a taste\" />\n\
+           <CaseVisualizer case=large />\n\
+         </UnionVisualizer>",
+    );
+}
+
+#[test]
+fn a_union_takes_a_union_visualizer_alone() {
+    assert_error(
+        "type Size = small | large\n\
+         visualizer Size = <ElementVisualizer />",
+        Some("visualizer-record-mismatch"),
+        &["union 'Size'", "UnionVisualizer"],
+    );
+    assert_error(
+        "type Card = { title:string }\n\
+         visualizer Card = <UnionVisualizer />",
+        Some("visualizer-record-mismatch"),
+        &["'Card'", "ElementVisualizer"],
+    );
+}
+
+#[test]
+fn a_case_visualizer_names_one_of_its_union_s_cases() {
+    assert_error(
+        "type Size = small | large\n\
+         visualizer Size = <UnionVisualizer><CaseVisualizer case=huge note=\"big\" /></UnionVisualizer>",
+        None,
+        &["'huge' is not a case of union 'Size'"],
+    );
+}
+
+#[test]
+fn a_case_visualizer_belongs_in_a_union_visualizer() {
+    assert_error(
+        "type Size = small | large\n\
+         type Cup = { size:Size }\n\
+         visualizer Cup = <ElementVisualizer><CaseVisualizer case=small note=\"a taste\" /></ElementVisualizer>",
+        None,
+        &["CaseVisualizer", "PropertyVisualizer"],
+    );
+}
+
+#[test]
+fn a_dropdown_case() {
     assert_clean(
         "type Size = small | medium | large\n\
          type Drink = { size:Size = medium }\n\
-         visualizer Drink = <ElementVisualizer><PropertyVisualizer property=size editor=segmented /></ElementVisualizer>",
+         visualizer Drink = <ElementVisualizer><PropertyVisualizer property=size editor=dropdown /></ElementVisualizer>",
     );
 }
 
@@ -216,8 +266,8 @@ fn each_hint_is_checked_against_its_type() {
         ("type Card = { size:int }\nvisualizer Card = <ElementVisualizer><PropertyVisualizer property=size editor=dropdown /></ElementVisualizer>", 1),
         // Multi-line on a number.
         ("type Card = { size:int }\nvisualizer Card = <ElementVisualizer><PropertyVisualizer property=size multiline=true placeholder=\"Size\" /></ElementVisualizer>", 2),
-        // A segmented control on a union with a payload case.
-        ("type Extra = none | syrup { flavor:string }\ntype Cup = { extra:Extra = none }\nvisualizer Cup = <ElementVisualizer><PropertyVisualizer property=extra editor=segmented /></ElementVisualizer>", 1),
+        // A dropdown on a union with a payload case.
+        ("type Extra = none | syrup { flavor:string }\ntype Cup = { extra:Extra = none }\nvisualizer Cup = <ElementVisualizer><PropertyVisualizer property=extra editor=dropdown /></ElementVisualizer>", 1),
         // A string choice for a number, and a number choice for a string.
         ("type Card = { size:int label:string }\nvisualizer Card = <ElementVisualizer><PropertyVisualizer property=size><ValueChoice value=\"Hi\" /><ValueChoice value=3 /></PropertyVisualizer><PropertyVisualizer property=label><ValueChoice value=3 /><ValueChoice value=\"Hi\" /></PropertyVisualizer></ElementVisualizer>", 2),
         // A fraction for a whole number.
@@ -463,12 +513,6 @@ fn a_target_that_cannot_have_a_visualizer() {
          visualizer greet = <ElementVisualizer />",
         Some("visualizer-target-not-allowed"),
         &["'greet' cannot have a visualizer"],
-    );
-    assert_error(
-        "type Size = small | large\n\
-         visualizer Size = <ElementVisualizer />",
-        Some("visualizer-target-not-allowed"),
-        &["'Size' cannot have a visualizer", "union"],
     );
     assert_error(
         "type Choice = { label:string }\n\

@@ -290,6 +290,31 @@ export const styles = `
    left of the label, unfolding into a nested group of its fields under the label, a step in. */
 .source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-bottom: 0; background: none; }
 .source .field-lead > .value-fold { margin-right: 0; }
+/* A case reads as a chosen value, its bare name, as a dropdown shows its choice; only a kind
+   reads as a chip. On a property's row, the note its union's visualizer gives it follows it,
+   quieter, cut short where the line ends; on a line or in a summary, no note reads. */
+.source .case-chip > .case-name {
+  color: var(--nx-viewer-foreground, CanvasText);
+  font-family: var(--nx-viewer-prose-font-family, inherit);
+  white-space: nowrap;
+}
+.source .case-note { display: none; }
+.source .sheet-row.prop-field > .sheet-value:has(> .case-note:not(:empty)) {
+  display: flex;
+  align-items: baseline;
+}
+.source .sheet-row.prop-field > .sheet-value:has(> .case-note:not(:empty)) > :is(.value-tools, .row-anchor) { align-self: flex-start; }
+.source .sheet-row.prop-field > .sheet-value > .case-note:not(:empty) {
+  display: block;
+  min-width: 0;
+  margin-left: 1.5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nx-viewer-fold-summary-color, light-dark(#6e7781, #9a9a9a));
+  font-family: var(--nx-viewer-prose-font-family, inherit);
+  font-size: 0.9em;
+}
 /* Open with no icon or kind to show, its head still holds its label's line above its fields. */
 .source .nested-field.open > .sheet-value > .nested-head:not(:has(> .element-icon, > .nested-kind))::before { content: "\\200b"; display: block; }
 /* A kind: a quiet chip, in words. */
@@ -800,8 +825,9 @@ export const styles = `
 .popover .option[hidden] { display: none; }
 .popover .option.active { background: var(--nx-viewer-selection, light-dark(#0969da1f, #388bfd33)); }
 .popover .option.current::before { content: "\\2713"; position: absolute; left: 7px; }
+/* A case's name reads in the prose font, as the value it is chosen for does. */
 .popover .option-name {
-  font-family: var(--nx-viewer-source-font-family, var(--mono));
+  font-family: var(--nx-viewer-prose-font-family, inherit);
   font-size: var(--nx-viewer-source-font-size, 13px);
 }
 .popover .option-doc {
@@ -993,17 +1019,9 @@ export const styles = `
   vertical-align: -0.05em;
 }
 .menu-item:hover, .menu-item:focus { background: var(--nx-viewer-selection, light-dark(#0969da1f, #388bfd33)); }
-/* Segmented, a few cases read as one row of buttons; the filter takes the keys out of sight. */
-.popover.segmented { min-width: 0; }
-.popover.segmented > .popover-filter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
-.popover.segmented .options { display: flex; flex-wrap: nowrap; gap: 2px; margin-top: 0; max-height: none; overflow: visible; }
-.popover.segmented .option {
-  padding: 2px 10px;
-  border: 1px solid var(--nx-viewer-card-border, light-dark(#d0d7de, #454545));
-  white-space: nowrap;
-}
-.popover.segmented .option.current { background: var(--nx-viewer-field-selection, light-dark(#add6ff, #264f78)); }
-.popover.segmented .option.current::before, .popover.segmented .option-doc { display: none; }
+/* A few cases list with their filter out of sight, still taking the keys. */
+.popover.short > .popover-filter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
+.popover.short .options { margin-top: 0; }
 /* A choices list, Paper-style: each choice's label, then its value, quieter, in a second column; one
    column when no choice has a label. The default's row leads, set off by a rule. */
 .popover.choices { min-width: 8rem; }

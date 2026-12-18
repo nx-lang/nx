@@ -2014,7 +2014,7 @@ visualizer Card = <ElementVisualizer>
     <ValueChoice value="Hi" />
     <ValueChoice value=3 />
   </PropertyVisualizer>
-  <PropertyVisualizer property=size editor=segmented />
+  <PropertyVisualizer property=size editor=dropdown />
   <PropertyVisualizer property=body multiline=true />
 </ElementVisualizer>
 "#;
@@ -2109,7 +2109,7 @@ fn a_mismatched_hint_is_left_out() {
     );
     assert_eq!(
         editor_of(card, "size").and_then(|hints| hints.kind.as_deref()),
-        Some("segmented")
+        Some("dropdown")
     );
     assert_eq!(
         editor_of(card, "body").and_then(|hints| hints.multiline),
@@ -2540,6 +2540,34 @@ fn a_label_names_its_own_kind_alone() {
             .and_then(|v| v.label.as_deref()),
         None
     );
+}
+
+#[test]
+fn case_notes_follow_the_union_s_case_order_the_latest_winning() {
+    let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\n  | team\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer>\n  <CaseVisualizer case=person note=\"round mark\"/>\n  <CaseVisualizer case=business note=\"square mark\"/>\n  <CaseVisualizer case=person note=\"circle\"/>\n  <CaseVisualizer case=team note=\" \"/>\n</UnionVisualizer>\n<Page kind=person/>";
+    let snapshot = snapshot_for(source);
+    let report = snapshot.diagnostics().expect("diagnostics");
+    let diagnostics = report
+        .iter()
+        .flat_map(|document| &document.diagnostics)
+        .collect::<Vec<_>>();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let tree = with_visualizers(&snapshot, &[]);
+    let notes = visualizer(&tree, "Kind")
+        .cases
+        .iter()
+        .map(|case| (case.name.as_str(), case.note.as_str()))
+        .collect::<Vec<_>>();
+    // An empty note gives the case none.
+    assert_eq!(notes, [("business", "square mark"), ("person", "circle")]);
+}
+
+#[test]
+fn a_union_with_no_case_notes_has_no_visualizer() {
+    let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer/>\n<Page kind=person/>";
+    let snapshot = snapshot_for(source);
+    let tree = with_visualizers(&snapshot, &[]);
+    assert!(entry(&tree, "Kind").visualizer.is_none());
 }
 
 #[test]
