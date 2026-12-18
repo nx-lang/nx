@@ -256,6 +256,10 @@ function spoken(element: Element): string {
     if (child.hasAttribute("hidden") || (child.classList.contains("case-note") && !child.matches(".prop-field > .sheet-value > .case-note"))) {
       return;
     }
+    if (child.classList.contains("case-note")) {
+      // A note is read apart from the case it follows.
+      words.push(", ");
+    }
     const label = child.getAttribute("role") === "img" ? child.getAttribute("aria-label") : null;
     if (label !== null) {
       words.push(`${label} `);

@@ -36,8 +36,9 @@ visualizer declarations from the language service and decides how to draw them.
 declaration's properties through `Target.Property` and a union's cases through `Target`, so
 `title=label` is checked against the target's fields and `case=person` against the union's cases.
 Inside a `visualizer` declaration, `Target` is bound for you: write `<ElementVisualizer title=label />`,
-not `<ElementVisualizer Target=Choice title=label />`. For a component, `Target` is its props record, [`T.Props`](/reference/syntax/functions#component-props-and-state), so
-property names are its props.
+not `<ElementVisualizer Target=Choice title=label />`. For a component, `Target` is its props
+record, [`T.Props`](/reference/syntax/functions#component-props-and-state), so property names are
+its props.
 
 Outside a visualizer declaration the ordinary rule for
 [generic records](/reference/syntax/types#generic-records) holds, and a construction that leaves

@@ -987,6 +987,16 @@ describe("editor hints", () => {
     assert.doesNotMatch(said, /light.*light/);
   });
 
+  it("announces a selected case's note apart from its name", async () => {
+    const element = show(await fixture("adding"));
+    rendered(element, "card.value.mode.value").click();
+    press(root(element).querySelector(".popover-filter")!, "ArrowDown");
+    press(root(element).querySelector(".popover-filter")!, "Enter");
+    rendered(element, "card.value.mode").querySelector<HTMLElement>(".field-lead")!.click();
+    const said = root(element).querySelector('[role="status"]')!.textContent ?? "";
+    assert.match(said, /dark, light text on black/);
+  });
+
   it("lists a few cases with their filter out of sight, still taking the keys", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
