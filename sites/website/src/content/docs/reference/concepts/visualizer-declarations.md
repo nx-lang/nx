@@ -48,8 +48,9 @@ Which record the value takes depends on what the target is:
 | A record, an action, an inline emitted action, or a component, concrete, abstract or external | `ElementVisualizer` |
 | An alias of a primitive type | `ValueVisualizer` |
 | An element-style function (`let <Name …/>`) | `FunctionVisualizer` |
+| A union | `UnionVisualizer` |
 
-Anything else cannot have a visualizer: a union, a paren-style function, a value, an alias of anything but a
+Anything else cannot have a visualizer: a paren-style function, a value, an alias of anything but a
 primitive type, a generic record or component, and a derived declaration such as `User.Update`,
 `User.Property` or `Card.Props`.
 
@@ -163,8 +164,11 @@ way:
   the format `color` reads with a small square of its color before it. A format changes how a value
   looks, never what it is, and does nothing to a value that is not a string literal.
 - **Editor hints.** A number hinted with a range steps within it; a
-  number or a string with `ValueChoice` content offers those values to pick under its field; a union
-  hinted `segmented` edits as a row of buttons; a string hinted `multiline` takes line breaks. See [editor hints](/reference/libraries/visualizer#editor-hints).
+  number or a string with `ValueChoice` content offers those values to pick under its field; a string
+  hinted `multiline` takes line breaks. See [editor hints](/reference/libraries/visualizer#editor-hints).
+- **Case notes.** A union's `UnionVisualizer` gives a case a short note, which reads after a value
+  that is the case and under the case's name in the list of cases. See
+  [unions](/reference/libraries/visualizer#unions).
 
 A property's format, and each of its editor hints, comes from its `PropertyVisualizer` when that sets one, and otherwise from the
 `ValueVisualizer` of the alias its type names, read as written, through `?`, `+` and `*`. In the survey
