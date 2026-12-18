@@ -343,7 +343,7 @@ viewer.liveTypingDelay = 0; // every keystroke goes live
 | A string, `uitext` or an id                        | A field in the value's place, holding it without quotes or escapes |
 | An `int`, `float32` or `float64`, or an alias of one | A number field: the up and down arrows step by 1, Shift by 10; dragging the field's lead sideways scrubs it, committed once on release |
 | A boolean                                          | Toggles: a click on its mark, or Space                         |
-| A bare case of a union                             | A popover listing the union's cases that hold no properties, each with its note or else its doc under its name, filtered as the reader types; five or fewer list with the filter out of sight |
+| A bare case of a union                             | A popover listing the union's cases that hold no properties, each with its note or else its doc under its name, filtered as the reader types; five or fewer list with the filter out of sight until something is typed |
 | A string formatted as `color`                      | A popover with a hex field and the browser's color picker      |
 | A color literal, as `#2563eb` or `#2563ebcc`        | In an inspector, its parts in place, as a design tool shows them: a click on the swatch opens the color picker, a click on the hex or the opacity edits it, and dragging the `%` sideways scrubs the opacity. Elsewhere, the same popover, with the hex of the color alone and its opacity in whole percent |
 | A run of text on one line                          | A one-line field                                              |

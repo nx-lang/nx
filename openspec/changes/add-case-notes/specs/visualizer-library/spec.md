@@ -3,8 +3,8 @@
 ### Requirement: A union's visualizer gives its cases notes
 The library SHALL export `UnionVisualizer`, generic over `Target`, with an optional content field
 `cases` holding one or more `CaseVisualizer`, and `CaseVisualizer`, generic over `Target`, with a
-required field `case:Target`, the case it describes, and an optional field `note:string`, a few
-words that say what the case means where its name does not. Their doc comments SHALL say so.
+required field `case:Target`, the case it describes, one that holds no properties, and an optional
+field `note:string`, a few words that say what the case means where its name does not. Their doc comments SHALL say so.
 
 #### Scenario: Notes for a union's cases
 - **WHEN** a module declares `type Kind = business | person` and `visualizer Kind = <UnionVisualizer><CaseVisualizer case=person note="round mark" /></UnionVisualizer>`

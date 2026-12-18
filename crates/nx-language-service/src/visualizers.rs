@@ -212,7 +212,7 @@ pub(crate) struct ResolvedVisualizer {
     /// The property visualizers, in their resolved order.
     pub properties: Vec<ResolvedChild>,
     /// Each case of a union a `CaseVisualizer` gives a note, and the latest note, in the order the
-    /// cases were first given one.
+    /// cases were first given one. An empty note, written to clear an earlier one, is kept empty.
     pub case_notes: Vec<(String, String)>,
 }
 
@@ -326,12 +326,10 @@ impl ResolvedVisualizer {
                     let Some(VisualizerAttribute::Text(note)) = child.attribute("note") else {
                         continue;
                     };
-                    if note.trim().is_empty() {
-                        continue;
-                    }
+                    let note = note.trim().to_string();
                     match self.case_notes.iter_mut().find(|(name, _)| *name == case) {
-                        Some((_, existing)) => existing.clone_from(note),
-                        None => self.case_notes.push((case, note.clone())),
+                        Some((_, existing)) => *existing = note,
+                        None => self.case_notes.push((case, note)),
                     }
                 }
             }

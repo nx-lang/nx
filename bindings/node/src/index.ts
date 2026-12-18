@@ -65,6 +65,7 @@ export type {
   RelatedLocation,
   SourceBounds,
   SourceCase,
+  SourceCaseVisualizer,
   SourceChoice,
   SourceDeclaration,
   SourceDeclarationKind,

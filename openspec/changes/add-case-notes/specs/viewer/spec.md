@@ -22,8 +22,9 @@ another case SHALL show that case's note.
 ### Requirement: A case's popover lists each case with its note
 A case's popover SHALL list the union's cases that hold no properties, one to a row, each case's name
 in the prose font and, quieter under it, the note its union's visualizer gives it, or else its doc
-comment's first paragraph. With five cases or fewer, the filter SHALL be out of sight and still take
-what is typed, so typing filters, and Up, Down and Enter SHALL still move and choose.
+comment's first paragraph. With five cases or fewer, the filter SHALL be out of sight until something
+is typed, and still take it, so typing filters and shows what was typed; Up, Down and Enter SHALL
+still move and choose.
 
 #### Scenario: Two cases with notes
 - **WHEN** the reader opens `kind`'s popover, where `business` has the note `rounded square mark` and `person` the note `round mark`

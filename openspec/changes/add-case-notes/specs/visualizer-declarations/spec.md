@@ -1,8 +1,18 @@
 ## ADDED Requirements
 
+### Requirement: Other declarations cannot have a visualizer
+Any target the record rule does not name SHALL be a diagnostic naming the target and saying it cannot
+have a visualizer: a paren-style function, a value, an alias of a non-primitive type, a generic
+record or component, and a derived declaration (`T.Update`, `T.Property` and the property union it
+names, `T.State` and its companions, `T.Props` and its companions).
+
+#### Scenario: A derived property union
+- **WHEN** a module declares `type User = { name:string }` and `visualizer User.Property = <UnionVisualizer />`
+- **THEN** analysis SHALL reject the declaration saying `User.Property` cannot have a visualizer
+
 ### Requirement: A case visualizer names one of its union's cases
-A `CaseVisualizer`'s `case` SHALL name one of its union's cases, checked as a bare name against the
-union, and a `CaseVisualizer` SHALL appear only in a `UnionVisualizer`.
+A `CaseVisualizer`'s `case` SHALL name one of its union's cases that hold no properties, checked as
+a bare name against the union, and a `CaseVisualizer` SHALL appear only in a `UnionVisualizer`.
 
 #### Scenario: A case the union does not have
 - **WHEN** a module declares `type Size = small | large` and `visualizer Size = <UnionVisualizer><CaseVisualizer case=huge note="big" /></UnionVisualizer>`
@@ -15,7 +25,8 @@ union, and a `CaseVisualizer` SHALL appear only in a `UnionVisualizer`.
 ### Requirement: Case notes merge by case
 A union's notes SHALL resolve as its visualizer declarations apply, in the order other visualizer
 declarations do: a later `CaseVisualizer` of a case SHALL replace the note an earlier one gave it,
-and one with no note or an empty one SHALL give none.
+an empty note SHALL clear it, and a case whose last note is empty, or that none gives a note, SHALL
+have none.
 
 #### Scenario: A later note wins
 - **WHEN** a union's visualizer gives `person` the note `round mark` and a later `CaseVisualizer` in it gives `person` the note `circle`
@@ -24,12 +35,12 @@ and one with no note or an empty one SHALL give none.
 ## MODIFIED Requirements
 
 ### Requirement: A visualizer declaration's target decides its visualizer record
-The target of a visualizer declaration SHALL resolve, through ordinary name resolution, to a
-declaration the module can see, and its value SHALL be the visualizer record of the target's kind:
-`ElementVisualizer` for a record, an action or a component; `ValueVisualizer` for an alias of a
-primitive type; `FunctionVisualizer` for an element-style function; `UnionVisualizer` for a union.
-Any other target SHALL be a diagnostic saying it cannot have a visualizer, and one that does not
-resolve SHALL be an unknown name.
+The target of a visualizer declaration SHALL resolve, through the module's ordinary name resolution, to
+a declaration the module can see, and the declaration's value SHALL have the visualizer record of the
+target's kind as its type: `ElementVisualizer` for a record, an action (an inline emitted action
+included) or a component, concrete, abstract or external; `ValueVisualizer` for an alias of a
+primitive type; `FunctionVisualizer` for an element-style function; and `UnionVisualizer` for a
+union. A target that does not resolve SHALL be reported as an unknown name.
 
 #### Scenario: Each kind takes its record
 - **WHEN** a module imports `@nx/visualizer` and declares `type Choice = { label:string }`, `type Color = string` and `component <Card title:string /> = { <Panel /> }`, with `visualizer Choice = <ElementVisualizer title=label />`, `visualizer Color = <ValueVisualizer format=color />` and `visualizer Card = <ElementVisualizer title=title />`

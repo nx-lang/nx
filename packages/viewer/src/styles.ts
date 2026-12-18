@@ -307,7 +307,8 @@ export const styles = `
 .source .sheet-row.prop-field > .sheet-value > .case-note:not(:empty) {
   display: block;
   min-width: 0;
-  margin-left: 1.5ch;
+  /* Room for the case's chevron, which takes it while the row is selected, so the note stays put. */
+  margin-left: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -315,6 +316,7 @@ export const styles = `
   font-family: var(--nx-viewer-prose-font-family, inherit);
   font-size: 0.9em;
 }
+.source .sheet-row.prop-field > .sheet-value > .value-tools + .case-note:not(:empty) { margin-left: 4px; }
 /* Open with no icon or kind to show, its head still holds its label's line above its fields. */
 .source .nested-field.open > .sheet-value > .nested-head:not(:has(> .element-icon, > .nested-kind))::before { content: "\\200b"; display: block; }
 /* A kind: a quiet chip, in words. */
@@ -1019,9 +1021,9 @@ export const styles = `
   vertical-align: -0.05em;
 }
 .menu-item:hover, .menu-item:focus { background: var(--nx-viewer-selection, light-dark(#0969da1f, #388bfd33)); }
-/* A few cases list with their filter out of sight, still taking the keys. */
-.popover.short > .popover-filter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
-.popover.short .options { margin-top: 0; }
+/* A few cases list with their filter out of sight, still taking the keys, until something is typed. */
+.popover.short > .popover-filter:placeholder-shown { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
+.popover.short > .popover-filter:placeholder-shown + .options { margin-top: 0; }
 /* A choices list, Paper-style: each choice's label, then its value, quieter, in a second column; one
    column when no choice has a label. The default's row leads, set off by a rule. */
 .popover.choices { min-width: 8rem; }

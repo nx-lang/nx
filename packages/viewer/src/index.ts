@@ -18,7 +18,6 @@ import {
   isHexColor,
   isNumericLiteral,
   isRemovable,
-  isWholeValue,
   editorOfType,
   removalOf,
   runProblem,
@@ -65,7 +64,7 @@ import {
 } from "./named.js";
 import { defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
 import { styles } from "./styles.js";
-import { elementProperties, indexTree, nodeOf, type TreeIndex } from "./tree.js";
+import { elementProperties, indexTree, isWholeValue, nodeOf, type TreeIndex } from "./tree.js";
 
 export type { NxDetailsState } from "./compact.js";
 export const NX_DETAILS_EVENT = "nx-details";
@@ -170,8 +169,8 @@ const SCRUB_STEP = 3;
 /** The tooltip of a value's choices chevron. */
 const CHOICES_TITLE = "Choices (Alt+\u2193)";
 
-/** The most cases a case's popover lists with no filter in sight. */
-const FILTERED_CASES = 5;
+/** The most cases a case's popover lists with its filter out of sight until something is typed. */
+const MOST_CASES_WITHOUT_FILTER = 5;
 
 /** How long the pointer rests on a name or a value before its first card opens, in milliseconds. */
 const CARD_DELAY = 1000;
@@ -250,6 +249,11 @@ function spoken(element: Element): string {
     const child = node as Element;
     if (child.classList.contains("row-menu")) {
       // The row's menu mark is a button of its own, not part of what the row says.
+      return;
+    }
+    // What is drawn hidden, as a case's written form, reads nothing, and a case's note reads only
+    // where it shows, on a property's line.
+    if (child.hasAttribute("hidden") || (child.classList.contains("case-note") && !child.matches(".prop-field > .sheet-value > .case-note"))) {
       return;
     }
     const label = child.getAttribute("role") === "img" ? child.getAttribute("aria-label") : null;
@@ -3312,8 +3316,8 @@ export class NxViewerElement extends ElementBase {
     const options = caseOptions(document, target.cases ?? [], current, target.caseNotes);
     options.forEach((option, position) => (option.id = `nx-viewer-option-${position}`));
     list.append(...options);
-    // A few cases list without a filter in sight; it still takes what is typed.
-    this.#popover.className = options.length <= FILTERED_CASES ? "popover cases short" : "popover cases";
+    // A few cases list without a filter in sight; it still takes what is typed, and shows it.
+    this.#popover.className = options.length <= MOST_CASES_WITHOUT_FILTER ? "popover cases short" : "popover cases";
     this.#popover.replaceChildren(input, list);
     this.#popover.hidden = false;
     span.classList.add("editing");
@@ -3923,7 +3927,7 @@ export class NxViewerElement extends ElementBase {
           if (text.trim() !== "") {
             return true;
           }
-        } else if (next.nodeType === 1 && !(next as Element).matches(".value-tools, .row-anchor, .property-menu")) {
+        } else if (next.nodeType === 1 && !(next as Element).matches(".value-tools, .row-anchor, .property-menu, .case-note:empty")) {
           return true;
         }
       }

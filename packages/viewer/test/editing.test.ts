@@ -979,6 +979,14 @@ describe("editor hints", () => {
     assert.equal(note(), "light text on black", "the chosen case's note follows it");
   });
 
+  it("announces a selected case once, without its written form", async () => {
+    const element = show(await fixture("adding"));
+    rendered(element, "card.value.mode").querySelector<HTMLElement>(".field-lead")!.click();
+    const said = root(element).querySelector('[role="status"]')!.textContent ?? "";
+    assert.match(said, /light/);
+    assert.doesNotMatch(said, /light.*light/);
+  });
+
   it("lists a few cases with their filter out of sight, still taking the keys", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);

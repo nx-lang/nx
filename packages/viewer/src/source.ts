@@ -11,8 +11,7 @@ import type { SourceDeclarationKind, SourceNode, SourceTree, SourceValueFormat }
 import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
 import { caseNote, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
-import { isWholeValue } from "./edit.js";
-import { attributeElement, elementProperties, type TreeIndex } from "./tree.js";
+import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
 /** One colored range of the text, in UTF-16 offsets. Ranges are in text order and do not overlap. */

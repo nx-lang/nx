@@ -77,8 +77,8 @@ pub enum VisualizerTargetError {
 /// <para>A record, an action (an inline emitted action included) or a component takes an
 /// `ElementVisualizer`, an alias of a primitive type a `ValueVisualizer`, and a union a
 /// `UnionVisualizer`. A generic declaration, a derived one, a paren-style function, a value and an
-/// alias of any other type cannot have a visualizer in this release. An element-style function takes a presentation-only
-/// `FunctionVisualizer`.</para>
+/// alias of any other type cannot have a visualizer in this release. An element-style function
+/// takes a presentation-only `FunctionVisualizer`.</para>
 pub fn resolve_visualizer_target(
     module: &PreparedModule,
     target: &Name,

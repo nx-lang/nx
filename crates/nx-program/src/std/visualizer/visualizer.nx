@@ -119,11 +119,11 @@ export type UnionVisualizer = {
 export type CaseVisualizer = {
   // The union whose case this describes. Bound by the `visualizer` declaration.
   Target: type
-  case: Target    /// The case this describes.
+  case: Target    /// The case this describes, one that holds no properties.
 
   /// A few words that say what the case means where its name does not, such as `"round mark"`. A
-  /// viewer shows them, quieter, after the case wherever a value is the case, and beside it where
-  /// the case is offered.
+  /// viewer shows them, quieter, after a property's value that is the case, and under the case's
+  /// name where the cases are offered to pick. An empty note clears one an earlier visualizer gave.
   note?: string
 }
 

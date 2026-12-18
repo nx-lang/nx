@@ -2381,7 +2381,7 @@ impl<'a> TreeBuilder<'a> {
                             let (_, note) = resolved
                                 .case_notes
                                 .iter()
-                                .find(|(name, _)| *name == case.name)?;
+                                .find(|(name, note)| *name == case.name && !note.is_empty())?;
                             Some(SourceCaseVisualizer {
                                 name: case.name.clone(),
                                 note: note.clone(),

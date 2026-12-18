@@ -34,9 +34,9 @@ visualizer declarations from the language service and decides how to draw them.
 `ElementVisualizer`, `PropertyVisualizer`, `ValueVisualizer`, `UnionVisualizer` and
 `CaseVisualizer` take the declaration they describe as their type parameter `Target`, and name that
 declaration's properties through `Target.Property` and a union's cases through `Target`, so
-`title=label` is checked against the target's fields and `case=person` against the union's cases. Inside a `visualizer` declaration, `Target` is bound for you: write
-`<ElementVisualizer title=label />`, not `<ElementVisualizer Target=Choice title=label />`. For a component,
-`Target` is its props record, [`T.Props`](/reference/syntax/functions#component-props-and-state), so
+`title=label` is checked against the target's fields and `case=person` against the union's cases.
+Inside a `visualizer` declaration, `Target` is bound for you: write `<ElementVisualizer title=label />`,
+not `<ElementVisualizer Target=Choice title=label />`. For a component, `Target` is its props record, [`T.Props`](/reference/syntax/functions#component-props-and-state), so
 property names are its props.
 
 Outside a visualizer declaration the ordinary rule for
@@ -149,7 +149,7 @@ hover; where a case has no note, the list offers its doc comment's first paragra
 | Type | Fields | Notes |
 | --- | --- | --- |
 | `UnionVisualizer` | content `cases?: CaseVisualizer+` | How a union's cases read. |
-| `CaseVisualizer` | `case: Target`, `note?: string` | `case` names one of the union's cases. |
+| `CaseVisualizer` | `case: Target`, `note?: string` | `case` names one of the union's cases that hold no properties. |
 
 ```nx
 import "@nx/visualizer"
@@ -166,7 +166,8 @@ visualizer IdentityKind = <UnionVisualizer>
 </UnionVisualizer>
 ```
 
-Each later visualizer declaration of the union overrides the notes it gives, case by case.
+Each later visualizer declaration of the union overrides the notes it gives, case by case, and an
+empty note clears one an earlier declaration gave.
 
 ## Editor hints
 
@@ -410,11 +411,11 @@ export type UnionVisualizer = {
 export type CaseVisualizer = {
   // The union whose case this describes. Bound by the `visualizer` declaration.
   Target: type
-  case: Target    /// The case this describes.
+  case: Target    /// The case this describes, one that holds no properties.
 
   /// A few words that say what the case means where its name does not, such as `"round mark"`. A
-  /// viewer shows them, quieter, after the case wherever a value is the case, and beside it where
-  /// the case is offered.
+  /// viewer shows them, quieter, after a property's value that is the case, and under the case's
+  /// name where the cases are offered to pick. An empty note clears one an earlier visualizer gave.
   note?: string
 }
 
