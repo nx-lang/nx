@@ -15,22 +15,22 @@ A `CaseVisualizer`'s `case` SHALL name one of its union's cases that hold no pro
 a bare name against the union, and a `CaseVisualizer` SHALL appear only in a `UnionVisualizer`.
 
 #### Scenario: A case the union does not have
-- **WHEN** a module declares `type Size = small | large` and `visualizer Size = <UnionVisualizer><CaseVisualizer case=huge note="big" /></UnionVisualizer>`
+- **WHEN** a module declares `type Size = small | large` and `visualizer Size = <UnionVisualizer><CaseVisualizer case=huge description="big" /></UnionVisualizer>`
 - **THEN** analysis SHALL report that `huge` is not a case of `Size`
 
 #### Scenario: A case visualizer outside a union visualizer
 - **WHEN** `Cup`'s `ElementVisualizer` holds a `CaseVisualizer`
 - **THEN** analysis SHALL reject it as content that is not a `PropertyVisualizer`
 
-### Requirement: Case notes merge by case
-A union's notes SHALL resolve as its visualizer declarations apply, in the order other visualizer
-declarations do: a later `CaseVisualizer` of a case SHALL replace the note an earlier one gave it,
-an empty note SHALL clear it, and a case whose last note is empty, or that none gives a note, SHALL
+### Requirement: Case descriptions merge by case
+A union's descriptions SHALL resolve as its visualizer declarations apply, in the order other visualizer
+declarations do: a later `CaseVisualizer` of a case SHALL replace the description an earlier one gave it,
+an empty description SHALL clear it, and a case whose last description is empty, or that none gives a description, SHALL
 have none.
 
-#### Scenario: A later note wins
-- **WHEN** a union's visualizer gives `person` the note `round mark` and a later `CaseVisualizer` in it gives `person` the note `circle`
-- **THEN** `person`'s resolved note SHALL be `circle`
+#### Scenario: A later description wins
+- **WHEN** a union's visualizer gives `person` the description `round mark` and a later `CaseVisualizer` in it gives `person` the description `circle`
+- **THEN** `person`'s resolved description SHALL be `circle`
 
 ## MODIFIED Requirements
 

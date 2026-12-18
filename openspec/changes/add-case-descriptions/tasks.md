@@ -5,16 +5,16 @@
 - [x] 1.2 Let a union take a `UnionVisualizer`, accept `CaseVisualizer` only in one, and read its
       cases; test a clean union visualizer, the wrong record, an unknown case and a misplaced
       `CaseVisualizer`.
-- [x] 1.3 Resolve notes by case, a later one winning and an empty one giving none, and carry them in
-      `SourceVisualizer.cases` and the protocol types; test the case order and a union with no notes.
+- [x] 1.3 Resolve descriptions by case, a later one winning and an empty one giving none, and carry them in
+      `SourceVisualizer.cases` and the protocol types; test the case order and a union with no descriptions.
 
 ## 2. Viewer
 
-- [x] 2.1 Read a case value as its bare name, in the prose font, with its note after it on a
+- [x] 2.1 Read a case value as its bare name, in the prose font, with its description after it on a
       property's line.
-- [x] 2.2 List every case in one picker, each name over its note or doc, the filter out of sight
+- [x] 2.2 List every case in one picker, each name over its description or doc, the filter out of sight
       for five cases or fewer; drop the row of buttons.
-- [x] 2.3 Update the editing tests and add one for notes.
+- [x] 2.3 Update the editing tests and add one for descriptions.
 
 ## 3. Docs and verify
 

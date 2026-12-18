@@ -142,15 +142,16 @@ visualizer Theme =
 
 ## Unions
 
-A `UnionVisualizer` gives a union's cases a short note: a few words that say what a case means where
-its name does not. A viewer shows the note, quieter, after a property's value that is the case, and
-under the case's name where the cases are offered to pick. A case's doc comment still reads on
-hover; where a case has no note, the list offers its doc comment's first paragraph instead.
+A `UnionVisualizer` gives a union's cases a short description: a few words, under about 40
+characters, that say what a case means where its name does not. A viewer shows the description,
+quieter, after a property's value that is the case, and under the case's name where the cases are
+offered to pick. A case's doc comment still reads on hover; where a case has no description, the
+list offers its doc comment's first paragraph instead.
 
 | Type | Fields | Notes |
 | --- | --- | --- |
 | `UnionVisualizer` | content `cases?: CaseVisualizer+` | How a union's cases read. |
-| `CaseVisualizer` | `case: Target`, `note?: string` | `case` names one of the union's cases that hold no properties. |
+| `CaseVisualizer` | `case: Target`, `description?: string` | `case` names one of the union's cases that hold no properties. |
 
 ```nx
 import "@nx/visualizer"
@@ -162,13 +163,13 @@ export type IdentityKind =
   | person
 
 visualizer IdentityKind = <UnionVisualizer>
-  <CaseVisualizer case=business note="rounded square mark" />
-  <CaseVisualizer case=person note="round mark" />
+  <CaseVisualizer case=business description="rounded square mark" />
+  <CaseVisualizer case=person description="round mark" />
 </UnionVisualizer>
 ```
 
-Each later visualizer declaration of the union overrides the notes it gives, case by case, and an
-empty note clears one an earlier declaration gave.
+Each later visualizer declaration of the union overrides the descriptions it gives, case by case,
+and an empty description clears one an earlier declaration gave.
 
 ## Editor hints
 
@@ -414,10 +415,11 @@ export type CaseVisualizer = {
   Target: type
   case: Target    /// The case this describes, one that holds no properties.
 
-  /// A few words that say what the case means where its name does not, such as `"round mark"`. A
-  /// viewer shows them, quieter, after a property's value that is the case, and under the case's
-  /// name where the cases are offered to pick. An empty note clears one an earlier visualizer gave.
-  note?: string
+  /// A few words that say what the case means where its name does not, such as `"round mark"`:
+  /// keep it under about 40 characters, as a viewer cuts it short where the line ends. A viewer
+  /// shows it, quieter, after a property's value that is the case, and under the case's name where
+  /// the cases are offered to pick. An empty description clears one an earlier visualizer gave.
+  description?: string
 }
 
 /// A value a viewer offers to pick, such as a size on a type's scale. Picking it writes the value,
@@ -439,7 +441,7 @@ export type ValueFormat =
 export type ValueEditor =
   /// A number field, with arrow-key steps, even when the number has a range.
   | field
-  /// A list of a union's cases, each with its note or doc under it.
+  /// A list of a union's cases, each with its description or doc under it.
   | dropdown
 ```
 

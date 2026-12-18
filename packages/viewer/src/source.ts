@@ -10,7 +10,7 @@ import type { SourceDeclarationKind, SourceNode, SourceTree, SourceValueFormat }
 
 import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
-import { caseNote, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
+import { caseDescription, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
 import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
@@ -472,17 +472,17 @@ export function renderSource(
   };
 
   /**
-   * The note the union's visualizer gives the case at `at`, to follow its value: empty where it
+   * The description the union's visualizer gives the case at `at`, to follow its value: empty where it
    * gives none, so a case chosen in its place can show its own.
    */
-  const caseNoteOf = (at: number): HTMLElement => {
+  const caseDescriptionOf = (at: number): HTMLElement => {
     const node = tree.nodes[at]!;
     const union = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
     const name = node.name ?? "";
-    const note = document.createElement("span");
-    note.className = "case-note";
-    note.textContent = caseNote(union?.kind === "union" ? union.visualizer?.cases : undefined, name.slice(name.lastIndexOf(".") + 1));
-    return note;
+    const description = document.createElement("span");
+    description.className = "case-description";
+    description.textContent = caseDescription(union?.kind === "union" ? union.visualizer?.cases : undefined, name.slice(name.lastIndexOf(".") + 1));
+    return description;
   };
 
   const writeNodes = (
@@ -570,7 +570,7 @@ export function renderSource(
         }
         if (node.role === "case" && isWholeValue(index, child)) {
           writeCaseChip(element, child, start, end);
-          parent.append(element, caseNoteOf(child));
+          parent.append(element, caseDescriptionOf(child));
           at = end;
           continue;
         }

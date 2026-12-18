@@ -291,23 +291,23 @@ export const styles = `
 .source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-bottom: 0; background: none; }
 .source .field-lead > .value-fold { margin-right: 0; }
 /* A case reads as a chosen value, its bare name, as a dropdown shows its choice; only a kind
-   reads as a chip. On a property's row, the note its union's visualizer gives it follows it,
-   quieter, cut short where the line ends; on a line or in a summary, no note reads. */
+   reads as a chip. On a property's row, the description its union's visualizer gives it follows it,
+   quieter, cut short where the line ends; on a line or in a summary, no description reads. */
 .source .case-chip > .case-name {
   color: var(--nx-viewer-foreground, CanvasText);
   font-family: var(--nx-viewer-prose-font-family, inherit);
   white-space: nowrap;
 }
-.source .case-note { display: none; }
-.source .sheet-row.prop-field > .sheet-value:has(> .case-note:not(:empty)) {
+.source .case-description { display: none; }
+.source .sheet-row.prop-field > .sheet-value:has(> .case-description:not(:empty)) {
   display: flex;
   align-items: baseline;
 }
-.source .sheet-row.prop-field > .sheet-value:has(> .case-note:not(:empty)) > :is(.value-tools, .row-anchor) { align-self: flex-start; }
-.source .sheet-row.prop-field > .sheet-value > .case-note:not(:empty) {
+.source .sheet-row.prop-field > .sheet-value:has(> .case-description:not(:empty)) > :is(.value-tools, .row-anchor) { align-self: flex-start; }
+.source .sheet-row.prop-field > .sheet-value > .case-description:not(:empty) {
   display: block;
   min-width: 0;
-  /* Room for the case's chevron, which takes it while the row is selected, so the note stays put. */
+  /* Room for the case's chevron, which takes it while the row is selected, so the description stays put. */
   margin-left: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -316,7 +316,7 @@ export const styles = `
   font-family: var(--nx-viewer-prose-font-family, inherit);
   font-size: 0.9em;
 }
-.source .sheet-row.prop-field > .sheet-value > .value-tools + .case-note:not(:empty) { margin-left: 4px; }
+.source .sheet-row.prop-field > .sheet-value > .value-tools + .case-description:not(:empty) { margin-left: 4px; }
 /* Open with no icon or kind to show, its head still holds its label's line above its fields. */
 .source .nested-field.open > .sheet-value > .nested-head:not(:has(> .element-icon, > .nested-kind))::before { content: "\\200b"; display: block; }
 /* A kind: a quiet chip, in words. */

@@ -211,9 +211,10 @@ pub(crate) struct ResolvedVisualizer {
     pub choices: Vec<Vec<VisualizerChoice>>,
     /// The property visualizers, in their resolved order.
     pub properties: Vec<ResolvedChild>,
-    /// Each case of a union a `CaseVisualizer` gives a note, and the latest note, in the order the
-    /// cases were first given one. An empty note, written to clear an earlier one, is kept empty.
-    pub case_notes: Vec<(String, String)>,
+    /// Each case of a union a `CaseVisualizer` describes, and its latest description, in the order
+    /// the cases were first described. An empty description, written to clear an earlier one, is
+    /// kept empty.
+    pub case_descriptions: Vec<(String, String)>,
 }
 
 /// The editor hints a `PropertyVisualizer` or a `ValueVisualizer` may set as attributes,
@@ -323,13 +324,19 @@ impl ResolvedVisualizer {
                     let Some(case) = child.attribute("case").map(VisualizerAttribute::text) else {
                         continue;
                     };
-                    let Some(VisualizerAttribute::Text(note)) = child.attribute("note") else {
+                    let Some(VisualizerAttribute::Text(description)) =
+                        child.attribute("description")
+                    else {
                         continue;
                     };
-                    let note = note.trim().to_string();
-                    match self.case_notes.iter_mut().find(|(name, _)| *name == case) {
-                        Some((_, existing)) => *existing = note,
-                        None => self.case_notes.push((case, note)),
+                    let description = description.trim().to_string();
+                    match self
+                        .case_descriptions
+                        .iter_mut()
+                        .find(|(name, _)| *name == case)
+                    {
+                        Some((_, existing)) => *existing = description,
+                        None => self.case_descriptions.push((case, description)),
                     }
                 }
             }

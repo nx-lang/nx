@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
-### Requirement: A union's visualizer carries its cases' notes
+### Requirement: A union's visualizer carries its cases' descriptions
 When a `sourceTree` request asks for `visualizers`, a union's entry SHALL carry a `visualizer` with
-`cases`, one entry for each case its resolved visualizer gives a note, in the union's case order, each
-with the case's `name` and its `note`. A union whose visualizer gives no case a note SHALL carry no
+`cases`, one entry for each case its resolved visualizer gives a description, in the union's case order, each
+with the case's `name` and its `description`. A union whose visualizer gives no case a description SHALL carry no
 `visualizer`.
 
-#### Scenario: Notes in case order
-- **WHEN** `type Kind = business | person | team` and its visualizer gives `person` the note `round mark`, then `business` the note `square mark`, and `team` an empty note
+#### Scenario: Descriptions in case order
+- **WHEN** `type Kind = business | person | team` and its visualizer gives `person` the description `round mark`, then `business` the description `square mark`, and `team` an empty description
 - **THEN** `Kind`'s `visualizer.cases` SHALL be `business` with `square mark`, then `person` with `round mark`
 
 ## MODIFIED Requirements

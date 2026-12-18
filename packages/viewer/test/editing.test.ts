@@ -965,18 +965,18 @@ describe("editor hints", () => {
     assert.equal(open.textContent, "10", "kept at the most");
   });
 
-  it("follows a case with the note its union's visualizer gives it, and lists each case's note", async () => {
+  it("follows a case with the description its union's visualizer gives it, and lists each case's description", async () => {
     const element = show(await fixture("adding"));
     const value = rendered(element, "card.value.mode.value");
-    const note = (): string | null | undefined => value.parentElement?.querySelector(":scope > .case-note")?.textContent;
-    assert.equal(note(), "", "light has no note");
+    const description = (): string | null | undefined => value.parentElement?.querySelector(":scope > .case-description")?.textContent;
+    assert.equal(description(), "", "light has no description");
     value.click();
     const docs = Array.from(popover(element).querySelectorAll<HTMLElement>(".option")).map((option) => option.querySelector(".option-doc")?.textContent);
-    assert.deepEqual(docs, [undefined, "light text on black"], "a note reads under its case's name");
+    assert.deepEqual(docs, [undefined, "light text on black"], "a description reads under its case's name");
     press(root(element).querySelector(".popover-filter")!, "ArrowDown");
     press(root(element).querySelector(".popover-filter")!, "Enter");
     assert.equal(value.querySelector(".case-name")?.textContent, "dark");
-    assert.equal(note(), "light text on black", "the chosen case's note follows it");
+    assert.equal(description(), "light text on black", "the chosen case's description follows it");
   });
 
   it("announces a selected case once, without its written form", async () => {
@@ -987,7 +987,7 @@ describe("editor hints", () => {
     assert.doesNotMatch(said, /light.*light/);
   });
 
-  it("announces a selected case's note apart from its name", async () => {
+  it("announces a selected case's description apart from its name", async () => {
     const element = show(await fixture("adding"));
     rendered(element, "card.value.mode.value").click();
     press(root(element).querySelector(".popover-filter")!, "ArrowDown");

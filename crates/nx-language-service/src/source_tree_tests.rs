@@ -2543,8 +2543,8 @@ fn a_label_names_its_own_kind_alone() {
 }
 
 #[test]
-fn case_notes_follow_the_union_s_case_order_the_latest_winning() {
-    let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\n  | team\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer>\n  <CaseVisualizer case=person note=\"round mark\"/>\n  <CaseVisualizer case=business note=\"square mark\"/>\n  <CaseVisualizer case=person note=\"circle\"/>\n  <CaseVisualizer case=team note=\"together\"/>\n  <CaseVisualizer case=team note=\" \"/>\n</UnionVisualizer>\n<Page kind=person/>";
+fn case_descriptions_follow_the_union_s_case_order_the_latest_winning() {
+    let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\n  | team\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer>\n  <CaseVisualizer case=person description=\"round mark\"/>\n  <CaseVisualizer case=business description=\"square mark\"/>\n  <CaseVisualizer case=person description=\"circle\"/>\n  <CaseVisualizer case=team description=\"together\"/>\n  <CaseVisualizer case=team description=\" \"/>\n</UnionVisualizer>\n<Page kind=person/>";
     let snapshot = snapshot_for(source);
     let report = snapshot.diagnostics().expect("diagnostics");
     let diagnostics = report
@@ -2553,17 +2553,20 @@ fn case_notes_follow_the_union_s_case_order_the_latest_winning() {
         .collect::<Vec<_>>();
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     let tree = with_visualizers(&snapshot, &[]);
-    let notes = visualizer(&tree, "Kind")
+    let descriptions = visualizer(&tree, "Kind")
         .cases
         .iter()
-        .map(|case| (case.name.as_str(), case.note.as_str()))
+        .map(|case| (case.name.as_str(), case.description.as_str()))
         .collect::<Vec<_>>();
-    // An empty note gives the case none, and clears one an earlier visualizer gave it.
-    assert_eq!(notes, [("business", "square mark"), ("person", "circle")]);
+    // An empty description gives the case none, and clears one an earlier visualizer gave it.
+    assert_eq!(
+        descriptions,
+        [("business", "square mark"), ("person", "circle")]
+    );
 }
 
 #[test]
-fn a_union_with_no_case_notes_has_no_visualizer() {
+fn a_union_with_no_case_descriptions_has_no_visualizer() {
     let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer/>\n<Page kind=person/>";
     let snapshot = snapshot_for(source);
     let tree = with_visualizers(&snapshot, &[]);

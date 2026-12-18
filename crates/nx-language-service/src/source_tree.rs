@@ -359,7 +359,7 @@ pub struct SourceVisualizer {
     /// How an alias's values are edited: its resolved editor hints that fit its type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<SourceEditorHints>,
-    /// The cases of a union a `CaseVisualizer` gives a note, in the union's case order.
+    /// The cases of a union a `CaseVisualizer` gives a description, in the union's case order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cases: Vec<SourceCaseVisualizer>,
 }
@@ -371,7 +371,7 @@ pub struct SourceCaseVisualizer {
     /// The case's name.
     pub name: String,
     /// A few words that say what the case means where its name does not.
-    pub note: String,
+    pub description: String,
 }
 
 /// The library's requested renderer; implementation availability is a host decision.
@@ -2374,20 +2374,22 @@ impl<'a> TreeBuilder<'a> {
                 })
             } else if kind == SourceDeclarationKind::Union {
                 resolved.and_then(|resolved| {
-                    let cases = self.table[index]
-                        .cases
-                        .iter()
-                        .filter_map(|case| {
-                            let (_, note) = resolved
-                                .case_notes
-                                .iter()
-                                .find(|(name, note)| *name == case.name && !note.is_empty())?;
-                            Some(SourceCaseVisualizer {
-                                name: case.name.clone(),
-                                note: note.clone(),
+                    let cases =
+                        self.table[index]
+                            .cases
+                            .iter()
+                            .filter_map(|case| {
+                                let (_, description) = resolved.case_descriptions.iter().find(
+                                    |(name, description)| {
+                                        *name == case.name && !description.is_empty()
+                                    },
+                                )?;
+                                Some(SourceCaseVisualizer {
+                                    name: case.name.clone(),
+                                    description: description.clone(),
+                                })
                             })
-                        })
-                        .collect::<Vec<_>>();
+                            .collect::<Vec<_>>();
                     (!cases.is_empty()).then(|| SourceVisualizer {
                         cases,
                         ..SourceVisualizer::default()

@@ -578,7 +578,7 @@ export interface SourceVisualizer {
   format?: SourceValueFormat;
   /** How an alias's values are edited: its resolved editor hints that fit its type. */
   editor?: SourceEditorHints;
-  /** The cases of a union a `CaseVisualizer` gives a note, in the union's case order. */
+  /** The cases of a union a `CaseVisualizer` gives a description, in the union's case order. */
   cases?: SourceCaseVisualizer[];
 }
 
@@ -587,7 +587,7 @@ export interface SourceCaseVisualizer {
   /** The case's name. */
   name: string;
   /** A few words that say what the case means where its name does not, such as `"round mark"`. */
-  note: string;
+  description: string;
 }
 
 /**

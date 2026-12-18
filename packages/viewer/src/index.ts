@@ -251,13 +251,13 @@ function spoken(element: Element): string {
       // The row's menu mark is a button of its own, not part of what the row says.
       return;
     }
-    // What is drawn hidden, as a case's written form, reads nothing, and a case's note reads only
+    // What is drawn hidden, as a case's written form, reads nothing, and a case's description reads only
     // where it shows, on a property's line.
-    if (child.hasAttribute("hidden") || (child.classList.contains("case-note") && !child.matches(".prop-field > .sheet-value > .case-note"))) {
+    if (child.hasAttribute("hidden") || (child.classList.contains("case-description") && !child.matches(".prop-field > .sheet-value > .case-description"))) {
       return;
     }
-    if (child.classList.contains("case-note")) {
-      // A note is read apart from the case it follows.
+    if (child.classList.contains("case-description")) {
+      // A description is read apart from the case it follows.
       words.push(", ");
     }
     const label = child.getAttribute("role") === "img" ? child.getAttribute("aria-label") : null;
@@ -3317,7 +3317,7 @@ export class NxViewerElement extends ElementBase {
     list.id = "nx-viewer-options";
     list.setAttribute("role", "listbox");
     const current = this.#currentOf(target);
-    const options = caseOptions(document, target.cases ?? [], current, target.caseNotes);
+    const options = caseOptions(document, target.cases ?? [], current, target.caseDescriptions);
     options.forEach((option, position) => (option.id = `nx-viewer-option-${position}`));
     list.append(...options);
     // A few cases list without a filter in sight; it still takes what is typed, and shows it.
@@ -3931,7 +3931,7 @@ export class NxViewerElement extends ElementBase {
           if (text.trim() !== "") {
             return true;
           }
-        } else if (next.nodeType === 1 && !(next as Element).matches(".value-tools, .row-anchor, .property-menu, .case-note:empty")) {
+        } else if (next.nodeType === 1 && !(next as Element).matches(".value-tools, .row-anchor, .property-menu, .case-description:empty")) {
           return true;
         }
       }
@@ -4247,7 +4247,7 @@ export class NxViewerElement extends ElementBase {
         kind: editor.kind,
         value: start,
         ...(editor.cases === undefined ? {} : { cases: editor.cases }),
-        ...(editor.caseNotes === undefined ? {} : { caseNotes: editor.caseNotes }),
+        ...(editor.caseDescriptions === undefined ? {} : { caseDescriptions: editor.caseDescriptions }),
         signed: true,
         ...(hints === undefined ? {} : { hints }),
         property: { element: key, name: property.name },
@@ -5176,7 +5176,7 @@ export class NxViewerElement extends ElementBase {
         return editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
       case "case":
         return editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
-          ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseNotes: editor.caseNotes ?? [] }, value: preview.value }
+          ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseDescriptions: editor.caseDescriptions ?? [] }, value: preview.value }
           : undefined;
       default:
         return undefined;

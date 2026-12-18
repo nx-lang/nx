@@ -1,4 +1,4 @@
-# Review: add-case-notes
+# Review: add-case-descriptions
 
 ## Scope
 **Reviewed code:** the branch diff against `main` up to `11da7d82`: `crates/nx-program/src/std/visualizer/visualizer.nx`,
@@ -15,12 +15,12 @@ docs. Built first, specified after: the spec was read against the code. A second
 `ElementVisualizer` on a union.
 
 ### 🟡 Fixed - RF2 A selected case was announced twice
-The hidden written form was read along with the name. What is hidden reads nothing, and a note reads only on a property's line.
+The hidden written form was read along with the name. What is hidden reads nothing, and a description reads only on a property's line.
 
-### 🟡 Fixed - RF3 The chevron always sat in the line, and the note moved when it showed
-An empty note no longer counts as following the value, and the note's margin leaves the chevron's room, so it stays put.
+### 🟡 Fixed - RF3 The chevron always sat in the line, and the description moved when it showed
+An empty description no longer counts as following the value, and the description's margin leaves the chevron's room, so it stays put.
 
-### 🟡 Fixed - RF4 A case that holds properties cannot take a note
+### 🟡 Fixed - RF4 A case that holds properties cannot take a description
 `case: Target` must be a case with no properties; the doc comment, the website and the specs now say so.
 
 ### 🟡 Fixed - RF5 Filtering a short list gave no feedback
@@ -29,19 +29,19 @@ The short list's filter is out of sight only while empty; typed text shows.
 ### 🟡 Fixed - RF6 `SourceCaseVisualizer` was not re-exported
 Re-exported from the language service crate and the Node binding.
 
-### 🟡 Fixed - RF7 An empty later note did not clear an earlier one
-Notes are trimmed and an empty one clears the case's note; tested.
+### 🟡 Fixed - RF7 An empty later description did not clear an earlier one
+Descriptions are trimmed and an empty one clears the case's description; tested.
 
-### 🟢 Fixed - RF8 Specs paraphrased the target requirement; the note's doc did not match the viewer
-The modified requirement keeps the main spec's wording, adding unions, and the note's doc says where it shows.
+### 🟢 Fixed - RF8 Specs paraphrased the target requirement; the description's doc did not match the viewer
+The modified requirement keeps the main spec's wording, adding unions, and the description's doc says where it shows.
 
 ### 🟢 Fixed - RF9 An import cycle and long lines
 `isWholeValue` lives in `tree.ts`; long lines were wrapped.
 
-### 🟢 Fixed - RF10 A case's name and its note ran together when announced
-Raised by the second pass: the note is now read after a comma; tested.
+### 🟢 Fixed - RF10 A case's name and its description ran together when announced
+Raised by the second pass: the description is now read after a comma; tested.
 
-### 🟢 Deferred - RF11 A default row left unset shows no note
+### 🟢 Deferred - RF11 A default row left unset shows no description
 Low severity: such a row reads its default without the value tools, as before.
 
 ## Verification

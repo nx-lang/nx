@@ -178,11 +178,11 @@ fn hints_take_signed_and_real_numbers() {
 }
 
 #[test]
-fn a_union_s_cases_take_notes() {
+fn a_union_s_cases_take_descriptions() {
     assert_clean(
         "type Size = small | medium | large\n\
          visualizer Size = <UnionVisualizer>\n\
-           <CaseVisualizer case=small note=\"a cup for a taste\" />\n\
+           <CaseVisualizer case=small description=\"a cup for a taste\" />\n\
            <CaseVisualizer case=large />\n\
          </UnionVisualizer>",
     );
@@ -208,7 +208,7 @@ fn a_union_takes_a_union_visualizer_alone() {
 fn a_case_visualizer_names_one_of_its_union_s_cases() {
     assert_error(
         "type Size = small | large\n\
-         visualizer Size = <UnionVisualizer><CaseVisualizer case=huge note=\"big\" /></UnionVisualizer>",
+         visualizer Size = <UnionVisualizer><CaseVisualizer case=huge description=\"big\" /></UnionVisualizer>",
         None,
         &["'huge' is not a case of union 'Size'"],
     );
@@ -219,7 +219,7 @@ fn a_case_visualizer_belongs_in_a_union_visualizer() {
     assert_error(
         "type Size = small | large\n\
          type Cup = { size:Size }\n\
-         visualizer Cup = <ElementVisualizer><CaseVisualizer case=small note=\"a taste\" /></ElementVisualizer>",
+         visualizer Cup = <ElementVisualizer><CaseVisualizer case=small description=\"a taste\" /></ElementVisualizer>",
         None,
         &["CaseVisualizer", "PropertyVisualizer"],
     );

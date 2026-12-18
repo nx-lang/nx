@@ -45,9 +45,9 @@ export function kindLabel(name: string, visualizer: SourceVisualizer | undefined
   return name.length <= 3 || /[A-Z]{2}/.test(name) ? name : derivedLabel(name);
 }
 
-/** The note a union's visualizer gives its case `name`, or nothing. */
-export function caseNote(notes: readonly SourceCaseVisualizer[] | undefined, name: string): string {
-  return notes?.find((candidate) => candidate.name === name)?.note ?? "";
+/** The description a union's visualizer gives its case `name`, or nothing. */
+export function caseDescription(descriptions: readonly SourceCaseVisualizer[] | undefined, name: string): string {
+  return descriptions?.find((candidate) => candidate.name === name)?.description ?? "";
 }
 
 /** How one property presents itself. */

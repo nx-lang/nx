@@ -11,14 +11,14 @@ interactively against ReachMe chat links in the playground, then written down.
 ## What Changes
 
 - A union can have a visualizer: `UnionVisualizer`, holding `CaseVisualizer`s that give a case a
-  short `note`, as `<CaseVisualizer case=person note="round mark" />`. `case` is checked against the
-  union's cases. Notes merge across visualizer declarations by case, a later one winning.
-- The language service carries a union's notes in its source tree visualizer, as `cases`, in the
+  short `description`, as `<CaseVisualizer case=person description="round mark" />`. `case` is checked against the
+  union's cases. Descriptions merge across visualizer declarations by case, a later one winning.
+- The language service carries a union's descriptions in its source tree visualizer, as `cases`, in the
   union's case order.
 - A case value reads as its bare name, as written, in the prose font, with no chip. On a property's
-  line its note follows, quieter, cut short where the line ends; lines and summaries show none.
-- Every case opens one picker: a list of the union's cases, each name over its note, or its doc's
-  first paragraph where it has no note, in the prose font. Five cases or fewer list with the filter
+  line its description follows, quieter, cut short where the line ends; lines and summaries show none.
+- Every case opens one picker: a list of the union's cases, each name over its description, or its doc's
+  first paragraph where it has no description, in the prose font. Five cases or fewer list with the filter
   out of sight; typing still filters.
 - **BREAKING** `segmented` is no longer a `ValueEditor` case: `editor=segmented` is now an error, and
   a visualizer declaration with an error never applies. Hosts drop it when they take this release.
@@ -33,8 +33,8 @@ None.
 
 - `visualizer-library`: `UnionVisualizer` and `CaseVisualizer`; `ValueEditor` loses `segmented`.
 - `visualizer-declarations`: a union takes a `UnionVisualizer`; case visualizers merge by case.
-- `source-tree`: a union's visualizer carries its cases' notes; `editor.kind` loses `segmented`.
-- `viewer`: cases read as their names with their notes; one list picker for every case.
+- `source-tree`: a union's visualizer carries its cases' descriptions; `editor.kind` loses `segmented`.
+- `viewer`: cases read as their names with their descriptions; one list picker for every case.
 - `playground`: the visual test example's case is hinted as a dropdown.
 - `fiddle-nx-catalog-visualizers`: the catalog no longer hints segmented editors.
 
@@ -44,9 +44,9 @@ None.
   `ValueEditor` without `segmented`.
 - `crates/nx-hir`, `crates/nx-types`, `crates/nx-program`: a union's visualizer record, its checks,
   and reading `CaseVisualizer`s.
-- `crates/nx-language-service`: notes resolved and carried as `SourceVisualizer.cases`.
+- `crates/nx-language-service`: descriptions resolved and carried as `SourceVisualizer.cases`.
 - `packages/language-protocol`: `SourceCaseVisualizer`, `SourceVisualizer.cases`, `SourceValueEditor`.
-- `packages/viewer`: case values, notes, the one picker.
+- `packages/viewer`: case values, descriptions, the one picker.
 - The website's visualizer docs, the viewer and protocol READMEs.
 - ReachMe and the DrawnUI fiddle catalog drop their `editor=segmented` attributes when they move to
-  this release; ReachMe adds notes for its identity kinds and link types then.
+  this release; ReachMe adds descriptions for its identity kinds and link types then.
