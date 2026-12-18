@@ -70,9 +70,8 @@ or more `ValueChoice`. `ValueFormat` SHALL be the constant union `id | color`.
 - **THEN** analysis SHALL accept the visualizer
 
 ### Requirement: Editor hints say how a value is edited
-`ValueEditor` SHALL be the constant union `field | dropdown | segmented`, each case with a doc
-comment saying the editor it asks for: a number field, a list of a union's cases, and a union's cases
-as one row of buttons. `ValueChoice` SHALL be a record with a required field `value:object`, the
+`ValueEditor` SHALL be the constant union `field | dropdown`, each case with a doc comment saying
+the editor it asks for: a number field, and a list of a union's cases. `ValueChoice` SHALL be a record with a required field `value:object`, the
 value a choice writes, and an optional field `label:string`, the name shown beside it. The doc
 comments SHALL say that `min`, `max` and `step` bound and step a number, that `multiline` lets a string's field hold line breaks, that `placeholder`
 is shown in an empty field and never written, and that `choices` are values a viewer offers to pick,
@@ -115,4 +114,14 @@ where a viewer names the kind.
 
 #### Scenario: A kind's label
 - **WHEN** a module declares `type Focused = { }` and `visualizer Focused = <ElementVisualizer label="Focused" />`
+- **THEN** analysis SHALL accept the visualizer
+
+### Requirement: A union's visualizer gives its cases descriptions
+The library SHALL export `UnionVisualizer`, generic over `Target`, with an optional content field
+`cases` holding one or more `CaseVisualizer`, and `CaseVisualizer`, generic over `Target`, with a
+required field `case:Target`, the case it describes, one that holds no properties, and an optional
+field `description:string`, a few words that say what the case means where its name does not. Their doc comments SHALL say so.
+
+#### Scenario: Descriptions for a union's cases
+- **WHEN** a module declares `type Kind = business | person` and `visualizer Kind = <UnionVisualizer><CaseVisualizer case=person description="round mark" /></UnionVisualizer>`
 - **THEN** analysis SHALL accept the visualizer

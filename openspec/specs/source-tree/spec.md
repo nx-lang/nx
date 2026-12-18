@@ -7,7 +7,9 @@ and the declarations the nodes refer to are listed once in a table beside them. 
 facts about the source and nothing about presentation, so a viewer, a change view, an outline, a
 lint rule or a structural editor can each build on it. It is distinct from the parser's syntax
 tree, which stays internal and free to change.
+
 ## Requirements
+
 ### Requirement: The language service answers a source tree for a document
 The language service SHALL answer a `sourceTree` query for a document of a workspace snapshot with
 the document's URI, identity and version, a list of nodes and a list of declarations. The answer
@@ -281,7 +283,7 @@ by the document, including derived kinds that only inherit a visualizer, with th
 Each property in a declaration's `visualizer` `properties` list SHALL carry, when a `sourceTree`
 request asks for `visualizers`, besides its name and format, an `editor` value holding its resolved
 editor hints that fit its type, as the visualizer-declarations capability resolves them: `kind`
-(`field`, `dropdown` or `segmented`), `min`, `max`, `step`, `multiline`, `placeholder` and `choices`, each only when set. `choices` SHALL list the choices that fit, in order, each with its
+(`field` or `dropdown`), `min`, `max`, `step`, `multiline`, `placeholder` and `choices`, each only when set. `choices` SHALL list the choices that fit, in order, each with its
 `value` typed as a `setValue` value is (`{ kind: "number", text }` or `{ kind: "string", value }`)
 and its `label` when it has one. A hint or choice reported as `editor-hint-mismatch` SHALL be left
 out, and a mismatched hint SHALL NOT hide the hint of the same name it would have replaced: its
@@ -389,3 +391,12 @@ The entries SHALL be listed in the order the value-suggestions capability gives.
   corpus with `suggestions` through the TypeScript service and through the Rust service
 - **THEN** the two answers SHALL be equal after JSON round-trip
 
+### Requirement: A union's visualizer carries its cases' descriptions
+When a `sourceTree` request asks for `visualizers`, a union's entry SHALL carry a `visualizer` with
+`cases`, one entry for each case its resolved visualizer gives a description, in the union's case order, each
+with the case's `name` and its `description`. A union whose visualizer gives no case a description SHALL carry no
+`visualizer`.
+
+#### Scenario: Descriptions in case order
+- **WHEN** `type Kind = business | person | team` and its visualizer gives `person` the description `round mark`, then `business` the description `square mark`, and `team` an empty description
+- **THEN** `Kind`'s `visualizer.cases` SHALL be `business` with `square mark`, then `person` with `round mark`

@@ -47,3 +47,19 @@ Low severity: such a row reads its default without the value tools, as before.
 ## Verification
 The second pass found RF1 to RF9 fixed and the restriction in RF4 acceptably documented, and raised RF10, since fixed. Its
 diagnostic for a case with properties remains the general `payload-union-case-requires-constructor`.
+
+## Rename review
+A third pass reviewed the rename of `note` to `description` and the RF10 fix (`baf90c86`, `2cdba5b8`), and verified
+its fixes (`1fc8ba40`).
+
+### 🟡 Fixed - RF12 The rename caught notes unrelated to cases
+The viewer spec's out-of-range field note and the Drink fixture's `note` property read `description`; restored.
+
+### 🟡 Fixed - RF13 A case with no description was announced with a trailing comma
+The separator is read only before a description with text; tested.
+
+### 🟡 Fixed - RF14 The graphics walkthrough fixtures hash the visualizer library
+Fixtures 5 and 7 were updated from CI after the rename.
+
+### 🟢 Fixed - RF15 Reworded comments and prose were not rewrapped
+Rewrapped.
