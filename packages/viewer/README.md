@@ -113,8 +113,8 @@ and its `⋯` menu's Go to selects the `let` it names. An element value reads on
 fold left of the label, then its icon and its kind, a quiet chip, only where the property's type
 leaves the kind open: `Standalone appearance  Focused standalone chat appearance`. A kind reads in
 words, or by its visualizer's `label`. A union's case reads as its bare name, as written, however
-source qualifies it; on a property's line, the description its union's `UnionVisualizer` gives it follows,
-quieter: `Kind  person  round mark`. Element values unfold in place, under their label, a step in. Dragging a number field's label scrubs its value: Shift steps ten
+source qualifies it; on a property's line, the description its union's `UnionVisualizer` gives it
+follows, quieter: `Kind  person  round mark`. Element values unfold in place, under their label, a step in. Dragging a number field's label scrubs its value: Shift steps ten
 times faster, Alt ten times finer, and the change commits once, as one undo step.
 
 ```ts

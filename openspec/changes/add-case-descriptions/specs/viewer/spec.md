@@ -37,7 +37,7 @@ The element SHALL edit a value as its property's resolved editor hints, from the
 values, say:
 
 - a number's field, arrows and scrubbing SHALL stay within `min` and `max` and step by `step`,
-  Shift by ten steps, and a typed number outside them SHALL stay in the field with a description saying the
+  Shift by ten steps, and a typed number outside them SHALL stay in the field with a note saying the
   bound, such as `At most 64`, and SHALL NOT be committed; `editor=field` asks for the number field,
   which every number has;
 - a case SHALL list the union's cases in its popover whatever its hints say; `editor=dropdown` asks
@@ -59,7 +59,7 @@ Down SHALL step a number; while it is open, they SHALL move through it, from the
 when no row is active yet, Enter SHALL choose the active
 row, and Escape SHALL close the list before the field. Choosing a choice SHALL commit its value as
 the field would: a value the field would refuse SHALL stay in the field, the list closed, with the
-field's description. Choosing the default's row SHALL leave the attribute out, as the row's Reset to
+field's note. Choosing the default's row SHALL leave the attribute out, as the row's Reset to
 default does, or, on a dimmed row, add nothing. The field SHALL stay typeable: the choices suggest
 and never restrict, and any entry the field takes SHALL commit.
 
@@ -97,14 +97,14 @@ SHALL still fire `nx-open`.
 
 #### Scenario: A refused choice
 - **WHEN** the reader opens a number hinted `max=10` with the choices `5` and `99`, and chooses `99`
-- **THEN** no `nx-edit` SHALL fire, and the field SHALL stay open holding `99` with the description
+- **THEN** no `nx-edit` SHALL fire, and the field SHALL stay open holding `99` with the note
   `At most 10`
 
 #### Scenario: Out of range
 - **WHEN** the reader types `80` in the field of a number hinted `max=64` and presses Enter
-- **THEN** no `nx-edit` SHALL fire and a description beside the field SHALL read `At most 64`
+- **THEN** no `nx-edit` SHALL fire and a note beside the field SHALL read `At most 64`
 
 #### Scenario: A line break in a string
-- **WHEN** the reader edits `description="Ask for oat milk"`, with no hints, and presses Shift+Enter after
+- **WHEN** the reader edits `note="Ask for oat milk"`, with no hints, and presses Shift+Enter after
   `Ask` and then Enter
 - **THEN** the element SHALL fire `nx-edit` setting a string holding a line break after `Ask`

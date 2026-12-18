@@ -472,8 +472,8 @@ export function renderSource(
   };
 
   /**
-   * The description the union's visualizer gives the case at `at`, to follow its value: empty where it
-   * gives none, so a case chosen in its place can show its own.
+   * The description the union's visualizer gives the case at `at`, to follow its value: empty
+   * where it gives none, so a case chosen in its place can show its own.
    */
   const caseDescriptionOf = (at: number): HTMLElement => {
     const node = tree.nodes[at]!;

@@ -251,12 +251,13 @@ function spoken(element: Element): string {
       // The row's menu mark is a button of its own, not part of what the row says.
       return;
     }
-    // What is drawn hidden, as a case's written form, reads nothing, and a case's description reads only
-    // where it shows, on a property's line.
-    if (child.hasAttribute("hidden") || (child.classList.contains("case-description") && !child.matches(".prop-field > .sheet-value > .case-description"))) {
+    // What is drawn hidden, as a case's written form, reads nothing, and a case's description
+    // reads only where it shows, on a property's line.
+    const description = child.classList.contains("case-description");
+    if (child.hasAttribute("hidden") || (description && !child.matches(".prop-field > .sheet-value > .case-description"))) {
       return;
     }
-    if (child.classList.contains("case-description")) {
+    if (description && (child.textContent ?? "").trim() !== "") {
       // A description is read apart from the case it follows.
       words.push(", ");
     }

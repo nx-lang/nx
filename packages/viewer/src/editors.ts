@@ -354,7 +354,10 @@ export function firstParagraph(doc: string | undefined): string {
   return paragraph.replace(/[`*_]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** The description that follows the case value `span` draws, past the tools drawn after it, if any. */
+/**
+ * The description that follows the case value `span` draws, past the tools drawn after it, if
+ * any.
+ */
 export function caseDescriptionAfter(span: HTMLElement): HTMLElement | undefined {
   let next = span.nextElementSibling;
   while (next?.classList.contains("value-tools") === true) {
@@ -364,8 +367,8 @@ export function caseDescriptionAfter(span: HTMLElement): HTMLElement | undefined
 }
 
 /**
- * The options of a case's popover: each case's name, and under it its visualizer's description or else its
- * doc's first paragraph, the current marked.
+ * The options of a case's popover: each case's name, and under it its visualizer's description or
+ * else its doc's first paragraph, the current marked.
  */
 export function caseOptions(
   document: Document,

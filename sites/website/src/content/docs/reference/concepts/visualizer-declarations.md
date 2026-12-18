@@ -166,8 +166,8 @@ way:
 - **Editor hints.** A number hinted with a range steps within it; a
   number or a string with `ValueChoice` content offers those values to pick under its field; a string
   hinted `multiline` takes line breaks. See [editor hints](/reference/libraries/visualizer#editor-hints).
-- **Case descriptions.** A union's `UnionVisualizer` gives a case a short description, which reads after a value
-  that is the case and under the case's name in the list of cases. See
+- **Case descriptions.** A union's `UnionVisualizer` gives a case a short description, which reads
+  after a value that is the case and under the case's name in the list of cases. See
   [unions](/reference/libraries/visualizer#unions).
 
 A property's format, and each of its editor hints, comes from its `PropertyVisualizer` when that sets one, and otherwise from the

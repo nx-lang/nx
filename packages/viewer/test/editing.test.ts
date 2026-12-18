@@ -983,7 +983,7 @@ describe("editor hints", () => {
     const element = show(await fixture("adding"));
     rendered(element, "card.value.mode").querySelector<HTMLElement>(".field-lead")!.click();
     const said = root(element).querySelector('[role="status"]')!.textContent ?? "";
-    assert.match(said, /light/);
+    assert.match(said, /light$/, "a case without a description ends with its name");
     assert.doesNotMatch(said, /light.*light/);
   });
 

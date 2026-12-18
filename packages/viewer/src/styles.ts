@@ -307,7 +307,8 @@ export const styles = `
 .source .sheet-row.prop-field > .sheet-value > .case-description:not(:empty) {
   display: block;
   min-width: 0;
-  /* Room for the case's chevron, which takes it while the row is selected, so the description stays put. */
+  /* Room for the case's chevron, which takes it while the row is selected, so the description
+     stays put. */
   margin-left: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
