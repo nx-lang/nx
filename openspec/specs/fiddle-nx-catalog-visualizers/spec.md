@@ -106,7 +106,7 @@ layout container where that base is generic: a range and step for opacity and th
 for `MaxLines` and `ZIndex`, no range where DrawnUI uses values outside one (`-1` sizes, negative
 scales and spacing), a range and step of `100` for `FontWeight`, choices on a scale for
 `FontSize` and the spacing properties, the font names both of the fiddle's engines register as
-choices for `FontFamily`, segmented editors for the short layout and text unions, and multiline text for a
+choices for `FontFamily`, and multiline text for a
 label's and an editor's `Text`. Every hint SHALL fit its property's type.
 
 #### Scenario: Opacity stays in range

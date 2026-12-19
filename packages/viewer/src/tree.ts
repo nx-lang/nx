@@ -121,3 +121,29 @@ export function attributeElement(tree: SourceTree, at: number): number | undefin
   }
   return undefined;
 }
+
+/**
+ * Whether the node at `at` is a whole value: an attribute's value, the value of a `let` that takes
+ * no parameters, or an item of a braced sequence that is itself a whole value.
+ */
+export function isWholeValue(index: TreeIndex, at: number): boolean {
+  const { tree } = index;
+  const node = tree.nodes[at]!;
+  const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
+  if (owner === undefined) {
+    return false;
+  }
+  switch (owner.role) {
+    case "attribute":
+      return node.key === `${owner.key}.value`;
+    case "declaration":
+      return (
+        node.key === `${owner.key}.value` &&
+        !(index.children[node.parent!] ?? []).some((child) => tree.nodes[child]!.role === "parameter")
+      );
+    case "sequence":
+      return node.key.startsWith(`${owner.key}[`) && isWholeValue(index, node.parent!);
+    default:
+      return false;
+  }
+}

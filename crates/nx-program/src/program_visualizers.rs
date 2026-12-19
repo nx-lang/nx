@@ -274,14 +274,14 @@ pub struct VisualizerValue {
     pub preview: Option<String>,
     /// The attributes, in source order.
     pub attributes: Vec<(String, VisualizerAttribute)>,
-    /// The `PropertyVisualizer`s of an `ElementVisualizer` or a `FunctionVisualizer`, in source
-    /// order.
+    /// The `PropertyVisualizer`s of an `ElementVisualizer` or a `FunctionVisualizer`, or the
+    /// `CaseVisualizer`s of a `UnionVisualizer`, in source order.
     pub children: Vec<VisualizerChild>,
     /// The `ValueChoice`s of a `ValueVisualizer`, in source order.
     pub choices: Vec<VisualizerChoice>,
 }
 
-/// One child visualizer record: a `PropertyVisualizer`.
+/// One child visualizer record: a `PropertyVisualizer` or a `CaseVisualizer`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisualizerChild {
     /// The attributes, in source order.
@@ -368,12 +368,17 @@ pub fn read_visualizer_value(module: &LoweredModule, value: ExprId) -> Option<Vi
         "ElementVisualizer" => VisualizerRecord::Element,
         "ValueVisualizer" => VisualizerRecord::Value,
         "FunctionVisualizer" => VisualizerRecord::Function,
+        "UnionVisualizer" => VisualizerRecord::Union,
         _ => return None,
+    };
+    let child_tag = match record {
+        VisualizerRecord::Union => "CaseVisualizer",
+        _ => "PropertyVisualizer",
     };
     let children = content
         .iter()
         .filter_map(|child| element_parts(module, *child))
-        .filter(|(tag, _, _)| tag == "PropertyVisualizer")
+        .filter(|(tag, _, _)| tag == child_tag)
         .map(|(_, attributes, content)| VisualizerChild {
             attributes,
             choices: choices_of(module, &content),
@@ -381,7 +386,9 @@ pub fn read_visualizer_value(module: &LoweredModule, value: ExprId) -> Option<Vi
         .collect();
     let choices = match record {
         VisualizerRecord::Value => choices_of(module, &content),
-        VisualizerRecord::Element | VisualizerRecord::Function => Vec::new(),
+        VisualizerRecord::Element | VisualizerRecord::Function | VisualizerRecord::Union => {
+            Vec::new()
+        }
     };
     let preview = preview_renderer(module, value);
     Some(VisualizerValue {

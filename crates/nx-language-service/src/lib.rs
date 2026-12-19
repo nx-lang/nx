@@ -20,10 +20,10 @@ mod with;
 
 pub use source_edit::{SourceEdit, SourceEditAnswer, SourceEditRefusal, SourceEditValue, TextEdit};
 pub use source_tree::{
-    SourceBounds, SourceCase, SourceChoice, SourceDeclaration, SourceDeclarationKind,
-    SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePreview, SourcePreviewKind,
-    SourcePreviewVisualizer, SourceProperty, SourcePropertyVisualizer, SourceRole,
-    SourceSuggestion, SourceSuggestionGroup, SourceSuggestionGroupKind, SourceTree,
+    SourceBounds, SourceCase, SourceCaseVisualizer, SourceChoice, SourceDeclaration,
+    SourceDeclarationKind, SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePreview,
+    SourcePreviewKind, SourcePreviewVisualizer, SourceProperty, SourcePropertyVisualizer,
+    SourceRole, SourceSuggestion, SourceSuggestionGroup, SourceSuggestionGroupKind, SourceTree,
     SourceTreeOptions, SourceTreeVisualizers, SourceVisualizer,
 };
 

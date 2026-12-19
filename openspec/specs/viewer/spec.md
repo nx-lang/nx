@@ -500,9 +500,8 @@ values, say:
   Shift by ten steps, and a typed number outside them SHALL stay in the field with a note saying the
   bound, such as `At most 64`, and SHALL NOT be committed; `editor=field` asks for the number field,
   which every number has;
-- a case with `editor=segmented` SHALL show the union's cases as one row of buttons in its popover,
-  unless there are more than five or they do not fit the reading's width, when it SHALL list them;
-  `editor=dropdown` SHALL list them;
+- a case SHALL list the union's cases in its popover whatever its hints say; `editor=dropdown` asks
+  for that list;
 - a string with `multiline` SHALL edit in a field that holds line breaks, where Enter makes a line
   break and Ctrl or Cmd+Enter commits;
 - a field whose property has a `placeholder` SHALL show it, quieter, while the field is empty, and
@@ -1249,3 +1248,33 @@ capitals in a row, SHALL read as written. Its hover card SHALL keep the written 
 #### Scenario: Words, a label, and a name as written
 - **WHEN** the kinds `SplitPageLook`, `FocusedPageLook` with `label="Focused"` and `NPSQuestion` read
 - **THEN** they SHALL read `Split page look`, `Focused` and `NPSQuestion`
+
+### Requirement: A case reads as its bare name
+A bare case of a union that is a whole value SHALL read as its bare name, as written, however source
+qualifies it, in the reading's prose font and value color, with no chip. Its hover card SHALL keep
+its written name and its doc comment.
+
+#### Scenario: A qualified case
+- **WHEN** `kind=ChatIdentityKind.person` reads in an inspector
+- **THEN** its value SHALL read `person`
+
+### Requirement: A case's description follows it on a property's line
+On a property's line in an inspector, the description its union's resolved visualizer gives a case SHALL
+follow the case, quieter, on the same line, cut short with an ellipsis where the line ends. A case
+with no description, and a case on a line, in a summary or in a folded value, SHALL read no description. Choosing
+another case SHALL show that case's description.
+
+#### Scenario: A description after a case
+- **WHEN** `kind` holds `person` and its union's visualizer gives `person` the description `round mark`
+- **THEN** `Kind` SHALL read `person` and, quieter, `round mark`
+
+### Requirement: A case's popover lists each case with its description
+A case's popover SHALL list the union's cases that hold no properties, one to a row, each case's name
+in the prose font and, quieter under it, the description its union's visualizer gives it, or else its doc
+comment's first paragraph. With five cases or fewer, the filter SHALL be out of sight until something
+is typed, and still take it, so typing filters and shows what was typed; Up, Down and Enter SHALL
+still move and choose.
+
+#### Scenario: Two cases with descriptions
+- **WHEN** the reader opens `kind`'s popover, where `business` has the description `rounded square mark` and `person` the description `round mark`
+- **THEN** it SHALL list `business` over `rounded square mark` and `person` over `round mark`, `person` marked, and no filter in sight

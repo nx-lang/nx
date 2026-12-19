@@ -578,6 +578,16 @@ export interface SourceVisualizer {
   format?: SourceValueFormat;
   /** How an alias's values are edited: its resolved editor hints that fit its type. */
   editor?: SourceEditorHints;
+  /** The cases of a union a `CaseVisualizer` gives a description, in the union's case order. */
+  cases?: SourceCaseVisualizer[];
+}
+
+/** How one case of a union reads. */
+export interface SourceCaseVisualizer {
+  /** The case's name. */
+  name: string;
+  /** A few words that say what the case means where its name does not, such as `"round mark"`. */
+  description: string;
 }
 
 /**
@@ -612,11 +622,8 @@ export interface SourceChoice {
   label?: string;
 }
 
-/**
- * The editor a hint asks for: a number field, a list of a union's cases, or the cases as one row of
- * buttons.
- */
-export type SourceValueEditor = "field" | "dropdown" | "segmented";
+/** The editor a hint asks for: a number field, or a list of a union's cases. */
+export type SourceValueEditor = "field" | "dropdown";
 
 /** How a string value is shown. A format changes how the value looks, never what it is. */
 export type SourceValueFormat = "id" | "color";
