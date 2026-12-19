@@ -569,7 +569,7 @@ describe("editing in place", () => {
     press(filter, "Enter");
     assert.deepEqual(edits, [{ key: "latte.value.size.value", edit: { kind: "setValue", value: { kind: "case", name: "large" } } }]);
     assert.equal(popover.hidden, true);
-    assert.equal(rendered(element, "latte.value.size.value").textContent, "large");
+    assert.equal(rendered(element, "latte.value.size.value").querySelector(".case-name")?.textContent, "large");
   });
 
   it("closes a case's popover on a click on its value, as a dropdown does", async (t) => {
@@ -965,13 +965,45 @@ describe("editor hints", () => {
     assert.equal(open.textContent, "10", "kept at the most");
   });
 
-  it("shows a segmented union as a row of buttons", async () => {
+  it("follows a case with the description its union's visualizer gives it, and lists each case's description", async () => {
+    const element = show(await fixture("adding"));
+    const value = rendered(element, "card.value.mode.value");
+    const description = (): string | null | undefined => value.parentElement?.querySelector(":scope > .case-description")?.textContent;
+    assert.equal(description(), "", "light has no description");
+    value.click();
+    const docs = Array.from(popover(element).querySelectorAll<HTMLElement>(".option")).map((option) => option.querySelector(".option-doc")?.textContent);
+    assert.deepEqual(docs, [undefined, "light text on black"], "a description reads under its case's name");
+    press(root(element).querySelector(".popover-filter")!, "ArrowDown");
+    press(root(element).querySelector(".popover-filter")!, "Enter");
+    assert.equal(value.querySelector(".case-name")?.textContent, "dark");
+    assert.equal(description(), "light text on black", "the chosen case's description follows it");
+  });
+
+  it("announces a selected case once, without its written form", async () => {
+    const element = show(await fixture("adding"));
+    rendered(element, "card.value.mode").querySelector<HTMLElement>(".field-lead")!.click();
+    const said = root(element).querySelector('[role="status"]')!.textContent ?? "";
+    assert.match(said, /light$/, "a case without a description ends with its name");
+    assert.doesNotMatch(said, /light.*light/);
+  });
+
+  it("announces a selected case's description apart from its name", async () => {
+    const element = show(await fixture("adding"));
+    rendered(element, "card.value.mode.value").click();
+    press(root(element).querySelector(".popover-filter")!, "ArrowDown");
+    press(root(element).querySelector(".popover-filter")!, "Enter");
+    rendered(element, "card.value.mode").querySelector<HTMLElement>(".field-lead")!.click();
+    const said = root(element).querySelector('[role="status"]')!.textContent ?? "";
+    assert.match(said, /dark, light text on black/);
+  });
+
+  it("lists a few cases with their filter out of sight, still taking the keys", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
     rendered(element, "card.value.mode.value").click();
-    assert.ok(popover(element).classList.contains("segmented"));
+    assert.ok(popover(element).classList.contains("short"));
     const filter = root(element).querySelector(".popover-filter")!;
-    press(filter, "ArrowRight");
+    press(filter, "ArrowDown");
     press(filter, "Enter");
     assert.deepEqual(edits, [{ key: "card.value.mode.value", edit: { kind: "setValue", value: { kind: "case", name: "dark" } } }]);
   });

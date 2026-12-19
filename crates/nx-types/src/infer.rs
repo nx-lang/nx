@@ -1844,6 +1844,8 @@ impl<'a> InferenceContext<'a> {
                 let integral = Self::is_integral(target_ty);
                 self.check_choices(&content, kind, integral, None);
             }
+            // A union's cases take no editor hints.
+            nx_hir::VisualizerRecord::Union => {}
             nx_hir::VisualizerRecord::Element | nx_hir::VisualizerRecord::Function => {
                 let shape = match target_ty {
                     Type::Named(named) => self.record_shape_of(named).ok().flatten(),
@@ -1963,7 +1965,7 @@ impl<'a> InferenceContext<'a> {
                     | ast::Expr::ContextualName { name: case, .. }
                     | ast::Expr::ResolvedUnionCase { case, .. } => match case.as_str() {
                         "field" => HintValueKind::Number,
-                        "dropdown" | "segmented" => HintValueKind::Cases,
+                        "dropdown" => HintValueKind::Cases,
                         _ => continue,
                     },
                     _ => continue,
@@ -9439,7 +9441,10 @@ pub(crate) fn widened_type(ty: &Type, target: nx_hir::ast::PrimitiveType) -> Typ
 /// record outside the library fits anywhere.
 fn visualizer_record_fits(expected: nx_hir::VisualizerRecord, record: &str) -> bool {
     match record {
-        "ElementVisualizer" | "ValueVisualizer" | "FunctionVisualizer" => record == expected.name(),
+        "ElementVisualizer" | "ValueVisualizer" | "FunctionVisualizer" | "UnionVisualizer" => {
+            record == expected.name()
+        }
+        "CaseVisualizer" => expected == nx_hir::VisualizerRecord::Union,
         "PropertyVisualizer" => matches!(
             expected,
             nx_hir::VisualizerRecord::Element | nx_hir::VisualizerRecord::Function

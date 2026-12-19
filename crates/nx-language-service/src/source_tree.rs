@@ -359,6 +359,19 @@ pub struct SourceVisualizer {
     /// How an alias's values are edited: its resolved editor hints that fit its type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<SourceEditorHints>,
+    /// The cases of a union a `CaseVisualizer` gives a description, in the union's case order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<SourceCaseVisualizer>,
+}
+
+/// How one case of a union reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCaseVisualizer {
+    /// The case's name.
+    pub name: String,
+    /// A few words that say what the case means where its name does not.
+    pub description: String,
 }
 
 /// The library's requested renderer; implementation availability is a host decision.
@@ -391,7 +404,7 @@ pub struct SourcePropertyVisualizer {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceEditorHints {
-    /// The editor asked for: `field`, `dropdown` or `segmented`.
+    /// The editor asked for: `field` or `dropdown`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// The smallest number the editor offers.
@@ -2359,6 +2372,29 @@ impl<'a> TreeBuilder<'a> {
                         ..SourceVisualizer::default()
                     }
                 })
+            } else if kind == SourceDeclarationKind::Union {
+                resolved.and_then(|resolved| {
+                    let cases =
+                        self.table[index]
+                            .cases
+                            .iter()
+                            .filter_map(|case| {
+                                let (_, description) = resolved.case_descriptions.iter().find(
+                                    |(name, description)| {
+                                        *name == case.name && !description.is_empty()
+                                    },
+                                )?;
+                                Some(SourceCaseVisualizer {
+                                    name: case.name.clone(),
+                                    description: description.clone(),
+                                })
+                            })
+                            .collect::<Vec<_>>();
+                    (!cases.is_empty()).then(|| SourceVisualizer {
+                        cases,
+                        ..SourceVisualizer::default()
+                    })
+                })
             } else {
                 None
             };
@@ -2805,7 +2841,7 @@ fn hint_fits(key: &str, value: &str, kind: HintValueKind) -> bool {
     match key {
         "editor" => match value {
             "field" => fits(HintValueKind::Number),
-            "dropdown" | "segmented" => fits(HintValueKind::Cases),
+            "dropdown" => fits(HintValueKind::Cases),
             _ => false,
         },
         "min" | "max" | "step" => fits(HintValueKind::Number),
@@ -2925,7 +2961,7 @@ pub(crate) fn merged_range_warnings(
             continue;
         };
         match visualizer.value.record {
-            nx_hir::VisualizerRecord::Function => {}
+            nx_hir::VisualizerRecord::Function | nx_hir::VisualizerRecord::Union => {}
             nx_hir::VisualizerRecord::Value => {
                 let Some(Item::TypeAlias(alias)) = item_at(workspace, origin) else {
                     continue;

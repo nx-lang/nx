@@ -18,7 +18,6 @@ import {
   isHexColor,
   isNumericLiteral,
   isRemovable,
-  isWholeValue,
   editorOfType,
   removalOf,
   runProblem,
@@ -65,7 +64,7 @@ import {
 } from "./named.js";
 import { defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
 import { styles } from "./styles.js";
-import { elementProperties, indexTree, nodeOf, type TreeIndex } from "./tree.js";
+import { elementProperties, indexTree, isWholeValue, nodeOf, type TreeIndex } from "./tree.js";
 
 export type { NxDetailsState } from "./compact.js";
 export const NX_DETAILS_EVENT = "nx-details";
@@ -170,6 +169,9 @@ const SCRUB_STEP = 3;
 /** The tooltip of a value's choices chevron. */
 const CHOICES_TITLE = "Choices (Alt+\u2193)";
 
+/** The most cases a case's popover lists with its filter out of sight until something is typed. */
+const MOST_CASES_WITHOUT_FILTER = 5;
+
 /** How long the pointer rests on a name or a value before its first card opens, in milliseconds. */
 const CARD_DELAY = 1000;
 
@@ -248,6 +250,16 @@ function spoken(element: Element): string {
     if (child.classList.contains("row-menu")) {
       // The row's menu mark is a button of its own, not part of what the row says.
       return;
+    }
+    // What is drawn hidden, as a case's written form, reads nothing, and a case's description
+    // reads only where it shows, on a property's line.
+    const description = child.classList.contains("case-description");
+    if (child.hasAttribute("hidden") || (description && !child.matches(".prop-field > .sheet-value > .case-description"))) {
+      return;
+    }
+    if (description && (child.textContent ?? "").trim() !== "") {
+      // A description is read apart from the case it follows.
+      words.push(", ");
     }
     const label = child.getAttribute("role") === "img" ? child.getAttribute("aria-label") : null;
     if (label !== null) {
@@ -3306,23 +3318,13 @@ export class NxViewerElement extends ElementBase {
     list.id = "nx-viewer-options";
     list.setAttribute("role", "listbox");
     const current = this.#currentOf(target);
-    const options = caseOptions(document, target.cases ?? [], current);
+    const options = caseOptions(document, target.cases ?? [], current, target.caseDescriptions);
     options.forEach((option, position) => (option.id = `nx-viewer-option-${position}`));
     list.append(...options);
-    // Segmented, a few short cases read as one row of buttons; more than five, or a row too wide
-    // for the reading, read as the list.
-    const segmented = target.hints?.kind === "segmented" && options.length <= 5;
-    this.#popover.className = segmented ? "popover cases segmented" : "popover cases";
+    // A few cases list without a filter in sight; it still takes what is typed, and shows it.
+    this.#popover.className = options.length <= MOST_CASES_WITHOUT_FILTER ? "popover cases short" : "popover cases";
     this.#popover.replaceChildren(input, list);
     this.#popover.hidden = false;
-    if (segmented) {
-      list.setAttribute("aria-orientation", "horizontal");
-      const room = this.#body.clientWidth;
-      if (room > 0 && list.scrollWidth > room) {
-        this.#popover.className = "popover cases";
-        list.removeAttribute("aria-orientation");
-      }
-    }
     span.classList.add("editing");
     const session: EditSession = { target, span, input, options, active: undefined, closed: false };
     this.#session = session;
@@ -3488,10 +3490,8 @@ export class NxViewerElement extends ElementBase {
     if (session.options !== undefined) {
       const shown = session.options.filter((option) => !option.hidden);
       const at = session.active === undefined ? -1 : shown.indexOf(session.active);
-      // A row of buttons steps sideways too.
-      const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 };
-      const sideways = event.key === "ArrowRight" || event.key === "ArrowLeft";
-      if (steps[event.key] !== undefined && (!sideways || this.#popover.classList.contains("segmented"))) {
+      const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+      if (steps[event.key] !== undefined) {
         event.preventDefault();
         const next = shown[Math.max(0, Math.min(shown.length - 1, at + steps[event.key]!))];
         this.#setActive(session, next);
@@ -3932,7 +3932,7 @@ export class NxViewerElement extends ElementBase {
           if (text.trim() !== "") {
             return true;
           }
-        } else if (next.nodeType === 1 && !(next as Element).matches(".value-tools, .row-anchor, .property-menu")) {
+        } else if (next.nodeType === 1 && !(next as Element).matches(".value-tools, .row-anchor, .property-menu, .case-description:empty")) {
           return true;
         }
       }
@@ -4248,6 +4248,7 @@ export class NxViewerElement extends ElementBase {
         kind: editor.kind,
         value: start,
         ...(editor.cases === undefined ? {} : { cases: editor.cases }),
+        ...(editor.caseDescriptions === undefined ? {} : { caseDescriptions: editor.caseDescriptions }),
         signed: true,
         ...(hints === undefined ? {} : { hints }),
         property: { element: key, name: property.name },
@@ -5176,7 +5177,7 @@ export class NxViewerElement extends ElementBase {
         return editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
       case "case":
         return editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
-          ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases }, value: preview.value }
+          ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseDescriptions: editor.caseDescriptions ?? [] }, value: preview.value }
           : undefined;
       default:
         return undefined;

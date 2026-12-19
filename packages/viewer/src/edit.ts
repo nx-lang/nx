@@ -8,6 +8,7 @@
 import type {
   SourceBounds,
   SourceCase,
+  SourceCaseVisualizer,
   SourceDeclaration,
   SourceEdit,
   SourceEditorHints,
@@ -17,7 +18,7 @@ import type {
 } from "@nx-lang/language-protocol";
 
 import { decodeString, formattedNodes } from "./source.js";
-import { attributeElement, elementProperties, type TreeIndex } from "./tree.js";
+import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 
 /**
  * The editor a value opens: a text field (strings, UI text and ids), a number field, a toggle, a
@@ -40,6 +41,8 @@ export interface EditTarget {
   readonly colorLiteral?: boolean;
   /** The cases a case's popover lists: those of its union that hold no properties. */
   readonly cases?: readonly SourceCase[];
+  /** The descriptions its union's visualizer gives its cases. */
+  readonly caseDescriptions?: readonly SourceCaseVisualizer[];
   /**
    * Whether a number may be negative here: only an unbraced attribute or `let` value takes a sign,
    * since in a sequence or inside braces `-` reads as an operator.
@@ -324,7 +327,8 @@ function targetOf(
   if (node.role === "case") {
     const union = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
     const cases = union?.kind === "union" ? (union.cases ?? []).filter((candidate) => (candidate.properties ?? []).length === 0) : [];
-    return cases.length > 0 && node.name !== undefined ? { at, key, kind: "case", value: node.name, cases, ...extra } : undefined;
+    const caseDescriptions = union?.visualizer?.cases ?? [];
+    return cases.length > 0 && node.name !== undefined ? { at, key, kind: "case", value: node.name, cases, caseDescriptions, ...extra } : undefined;
   }
   const written = node.value ?? "";
   if (isHexColor(written)) return { at, key, kind: "color", value: written, colorLiteral: true, ...extra };
@@ -344,32 +348,6 @@ function targetOf(
   }
   // A literal of any other kind, or a number where something else is declared, reads as it is.
   return undefined;
-}
-
-/**
- * Whether the node at `at` is a whole value: an attribute's value, the value of a `let` that takes
- * no parameters, or an item of a braced sequence that is itself a whole value.
- */
-export function isWholeValue(index: TreeIndex, at: number): boolean {
-  const { tree } = index;
-  const node = tree.nodes[at]!;
-  const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
-  if (owner === undefined) {
-    return false;
-  }
-  switch (owner.role) {
-    case "attribute":
-      return node.key === `${owner.key}.value`;
-    case "declaration":
-      return (
-        node.key === `${owner.key}.value` &&
-        !(index.children[node.parent!] ?? []).some((child) => tree.nodes[child]!.role === "parameter")
-      );
-    case "sequence":
-      return node.key.startsWith(`${owner.key}[`) && isWholeValue(index, node.parent!);
-    default:
-      return false;
-  }
 }
 
 /** Whether the text node at `at` is a run of plain text on one line, outside typed and raw bodies. */
@@ -494,6 +472,7 @@ function declarationNamed(index: TreeIndex, name: string, kind: "alias" | "union
 export interface TypeEditor {
   readonly kind: Exclude<EditorKind, "run">;
   readonly cases?: readonly SourceCase[];
+  readonly caseDescriptions?: readonly SourceCaseVisualizer[];
   readonly signed?: boolean;
 }
 
@@ -527,7 +506,7 @@ export function editorOfType(
   }
   const union = declarationNamed(index, base, "union");
   const cases = (union?.cases ?? []).filter((candidate) => (candidate.properties ?? []).length === 0);
-  return cases.length > 0 ? { kind: "case", cases } : undefined;
+  return cases.length > 0 ? { kind: "case", cases, caseDescriptions: union?.visualizer?.cases ?? [] } : undefined;
 }
 
 /**

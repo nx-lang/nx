@@ -7,7 +7,9 @@ visitor writes NX source on one side and sees the value its `root` evaluates to 
 by the `value-view` element as highlighted NX text. Short examples grouped by topic get a visitor
 started, and the source travels in the page's address so it can be shared. Everything runs in the
 browser; the DrawnUI fiddle is where NX draws interfaces.
+
 ## Requirements
+
 ### Requirement: Compilation and language queries run in the browser behind the same seam
 The site SHALL compile and evaluate NX and answer hover, completion, diagnostics and symbol queries
 in the visitor's browser, off the main thread, and SHALL keep the choice of where that work happens
@@ -347,7 +349,7 @@ and each SHALL link to the documentation page for its topic.
   and may not be left out
 - **AND** it SHALL hold an element with unwritten properties to add, among them one whose type has no
   editor, a value written as a reference, which opens Source, a number with labeled choices and a
-  range, a number with a range and no editor, a string with choices, a case hinted as segmented,
+  range, a number with a range and no editor, a string with choices, a case hinted as a dropdown,
   a string hinted multi-line with a placeholder, and a string written over several lines
 - **AND** it SHALL hold lists to reorder and delete from: content of four or more steps, among them a group to fold, one
   with a comment directly above it and an `if` block holding a step, a list property written an item
@@ -703,4 +705,3 @@ writes properties with tokens, with literals and unset.
 - **WHEN** a visitor on that example opens the named-values popover of a Card's `Padding` in Visual
   and chooses `env.space.lg`
 - **THEN** the source SHALL read `padding={env.space.lg}`, and undo SHALL take it back
-

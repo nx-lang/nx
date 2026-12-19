@@ -31,13 +31,14 @@ visualizer declarations from the language service and decides how to draw them.
 
 ## The `Target` parameter
 
-`ElementVisualizer`, `PropertyVisualizer` and `ValueVisualizer` take the declaration they describe
-as their type parameter `Target`, and
-names that declaration's properties through `Target.Property`, so `title=label` is checked against
-the target's fields. Inside a `visualizer` declaration, `Target` is bound for you: write
-`<ElementVisualizer title=label />`, not `<ElementVisualizer Target=Choice title=label />`. For a component,
-`Target` is its props record, [`T.Props`](/reference/syntax/functions#component-props-and-state), so
-property names are its props.
+`ElementVisualizer`, `PropertyVisualizer`, `ValueVisualizer`, `UnionVisualizer` and
+`CaseVisualizer` take the declaration they describe as their type parameter `Target`, and name that
+declaration's properties through `Target.Property` and a union's cases through `Target`, so
+`title=label` is checked against the target's fields and `case=person` against the union's cases.
+Inside a `visualizer` declaration, `Target` is bound for you: write `<ElementVisualizer title=label />`,
+not `<ElementVisualizer Target=Choice title=label />`. For a component, `Target` is its props
+record, [`T.Props`](/reference/syntax/functions#component-props-and-state), so property names are
+its props.
 
 Outside a visualizer declaration the ordinary rule for
 [generic records](/reference/syntax/types#generic-records) holds, and a construction that leaves
@@ -56,8 +57,7 @@ Which record a visualizer declaration takes depends on its target:
 | A record, an action, an inline emitted action, or a component | `ElementVisualizer` |
 | An alias of a primitive type | `ValueVisualizer` |
 | An element-style function | `FunctionVisualizer` |
-
-A union cannot have a visualizer yet.
+| A union | `UnionVisualizer` |
 
 ## Elements
 
@@ -116,7 +116,7 @@ visualizer Question = <ElementVisualizer title=label id=id icon="circle-help">
 | --- | --- | --- |
 | `ValueVisualizer` | `format?: ValueFormat`, the [editor hints](#editor-hints), content `choices?: ValueChoice+` | How a value of the alias is shown and edited. |
 | `ValueFormat` | `id`, `color` | A format changes how the value looks, never what it is. |
-| `ValueEditor` | `field`, `dropdown`, `segmented` | The editor a viewer offers for a value. |
+| `ValueEditor` | `field`, `dropdown` | The editor a viewer offers for a value. |
 | `ValueChoice` | `value: object`, `label?: string` | A value a viewer offers to pick, such as a size on a scale. |
 
 | Format | Shows a string value |
@@ -140,6 +140,37 @@ visualizer Theme =
   </ElementVisualizer>
 ```
 
+## Unions
+
+A `UnionVisualizer` gives a union's cases a short description: a few words, under about 40
+characters, that say what a case means where its name does not. A viewer shows the description,
+quieter, after a property's value that is the case, and under the case's name where the cases are
+offered to pick. A case's doc comment still reads on hover; where a case has no description, the
+list offers its doc comment's first paragraph instead.
+
+| Type | Fields | Notes |
+| --- | --- | --- |
+| `UnionVisualizer` | content `cases?: CaseVisualizer+` | How a union's cases read. |
+| `CaseVisualizer` | `case: Target`, `description?: string` | `case` names one of the union's cases that hold no properties. |
+
+```nx
+import "@nx/visualizer"
+
+export type IdentityKind =
+  /// A business or brand, with a rounded square mark.
+  | business
+  /// A person, with a round mark.
+  | person
+
+visualizer IdentityKind = <UnionVisualizer>
+  <CaseVisualizer case=business description="rounded square mark" />
+  <CaseVisualizer case=person description="round mark" />
+</UnionVisualizer>
+```
+
+Each later visualizer declaration of the union overrides the descriptions it gives, case by case,
+and an empty description clears one an earlier declaration gave.
+
 ## Editor hints
 
 A `PropertyVisualizer` and a `ValueVisualizer` can also say how a value is edited. Each hint changes
@@ -149,7 +180,7 @@ document may still write a number outside them. To limit what a value may be, gi
 
 | Hint | Applies to | Says |
 | --- | --- | --- |
-| `editor: ValueEditor` | A number: `field`. A union of cases with no properties: `dropdown`, `segmented` | Which editor to offer. |
+| `editor: ValueEditor` | A number: `field`. A union of cases with no properties: `dropdown` | Which editor to offer. |
 | `min`, `max: float64` | A number | The range the editor's arrows and dragging keep to. |
 | `step: float64` | A number | How far one step moves the number, by arrow key or by dragging the field's label. |
 | `multiline: boolean` | A string, on a `PropertyVisualizer` only | The field takes line breaks: Enter starts a new line. |
@@ -185,7 +216,7 @@ visualizer FontSize = <ValueVisualizer min=8 max=96>
 visualizer Card =
   <ElementVisualizer title=title>
     <PropertyVisualizer property=gap max=16 />
-    <PropertyVisualizer property=align editor=segmented />
+    <PropertyVisualizer property=align editor=dropdown />
     <PropertyVisualizer property=body multiline=true placeholder="A line or two" />
   </ElementVisualizer>
 ```
@@ -267,8 +298,8 @@ functions; function targets carried only by an interface without source are not 
 // UNSTABLE. These declarations may change incompatibly in any NX release, including a patch
 // release. See https://nxlang.org/reference/libraries/visualizer.
 //
-// ElementVisualizer, PropertyVisualizer and ValueVisualizer take the declaration they describe
-// as their type parameter `Target`. Inside a
+// ElementVisualizer, PropertyVisualizer, ValueVisualizer, UnionVisualizer and CaseVisualizer take
+// the declaration they describe as their type parameter `Target`. Inside a
 // `visualizer` declaration, `Target` is bound for you: write `visualizer Choice =
 // <ElementVisualizer title=label />`, not `<ElementVisualizer Target=Choice ... />`. For a
 // component or an element-style function, `Target` is its props record, so property names are its
@@ -290,6 +321,9 @@ export type ElementVisualizer = {
   /// The name of the icon that marks the element where it starts, from the Lucide set
   /// (https://lucide.dev/icons), such as `"list-checks"`. A kind that extends another inherits it.
   icon?: string
+  /// The name the kind reads by where a viewer names it, as `"Focused"`; unset, its name in words.
+  /// Unlike the other hints, a kind that extends another does not inherit it.
+  label?: string
   /// Whether an element used as a property's value reads its set properties on that property's
   /// line, each editable there: `true` whenever each property is one simple value on a line, `false`
   /// never. Unset, a short element does.
@@ -368,6 +402,26 @@ export type ValueVisualizer = {
                                   /// and never restrict: any value of the type may still be written.
 }
 
+/// How a viewer presents the cases of a union.
+export type UnionVisualizer = {
+  // The union this visualizer describes. Bound by the `visualizer` declaration.
+  Target: type
+  content cases?: <CaseVisualizer Target=Target />+  /// How individual cases read.
+}
+
+/// How one case of a union reads.
+export type CaseVisualizer = {
+  // The union whose case this describes. Bound by the `visualizer` declaration.
+  Target: type
+  case: Target    /// The case this describes, one that holds no properties.
+
+  /// A few words that say what the case means where its name does not, such as `"round mark"`:
+  /// keep it under about 40 characters, as a viewer cuts it short where the line ends. A viewer
+  /// shows it, quieter, after a property's value that is the case, and under the case's name where
+  /// the cases are offered to pick. An empty description clears one an earlier visualizer gave.
+  description?: string
+}
+
 /// A value a viewer offers to pick, such as a size on a type's scale. Picking it writes the value,
 /// never the label.
 export type ValueChoice = {
@@ -387,10 +441,8 @@ export type ValueFormat =
 export type ValueEditor =
   /// A number field, with arrow-key steps, even when the number has a range.
   | field
-  /// A list of a union's cases.
+  /// A list of a union's cases, each with its description or doc under it.
   | dropdown
-  /// A union's cases as one row of buttons.
-  | segmented
 ```
 
 ## See also

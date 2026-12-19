@@ -2,7 +2,7 @@
  * How a property is presented in an inspector: its label, from its resolved visualizer or derived
  * from its name.
  */
-import type { SourcePropertyVisualizer, SourceTree, SourceVisualizer } from "@nx-lang/language-protocol";
+import type { SourceCaseVisualizer, SourcePropertyVisualizer, SourceTree, SourceVisualizer } from "@nx-lang/language-protocol";
 
 /** Words written in capitals wherever they appear in a derived label. */
 const ACRONYMS = new Set(["id", "url", "uri", "ui", "api", "html", "css", "json"]);
@@ -43,6 +43,11 @@ export function kindLabel(name: string, visualizer: SourceVisualizer | undefined
     return visualizer.label;
   }
   return name.length <= 3 || /[A-Z]{2}/.test(name) ? name : derivedLabel(name);
+}
+
+/** The description a union's visualizer gives its case `name`, or nothing. */
+export function caseDescription(descriptions: readonly SourceCaseVisualizer[] | undefined, name: string): string {
+  return descriptions?.find((candidate) => candidate.name === name)?.description ?? "";
 }
 
 /** How one property presents itself. */

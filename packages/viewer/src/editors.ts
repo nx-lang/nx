@@ -2,10 +2,11 @@
  * The pieces of the reading's editors: where in a value's rendering its text sits, the value shown
  * once an edit is made and before the host answers, a number's steps, and the popovers' content.
  */
-import type { SourceCase, SourceEditorHints, SourceValueFormat } from "@nx-lang/language-protocol";
+import type { SourceCase, SourceCaseVisualizer, SourceEditorHints, SourceValueFormat } from "@nx-lang/language-protocol";
 
 import { isHexColor, isNumericLiteral, type EditorHints, type EditTarget, type TypeEditor } from "./edit.js";
 import { decodeString, hexParts } from "./source.js";
+import { caseDescription } from "./labels.js";
 
 /** A boolean's mark, as the reading draws it. */
 export const BOOLEAN_MARKS = { true: "✓", false: "✗" } as const;
@@ -76,6 +77,15 @@ export function showValue(span: HTMLElement, target: EditTarget, written: string
     return;
   }
   if (target.kind === "case") {
+    const name = span.querySelector<HTMLElement>(":scope > .case-name");
+    if (name !== null) {
+      name.textContent = value;
+      const description = caseDescriptionAfter(span);
+      if (description !== undefined) {
+        description.textContent = caseDescription(target.caseDescriptions, value);
+      }
+      return;
+    }
     const shown = span.textContent ?? "";
     const dot = shown.lastIndexOf(".");
     span.replaceChildren(`${dot < 0 ? "" : shown.slice(0, dot + 1)}${value}`);
@@ -344,8 +354,28 @@ export function firstParagraph(doc: string | undefined): string {
   return paragraph.replace(/[`*_]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** The options of a case's popover: each case's name, its doc's first paragraph, the current marked. */
-export function caseOptions(document: Document, cases: readonly SourceCase[], current: string): HTMLElement[] {
+/**
+ * The description that follows the case value `span` draws, past the tools drawn after it, if
+ * any.
+ */
+export function caseDescriptionAfter(span: HTMLElement): HTMLElement | undefined {
+  let next = span.nextElementSibling;
+  while (next?.classList.contains("value-tools") === true) {
+    next = next.nextElementSibling;
+  }
+  return next instanceof HTMLElement && next.classList.contains("case-description") ? next : undefined;
+}
+
+/**
+ * The options of a case's popover: each case's name, and under it its visualizer's description or
+ * else its doc's first paragraph, the current marked.
+ */
+export function caseOptions(
+  document: Document,
+  cases: readonly SourceCase[],
+  current: string,
+  descriptions?: readonly SourceCaseVisualizer[]
+): HTMLElement[] {
   return cases.map((option) => {
     const row = document.createElement("div");
     row.className = option.name === current ? "option current" : "option";
@@ -356,7 +386,8 @@ export function caseOptions(document: Document, cases: readonly SourceCase[], cu
     name.className = "option-name";
     name.textContent = option.name;
     row.append(name);
-    const words = firstParagraph(option.doc);
+    const description = caseDescription(descriptions, option.name);
+    const words = description === "" ? firstParagraph(option.doc) : description;
     if (words !== "") {
       const doc = document.createElement("span");
       doc.className = "option-doc";

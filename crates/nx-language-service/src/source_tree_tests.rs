@@ -1761,7 +1761,7 @@ let root() = { <Glow tint="#EC4899" size=3 /> }
     assert_eq!(format_of(glow, "size"), None);
 }
 #[test]
-fn a_union_cannot_have_a_visualizer() {
+fn a_union_takes_a_union_visualizer() {
     let source = r#"import "@nx/visualizer"
 type Size = small | large
 visualizer Size = <ElementVisualizer />
@@ -1772,7 +1772,7 @@ visualizer Size = <ElementVisualizer />
         report
             .iter()
             .flat_map(|document| &document.diagnostics)
-            .any(|diagnostic| diagnostic.code.as_deref() == Some("visualizer-target-not-allowed")),
+            .any(|diagnostic| diagnostic.code.as_deref() == Some("visualizer-record-mismatch")),
         "{report:#?}"
     );
 }
@@ -2014,7 +2014,7 @@ visualizer Card = <ElementVisualizer>
     <ValueChoice value="Hi" />
     <ValueChoice value=3 />
   </PropertyVisualizer>
-  <PropertyVisualizer property=size editor=segmented />
+  <PropertyVisualizer property=size editor=dropdown />
   <PropertyVisualizer property=body multiline=true />
 </ElementVisualizer>
 "#;
@@ -2109,7 +2109,7 @@ fn a_mismatched_hint_is_left_out() {
     );
     assert_eq!(
         editor_of(card, "size").and_then(|hints| hints.kind.as_deref()),
-        Some("segmented")
+        Some("dropdown")
     );
     assert_eq!(
         editor_of(card, "body").and_then(|hints| hints.multiline),
@@ -2540,6 +2540,37 @@ fn a_label_names_its_own_kind_alone() {
             .and_then(|v| v.label.as_deref()),
         None
     );
+}
+
+#[test]
+fn case_descriptions_follow_the_union_s_case_order_the_latest_winning() {
+    let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\n  | team\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer>\n  <CaseVisualizer case=person description=\"round mark\"/>\n  <CaseVisualizer case=business description=\"square mark\"/>\n  <CaseVisualizer case=person description=\"circle\"/>\n  <CaseVisualizer case=team description=\"together\"/>\n  <CaseVisualizer case=team description=\" \"/>\n</UnionVisualizer>\n<Page kind=person/>";
+    let snapshot = snapshot_for(source);
+    let report = snapshot.diagnostics().expect("diagnostics");
+    let diagnostics = report
+        .iter()
+        .flat_map(|document| &document.diagnostics)
+        .collect::<Vec<_>>();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let tree = with_visualizers(&snapshot, &[]);
+    let descriptions = visualizer(&tree, "Kind")
+        .cases
+        .iter()
+        .map(|case| (case.name.as_str(), case.description.as_str()))
+        .collect::<Vec<_>>();
+    // An empty description gives the case none, and clears one an earlier visualizer gave it.
+    assert_eq!(
+        descriptions,
+        [("business", "square mark"), ("person", "circle")]
+    );
+}
+
+#[test]
+fn a_union_with_no_case_descriptions_has_no_visualizer() {
+    let source = "import \"@nx/visualizer\"\ntype Kind =\n  | business\n  | person\ntype Page = { kind: Kind }\nvisualizer Kind = <UnionVisualizer/>\n<Page kind=person/>";
+    let snapshot = snapshot_for(source);
+    let tree = with_visualizers(&snapshot, &[]);
+    assert!(entry(&tree, "Kind").visualizer.is_none());
 }
 
 #[test]

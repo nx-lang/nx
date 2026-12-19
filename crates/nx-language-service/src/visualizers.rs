@@ -4,7 +4,8 @@
 //! <para>Visualizer declarations apply in order, each later one overriding only what it sets: along
 //! inheritance from the furthest base to the declaration itself, and at each step the visualizer in
 //! the declaring module, then those in the program's other modules, then the host's visualizer
-//! modules in the order the host names them. `PropertyVisualizer`s merge by `property`.</para>
+//! modules in the order the host names them. `PropertyVisualizer`s merge by `property`, and
+//! `CaseVisualizer`s by `case`.</para>
 
 use crate::{DeclarationOrigin, WorkspaceDeclarations};
 use nx_hir::VisualizerRecord;
@@ -210,6 +211,10 @@ pub(crate) struct ResolvedVisualizer {
     pub choices: Vec<Vec<VisualizerChoice>>,
     /// The property visualizers, in their resolved order.
     pub properties: Vec<ResolvedChild>,
+    /// Each case of a union a `CaseVisualizer` describes, and its latest description, in the order
+    /// the cases were first described. An empty description, written to clear an earlier one, is
+    /// kept empty.
+    pub case_descriptions: Vec<(String, String)>,
 }
 
 /// The editor hints a `PropertyVisualizer` or a `ValueVisualizer` may set as attributes,
@@ -314,6 +319,27 @@ impl ResolvedVisualizer {
                 }
                 self.properties.extend(earlier);
             }
+            VisualizerRecord::Union => {
+                for child in &value.children {
+                    let Some(case) = child.attribute("case").map(VisualizerAttribute::text) else {
+                        continue;
+                    };
+                    let Some(VisualizerAttribute::Text(description)) =
+                        child.attribute("description")
+                    else {
+                        continue;
+                    };
+                    let description = description.trim().to_string();
+                    match self
+                        .case_descriptions
+                        .iter_mut()
+                        .find(|(name, _)| *name == case)
+                    {
+                        Some((_, existing)) => *existing = description,
+                        None => self.case_descriptions.push((case, description)),
+                    }
+                }
+            }
             VisualizerRecord::Value => {
                 if !value.choices.is_empty() {
                     self.choices.insert(0, value.choices.clone());
@@ -355,7 +381,7 @@ fn is_known_value(name: &str, text: &str) -> bool {
         "idPosition" => matches!(text, "start" | "end"),
         "format" => matches!(text, "id" | "color"),
         "inline" => matches!(text, "true" | "false"),
-        "editor" => matches!(text, "field" | "dropdown" | "segmented"),
+        "editor" => matches!(text, "field" | "dropdown"),
         _ => true,
     }
 }
