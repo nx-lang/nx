@@ -1790,14 +1790,14 @@ is a step that is not charged. In the TypeScript runtime the time for each field
 rises about two and a half times between a few hundred fields and a few thousand, wherever one is
 compared by name or written, whose names are sorted. In the Rust runtime the time for each unit
 rises two to six times on a CI runner once a case reaches a million units at the larger scale,
-whatever its probe, because the value and its result leave the processor's caches; the report
-times the finding's own case on the machine it runs on and takes a Rust case of that size as known
-up to twice that case's growth. In the TypeScript runtime the time for each value
-written rises about twofold when a probe that writes its value on every repeat grows its result
-from thousands of values to half a million and more, which the report names in some runs and not
-in others. Each is known to
-the report for the runtime it was seen in only. All are
-tracked in `openspec/changes/investigate-cost-time-report-findings`.
+whatever its probe, because the value and its result leave the processor's caches. The report
+times the finding's own case on the machine it runs on: where that case keeps within the rule, a
+Rust case of that size is known up to twice its growth, and where it does not, or under CI, such
+cases are counted as not judged. In the TypeScript runtime the time for each value written
+rises about twofold when a probe that writes its value on every repeat grows its result from
+thousands of values to half a million and more, which the report names in some runs and not in
+others. Each is known to the report for the runtime it was seen in only. All are tracked in
+`openspec/changes/investigate-cost-time-report-findings`.
 
 ## Determinism
 
