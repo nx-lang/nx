@@ -1,0 +1,7 @@
+# cargo-nextest settings for `cargo nextest run`, which CI's `🦀 Rust tests` job uses. nextest runs
+# tests side by side across the test binaries, so the run takes about as long as its longest test
+# when that test starts first: the damage sweep of `nx-ir-runtime` (about four minutes in a debug
+# build) starts ahead of the rest.
+[[profile.default.overrides]]
+filter = 'test(=every_cell_of_every_corpus_image_can_be_overwritten_without_a_panic)'
+priority = 100

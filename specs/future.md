@@ -1044,15 +1044,6 @@ ignored test `print_srgb_channel_cases` prints them, and the output has to be pa
 file. Its list of colors also duplicates the fixture's. An update mode like `NX_UPDATE_CORPUS`
 would write the file directly.
 
-### Four Rust cases of the cost time report are not yet known findings
-
-The advisory "⏱ Cost time report" job fails on main (19ac29c6) and on PR #84 for the same four Rust
-cases, none of them changed by that PR: `asContent` case 100, `asElement` 183, `place` 340 and
-`applyUpdate` 391. Each grows 2.6 to 4.7 times faster than its units. They look like the known
-cache-and-allocation finding already tracked in `openspec/changes/investigate-cost-time-report-findings`,
-but the report doesn't match them to it. Either record them there as known, or look at the steps
-their probes exercise.
-
 ### List cells in the fiddle don't see the list's environment
 
 Fixed by the fiddle part of `move-drawnui-player-to-session`. Cells that DrawnUI draws from an

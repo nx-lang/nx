@@ -426,6 +426,7 @@ fn a_known_finding_that_does_not_reproduce_fails_the_run() {
         runtime: None,
         case: agreed,
         covers: |case| case.probe.name == "pass",
+        from_units: 0.0,
     }];
     let harness = Harness::new(None);
     for seed in [1, 2, 3] {
@@ -842,6 +843,7 @@ fn time_report() {
                 KNOWN_FINDINGS,
                 case,
                 [Runtime::Rust, Runtime::TypeScript][runtime],
+                scaled.units,
             );
             println!(
                 "  {}{name}: time grew {outgrowth:.1} times as fast as the units: {:.0} units in {:.3} ms at the base, {:.0} units in {:.3} ms at the larger scale\n    {}",

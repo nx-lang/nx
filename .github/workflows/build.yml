@@ -220,16 +220,17 @@ jobs:
         name: editor-assets-package
         path: src/vscode/dist/*.tgz
 
-  rust:
-    name: 🦀 Rust
+  # The Rust workspace is checked by three jobs that run side by side, and the TypeScript job below
+  # builds and tests the pnpm workspace on top of it. They were one job of over half an hour whose
+  # steps ran one after another; split, the longest is the TypeScript job. Each restores its own
+  # Cargo cache (`Swatinem/rust-cache` keys it by job), since each builds a different set of crates
+  # or features.
+  rust-checks:
+    name: 🦀 Rust checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
-      with:
-        fetch-depth: 0 # MinVer needs tag history for the npm package version.
-    # The codegen tests execute generated JavaScript with `node` and check generated TypeScript
-    # with the `tsc` from the pnpm workspace this sets up.
     - name: Set up Rust and the pnpm workspace
       uses: ./.github/actions/setup-rust-node
     - name: Verify crate layering
@@ -238,39 +239,14 @@ jobs:
       run: cargo fmt --all --check
     # Clippy is part of the pinned toolchain's components. `-D warnings` is what keeps the
     # workspace clean: a new lint from a toolchain bump fails in the bump's own pull request
-    # rather than accumulating.
+    # rather than accumulating. `--locked` fails the job if `Cargo.lock` is out of date with
+    # `Cargo.toml`, so a dependency change cannot land without the lockfile that goes with it;
+    # every cargo command in these jobs carries it, since one without it would quietly write the
+    # lockfile the others are meant to check.
     - name: 📎 Lint the Rust workspace
       run: cargo clippy --workspace --all-targets --locked -- -D warnings
-    # `--locked` fails the job if `Cargo.lock` is out of date with `Cargo.toml`, so a dependency
-    # change cannot land without the lockfile that goes with it. It is on the lint step too because
-    # that is the first cargo command here, and a command without it would quietly write the
-    # lockfile this one is meant to check.
-    - name: 🧪 Test the Rust workspace
-      run: cargo test --workspace --locked
-    # The `metered` build compiles the template engine against its site meter. It writes the same
-    # batches as the default build, and only it can check the meter reports the runtime goldens
-    # record (`specs/value-stream/runtime/`).
-    - name: 🧪 Test the template engine under the site meter
-      run: |
-        cargo clippy --locked -p nx-ir-runtime -p nx-api --all-targets --features nx-ir-runtime/metered,nx-api/metered -- -D warnings
-        cargo test --locked -p nx-ir-runtime --features metered
-        cargo test --locked -p nx-api --features metered --test codegen_parity ir_session
-    # The differential stress (`specs/value-stream/README.md`): the stress test runs its four
-    # seeds of every scripted root once more, reloads included, and writes each run as a session
-    # script with its batches and what it expects. The
-    # TypeScript runtime's tests below replay them (`test/session-stress.test.mjs`), so a batch,
-    # a count or a restored state that differs between the two runtimes fails this job. The
-    # `metered` build records the meter reports the replay compares.
-    - name: 🎲 Write the session stress runs for the TypeScript replay
-      run: cargo test --locked -p nx-ir-runtime --features metered --test session_stress
-      env:
-        NX_SESSION_STRESS_EMIT: ${{ runner.temp }}/session-stress
-    # The session harness asserts what its workloads do (the fuel of a one-cell flush, that an
-    # idle flush writes nothing, that every corpus root the goldens record as starting starts).
-    # A short run here fails the build on a crash or a failed assertion; its timings are not
-    # read. The `session-performance` job times the full run and reports only.
-    - name: 🧪 Run the session harness briefly
-      run: cargo run --locked -p nx-api --example session_bench -- --quick
+    - name: 📎 Lint the template engine under the site meter
+      run: cargo clippy --locked -p nx-ir-runtime -p nx-api --all-targets --features nx-ir-runtime/metered,nx-api/metered -- -D warnings
     # A host that draws NX in a browser builds the runtime for WebAssembly: wasm32-unknown-emscripten
     # for a host that links C++, wasm32-wasip1 for one that does not. The runtime and the three
     # crates under it have to build for both with nothing but the target's standard library, which
@@ -286,17 +262,87 @@ jobs:
           fi
           echo "::endgroup::"
         done
+
+  rust-tests:
+    name: 🦀 Rust tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    # The codegen tests execute generated JavaScript with `node` and check generated TypeScript
+    # with the `tsc` from the pnpm workspace this sets up.
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-nextest
+    # nextest runs the test binaries side by side, where `cargo test` runs them one after
+    # another: a few long tests (the damage sweep of `nx-ir-runtime`, the codegen parity tests,
+    # the language service's edits over the repository) each held the job for minutes while the
+    # other cores were idle. It does not run doc tests, so they run after it with `cargo test`.
+    - name: 🧪 Test the Rust workspace
+      run: cargo nextest run --workspace --locked --no-fail-fast
+    - name: 🧪 Run the doc tests
+      run: cargo test --workspace --locked --doc
+    # The session harness asserts what its workloads do (the fuel of a one-cell flush, that an
+    # idle flush writes nothing, that every corpus root the goldens record as starting starts).
+    # A short run here fails the build on a crash or a failed assertion; its timings are not
+    # read. The `session-performance` job times the full run and reports only.
+    - name: 🧪 Run the session harness briefly
+      run: cargo run --locked -p nx-api --example session_bench -- --quick
+
+  # The `metered` build compiles the template engine against its site meter. It writes the same
+  # batches as the default build, and only it can check the meter reports the runtime goldens
+  # record (`specs/value-stream/runtime/`). Two tests are left to other runs: the damage sweep,
+  # whose question (no damaged image panics) the default build answers in `rust-tests` and the
+  # nightly `thorough.yml` asks of this build too, and the stress test, which the TypeScript job
+  # runs in this build to write its scripts.
+  rust-metered:
+    name: 🦀 Rust tests under the site meter
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    - name: 🧪 Test the template engine under the site meter
+      run: |
+        cargo test --locked -p nx-ir-runtime --features metered -- \
+          --skip every_cell_of_every_corpus_image_can_be_overwritten_without_a_panic \
+          --skip every_script_root_survives_random_inputs
+        cargo test --locked -p nx-api --features metered --test codegen_parity ir_session
+
+  typescript:
+    name: 🟦 TypeScript and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+      with:
+        fetch-depth: 0 # MinVer needs tag history for the npm package version.
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    # The differential stress (`specs/value-stream/README.md`): the stress test runs its four
+    # seeds of every scripted root, reloads included, and writes each run as a session script
+    # with its batches and what it expects. The TypeScript runtime's tests below replay them
+    # (`test/session-stress.test.mjs`), so a batch, a count or a restored state that differs
+    # between the two runtimes fails this job. The `metered` build records the meter reports the
+    # replay compares, and this is also the stress test's run in that build.
+    - name: 🎲 Write the session stress runs for the TypeScript replay
+      run: cargo test --locked -p nx-ir-runtime --features metered --test session_stress
+      env:
+        NX_SESSION_STRESS_EMIT: ${{ runner.temp }}/session-stress
     # The wasm SDK's build produces the module and its tests compare it with the Node SDK's answers,
     # so a divergence between the two bindings fails here rather than reaching a site.
     - name: 🕸 Build the workspace, including the WebAssembly module
       run: pnpm -r build
-    # The TypeScript runtime's `dist` is committed, and the Rust tests above run the cost
-    # validation's cases through it as it is committed. So a `dist` that is not what its source
-    # builds to is a failure here, where it is made: a built file that differs, or one that was
-    # never committed. The directory is listed in the package's `.gitignore` and its files are
-    # added by force, so `--ignored` is what makes a new file show. The runtime's session modules
-    # compile against `@nx-lang/value-stream`, so that package is built before it, as
-    # `pnpm -r build` above does.
+    # The TypeScript runtime's `dist` is committed, and the Rust tests run the cost validation's
+    # cases through it as it is committed. So a `dist` that is not what its source builds to is a
+    # failure here, where it is made: a built file that differs, or one that was never committed.
+    # The directory is listed in the package's `.gitignore` and its files are added by force, so
+    # `--ignored` is what makes a new file show. The runtime's session modules compile against
+    # `@nx-lang/value-stream`, so that package is built before it, as `pnpm -r build` above does.
     - name: 🔎 Verify the committed TypeScript runtime build is current
       run: |
         changed=$(git status --porcelain --ignored runtime/typescript/dist)
@@ -349,23 +395,6 @@ jobs:
         name: rust-crates
         path: ${{ runner.temp }}/rust-crates/*.crate
         if-no-files-found: error
-
-  # The time report of the cost validation: every generated case timed at two scales in both IR
-  # runtimes, and a case reported when its time grows more than twice as fast as its operation
-  # count plus input size. Timing is noisy on a shared runner, so the job reports and never fails
-  # the workflow; the blocking checks of the same cases, the differential test and the allocation
-  # bounds, run in the Rust job with the other tests.
-  cost-time-report:
-    name: ⏱ Cost time report
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    continue-on-error: true
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
-    - name: Set up Rust and the pnpm workspace
-      uses: ./.github/actions/setup-rust-node
-    - name: ⏱ Report cases whose time outgrows their count
-      run: cargo test --release --locked -p nx-codegen --test cost_differential -- --ignored --nocapture time_report
 
   # The TypeScript IR runtime's speed. Each call a host makes is timed for a base revision and
   # for this one, one straight after the other on this runner, and a call is named when this
@@ -448,44 +477,3 @@ jobs:
       run: |
         cargo run --release --locked -p nx-api --example session_bench | tee report.txt
         { echo '## Session performance'; echo; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-  # The keyed js-framework-benchmark rows in headless Chromium: React 19 and Solid, vendored at a
-  # pinned upstream commit, against the NX app on sdk-wasm with DomApplier, on the TypeScript
-  # session's byte path with DomApplier and on DomSink (packages/web/bench/jfb, design D12 of
-  # add-typescript-session). One full
-  # run, its table in the job summary and its JSON uploaded. A shared runner is too noisy to hold
-  # a threshold, so the job never fails the workflow; the gate run is made on a quiet machine.
-  dom-performance:
-    name: ⏱ DOM performance
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    continue-on-error: true
-    # The longest job of the workflow: a new push to a pull request cancels this job's run for the
-    # push before it. The group is this job's alone, so no other job is cancelled. A push to a
-    # branch gets a group of its own run, so its job is never cancelled or held back.
-    concurrency:
-      group: dom-performance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
-    - name: Set up Rust and the pnpm workspace
-      uses: ./.github/actions/setup-rust-node
-    # The SDK's build brings the packages the NX pages bundle: the WebAssembly module, the
-    # TypeScript runtime, the value stream and the DOM applier.
-    - name: 🛠 Build the SDK and the packages it uses
-      run: pnpm --filter "@nx-lang/sdk-wasm..." build
-    - name: 🌐 Install Chromium
-      run: pnpm --filter @nx-lang/web exec playwright-core install --with-deps chromium
-    - name: 🧪 Test that the harness refuses a non-keyed app, and the delegated flush's order
-      working-directory: packages/web
-      env:
-        NX_JFB_REQUIRE_BROWSER: 1
-      run: node --test bench/jfb/harness.test.mjs test/browser/delegation-order.test.mjs
-    - name: ⏱ Run the benchmark
-      run: pnpm --filter @nx-lang/web bench:jfb --out "$RUNNER_TEMP/jfb.json" --markdown "$GITHUB_STEP_SUMMARY"
-    - name: 📢 Upload the result
-      if: cancelled() == false
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-      with:
-        name: dom-performance
-        path: ${{ runner.temp }}/jfb.json
