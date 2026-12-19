@@ -852,8 +852,8 @@ fn time_report() {
     // full, is timed here first. Where that case keeps within the rule, the machine's caches hold
     // the values, and a large case is known only while it outgrows its units by no more than twice
     // what the reference does. Where the reference itself breaks the rule, or the report runs on a
-    // shared CI runner, the large cases of different shapes grow anywhere from two to six times there, so
-    // the machine cannot tell a step that is not charged from its own caches in them: they are
+    // shared CI runner, the large cases of different shapes grow anywhere from two to six times,
+    // so the machine cannot tell a step that is not charged from its own caches in them: they are
     // known, counted and named at the end as not judged, and a run on a quiet machine judges them.
     let references: Vec<Option<f64>> = KNOWN_FINDINGS
         .iter()

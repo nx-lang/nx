@@ -1740,7 +1740,7 @@ pub struct Finding {
     /// has to reach at the larger scale for the finding to cover it; zero covers a case of any
     /// size. A finding with units here is a memory effect: the report times its own `case` and
     /// takes a case it covers as known up to twice that case's growth on the machine, or, where
-    /// that case already breaks the rule, as not judged. The blocking tests do not read it.
+    /// that case already breaks the rule or the report runs under CI, as not judged. The blocking tests do not read it.
     pub from_units: f64,
 }
 
@@ -1819,7 +1819,7 @@ pub const KNOWN_FINDINGS: &[Finding] = &[
         from_units: 0.0,
     },
     Finding {
-        description: "the Rust runtime's time for each unit rises, two to six times on a CI runner, when a case grows from tens of thousands of units to a million and more, whatever its probe: the value and its result leave the processor's caches, and every value written is an allocation; a case is known up to twice the growth of this finding's case on the same machine, and not judged where that case already breaks the rule",
+        description: "the Rust runtime's time for each unit rises, two to six times on a CI runner, when a case grows from tens of thousands of units to a million and more, whatever its probe: the value and its result leave the processor's caches, and every value written is an allocation; a case is held to twice the growth of this finding's case on the same machine, and not judged where that case already breaks the rule or the report runs under CI",
         tracked: "openspec/changes/investigate-cost-time-report-findings",
         check: Check::Time,
         runtime: Some(Runtime::Rust),

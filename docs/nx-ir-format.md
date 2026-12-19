@@ -1786,7 +1786,7 @@ in the report and is exempt from that rule, since time cannot be required to rep
 
 The differential test and the allocation bounds have found nothing: 120,000 generated cases under
 three further seeds agree in both runtimes. The findings listed are the time report's, and none
-is a step that is not charged. In the TypeScript runtime the time for each field of a wide object
+was found to be a step that is not charged. In the TypeScript runtime the time for each field of a wide object
 rises about two and a half times between a few hundred fields and a few thousand, wherever one is
 compared by name or written, whose names are sorted. In the Rust runtime the time for each unit
 rises two to six times on a CI runner once a case reaches a million units at the larger scale,
