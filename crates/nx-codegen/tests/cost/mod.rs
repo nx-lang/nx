@@ -1738,7 +1738,9 @@ pub struct Finding {
     pub covers: fn(&Case) -> bool,
     /// For a finding of the time report, the units, operation count plus input size, that a case
     /// has to reach at the larger scale for the finding to cover it; zero covers a case of any
-    /// size. The blocking tests do not read it.
+    /// size. A finding with units here is a memory effect: the report times its own `case` and
+    /// takes a case it covers as known only up to twice that case's growth on the machine. The
+    /// blocking tests do not read it.
     pub from_units: f64,
 }
 
@@ -1788,8 +1790,11 @@ fn writes_a_long_list_on_every_repeat(case: &Case) -> bool {
 /// <para>On a GitHub-hosted runner every Rust case of a million units and more grew its time two
 /// to six times as fast as its units over forty runs of the report in December 2026, whatever its
 /// probe (`place`, `asContent`, `asElement`, `applyUpdate`, `compareDiff`), and no case under it
-/// did. On a machine with a large cache the same cases grew 1.2 to 1.5 times. A step that is not
-/// charged shows in the smaller cases too, which the report still holds to the rule.</para>
+/// did; on a machine with a large cache the same cases grew 1.2 to 1.5 times. Such a case is not
+/// let off the rule: the report times the finding's own case on the machine it runs on and holds
+/// a large case to twice that case's growth, so a step that is not charged and grows a large
+/// case's time well past what the machine's caches explain is still reported, and on a machine
+/// whose caches hold the values the bound is close to the rule's own.</para>
 const LARGE_CASE_UNITS: f64 = 1_000_000.0;
 
 /// The findings that are open. The differential test and the allocation test have found none:
@@ -1813,7 +1818,7 @@ pub const KNOWN_FINDINGS: &[Finding] = &[
         from_units: 0.0,
     },
     Finding {
-        description: "the Rust runtime's time for each unit rises two to six times on a CI runner when a case grows from tens of thousands of units to a million and more, whatever its probe: the value and its result leave the processor's caches, and every value written is an allocation",
+        description: "the Rust runtime's time for each unit rises, two to six times on a CI runner, when a case grows from tens of thousands of units to a million and more, whatever its probe: the value and its result leave the processor's caches, and every value written is an allocation; a case is known up to twice the growth of this finding's case on the same machine",
         tracked: "openspec/changes/investigate-cost-time-report-findings",
         check: Check::Time,
         runtime: Some(Runtime::Rust),

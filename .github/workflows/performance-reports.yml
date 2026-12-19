@@ -4,7 +4,10 @@
 # a runner for half an hour on each push of each pull request. They run each night on `main`
 # instead, and on demand against any branch (Actions, "⏱ Performance reports", "Run workflow"),
 # which is how a change that is about speed gets its numbers before it merges. A pull request
-# that changes this workflow or one of the two harnesses runs it too.
+# that changes this workflow or one of the two harnesses runs it too, and there the cost time
+# report is a check that fails on a case it names that is not a known finding: timing is noisy, so
+# run it again before reading much into one failure. The browser tests the benchmark job starts
+# with also run on every pull request, in `build.yml`'s `🌐 Browser tests`.
 #
 # The faster timing jobs stay in `build.yml`: `⏱ Runtime performance` compares a pull request with
 # its base, and `⏱ Session performance` times the Rust session.
@@ -27,7 +30,9 @@ permissions:
 
 concurrency:
   group: performance-reports-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request replaces its run; a nightly or manual run on a branch is never
+  # cancelled by another, which waits for it instead.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The time report of the cost validation: every generated case timed at two scales in both IR

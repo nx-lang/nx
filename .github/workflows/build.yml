@@ -396,6 +396,31 @@ jobs:
         path: ${{ runner.temp }}/rust-crates/*.crate
         if-no-files-found: error
 
+  # The tests that need a browser: the jfb harness's refusal of a non-keyed app and the order of
+  # the DOM applier's delegated flush (`packages/web`). `pnpm -r test` skips them for want of
+  # Chromium; here `NX_JFB_REQUIRE_BROWSER` makes a missing browser a failure rather than a skip.
+  # They used to run only inside the report-only DOM benchmark job, where a failure did not fail
+  # the workflow; the benchmark itself runs nightly (`performance-reports.yml`).
+  browser-tests:
+    name: 🌐 Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    # The SDK's build brings the packages the test pages bundle: the WebAssembly module, the
+    # TypeScript runtime, the value stream and the DOM applier.
+    - name: 🛠 Build the SDK and the packages it uses
+      run: pnpm --filter "@nx-lang/sdk-wasm..." build
+    - name: 🌐 Install Chromium
+      run: pnpm --filter @nx-lang/web exec playwright-core install --with-deps chromium
+    - name: 🧪 Test that the harness refuses a non-keyed app, and the delegated flush's order
+      working-directory: packages/web
+      env:
+        NX_JFB_REQUIRE_BROWSER: 1
+      run: node --test bench/jfb/harness.test.mjs test/browser/delegation-order.test.mjs
+
   # The TypeScript IR runtime's speed. Each call a host makes is timed for a base revision and
   # for this one, one straight after the other on this runner, and a call is named when this
   # revision is slower over the rounds. On a pull request the base is the revision the change is

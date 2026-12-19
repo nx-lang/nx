@@ -8,6 +8,9 @@
 # since the stress test's reload and undo steps, a debug build takes about 10 s a seed on a
 # developer machine, and the optimized one about 2 s.
 #
+# A second job runs the damage sweep of crates/nx-ir-runtime/tests/damage.rs in the `metered`
+# build, which the pull request build runs in the default build only.
+#
 # A failure, a panic in the runtime included, names its seed and step and gives the command that
 # runs it again locally, which the job summary repeats:
 #

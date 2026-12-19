@@ -6,7 +6,7 @@
  * A host loads the root entry to prepare, link and evaluate. As one file it is one read and one
  * parse where the modules it is written as are a dozen, which is what loading the runtime in a
  * fresh isolate costs. The bundle is not minified, so a stack trace reads as the source does, and
- * it imports nothing: the Rust job runs the cost differential over the committed `dist`, and
+ * it imports nothing: the Rust tests run the cost differential over the committed `dist`, and
  * `bench/compare.mjs` reads `dist/src` out of a revision, both with no `node_modules`. The other
  * modules stay in `dist/src` as `tsc` wrote them, beside their declarations.
  *

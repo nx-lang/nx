@@ -2,7 +2,7 @@
 // that is not keyed is not reported"): `scripts/bench-jfb.mjs` runs on `test/nonkeyed.html`, which
 // rewrites its rows in place, and must report no time for it. It needs Chromium: `CHROME`, or
 // playwright-core's own build. Without one the test is skipped, unless `NX_JFB_REQUIRE_BROWSER` is set
-// (CI's `dom-performance` job sets it).
+// (CI's `browser-tests` and `dom-performance` jobs set it).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

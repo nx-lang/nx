@@ -403,6 +403,38 @@ fn the_runtimes_agree_on_every_generated_case() {
     }
 }
 
+/// A finding of the time report that covers cases by size covers a case only from its units at
+/// the larger scale, and only in the runtime it was seen in.
+#[test]
+fn a_finding_by_size_covers_only_large_cases_of_its_runtime() {
+    fn listed() -> Case {
+        written_case(
+            "place",
+            Spec::List {
+                length: 3,
+                item: Box::new(Spec::Index),
+                gaps: Gaps::None,
+            },
+            None,
+        )
+    }
+    let findings = [Finding {
+        description: "a finding by size for the test of the rule",
+        tracked: "nowhere",
+        check: Check::Time,
+        runtime: Some(Runtime::Rust),
+        case: listed,
+        covers: |_| true,
+        from_units: 1_000.0,
+    }];
+    let case = listed();
+    assert!(known_to_the_time_report(&findings, &case, Runtime::Rust, 999.0).is_none());
+    assert!(known_to_the_time_report(&findings, &case, Runtime::Rust, 1_000.0).is_some());
+    assert!(known_to_the_time_report(&findings, &case, Runtime::TypeScript, 1_000_000.0).is_none());
+    // The blocking tests do not read the size: a finding of the time report skips no case there.
+    assert!(covered_by(&findings, Check::Differential, &case).is_none());
+}
+
 /// The rule that keeps the list of known findings true: a finding whose own case no longer shows
 /// the step fails the run and says to remove the entry, whatever the seed. The finding here was
 /// never one: the two runtimes agree on its case.
@@ -815,6 +847,72 @@ fn time_report() {
         }
     }
 
+    // A finding that covers cases by size (`from_units`) is a memory effect: how much a large
+    // case's time for each unit rises depends on the machine's caches. So its own case, charged in
+    // full, is timed here, and a large case is known only while it outgrows its units by no more
+    // than twice what that case does on this machine. On a machine with a large cache the
+    // reference grows little and large cases are held close to the rule; on a shared runner whose
+    // caches the reference leaves, they are allowed what the reference shows, and a step that is
+    // not charged and grows a case's time well past that is still reported.
+    let references: Vec<f64> = KNOWN_FINDINGS
+        .iter()
+        .map(|finding| {
+            if finding.from_units <= 0.0 {
+                return 1.0;
+            }
+            let runtime = match finding.runtime {
+                Some(Runtime::TypeScript) => 1,
+                _ => 0,
+            };
+            let case = (finding.case)();
+            let mut least: Option<(Timed, Timed)> = None;
+            for _ in 0..3 {
+                if let Some((base, scaled)) = time(&[&case])[0][runtime] {
+                    least = Some(match least {
+                        None => (base, scaled),
+                        Some((b, s)) => (
+                            Timed {
+                                milliseconds: b.milliseconds.min(base.milliseconds),
+                                ..b
+                            },
+                            Timed {
+                                milliseconds: s.milliseconds.min(scaled.milliseconds),
+                                ..s
+                            },
+                        ),
+                    });
+                }
+            }
+            let (base, scaled) = least.unwrap_or_else(|| {
+                panic!(
+                    "the case of the known finding \"{}\" was refused, so it cannot set the allowance of the cases it covers",
+                    finding.description
+                )
+            });
+            assert!(
+                scaled.units >= finding.from_units,
+                "the case of the known finding \"{}\" has {:.0} units at the larger scale, under the {:.0} from which the finding covers a case",
+                finding.description,
+                scaled.units,
+                finding.from_units
+            );
+            let reference = outgrowth(base, scaled).max(1.0);
+            println!(
+                "  the case of \"{}\" grew its time {reference:.1} times as fast as its units on this machine: a case it covers is known up to {:.1} times",
+                finding.description,
+                TIME_GROWTH_ALLOWED * reference
+            );
+            reference
+        })
+        .collect();
+    let allowance = |finding: &Finding| {
+        let index = KNOWN_FINDINGS
+            .iter()
+            .position(|known| std::ptr::eq(known, finding))
+            .expect("a finding of KNOWN_FINDINGS");
+        TIME_GROWTH_ALLOWED * references[index]
+    };
+
     let mut reported = Vec::new();
     let mut largest_under_floor = [0f64; 2];
     let mut timed_cases = [0usize; 2];
@@ -844,7 +942,8 @@ fn time_report() {
                 case,
                 [Runtime::Rust, Runtime::TypeScript][runtime],
                 scaled.units,
-            );
+            )
+            .filter(|finding| finding.from_units <= 0.0 || outgrowth <= allowance(finding));
             println!(
                 "  {}{name}: time grew {outgrowth:.1} times as fast as the units: {:.0} units in {:.3} ms at the base, {:.0} units in {:.3} ms at the larger scale\n    {}",
                 match known {

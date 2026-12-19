@@ -1791,7 +1791,8 @@ rises about two and a half times between a few hundred fields and a few thousand
 compared by name or written, whose names are sorted. In the Rust runtime the time for each unit
 rises two to six times on a CI runner once a case reaches a million units at the larger scale,
 whatever its probe, because the value and its result leave the processor's caches; the report
-takes every Rust case of that size as known. In the TypeScript runtime the time for each value
+times the finding's own case on the machine it runs on and takes a Rust case of that size as known
+up to twice that case's growth. In the TypeScript runtime the time for each value
 written rises about twofold when a probe that writes its value on every repeat grows its result
 from thousands of values to half a million and more, which the report names in some runs and not
 in others. Each is known to
