@@ -324,8 +324,8 @@ second with its value eight times the size and its step repeated eight times as 
   (`cargo test -p nx-codegen --test cost_differential`);
 - the bytes the Rust runtime allocates must stay within a multiple of the count and at most double
   for each unit between the scales (`cargo test -p nx-codegen --test cost_allocation`);
-- a case whose time grows more than twice as fast as its count is reported, in a run that does not
-  block (`cargo test --release -p nx-codegen --test cost_differential -- --ignored --nocapture time_report`).
+- a case whose time grows more than twice as fast as its count is reported, in a nightly run
+  (`cargo test --release -p nx-codegen --test cost_differential -- --ignored --nocapture time_report`).
 
 A failure names its seed and its case and prints the command that reproduces it, of the form
 `NX_COST_SEED=<seed> NX_COST_CASES=<count> cargo test -p nx-codegen --test cost_differential the_runtimes_agree`.

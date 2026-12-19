@@ -1736,6 +1736,12 @@ pub struct Finding {
     pub case: fn() -> Case,
     /// Whether a generated case is one the finding covers.
     pub covers: fn(&Case) -> bool,
+    /// For a finding of the time report, the units, operation count plus input size, that a case
+    /// has to reach at the larger scale for the finding to cover it; zero covers a case of any
+    /// size. A finding with units here is a memory effect: the report times its own `case` and
+    /// takes a case it covers as known up to twice that case's growth on the machine, or, where
+    /// that case already breaks the rule or the report runs under CI, as not judged. The blocking tests do not read it.
+    pub from_units: f64,
 }
 
 /// The probes that compare the value they are given, by name where it is a record, or write it
@@ -1766,7 +1772,8 @@ const COMPARES_OR_WRITES: &[&str] = &[
 ];
 
 /// The probes that write the value they are given once for each repeat, so that their result
-/// grows with the repeats and the value together: where the large-result findings have been seen.
+/// grows with the repeats and the value together: where the TypeScript runtime's large-result
+/// finding has been seen.
 const WRITES_ON_EVERY_REPEAT: &[&str] = &["place", "asProperty", "asContent", "asElement"];
 
 /// Whether `case` gives one of those probes a list of 64 items or more: a result of half a
@@ -1776,10 +1783,25 @@ fn writes_a_long_list_on_every_repeat(case: &Case) -> bool {
         && matches!(&case.first, Spec::List { length, .. } if *length >= 64)
 }
 
+/// The units, operation count plus input size, at the larger scale of the time report from which
+/// a case is large enough that the Rust runtime's time for each unit rises for the memory it
+/// touches alone.
+///
+/// <para>On a GitHub-hosted runner every Rust case of a million units and more grew its time two
+/// to six times as fast as its units over forty runs of the report in December 2026, whatever its
+/// probe (`place`, `asContent`, `asElement`, `applyUpdate`, `compareDiff`), and no case under it
+/// did; on a machine with a large cache the same cases grew 1.2 to 1.5 times. The report times the
+/// finding's own case on the machine it runs on. Where that case keeps within the rule, a large
+/// case is held to twice its growth, which keeps the steps recorded when the report was built
+/// (4.1 and 6.8 times on large cases) reported. Where it breaks the rule, or the report runs under
+/// CI, whose shared runners vary from run to run, the machine cannot tell such a step from its
+/// caches in a large case, and the report counts the large cases it did not judge.</para>
+const LARGE_CASE_UNITS: f64 = 1_000_000.0;
+
 /// The findings that are open. The differential test and the allocation test have found none:
-/// every entry is of the time report alone, and none is a step that is not charged. Each is
-/// charged in proportion to the values it touches and still takes longer for each unit at the
-/// larger scale, which is all the report can see.
+/// every entry is of the time report alone, and none was found to be a step that is not charged.
+/// Each is charged in proportion to the values it touches and still takes longer for each unit at
+/// the larger scale, which is all the report can see.
 pub const KNOWN_FINDINGS: &[Finding] = &[
     Finding {
         description: "the TypeScript runtime's time for each field of a wide object rises about two and a half times between a few hundred fields and a few thousand, wherever it compares one by name or writes one, whose names it sorts",
@@ -1794,14 +1816,16 @@ pub const KNOWN_FINDINGS: &[Finding] = &[
                     Spec::Object { fields, grow: Grow::Fields, .. } if *fields >= 200
                 )
         },
+        from_units: 0.0,
     },
     Finding {
-        description: "the Rust runtime's time for each value written rises two to four times when a probe that writes its value on every repeat grows its result from tens of thousands of values to a million and more, each an allocation, and leaves the processor's caches",
+        description: "the Rust runtime's time for each unit rises, two to six times on a CI runner, when a case grows from tens of thousands of units to a million and more, whatever its probe: the value and its result leave the processor's caches, and every value written is an allocation; a case is held to twice the growth of this finding's case on the same machine, and not judged where that case already breaks the rule or the report runs under CI",
         tracked: "openspec/changes/investigate-cost-time-report-findings",
         check: Check::Time,
         runtime: Some(Runtime::Rust),
         case: long_list_placed,
-        covers: writes_a_long_list_on_every_repeat,
+        covers: |_| true,
+        from_units: LARGE_CASE_UNITS,
     },
     Finding {
         description: "the TypeScript runtime's time for each value written rises about twofold, by a little more in some runs and a little less in others, when a probe that writes its value on every repeat grows its result from thousands of values to half a million and more",
@@ -1810,6 +1834,7 @@ pub const KNOWN_FINDINGS: &[Finding] = &[
         runtime: Some(Runtime::TypeScript),
         case: floats_placed,
         covers: writes_a_long_list_on_every_repeat,
+        from_units: 0.0,
     },
 ];
 
@@ -1885,9 +1910,13 @@ pub fn known_to_the_time_report<'a>(
     findings: &'a [Finding],
     case: &Case,
     runtime: Runtime,
+    scaled_units: f64,
 ) -> Option<&'a Finding> {
     findings.iter().find(|finding| {
-        finding.check == Check::Time && finding.runtime == Some(runtime) && (finding.covers)(case)
+        finding.check == Check::Time
+            && finding.runtime == Some(runtime)
+            && scaled_units >= finding.from_units
+            && (finding.covers)(case)
     })
 }
 

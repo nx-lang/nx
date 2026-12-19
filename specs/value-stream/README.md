@@ -323,7 +323,7 @@ TypeScript one does not (`docs/nx-ir-format.md`, *The stack*), so a script is re
 first step the Rust session failed naming `maxStackBytes`, and the run says how many were.
 
 The pull request build writes the default four seeds of 40 steps for every root and replays them
-(the `rust` job of `.github/workflows/build.yml`), and the nightly run writes and replays the
+(the `typescript` job of `.github/workflows/build.yml`), and the nightly run writes and replays the
 seeds it ran (`.github/workflows/thorough.yml`), fifty seeds at a time, writing one fifty while it
 replays the one before.
 

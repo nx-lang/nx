@@ -1734,8 +1734,8 @@ Three things are checked of every case:
   bytes for each unit of that sum at most double between the scales. The second bound is what
   finds a copy that is not charged: such a step allocates sixty-four times as much at the larger
   scale for eight times the units.
-- **Time follows the count** (the ignored test `time_report` of `cost_differential.rs`, which a
-  job that does not block runs). A case is reported when a runtime's time, the least of five runs
+- **Time follows the count** (the ignored test `time_report` of `cost_differential.rs`, which the
+  nightly `performance-reports.yml` workflow runs). A case is reported when a runtime's time, the least of five runs
   and of fifteen for a case that looks reportable, grows between the scales by more than twice
   the growth of its count plus its input size, and its time at the larger scale is past a floor
   set for that runtime from measured noise: 2 ms in the Rust runtime and 3 ms in the TypeScript
@@ -1786,14 +1786,18 @@ in the report and is exempt from that rule, since time cannot be required to rep
 
 The differential test and the allocation bounds have found nothing: 120,000 generated cases under
 three further seeds agree in both runtimes. The findings listed are the time report's, and none
-is a step that is not charged. In the TypeScript runtime the time for each field of a wide object
+was found to be a step that is not charged. In the TypeScript runtime the time for each field of a wide object
 rises about two and a half times between a few hundred fields and a few thousand, wherever one is
-compared by name or written, whose names are sorted. In both runtimes the time for each value
-written rises when a probe that writes its value on every repeat grows its result from thousands
-of values to half a million and more: two to four times in the Rust runtime, and about twofold in
-the TypeScript runtime, which the report names in some runs and not in others. Each is known to
-the report for the runtime it was seen in only. All are
-tracked in `openspec/changes/investigate-cost-time-report-findings`.
+compared by name or written, whose names are sorted. In the Rust runtime the time for each unit
+rises two to six times on a CI runner once a case reaches a million units at the larger scale,
+whatever its probe, because the value and its result leave the processor's caches. The report
+times the finding's own case on the machine it runs on: where that case keeps within the rule, a
+Rust case of that size is known up to twice its growth, and where it does not, or under CI, such
+cases are counted as not judged. In the TypeScript runtime the time for each value written
+rises about twofold when a probe that writes its value on every repeat grows its result from
+thousands of values to half a million and more, which the report names in some runs and not in
+others. Each is known to the report for the runtime it was seen in only. All are tracked in
+`openspec/changes/investigate-cost-time-report-findings`.
 
 ## Determinism
 

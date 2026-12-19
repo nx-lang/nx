@@ -71,9 +71,11 @@ Only stable `major.minor.patch` release tags are supported in this implementatio
 
 1. Merge the release change to `main`, including a section for the release version in
    `src/vscode/CHANGELOG.md`, which the Marketplace and Open VSX show as the extension's changelog.
-   Check that the Build workflow is green on the commit you will tag, the `🦀 Rust` job included:
-   it stops at its first failing step, so a formatting miss also skips the lint, the tests and the
-   packing after it. If the release adds an npm package that has never been published, set it up
+   Check that the Build workflow is green on the commit you will tag, its `🦀 Rust checks`,
+   `🦀 Rust tests`, `🦀 Rust tests under the site meter` and `🟦 TypeScript and packages`
+   jobs included: each stops at its first failing step, so a formatting miss also skips the
+   lint after it, and a failing pnpm test skips the packing.
+   If the release adds an npm package that has never been published, set it up
    first, as [Add A New npm Package](#add-a-new-npm-package) describes.
 2. Check what the release does to the speed of `@nx-lang/ir-runtime`. Every push to `main` compares
    it with the last release in the `⏱ Runtime performance` job of the Build workflow, and the job's

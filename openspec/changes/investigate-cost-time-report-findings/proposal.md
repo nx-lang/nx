@@ -24,11 +24,21 @@ rises between the scales. They are listed as known findings in
   processor's caches. The other probes that write their value on every repeat show the same:
   a list of 235 small records held in an element and written 1,024 times, 13 million units,
   grows its time three to four times as fast as its units in some runs and under twofold in
-  others.
+  others. On a GitHub-hosted runner the effect is larger and not limited to those probes: over
+  forty runs of the CI report in December 2026, every Rust case of a million units and more at
+  the larger scale grew its time two to six times as fast as its units (`place`, `asContent`,
+  `asElement`, `applyUpdate` and `compareDiff` on wide objects and nested lists as well as long
+  lists), no smaller case did, and the same cases grew 1.2 to 1.5 times on a machine with a large
+  cache. So the Rust entry covers a case from a million units at the larger scale, whatever its
+  probe (`from_units` in `KNOWN_FINDINGS`). The report times the entry's own case first: where it
+  keeps within the rule, a large case is held to twice its growth; where it breaks the rule, or under
+  CI, the large cases are counted as not judged, since that machine cannot tell an
+  uncharged step from its caches in them.
 - **The same in the TypeScript runtime, at the edge of the rule.** `place` given a list of 65
   floats writes 8,000 values in 0.13 ms and then half a million in 15 to 17.5 ms: 2.0 to 2.2
   times as fast as its units, so the report names it in about one run in three. It has an entry
-  of its own, for the TypeScript runtime, with the predicate of the Rust one.
+  of its own, for the TypeScript runtime, covering a probe that writes a list of 64 items or more
+  on every repeat.
 
 Both are inside the factor the cost model allows itself in spirit, a constant, but the first is a
 step that is worse than linear in a host value, which the input limit bounds only as a function of

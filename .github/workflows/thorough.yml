@@ -8,6 +8,9 @@
 # since the stress test's reload and undo steps, a debug build takes about 10 s a seed on a
 # developer machine, and the optimized one about 2 s.
 #
+# A second job runs the damage sweep of crates/nx-ir-runtime/tests/damage.rs in the `metered`
+# build, which the pull request build runs in the default build only.
+#
 # A failure, a panic in the runtime included, names its seed and step and gives the command that
 # runs it again locally, which the job summary repeats:
 #
@@ -288,3 +291,18 @@ jobs:
           echo "\`maxValueNesting\`)."
         } >> "$GITHUB_STEP_SUMMARY"
       shell: bash
+
+  # The damage sweep of `crates/nx-ir-runtime/tests/damage.rs` (every corpus image cut at every
+  # boundary, and every cell of the small ones overwritten, must be refused or run without a
+  # panic) in the `metered` build. The pull request build runs the sweep in the default build only,
+  # since it takes four minutes in each and the two builds differ only in the site meter.
+  metered-damage:
+    name: 🎲 Damage sweep under the site meter
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    - name: 🎲 Run the damage sweep
+      run: cargo test --locked -p nx-ir-runtime --features metered --test damage

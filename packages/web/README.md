@@ -278,9 +278,8 @@ click. Build the workspace first; `pnpm -r build` builds every package in order.
 reads the SDK's build from `bindings/wasm/dist`, which this package cannot declare (the SDK depends
 on it): without that build its tests are skipped with a message, and under CI (`CI` set) they fail.
 The harness and order tests need Chromium (`CHROME`, or playwright-core's own) and are skipped
-without it. In CI they run only in the report-only `dom-performance` job, so a failure there shows
-on that job but does not fail the workflow; run them locally when changing the harness or the
-delegation.
+without it. In CI the `browser-tests` job of `build.yml` installs Chromium and runs them on every
+pull request, and a failure there fails the workflow.
 
 ### The js-framework-benchmark harness
 
@@ -336,6 +335,6 @@ alone. A failed iteration is retried up to three times and then dropped; every f
 listed in the JSON and the report, which are written whatever happens. It writes the table to the
 console and the JSON to `bench/jfb/results/<date>.json` (`<date>-2.json` and on when that exists),
 with whether the working tree differed from the commit; `CHROME` names the browser, and the options
-are listed at the top of the script. CI's `dom-performance` job makes one full run and writes the
-table to its summary; a shared runner is too noisy to hold a threshold, so it never fails the
-workflow.
+are listed at the top of the script. CI's `dom-performance` job (`performance-reports.yml`, each
+night and on demand) makes one full run and writes the table to its summary; a shared runner is too
+noisy to hold a threshold, so it never fails the workflow.
