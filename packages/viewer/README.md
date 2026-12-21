@@ -104,9 +104,10 @@ Clicking the selected row, or pressing Enter, closes and reopens its inspector. 
 the label from its visualizer, or else one derived from its name, so
 `outerRadius` reads `Outer radius`. Labels share a column as wide as the longest, up to 40% of the
 inspector. A value over several lines, such as a list of elements, reads under its label. Only the
-properties the element sets show, and its title property; a last line such as `Show 3 unset` shows the
-rest in their places as dashed values with their default, and `Hide unset` hides them again until
-the inspector next closes. Booleans read as checkboxes. A short element value, such as
+properties the element sets show, and its title property. A quiet `+3` at the end of the element's
+header line, there while the pointer is over the element or the selection is in it, counts the rest;
+clicking it, or pressing `+`, lists them, each with its default, or else its choices or its type, and
+its doc comment's first paragraph. Booleans read as checkboxes. A short element value, such as
 `<Rect x=0 y=0 width=400 height=240/>`, reads its properties on its label's line as
 `X 0  Y 0  Width 400  Height 240`, each edited there, with no kind where its property's type implies it;
 a visualizer's `inline=true` or `inline=false` decides instead. A value written in braces keeps them,
@@ -385,7 +386,7 @@ chevron, Alt+Down, or typing lists them, typing keeping those whose label or val
 typed; the current value's row is marked. While the list is closed, Up and Down step a number; while it is open, they move through it, from the current value's row,
 Enter picks the active row, and Escape closes the list before the field. Picking a choice commits its
 value, never its label; picking the default's row fires `{ kind: "remove" }` for the attribute, as
-Reset to default does, or, on a dimmed row, adds nothing. The field stays typeable: a choice is a
+Reset to default does, or, for an unset property, adds nothing. The field stays typeable: a choice is a
 suggestion, and any entry the field takes commits. A choice the field would refuse, as one past
 `max`, stays in the field with the field's note. A color's choices lead its popover, over its hex
 field.
@@ -480,13 +481,14 @@ other lists' moves and deletes wait, so a host sets the tree again after an edit
 tree, as Alt+Down held, fire edits keyed as the text will be once the ones before are made, so a host
 that applies edits in order makes them all.
 
-An inspector's `Show N unset` line lists the properties its element does not write as dashed fields among
-the written ones, each with its default or an optional one's type, quieter; one written under a
+The list an element's `+N` opens holds the properties it does not write; one written under a
 property-list `if` or match counts as written, and an element of a union's case offers its case's
-properties. An unset field edits as a written value does, opening on its default; a commit fires
-`nx-edit` with the element's key and `{ kind: "addProperty", name, value }`, and the field reads as
-written until the host's tree. A property no editor takes, such as a record, fires `nx-open` with the
-element's key on Enter or a double-click.
+properties. Up, Down and Enter choose one, typing filters them, and Escape closes the list. Choosing
+one shows its field in its place in the inspector, dashed, with its editor open on its default; a
+boolean turns to its other value at once. A commit fires `nx-edit` with the element's key and
+`{ kind: "addProperty", name, value }`, and the field reads as written until the host's tree. A field
+left with nothing written goes away. A property no editor takes, such as a record, fires `nx-open`
+with the element's key. With `editable = false`, the list only reads.
 
 Enter or a double-click on a value the reading cannot edit, such as an expression or a reference to
 a named value, fires `nx-open` with the node's `{ key, role, range }`, for the
@@ -622,9 +624,8 @@ restyle it:
 | `--nx-viewer-field-border`            | a light or dark blue, the ring around an open field |
 | `--nx-viewer-field-selection`         | a light or dark blue, selected text in a field |
 | `--nx-viewer-invalid`                 | a light or dark red, the ring around an entry a field cannot take, and the border of the note saying why |
-| `--nx-viewer-quiet-color`             | a gray, for a placeholder, a dimmed row's `default` and a choice's value |
-| `--nx-viewer-more-color`              | a gray, for the unset-properties row      |
-| `--nx-viewer-dimmed-opacity`          | `0.55`, for a property an element does not write |
+| `--nx-viewer-quiet-color`             | a gray, for a placeholder, an element's `+N`, an unset property's default and a choice's value |
+| `--nx-viewer-dimmed-opacity`          | `0.55`, for the field of a property being added |
 
 ## Development
 

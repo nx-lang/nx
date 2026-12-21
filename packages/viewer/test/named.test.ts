@@ -68,13 +68,6 @@ function show({ tree, text }: Fixture, editable = true): NxViewerElement {
   element.text = text;
   element.tree = tree;
   element.detailsState = { pinned: tree.nodes.filter((node) => node.role === "element").map((node) => node.key) };
-  for (;;) {
-    const more = element.shadowRoot!.querySelector<HTMLElement>('.inspector-more[aria-expanded="false"]');
-    if (more === null) {
-      break;
-    }
-    more.click();
-  }
   created.push(element);
   return element;
 }
@@ -91,6 +84,12 @@ function rendered(element: NxViewerElement, key: string): HTMLElement {
 
 function button(element: NxViewerElement, key: string): HTMLElement | undefined {
   return [...root(element).querySelectorAll<HTMLElement>(".named-values")].find((node) => node.dataset["namedKey"] === key);
+}
+
+/** Chooses the property `name` from the list of what the element with `key` does not set. */
+function add(element: NxViewerElement, key: string, name: string): void {
+  [...root(element).querySelectorAll<HTMLElement>(".unset-mark")].find((mark) => mark.dataset["unsetKey"] === key)!.click();
+  popover(element).querySelector<HTMLElement>(`.unset-row[data-name="${name}"]`)!.click();
 }
 
 function press(target: Element, key: string, init: KeyboardEventInit = {}): void {
@@ -335,16 +334,19 @@ describe("named values", () => {
   it("adds an unset property with a name, and Default leaves it unset", async () => {
     const element = show(await card());
     const fired = edits(element);
-    button(element, "root.body.background")!.click();
+    // Nothing else edits a color left out, so choosing it opens its named values.
+    add(element, "root.body", "background");
     choose(element, "env.color.surface");
     assert.deepEqual(fired, [{ key: "root.body", edit: { kind: "addProperty", name: "background", value: { kind: "name", name: "env.color.surface" } } }]);
     // An unset property with a default: its Default row leaves it unset.
+    add(element, "tokened.body", "radius");
     button(element, "tokened.body.radius")!.click();
     const rows = [...popover(element).querySelectorAll<HTMLElement>(".named-row")];
     assert.equal(rows[0]!.dataset["default"], "true");
     rows[0]!.click();
     assert.equal(fired.length, 1, "Default adds nothing");
-    assert.ok(button(element, "tokened.body.radius"), "the property is still unset");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(button(element, "tokened.body.radius"), undefined, "and its field goes");
   });
 
   it("keeps the selection when Escape closes a popover a click opened", async () => {

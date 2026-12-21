@@ -202,23 +202,51 @@ export const styles = `
   white-space: normal;
   font-weight: 400;
 }
-/* The last line of an inspector: how many properties the element does not set, which a click shows
-   as empty fields in their places, and then hides again. Quiet, in the labels' column. */
-.source .inspector-more {
-  display: block;
-  margin: 2px 0 0;
+/* How many properties an element does not set, at the end of its header, which lists them: shown
+   under the pointer, while the element or something in its inspector is selected, and while its
+   list is open. */
+.source .unset-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  height: 1lh;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-family: var(--nx-viewer-prose-font-family, inherit);
-  font-size: 0.85em;
   color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e));
   cursor: pointer;
+  visibility: hidden;
 }
-.source .inspector-fields:empty + .inspector-more { margin-top: 0; }
-.source .inspector-more:hover { color: inherit; text-decoration: underline; }
-.source .inspector-more:focus-visible { outline: 2px solid var(--blue-soft); outline-offset: 1px; border-radius: 3px; }
+.source .unset-mark > span {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--nx-viewer-prose-font-family, inherit);
+  font-size: 0.85em;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.source .row-head > .unset-mark { margin-left: auto; }
+.source .row-head > .unset-mark + .row-pin { margin-left: 0; }
+/* An element value's is at the end of its field's first line, over whatever reaches there, so it
+   takes no room in the line: a folded one's field is that line alone. */
+.source .nested-head > .unset-mark { position: absolute; top: 0; right: var(--value-end, 0px); }
+.source .nested-head:has(~ .row-anchor) > .unset-mark { right: calc(var(--value-end, 0px) + 2.4ch); }
+.source .nested-head:has(~ .row-anchor.with-named) > .unset-mark { right: calc(var(--value-end, 0px) + 5.4ch); }
+.source .nested-head > .unset-mark > span { background: var(--nx-viewer-card-background, light-dark(#ffffff, #202020)); }
+/* Only the innermost element under the pointer, or around the selection, shows its mark. */
+.source .row-head:hover > .unset-mark,
+.source .row-element.selected > .row-head > .unset-mark,
+.source .row-element:has(> .inspector .selected:not(.nested-field, .nested-field *)) > .row-head > .unset-mark,
+.source .nested-field:hover:not(:has(.nested-field:hover)) > .sheet-value > .nested-head > .unset-mark,
+.source .nested-field.selected > .sheet-value > .nested-head > .unset-mark,
+.source .nested-field:has(.selected):not(:has(.nested-field.selected, .nested-field .selected)) > .sheet-value > .nested-head > .unset-mark,
+.source .unset-mark:is(:focus-visible, [aria-expanded="true"]) { visibility: visible; }
+.source .unset-mark:is(:hover, [aria-expanded="true"]) { color: var(--nx-viewer-foreground, CanvasText); }
+.source .row-head > .unset-mark:is(:hover, [aria-expanded="true"]) > span { background: light-dark(#0000000f, #ffffff17); }
+.source .unset-mark:focus-visible { outline: 2px solid var(--blue-soft); outline-offset: 1px; }
 /* The inspector's fields, one to a line: the labels in a column as wide as the longest, up to 40%
    of the room, and the values beside them. */
 .source .inspector-fields {
@@ -365,8 +393,15 @@ export const styles = `
 .source .inspector.nested-inspector { margin: 2px 0 2px calc(var(--inspector-inset, 0px) + 2ch); padding: 0; }
 /* An open element value keeps its menu on its label's line, at the end, where a closed one has it,
    not on a line of its own under its fields. */
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { position: relative; }
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value > .row-anchor { position: absolute; right: 0; top: 0; }
+.source .inspector .sheet-row.prop-field.nested-field > .sheet-value { position: relative; }
+/* An element value's own buttons end its line inside the row's highlight, in one column however deep
+   the value is, as the element measures; they stand over whatever reaches there. */
+.source .nested-field > .sheet-value > .row-anchor { position: absolute; right: var(--value-end, 0px); top: 0; width: auto; display: inline-flex; align-items: center; }
+.source .nested-field:not(.open) > .sheet-value > .row-anchor { top: 1px; }
+.source .nested-field:not(.open) > .sheet-value > .nested-head > .unset-mark { top: 1px; }
+.source .nested-field > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { position: static; margin-left: 0; }
+/* As its count does, the menu of a value around the one under the pointer stays out of sight. */
+.source .nested-field:not(.selected):has(.nested-field:hover) > .sheet-value > .row-anchor > .row-menu { visibility: hidden; }
 .source button.fold { border: 0; padding: 0; background: none; font: inherit; opacity: 1; flex-shrink: 0; }
 .source .sheet-head, .source .sheet-held, .source .sheet-note { grid-column: 1 / -1; }
 .source .sheet-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding-left: 2ch; }
@@ -1145,6 +1180,27 @@ export const styles = `
 .source .reference-token { cursor: pointer; }
 /* While a token is replaced by a value, its braces and swatch give way to the value's editor. */
 .source .sheet-value:has(> .replacing.editing) > :is(.value-brace, .swatch) { display: none; }
+/* What an element does not set: each property's name and default, and under them what it is for. */
+.popover.unset { width: max-content; min-width: 16rem; max-width: min(24rem, 100%); }
+.popover.unset > .unset-heading { padding: 2px 8px 4px; font-size: 11px; color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e)); }
+.popover .unset-list { max-height: 22em; overflow: auto; overscroll-behavior: contain; }
+.popover.unset:not(.short) .unset-list { margin-top: 4px; }
+.popover .unset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: baseline;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.popover.view-only .unset-row { cursor: default; }
+.popover .unset-row[hidden] { display: none; }
+.popover .unset-row.active { background: var(--nx-viewer-selection, light-dark(#0969da1f, #388bfd33)); }
+.popover .unset-value { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e)); }
+.popover .unset-value .swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4em; border-radius: 2px; box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.25), rgb(255 255 255 / 0.4)); vertical-align: -0.05em; }
+.popover .unset-doc { grid-column: 1 / -1; color: var(--nx-viewer-fold-summary-color, light-dark(#6e7781, #9a9a9a)); font-size: 12px; }
+.popover .unset-type { font-family: var(--nx-viewer-source-font-family, var(--mono)); font-size: 12px; }
 /* The named-values popover: a search field over the values by group, each with its preview. */
 /* As wide as its widest row, within the room the window leaves; fixed once open. */
 .popover.named { width: max-content; min-width: 22rem; max-width: min(36rem, 100%); padding: 0; display: flex; flex-direction: column; overflow: hidden; }

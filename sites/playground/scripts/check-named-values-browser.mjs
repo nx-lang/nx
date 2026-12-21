@@ -99,11 +99,11 @@ try {
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => document.querySelector("nx-viewer").text.includes("border=1"));
 
-  // An unset property's hexagon adds it as a token.
+  // An unset property's hexagon adds it as a token, once the list of them shows its field.
   const unset = viewer.locator(`[data-named-key="${tile}.radius"].sheet-row`);
-  if ((await unset.count()) === 0) {
-    await row(tile).locator(".inspector-more").click();
-  }
+  await row(tile).locator(":scope > .row-head").hover();
+  await row(tile).locator(":scope > .row-head > .unset-mark").click();
+  await viewer.locator('.popover.unset .unset-row[data-name="radius"]').click();
   await unset.hover();
   await unset.locator(".named-values").click();
   await popover.locator('.named-row[data-name="env.radius.lg"]').click();

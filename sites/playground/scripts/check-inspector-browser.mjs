@@ -96,28 +96,53 @@ try {
   await head(drawing).locator(".fold").click();
   assert.equal(await inspector(drawing).isVisible(), true);
 
-  // Keyboard: the selected row's pin is a Tab stop with a visible focus ring.
+  // Keyboard: the selected row's mark of what it does not set, then its pin, are Tab stops, the pin
+  // with a visible focus ring.
   await head(circle).locator(".sheet-kind").click();
+  await page.keyboard.press("Tab");
+  assert.equal(await head(circle).locator(".unset-mark").evaluate((button) => button.getRootNode().activeElement === button), true, "Tab reaches the mark");
   await page.keyboard.press("Tab");
   assert.equal(await head(circle).locator(".row-pin").evaluate((button) => button.getRootNode().activeElement === button), true, "Tab reaches the pin");
   await page.keyboard.press("Space");
   assert.equal(await head(circle).locator(".row-pin").getAttribute("aria-pressed"), "true");
   assert.equal(await head(circle).locator(".row-pin").evaluate((button) => getComputedStyle(button).outlineStyle), "solid");
 
-  // An inspector shows what its element sets; its last line, reached by Tab from the last field,
-  // shows the rest and hides them again.
-  const more = inspector(circle).locator(":scope > .inspector-more");
+  // An inspector shows what its element sets; the mark at the end of its header lists the rest, shown
+  // under the pointer and in the selected row only.
+  const mark = (key) => head(key).locator(".unset-mark");
+  const popover = viewer.locator(".popover");
   const shown = () => inspector(circle).locator(":scope > .inspector-fields > .prop-field").count();
+  const visible = (locator) => locator.evaluate((node) => getComputedStyle(node).visibility === "visible");
   const setCount = await shown();
-  assert.match(await more.textContent(), /^Show [0-9]+ unset$/);
-  await inspector(circle).locator(".editable-value").last().click();
-  await page.keyboard.press("Tab");
-  assert.equal(await more.evaluate((button) => button.getRootNode().activeElement === button), true, "Tab from the last field reaches the last line");
-  await page.keyboard.press("Enter");
-  assert.equal(await more.textContent(), "Hide unset");
-  assert.ok(await shown() > setCount);
-  await more.click();
-  assert.equal(await shown(), setCount);
+  await page.mouse.move(0, 0);
+  assert.match(await mark(circle).textContent(), /^\+[0-9]+$/);
+  assert.equal(await visible(mark(circle)), true, "the selected row shows its mark");
+  assert.equal(await visible(mark(star)), false, "another row does not");
+  await head(star).hover();
+  assert.equal(await visible(mark(star)), true, "until the pointer is over it");
+
+  // Choosing a property opens its field in its place, which goes again when it is left empty; the
+  // click that leaves it lands where it was aimed.
+  await viewer.locator(".body").focus();
+  await page.keyboard.press("Shift++");
+  await popover.locator('.unset-row[data-name="stroke"]').waitFor();
+  await page.keyboard.press("Escape");
+  await mark(circle).click();
+  await popover.locator('.unset-row[data-name="opacity"]').click();
+  assert.equal(await shown(), setCount + 1);
+  assert.equal(await viewer.locator(".field").textContent(), "1.0", "on its default");
+  await head(star).locator(".sheet-kind").click();
+  await page.waitForFunction((key) => document.querySelector("nx-viewer").selection === key, star);
+  await page.waitForFunction(() => document.querySelector("nx-viewer").shadowRoot.querySelector(".dimmed-row") === null);
+  await head(circle).locator(".sheet-kind").click();
+  await mark(circle).click();
+  await popover.locator('.unset-row[data-name="opacity"]').click();
+  await viewer.locator(".field").fill("0.5");
+  await viewer.locator(".field").press("Enter");
+  await page.waitForFunction(() => document.querySelector("nx-viewer").text.includes("opacity=0.5"));
+  await viewer.locator(".body").focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(() => !document.querySelector("nx-viewer").text.includes("opacity=0.5"));
 
   // A new document drops the pins.
   await page.getByRole("combobox").first().selectOption("graphics");
@@ -180,7 +205,7 @@ try {
     await page.screenshot({ path: process.env.NX_INSPECTOR_SCREENSHOT, fullPage: true });
   }
   assert.deepEqual(errors, []);
-  console.log("PASS: rows, inspectors, close and reopen, pins, anchoring, scrubbing with one undo step, invalid entries, view restoration, folds, keyboard focus, revealing unset properties, row rhythm and switching examples.");
+  console.log("PASS: rows, inspectors, close and reopen, pins, anchoring, scrubbing with one undo step, invalid entries, view restoration, folds, keyboard focus, listing and adding unset properties, row rhythm and switching examples.");
 } finally {
   await browser?.close();
   try { process.kill(-server.pid, "SIGTERM"); } catch {}

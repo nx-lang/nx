@@ -35,20 +35,8 @@ function show({ tree, text }: Fixture, editable = true): NxViewerElement {
   element.tree = tree;
   // Every row's inspector open, so every property reads.
   element.detailsState = { pinned: tree.nodes.filter((node) => node.role === "element").map((node) => node.key) };
-  showAll(element);
   created.push(element);
   return element;
-}
-
-/** Shows, in every open inspector, the properties its element does not set. */
-function showAll(element: NxViewerElement): void {
-  for (;;) {
-    const more = element.shadowRoot!.querySelector<HTMLElement>('.inspector-more[aria-expanded="false"]');
-    if (more === null) {
-      return;
-    }
-    more.click();
-  }
 }
 
 /**
@@ -769,8 +757,7 @@ describe("editing in place", () => {
   });
 });
 
-/** The rows listing the selected element's unwritten properties, as drawn. */
-/** The fields of the properties the element with `key` does not write, in its inspector. */
+/** The empty field of the property being added to the element with `key`, in its inspector. */
 function unset(element: NxViewerElement, key: string): HTMLElement[] {
   return Array.from(rendered(element, key).querySelectorAll<HTMLElement>(":scope > .inspector .dimmed-row, :scope > .inspector .added-row"));
 }
@@ -788,6 +775,26 @@ function popover(element: NxViewerElement): HTMLElement {
   return root(element).querySelector<HTMLElement>(".popover")!;
 }
 
+/** The mark that lists what the element with `key` does not set. */
+function unsetMark(element: NxViewerElement, key: string): HTMLElement | undefined {
+  return Array.from(root(element).querySelectorAll<HTMLElement>(".unset-mark")).find((mark) => mark.dataset["unsetKey"] === key);
+}
+
+function unsetRows(element: NxViewerElement): HTMLElement[] {
+  return Array.from(popover(element).querySelectorAll<HTMLElement>(".unset-row"));
+}
+
+/** Chooses the property `name` from the list of what the element with `key` does not set. */
+function add(element: NxViewerElement, key: string, name: string): void {
+  unsetMark(element, key)!.click();
+  unsetRows(element).find((row) => row.dataset["name"] === name)!.click();
+}
+
+/** Once the click or key just sent has been taken in full. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 5));
+}
+
 describe("what an element does not write", () => {
   it("lists the unwritten properties in the visualizer's order, else declaration order, with their editors", async () => {
     const { tree, text } = await fixture("adding");
@@ -799,32 +806,141 @@ describe("what an element does not write", () => {
     assert.deepEqual(listed("latte.value.code"), [], "an attribute is no element");
   });
 
-  it("shows every unwritten property in the inspector as a dashed field, editable only when the reading is", async () => {
+  it("counts them on its header, and lists them with their defaults, choices and docs", async () => {
     const element = show(await fixture("adding"));
-    assert.deepEqual(unset(element, "latte.value").map((row) => row.dataset["name"]), ["note", "iced", "shots", "color"]);
-    assert.equal(unset(element, "wide.value").length, 14);
-    assert.ok(rendered(element, "latte.value.shots.value").classList.contains("editable-value"));
-    const reading = show(await fixture("adding"), false);
-    assert.equal(unset(reading, "latte.value").length, 4, "a reading that only reads shows them too");
-    assert.equal(unset(reading, "latte.value")[2]!.querySelector(".editable-value"), null, "but edits none");
+    const mark = unsetMark(element, "latte.value")!;
+    assert.equal(mark.textContent, "+4");
+    assert.equal(mark.getAttribute("aria-label"), "4 more properties of Drink");
+    assert.equal(unset(element, "latte.value").length, 0, "the inspector shows none of them");
+    mark.click();
+    assert.equal(mark.getAttribute("aria-expanded"), "true");
+    assert.equal(popover(element).querySelector(".unset-heading")!.textContent, "More you can set");
+    assert.deepEqual(unsetRows(element).map(reads), ["Note string What the barista should know.", "Iced \u2717", "Shots 1", "Color Swatch"]);
+    press(popover(element).querySelector("input")!, "Escape");
+    assert.ok(popover(element).hidden);
+    assert.equal(mark.getAttribute("aria-expanded"), "false");
+    assert.equal(unsetMark(element, "wide.value")!.textContent, "+14");
   });
 
-  it("reads each default, or a placeholder, in its place", async () => {
+  it("lists a property's doc, its choices under a default, and what is required", async () => {
+    const source = [
+      "type Tone = quiet | loud",
+      "type Card = {",
+      "  /// How it *reads* aloud.",
+      "  ///",
+      "  /// More of it.",
+      "  tone:Tone = quiet",
+      "  shade?:Tone",
+      "  label:string",
+      "}",
+      "let card = <Card />",
+      ""
+    ].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///docs.nx", identity: "docs.nx", source }], { visualizers: { modules: [] } }));
+    unsetMark(element, "card.value")!.click();
+    assert.deepEqual(unsetRows(element).map(reads), [
+      "Tone quiet How it reads aloud. quiet \u00b7 loud",
+      "Shade quiet \u00b7 loud",
+      "Label string Required"
+    ]);
+  });
+
+  it("only lists them where the reading is not editable", async () => {
+    const element = show(await fixture("adding"), false);
+    const { edits, opens } = events(element);
+    unsetMark(element, "latte.value")!.click();
+    assert.equal(popover(element).querySelector(".unset-heading")!.textContent, "Not set");
+    assert.equal(unsetRows(element).length, 4);
+    unsetRows(element)[1]!.click();
+    press(popover(element).querySelector("input")!, "ArrowDown");
+    press(popover(element).querySelector("input")!, "Enter");
+    assert.ok(!popover(element).hidden, "choosing does nothing");
+    assert.deepEqual([edits, opens], [[], []]);
+    press(popover(element).querySelector("input")!, "Escape");
+    assert.ok(popover(element).hidden);
+  });
+
+  it("closes the list on a second press on its mark, and on a press elsewhere", async () => {
     const element = show(await fixture("adding"));
-    assert.deepEqual(unset(element, "latte.value").map(reads), ["Note", "Iced \u2717", "Shots 1", "Color"]);
+    const mark = unsetMark(element, "latte.value")!;
+    const pressAndClick = (target: HTMLElement) => {
+      target.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, composed: true }));
+      target.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true, composed: true }));
+      target.click();
+    };
+    pressAndClick(mark);
+    assert.ok(!popover(element).hidden);
+    pressAndClick(mark);
+    assert.ok(popover(element).hidden, "the second press closes it");
+    pressAndClick(mark);
+    assert.ok(!popover(element).hidden, "and the next opens it again");
+    pressAndClick(body(element));
+    assert.ok(popover(element).hidden);
+  });
+
+  it("opens the list with +, filters it as the reader types, and adds with Enter", async () => {
+    const element = show(await fixture("adding"));
+    element.selection = "wide.value";
+    press(body(element), "+", { shiftKey: true });
+    const input = popover(element).querySelector<HTMLInputElement>("input")!;
+    assert.equal(root(element).activeElement, input);
+    assert.ok(!popover(element).classList.contains("short"), "a long list shows its filter");
+    const name = unsetRows(element)[3]!.dataset["name"]!;
+    input.value = name;
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.ok(unsetRows(element).filter((row) => !row.hidden).every((row) => row.dataset["search"]!.includes(name.toLowerCase())));
+    press(input, "Escape");
+    element.selection = "latte.value.size";
+    press(body(element), "+", { shiftKey: true });
+    const drink = popover(element).querySelector("input")!;
+    press(drink, "ArrowDown");
+    press(drink, "Enter");
+    assert.equal(unset(element, "latte.value")[0]?.dataset["name"], "note", "of the element the selection is in");
+    assert.ok(field(element));
+  });
+
+  it("shows the field of the property being added, and takes it away once it is left empty", async () => {
+    const element = show(await fixture("adding"));
+    const { edits } = events(element);
+    add(element, "latte.value", "note");
     const note = rendered(element, "latte.value.note.value");
-    assert.equal(note.textContent, "", "nothing is written there");
-    assert.equal(note.dataset["placeholder"], "Add note", "text asks for itself by its label");
-    assert.equal(rendered(element, "latte.value.iced.value").dataset["placeholder"], undefined, "a default reads instead");
-    note.click();
-    assert.equal(field(element)!.dataset["placeholder"], "Add note", "the field keeps it until something is typed");
+    assert.equal(field(element)!.dataset["placeholder"], "Add note", "text asks for itself by its label");
+    assert.equal(unset(element, "latte.value").length, 1);
+    press(field(element)!, "Escape");
+    await settled();
+    assert.equal(unset(element, "latte.value").length, 0);
+    assert.ok(!note.isConnected);
+    assert.equal(root(element).activeElement, body(element));
+    assert.deepEqual(edits, []);
   });
 
-  it("adds a property from its field, which then reads as written", async () => {
+  it("keeps the empty field in place until the press that leaves it is over", async () => {
+    const element = show(await fixture("adding"));
+    add(element, "latte.value", "note");
+    const size = rendered(element, "latte.value.size.value");
+    size.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, composed: true }));
+    field(element)?.dispatchEvent(new window.FocusEvent("blur"));
+    await settled();
+    assert.equal(unset(element, "latte.value").length, 1, "nothing moves under the pointer");
+    size.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true, composed: true }));
+    size.click();
+    await settled();
+    assert.equal(unset(element, "latte.value").length, 0);
+  });
+
+  it("opens the inspector of an element whose row is closed to add to it", async () => {
+    const element = show(await fixture("adding"));
+    element.folded = ["latte.value"];
+    assert.equal(rendered(element, "latte.value").querySelector(":scope > .inspector"), null);
+    add(element, "latte.value", "shots");
+    assert.equal(field(element)?.textContent, "1");
+  });
+
+  it("turns a boolean on from its default at once, and reads it as written", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
     element.selection = "latte.value";
-    rendered(element, "latte.value.iced.value").click();
+    add(element, "latte.value", "iced");
     assert.deepEqual(edits, [
       { key: "latte.value", edit: { kind: "addProperty", name: "iced", value: { kind: "boolean", value: true } } }
     ]);
@@ -837,19 +953,21 @@ describe("what an element does not write", () => {
     const fixed = await fixture("adding");
     const element = show(fixed);
     element.selection = "latte.value";
-    rendered(element, "latte.value.iced.value").click();
+    add(element, "latte.value", "iced");
     const text = fixed.text.replace('size=small />', "size=small iced=true />");
     assert.notEqual(text, fixed.text);
     element.tree = (await treeOf([{ uri: "nx:///adding.nx", identity: "adding.nx", source: text }], { visualizers: { modules: [] } })).tree;
     assert.equal(element.selection, "latte.value", "the selection is kept");
     assert.ok(rendered(element, "latte.value.iced"), "the property reads as written");
-    assert.deepEqual(unset(element, "latte.value").map((row) => row.dataset["name"]), ["note", "shots", "color"]);
+    await settled();
+    assert.equal(unset(element, "latte.value").length, 0);
+    assert.equal(unsetMark(element, "latte.value")!.textContent, "+3");
   });
 
   it("opens an unset number on its default and adds what is typed", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
-    rendered(element, "latte.value.shots.value").click();
+    add(element, "latte.value", "shots");
     const open = field(element)!;
     assert.equal(open.textContent, "1", "its default");
     open.textContent = "3";
@@ -860,17 +978,15 @@ describe("what an element does not write", () => {
   it("opens Source for a property no editor takes", async () => {
     const element = show(await fixture("adding"));
     const { edits, opens } = events(element);
-    const theme = unset(element, "bare.value").find((row) => row.dataset["name"] === "theme")!;
-    theme.focus();
-    press(theme, "Enter");
+    add(element, "bare.value", "theme");
     assert.deepEqual(edits, []);
     assert.deepEqual(opens.map((open) => open.key), ["bare.value"]);
-    theme.dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true, composed: true }));
-    assert.equal(opens.length, 2);
+    assert.equal(unset(element, "bare.value").length, 0);
   });
 
   it("shows an unset property's card on its lead", async () => {
     const element = show(await fixture("adding"));
+    add(element, "latte.value", "note");
     const lead = unset(element, "latte.value")[0]!.querySelector<HTMLElement>(".sheet-name")!;
     assert.equal(lead.dataset["hover"], "latte.value.note");
   });
@@ -1171,10 +1287,7 @@ describe("choices", () => {
   it("shows an unset property's tools once its field opens", async () => {
     const element = show(await fixture("adding"));
     element.selection = "plain.value";
-    const size = rendered(element, "plain.value.size.value");
-    size.dispatchEvent(new window.MouseEvent("pointerover", { bubbles: true, composed: true }));
-    assert.equal(tools(element), null, "not under the pointer");
-    size.click();
+    add(element, "plain.value", "size");
     assert.ok(tools(element)?.classList.contains("with-choices"), "with its field");
   });
 
@@ -1189,17 +1302,16 @@ describe("choices", () => {
     assert.deepEqual(edits, [{ key: "base.value.size.value", edit: { kind: "setValue", value: { kind: "number", text: "12" } } }]);
   });
 
-  it("resets to the default from its row, and adds nothing from it on a dimmed row", async () => {
+  it("resets to the default from its row, and adds nothing from it on an unset property", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
     rendered(element, "big.value.size.value").click();
     press(field(element)!, "ArrowDown", { altKey: true });
     choices(element)[0]!.click();
     assert.deepEqual(edits, [{ key: "big.value.size", edit: { kind: "remove" } }]);
-    element.selection = "plain.value";
-    rendered(element, "plain.value.size.value").click();
+    add(element, "plain.value", "size");
     press(field(element)!, "ArrowDown", { altKey: true });
-    assert.ok(choices(element)[0]!.classList.contains("current"), "a dimmed row reads its default");
+    assert.ok(choices(element)[0]!.classList.contains("current"), "an unset property reads its default");
     choices(element)[0]!.click();
     assert.equal(edits.length, 1, "nothing to add");
     assert.equal(field(element), null);
@@ -1352,7 +1464,10 @@ describe("scrubbing", () => {
   it("scrubs an unset number from its default, adding it", async () => {
     const element = show(await fixture("adding"));
     const { edits } = events(element);
-    scrub(unset(element, "latte.value").find((row) => row.dataset["name"] === "shots")!.querySelector(".field-lead")!, [4, 5]);
+    add(element, "latte.value", "shots");
+    scrub(unset(element, "latte.value")[0]!.querySelector(".field-lead")!, [4, 5]);
+    assert.equal(field(element)!.textContent, "2");
+    press(field(element)!, "Enter");
     assert.deepEqual(edits, [{ key: "latte.value", edit: { kind: "addProperty", name: "shots", value: { kind: "number", text: "2" } } }]);
   });
 
@@ -1428,8 +1543,9 @@ describe("bindings and other elements", () => {
     const element = show(await fixture("bindings"));
     const { edits } = events(element);
     element.selection = "promo.value";
-    assert.deepEqual(unset(element, "promo.value").map(reads), ["Pumps 1"]);
-    rendered(element, "promo.value.pumps.value").click();
+    unsetMark(element, "promo.value")!.click();
+    assert.deepEqual(unsetRows(element).map(reads), ["Pumps 1"]);
+    unsetRows(element)[0]!.click();
     const open = field(element)!;
     open.textContent = "2";
     press(open, "Enter");
@@ -1634,12 +1750,9 @@ describe("selection as editors open, and gestures the reader moves on from", () 
   it("keeps an element selected when the field of a property it does not write opens", async () => {
     const element = show(await fixture("adding"));
     element.selection = "plain.value";
-    const listed = unset(element, "plain.value").length;
-    assert.ok(listed > 0);
-    rendered(element, "plain.value.size.value").click();
+    add(element, "plain.value", "size");
     assert.ok(field(element), "the field opens");
     assert.equal(element.selection, "plain.value", "the element stays selected");
-    assert.equal(unset(element, "plain.value").length, listed, "and its unset fields stay");
   });
 
   it("keeps a property selected when Enter opens its value, and Escape leaves it selected", async () => {

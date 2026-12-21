@@ -553,6 +553,13 @@ export interface UnwrittenProperty {
   readonly format: SourceValueFormat | undefined;
 }
 
+/** Those of `unwrittenProperties` the list of unset properties shows: all but its title, which has a field. */
+export function unsetProperties(index: TreeIndex, at: number): UnwrittenProperty[] {
+  const declaration = index.tree.nodes[at]?.declaration;
+  const title = declaration === undefined ? undefined : index.tree.declarations[declaration]?.visualizer?.title;
+  return unwrittenProperties(index, at).filter(({ property }) => property.name !== title);
+}
+
 /**
  * The properties the element at `at` declares and does not write, even under a property-list
  * condition, its content left out, in the order its visualizer lists them, else in declaration
