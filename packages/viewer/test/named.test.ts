@@ -446,6 +446,8 @@ const DRAWING = [
   "",
   "let red: g.Paint = <g.Paint.color color=#e11d48/>",
   "",
+  "let fade: g.Paint = <g.Paint.linearGradient />",
+  "",
   "let tinted() = <g.Circle cx=1 cy=1 r=1 fill=<g.Paint.color color={env.color.accent}/> />",
   ""
 ].join("\n");
@@ -486,6 +488,8 @@ describe("named values in graphics", () => {
     const named = button(element, "blue");
     assert.ok(named, "a typed let has the button");
     assert.ok(named.closest(".row-head") !== null, "inside the value's head, not past the row");
+    const fade = [...rendered(element, "fade.value").querySelector(":scope > .row-head")!.children].map((part) => part.className.split(" ")[0]);
+    assert.ok(fade.indexOf("named-anchor") < fade.indexOf("unset-mark") && fade.includes("named-anchor"), fade.join(" "));
     named.click();
     assert.equal(popover(element).querySelector("input")!.placeholder, "Named g.Paint values for blue");
   });

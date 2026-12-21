@@ -888,7 +888,8 @@ describe("what an element does not write", () => {
     const name = unsetRows(element)[3]!.dataset["name"]!;
     input.value = name;
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    assert.ok(unsetRows(element).filter((row) => !row.hidden).every((row) => row.dataset["search"]!.includes(name.toLowerCase())));
+    const left = unsetRows(element).filter((row) => !row.hidden).map((row) => row.dataset["name"]);
+    assert.ok(left.includes(name) && left.length < unsetRows(element).length, left.join(" "));
     press(input, "Escape");
     element.selection = "latte.value.size";
     press(body(element), "+", { shiftKey: true });
@@ -925,6 +926,50 @@ describe("what an element does not write", () => {
     size.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true, composed: true }));
     size.click();
     await settled();
+    assert.equal(unset(element, "latte.value").length, 0);
+  });
+
+  it("gives way to whatever else opens, however it was opened", async () => {
+    const element = show(await fixture("adding"));
+    const mark = unsetMark(element, "latte.value")!;
+    mark.click();
+    rendered(element, "card.value.mode.value").click();
+    assert.equal(mark.getAttribute("aria-expanded"), "false");
+    assert.equal(unsetRows(element).length, 0);
+    press(popover(element).querySelector("input")!, "Escape");
+    assert.ok(popover(element).hidden, "its keys are its own");
+    mark.click();
+    rendered(element, "card.value.mode").querySelector<HTMLElement>(".row-menu")!.click();
+    assert.ok(popover(element).hidden, "a menu closes it");
+    mark.click();
+    mark.click();
+    assert.ok(popover(element).hidden, "a second click with no press before it closes it");
+  });
+
+  it("drops the field of a refused property, and of any once the reading only reads", async () => {
+    const fixed = await fixture("adding");
+    const element = show(fixed);
+    add(element, "latte.value", "iced");
+    assert.equal(unset(element, "latte.value").length, 1);
+    element.tree = fixed.tree;
+    assert.equal(unset(element, "latte.value").length, 0, "the host's tree does not write it");
+    add(element, "latte.value", "iced");
+    element.editable = false;
+    assert.equal(unset(element, "latte.value").length, 0);
+  });
+
+  it("keeps the field being typed in across a tree and none between, and drops it as the element leaves the page", async () => {
+    const fixed = await fixture("adding");
+    const element = show(fixed);
+    add(element, "latte.value", "note");
+    field(element)!.textContent = "oat";
+    element.tree = undefined;
+    await settled();
+    element.tree = fixed.tree;
+    await settled();
+    assert.equal(field(element)?.textContent, "oat");
+    element.remove();
+    document.body.append(element);
     assert.equal(unset(element, "latte.value").length, 0);
   });
 

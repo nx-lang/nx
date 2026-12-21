@@ -504,6 +504,8 @@ export class NxViewerElement extends ElementBase {
   #unset: UnsetSession | undefined;
   /** The element whose list a press on its own mark just closed, which the click leaves closed. */
   #unsetClosedOnPress: string | undefined;
+  /** What the open menu is placed by. */
+  #menuAnchor: HTMLElement | undefined;
   /** Whether a pointer is down, when nothing may move from under it. */
   #pressing = false;
   /** A button kept where it was pressed while the field before it closed. */
@@ -651,7 +653,9 @@ export class NxViewerElement extends ElementBase {
   /** Cancels a popover when the pointer goes down anywhere outside it. */
   readonly #onDocumentPointerDown = (event: PointerEvent): void => {
     const session = this.#session;
-    this.#pressing = true;
+    // A press that opens the browser's menu may never say it ended.
+    this.#pressing = event.button === 0 && !event.ctrlKey;
+    this.#releaseButton();
     // A press on the lead of the open field's own property scrubs into the field, which stays open.
     const onLead =
       session?.field !== undefined &&
@@ -730,12 +734,20 @@ export class NxViewerElement extends ElementBase {
   readonly #onDocumentPointerEnd = (): void => {
     this.#pressing = false;
     this.#settleAddingSoon();
-    const held = this.#heldButton;
-    this.#heldButton = undefined;
-    if (held !== undefined) {
-      setTimeout(() => (held.style.translate = ""), 0);
-    }
+    setTimeout(() => {
+      if (!this.#pressing) {
+        this.#unsetClosedOnPress = undefined;
+        this.#releaseButton();
+      }
+    }, 0);
   };
+
+  #releaseButton(): void {
+    if (this.#heldButton !== undefined) {
+      this.#heldButton.style.translate = "";
+      this.#heldButton = undefined;
+    }
+  }
 
   constructor() {
     super();
@@ -1005,8 +1017,11 @@ export class NxViewerElement extends ElementBase {
     this.#settleLive();
     this.#closeUnset(false);
     this.#dropSession();
-    clearTimeout(this.#addingTimer);
     this.#pressing = false;
+    this.#unsetClosedOnPress = undefined;
+    this.#releaseButton();
+    clearTimeout(this.#addingTimer);
+    this.#settleAdding();
   }
 
   get detailsState(): NxDetailsState {
@@ -1177,6 +1192,10 @@ export class NxViewerElement extends ElementBase {
     this.#pending.clear();
     this.#removed.clear();
     this.#pendingNames.clear();
+    // A property whose edit the host took, or refused, is no longer being added.
+    if (tree !== undefined && !this.#addingHeld()) {
+      this.#adding = undefined;
+    }
     this.#render();
     if (!sameDetails(beforeDetails, this.#detailsState)) {
       this.#reportDetails();
@@ -1333,6 +1352,9 @@ export class NxViewerElement extends ElementBase {
     const next = editable === true;
     if (next !== this.#editable) {
       this.#editable = next;
+      if (!next) {
+        this.#adding = undefined;
+      }
       this.#render();
     }
   }
@@ -2059,6 +2081,7 @@ export class NxViewerElement extends ElementBase {
     // Only the selected row's pin is a stop for Tab, so the rows are not a long run of them.
     for (const pin of this.#body.querySelectorAll<HTMLElement>(".row-pin, .unset-mark")) {
       pin.tabIndex = -1;
+      pin.classList.remove("current");
     }
     queueMicrotask(() => this.#paintHighlights());
     const index = this.#index;
@@ -2092,6 +2115,7 @@ export class NxViewerElement extends ElementBase {
     for (const pin of row?.querySelectorAll<HTMLElement>(":scope > .row-head > :is(.row-pin, .unset-mark)") ?? []) {
       pin.tabIndex = 0;
     }
+    this.#unsetMarkOf(key)?.classList.add("current");
     // The menu mark of an item sharing its line stands apart from it, at the end of its row.
     for (const mark of this.#body.querySelectorAll<HTMLElement>(".row-menu.shared")) {
       if (mark.dataset["menuKey"] === key) {
@@ -2191,8 +2215,8 @@ export class NxViewerElement extends ElementBase {
       // its head, not past the row, which runs to the pane's edge.
       const head = drawn.matches(".row-element") ? drawn.querySelector<HTMLElement>(":scope > .row-head") : null;
       if (head !== null) {
-        const pin = head.querySelector(":scope > .row-pin");
-        head.insertBefore(anchor, pin);
+        const end = head.querySelector(":scope > :is(.unset-mark, .row-pin)");
+        head.insertBefore(anchor, end);
         continue;
       }
       // After the brace that closes a braced value, so the button follows all of it.
@@ -2453,6 +2477,7 @@ export class NxViewerElement extends ElementBase {
     if (target === undefined || span === undefined) {
       return;
     }
+    this.#closeUnset(false);
     if (this.#session !== undefined) {
       this.#cancel(this.#session, false);
     }
@@ -3063,7 +3088,6 @@ export class NxViewerElement extends ElementBase {
     }
     const row = span.closest(".dimmed-row");
     row?.classList.replace("dimmed-row", "added-row");
-    row?.querySelector(".more-default")?.remove();
   }
 
   /**
@@ -4566,7 +4590,8 @@ export class NxViewerElement extends ElementBase {
     const marks = new Map([...this.#body.querySelectorAll<HTMLElement>(".unset-mark")].map((mark) => [mark.dataset["unsetKey"]!, mark]));
     const nodes = index.tree.nodes;
     const value = nodes[at]!.role === "attribute" ? (index.children[at] ?? []).find((child) => nodes[child]!.role === "element") : undefined;
-    for (at = value ?? at; at !== undefined; at = nodes[at]!.parent) {
+    // An element drawn with no header of its own, as in a list, has no mark to answer for it.
+    for (at = value !== undefined && marks.has(nodes[value]!.key) ? value : at; at !== undefined; at = nodes[at]!.parent) {
       const mark = marks.get(nodes[at]!.key);
       if (mark !== undefined || nodes[at]!.role === "element") {
         return mark;
@@ -4603,6 +4628,9 @@ export class NxViewerElement extends ElementBase {
       row.id = `nx-viewer-unset-${position}`;
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", "false");
+      if (!this.#editable) {
+        row.setAttribute("aria-disabled", "true");
+      }
       row.dataset["name"] = property.name;
       const { label } = presentationOf(visualizer, property.name, isBooleanType(index.tree, property.type));
       const required = property.default === undefined && property.flags?.includes("optional") !== true && !/[?*]$/.test(property.type);
@@ -4636,14 +4664,17 @@ export class NxViewerElement extends ElementBase {
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-label", mark.getAttribute("aria-label")!);
     input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", "nx-viewer-unset");
     const heading = document.createElement("div");
     heading.className = "unset-heading";
+    heading.id = "nx-viewer-unset-heading";
     heading.textContent = this.#editable ? "More you can set" : "Not set";
     const list = document.createElement("div");
     list.className = "unset-list";
     list.id = "nx-viewer-unset";
     list.setAttribute("role", "listbox");
+    list.setAttribute("aria-labelledby", heading.id);
     list.append(...rows);
     this.#popover.className = `popover unset${rows.length <= MOST_UNSET_WITHOUT_FILTER ? " short" : ""}${this.#editable ? "" : " view-only"}`;
     this.#popover.replaceChildren(heading, input, list);
@@ -4667,7 +4698,7 @@ export class NxViewerElement extends ElementBase {
     session.active = row;
     for (const candidate of session.rows) {
       candidate.classList.toggle("active", candidate === row);
-      candidate.setAttribute("aria-selected", String(candidate === row));
+      candidate.setAttribute("aria-selected", String(this.#editable && candidate === row));
     }
     if (row === undefined) {
       session.input.removeAttribute("aria-activedescendant");
@@ -4771,6 +4802,24 @@ export class NxViewerElement extends ElementBase {
     return [...this.#body.querySelectorAll<HTMLElement>(".more[data-more-of]")].find((field) => `${field.dataset["moreOf"]}.${field.dataset["name"]}` === key);
   }
 
+  /** Whether the property being added is still being edited, or waits for the host's tree. */
+  #addingHeld(): boolean {
+    const adding = this.#adding;
+    if (adding === undefined) {
+      return false;
+    }
+    const key = `${adding.element}.${adding.name}`;
+    const valueKey = `${key}.value`;
+    return (
+      this.#session?.target.key === valueKey ||
+      this.#reopen?.key === valueKey ||
+      this.#live?.target.key === valueKey ||
+      this.#pending.has(valueKey) ||
+      this.#named?.place.key === key ||
+      this.#pendingNames.has(key)
+    );
+  }
+
   #settleAddingSoon(): void {
     if (this.#adding !== undefined) {
       clearTimeout(this.#addingTimer);
@@ -4790,17 +4839,11 @@ export class NxViewerElement extends ElementBase {
     if (adding === undefined || index === undefined || this.#pressing) {
       return;
     }
-    const key = `${adding.element}.${adding.name}`;
-    const valueKey = `${key}.value`;
-    if (
-      this.#session?.target.key === valueKey ||
-      this.#live?.target.key === valueKey ||
-      this.#pending.has(valueKey) ||
-      this.#named?.place.key === key ||
-      this.#pendingNames.has(key)
-    ) {
+    if (this.#addingHeld()) {
       return;
     }
+    const key = `${adding.element}.${adding.name}`;
+    const valueKey = `${key}.value`;
     this.#adding = undefined;
     const field = this.#dimmedFieldOf(key);
     if (field === undefined) {
@@ -4819,7 +4862,19 @@ export class NxViewerElement extends ElementBase {
     if (inspector?.querySelector(":scope > .inspector-fields > *") === null) {
       inspector.remove();
     }
+    // What is left can move: the insets are measured again, and what is open follows its anchor.
+    this.#fitTitles();
     this.#paintHighlights();
+    const anchor = this.#unset?.mark ?? this.#named?.anchor ?? this.#session?.span;
+    if (anchor !== undefined && !this.#popover.hidden) {
+      this.#placeCard(anchor, this.#popover);
+    }
+    if (this.#menuAnchor !== undefined && !this.#menu.hidden) {
+      this.#placeCard(this.#menuAnchor, this.#menu);
+    }
+    if (this.#session !== undefined && !this.#problem.hidden) {
+      this.#placeCard(this.#session.field === undefined ? this.#popover : this.#session.span, this.#problem);
+    }
   }
 
   // ---- A row's menu -------------------------------------------------------------------------
@@ -4835,6 +4890,7 @@ export class NxViewerElement extends ElementBase {
       this.#cancel(this.#session, false);
     }
     this.#closeCard();
+    this.#closeUnset(false);
     if (this.#selection !== key) {
       this.#select(key, true, false);
     }
@@ -4895,6 +4951,7 @@ export class NxViewerElement extends ElementBase {
     this.#menu.setAttribute("aria-label", `Actions for ${index.tree.nodes[at]!.name ?? "the row"}`);
     this.#menu.hidden = false;
     this.#menuKey = key;
+    this.#menuAnchor = anchor;
     this.#placeCard(anchor, this.#menu);
     items[0]!.focus({ preventScroll: true });
   }
@@ -5152,6 +5209,7 @@ export class NxViewerElement extends ElementBase {
     this.#closeMenu(false);
     this.#closeCard();
     this.#closeNamed(false);
+    this.#closeUnset(false);
     if (!place.adding && this.#selection !== key) {
       this.#select(key, true);
     }
@@ -5584,7 +5642,6 @@ export class NxViewerElement extends ElementBase {
           continue;
         }
         row.classList.replace("dimmed-row", "added-row");
-        row.querySelector(".more-default")?.remove();
         value.replaceChildren(...token(name, place));
         value.classList.remove("editable-value");
         value.classList.add("pending", "reference-token");
@@ -5778,7 +5835,12 @@ export class NxViewerElement extends ElementBase {
     if (mark !== null) {
       const closed = this.#unsetClosedOnPress === mark.dataset["unsetKey"];
       this.#unsetClosedOnPress = undefined;
-      if (!closed) {
+      if (closed) {
+        return;
+      }
+      if (this.#unset?.element === mark.dataset["unsetKey"]) {
+        this.#closeUnset(true);
+      } else {
         this.#openUnset(mark);
       }
       return;

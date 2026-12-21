@@ -696,6 +696,20 @@ describe("inspectors", () => {
     assert.equal(other.shadowRoot!.querySelector(".field")?.textContent, "2");
   });
 
+  it("shows the pin and the mark of the row a selected property is in, where Tab stops", async () => {
+    const element = show(await panel(), true);
+    const key = "panel.value.children[0]";
+    const other = "panel.value.children[1]";
+    element.selection = `${key}.title`;
+    assert.ok(mark(element, key).classList.contains("current"));
+    assert.equal(pin(element, key).tabIndex, 0, "a stop shows");
+    element.selection = other;
+    assert.ok(!mark(element, key).classList.contains("current"));
+    assert.ok(mark(element, other).classList.contains("current"));
+    element.selection = undefined;
+    assert.equal(element.shadowRoot!.querySelector(".unset-mark.current"), null);
+  });
+
   it("walks the rows with Up and Down from a focused pin", async () => {
     const element = show(await panel(), true);
     element.selection = "panel.value.children[0]";

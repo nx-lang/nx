@@ -170,7 +170,8 @@ export const styles = `
 .source .reference-token :is(.n, span:not(.swatch)), .source .reference-token {
   font-family: var(--nx-viewer-source-font-family, var(--mono));
 }
-/* A row's pin: shown under the pointer, while selected and always while pinned. */
+/* A row's pin: shown under the pointer, while the selection is in the row, when it is a stop for Tab,
+   and always while pinned. */
 .source .row-pin {
   margin-left: auto;
   align-self: center;
@@ -184,7 +185,7 @@ export const styles = `
   visibility: hidden;
 }
 .source .row-pin > svg { width: 13px; height: 13px; }
-.source .row-head:hover > .row-pin, .source .row-element.selected > .row-head > .row-pin,
+.source .row-head:hover > .row-pin, .source .row-pin[tabindex="0"],
 .source .row-element.pinned > .row-head > .row-pin, .source .row-pin:focus-visible { visibility: visible; }
 .source .row-pin:hover { color: var(--nx-viewer-foreground, CanvasText); }
 .source .row-pin[aria-pressed="true"] { color: var(--nx-viewer-pin-color, light-dark(#9a6700, #e3b341)); }
@@ -238,12 +239,8 @@ export const styles = `
 .source .nested-head > .unset-mark > span { background: var(--nx-viewer-card-background, light-dark(#ffffff, #202020)); }
 /* Only the innermost element under the pointer, or around the selection, shows its mark. */
 .source .row-head:hover > .unset-mark,
-.source .row-element.selected > .row-head > .unset-mark,
-.source .row-element:has(> .inspector .selected:not(.nested-field, .nested-field *)) > .row-head > .unset-mark,
 .source .nested-field:hover:not(:has(.nested-field:hover)) > .sheet-value > .nested-head > .unset-mark,
-.source .nested-field.selected > .sheet-value > .nested-head > .unset-mark,
-.source .nested-field:has(.selected):not(:has(.nested-field.selected, .nested-field .selected)) > .sheet-value > .nested-head > .unset-mark,
-.source .unset-mark:is(:focus-visible, [aria-expanded="true"]) { visibility: visible; }
+.source .unset-mark:is(.current, :focus-visible, [aria-expanded="true"]) { visibility: visible; }
 .source .unset-mark:is(:hover, [aria-expanded="true"]) { color: var(--nx-viewer-foreground, CanvasText); }
 .source .row-head > .unset-mark:is(:hover, [aria-expanded="true"]) > span { background: light-dark(#0000000f, #ffffff17); }
 .source .unset-mark:focus-visible { outline: 2px solid var(--blue-soft); outline-offset: 1px; }
@@ -289,13 +286,11 @@ export const styles = `
 .source .content-field > .sheet-value, .source .content-field > .sheet-value * { white-space: normal; }
 .source .field-lead.scrubbable { cursor: ew-resize; touch-action: pan-y; }
 /* A property the element does not write: an empty value with a dashed outline. */
-.source .inspector .sheet-row.prop-field.dimmed-row { opacity: 1; }
 .source .inspector .sheet-row.prop-field.dimmed-row > .sheet-value {
   background: none;
   border: 1px dashed var(--nx-viewer-unset-border, light-dark(#d0d7de, #484f58));
 }
 .source .inspector .dimmed-row > .sheet-value { color: var(--nx-viewer-quiet-color, light-dark(#8c959f, #858585)); }
-.source .inspector .dimmed-row .more-default { display: none; }
 /* A boolean as a checkbox beside its label, with no box around it. */
 .source .inspector .sheet-row.prop-field.boolean-field > .sheet-value { background: none; border-color: transparent; padding-left: 0; }
 .source .inspector .boolean-field .sheet-boolean,
@@ -401,7 +396,7 @@ export const styles = `
 .source .nested-field:not(.open) > .sheet-value > .nested-head > .unset-mark { top: 1px; }
 .source .nested-field > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { position: static; margin-left: 0; }
 /* As its count does, the menu of a value around the one under the pointer stays out of sight. */
-.source .nested-field:not(.selected):has(.nested-field:hover) > .sheet-value > .row-anchor > .row-menu { visibility: hidden; }
+.source .nested-field:not(.selected):has(.nested-field:hover) > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { visibility: hidden; }
 .source button.fold { border: 0; padding: 0; background: none; font: inherit; opacity: 1; flex-shrink: 0; }
 .source .sheet-head, .source .sheet-held, .source .sheet-note { grid-column: 1 / -1; }
 .source .sheet-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding-left: 2ch; }
@@ -888,16 +883,9 @@ export const styles = `
 }
 /* What an element does not write: an unset field in its inspector. */
 .source .more { font-weight: 400; }
-.source .dimmed-row { opacity: var(--nx-viewer-dimmed-opacity, 0.55); outline: none; }
-/* A row being set reads at full strength, its field as any other. */
-.source .dimmed-row:has(.field) { opacity: 1; }
-.source .dimmed-row:focus-visible, .source .added-row:focus-visible { opacity: 1; background: var(--nx-viewer-hover, light-dark(#0000000a, #ffffff0d)); border-radius: 3px; outline: none; }
+.source .dimmed-row { outline: none; }
+.source .dimmed-row:focus-visible, .source .added-row:focus-visible { background: var(--nx-viewer-hover, light-dark(#0000000a, #ffffff0d)); border-radius: 3px; outline: none; }
 .source .dimmed-row[hidden], .source .added-row[hidden] { display: none; }
-.source .more-default {
-  color: var(--nx-viewer-quiet-color, light-dark(#8c959f, #858585));
-  font-family: var(--nx-viewer-prose-font-family, inherit);
-  font-size: 0.85em;
-}
 /* An optional property with no default keeps a place for its value, as wide as a short entry, so the
    mark under the pointer and the field it opens are a size to click and type in; it reads the type
    the property takes, quieter. */

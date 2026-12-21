@@ -625,7 +625,6 @@ restyle it:
 | `--nx-viewer-field-selection`         | a light or dark blue, selected text in a field |
 | `--nx-viewer-invalid`                 | a light or dark red, the ring around an entry a field cannot take, and the border of the note saying why |
 | `--nx-viewer-quiet-color`             | a gray, for a placeholder, an element's `+N`, an unset property's default and a choice's value |
-| `--nx-viewer-dimmed-opacity`          | `0.55`, for the field of a property being added |
 
 ## Development
 

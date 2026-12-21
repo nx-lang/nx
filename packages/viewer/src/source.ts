@@ -12,7 +12,7 @@ import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
 import { readsOnItsLine, type FoldPlan } from "./folds.js";
 import { caseDescription, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
-import { unsetProperties } from "./edit.js";
+import { unsetCount } from "./edit.js";
 import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
@@ -1572,7 +1572,7 @@ export function renderSource(
    * and opens the list of them.
    */
   const unsetMark = (at: number): HTMLElement | undefined => {
-    const count = unsetProperties(index, at).length;
+    const count = unsetCount(index, at);
     if (count === 0) {
       return undefined;
     }
