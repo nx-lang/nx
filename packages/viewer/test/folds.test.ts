@@ -485,6 +485,41 @@ describe("a collapsed kind and the selection", () => {
     assert.equal(held(), true, "coming back by editing a value opens it again");
   });
 
+  it("opens the item that takes a deleted one's place, though the deleted one was closed by hand", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    element.selection = step(0);
+    chevron(element, step(0)).click();
+    press(element, "Delete");
+    const next = await read(survey(...THREE.slice(1), question("d", "Four")));
+    element.tree = undefined;
+    element.text = next.text;
+    element.tree = next.tree;
+    assert.equal(element.selection, step(0));
+    assert.deepEqual(openSteps(element), [0]);
+  });
+
+  it("opens a value of a collapsed kind by its title only while the selection is in it", async (t) => {
+    narrow(t, 60);
+    const source = [
+      'import "@nx/visualizer"',
+      "type Question = { title:string notes:string }",
+      "visualizer Question = <ElementVisualizer title=title collapsed=true />",
+      "type Page = { first:Question other:string }",
+      `let page = <Page first=<Question title="One" notes="${"Long note ".repeat(12)}" /> other="hi" />`,
+      ""
+    ].join("\n");
+    const element = show(await read(source));
+    const fired = folds(element);
+    drawn(element, "page.value.first.value").querySelector<HTMLElement>(".row-title")!.click();
+    assert.equal(element.selection, "page.value.first.value.title");
+    assert.equal(isOpen(element, "page.value.first.value"), true);
+    press(element, "Escape");
+    element.selection = "page.value.other";
+    assert.equal(isOpen(element, "page.value.first.value"), false);
+    assert.deepEqual(fired, []);
+  });
+
   it("folds nothing while no tree is shown", async (t) => {
     narrow(t, 60);
     const element = show(await read(survey(...THREE)));

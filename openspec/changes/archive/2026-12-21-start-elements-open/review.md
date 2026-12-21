@@ -87,7 +87,12 @@ row whose inspector is pinned, whose children also did not follow the selection.
 
 ### 🟡 Fixed - RF26 An item closed by hand opened again, or stayed closed, at the wrong times
 Selecting a property already shown in it opened it; editing a value elsewhere did not end its being closed. It now stays
-closed until the selection leaves it or goes to something it hides, and editing selects as a click does.
+closed until the selection leaves it or goes to something it hides, and editing selects as a click does. The item that takes
+a deleted one's place opens too, and clicking the title of a closed value opens it only while the selection is in it.
 
 ### ⚪ Not changed - RF27 A row that takes the selection as it folds shows its inspector only at the second click
 Folding a row over a selected child selects the row with its inspector closed. So it was before this change.
+
+### ⚪ Not changed - RF28 Two rare cases of a row of a collapsed kind that has children
+Selecting something hidden in its inspector, from Source, also opens the children the reader had closed. And Collapse all
+leaves such a row open when it is selected and nothing around it folds.

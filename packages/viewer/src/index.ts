@@ -1471,6 +1471,10 @@ export class NxViewerElement extends ElementBase {
         }
       }
     }
+    // With nothing selected, as after the selected item is deleted, no item is one closed by hand.
+    if (this.#selection === undefined && !this.#refreshingDetails) {
+      this.#closedWhileSelected = undefined;
+    }
     this.#body.append(this.#highlights);
     this.#paintHighlights();
     this.#turnChevron();
@@ -5490,8 +5494,8 @@ export class NxViewerElement extends ElementBase {
       // A token in a folded element value opens that value first, then its property's popover.
       const nested = target.closest?.(".row-title[data-field]") == null ? undefined : target.closest?.(".nested-head[data-key]");
       const nestedKey = nested === null || nested === undefined ? undefined : keyOf(nested as HTMLElement);
-      if (nestedKey !== undefined && this.#foldedNow().has(nestedKey)) {
-        this.#toggleFold(nestedKey, false);
+      if (nestedKey !== undefined) {
+        this.#openNested(nestedKey);
       }
       if (this.#offeredPlace(tokenPlace) !== undefined) {
         this.#openNamed(tokenPlace);
@@ -5606,6 +5610,20 @@ export class NxViewerElement extends ElementBase {
     }
   }
 
+  /** Opens the folded element value at `key`: one of a collapsed kind only while the selection is in it. */
+  #openNested(key: string): void {
+    if (this.#foldedNow().has(key) && this.#plan.collapsed.has(key) && this.#selection !== key) {
+      this.#select(key, true);
+    }
+    if (this.#foldedNow().has(key)) {
+      if (this.#plan.collapsed.has(key)) {
+        this.#toggleOpenWhileSelected(key);
+      } else {
+        this.#toggleFold(key, false);
+      }
+    }
+  }
+
   /**
    * Edits the property whose value `named` shows on a row or a folded element value: opens the
    * inspector it is in, then the property's value, or selects the property when it cannot be edited
@@ -5616,10 +5634,7 @@ export class NxViewerElement extends ElementBase {
     const nested = named.closest<HTMLElement>(".nested-head[data-key]");
     const row = named.closest<HTMLElement>(".row-element[data-key]");
     if (nested !== null) {
-      const key = keyOf(nested)!;
-      if (this.#foldedNow().has(key)) {
-        this.#toggleFold(key, false);
-      }
+      this.#openNested(keyOf(nested)!);
     } else if (row !== null) {
       const key = keyOf(row)!;
       if (this.#selection !== key) {
