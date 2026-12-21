@@ -4665,18 +4665,6 @@ export class NxViewerElement extends ElementBase {
         head.style.marginRight = `${right - end}px`;
       }
     });
-    // An inspector ends there too, however far in its element is, and so do the boxes in it.
-    const inspectors = [...this.#body.querySelectorAll<HTMLElement>(".row-element > .inspector")];
-    for (const inspector of inspectors) {
-      inspector.style.marginRight = "";
-    }
-    const edges = inspectors.map((inspector) => inspector.getBoundingClientRect());
-    inspectors.forEach((inspector, position) => {
-      const { left, right, width } = edges[position]!;
-      if (width > 0 && end > left) {
-        inspector.style.marginRight = `${right - end}px`;
-      }
-    });
     // An element value's buttons are placed from inside its border.
     const cells = [...this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")];
     const insides = cells.map((cell) => cell.getBoundingClientRect().right - (parseFloat(getComputedStyle(cell).borderRightWidth) || 0));

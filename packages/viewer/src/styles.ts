@@ -484,6 +484,9 @@ export const styles = `
    with it, the block's first and last lines framing them. */
 .source .sheet.row-element > .sheet-head.row-head { padding-left: 0; text-indent: 0; }
 .source .row-element > .sheet-held > .sheet-item.as-written { margin-left: calc(-1ch * var(--column, 0)); }
+/* A row in another is already set in by it, so it takes only the room the row around it has. */
+.source .row-element > .sheet-held > .sheet-item.as-written .row-element { width: calc(100% - var(--column, 0) * 1ch); }
+.source .row-element > .sheet-held > .sheet-item:not(.as-written) > .row-element { width: 100%; }
 /* An element on a line of its own wraps within itself, its later lines a step in from where it starts,
    wherever it sits; and so does one written as its tags on one line inside such an item, as the item's
    other lines wrap from the item's start. One written as its tags over several lines stays inline, its

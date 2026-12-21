@@ -341,9 +341,13 @@ try {
   const everyDepth = await ends();
   assert.ok(everyDepth.boxes.length > deep.rows / 2);
   checkEnds({ ...everyDepth, menus: everyDepth.menus.length > 0 ? everyDepth.menus : everyDepth.others }, "gradients, all open");
-  const straddling = await viewer.evaluate((element) => [...element.shadowRoot.querySelectorAll(".nested-field:not(.open) > .sheet-value > .row-anchor > .named-values")]
-    .filter((button) => button.getClientRects().length > 0 && button.getBoundingClientRect().right > button.closest(".sheet-value").getBoundingClientRect().right).length);
-  assert.equal(straddling, 0, "a value's named-values button stands inside its box");
+  // A folded element value's named-values button stands inside its box.
+  await page.getByRole("combobox").first().selectOption("graphics");
+  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("env.colorMode"));
+  await viewer.locator(".nested-field:not(.open) .named-values").first().waitFor({ state: "attached" });
+  const past = await viewer.evaluate((element) => [...element.shadowRoot.querySelectorAll(".nested-field:not(.open) > .sheet-value > .row-anchor > .named-values")]
+    .map((button) => button.getBoundingClientRect().right - button.closest(".sheet-value").getBoundingClientRect().right));
+  assert.ok(past.length > 0 && past.every((over) => over <= 0), `a value's named-values button stands inside its box: ${past}`);
 
   // Rows, and the if lines among them, keep a steady rhythm: each starts one source line below the last.
   await page.getByRole("combobox").first().selectOption("orders-dashboard");
