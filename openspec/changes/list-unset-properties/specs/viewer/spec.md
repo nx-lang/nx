@@ -111,7 +111,8 @@ value, to just past its end, a selected group's first line stronger than the res
 ### Requirement: A selected row has a menu
 When the host has set `editable`, a written row SHALL show a quiet `⋯` at the end of its first line, inside
 its highlight, in one column with every other row's however deep it is, while the pointer is over it or
-on the way to it along the highlight, and while it is selected; of rows inside one another, only the
+on the way to it along the highlight, and while it is selected; the boxes of an inspector's fields SHALL
+all end at one place before that column, at every depth; of rows inside one another, only the
 innermost under the pointer SHALL show its own. A value too long for its room SHALL wrap before that
 column, and what changes the value, as its choices and its named values, SHALL stay just past it. Opening it SHALL list Reset to default for a property with a
 default, followed, quieter, by the default as the reading draws it when it is a short literal, Remove

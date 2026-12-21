@@ -98,3 +98,6 @@ Starting one already clears it.
 ### 🟡 Fixed - RF34 A group widened by an open field stayed wide once the field was shorter again
 Found while verifying RF31, with two smaller points: the way to a menu reached into the next line, and a reading taken
 off the page was still held.
+
+### 🟡 Fixed - RF35 The boxes of nested fields ended short of those around them, so `⋯` stood in, on or past them
+Found by trying it. All end at one place, with the buttons in a column of their own past them.

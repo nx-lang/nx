@@ -4666,7 +4666,9 @@ export class NxViewerElement extends ElementBase {
       }
     });
     for (const cell of this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")) {
-      cell.style.setProperty("--value-end", `${Math.round(cell.getBoundingClientRect().right - end)}px`);
+      // Its buttons are placed from inside its border.
+      const inside = cell.getBoundingClientRect().right - (parseFloat(getComputedStyle(cell).borderRightWidth) || 0);
+      cell.style.setProperty("--value-end", `${inside - end}px`);
     }
     // So do the menus of written rows, and of items on lines of their own.
     const rows = [...this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]:not(.nested-field), .sheet-item:has(> .line-element > .item-menu.row-end)")];

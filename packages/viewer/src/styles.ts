@@ -311,7 +311,8 @@ export const styles = `
 .source .row-element > .sheet-held { padding-top: 0; }
 /* An element value: on its property's line, its icon, kind and the value it is named by, its fold
    left of the label, unfolding into a nested group of its fields under the label, a step in. */
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-bottom: 0; background: none; }
+/* Open, it takes no room on its right, so its fields' boxes end where those around them do. */
+.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-right: 0; padding-bottom: 0; border-right: 0; background: none; }
 .source .field-lead > .value-fold { margin-right: 0; }
 /* A case reads as a chosen value, its bare name, as a dropdown shows its choice; only a kind
    reads as a chip. On a property's row, the description its union's visualizer gives it follows it,
@@ -944,6 +945,9 @@ export const styles = `
 .body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value,
 .source .sheet-item:has(> .line-element > .item-menu.row-end) { padding-right: 2.5ch; }
 .body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 5.4ch; }
+/* An inspector's boxes end before that column, all at one place, so no button stands on a value. */
+.body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field.open) > .sheet-value { margin-right: 2.6ch; padding-right: 6px; }
+.body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 3ch; }
 .source .sheet-item:has(> .line-element > .item-menu.row-end) { position: relative; }
 .source .line-element > .item-menu.row-end { position: static; }
 /* A row narrower than its highlight stays under the pointer on the way to its menu, along its first

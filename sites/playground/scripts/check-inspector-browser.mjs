@@ -168,6 +168,9 @@ try {
       // The last button of rows that are no list's items, and of element values, stand in that column too,
       // as do the menus of written rows and of items on one line.
       others: [...element.shadowRoot.querySelectorAll(".row-head > :is(.row-pin, .unset-mark):last-child, .row-anchor > .row-menu, .item-menu.row-end > .row-menu")].filter((mark) => mark.getClientRects().length > 0).map(right),
+      // Fields' boxes end in one line, however deep the element value they are in.
+      boxes: [...element.shadowRoot.querySelectorAll(".sheet-row.prop-field:not(.field-below, .nested-field.open) > .sheet-value")].filter((box) => box.getClientRects().length > 0).map(right),
+      starts: Math.min(...[...element.shadowRoot.querySelectorAll(".row-anchor > .row-menu")].filter((mark) => mark.getClientRects().length > 0).map((mark) => mark.getBoundingClientRect().left)),
       // An open item's words, a line at a time, against where its menu starts.
       open: [...element.shadowRoot.querySelectorAll(".sheet:not(.folded, .row-element) > .sheet-head > .item-menu.at-end")].map((menu) =>
         Math.max(...[...menu.parentElement.children].filter((part) => part !== menu).flatMap((part) => [...part.getClientRects()].map((box) => box.right))) - menu.getBoundingClientRect().left),
@@ -189,7 +192,10 @@ try {
       assert.ok(Math.abs(end - found.menus[0]) < 1.5 && end <= found.edge, `${from}: a menu ends at ${end}, not ${found.menus[0]} inside ${found.edge}`);
     }
     for (const end of found.others) {
-      assert.ok(Math.abs(end - found.menus[0]) < 1.5, `${from}: a row's or a value's buttons end at ${end}, not ${found.menus[0]}`);
+      assert.ok(Math.abs(end - found.menus[0]) < 0.75, `${from}: a row's or a value's buttons end at ${end}, not ${found.menus[0]}`);
+    }
+    for (const end of found.boxes) {
+      assert.ok(Math.abs(end - found.boxes[0]) < 1.5 && end <= found.starts, `${from}: a field's box ends at ${end}, not ${found.boxes[0]} before the menus at ${found.starts}`);
     }
     assert.ok(found.open.every((over) => over < 0.5), `${from}: an open item's text wraps before its menu`);
     assert.ok(found.cut.every(({ over }) => over < 0.5), `${from}: an item's text ends before its menu`);
