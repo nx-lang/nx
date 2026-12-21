@@ -2,6 +2,51 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.14.0
+
+### TypeScript session
+- `@nx-lang/ir-runtime/session` runs a live session in TypeScript, without WebAssembly, writing the
+  same batches as the Rust session: `renderOnce` for a single build, and `startSession` with
+  dispatch, realized items, `reset`, `undoFlush` and `reload`. `@nx-lang/ir-runtime/session/metered`
+  counts operations by the site that ran them.
+- `mountSession` in `@nx-lang/web/session` renders a session straight into the DOM.
+- Hot reload in the Rust session too: a union case held where no declared type names its union now
+  counts as data, so an edit to the union no longer resets the component that holds it.
+
+### Runtime
+- **Breaking.** Upgrade the compiler and every runtime together: images whose templates carry the
+  compiler's new marks require `template-marks-v1`.
+- **Breaking.** A runaway loop fails naming `maxLiveNodes`, or the new `maxLiveItems` (4,000,000 by
+  default), instead of `maxFuel`. Both are checked at the peak within a call, so a flush that
+  replaces a lot of content can fail where it used to succeed. Building once is no longer bound by
+  `maxBatchCells`.
+- Stateless components keep no instance of their own in a session: they fold into what they place,
+  which makes rows written as components faster and smaller. Fuel counts change with it.
+- In the TypeScript runtime, evaluating is about 10 to 30% faster than in 0.13.0. Loading, preparing
+  and first linking a program are slower, since it now checks templates as the Rust runtime does.
+
+### Visualizer declarations
+- **Breaking.** `editor=segmented` is gone: remove it, since a visualizer with an error never applies.
+  Cases are picked from one list.
+- `<UnionVisualizer>` with a `<CaseVisualizer case=… description="…" />` per case gives a union's
+  cases short descriptions, shown after a value and in the list of cases.
+- `ElementVisualizer.label` names a kind where a property's type leaves it open, as `Focused` for
+  `FocusedStandaloneChatAppearance`.
+- `ElementVisualizer.collapsed` starts a kind that comes in long lists, such as a survey's questions,
+  as one line each, opened while selected.
+
+### Visual view (unstable)
+- **Breaking.** `--nx-viewer-more-color` is gone; the count of unset properties uses
+  `--nx-viewer-quiet-color`. `folded` now holds element values too, and each document needs a viewer
+  element of its own.
+- Elements start open, and short values as one line.
+- An element value reads on its property's line, with its kind in words only where the property's type
+  leaves it open. Union cases read as their names.
+- A quiet `+3` in an element's header lists the properties it does not set, with their defaults,
+  choices and docs, in place of the `Show 3 unset` line.
+- Every row's `⋯` menu stands in one column at the right, value boxes all end at one edge, and the
+  space between two rows belongs to the nearer one.
+
 ## 0.13.0
 
 ### Reactive sessions
