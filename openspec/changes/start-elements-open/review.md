@@ -82,4 +82,5 @@ Its selection carried over too, and could unfold the new example's supporting de
 tree and no selection.
 
 ### 🟡 Fixed - RF25 Something selected inside an item the reader had closed stayed hidden
-What was open is now worked out before the selection moves.
+What was open is now worked out before the selection moves. The reviewer checked this and found it still failed for a
+row whose inspector is pinned, whose children also did not follow the selection. Inspectors and children are now told apart.

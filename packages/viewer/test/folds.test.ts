@@ -427,6 +427,33 @@ describe("a collapsed kind and the selection", () => {
     assert.ok(drawn(element, `${step(0)}.notes`));
   });
 
+  it("opens and closes what a pinned row of a collapsed kind holds as the selection comes and goes", async () => {
+    const source = [
+      'import "@nx/visualizer"',
+      "type Option = { text:string }",
+      "type Question = { title:string content options:Option* }",
+      "visualizer Question = <ElementVisualizer title=title collapsed=true />",
+      "let show = true",
+      'let question = <Question title="One">',
+      '  if show { <Option text="A" /> }',
+      "</Question>",
+      ""
+    ].join("\n");
+    const element = show(await read(source));
+    const held = (): boolean => element.shadowRoot!.querySelector('[data-key="question.value.options[0]"]') !== null;
+    element.detailsState = { pinned: ["question.value"] };
+    assert.equal(held(), false);
+    element.selection = "question.value";
+    assert.equal(held(), true, "opens as it is selected");
+    element.selection = "Option";
+    assert.equal(held(), false, "closes as the selection leaves");
+    element.selection = "question.value";
+    chevron(element, "question.value").click();
+    assert.equal(held(), false, "its chevron closes it");
+    element.selection = "question.value.options[0]";
+    assert.equal(held(), true, "opens as something in it is selected");
+  });
+
   it("folds nothing while no tree is shown", async (t) => {
     narrow(t, 60);
     const element = show(await read(survey(...THREE)));

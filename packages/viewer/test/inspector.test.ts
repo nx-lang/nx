@@ -597,7 +597,8 @@ describe("inspectors", () => {
     element.tree = undefined;
     element.tree = value.tree;
     assert.deepEqual(element.detailsState.pinned, ["panel.value"]);
-    const other = await fixture("user");
+    const source = PANEL.replace("let panel =", "let renamed =");
+    const other = await treeOf([{ uri: "nx:///panel.nx", identity: "panel.nx", source }], { visualizers: { modules: [] } });
     element.text = other.text;
     element.tree = other.tree;
     assert.deepEqual(element.detailsState.pinned, []);

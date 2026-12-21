@@ -949,9 +949,15 @@ export class NxViewerElement extends ElementBase {
     return true;
   }
 
-  /** What is open where `selection` is selected: inspectors, and elements of a collapsed kind. */
+  /**
+   * What is open where `selection` is selected: inspectors, and elements of a collapsed kind. A row can
+   * be both, its inspector pinned and its children closed, so the two are told apart.
+   */
   #openKeys(selection: string | undefined): Set<string> {
-    return new Set([...this.#openDetailsKeys(selection), ...this.#openWhileSelected(selection)]);
+    return new Set([
+      ...[...this.#openDetailsKeys(selection)].map((key) => `inspector ${key}`),
+      ...this.#openWhileSelected(selection).map((key) => `element ${key}`)
+    ]);
   }
 
   /**
