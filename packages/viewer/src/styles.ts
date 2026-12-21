@@ -950,6 +950,12 @@ export const styles = `
 /* A folded group's header lines its parts up by their text; the mark's anchor has none, so it takes
    the line's top instead of standing on the text and making the line taller. */
 .source .sheet.folded > .sheet-head > .item-menu { align-self: flex-start; }
+/* At the end of an item's header it keeps its room, so the header's text ends before it. */
+.source .sheet-head:has(> .item-menu.at-end) { position: relative; }
+.source .sheet-head > .item-menu.at-end { position: absolute; right: 0; top: 0; width: 2ch; text-align: right; }
+.source .sheet.folded > .sheet-head > .item-menu.at-end, .source .row-element > .row-head > .item-menu.at-end { position: static; flex: none; margin-left: auto; }
+.source .row-element > .row-head > .row-pin ~ .item-menu.at-end { margin-left: 0; }
+.source .item-menu.at-end > .row-menu { position: static; margin-left: 0; }
 .source .sheet.selected > .sheet-head > .item-menu > .row-menu:not(.shared),
 .source .sheet-head:hover > .item-menu > .row-menu:not(.shared),
 .source .line-element.selected > .item-menu > .row-menu:not(.shared),

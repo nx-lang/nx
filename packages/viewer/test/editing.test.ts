@@ -1038,6 +1038,34 @@ describe("what an element does not write", () => {
 });
 
 describe("a row's menu", () => {
+  it("ends an item's own header, open or folded, and follows an item written on a shared line", async () => {
+    const source = [
+      "type Choice = { label:string }",
+      "type Question = { id:string content choices:Choice* }",
+      "type Flow = { content steps:Question* }",
+      "let flow = <Flow>",
+      '  <Question id="a">',
+      '    <Choice label="X" />',
+      '    <Choice label="Y" />',
+      "  </Question>",
+      '  <Question id="b">',
+      '    <Choice label="X" />',
+      '    <Choice label="Y" />',
+      "  </Question>",
+      "</Flow>",
+      "type Select = { choices:Choice* }",
+      'let pick = <Select choices={ <Choice label="X" /> <Choice label="Y" /> } />',
+      ""
+    ].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///flow.nx", identity: "flow.nx", source }], { visualizers: { modules: [] } }));
+    const menuOf = (key: string): Element => Array.from(root(element).querySelectorAll<HTMLElement>(".row-menu")).find((menu) => menu.dataset["menuKey"] === key)!.parentElement!;
+    const step = "flow.value.steps[0]";
+    assert.ok(menuOf(step).matches(".sheet-head > .item-menu.at-end:last-child"));
+    element.folded = [step];
+    assert.ok(menuOf(step).matches(".sheet-head > .item-menu.at-end:last-child"));
+    assert.ok(menuOf("pick.value.choices.value[0]").matches(".item-menu:not(.at-end)"));
+  });
+
   it("resets a property with a default, removes an optional one, and shows any row in Source", async (t) => {
     narrow(t, 30);
     const element = show(await fixture("adding"));

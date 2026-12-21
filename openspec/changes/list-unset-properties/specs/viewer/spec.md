@@ -1,5 +1,16 @@
 ## ADDED Requirements
 
+### Requirement: An item's menu ends its header line
+The menu mark of a list's item that has a header line of its own SHALL end that line inside the row's
+highlight, in the column the buttons of rows and element values end in, however deep the item is and
+whether it is open or folded. A line too long for its room SHALL be cut before the mark, whether or
+not the mark shows, so that nothing moves as it does.
+
+#### Scenario: A long question
+- **WHEN** a folded question's line is longer than the pane and the reader selects it
+- **THEN** its text SHALL be cut before its `⋯`, and the `⋯` SHALL stand inside the highlight, under
+  the `⋯` of the question above it
+
 ### Requirement: An element lists what it does not set
 An element, drawn as a row or as a property's value, that leaves out properties its type declares
 SHALL show their number, as `+3`, at the end of its header line, taking no line of its own and moving

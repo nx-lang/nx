@@ -159,6 +159,44 @@ try {
     return [drawingRow.querySelector(":scope > .row-head > .element-icon").getBoundingClientRect().left, keyword.getBoundingClientRect().left];
   });
   assert.ok(Math.abs(rootIcon - letStart) < 0.5, `Drawing's icon starts ${rootIcon - letStart}px from let`);
+  // However deep an item is and however long its line, its buttons end in one column inside the highlight.
+  const ends = () => viewer.evaluate((element) => {
+    const right = (node) => node.getBoundingClientRect().right;
+    return {
+      menus: [...element.shadowRoot.querySelectorAll(".item-menu.at-end > .row-menu")].map(right),
+      cut: [...element.shadowRoot.querySelectorAll(".sheet.folded > .sheet-head:has(> .item-menu.at-end) > .fold-title")].map((title) =>
+        ({ over: right(title) - title.parentElement.querySelector(".row-menu").getBoundingClientRect().left, end: right(title.parentElement.querySelector(".row-menu")), hidden: title.scrollWidth - title.clientWidth })),
+      edge: right(element.shadowRoot.querySelector(".body")) - 8,
+    };
+  });
+  const checkEnds = (found, from) => {
+    assert.ok(found.menus.length > 0, `${from} draws items with menus`);
+    for (const end of found.menus) {
+      assert.ok(Math.abs(end - found.menus[0]) < 1.5 && end <= found.edge, `${from}: a menu ends at ${end}, not ${found.menus[0]} inside ${found.edge}`);
+    }
+    assert.ok(found.cut.every(({ over }) => over < 0.5), `${from}: an item's text ends before its menu`);
+  };
+  checkEnds(await ends(), "graphics");
+  await page.getByRole("combobox").first().selectOption("visual-test-cases");
+  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("Fresh today"));
+  await viewer.locator(".row-element").first().waitFor();
+  checkEnds(await ends(), "visual-test-cases");
+  // A folded item's line, in a pane too narrow for it, is cut before its menu.
+  await page.getByRole("combobox").first().selectOption("settings-screen");
+  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("MemberRemoved"));
+  await viewer.locator(".item-menu.at-end").first().waitFor({ state: "attached" });
+  checkEnds(await ends(), "settings-screen");
+  await viewer.evaluate((element) => {
+    const member = element.shadowRoot.querySelector(".sheet:not(.row-element) > .sheet-head > .item-menu.at-end > .row-menu").dataset.menuKey;
+    element.folded = [...new Set([...element.folded, member])];
+    element.style.width = "240px";
+  });
+  await page.waitForTimeout(200);
+  const { cut, edge } = await ends();
+  assert.ok(cut.some(({ hidden }) => hidden > 0), "a folded item's text is cut");
+  assert.ok(cut.every(({ over, end }) => over < 0.5 && end <= edge), "and ends before its menu, inside the highlight");
+  await viewer.evaluate((element) => { element.style.width = ""; });
+
   // Rows, and the if lines among them, keep a steady rhythm: each starts one source line below the last.
   await page.getByRole("combobox").first().selectOption("orders-dashboard");
   await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("CustomerLine"));

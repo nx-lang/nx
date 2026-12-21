@@ -14,7 +14,7 @@ What a reader wants there is mostly to learn what can be configured, often to as
   opens its field in the inspector; a field left empty goes away.
 - The list opens, to read, where the reading is not editable.
 - An element value's `⋯` menu ends its line inside the row's highlight, beside the `+3`, in one column at
-  every depth.
+  every depth. So does the menu of a list's item, whose text is cut before it.
 - **BREAKING** for hosts that style it: `--nx-viewer-more-color` is gone; the mark uses
   `--nx-viewer-quiet-color`.
 

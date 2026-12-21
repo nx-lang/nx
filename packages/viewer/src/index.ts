@@ -2337,6 +2337,10 @@ export class NxViewerElement extends ElementBase {
         // The mark hangs past the line's end from a point that takes no room, so nothing moves.
         const anchor = this.ownerDocument.createElement("span");
         anchor.className = "item-menu";
+        // An item with a header of its own has its mark at the header's end, where its row's others are.
+        if (ownLine && line.matches(".sheet-head")) {
+          anchor.classList.add("at-end");
+        }
         anchor.append(mark);
         (end ?? line).append(anchor);
       }
@@ -4526,13 +4530,11 @@ export class NxViewerElement extends ElementBase {
   }
 
   /**
-   * Fades each row's value where its line cuts it, and sets each open inspector, an unfolded element
-   * value's included, in so its labels start under its element's kind, wherever the icon sits.
+   * Sets each open inspector, an unfolded element value's included, in so its labels start under its
+   * element's kind, wherever the icon sits; ends every row's buttons in one column; and fades each
+   * row's value where its line cuts it.
    */
   #fitTitles(): void {
-    for (const title of this.#body.querySelectorAll<HTMLElement>(".row-title")) {
-      title.classList.toggle("clipped", title.scrollWidth > title.clientWidth + 1);
-    }
     for (const inspector of this.#body.querySelectorAll<HTMLElement>(".row-element > .inspector")) {
       const row = inspector.parentElement!;
       const kind = row.querySelector<HTMLElement>(":scope > .row-head > .sheet-kind");
@@ -4544,11 +4546,6 @@ export class NxViewerElement extends ElementBase {
         inspector.style.setProperty("--inspector-inset", `${Math.round(inset)}px`);
       }
     }
-    // Each element value's buttons end where the rows' own do, a little inside the highlight's end.
-    const end = this.#body.getBoundingClientRect().right - HIGHLIGHT_INSET - VALUE_END;
-    for (const cell of this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")) {
-      cell.style.setProperty("--value-end", `${Math.round(cell.getBoundingClientRect().right - end)}px`);
-    }
     // An unfolded element value's fields start under its property's label, which is left of the
     // value column the value's head is in.
     for (const inspector of this.#body.querySelectorAll<HTMLElement>(".nested-head > .nested-inspector")) {
@@ -4559,6 +4556,30 @@ export class NxViewerElement extends ElementBase {
       }
       const inset = lead.getBoundingClientRect().left - head.getBoundingClientRect().left;
       inspector.style.setProperty("--inspector-inset", `${Math.round(inset)}px`);
+    }
+    // Each row's and element value's buttons end in one column, a little inside the highlight's end,
+    // however deep the insets above set them.
+    const end = this.#body.getBoundingClientRect().right - HIGHLIGHT_INSET - VALUE_END;
+    const heads = [...this.#body.querySelectorAll<HTMLElement>(".sheet-head:is(.row-head, :has(> .item-menu.at-end))")];
+    for (const head of heads) {
+      head.style.width = "";
+      head.style.marginRight = "";
+    }
+    // All are measured before any is set, since a header's width can change its neighbors'. Its margin
+    // gives back what its width adds, so the columns under it stay as wide as they were.
+    const boxes = heads.map((head) => head.getBoundingClientRect());
+    heads.forEach((head, position) => {
+      const { left, right, width } = boxes[position]!;
+      if (width > 0) {
+        head.style.width = `${end - left}px`;
+        head.style.marginRight = `${right - end}px`;
+      }
+    });
+    for (const cell of this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")) {
+      cell.style.setProperty("--value-end", `${Math.round(cell.getBoundingClientRect().right - end)}px`);
+    }
+    for (const title of this.#body.querySelectorAll<HTMLElement>(".row-title")) {
+      title.classList.toggle("clipped", title.scrollWidth > title.clientWidth + 1);
     }
   }
 
