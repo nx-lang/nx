@@ -9,6 +9,10 @@
 - **The menu's column is measured.** Element values nest with padding on their right, so a fixed offset
   steps in at each level.
 
+- **The room between rows is resolved by a hit test, not by taller rows.** Padding rows instead would make
+  their highlights touch. The viewer looks a few pixels up and down for the nearest line, and that line
+  shows its buttons as it does under the pointer.
+
 ## Risks
 
 - The mark is out of sight until the pointer or the selection is there. A touch reader selects the element

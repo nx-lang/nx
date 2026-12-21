@@ -14,7 +14,11 @@ What a reader wants there is mostly to learn what can be configured, often to as
   opens its field in the inspector; a field left empty goes away.
 - The list opens, to read, where the reading is not editable.
 - An element value's `⋯` menu ends its line inside the row's highlight, beside the `+3`, in one column at
-  every depth. So does the menu of a list's item, whose text is cut before it.
+  every depth. So do the menus of written rows and of a list's items, whose text ends
+  before it; what changes a value, as its choices, stays beside the value. Properties and items that
+  share a line keep theirs beside them.
+- The little room between two rows belongs to the nearer one, for the highlight, the buttons and a click,
+  so crossing from one to the next never lights up what holds them.
 - **BREAKING** for hosts that style it: `--nx-viewer-more-color` is gone; the mark uses
   `--nx-viewer-quiet-color`.
 

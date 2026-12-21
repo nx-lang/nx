@@ -165,11 +165,19 @@ try {
     const menuOf = (title) => title.parentElement.querySelector(":scope > .item-menu.at-end > .row-menu");
     return {
       menus: [...element.shadowRoot.querySelectorAll(".item-menu.at-end > .row-menu")].map(right),
-      // The last button of rows that are no list's items, and of element values, stand in that column too.
-      others: [...element.shadowRoot.querySelectorAll(".row-head > :is(.row-pin, .unset-mark):last-child, .nested-field > .sheet-value > .row-anchor > .row-menu")].map(right),
+      // The last button of rows that are no list's items, and of element values, stand in that column too,
+      // as do the menus of written rows and of items on one line.
+      others: [...element.shadowRoot.querySelectorAll(".row-head > :is(.row-pin, .unset-mark):last-child, .row-anchor > .row-menu, .item-menu.row-end > .row-menu")].filter((mark) => mark.getClientRects().length > 0).map(right),
       // An open item's words, a line at a time, against where its menu starts.
       open: [...element.shadowRoot.querySelectorAll(".sheet:not(.folded, .row-element) > .sheet-head > .item-menu.at-end")].map((menu) =>
         Math.max(...[...menu.parentElement.children].filter((part) => part !== menu).flatMap((part) => [...part.getClientRects()].map((box) => box.right))) - menu.getBoundingClientRect().left),
+      // Written rows' values, a line at a time, against where their menus start.
+      values: [...element.shadowRoot.querySelectorAll(".sheet-row:not(.nested-field) > .sheet-value > .row-anchor > .row-menu")].flatMap((menu) => {
+        const range = document.createRange();
+        range.selectNodeContents(menu.closest(".sheet-value"));
+        range.setEndBefore(menu.parentElement);
+        return [...range.getClientRects()].map((box) => box.right - menu.getBoundingClientRect().left);
+      }),
       cut: [...element.shadowRoot.querySelectorAll(".sheet.folded > .sheet-head:has(> .item-menu.at-end) > :is(.fold-title, .row-title)")].map((title) =>
         ({ over: right(title) - menuOf(title).getBoundingClientRect().left, row: title.matches(".row-title"), end: right(menuOf(title)), hidden: title.scrollWidth - title.clientWidth })),
       edge: right(element.shadowRoot.querySelector(".body")) - 8,
@@ -196,7 +204,36 @@ try {
   await page.getByRole("combobox").first().selectOption("settings-screen");
   await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("MemberRemoved"));
   await viewer.locator(".item-menu.at-end").first().waitFor({ state: "attached" });
-  checkEnds(await ends(), "settings-screen");
+  const wide = await ends();
+  checkEnds(wide, "settings-screen");
+  assert.ok(wide.values.length > 0 && wide.values.every((over) => over < 0.5), "values end before their menus");
+
+  // Straight down the reading, the highlight and the menu go from row to row, never to what holds them,
+  // and a click between two rows selects the one highlighted.
+  const lines = await viewer.evaluate((element) => {
+    const rows = [...element.shadowRoot.querySelectorAll('[data-key^="workspace.value."].prop-field')].slice(0, 5);
+    const boxes = rows.map((row) => row.getBoundingClientRect());
+    return { x: boxes[0].left + 60, top: boxes[0].top + 4, bottom: boxes[4].bottom - 4, first: boxes[0].bottom, second: boxes[1].top, keys: rows.map((row) => row.dataset.key), apart: boxes[1].top - boxes[0].bottom };
+  });
+  assert.ok(lines.apart > 0, "there is room between the fields");
+  const crossed = [];
+  for (let y = lines.top; y < lines.bottom; y += 0.5) {
+    await page.mouse.move(lines.x, y);
+    const shown = await viewer.evaluate((element) => {
+      const menus = [...element.shadowRoot.querySelectorAll(".source .row-menu")].filter((menu) => getComputedStyle(menu).visibility === "visible" && menu.getClientRects().length > 0);
+      return [element.shadowRoot.querySelector(".source .hovered")?.dataset.key, ...menus.map((menu) => menu.dataset.menuKey)].join();
+    });
+    if (shown !== crossed.at(-1)) { crossed.push(shown); }
+  }
+  assert.deepEqual(crossed, lines.keys.map((key) => `${key},${key}`), "each field is highlighted, with its menu, in turn");
+  // The first half of the room is the field's above it, and the second the one's below.
+  for (const [at, y] of [lines.first + lines.apart * 0.1, lines.second - lines.apart * 0.1].entries()) {
+    await page.mouse.move(lines.x, y);
+    assert.equal(await viewer.evaluate((element) => element.shadowRoot.querySelector(".source .hovered")?.dataset.key), lines.keys[at]);
+    await page.mouse.click(lines.x, y);
+    assert.equal(await viewer.evaluate((element) => element.selection), lines.keys[at], "a click between two fields selects the one highlighted");
+  }
+  await page.mouse.move(0, 0);
   const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await viewer.evaluate((element) => { element.style.width = "360px"; });
   await frames();

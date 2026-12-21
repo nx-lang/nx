@@ -1,11 +1,16 @@
 ## ADDED Requirements
 
 ### Requirement: An item's menu ends its header line
-The menu mark of a list's item drawn on a line of its own, with a header, SHALL end that header inside
+The menu mark of a list's item that has a header, wherever it is written, SHALL end that header inside
 the row's highlight, in the column the buttons of rows and element values end in, however deep the
 item is and whether it is open or folded. A folded item's line too long for its room SHALL be cut
 before the mark, and an open one's SHALL wrap before it, whether or not the mark shows, so that
 nothing moves as it does. The column SHALL follow the pane's width as it changes.
+
+#### Scenario: Rows of every kind
+- **WHEN** a flow's `presentation` field, one of its questions and one of a question's one-line choices
+  are selected in turn
+- **THEN** each `⋯` SHALL stand in the same column
 
 #### Scenario: A long question
 - **WHEN** a folded question's line is longer than the pane and the reader selects it
@@ -55,6 +60,95 @@ where it was aimed. Where the host has not set `editable`, the list SHALL only r
 - **THEN** the list SHALL stay open and nothing SHALL be added
 
 ## MODIFIED Requirements
+
+### Requirement: A selection is a unit of the reading
+A click SHALL select the unit it falls in: an element read as a group, by its header or the room
+beside its rows; a row of a group; an element read as a line; an element written as its tags that
+starts a line; or a block written as it is, such as an `if`. The little room between two lines SHALL
+belong to the nearer one, for a click and for the pointer, so a pointer that crosses it goes from one
+line's highlight and buttons to the next's and never to what holds them. When the host has set `editable`, a
+click on an editable value SHALL instead open its editor and leave the selection as it was. Outside every unit, a click SHALL select the
+smallest node under it, and a drag that selects text SHALL select nothing. Selecting SHALL fire
+`nx-select` with the node's key, role and range, and tell a screen reader what was selected. The host
+SHALL be able to select a node by key through `selection` without the event; a key the tree does not
+hold SHALL clear the selection. The up and down arrow keys SHALL select the previous and next unit, the
+left arrow the unit that holds the selected one, and the right arrow the first one it holds. A
+selection that is not itself a unit, such as a node the host selects inside a row, SHALL move from the
+unit that holds it, or, outside every unit, to the nearest unit after or before it. The
+selected unit and the one under the pointer SHALL be drawn as rows behind the text, from just before
+the unit's start to near the reading's right edge, or, for an element inside a line, as a property's
+value, to just past its end, a selected group's first line stronger than the rest of it, in colors a host sets through `--nx-viewer-selection`, `--nx-viewer-selection-inactive` and
+`--nx-viewer-hover`.
+
+#### Scenario: Selecting a line
+- **WHEN** a reader clicks a word of an element on one line that is not an editable value
+- **THEN** the element SHALL be selected and `nx-select` SHALL carry its key
+
+#### Scenario: Selecting from the host
+- **WHEN** the host sets `selection` to a node's key
+- **THEN** that node SHALL be selected and no `nx-select` SHALL fire
+
+#### Scenario: Walking the tree
+- **WHEN** a group is selected and the reader presses the right arrow, the down arrow and the left
+  arrow
+- **THEN** the selection SHALL move to the group's first item, to its second, and back to the group
+
+#### Scenario: Arrows from inside a row
+- **WHEN** the host selects the string `"z"` in a group's row `note` and the reader presses the left
+  arrow
+- **THEN** the selection SHALL move to the row `note`, and from `"z"` the down arrow SHALL select the
+  unit after that row
+
+#### Scenario: From an origin to a node
+- **WHEN** a value's origin names a byte range
+- **THEN** `nodeAtSpan` SHALL give the node with exactly that range, an element where several share it
+
+#### Scenario: Crossing from one question to the next
+- **WHEN** the pointer moves straight down a list of folded questions with a little room between them
+- **THEN** each question SHALL be highlighted in turn and the flow that holds them SHALL NOT be, and a
+  click in that room SHALL select the question highlighted
+
+### Requirement: A selected row has a menu
+When the host has set `editable`, a written row SHALL show a quiet `⋯` at the end of its first line, inside
+its highlight, in one column with every other row's however deep it is, while the pointer is over it or
+on the way to it along the highlight, and while it is selected; of rows inside one another, only the
+innermost under the pointer SHALL show its own. A value too long for its room SHALL wrap before that
+column, and what changes the value, as its choices and its named values, SHALL stay just past it. Opening it SHALL list Reset to default for a property with a
+default, followed, quieter, by the default as the reading draws it when it is a short literal, Remove
+for an optional one, and Show in Source for every row; Reset and Remove SHALL fire
+`nx-edit` removing the attribute, as Delete does, and Show in Source SHALL fire `nx-open` with the
+row's value. The menu SHALL open over the reading, move nothing, and close on Escape, a choice or a
+click elsewhere. Dimmed rows SHALL have no menu. A property written on a line SHALL have the same
+menu: a click on its name or its `=` SHALL select the property, drawn just around it, and while it
+is selected its `⋯` SHALL show right after it, taking room in the line, and Delete SHALL remove it as it removes a row.
+
+#### Scenario: Resetting from the menu
+- **WHEN** the reader opens the menu of the row `size=large` of a `Drink` whose `size` defaults to
+  `medium` and chooses Reset to default
+- **THEN** the item SHALL have read `Reset to default` and `medium`, and the element SHALL fire
+  `nx-edit` removing that attribute
+
+#### Scenario: Removing a property written on a line
+- **WHEN** a `Drink` reads on one line with the optional `color="#6f4e37"`, and the reader clicks
+  `color` and opens the `⋯` shown after it
+- **THEN** the menu SHALL list Remove and Show in Source, and Remove SHALL fire `nx-edit` removing
+  that attribute
+
+#### Scenario: Clicking a label selects
+- **WHEN** the reader clicks the label of `size=16` without dragging
+- **THEN** the property SHALL be selected and its field SHALL take focus, and Up SHALL make it `17`
+
+### Requirement: A selected item has a menu
+A selected item that moves or can be deleted SHALL show a quiet `⋯` at the end of its first line, in
+the column a written row has it, or, where it shares its line with others, right after it, whose menu lists Move up when the item moves and an item stands before it, Move
+down when it moves and one stands after it, Delete when it can be deleted, and Show in Source, which
+fires `nx-open` with the item's key; the first three SHALL fire the same `nx-edit` as Alt+Up, Alt+Down
+and Delete. The menu SHALL open from the context-menu key and Shift+F10 too, and look and close as a
+row's menu does.
+
+#### Scenario: The first item's menu
+- **WHEN** the reader opens the `⋯` menu of the first of three steps
+- **THEN** it SHALL list Move down, Delete and Show in Source, and no Move up
 
 ### Requirement: The inspector shows properties as labeled fields
 An inspector SHALL show, as a field, each property its element writes and its title property

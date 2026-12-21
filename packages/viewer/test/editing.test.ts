@@ -1038,7 +1038,7 @@ describe("what an element does not write", () => {
 });
 
 describe("a row's menu", () => {
-  it("ends an item's own header, open or folded, and follows an item on one line or among others", async () => {
+  it("ends an item's own header, open or folded, in braces too, and the line of an item on one", async () => {
     const source = [
       "type Choice = { label: string }",
       "type Question = { id: string content choices: Choice* }",
@@ -1064,8 +1064,8 @@ describe("a row's menu", () => {
     assert.ok(menuOf(step).matches(".sheet-head > .item-menu.at-end:last-child"));
     element.folded = [step];
     assert.ok(menuOf(step).matches(".sheet-head > .item-menu.at-end:last-child"));
-    assert.ok(menuOf("pick.value.choices.value[0]").matches(".line-element > .item-menu:not(.at-end)"));
-    assert.ok(menuOf("shared.value[0]").matches(".item-menu:not(.at-end)"), "a header among others keeps its menu past the line");
+    assert.ok(menuOf("pick.value.choices.value[0]").matches(".line-element > .item-menu.row-end"));
+    assert.ok(menuOf("shared.value[0]").matches(".sheet-head > .item-menu.at-end"), "a header in braces has its menu too");
   });
 
   it("ends an outlined item's header too, and lines every header's end up with the body's", async (t) => {

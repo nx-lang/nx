@@ -274,7 +274,7 @@ to show the document as the reader left it.
 
 ## Selection
 
-A click selects the unit it falls in: a group (by its header, or the room between its rows), a row, an
+A click selects the unit it falls in: a group (by its header, or the room beside its rows; the little room between two rows is the nearer one's), a row, an
 element on one line, or a block such as an `if`. With `editable` set, a click on a value opens its
 editor instead, and leaves the selection as it was. Outside every unit, as in a function's body, it
 selects the smallest node under the pointer. Selecting fires `nx-select`, whose `detail` is
@@ -417,7 +417,7 @@ backslash they stand for; a string drawn as code, between its own quotes, reads 
 On a selected row whose property has a default or is optional, Delete, or Cmd+Backspace (a Mac
 laptop's delete key), fires `nx-edit` with `{ kind: "remove" }` for the attribute, and the element it
 was on is selected. Backspace alone does not, since a reader who meant to change the text would
-press it. A written row shows a quiet `⋯` just past its value (and past its chevron) under the pointer and when selected; it opens a
+press it. A written row shows a quiet `⋯` at the end of its first line, in one column with every other row's, under the pointer and when selected; it opens a
 menu, as do the context menu key and Shift+F10, offering Reset to default for a property with a
 default (with the default, quieter, as `Reset to default  8`), Remove for an optional one, and Show in Source, which fires `nx-open` with the row's value.
 A property written on a line has the same menu: a click on its name selects it, and its `⋯` shows

@@ -185,7 +185,7 @@ export const styles = `
   visibility: hidden;
 }
 .source .row-pin > svg { width: 13px; height: 13px; }
-.source .row-head:hover > .row-pin, .source .row-pin[tabindex="0"],
+.source .row-head:hover > .row-pin, .source .row-element.hovered > .row-head > .row-pin, .source .row-pin[tabindex="0"],
 .source .row-element.pinned > .row-head > .row-pin, .source .row-pin:focus-visible { visibility: visible; }
 .source .row-pin:hover { color: var(--nx-viewer-foreground, CanvasText); }
 .source .row-pin[aria-pressed="true"] { color: var(--nx-viewer-pin-color, light-dark(#9a6700, #e3b341)); }
@@ -238,8 +238,8 @@ export const styles = `
 .source .nested-head:has(~ .row-anchor.with-named) > .unset-mark { right: calc(var(--value-end, 0px) + 5.4ch); }
 .source .nested-head > .unset-mark > span { background: var(--nx-viewer-card-background, light-dark(#ffffff, #202020)); }
 /* Only the innermost element under the pointer, or around the selection, shows its mark. */
-.source .row-head:hover > .unset-mark,
-.source .nested-field:hover:not(:has(.nested-field:hover)) > .sheet-value > .nested-head > .unset-mark,
+.source .row-head:hover > .unset-mark, .source .row-element.hovered > .row-head > .unset-mark,
+.source .nested-field:is(:hover, .hovered):not(:has(.nested-field:is(:hover, .hovered))) > .sheet-value > .nested-head > .unset-mark,
 .source .unset-mark:is(.current, :focus-visible, [aria-expanded="true"]) { visibility: visible; }
 .source .unset-mark:is(:hover, [aria-expanded="true"]) { color: var(--nx-viewer-foreground, CanvasText); }
 .source .row-head > .unset-mark:is(:hover, [aria-expanded="true"]) > span { background: light-dark(#0000000f, #ffffff17); }
@@ -396,7 +396,7 @@ export const styles = `
 .source .nested-field:not(.open) > .sheet-value > .nested-head > .unset-mark { top: 1px; }
 .source .nested-field > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { position: static; margin-left: 0; }
 /* As its count does, the menu of a value around the one under the pointer stays out of sight. */
-.source .nested-field:not(.selected):has(.nested-field:hover) > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { visibility: hidden; }
+.source .nested-field:not(.selected):has(.nested-field:is(:hover, .hovered)) > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { visibility: hidden; }
 .source button.fold { border: 0; padding: 0; background: none; font: inherit; opacity: 1; flex-shrink: 0; }
 .source .sheet-head, .source .sheet-held, .source .sheet-note { grid-column: 1 / -1; }
 .source .sheet-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding-left: 2ch; }
@@ -921,8 +921,8 @@ export const styles = `
 .source .more-value.prose-placeholder > .field:empty::before { font-family: var(--nx-viewer-prose-font-family, inherit); }
 /* An empty field still reads as one, with room for the caret. */
 .source .field:empty { display: inline-block; min-width: 1ch; min-height: 1lh; vertical-align: top; }
-/* A written row's menu: a quiet mark just past its value, or past the tools drawn there, under the
-   pointer and when selected, from a point that takes no room, so it moves nothing. */
+/* A written row's menu: a quiet mark at the end of the row's first line, inside its highlight, under
+   the pointer and when selected. The row keeps room for it, so it moves nothing. */
 .source .sheet-row[data-key] { position: relative; }
 .source .row-menu {
   position: absolute;
@@ -937,11 +937,31 @@ export const styles = `
   color: var(--nx-viewer-fold-color, light-dark(#8c959f, #7a7a7a));
   font-weight: 400;
 }
-.source .row-anchor { position: relative; display: inline-block; width: 0; height: 1lh; vertical-align: top; }
-.source .row-anchor > .row-menu { left: 0; }
-.source .sheet-row[data-key]:hover > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
+.source .row-anchor { display: inline-block; width: 0; height: 1lh; vertical-align: top; }
+.source .sheet-row:not(.nested-field) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
+.source .sheet-item > .line-element > .item-menu.row-end > .row-menu { left: auto; right: var(--row-end, 0px); top: 0; margin-left: 0; }
+.source .sheet-row.prop-field:not(.nested-field, .field-below) > .sheet-value > .row-anchor > .row-menu { top: 2px; }
+.body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value,
+.source .sheet-item:has(> .line-element > .item-menu.row-end) { padding-right: 2.5ch; }
+.body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 5.4ch; }
+.source .sheet-item:has(> .line-element > .item-menu.row-end) { position: relative; }
+.source .line-element > .item-menu.row-end { position: static; }
+/* A row narrower than its highlight stays under the pointer on the way to its menu. */
+.source .sheet-row[data-key]:not(.nested-field)::before,
+.source .sheet-item:has(> .line-element > .item-menu.row-end)::before {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 0;
+  bottom: 0;
+  width: max(0px, calc(-1 * var(--row-end, 0px)));
+}
+.source .sheet-row[data-key]:is(:hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
 .source .sheet-row.selected > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
+.source .sheet-item:is(:hover, :has(> .hovered)) > .line-element > .item-menu.row-end > .row-menu,
 .source .row-menu.shared.selected { visibility: visible; }
+/* The menu of a row around the one under the pointer stays out of sight. */
+.source .sheet-row:not(.selected):has(:is(.sheet-row[data-key], .sheet-item, .sheet-head):hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
 /* While an item that shares the row's line is selected, the row shows the item's mark alone. */
 .source .sheet-row:has(> .row-menu.shared.selected) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
 /* An inline property's mark follows it while it is selected, taking room in the line. */
@@ -970,6 +990,7 @@ export const styles = `
 .source .item-menu.at-end > .row-menu { position: static; margin-left: 0; }
 .source .sheet.selected > .sheet-head > .item-menu > .row-menu:not(.shared),
 .source .sheet-head:hover > .item-menu > .row-menu:not(.shared),
+.source .sheet.hovered > .sheet-head > .item-menu > .row-menu:not(.shared),
 .source .line-element.selected > .item-menu > .row-menu:not(.shared),
 .source .line-element:hover > .item-menu > .row-menu:not(.shared) { visibility: visible; }
 /* An item that moves is dragged by its icon and its name, which keep the usual pointer, as rows in
@@ -1164,11 +1185,12 @@ export const styles = `
   color: var(--nx-viewer-fold-color, light-dark(#8c959f, #7a7a7a));
 }
 .source .named-values > svg { width: 1em; height: 1em; }
-.source .row-anchor.with-named > .row-menu { left: 3ch; }
+/* A row's stands where its value ends; its menu is at the row's end. */
+.source .sheet-row:not(.nested-field) > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values { left: auto; top: auto; }
 .source .property-menu.with-named:has(> .row-menu.selected) { width: 5.6ch; }
 .source .property-menu.with-named > .row-menu { left: 3ch; }
 .source .named-anchor { position: relative; display: inline-block; width: 0; height: 1lh; vertical-align: top; }
-.source .sheet-row:hover > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values,
+.source .sheet-row:is(:hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values,
 .source .sheet-row.selected > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values,
 .source .sheet-row:has(> .sheet-value .editing) > .sheet-value > .row-anchor > .named-values,
 .source .sheet-row:focus-within > .sheet-value > .row-anchor > .named-values,

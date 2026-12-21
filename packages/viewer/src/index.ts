@@ -229,6 +229,13 @@ const UNITS = ".sheet-head, .sheet-row:not(.more), .line-element, .tag-line, .bl
 /** The units as they are drawn selected: a group stands for itself, not through its header. */
 const DRAWN_UNITS = ".sheet, .sheet-row:not(.more), .line-element, .tag-line, .block-line, .line-property";
 
+/** What holds lines without being one: a point on it is between lines, or beside them. */
+const LINE_HOLDERS =
+  ".sheet, .sheet-item, .sheet-held, .sheet-list, .sheet-below, .inspector, .inspector-fields, .sheet-row.field-below, .nested-field.open, .nested-field.open > .sheet-value";
+
+/** The most room between two lines, in pixels, that belongs to the lines and not to what holds them. */
+const LINE_GAP = 8;
+
 /** How far the pointer moves, in pixels, before a press on an item's handle becomes a drag. */
 const DRAG_SLOP = 4;
 
@@ -932,6 +939,10 @@ export class NxViewerElement extends ElementBase {
     this.#body.addEventListener("pointermove", (event) => {
       this.#pointerX = event.clientX;
       this.#pointerMoved(event);
+      // Between two lines the nearer one changes with no element entered.
+      if (this.#drag?.started !== true && (event.target as Element).matches(LINE_HOLDERS)) {
+        this.#setHoveredUnit(this.#unitUnder(event));
+      }
       if (!this.#onScrubMove(event)) {
         this.#onPointerMove(event);
       }
@@ -969,7 +980,7 @@ export class NxViewerElement extends ElementBase {
       } else if (at.x === event.clientX && at.y === event.clientY) {
         this.#cardStillAt = at;
       }
-      this.#setHoveredUnit(this.#unitOf(event.target as Element));
+      this.#setHoveredUnit(this.#unitUnder(event));
       // A held button is a press or a drag on its way: what it passes over opens no card.
       this.#point(event.buttons > 0 ? undefined : this.#hoverTargetOf(event.target));
     });
@@ -1663,6 +1674,30 @@ export class NxViewerElement extends ElementBase {
       .map(({ element }) => element.dataset["key"]!);
   }
 
+  /**
+   * The unit under the pointer: the one its target is in, or, in the little room between two lines,
+   * the nearer line's, so a pointer that crosses them goes from one to the next.
+   */
+  #unitUnder(event: MouseEvent): HTMLElement | undefined {
+    const target = event.target as Element;
+    const shadow = this.shadowRoot!;
+    // jsdom has no hit test.
+    if (target.matches?.(LINE_HOLDERS) && typeof shadow.elementFromPoint === "function") {
+      for (let away = 1; away <= LINE_GAP; away++) {
+        for (const y of [event.clientY - away, event.clientY + away]) {
+          const found = shadow.elementFromPoint(event.clientX, y);
+          if (found !== null && this.#body.contains(found) && !found.matches(LINE_HOLDERS)) {
+            const unit = this.#unitOf(found);
+            if (unit !== undefined) {
+              return unit;
+            }
+          }
+        }
+      }
+    }
+    return this.#unitOf(target);
+  }
+
   /** The unit `target` is in, or the group it falls in between rows, or nothing. */
   #unitOf(target: Element | null | undefined): HTMLElement | undefined {
     // The rows of an element's unwritten properties are the element's, wherever they are drawn.
@@ -1839,6 +1874,9 @@ export class NxViewerElement extends ElementBase {
 
   #setHoveredUnit(unit: HTMLElement | undefined): void {
     if (unit !== this.#hoveredUnit) {
+      // It shows its buttons as well as its highlight while the pointer is only beside it.
+      this.#hoveredUnit?.classList.remove("hovered");
+      unit?.classList.add("hovered");
       this.#hoveredUnit = unit;
       this.#paintHighlights();
     }
@@ -2190,8 +2228,8 @@ export class NxViewerElement extends ElementBase {
     for (const key of this.#removed) {
       this.#rendered.get(key)?.classList.add("pending");
     }
-    // Each written row has a menu of what can be done with it, opened from a quiet mark just past its
-    // value, as a property on a line has, from a point that takes no room.
+    // Each written row has a menu of what can be done with it, opened from a quiet mark at the end of
+    // its first line, inside its highlight, in one column with every other row's.
     for (const row of this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]")) {
       const mark = this.ownerDocument.createElement("span");
       mark.className = "row-menu";
@@ -2325,7 +2363,9 @@ export class NxViewerElement extends ElementBase {
       if (line === null) {
         continue;
       }
-      const ownLine = drawn.parentElement?.classList.contains("sheet-item") === true;
+      const listed = drawn.parentElement?.classList.contains("sheet-item") === true;
+      // A row has a header line of its own wherever it is written, as in a `let`'s braces.
+      const ownLine = listed || drawn.matches(".row-element");
       const mark = this.ownerDocument.createElement("span");
       mark.className = "row-menu";
       mark.textContent = "\u22EF";
@@ -2339,6 +2379,14 @@ export class NxViewerElement extends ElementBase {
       if (!ownLine) {
         mark.classList.add("shared");
       }
+      // One of several on a line has it right after it, as a property there has, so it says which it is of.
+      if (!ownLine && drawn.matches(".line-element")) {
+        const anchor = this.ownerDocument.createElement("span");
+        anchor.className = "property-menu";
+        anchor.append(mark);
+        drawn.after(anchor);
+        continue;
+      }
       if (end?.matches(".sheet-row") === true) {
         end.append(mark);
       } else {
@@ -2346,13 +2394,13 @@ export class NxViewerElement extends ElementBase {
         const anchor = this.ownerDocument.createElement("span");
         anchor.className = "item-menu";
         // An item with a header of its own has its mark at the header's end, where its row's others are.
-        if (ownLine && line.matches(".sheet-head")) {
-          anchor.classList.add("at-end");
+        if (ownLine) {
+          anchor.classList.add(line.matches(".sheet-head") ? "at-end" : "row-end");
         }
         anchor.append(mark);
         (end ?? line).append(anchor);
       }
-      if (moves && ownLine) {
+      if (moves && listed) {
         for (const part of line.querySelectorAll<HTMLElement>(":scope > .element-icon, :scope > .sheet-kind, :scope > .line-kind")) {
           part.classList.add("drag-handle");
           part.dataset["dragKey"] = key;
@@ -4069,21 +4117,21 @@ export class NxViewerElement extends ElementBase {
   }
 
   /**
-   * Moves a row's menu mark past the tools drawn over the gap after its value, where they would
-   * cover it, and every other mark back to just past its value.
+   * Moves a value's named-values button, or an inline property's menu, past the tools drawn over the
+   * gap after the value, where they would cover it, and every other one back to just past its value.
    */
   #fitRowMark(): void {
-    for (const anchor of this.#body.querySelectorAll<HTMLElement>(".row-anchor, .property-menu")) {
-      anchor.style.transform = "";
+    for (const mark of this.#body.querySelectorAll<HTMLElement>(".row-anchor > .named-values, .property-menu")) {
+      mark.style.transform = "";
     }
     if (!this.#tools.isConnected || this.#tools.classList.contains("in-line")) {
       return;
     }
-    // An inline property's mark follows the property; a row's, its value.
+    // An inline property's menu follows the property; a row's is at the row's end, clear of the tools.
     const after = this.#tools.closest(".line-property")?.nextElementSibling;
     const anchor = after?.matches(".property-menu") === true
       ? (after as HTMLElement)
-      : this.#tools.closest(".sheet-row")?.querySelector<HTMLElement>(":scope > :is(.sheet-value, .sheet-below) > .row-anchor");
+      : this.#tools.closest(".sheet-row")?.querySelector<HTMLElement>(":scope > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values");
     if (anchor === null || anchor === undefined) {
       return;
     }
@@ -4586,6 +4634,10 @@ export class NxViewerElement extends ElementBase {
     for (const cell of this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")) {
       cell.style.setProperty("--value-end", `${Math.round(cell.getBoundingClientRect().right - end)}px`);
     }
+    // So do the menus of written rows, and of items on lines of their own.
+    const rows = [...this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]:not(.nested-field), .sheet-item:has(> .line-element > .item-menu.row-end)")];
+    const rights = rows.map((row) => row.getBoundingClientRect().right);
+    rows.forEach((row, position) => row.style.setProperty("--row-end", `${Math.round(rights[position]! - end)}px`));
     for (const title of this.#body.querySelectorAll<HTMLElement>(".row-title")) {
       title.classList.toggle("clipped", title.scrollWidth > title.clientWidth + 1);
     }
@@ -6029,7 +6081,7 @@ export class NxViewerElement extends ElementBase {
     // An element value of a collapsed kind is chosen by its header, which opens it.
     const nested = target.closest?.(".nested-head[data-key], .nested-inspector") as HTMLElement | null | undefined;
     const collapsed = nested?.matches(".nested-head") === true && this.#plan.collapsed.has(keyOf(nested)!) ? nested : undefined;
-    const chosen = collapsed ?? this.#unitOf(target) ?? (target.closest?.("[data-key]") as HTMLElement | null | undefined);
+    const chosen = collapsed ?? this.#unitUnder(event) ?? (target.closest?.("[data-key]") as HTMLElement | null | undefined);
     if (chosen !== null && chosen !== undefined && this.#body.contains(chosen)) {
       // A click on the selected row closes its inspector, and the next opens it again.
       const key = keyOf(chosen);

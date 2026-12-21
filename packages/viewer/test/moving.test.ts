@@ -486,13 +486,12 @@ describe("moving and deleting in the reading", () => {
     assert.deepEqual(fired, [{ key: "pair.value.choices.value[0]", edit: { kind: "remove" } }]);
   });
 
-  it("hangs the menu mark of an item of a let's one-line sequence after the sequence", async () => {
+  it("ends the header of each item of a let's one-line sequence with its menu, and drags none", async () => {
     const element = show(await sourceOf(SOURCE));
-    const mark = [...root(element).querySelectorAll<HTMLElement>(".row-menu")].find((candidate) => candidate.dataset["menuKey"] === "xs.value[0]")!;
-    assert.ok(mark.classList.contains("shared"));
-    assert.equal(mark.parentElement!.parentElement, rendered(element, "xs.value"), "after the sequence");
-    for (let after = mark.parentElement!.nextElementSibling; after !== null; after = after.nextElementSibling) {
-      assert.ok(after.matches(".item-menu"), "past its last part, among the other items' marks");
+    for (const key of ["xs.value[0]", "xs.value[1]", "xs.value[2]"]) {
+      const mark = rendered(element, key).querySelector<HTMLElement>(":scope > .sheet-head > .item-menu.at-end > .row-menu");
+      assert.equal(mark?.dataset["menuKey"], key);
+      assert.equal(rendered(element, key).querySelector(":scope > .sheet-head > .drag-handle"), null);
     }
   });
 });
