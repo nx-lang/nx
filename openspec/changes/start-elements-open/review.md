@@ -58,3 +58,8 @@ folded. Clearing `tree` is now what starts another document.
 ### 🟡 Fixed - RF18 A selected element value had no highlight, and Left and Right did not fold it
 ### 🟡 Fixed - RF19 An item stayed open as a swatch, a named value or its row's own value opened for editing
 ### 🟢 Fixed - RF20 An `id` that is not a string counted as shown on the row
+
+## Third pass
+The reviewer confirmed all ten fixed, found the change ready to merge, and reported one more small problem.
+
+### 🟢 Fixed - RF21 Collapse all and Expand all with no tree reported the last document's folds

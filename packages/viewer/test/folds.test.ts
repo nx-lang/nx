@@ -392,4 +392,16 @@ describe("a collapsed kind and the selection", () => {
     element.selection = "Option";
     assert.equal(isOpen(element, "question.value"), false);
   });
+
+  it("folds nothing while no tree is shown", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    element.tree = undefined;
+    const before = element.folded;
+    const fired = folds(element);
+    element.collapseAll();
+    element.expandAll();
+    assert.deepEqual(fired, []);
+    assert.deepEqual(element.folded, before);
+  });
 });

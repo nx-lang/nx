@@ -1222,7 +1222,7 @@ export class NxViewerElement extends ElementBase {
 
   /** Folds everything that can fold. */
   collapseAll(): void {
-    if (!this.finishEditing()) {
+    if (this.#tree === undefined || !this.finishEditing()) {
       return;
     }
     // What can fold inside a folded unit is not drawn, so it is found with everything unfolded.
@@ -1233,7 +1233,7 @@ export class NxViewerElement extends ElementBase {
 
   /** Unfolds everything but the values whose line shows all they set. */
   expandAll(): void {
-    if (!this.finishEditing()) {
+    if (this.#tree === undefined || !this.finishEditing()) {
       return;
     }
     this.#closedWhileSelected = undefined;
