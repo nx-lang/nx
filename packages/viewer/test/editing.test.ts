@@ -1068,6 +1068,24 @@ describe("a row's menu", () => {
     assert.ok(menuOf("shared.value[0]").matches(".sheet-head > .item-menu.at-end"), "a header in braces has its menu too");
   });
 
+  it("follows an item that shares its line, as a property there, and ends the line of the item around it", async () => {
+    const source = [
+      "type Choice = { label: string }",
+      "type Question = { id: string choices: Choice* }",
+      "type Flow = { steps: Question* }",
+      'let flow = <Flow steps={ <Question id="a" choices={ <Choice label="X" /> <Choice label="Y" /> } /> <Question id="b" choices={ <Choice label="X" /> <Choice label="Y" /> } /> } />',
+      ""
+    ].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///flow.nx", identity: "flow.nx", source }], { visualizers: { modules: [] } }));
+    const step = "flow.value.steps.value[0]";
+    const choice = rendered(element, `${step}.choices.value[0]`);
+    const mark = choice.nextElementSibling!.querySelector<HTMLElement>(":scope > .row-menu.shared")!;
+    assert.equal(mark.dataset["menuKey"], `${step}.choices.value[0]`);
+    element.selection = `${step}.choices.value[0]`;
+    assert.ok(mark.classList.contains("selected"));
+    assert.equal(rendered(element, step).querySelector<HTMLElement>(":scope > .item-menu.row-end > .row-menu")?.dataset["menuKey"], step);
+  });
+
   it("ends an outlined item's header too, and lines every header's end up with the body's", async (t) => {
     // jsdom lays nothing out: the body ends at 700, a header at 500, and each starts where it says.
     const prototype = document.defaultView!.HTMLElement.prototype;
@@ -1075,7 +1093,7 @@ describe("a row's menu", () => {
     let headLeft = 40;
     let headRight = 500;
     prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const [left, right] = this.matches(".body") ? [0, 700] : this.matches(".sheet-head") ? [headLeft, headRight] : [0, 0];
+      const [left, right] = this.matches(".body") ? [0, 700] : this.matches(".sheet-head") ? [headLeft, headRight] : this.matches(".sheet-row") ? [40, 500] : [0, 0];
       return { left, right, width: right! - left!, x: left, y: 0, top: 0, bottom: 0, height: 0 } as DOMRect;
     };
     t.after(() => {
@@ -1104,6 +1122,7 @@ describe("a row's menu", () => {
     assert.equal(headOf(outlined).style.width, "648px", "to 12 pixels inside the body's end");
     assert.equal(headOf(outlined).style.marginRight, "-188px", "its margin gives back what its width adds");
     assert.equal(headOf(".row-head").style.width, "648px", "a row's ends there too");
+    assert.equal(headOf(".sheet-row[data-key]").style.getPropertyValue("--row-end"), "-188px", "a written row's menu stands that far past the row");
     const redraw = (): void => {
       element.tree = undefined;
       element.tree = tree;

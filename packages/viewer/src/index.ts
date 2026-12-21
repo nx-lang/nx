@@ -540,6 +540,9 @@ export class NxViewerElement extends ElementBase {
   #hoveredUnit: HTMLElement | undefined;
   /** The body's width the reading was last measured at, for what fits on a line. */
   #fitWidth = -1;
+  /** The width of each group drawn when the rows' buttons were last lined up, and what sees one change. */
+  readonly #groupWidths = new Map<HTMLElement, number>();
+  #groupsObserver: ResizeObserver | undefined;
   /** The body's width the rows' buttons were last lined up at. */
   #titlesWidth = -1;
   /** The measure waiting for the pane's width to settle. */
@@ -940,7 +943,7 @@ export class NxViewerElement extends ElementBase {
       this.#pointerX = event.clientX;
       this.#pointerMoved(event);
       // Between two lines the nearer one changes with no element entered.
-      if (this.#drag?.started !== true && (event.target as Element).matches(LINE_HOLDERS)) {
+      if (this.#drag?.started !== true && (event.target as Element).matches?.(LINE_HOLDERS) === true) {
         this.#setHoveredUnit(this.#unitUnder(event));
       }
       if (!this.#onScrubMove(event)) {
@@ -1680,22 +1683,48 @@ export class NxViewerElement extends ElementBase {
    */
   #unitUnder(event: MouseEvent): HTMLElement | undefined {
     const target = event.target as Element;
+    const { clientX, clientY } = event;
+    const on = this.#lineAt(target, clientY);
     const shadow = this.shadowRoot!;
     // jsdom has no hit test.
-    if (target.matches?.(LINE_HOLDERS) && typeof shadow.elementFromPoint === "function") {
-      for (let away = 1; away <= LINE_GAP; away++) {
-        for (const y of [event.clientY - away, event.clientY + away]) {
-          const found = shadow.elementFromPoint(event.clientX, y);
-          if (found !== null && this.#body.contains(found) && !found.matches(LINE_HOLDERS)) {
-            const unit = this.#unitOf(found);
-            if (unit !== undefined) {
-              return unit;
-            }
-          }
-        }
+    if (on !== undefined || target.matches?.(LINE_HOLDERS) !== true || typeof shadow.elementFromPoint !== "function") {
+      return on ?? this.#unitOf(target);
+    }
+    const lineNear = (y: number): HTMLElement | undefined => {
+      const found = shadow.elementFromPoint(clientX, y);
+      return found !== null && this.#body.contains(found) ? this.#lineAt(found, y) : undefined;
+    };
+    // A line is taller than the room, so these two find the lines on either side of it, or, in the
+    // empty room beside lines, that there are none, with no more to look for.
+    const above = lineNear(clientY - LINE_GAP);
+    const below = lineNear(clientY + LINE_GAP);
+    if (above === undefined || below === undefined || above === below) {
+      return above ?? below ?? this.#unitOf(target);
+    }
+    for (let away = 1; away < LINE_GAP; away++) {
+      const nearer = lineNear(clientY - away) ?? lineNear(clientY + away);
+      if (nearer !== undefined) {
+        return nearer;
       }
     }
-    return this.#unitOf(target);
+    return above;
+  }
+
+  /** The unit whose line `target` is on at `y`; nothing between lines or beside them. */
+  #lineAt(target: Element, y: number): HTMLElement | undefined {
+    if (target.matches?.(LINE_HOLDERS) !== true) {
+      return this.#unitOf(target);
+    }
+    // An item on one line has all of that line, past its text too, up to its menu.
+    const item = target.matches(".sheet-item") ? target.querySelector<HTMLElement>(":scope > .line-element") : null;
+    if (item !== null) {
+      return item;
+    }
+    // A field that holds lines has its label's line for its own.
+    const field = target.closest<HTMLElement>(".sheet-row.field-below, .nested-field.open");
+    const lead = field !== null && (target === field || target.parentElement === field) ? field.querySelector(":scope > .field-lead") : null;
+    const line = lead?.getBoundingClientRect();
+    return line !== undefined && y >= line.top && y <= line.bottom ? field! : undefined;
   }
 
   /** The unit `target` is in, or the group it falls in between rows, or nothing. */
@@ -1905,7 +1934,7 @@ export class NxViewerElement extends ElementBase {
       const first = from.matches(".block-line") ? from.getClientRects()[0] : undefined;
       // An element inside a line, as a property's value, or a property on a line, ends where it
       // does, unless it wraps, and is drawn tighter, so it stays clear of the text beside it.
-      const inline = from.matches(".line-element:not(.alone), .line-property") ? from.getClientRects() : undefined;
+      const inline = from.matches(".line-element:not(.alone), .line-property") && from.parentElement?.classList.contains("sheet-item") !== true ? from.getClientRects() : undefined;
       const onOneLine = inline !== undefined && inline.length > 0 && Array.from(inline).every((rect) => Math.abs(rect.top - inline[0]!.top) < 2);
       const tight = onOneLine ? from.getBoundingClientRect() : undefined;
       const pad = tight === undefined ? 4 : 1;
@@ -4638,6 +4667,21 @@ export class NxViewerElement extends ElementBase {
     const rows = [...this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]:not(.nested-field), .sheet-item:has(> .line-element > .item-menu.row-end)")];
     const rights = rows.map((row) => row.getBoundingClientRect().right);
     rows.forEach((row, position) => row.style.setProperty("--row-end", `${Math.round(rights[position]! - end)}px`));
+    // A group is as wide as its widest line, which an open field or a named value just chosen changes.
+    if (typeof ResizeObserver !== "undefined") {
+      this.#groupWidths.clear();
+      this.#groupsObserver ??= new ResizeObserver(() => {
+        if ([...this.#groupWidths].some(([group, width]) => group.isConnected && group.offsetWidth !== width)) {
+          this.#fitTitles();
+          this.#paintHighlights();
+        }
+      });
+      this.#groupsObserver.disconnect();
+      for (const group of this.#body.querySelectorAll<HTMLElement>(".sheet:not(.row-element)")) {
+        this.#groupWidths.set(group, group.offsetWidth);
+        this.#groupsObserver.observe(group);
+      }
+    }
     for (const title of this.#body.querySelectorAll<HTMLElement>(".row-title")) {
       title.classList.toggle("clipped", title.scrollWidth > title.clientWidth + 1);
     }

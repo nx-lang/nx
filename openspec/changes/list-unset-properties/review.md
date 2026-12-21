@@ -69,3 +69,28 @@ and the summary, then the name.
 
 ### 🟡 Fixed - RF23 The narrow-pane check passed with the menu outside the highlight
 It now checks every folded item's menu at 360 pixels, and a unit test covers the arithmetic.
+
+### 🔴 Fixed - RF24 Moving along a one-line item to its menu lit up a neighbor or what holds the list
+The item has its whole line, past its text too.
+
+### 🔴 Fixed - RF25 What keeps a narrow row under the pointer covered the lines under it, and showed read-only
+It is there only while the row is under the pointer, along its first line, where the reading is editable.
+
+### 🔴 Fixed - RF26 A one-line item's highlight ended at its text, with its menu outside
+
+### 🔴 Fixed - RF27 A row's menu went out of sight with the pointer on an element in its value
+Only a row or an item with a menu of its own puts it out of sight.
+
+### 🟡 Fixed - RF28 A field's own line gave its label's room to the rows around it
+
+### 🟡 Fixed - RF29 Looking for the nearest line took sixteen hit tests on each move
+It takes two, and more only between two lines.
+
+### 🟡 Fixed - RF30 Tests missed shared lines, the way to a menu, a list's groups and the empty room beside rows
+
+### 🟢 Fixed - RF31 The column went stale as an open field widened its group
+
+### 🟢 Fixed - RF32 The README still put the menu and the named values where they were
+
+### 🟢 Not a problem - RF33 A drag was said to leave the item it started on highlighted
+Starting one already clears it.

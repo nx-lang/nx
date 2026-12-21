@@ -216,25 +216,78 @@ try {
     return { x: boxes[0].left + 60, top: boxes[0].top + 4, bottom: boxes[4].bottom - 4, first: boxes[0].bottom, second: boxes[1].top, keys: rows.map((row) => row.dataset.key), apart: boxes[1].top - boxes[0].bottom };
   });
   assert.ok(lines.apart > 0, "there is room between the fields");
-  const crossed = [];
-  for (let y = lines.top; y < lines.bottom; y += 0.5) {
-    await page.mouse.move(lines.x, y);
-    const shown = await viewer.evaluate((element) => {
-      const menus = [...element.shadowRoot.querySelectorAll(".source .row-menu")].filter((menu) => getComputedStyle(menu).visibility === "visible" && menu.getClientRects().length > 0);
-      return [element.shadowRoot.querySelector(".source .hovered")?.dataset.key, ...menus.map((menu) => menu.dataset.menuKey)].join();
-    });
-    if (shown !== crossed.at(-1)) { crossed.push(shown); }
-  }
+  // What is highlighted, then the menus that show.
+  const shownNow = () => viewer.evaluate((element) => {
+    const menus = [...element.shadowRoot.querySelectorAll(".source .row-menu")].filter((menu) => getComputedStyle(menu).visibility === "visible" && menu.getClientRects().length > 0);
+    return [element.shadowRoot.querySelector(".source .hovered")?.dataset.key, ...menus.map((menu) => menu.dataset.menuKey)].join();
+  });
+  const crossing = async (points) => {
+    const crossed = [];
+    for (const [x, y] of points) {
+      await page.mouse.move(x, y);
+      const shown = await shownNow();
+      if (shown !== crossed.at(-1)) { crossed.push(shown); }
+    }
+    return crossed;
+  };
+  const steps = (from, to, by) => Array.from({ length: Math.floor((to - from) / by) }, (_, step) => from + step * by);
+  const crossed = await crossing(steps(lines.top, lines.bottom, 0.5).map((y) => [lines.x, y]));
   assert.deepEqual(crossed, lines.keys.map((key) => `${key},${key}`), "each field is highlighted, with its menu, in turn");
   // The first half of the room is the field's above it, and the second the one's below.
-  for (const [at, y] of [lines.first + lines.apart * 0.1, lines.second - lines.apart * 0.1].entries()) {
+  for (const [at, y] of [lines.first + lines.apart * 0.25, lines.second - lines.apart * 0.25].entries()) {
     await page.mouse.move(lines.x, y);
     assert.equal(await viewer.evaluate((element) => element.shadowRoot.querySelector(".source .hovered")?.dataset.key), lines.keys[at]);
     await page.mouse.click(lines.x, y);
     assert.equal(await viewer.evaluate((element) => element.selection), lines.keys[at], "a click between two fields selects the one highlighted");
   }
+
+  // Down a list with room around the group in it, and inside the property that holds the list, whose
+  // own menu stays out of sight.
+  await page.mouse.move(0, 0);
+  const members = await viewer.evaluate((element) => {
+    element.selection = undefined;
+    const of = (key) => [...element.shadowRoot.querySelectorAll("[data-key]")].find((node) => node.dataset.key === key);
+    const item = (at) => of(`workspace.value.members.value[${at}]`).getBoundingClientRect();
+    const menu = [...element.shadowRoot.querySelectorAll(".row-menu")].find((mark) => mark.dataset.menuKey === "workspace.value.members.value[3]").getBoundingClientRect();
+    const field = of("workspace.value.members.value[1].email").getBoundingClientRect();
+    return { x: item(0).left + 40, top: item(0).top + 4, bottom: item(3).top + 12, short: item(3), menu: menu.left + menu.width / 2, field };
+  });
+  const member = (at) => `workspace.value.members.value[${at}]`;
+  assert.deepEqual(
+    await crossing(steps(members.top, members.bottom, 0.5).map((y) => [members.x, y])),
+    [member(0), member(1), ...["name", "email", "role", "lastSeen", "twoFactor"].map((name) => `${member(1)}.${name}`), member(2), member(3)].map((key) => `${key},${key}`),
+    "each item, and each row of an open one, is highlighted in turn"
+  );
+  // Along a line, past its text, to its menu, near its top and its bottom, beside a longer line.
+  for (const y of [members.short.top + 3, members.short.bottom - 3]) {
+    assert.deepEqual(await crossing(steps(members.short.left + 20, members.menu, 4).map((x) => [x, y])), [`${member(3)},${member(3)}`], "the line stays highlighted up to its menu");
+  }
+  const along = (members.field.top + members.field.bottom) / 2;
+  assert.deepEqual(
+    await crossing(steps(members.field.left + 30, members.menu, 4).map((x) => [x, along])),
+    [`${member(1)}.email,${member(1)}.email`],
+    "and so does a row narrower than its highlight"
+  );
+  // From elsewhere, the empty room past a group is that of the property that holds it, not of the row there.
+  const beside = (members.field.right + members.menu) / 2;
+  await page.mouse.move(0, 0);
+  await page.mouse.move(beside, along);
+  assert.equal((await shownNow()).split(",")[0], "workspace.value.members");
+  await page.mouse.click(beside, along);
+  assert.equal(await viewer.evaluate((element) => element.selection), "workspace.value.members");
   await page.mouse.move(0, 0);
   const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // A field that widens its group as it is typed in keeps the group's menus in the column.
+  const groupWidth = () => row("workspace.value.members.value[1]").evaluate((group) => group.offsetWidth);
+  const narrower = await groupWidth();
+  await row("workspace.value.members.value[1].email.value").click();
+  await page.keyboard.type("a.much.longer.address.than.before.");
+  await frames();
+  assert.ok(await groupWidth() > narrower + 50, "the group widens");
+  checkEnds(await ends(), "settings-screen, typing");
+  await page.keyboard.press("Escape");
+  await frames();
+  checkEnds(await ends(), "settings-screen, typed");
   await viewer.evaluate((element) => { element.style.width = "360px"; });
   await frames();
   checkEnds(await ends(), "settings-screen, just narrowed");

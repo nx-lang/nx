@@ -946,14 +946,15 @@ export const styles = `
 .body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 5.4ch; }
 .source .sheet-item:has(> .line-element > .item-menu.row-end) { position: relative; }
 .source .line-element > .item-menu.row-end { position: static; }
-/* A row narrower than its highlight stays under the pointer on the way to its menu. */
-.source .sheet-row[data-key]:not(.nested-field)::before,
-.source .sheet-item:has(> .line-element > .item-menu.row-end)::before {
+/* A row narrower than its highlight stays under the pointer on the way to its menu, along its first
+   line. Only then: from elsewhere the room beside the rows is that of what holds them. */
+.body.editable .source .sheet-row[data-key]:not(.nested-field):hover::before,
+.source .sheet-item:has(> .line-element > .item-menu.row-end):hover::before {
   content: "";
   position: absolute;
   left: 100%;
   top: 0;
-  bottom: 0;
+  height: calc(1lh + 4px);
   width: max(0px, calc(-1 * var(--row-end, 0px)));
 }
 .source .sheet-row[data-key]:is(:hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
@@ -961,7 +962,7 @@ export const styles = `
 .source .sheet-item:is(:hover, :has(> .hovered)) > .line-element > .item-menu.row-end > .row-menu,
 .source .row-menu.shared.selected { visibility: visible; }
 /* The menu of a row around the one under the pointer stays out of sight. */
-.source .sheet-row:not(.selected):has(:is(.sheet-row[data-key], .sheet-item, .sheet-head):hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
+.source .sheet-row:not(.selected):has(:is(.sheet-row[data-key], .sheet-item, .sheet-head):hover, :is(.sheet-row[data-key], .sheet, .sheet-item > .line-element).hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
 /* While an item that shares the row's line is selected, the row shows the item's mark alone. */
 .source .sheet-row:has(> .row-menu.shared.selected) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
 /* An inline property's mark follows it while it is selected, taking room in the line. */
@@ -1167,7 +1168,7 @@ export const styles = `
 .source .value-tools.with-choices .choices-toggle { display: inline-block; position: relative; width: 12px; cursor: pointer; }
 .source .value-tools.open .choices-toggle::after { transform: rotate(180deg); }
 .body.scrubbing, .body.scrubbing * { cursor: ew-resize !important; user-select: none; }
-/* A property's named-values button: a quiet hexagon just past its value, before its menu, under the
+/* A property's named-values button: a quiet hexagon just past its value, before an inline one's menu, under the
    pointer, while selected or open, from a point that takes no room, so it moves nothing. */
 .source .named-values {
   position: absolute;

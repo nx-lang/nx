@@ -428,7 +428,7 @@ right after it while it is selected; Delete removes it as it removes a row.
 When the tree carries suggestions (ask for it with `sourceTree(uri, { visualizers: {}, suggestions:
 true })`), a property whose type has a `suggestionKey` offers the named values of that type: the
 environment's tokens first, then the enclosing component's own properties, this document's values
-and those of what it imports. A quiet hexagon past the value, before its `⋯`, shows under the
+and those of what it imports. A quiet hexagon just past the value (before the `⋯` of a property on a line) shows under the
 pointer, while the property is selected and while its field is open, on written and unset
 properties and after a typed `let`'s value; it is not a Tab stop. A click on it, Ctrl+Space, or
 Alt+Escape (Option+Esc on a Mac) opens the named-values popover: a search field over the values by
@@ -465,8 +465,9 @@ where it is unless moved past, and items it makes do not move.
   too; nothing happens at the ends. Delete, or Cmd+Backspace, deletes it with `{ kind: "remove" }`,
   without asking, since the host's undo takes it back, except the only item of a list whose type
   needs one or more (`Step+`).
-- **Menu.** A movable or deletable item shows a quiet `⋯` at the end of its first line under the
-  pointer and when selected; it opens a menu, as do the context menu key and Shift+F10, with Move up,
+- **Menu.** A movable or deletable item shows a quiet `⋯` at the end of its first line, in the column
+  every row's is in, under the pointer and when selected; one that shares its line with others shows
+  it right after it while selected. It opens a menu, as do the context menu key and Shift+F10, with Move up,
   Move down (each where the item has a neighbour that way), Delete and Show in Source, which fires
   `nx-open` with the item's key.
 

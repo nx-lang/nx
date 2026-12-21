@@ -290,7 +290,7 @@ describe("the reading", () => {
       }
     });
     const element = show(await fixture("groups"));
-    const resize = resized.at(-1)!;
+    const resize = (): void => resized.forEach((callback) => callback());
     const drawn = (): Element | null => root(element).querySelector(".source");
     const first = drawn();
     for (const step of [380, 360, 340]) {
