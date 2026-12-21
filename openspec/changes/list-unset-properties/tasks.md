@@ -10,4 +10,4 @@
 
 - [x] 2.1 Update the viewer README and the playground's notes.
 - [x] 2.2 Viewer and playground tests; the inspector, named-values and graphics browser checks.
-- [ ] 2.3 Independent review, its findings fixed and verified.
+- [x] 2.3 Independent review, its findings fixed and verified.

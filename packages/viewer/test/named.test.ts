@@ -349,6 +349,16 @@ describe("named values", () => {
     assert.equal(button(element, "tokened.body.radius"), undefined, "and its field goes");
   });
 
+  it("closes as the element leaves the page, with the field of the property being added", async () => {
+    const element = show(await card());
+    add(element, "root.body", "background");
+    assert.equal(popover(element).hidden, false);
+    element.remove();
+    document.body.append(element);
+    assert.equal(popover(element).hidden, true);
+    assert.equal(button(element, "root.body.background"), undefined, "nothing was chosen");
+  });
+
   it("keeps the selection when Escape closes a popover a click opened", async () => {
     const element = show(await card());
     rendered(element, "tokened.body.padding").querySelector<HTMLElement>(".reference-token")!.click();

@@ -742,6 +742,13 @@ export class NxViewerElement extends ElementBase {
     }, 0);
   };
 
+  /** A press a native control or another window ended says so only by the pointer moving with no button down. */
+  readonly #onDocumentPointerMove = (event: PointerEvent): void => {
+    if (this.#pressing && event.buttons === 0) {
+      this.#onDocumentPointerEnd();
+    }
+  };
+
   #releaseButton(): void {
     if (this.#heldButton !== undefined) {
       this.#heldButton.style.translate = "";
@@ -1003,6 +1010,8 @@ export class NxViewerElement extends ElementBase {
     this.ownerDocument.addEventListener("pointerdown", this.#onDocumentPointerDown, true);
     this.ownerDocument.addEventListener("pointerup", this.#onDocumentPointerEnd, true);
     this.ownerDocument.addEventListener("pointercancel", this.#onDocumentPointerEnd, true);
+    this.ownerDocument.addEventListener("pointermove", this.#onDocumentPointerMove, true);
+    this.ownerDocument.defaultView?.addEventListener("blur", this.#onDocumentPointerEnd);
   }
 
   disconnectedCallback(): void {
@@ -1011,11 +1020,15 @@ export class NxViewerElement extends ElementBase {
     this.ownerDocument.removeEventListener("pointerdown", this.#onDocumentPointerDown, true);
     this.ownerDocument.removeEventListener("pointerup", this.#onDocumentPointerEnd, true);
     this.ownerDocument.removeEventListener("pointercancel", this.#onDocumentPointerEnd, true);
+    this.ownerDocument.removeEventListener("pointermove", this.#onDocumentPointerMove, true);
+    this.ownerDocument.defaultView?.removeEventListener("blur", this.#onDocumentPointerEnd);
     this.#closeCard();
     // A value still going live is committed: the host has it as one change, and no timer outlives
     // the element.
     this.#settleLive();
     this.#closeUnset(false);
+    this.#closeNamed(false);
+    this.#closeMenu(false);
     this.#dropSession();
     this.#pressing = false;
     this.#unsetClosedOnPress = undefined;
@@ -2478,6 +2491,7 @@ export class NxViewerElement extends ElementBase {
       return;
     }
     this.#closeUnset(false);
+    this.#closeNamed(false);
     if (this.#session !== undefined) {
       this.#cancel(this.#session, false);
     }
@@ -4891,6 +4905,7 @@ export class NxViewerElement extends ElementBase {
     }
     this.#closeCard();
     this.#closeUnset(false);
+    this.#closeNamed(false);
     if (this.#selection !== key) {
       this.#select(key, true, false);
     }
@@ -4980,6 +4995,7 @@ export class NxViewerElement extends ElementBase {
       return;
     }
     this.#menuKey = undefined;
+    this.#menuAnchor = undefined;
     this.#menu.hidden = true;
     this.#menu.replaceChildren();
     if (refocus) {
