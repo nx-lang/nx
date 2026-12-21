@@ -612,7 +612,7 @@ export const styles = `
 .source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.id-value, .fold-summary) { flex-shrink: 100000; }
 .source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > .fold-title { flex-shrink: 10000000000; }
 /* Until it has its menu, a folded item keeps the menu's room, so what fits on its line is measured with it. */
-.source .sheet-item > .sheet.folded:not(.row-element) > .sheet-head:not(:has(> .item-menu)) { padding-right: 2ch; }
+.body.editable .source .sheet-item > .sheet.folded:not(.row-element) > .sheet-head:not(:has(> .item-menu))::after { content: ""; flex: none; width: 2ch; height: 1px; }
 .source .sheet.folded > .sheet-head > .fold-title,
 .source .fold-title {
   flex: 0 1 auto;
