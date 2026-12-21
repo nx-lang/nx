@@ -25,7 +25,7 @@ A click on it selects the element, not its property.
 The reading is drawn again when the edited value's selection closes an item.
 
 ### 🔴 Fixed - RF7 A tree after folds the host set was folded further
-A tree set after `tree` was cleared folds exactly what `folded` holds. A moved item's folds no longer look new. Not changed: keys absent from a tree stay in `folded`, so a
+A tree that follows folds the host changed while no tree was shown folds exactly those. A moved item's folds no longer look new. Not changed: keys absent from a tree stay in `folded`, so a
 syntax error for a moment loses no fold.
 
 ### 🟡 Fixed - RF8 Closing the selected item by its chevron fired `nx-fold`
@@ -52,7 +52,7 @@ are fixed. Those that belong to a finding above are described there.
 
 ### 🔴 Fixed - RF16 The first fix for RF7 went wrong both ways
 Folds equal to the last ones were not seen as set, and folds set on a tree already drawn kept later elements from starting
-folded. Clearing `tree` is now what starts another document.
+folded. The second fix, for which clearing `tree` started another document, was wrong too (RF22).
 
 ### 🟡 Fixed - RF17 Opening one item reopened the selected item the reader had closed
 ### 🟡 Fixed - RF18 A selected element value had no highlight, and Left and Right did not fold it
@@ -63,3 +63,8 @@ folded. Clearing `tree` is now what starts another document.
 The reviewer confirmed all ten fixed, found the change ready to merge, and reported one more small problem.
 
 ### 🟢 Fixed - RF21 Collapse all and Expand all with no tree reported the last document's folds
+
+## After the review
+### 🔴 Fixed - RF22 An added question started open in ReachMe and the playground
+Found while checking the hosts, not by the reviewer. Both clear `tree` for every update, so each edit counted as another
+document. Now only folds that differ from the last ones, set while no tree is shown, do. A test updates as they do.

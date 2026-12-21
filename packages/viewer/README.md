@@ -260,8 +260,9 @@ fold and fires no `nx-fold`. Its chevron opens it without selecting it, and it t
 its chevron closes it, so two can be compared; one read as a row has a pin for this, and its chevron
 folds what it holds. A click on the selected one's header closes and reopens
 it. Once the reader has folded anything, an element a newer tree adds starts as above, firing
-`nx-fold`. To show another document, set `tree` to `undefined` first; the next tree then folds exactly
-what `folded` holds.
+`nx-fold`. A host that hands back the folds the viewer last reported is showing an edit. Folds that
+differ, set while `tree` is `undefined`, belong to another document, and the next tree folds exactly
+those; where the two may be equal, set `folded` to `undefined` first.
 
 A chevron hangs left of each unit that folds. It shows while the pointer is over the reading, and
 always on what is folded. A click folds or unfolds; an Alt+click does the same to everything inside.

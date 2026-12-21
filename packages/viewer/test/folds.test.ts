@@ -158,11 +158,33 @@ describe("what starts folded", () => {
     assert.ok(fired.at(-1)!.includes(step(2)));
   });
 
+  it("does so for a host that clears the tree and hands the folds back for each update", async (t) => {
+    narrow(t, 60);
+    const update = (next: Fixture): void => {
+      element.tree = undefined;
+      element.text = next.text;
+      element.folded = folded;
+      element.tree = next.tree;
+    };
+    let folded: readonly string[] | undefined;
+    const element = show(await read(survey(...THREE)));
+    element.addEventListener(NX_FOLD_EVENT, (event) => (folded = (event as CustomEvent<NxFoldDetail>).detail.folded));
+    element.selection = step(0);
+    chevron(element, step(0)).click();
+    update(await read(survey(...THREE).replace("One", "First")));
+    assert.deepEqual(openSteps(element), [], "the selected item stays closed through an edit");
+    chevron(element, step(1)).click();
+    update(await read(survey(...THREE, THREE[0]!.replace("One", "Four"))));
+    assert.deepEqual(openSteps(element), [1], "the added item starts closed");
+    assert.ok(folded!.includes(step(3)));
+  });
+
   it("folds exactly what the host sets for a document it shows again", async () => {
     const element = show(await read(survey(...THREE)));
     const other = await read(["type Size = { a:int }", "type Box = { x:Size }", "let box = <Box x=<Size a=1 /> />", ""].join("\n"));
-    element.folded = [];
     const fired = folds(element);
+    element.collapseAll();
+    fired.length = 0;
     element.tree = undefined;
     element.folded = [];
     element.text = other.text;

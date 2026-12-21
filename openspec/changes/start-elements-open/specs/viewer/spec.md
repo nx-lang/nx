@@ -15,11 +15,15 @@ another element's content, which SHALL start as one line unless its visualizer s
 
 ### Requirement: An added element starts as its kind does
 Once the reader has folded anything, an element a newer tree adds SHALL start by the same rules, the viewer
-firing `nx-fold`; a tree set after `tree` was cleared SHALL fold exactly what `folded` holds.
+firing `nx-fold`; a tree that follows folds the host changed while no tree was shown SHALL fold exactly those.
 
 #### Scenario: A new question
 - **WHEN** the reader has opened every question and a newer tree adds one of a collapsed kind
 - **THEN** the new question SHALL be folded and the others open
+
+#### Scenario: A host that clears the tree for each update
+- **WHEN** a host clears `tree`, hands back the folds last reported, and sets a tree with a question added
+- **THEN** the new question SHALL be folded
 
 ### Requirement: A value whose line shows all it sets starts folded
 An element value in an inspector SHALL start folded when it sets nothing, or when its line reads all it
