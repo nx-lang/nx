@@ -324,14 +324,15 @@ try {
   assert.ok(items.every(({ end }) => end <= edge), "and its menu stays inside the highlight");
   await viewer.evaluate((element) => { element.style.width = ""; });
 
+  const openAll = () => viewer.evaluate((element) => {
+    element.folded = [];
+    element.detailsState = { pinned: element.tree.nodes.filter((node) => node.role === "element").map((node) => node.key) };
+  });
   // Fields' boxes end at one place in an element inside another, and in an element value inside an element value.
   await page.getByRole("combobox").first().selectOption("gradients");
   await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("Star"));
   await viewer.locator(".row-element").first().waitFor();
-  await viewer.evaluate((element) => {
-    element.folded = [];
-    element.detailsState = { pinned: element.tree.nodes.filter((node) => node.role === "element").map((node) => node.key) };
-  });
+  await openAll();
   await frames();
   const deep = await viewer.evaluate((element) => ({
     rows: element.shadowRoot.querySelectorAll(".row-element .row-element > .inspector .prop-field").length,
@@ -366,6 +367,12 @@ try {
   for (let index = 2; index < tops.all.length; index++) {
     assert.ok(Math.abs(tops.all[index] - tops.all[index - 1] - tops.line) < 0.5, `line ${index} is ${tops.all[index] - tops.all[index - 1]}px below the last`);
   }
+  // And their boxes end where those around them do.
+  await openAll();
+  await frames();
+  assert.ok(await viewer.evaluate((element) => element.shadowRoot.querySelectorAll(".row-element .as-written .row-element > .inspector .prop-field").length) > 0, "fields stand open inside an if");
+  const written = await ends();
+  checkEnds({ ...written, menus: written.menus.length > 0 ? written.menus : written.others }, "orders-dashboard, all open");
 
   // Another example opens as its own document: its viewer never shows the last one's tree, and takes
   // none of its selection or folds.

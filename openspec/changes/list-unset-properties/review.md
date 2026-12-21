@@ -103,12 +103,14 @@ off the page was still held.
 Found by trying it. All end at one place, with the buttons in a column of their own past them.
 
 ### 🔴 Fixed - RF36 Boxes in an element inside another still ended short of those around them
-A row in another took its indentation off its width twice. It now takes the room the row around it has.
+A row in another took its indentation off its width twice. It now runs to where the outer one ends, measured from where
+it starts, so rows in a match's arms, an `if` on one line and text line up too.
 
 ### 🟡 Fixed - RF37 A folded element value's named-values button stood across the edge of its box
 It stands inside the box, with room kept for it.
 
 ### 🟡 Fixed - RF38 The browser check had no nested elements or element values open, and passed with no boxes
-Its first fix looked for named-values buttons where there were none; it now needs to find some.
+Its first fix looked for named-values buttons where there were none; it now needs to find some, and rows in an `if` are
+checked as well.
 
 ### 🟢 Fixed - RF39 Fitting the column read and wrote the page's layout by turns, and rounded where menus go

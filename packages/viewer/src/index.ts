@@ -4622,6 +4622,19 @@ export class NxViewerElement extends ElementBase {
    * row's value where its line cuts it.
    */
   #fitTitles(): void {
+    const end = this.#body.getBoundingClientRect().right - HIGHLIGHT_INSET - VALUE_END;
+    // A row in another runs to where the outer one ends, wherever its line starts it. Until it is
+    // measured it is narrower than that, so it is measured on the line it stands on.
+    const inner = [...this.#body.querySelectorAll<HTMLElement>(".row-element > .sheet-held .row-element:not(.inspector *)")];
+    for (const row of inner) {
+      row.style.width = "";
+    }
+    const starts = inner.map((row) => (row.getClientRects().length > 0 ? row.getBoundingClientRect().left : end));
+    inner.forEach((row, position) => {
+      if (end > starts[position]!) {
+        row.style.width = `${end - starts[position]!}px`;
+      }
+    });
     for (const inspector of this.#body.querySelectorAll<HTMLElement>(".row-element > .inspector")) {
       const row = inspector.parentElement!;
       const kind = row.querySelector<HTMLElement>(":scope > .row-head > .sheet-kind");
@@ -4646,7 +4659,6 @@ export class NxViewerElement extends ElementBase {
     }
     // Each row's and element value's buttons end in one column, a little inside the highlight's end,
     // however deep the insets above set them.
-    const end = this.#body.getBoundingClientRect().right - HIGHLIGHT_INSET - VALUE_END;
     const heads = [...this.#body.querySelectorAll<HTMLElement>(".sheet-head:is(.row-head, :has(> .item-menu.at-end))")];
     for (const head of heads) {
       head.style.width = "";
