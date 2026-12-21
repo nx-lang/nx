@@ -3,8 +3,7 @@
 ### Requirement: Elements start open
 Until the host or the reader folds anything, an element SHALL start open, its properties showing, but
 for one whose resolved visualizer says `collapsed=true`, one whose line shows all it sets, and an item of
-another element's content, which SHALL start as one line unless its visualizer says `collapsed=false`. An element
-a newer tree adds SHALL start by the same rules whatever `folded` holds, the element firing `nx-fold`.
+another element's content, which SHALL start as one line unless its visualizer says `collapsed=false`.
 
 #### Scenario: A page opens on what it says
 - **WHEN** a document writes a `Page` with a `Theme` of six properties, and neither kind has a visualizer
@@ -14,13 +13,17 @@ a newer tree adds SHALL start by the same rules whatever `folded` holds, the ele
 - **WHEN** a Panel's content holds a Card whose visualizer says `collapsed=false`
 - **THEN** the Card's inspector SHALL be open with nothing selected
 
+### Requirement: An added element starts as its kind does
+Once the reader has folded anything, an element a newer tree adds SHALL start by the same rules, the viewer
+firing `nx-fold`; the tree that follows folds the host sets SHALL fold exactly those.
+
 #### Scenario: A new question
 - **WHEN** the reader has opened every question and a newer tree adds one of a collapsed kind
 - **THEN** the new question SHALL be folded and the others open
 
 ### Requirement: A value whose line shows all it sets starts folded
 An element value in an inspector SHALL start folded when it sets nothing, or when its line reads all it
-sets, as "References and nested values read by what they name" says; so SHALL a row nothing holds, whose
+sets, as "References and nested values read by what they name" says; so SHALL a row that would start open, whose
 line SHALL then read its properties the same way. The count SHALL NOT depend on the pane's width.
 `expandAll` SHALL leave these folded.
 
@@ -40,15 +43,17 @@ SHALL close it until it is selected again, and a click on its header SHALL reope
 
 ### Requirement: A chevron opens a collapsed element to stay
 Clicking the chevron of a closed element of a collapsed kind SHALL open it without selecting it, and it
-SHALL stay open wherever the selection goes until its chevron closes it.
+SHALL stay open wherever the selection goes until its chevron closes it. An element of a collapsed kind read as a
+row SHALL offer a pin for this, its chevron folding what it holds.
 
 #### Scenario: Comparing two questions
 - **WHEN** the first question is selected and the reader clicks the third's chevron, then selects the second
 - **THEN** the second and third SHALL be open and the first closed
 
 ### Requirement: The arrows go through a list of a collapsed kind
-With the selection in an element of a collapsed kind, Up and Down SHALL select the one before or after
-it in its list, opening it, and past the list's ends SHALL move as they do elsewhere.
+With the selection in an element of a collapsed kind in an inspector's list, Up and Down SHALL select the
+element before or after it in that list, whatever its kind, and past the list's ends SHALL move as they do
+elsewhere.
 
 #### Scenario: Down through the questions
 - **WHEN** the first question is selected and the reader presses Down twice
@@ -56,7 +61,8 @@ it in its list, opening it, and past the list's ends SHALL move as they do elsew
 
 ### Requirement: Supporting declarations start folded beside other content
 A run of supporting declarations, and each declaration in it, SHALL start folded when the document holds
-another top-level declaration, so its content comes first, and open when it holds nothing else.
+another top-level declaration, so its content comes first, and open when it holds nothing else but comments
+or text that does not parse.
 
 #### Scenario: A file of types
 - **WHEN** a document holds only two types, one written over several lines

@@ -562,6 +562,26 @@ describe("inspectors", () => {
     assert.equal(isOpen(element, "panel.value"), true);
   });
 
+  it("folds an item's children apart from its inspector", async () => {
+    const source = [
+      "type Shape = { x:int }",
+      "type Group = { name:string content shapes:Shape* }",
+      "type Drawing = { content groups:Group* }",
+      "let drawing = <Drawing>",
+      '  <Group name="g">',
+      "    <Shape x=1 />",
+      "  </Group>",
+      "</Drawing>",
+      ""
+    ].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///drawing.nx", identity: "drawing.nx", source }]));
+    const group = "drawing.value.groups[0]";
+    element.selection = group;
+    head(element, group).querySelector<HTMLElement>(".fold")!.click();
+    assert.equal(isOpen(element, group), true, "folding leaves the inspector open");
+    assert.equal(drawn(element, group).querySelector(".sheet-held"), null, "and hides the shapes");
+  });
+
   it("keeps state across an empty tree and drops keys a new document lacks", async () => {
     const value = await panel();
     const element = show(value);
@@ -577,17 +597,17 @@ describe("inspectors", () => {
 
   it("keeps an inspector holding an invalid entry open", async () => {
     const element = show(await panel(), true);
-    element.selection = "panel.value";
-    drawn(element, "panel.value.x.value").click();
+    element.selection = "panel.value.children[0]";
+    drawn(element, "panel.value.children[0].padding.value").click();
     const field = element.shadowRoot!.querySelector<HTMLElement>(".field")!;
     field.textContent = "abc";
-    head(element, "panel.value").querySelector<HTMLElement>(".sheet-kind")!.click();
-    assert.equal(isOpen(element, "panel.value"), true, "a click on the row keeps it open");
+    head(element, "panel.value.children[0]").querySelector<HTMLElement>(".sheet-kind")!.click();
+    assert.equal(isOpen(element, "panel.value.children[0]"), true, "a click on the row keeps it open");
     assert.equal(element.shadowRoot!.querySelector(".field"), field, "with the field");
-    element.selection = "panel.value.children[0]";
-    assert.equal(isOpen(element, "panel.value"), true, "and so does another selection");
-    assert.equal(element.selection, "panel.value", "which does not happen");
-    assert.equal(isOpen(element, "panel.value.children[0]"), false);
+    element.selection = "panel.value.children[1]";
+    assert.equal(isOpen(element, "panel.value.children[0]"), true, "and so does another selection");
+    assert.equal(element.selection, "panel.value.children[0]", "which does not happen");
+    assert.equal(isOpen(element, "panel.value.children[1]"), false);
   });
 
   it("answers a refused host selection with the one it keeps, and drops the entry on a press outside", async () => {

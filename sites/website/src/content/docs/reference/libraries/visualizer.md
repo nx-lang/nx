@@ -90,8 +90,8 @@ Which record a visualizer declaration takes depends on its target:
 - `inline` says whether an element used as a property's value reads its set properties on that
   property's line, each editable there, as a design tool shows a size or a position:
   `View box  X 0  Y 0  Width 400  Height 240`. Unset, Visual does this for a short value: one to four
-  properties, each a number, boolean, color, case, reference or short string. `inline=true` does it
-  for any value whose properties fit on one line each, and `inline=false` never does. A value that
+  properties, each a number, boolean, color, case, reference, short string or short expression.
+  `inline=true` does it whenever each property is one simple value on a line, however many or long, and `inline=false` never does. A value that
   shows all it sets on its line starts folded to it; any other starts open.
 - `collapsed` says whether an element starts collapsed to its line. Elements start open, which suits
   most of them; `collapsed=true` is for a kind that comes in lists, takes many lines and is known by

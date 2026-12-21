@@ -249,16 +249,18 @@ Until the host or the reader folds anything, elements start open, but for:
 
 - those runs and their declarations, so a document opens on its own content. A document that holds
   nothing else, as a file of types, starts open;
-- an element value whose line shows all it sets, one to four simple values or none, as
-  `X 0  Y 0  Width 400  Height 240`;
+- an element value, or a row that would start open, whose line shows all it sets, one to four simple
+  values, as `X 0  Y 0  Width 400  Height 240`; a value that sets nothing too;
 - an element whose visualizer says `collapsed=true`: a kind that comes in lists, takes many lines and
   is known by its title, such as a question.
 
 An element of a collapsed kind opens while the selection is in it and closes when the selection
 leaves, so moving through a list, by click or by the arrows, opens one at a time. This changes no
 fold and fires no `nx-fold`. Its chevron opens it without selecting it, and it then stays open until
-its chevron closes it, so two can be compared. A click on the selected one's header closes and reopens
-it. Whatever `folded` holds, an element a newer tree adds starts as above, firing `nx-fold`.
+its chevron closes it, so two can be compared; one read as a row has a pin for this, and its chevron
+folds what it holds. A click on the selected one's header closes and reopens
+it. Once the reader has folded anything, an element a newer tree adds starts as above, firing
+`nx-fold`; the tree that follows a `folded` the host sets folds exactly that.
 
 A chevron hangs left of each unit that folds. It shows while the pointer is over the reading, and
 always on what is folded. A click folds or unfolds; an Alt+click does the same to everything inside.

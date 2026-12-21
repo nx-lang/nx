@@ -106,14 +106,16 @@ describe("what starts folded", () => {
           "let five = <Box x=<Size a=1 b=2 c=3 d=4 e=5 /> />",
           `let fits = <Box x=<Size text="${"x".repeat(24)}" /> />`,
           `let long = <Box x=<Size text="${"x".repeat(25)}" /> />`,
-          "let computed = <Box x=<Size a={four.x.a + 1} /> />",
+          "let computed = <Box x=<Size a={count + 1} /> />",
+          "let longer = <Box x=<Size a={count + count + count + count} /> />",
+          "let count = 3",
           ""
         ].join("\n")
       )
     );
     assert.deepEqual(
-      ["four", "five", "fits", "long"].map((name) => isOpen(element, `${name}.value.x.value`)),
-      [false, true, false, true]
+      ["four", "five", "fits", "long", "computed", "longer"].map((name) => isOpen(element, `${name}.value.x.value`)),
+      [false, true, false, true, false, true]
     );
   });
 
@@ -136,7 +138,9 @@ describe("what starts folded", () => {
   });
 
   it("opens the declarations of a document that holds nothing else", async () => {
-    const element = show(await read("// Kinds.\ntype Task = {\n  title:string\n}\ntype Size = small | large\n"));
+    const types = "// Kinds.\ntype Task = {\n  title:string\n}\ntype Size = small | large\n";
+    assert.deepEqual(show(await read(`${types}}\n`)).folded, [], "nor what does not parse yet");
+    const element = show(await read(types));
     assert.deepEqual(element.folded, []);
     assert.equal(element.shadowRoot!.querySelector(".fold-run.folded, .fold-declaration.folded"), null);
   });
@@ -144,13 +148,77 @@ describe("what starts folded", () => {
   it("starts an element a newer tree adds as its kind does, and says so", async (t) => {
     narrow(t, 60);
     const element = show(await read(survey(...THREE.slice(0, 2))));
-    element.folded = [];
+    chevron(element, step(0)).click();
+    chevron(element, step(1)).click();
     const fired = folds(element);
     const next = await read(survey(...THREE));
     element.text = next.text;
     element.tree = next.tree;
     assert.deepEqual(openSteps(element), [0, 1], "what was open stays open");
     assert.ok(fired.at(-1)!.includes(step(2)));
+  });
+
+  it("folds exactly what the host sets for a document it shows again", async () => {
+    const element = show(await read(survey(...THREE)));
+    const other = await read(["type Size = { a:int }", "type Box = { x:Size }", "let box = <Box x=<Size a=1 /> />", ""].join("\n"));
+    const fired = folds(element);
+    element.folded = [];
+    element.text = other.text;
+    element.tree = other.tree;
+    assert.deepEqual(element.folded, []);
+    assert.deepEqual(fired, []);
+  });
+
+  it("starts a row nothing holds closed only where its line reads all it sets", async () => {
+    const element = show(
+      await read(
+        [
+          'import "@nx/visualizer"',
+          "type Card = { title:string content body?:string }",
+          "visualizer Card = <ElementVisualizer title=title />",
+          'let short = <Card title="Hi" />',
+          'let held = <Card title="Hi">Body text</Card>',
+          ""
+        ].join("\n")
+      )
+    );
+    assert.equal(drawn(element, "short.value").querySelector(":scope > .inspector"), null);
+    assert.ok(drawn(element, "held.value").querySelector(":scope > .inspector"), "its title takes the line its text would");
+  });
+
+  it("collapses what closed inspectors hold as it starts", async () => {
+    const source = [
+      "type Size = { a:int }",
+      "type Card = { title:string size:Size }",
+      "type Panel = { content children:Card* }",
+      "let panel = <Panel>",
+      '  <Card title="A" size=<Size a=1 /> />',
+      "</Panel>",
+      ""
+    ].join("\n");
+    const element = show(await read(source));
+    element.collapseAll();
+    element.selection = "panel.value.children[0]";
+    assert.equal(isOpen(element, "panel.value.children[0].size.value"), false);
+  });
+
+  it("keeps an entry that cannot be taken when everything is expanded", async () => {
+    const element = show(await read(["type Size = { a:int }", "type Box = { x:Size }", "let box = <Box x=<Size a=1 /> />", ""].join("\n")));
+    chevron(element, "box.value.x.value").click();
+    drawn(element, "box.value.x.value.a.value").click();
+    const field = element.shadowRoot!.querySelector<HTMLElement>(".field")!;
+    field.textContent = "abc";
+    element.expandAll();
+    assert.equal(element.shadowRoot!.querySelector(".field"), field);
+    assert.equal(isOpen(element, "box.value.x.value"), true);
+  });
+
+  it("opens a folded row to a property selected in it", async () => {
+    const element = show(await read(survey(...THREE)));
+    chevron(element, "page.value").click();
+    element.selection = "page.value.look";
+    assert.equal(element.selection, "page.value.look");
+    assert.equal(isOpen(element, "page.value"), true);
   });
 
   it("expands everything but the values whose line shows all they set", async (t) => {
@@ -224,5 +292,82 @@ describe("a collapsed kind and the selection", () => {
     press(element, "ArrowUp");
     press(element, "ArrowUp");
     assert.ok(!element.selection!.startsWith(step(0)), "past the first, it leaves the list");
+  });
+
+  it("stops at an item of another kind on the way through a list", async (t) => {
+    narrow(t, 60);
+    const source = survey(THREE[0]!, '<Note id="n" text="A line of text" />', THREE[1]!)
+      .replace("type Flow", "type Note extends Step = { text:string }\ntype Flow")
+      .replace("let page", "visualizer Note = <ElementVisualizer collapsed=false />\nlet page");
+    const element = show(await read(source));
+    element.selection = step(0);
+    press(element, "ArrowDown");
+    assert.equal(element.selection, step(1));
+  });
+
+  it("closes the selected item on its chevron without a fold to report", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    const fired = folds(element);
+    element.selection = step(0);
+    chevron(element, step(0)).click();
+    assert.deepEqual(openSteps(element), []);
+    assert.deepEqual(fired, []);
+  });
+
+  it("opens to a host's selection under a fold without answering it", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    chevron(element, "page.value.flow.value").click();
+    const selected: string[] = [];
+    element.addEventListener("nx-select", (event) => selected.push((event as CustomEvent<{ key: string }>).detail.key));
+    element.selection = step(1);
+    assert.equal(element.selection, step(1));
+    assert.deepEqual(openSteps(element), [1]);
+    assert.deepEqual(selected, []);
+  });
+
+  it("closes the item the selection leaves as another value opens for editing", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    element.selection = step(0);
+    drawn(element, "page.value.flow.value.name.value").click();
+    assert.ok(element.shadowRoot!.querySelector(".field"), "the value edits");
+    assert.deepEqual(openSteps(element), []);
+  });
+
+  it("opens an element value of a collapsed kind by its header", async () => {
+    const source = survey().replace("type Page = {", "type Page = { first:Question").replace("<Page ", `<Page first=${THREE[0]!} `);
+    const element = show(await read(source));
+    const head = (): HTMLElement => drawn(element, "page.value.first.value");
+    assert.equal(isOpen(element, "page.value.first.value"), false);
+    head().click();
+    assert.equal(element.selection, "page.value.first.value");
+    assert.equal(isOpen(element, "page.value.first.value"), true);
+    head().click();
+    assert.equal(isOpen(element, "page.value.first.value"), false);
+    head().click();
+    assert.equal(isOpen(element, "page.value.first.value"), true);
+  });
+
+  it("folds what a row of a collapsed kind holds until the selection is in it", async () => {
+    const source = [
+      'import "@nx/visualizer"',
+      "type Option = { text:string }",
+      "type Question = { title:string content options:Option* }",
+      "visualizer Question = <ElementVisualizer title=title collapsed=true />",
+      "let question = <Question title=\"One\">",
+      '  <Option text="A" />',
+      "</Question>",
+      ""
+    ].join("\n");
+    const element = show(await read(source));
+    assert.equal(isOpen(element, "question.value"), false);
+    element.selection = "question.value";
+    assert.equal(isOpen(element, "question.value"), true);
+    element.selection = "question.value.options[0]";
+    assert.equal(isOpen(element, "question.value"), true);
+    element.selection = "Option";
+    assert.equal(isOpen(element, "question.value"), false);
   });
 });

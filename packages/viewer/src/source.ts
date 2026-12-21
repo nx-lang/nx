@@ -10,7 +10,7 @@ import type { SourceDeclarationKind, SourceNode, SourceTree, SourceValueFormat }
 
 import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
-import { foldPlan, readsOnItsLine } from "./folds.js";
+import { readsOnItsLine, type FoldPlan } from "./folds.js";
 import { caseDescription, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
 import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
@@ -209,13 +209,13 @@ export function readingRuns(index: TreeIndex): ReadingRun[] {
  * of supporting declarations, and each of those declarations, so opening a run shows them a line
  * each.
  */
-export function defaultFolded(index: TreeIndex): string[] {
-  const keys: string[] = [...foldPlan(index).folded];
+export function defaultFolded(index: TreeIndex, plan: FoldPlan, runs: readonly ReadingRun[]): string[] {
+  const keys: string[] = [...plan.folded];
   // A document of declarations alone has nothing else to open on, so it starts open.
   const supports = index.tree.nodes.some(
-    (node, at) => node.parent === undefined && !["comment", "docComment"].includes(node.role) && supportingKind(index, at) === undefined
+    (node, at) => node.parent === undefined && !["comment", "docComment", "unparsed"].includes(node.role) && supportingKind(index, at) === undefined
   );
-  for (const run of supports ? readingRuns(index) : []) {
+  for (const run of supports ? runs : []) {
     keys.push(run.key);
     for (const at of run.nodes) {
       const node = index.tree.nodes[at]!;
