@@ -73,3 +73,7 @@ for each document, so that is now the rule, and the guess is gone. A test update
 ### ⚪ Not changed - RF23 A question added in Source starts open where the host removes the viewer meanwhile
 Once the reader has folded anything, a host such as ReachMe hands a new viewer the folds alone, which do not say what is new.
 Keeping what the reader opened as well as what they folded would fix it, and is left for later.
+
+### ⚪ Not changed - RF24 The playground shows the last example in the new viewer for a moment
+Its new viewer first gets the old example's tree, until the new one is computed. A fold clicked in that half second carries
+over. It did so before this change.

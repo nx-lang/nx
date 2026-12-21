@@ -133,8 +133,8 @@ viewer.addEventListener(NX_DETAILS_EVENT, (event) => {
 `detailsState` holds the `pinned` keys and an optional `suppressed` key, the selected row whose
 inspector the reader closed. Assigning `undefined` clears them, and assigning state does not echo an
 event. Reader changes and source-update reconciliation emit `nx-details` (`NX_DETAILS_EVENT`) with
-`{ state, selection }`. The host should restore state before selection and reset it when opening a
-different document. These are view choices, separate from source edits, undo and share data. An
+`{ state, selection }`. The host should restore state before selection, and give a different
+document an element of its own, with no state. These are view choices, separate from source edits, undo and share data. An
 invalid entry keeps its inspector open until it is fixed or cancelled. Hosts should call
 `finishEditing()` before hiding Visual; it commits a valid editor and returns false when an invalid
 entry must stay visible.

@@ -15,7 +15,8 @@ another element's content, which SHALL start as one line unless its visualizer s
 
 ### Requirement: An added element starts as its kind does
 Once the reader has folded anything, an element a newer tree adds SHALL start by the same rules, the viewer
-firing `nx-fold`; a viewer's first tree SHALL fold exactly what `folded` holds.
+firing `nx-fold`; a viewer's first tree SHALL fold exactly what `folded` holds. Each later tree
+is an edit of the last, so a host SHALL give each document a viewer of its own.
 
 #### Scenario: A new question
 - **WHEN** the reader has opened every question and a newer tree adds one of a collapsed kind
