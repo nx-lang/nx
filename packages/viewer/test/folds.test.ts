@@ -161,7 +161,9 @@ describe("what starts folded", () => {
   it("folds exactly what the host sets for a document it shows again", async () => {
     const element = show(await read(survey(...THREE)));
     const other = await read(["type Size = { a:int }", "type Box = { x:Size }", "let box = <Box x=<Size a=1 /> />", ""].join("\n"));
+    element.folded = [];
     const fired = folds(element);
+    element.tree = undefined;
     element.folded = [];
     element.text = other.text;
     element.tree = other.tree;
@@ -189,10 +191,11 @@ describe("what starts folded", () => {
   it("collapses what closed inspectors hold as it starts", async () => {
     const source = [
       "type Size = { a:int }",
-      "type Card = { title:string size:Size }",
+      "type Wide = { a:int b:int c:int d:int e:int }",
+      "type Card = { title:string size:Size wide:Wide }",
       "type Panel = { content children:Card* }",
       "let panel = <Panel>",
-      '  <Card title="A" size=<Size a=1 /> />',
+      '  <Card title="A" size=<Size a=1 /> wide=<Wide a=1 b=2 c=3 d=4 e=5 /> />',
       "</Panel>",
       ""
     ].join("\n");
@@ -200,6 +203,7 @@ describe("what starts folded", () => {
     element.collapseAll();
     element.selection = "panel.value.children[0]";
     assert.equal(isOpen(element, "panel.value.children[0].size.value"), false);
+    assert.equal(isOpen(element, "panel.value.children[0].wide.value"), false);
   });
 
   it("keeps an entry that cannot be taken when everything is expanded", async () => {
@@ -303,6 +307,20 @@ describe("a collapsed kind and the selection", () => {
     element.selection = step(0);
     press(element, "ArrowDown");
     assert.equal(element.selection, step(1));
+    press(element, "ArrowDown");
+    assert.equal(element.selection, step(2));
+    press(element, "ArrowUp");
+    press(element, "ArrowUp");
+    assert.equal(element.selection, step(0));
+  });
+
+  it("keeps the selected item closed as another's chevron opens that one", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    element.selection = step(0);
+    chevron(element, step(0)).click();
+    chevron(element, step(1)).click();
+    assert.deepEqual(openSteps(element), [1]);
   });
 
   it("closes the selected item on its chevron without a fold to report", async (t) => {
@@ -347,6 +365,10 @@ describe("a collapsed kind and the selection", () => {
     head().click();
     assert.equal(isOpen(element, "page.value.first.value"), false);
     head().click();
+    assert.equal(isOpen(element, "page.value.first.value"), true);
+    press(element, "ArrowLeft");
+    assert.equal(isOpen(element, "page.value.first.value"), false);
+    press(element, "ArrowRight");
     assert.equal(isOpen(element, "page.value.first.value"), true);
   });
 

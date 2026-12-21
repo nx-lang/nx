@@ -562,6 +562,14 @@ describe("inspectors", () => {
     assert.equal(isOpen(element, "panel.value"), true);
   });
 
+  it("closes an item's inspector as a value of the row that holds it opens for editing", async () => {
+    const element = show(await panel(), true);
+    element.selection = "panel.value.children[0]";
+    drawn(element, "panel.value.x.value").click();
+    assert.ok(element.shadowRoot!.querySelector(".field"), "the value edits");
+    assert.equal(isOpen(element, "panel.value.children[0]"), false);
+  });
+
   it("folds an item's children apart from its inspector", async () => {
     const source = [
       "type Shape = { x:int }",

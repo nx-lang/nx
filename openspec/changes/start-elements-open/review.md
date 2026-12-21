@@ -10,7 +10,7 @@ did not run it. Every finding was checked against the code before it was fixed; 
 A row that starts open folds its properties too, so selecting one unfolds it.
 
 ### 🔴 Fixed - RF2 Collapse all forgot what closed inspectors hold
-What is not drawn keeps the fold it had or starts with.
+It folds every element value a closed inspector holds, and so does Alt+click.
 
 ### 🔴 Fixed - RF3 A host's selection under a fold fired `nx-select`
 The reading drawn on the way to a selection no longer selects what hides it.
@@ -25,13 +25,13 @@ A click on it selects the element, not its property.
 The reading is drawn again when the edited value's selection closes an item.
 
 ### 🔴 Fixed - RF7 A tree after folds the host set was folded further
-It folds exactly those. A moved item's folds no longer look new. Not changed: keys absent from a tree stay in `folded`, so a
+A tree set after `tree` was cleared folds exactly what `folded` holds. A moved item's folds no longer look new. Not changed: keys absent from a tree stay in `folded`, so a
 syntax error for a moment loses no fold.
 
 ### 🟡 Fixed - RF8 Closing the selected item by its chevron fired `nx-fold`
 ### 🟡 Fixed - RF9 Expand all dropped an entry that could not be taken
 ### 🟡 Fixed - RF10 The arrows skipped an item of another kind
-They stop at each element of the list. The rest of the finding, that Down enters an item's own rows, does not happen: the
+They stop at each element of the list, and go on from it. The rest of the finding, that Down enters an item's own rows, does not happen: the
 arrows do not walk inside an inspector.
 
 ### 🟡 Fixed - RF11 Focus was lost, and an item closed by hand stayed closed, in rare cases
@@ -45,3 +45,16 @@ Left and Right now fold an element value too.
 The short expression, the invalid entry and the item folded apart from its inspector are tested again.
 
 ### 🟢 Fixed - RF15 Work done twice for each drawing
+
+## Second pass
+The same reviewer read the fixes. It confirmed most of them and found ten more problems, some brought in by the fixes. All
+are fixed. Those that belong to a finding above are described there.
+
+### 🔴 Fixed - RF16 The first fix for RF7 went wrong both ways
+Folds equal to the last ones were not seen as set, and folds set on a tree already drawn kept later elements from starting
+folded. Clearing `tree` is now what starts another document.
+
+### 🟡 Fixed - RF17 Opening one item reopened the selected item the reader had closed
+### 🟡 Fixed - RF18 A selected element value had no highlight, and Left and Right did not fold it
+### 🟡 Fixed - RF19 An item stayed open as a swatch, a named value or its row's own value opened for editing
+### 🟢 Fixed - RF20 An `id` that is not a string counted as shown on the row

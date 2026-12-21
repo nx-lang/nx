@@ -14,6 +14,8 @@ export interface FoldPlan {
   readonly short: ReadonlySet<string>;
   /** Those of a collapsed kind, which open while the selection is in them. */
   readonly collapsed: ReadonlySet<string>;
+  /** Every element a property's value holds. */
+  readonly values: readonly string[];
   /** The rows of the composition whose properties show whenever the row is not folded. */
   readonly openRows: ReadonlySet<string>;
 }
@@ -66,12 +68,17 @@ export function readsOnItsLine(index: TreeIndex, at: number): boolean {
 export function foldPlan(index: TreeIndex): FoldPlan {
   const { nodes } = index.tree;
   const folded: string[] = [];
+  const values: string[] = [];
   const short = new Set<string>();
   const collapsed = new Set<string>();
   const openRows = new Set<string>();
   // An element drawn as a field of an inspector, whose line can show what it sets.
   const inspected = new Set<number>();
   const isContent = (at: number): boolean => nodes[at]!.flags?.includes("content") === true;
+  const isString = (attribute: number): boolean => {
+    const values = index.children[attribute] ?? [];
+    return values.length === 1 && nodes[values[0]!]!.role === "literal" && (nodes[values[0]!]!.value ?? "").startsWith('"');
+  };
   const isNote = (at: number): boolean => ["comment", "docComment"].includes(nodes[at]!.role);
   nodes.forEach((node, at) => {
     if (node.role !== "element") {
@@ -87,7 +94,7 @@ export function foldPlan(index: TreeIndex): FoldPlan {
       // The one value the row reads by: its title, the text it holds, or its id.
       const named = attributes.find((child) => nodes[child]!.name === visualizer?.title)
         ?? attributes.find((child) => isContent(child) && !holds.includes(child))
-        ?? attributes.find((child) => nodes[child]!.name === visualizer?.id && (index.children[child] ?? []).every((value) => nodes[value]!.role === "literal"));
+        ?? attributes.find((child) => nodes[child]!.name === visualizer?.id && isString(child));
       const hidden = attributes.some((child) => child !== named && !holds.includes(child));
       if (visualizer?.collapsed === true && holds.length > 0) {
         // Its inspector opens with the selection as any item's does, and what it holds with it.
@@ -103,6 +110,7 @@ export function foldPlan(index: TreeIndex): FoldPlan {
       }
       return;
     }
+    values.push(node.key);
     if (parent?.role === "attribute" && parent.flags?.includes("content") !== true && parent.parent !== undefined) {
       const holder = parent.parent;
       const alone = index.children[node.parent!]!.length === 1;
@@ -121,5 +129,5 @@ export function foldPlan(index: TreeIndex): FoldPlan {
       folded.push(node.key);
     }
   });
-  return { folded, short, collapsed, openRows };
+  return { folded, short, collapsed, values, openRows };
 }

@@ -15,7 +15,7 @@ another element's content, which SHALL start as one line unless its visualizer s
 
 ### Requirement: An added element starts as its kind does
 Once the reader has folded anything, an element a newer tree adds SHALL start by the same rules, the viewer
-firing `nx-fold`; the tree that follows folds the host sets SHALL fold exactly those.
+firing `nx-fold`; a tree set after `tree` was cleared SHALL fold exactly what `folded` holds.
 
 #### Scenario: A new question
 - **WHEN** the reader has opened every question and a newer tree adds one of a collapsed kind
@@ -51,7 +51,7 @@ row SHALL offer a pin for this, its chevron folding what it holds.
 - **THEN** the second and third SHALL be open and the first closed
 
 ### Requirement: The arrows go through a list of a collapsed kind
-With the selection in an element of a collapsed kind in an inspector's list, Up and Down SHALL select the
+With the selection in an element of an inspector's list that holds a collapsed kind, Up and Down SHALL select the
 element before or after it in that list, whatever its kind, and past the list's ends SHALL move as they do
 elsewhere.
 
