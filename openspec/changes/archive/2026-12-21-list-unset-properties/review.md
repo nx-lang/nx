@@ -114,3 +114,6 @@ Its first fix looked for named-values buttons where there were none; it now need
 checked as well.
 
 ### 🟢 Fixed - RF39 Fitting the column read and wrote the page's layout by turns, and rounded where menus go
+
+### 🟢 Left as is - RF40 Text after an element on the same line starts at the pane's edge
+As in `if show { <Badge /> }`: a row takes the rest of its line, as it did before this change to within a few characters.
