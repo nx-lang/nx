@@ -234,8 +234,8 @@ export const styles = `
 /* An element value's is at the end of its field's first line, over whatever reaches there, so it
    takes no room in the line: a folded one's field is that line alone. */
 .source .nested-head > .unset-mark { position: absolute; top: 0; right: var(--value-end, 0px); }
-.source .nested-head:has(~ .row-anchor) > .unset-mark { right: calc(var(--value-end, 0px) + 2.4ch); }
-.source .nested-head:has(~ .row-anchor.with-named) > .unset-mark { right: calc(var(--value-end, 0px) + 5.4ch); }
+.source .nested-head:has(~ .row-anchor) > .unset-mark { right: calc(var(--value-end, 0px) + 3ch); }
+.source .nested-head:has(~ .row-anchor.with-named) > .unset-mark { right: calc(var(--value-end, 0px) + 6.4ch); }
 .source .nested-head > .unset-mark > span { background: var(--nx-viewer-card-background, light-dark(#ffffff, #202020)); }
 /* Only the innermost element under the pointer, or around the selection, shows its mark. */
 .source .row-head:hover > .unset-mark, .source .row-element.hovered > .row-head > .unset-mark,
@@ -396,6 +396,8 @@ export const styles = `
 .source .nested-field:not(.open) > .sheet-value > .row-anchor { top: 1px; }
 .source .nested-field:not(.open) > .sheet-value > .nested-head > .unset-mark { top: 1px; }
 .source .nested-field > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { position: static; margin-left: 0; }
+/* The named-values button changes the value, so it stands inside the value's box, not past it with the menu. */
+.source .nested-field > .sheet-value > .row-anchor > .named-values { margin-right: 1.3ch; }
 /* As its count does, the menu of a value around the one under the pointer stays out of sight. */
 .source .nested-field:not(.selected):has(.nested-field:is(:hover, .hovered)) > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { visibility: hidden; }
 .source button.fold { border: 0; padding: 0; background: none; font: inherit; opacity: 1; flex-shrink: 0; }
@@ -947,7 +949,7 @@ export const styles = `
 .body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 5.4ch; }
 /* An inspector's boxes end before that column, all at one place, so no button stands on a value. */
 .body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field.open) > .sheet-value { margin-right: 2.6ch; padding-right: 6px; }
-.body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 3ch; }
+.body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field.open) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 3.2ch; }
 .source .sheet-item:has(> .line-element > .item-menu.row-end) { position: relative; }
 .source .line-element > .item-menu.row-end { position: static; }
 /* A row narrower than its highlight stays under the pointer on the way to its menu, along its first

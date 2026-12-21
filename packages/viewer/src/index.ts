@@ -4665,15 +4665,26 @@ export class NxViewerElement extends ElementBase {
         head.style.marginRight = `${right - end}px`;
       }
     });
-    for (const cell of this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")) {
-      // Its buttons are placed from inside its border.
-      const inside = cell.getBoundingClientRect().right - (parseFloat(getComputedStyle(cell).borderRightWidth) || 0);
-      cell.style.setProperty("--value-end", `${inside - end}px`);
+    // An inspector ends there too, however far in its element is, and so do the boxes in it.
+    const inspectors = [...this.#body.querySelectorAll<HTMLElement>(".row-element > .inspector")];
+    for (const inspector of inspectors) {
+      inspector.style.marginRight = "";
     }
+    const edges = inspectors.map((inspector) => inspector.getBoundingClientRect());
+    inspectors.forEach((inspector, position) => {
+      const { left, right, width } = edges[position]!;
+      if (width > 0 && end > left) {
+        inspector.style.marginRight = `${right - end}px`;
+      }
+    });
+    // An element value's buttons are placed from inside its border.
+    const cells = [...this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")];
+    const insides = cells.map((cell) => cell.getBoundingClientRect().right - (parseFloat(getComputedStyle(cell).borderRightWidth) || 0));
+    cells.forEach((cell, position) => cell.style.setProperty("--value-end", `${insides[position]! - end}px`));
     // So do the menus of written rows, and of items on lines of their own.
     const rows = [...this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]:not(.nested-field), .sheet-item:has(> .line-element > .item-menu.row-end)")];
     const rights = rows.map((row) => row.getBoundingClientRect().right);
-    rows.forEach((row, position) => row.style.setProperty("--row-end", `${Math.round(rights[position]! - end)}px`));
+    rows.forEach((row, position) => row.style.setProperty("--row-end", `${rights[position]! - end}px`));
     // A group is as wide as its widest line, which an open field or a named value just chosen changes.
     if (typeof ResizeObserver !== "undefined") {
       this.#groupWidths.clear();

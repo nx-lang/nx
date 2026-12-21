@@ -194,6 +194,7 @@ try {
     for (const end of found.others) {
       assert.ok(Math.abs(end - found.menus[0]) < 0.75, `${from}: a row's or a value's buttons end at ${end}, not ${found.menus[0]}`);
     }
+    assert.ok(found.boxes.length === 0 || Number.isFinite(found.starts), `${from}: fields have menus`);
     for (const end of found.boxes) {
       assert.ok(Math.abs(end - found.boxes[0]) < 1.5 && end <= found.starts, `${from}: a field's box ends at ${end}, not ${found.boxes[0]} before the menus at ${found.starts}`);
     }
@@ -322,6 +323,27 @@ try {
   assert.ok(items.some(({ hidden }) => hidden > 0), "a folded item's title is cut");
   assert.ok(items.every(({ end }) => end <= edge), "and its menu stays inside the highlight");
   await viewer.evaluate((element) => { element.style.width = ""; });
+
+  // Fields' boxes end at one place in an element inside another, and in an element value inside an element value.
+  await page.getByRole("combobox").first().selectOption("gradients");
+  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("Star"));
+  await viewer.locator(".row-element").first().waitFor();
+  await viewer.evaluate((element) => {
+    element.folded = [];
+    element.detailsState = { pinned: element.tree.nodes.filter((node) => node.role === "element").map((node) => node.key) };
+  });
+  await frames();
+  const deep = await viewer.evaluate((element) => ({
+    rows: element.shadowRoot.querySelectorAll(".row-element .row-element > .inspector .prop-field").length,
+    values: element.shadowRoot.querySelectorAll(".nested-field.open .nested-field.open .prop-field").length,
+  }));
+  assert.ok(deep.rows > 0 && deep.values > 0, `fields stand open at every depth: ${JSON.stringify(deep)}`);
+  const everyDepth = await ends();
+  assert.ok(everyDepth.boxes.length > deep.rows / 2);
+  checkEnds({ ...everyDepth, menus: everyDepth.menus.length > 0 ? everyDepth.menus : everyDepth.others }, "gradients, all open");
+  const straddling = await viewer.evaluate((element) => [...element.shadowRoot.querySelectorAll(".nested-field:not(.open) > .sheet-value > .row-anchor > .named-values")]
+    .filter((button) => button.getClientRects().length > 0 && button.getBoundingClientRect().right > button.closest(".sheet-value").getBoundingClientRect().right).length);
+  assert.equal(straddling, 0, "a value's named-values button stands inside its box");
 
   // Rows, and the if lines among them, keep a steady rhythm: each starts one source line below the last.
   await page.getByRole("combobox").first().selectOption("orders-dashboard");

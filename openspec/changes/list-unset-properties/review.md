@@ -101,3 +101,13 @@ off the page was still held.
 
 ### 🟡 Fixed - RF35 The boxes of nested fields ended short of those around them, so `⋯` stood in, on or past them
 Found by trying it. All end at one place, with the buttons in a column of their own past them.
+
+### 🔴 Fixed - RF36 Boxes in an element inside another still ended short of those around them
+Its inspector now ends at the same place, however far in the element is.
+
+### 🟡 Fixed - RF37 A folded element value's named-values button stood across the edge of its box
+It stands inside the box, with room kept for it.
+
+### 🟡 Fixed - RF38 The browser check had no nested elements or element values open, and passed with no boxes
+
+### 🟢 Fixed - RF39 Fitting the column read and wrote the page's layout by turns, and rounded where menus go
