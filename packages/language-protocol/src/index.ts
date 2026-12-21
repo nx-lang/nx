@@ -570,6 +570,11 @@ export interface SourceVisualizer {
    * size.
    */
   inline?: boolean;
+  /**
+   * Whether an element starts collapsed to its line: `true` for an item of a list read one at a
+   * time, which opens while it is selected. Absent, an element starts open.
+   */
+  collapsed?: boolean;
   /** Requested rendered presentation; the host decides whether its implementation is available. */
   preview?: { renderer: string };
   /** Every property, those the visualizer names first. */

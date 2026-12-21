@@ -347,6 +347,10 @@ pub struct SourceVisualizer {
     /// says; otherwise a viewer decides by the value's size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inline: Option<bool>,
+    /// Whether an element starts collapsed to its line and opens while it is selected, when the
+    /// visualizer says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<bool>,
     /// Optional rendered presentation, supplied by a host implementation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<SourcePreviewVisualizer>,
@@ -2569,6 +2573,7 @@ impl<'a> TreeBuilder<'a> {
             icon: resolved.icon,
             label: resolved.label,
             inline: resolved.inline.map(|inline| inline == "true"),
+            collapsed: resolved.collapsed.map(|collapsed| collapsed == "true"),
             preview: resolved
                 .preview
                 .map(|renderer| SourcePreviewVisualizer { renderer }),

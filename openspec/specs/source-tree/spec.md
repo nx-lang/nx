@@ -217,7 +217,7 @@ unchanged from an answer without this feature. When it is present, the answer SH
 program's visualizer declarations and the named host visualizer modules, as the visualizer-declarations capability defines, and
 SHALL attach to each declaration entry with a resolved visualizer a `visualizer` value:
 
-- for a record, an action or a component: its `title`, `id`, `icon`, `inline` and `preview` descriptor when set, its `idPosition`
+- for a record, an action or a component: its `title`, `id`, `icon`, `inline`, `collapsed` and `preview` descriptor when set, its `idPosition`
   when it has an `id`, and a `properties` list holding every property of the entry once, in the
   resolved order (the properties the visualizer lists, then the rest in declaration order), each with
   its name and its resolved `format` and `label` when set;
@@ -278,6 +278,11 @@ by the document, including derived kinds that only inherit a visualizer, with th
   `fill` the label `Fill`
 - **THEN** the entry for `Box` SHALL carry a `width` property with the label `Width` and a `fill`
   property with the label `Fill`, and neither SHALL carry an icon
+
+#### Scenario: A collapsed kind
+- **WHEN** the visualizer for `Step` says `collapsed=true` and those for `Question` and `Notice`, which extend
+  it, say nothing and `collapsed=false`
+- **THEN** `Question`'s `visualizer` SHALL carry `collapsed` as `true` and `Notice`'s as `false`
 
 ### Requirement: A resolved visualizer carries its editor hints
 Each property in a declaration's `visualizer` `properties` list SHALL carry, when a `sourceTree`

@@ -34,6 +34,10 @@ export type ElementVisualizer = {
   /// line, each editable there: `true` whenever each property is one simple value on a line, `false`
   /// never. Unset, a short element does.
   inline?: boolean
+  /// Whether an element starts collapsed to its line, and opens while it is selected: for a kind that
+  /// comes in lists, takes many lines and is known by its title, such as a question. Unset, an element
+  /// starts open. A kind that extends another inherits it.
+  collapsed?: boolean
   /// Host-rendered view, inherited and overridden like other hints. Unsupported renderer IDs leave
   /// structured Output available.
   preview?: PreviewVisualizer

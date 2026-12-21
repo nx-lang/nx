@@ -24,7 +24,7 @@ function uncovered({ tree, text }: Fixture, wrapAll = false): string[] {
   // With every element wrapped, each reads as a group where it can, values under their names too,
   // and with every inspector open, so every property of every row is drawn.
   const elements = new Set(tree.nodes.filter((node) => node.role === "element").map((node) => node.key));
-  const rendered = renderSource(document, indexTree(tree, text), [], { wrapped: wrapAll ? elements : undefined, details: elements, valuesOpen: elements });
+  const rendered = renderSource(document, indexTree(tree, text), [], { wrapped: wrapAll ? elements : undefined, details: elements });
   const counts = new Map<string, number>();
   for (const element of rendered.querySelectorAll<HTMLElement>("[data-key]")) {
     const key = element.dataset["key"]!;

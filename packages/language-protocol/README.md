@@ -196,7 +196,7 @@ Optional properties of a node or a declaration are absent rather than `null` whe
 
 A request with `visualizers: {}` (or `visualizers: { modules: [...] }`, naming further visualizer
 modules the host supplies) also resolves visualizer declarations: each declaration that has one
-carries a `visualizer`, with its title, id and icon, optional `preview: { renderer: string }`, its properties in the order to show them, and,
+carries a `visualizer`, with its title, id and icon, whether it says `inline` and `collapsed`, optional `preview: { renderer: string }`, its properties in the order to show them, and,
 for each property or alias, a `format` and an `editor`; a union's carries `cases`, each case its
 `UnionVisualizer` describes, with its `description`. `editor` holds the editor hints that fit the
 type: `kind` (`field` or `dropdown`), `min`, `max`, `step`, `multiline`,

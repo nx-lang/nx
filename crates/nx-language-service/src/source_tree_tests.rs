@@ -1702,6 +1702,40 @@ let items = { <Size width=1 height=2 /> <Spot x=1 y=2 /> <Plain a=1 /> }
 }
 
 #[test]
+fn collapsed_is_inherited_and_overridden() {
+    let source = r#"import "@nx/visualizer"
+type Step = { id:string }
+type Question extends Step = { title:string }
+type Notice extends Step = { text:string }
+type Plain = { a:int }
+visualizer Step = <ElementVisualizer collapsed=true />
+visualizer Question = <ElementVisualizer title=title />
+visualizer Notice = <ElementVisualizer collapsed=false />
+visualizer Plain = <ElementVisualizer />
+let items = { <Question id="q" title="Q" /> <Notice id="n" text="N" /> <Plain a=1 /> }
+"#;
+    let tree = snapshot_for(source)
+        .source_tree_with_options(
+            &DocumentUri::from(URI),
+            &SourceTreeOptions {
+                visualizers: Some(SourceTreeVisualizers::default()),
+                ..SourceTreeOptions::default()
+            },
+        )
+        .expect("source tree");
+    assert_eq!(visualizer(&tree, "Question").collapsed, Some(true));
+    assert_eq!(visualizer(&tree, "Notice").collapsed, Some(false));
+    assert_eq!(
+        tree.declarations
+            .iter()
+            .find(|declaration| declaration.name == "Plain")
+            .and_then(|declaration| declaration.visualizer.as_ref())
+            .and_then(|visualizer| visualizer.collapsed),
+        None
+    );
+}
+
+#[test]
 fn an_icon_is_inherited_through_extends() {
     let tree = with_visualizers(&survey_snapshot(&[]), &[]);
     assert_eq!(

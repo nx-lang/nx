@@ -96,9 +96,11 @@ its `id`. An element with none of these shows its icon and kind alone. The value
 faded where it is cut. Clicking it opens the element's inspector with that property's field ready to
 edit; every other property is edited in the inspector.
 
-Selecting a row opens its inspector under it. Clicking the selected row, or pressing Enter, closes
-and reopens it. **Pin** keeps an inspector open while another row is selected, so two elements can be
-compared. The inspector lists the element's properties one to a line, each label beside its value:
+A row starts open, its inspector under it, and its chevron folds what it sets with what it holds. An
+item another row's content holds starts as one line instead: selecting it opens its inspector, and
+**Pin** keeps that open while another row is selected, so two elements can be compared. Its
+visualizer's `collapsed=false` starts it open, and `collapsed=true` starts any row as one line.
+Clicking the selected row, or pressing Enter, closes and reopens its inspector. The inspector lists the element's properties one to a line, each label beside its value:
 the label from its visualizer, or else one derived from its name, so
 `outerRadius` reads `Outer radius`. Labels share a column as wide as the longest, up to 40% of the
 inspector. A value over several lines, such as a list of elements, reads under its label. Only the
@@ -114,7 +116,7 @@ fold left of the label, then its icon and its kind, a quiet chip, only where the
 leaves the kind open: `Standalone appearance  Focused standalone chat appearance`. A kind reads in
 words, or by its visualizer's `label`. A union's case reads as its bare name, as written, however
 source qualifies it; on a property's line, the description its union's `UnionVisualizer` gives it
-follows, quieter: `Kind  person  round mark`. Element values unfold in place, under their label, a step in. Dragging a number field's label scrubs its value: Shift steps ten
+follows, quieter: `Kind  person  round mark`. Element values start unfolded in place, under their label, a step in; [Folding](#folding) says which start folded. Dragging a number field's label scrubs its value: Shift steps ten
 times faster, Alt ten times finer, and the change commits once, as one undo step.
 
 ```ts
@@ -131,8 +133,8 @@ viewer.addEventListener(NX_DETAILS_EVENT, (event) => {
 `detailsState` holds the `pinned` keys and an optional `suppressed` key, the selected row whose
 inspector the reader closed. Assigning `undefined` clears them, and assigning state does not echo an
 event. Reader changes and source-update reconciliation emit `nx-details` (`NX_DETAILS_EVENT`) with
-`{ state, selection }`. The host should restore state before selection and reset it when opening a
-different document. These are view choices, separate from source edits, undo and share data. An
+`{ state, selection }`. The host should restore state before selection, and give a different
+document an element of its own, with no state. These are view choices, separate from source edits, undo and share data. An
 invalid entry keeps its inspector open until it is fixed or cancelled. Hosts should call
 `finishEditing()` before hiding Visual; it commits a valid editor and returns false when an invalid
 entry must stay visible.
@@ -141,7 +143,7 @@ Pins follow moved items; source changes keep unambiguous identities and clear am
 deleted pin is not brought back by undo. Expressions stay source expressions; Visual does not run or
 need a preview.
 
-`collapseAll()` and `expandAll()` affect outline folds and leave inspectors and pins as they are. The
+`collapseAll()` and `expandAll()` affect outline folds and leave pins, and inspectors a selection opens, as they are. The
 rows form a tree (`role="tree"`): arrows move between rows, Tab goes into the open inspector, and the
 selected row's pin button is a Tab stop. Inspectors stay available with `editable = false`.
 
@@ -158,7 +160,7 @@ exactly once.
 | `colors`    | property               | The text's colors, as ranges over `text`, from the host's highlighter        |
 | `icons`     | property               | Draws an icon by its Lucide name, for each element that starts a line of its own; no icons without it |
 | `markdown`  | property               | Renders a doc comment's Markdown for the hover cards, as a `Node`; a built-in renderer without it |
-| `folded`    | property               | The keys of what is folded; `undefined`, the default, folds the document's supporting declarations |
+| `folded`    | property               | The keys of what is folded; `undefined`, the default, folds [what starts folded](#folding) |
 | `stale`     | property and attribute | The reading is muted and badged "Out of date"; selection still works         |
 | `selection` | property               | The selected node's key; setting it scrolls the node into view               |
 | `editable`  | property               | Values edit in place, and edits fire `nx-edit`; off by default               |
@@ -241,15 +243,32 @@ elements, such as `{Children}`, once; inside an `if`, a match or a `for`, what e
 body writes. Text and comments are not children. A run of declarations that support the document
 (imports, types, actions, components with no body of their own, external or abstract, visualizer
 declarations, and functions other than `root` and element functions) folds to one line that says what it holds, such as `8 types · 13
-components · 2 visualizers`. Until the host or the reader folds anything, those runs and their
-declarations start folded, so a document opens on its own content. `if` and `for` blocks don't fold.
+components · 2 visualizers`. `if` and `for` blocks don't fold.
+
+Until the host or the reader folds anything, elements start open, but for:
+
+- those runs and their declarations, so a document opens on its own content. A document that holds
+  nothing else, as a file of types, starts open;
+- an element value, or a row that would start open, whose line shows all it sets, one to four simple
+  values, as `X 0  Y 0  Width 400  Height 240`; a value that sets nothing too;
+- an element whose visualizer says `collapsed=true`: a kind that comes in lists, takes many lines and
+  is known by its title, such as a question.
+
+An element of a collapsed kind opens while the selection is in it and closes when the selection
+leaves, so moving through a list, by click or by the arrows, opens one at a time. This changes no
+fold and fires no `nx-fold`. Its chevron opens it without selecting it, and it then stays open until
+its chevron closes it, so two can be compared; one read as a row has a pin for this, and its chevron
+folds what it holds. A click on the selected one's header closes and reopens
+it. Once the reader has folded anything, an element a newer tree adds starts as above, firing
+`nx-fold`. Each new tree is an edit of the last one, so give each document an element of its
+own. An element's first tree folds exactly what `folded` holds.
 
 A chevron hangs left of each unit that folds. It shows while the pointer is over the reading, and
 always on what is folded. A click folds or unfolds; an Alt+click does the same to everything inside.
 With a group selected, the left arrow folds it and the right arrow opens it. Selecting something
 folded away opens what hides it, and folding what holds the selection keeps it folded and selects it (a run, which is not a node,
-clears the selection instead). `collapseAll()` and `expandAll()` fold and open everything, and each
-change fires `nx-fold`, whose `detail.folded` lists the keys folded and `detail.selection` the selection after the fold. A host keeps them in `folded`
+clears the selection instead). `collapseAll()` folds everything, `expandAll()` opens everything but
+the values whose line shows all they set, and each change fires `nx-fold`, whose `detail.folded` lists the keys folded and `detail.selection` the selection after the fold. A host keeps them in `folded`
 to show the document as the reader left it.
 
 ## Selection

@@ -36,7 +36,10 @@ try {
   const tile = await viewer.evaluate((element) => element.tree.nodes.find((node) => node.role === "element" && node.name === "Tile" && node.key.startsWith("tiles"))?.key);
   assert.ok(tile, "the tiles example is drawn");
   const row = (key) => viewer.locator(`[data-key="${key}"]`);
+  // The tile starts folded to a line that shows all it sets, its tokens on it.
+  assert.equal(await row(tile).locator(":scope > .row-head .reference-token").first().textContent(), "{env.space.md}");
   await row(tile).locator(":scope > .row-head .sheet-kind").click();
+  await row(tile).locator(":scope > .row-head .fold").click();
   const padding = row(`${tile}.padding`);
   await padding.waitFor();
   const token = padding.locator(".reference-token");

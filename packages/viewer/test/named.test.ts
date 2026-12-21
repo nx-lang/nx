@@ -490,19 +490,21 @@ describe("named values in graphics", () => {
 
   it("offers a line property's named values from Ctrl+Space and a click on its token", async () => {
     const element = show(await treeOf([{ uri: "nx:///drawing.nx", identity: "drawing.nx", source: DRAWING }], { visualizers: { modules: [] }, suggestions: true }));
+    element.expandAll();
     element.selection = "drawing.body.fill.value.color";
     press(root(element).querySelector(".body")!, " ", { ctrlKey: true });
     assert.equal(popover(element).hidden, false);
     assert.ok(listed(element).some((row) => row.startsWith("color.accent ")), listed(element).join("\n"));
     press(popover(element).querySelector("input")!, "Escape");
-    root(element).querySelector<HTMLElement>('[data-field="tinted.body.fill.value.color"] [data-hover="tinted.body.fill.value.color.value"]')!.click();
+    root(element).querySelector<HTMLElement>('[data-key="tinted.body.fill"] [data-hover="tinted.body.fill.value.color.value"]')!.click();
     assert.equal(popover(element).hidden, false);
     assert.ok(listed(element).some((row) => row.startsWith("* color.accent ")), listed(element).join("\n"));
   });
 
   it("offers colors with their swatches for a paint's color, unfolded", async () => {
     const element = show(await treeOf([{ uri: "nx:///drawing.nx", identity: "drawing.nx", source: DRAWING }], { visualizers: { modules: [] }, suggestions: true }));
-    const fold = [...root(element).querySelectorAll<HTMLElement>(".value-fold[data-value-key]")].find((node) => node.dataset["valueKey"] === "drawing.body.fill.value");
+    element.expandAll();
+    const fold = [...root(element).querySelectorAll<HTMLElement>(".value-fold[data-fold-key]")].find((node) => node.dataset["foldKey"] === "drawing.body.fill.value");
     assert.ok(fold, "the paint unfolds");
     fold.click();
     const color = button(element, "drawing.body.fill.value.color");

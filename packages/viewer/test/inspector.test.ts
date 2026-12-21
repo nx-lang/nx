@@ -1,6 +1,6 @@
 /**
- * Rows and their inspectors: an element of the composition reads as one row, and selecting it, or
- * pinning it, opens its inspector under it.
+ * Rows and their inspectors: an element of the composition reads as a row with its inspector under
+ * it, and an item another row holds reads as one line until it is selected or pinned.
  */
 import { document } from "./dom.js";
 
@@ -11,7 +11,7 @@ import { changeDetails, compositionOwner, detailsOpen, emptyDetails, isCompositi
 import { derivedLabel } from "../src/labels.js";
 import { indexTree } from "../src/tree.js";
 import type { NxDetailsDetail, NxEditDetail, NxViewerElement } from "../src/index.js";
-import { fixture, nxHost, treeOf, type Fixture } from "./fixtures.js";
+import { nxHost, treeOf, type Fixture } from "./fixtures.js";
 
 const { NX_DETAILS_EVENT, NX_EDIT_EVENT } = await import("../src/index.js");
 
@@ -47,10 +47,11 @@ async function panel(): Promise<Fixture> {
   return treeOf([{ uri: "nx:///panel.nx", identity: "panel.nx", source: PANEL }], { visualizers: { modules: [] } });
 }
 
-function show(value: Fixture, editable = false): NxViewerElement {
+/** The element showing `value`, with everything unfolded, or folded as it starts with `starts`. */
+function show(value: Fixture, editable = false, starts = false): NxViewerElement {
   const element = document.createElement("nx-viewer");
   document.body.append(element);
-  element.folded = [];
+  element.folded = starts ? undefined : [];
   element.editable = editable;
   element.icons = (name) => {
     const drawn = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -169,14 +170,15 @@ describe("rows", () => {
     const row = drawn(element, "panel.value");
     assert.ok(row.matches(".row-element"));
     assert.equal(row.getAttribute("role"), "treeitem");
-    assert.equal(row.getAttribute("aria-expanded"), "true", "it holds cards, which fold");
+    assert.equal(row.getAttribute("aria-expanded"), "true", "it folds");
     assert.equal(head(element, "panel.value").querySelector(".sheet-kind")!.textContent, "Panel");
     assert.equal(named(element, "panel.value"), undefined, "no title, text or id names it, so nothing else it sets shows");
-    assert.equal(pin(element, "panel.value").getAttribute("aria-pressed"), "false");
-    assert.equal(pin(element, "panel.value").getAttribute("aria-label"), "Pin Panel");
+    assert.equal(pin(element, "panel.value"), null, "what it sets shows without a pin");
     const card = drawn(element, "panel.value.children[0]");
     assert.equal(card.querySelector(":scope > .row-head > .fold"), null, "a row with no content has no chevron");
     assert.equal(card.hasAttribute("aria-expanded"), false);
+    assert.equal(pin(element, "panel.value.children[0]").getAttribute("aria-pressed"), "false");
+    assert.equal(pin(element, "panel.value.children[0]").getAttribute("aria-label"), "Pin Card");
   });
 
   it("names a row by its title alone, with no label, and copies it without its keys", async () => {
@@ -209,16 +211,16 @@ describe("rows", () => {
 });
 
 describe("inspectors", () => {
-  it("opens the selected row's inspector under it and closes it when another is selected", async () => {
+  it("opens the selected item's inspector under it and closes it when another is selected", async () => {
     const element = show(await panel());
-    assert.equal(isOpen(element, "panel.value"), false, "nothing open until something is selected");
-    element.selection = "panel.value";
-    assert.equal(isOpen(element, "panel.value"), true);
+    assert.equal(isOpen(element, "panel.value"), true, "a row nothing holds starts open");
+    assert.equal(isOpen(element, "panel.value.children[0]"), false, "an item it holds starts as one line");
     element.selection = "panel.value.children[0]";
-    assert.equal(isOpen(element, "panel.value"), false);
     assert.equal(isOpen(element, "panel.value.children[0]"), true);
-    element.selection = "panel.value.x";
-    assert.equal(isOpen(element, "panel.value"), true, "a property's selection opens its element's inspector");
+    element.selection = "panel.value.children[1].title";
+    assert.equal(isOpen(element, "panel.value.children[0]"), false);
+    assert.equal(isOpen(element, "panel.value.children[1]"), true, "a property's selection opens its element's inspector");
+    assert.equal(isOpen(element, "panel.value"), true, "and what holds them stays open");
   });
 
   it("shows every property as a field, its label beside its value, in visualizer order", async () => {
@@ -304,7 +306,7 @@ describe("inspectors", () => {
   });
 
   it("unfolds an element value into a nested group of its fields, edited in that element", async () => {
-    const element = show(await panel(), true);
+    const element = show(await panel(), true, true);
     const edits: NxEditDetail[] = [];
     element.addEventListener(NX_EDIT_EVENT, (event) => edits.push((event as CustomEvent<NxEditDetail>).detail));
     element.selection = "panel.value";
@@ -322,7 +324,7 @@ describe("inspectors", () => {
   });
 
   it("reads a short element value's properties on its line, each edited and scrubbed there", async () => {
-    const element = show(await panel(), true);
+    const element = show(await panel(), true, true);
     const edits: NxEditDetail[] = [];
     element.addEventListener(NX_EDIT_EVENT, (event) => edits.push((event as CustomEvent<NxEditDetail>).detail));
     element.selection = "panel.value";
@@ -432,7 +434,7 @@ describe("inspectors", () => {
       "let holder = <Holder box=<Box a=1 b=2 c=3 d=4 e=5 /> />",
       ""
     ].join("\n");
-    const element = show(await treeOf([{ uri: "nx:///wide.nx", identity: "wide.nx", source }], { visualizers: { modules: [] } }));
+    const element = show(await treeOf([{ uri: "nx:///wide.nx", identity: "wide.nx", source }], { visualizers: { modules: [] } }), false, true);
     element.selection = "holder.value";
     const labels = [...drawn(element, "holder.value.box").querySelectorAll(".inline-label")].map((label) => label.textContent);
     assert.deepEqual(labels, ["A", "B", "C", "D", "E"]);
@@ -447,7 +449,7 @@ describe("inspectors", () => {
       "let shape = <Shape fill=<Paint.solid color=#ff0000 /> stroke=<Paint.dashed width=2 gap=4 /> />",
       ""
     ].join("\n");
-    const element = show(await treeOf([{ uri: "nx:///paint.nx", identity: "paint.nx", source }], { visualizers: { modules: [] } }), true);
+    const element = show(await treeOf([{ uri: "nx:///paint.nx", identity: "paint.nx", source }], { visualizers: { modules: [] } }), true, true);
     const edits: NxEditDetail[] = [];
     element.addEventListener(NX_EDIT_EVENT, (event) => edits.push((event as CustomEvent<NxEditDetail>).detail));
     element.selection = "shape.value";
@@ -513,22 +515,22 @@ describe("inspectors", () => {
     assert.equal(kind("page.value.tag"), null, "an alias of its kind says it");
   });
 
-  it("closes and reopens the selected row's inspector on a click on its row or Enter, the selection kept", async () => {
+  it("closes and reopens the selected item's inspector on a click on its row or Enter, the selection kept", async () => {
     const element = show(await panel());
     const fired: NxDetailsDetail[] = [];
     element.addEventListener(NX_DETAILS_EVENT, (event) => fired.push((event as CustomEvent<NxDetailsDetail>).detail));
-    element.selection = "panel.value";
-    head(element, "panel.value").querySelector<HTMLElement>(".sheet-kind")!.click();
-    assert.equal(isOpen(element, "panel.value"), false);
-    assert.equal(element.selection, "panel.value");
-    assert.deepEqual(fired.at(-1), { state: { pinned: [], suppressed: "panel.value" }, selection: "panel.value" });
-    head(element, "panel.value").querySelector<HTMLElement>(".sheet-kind")!.click();
-    assert.equal(isOpen(element, "panel.value"), true);
+    element.selection = "panel.value.children[0]";
+    head(element, "panel.value.children[0]").querySelector<HTMLElement>(".sheet-kind")!.click();
+    assert.equal(isOpen(element, "panel.value.children[0]"), false);
+    assert.equal(element.selection, "panel.value.children[0]");
+    assert.deepEqual(fired.at(-1), { state: { pinned: [], suppressed: "panel.value.children[0]" }, selection: "panel.value.children[0]" });
+    head(element, "panel.value.children[0]").querySelector<HTMLElement>(".sheet-kind")!.click();
+    assert.equal(isOpen(element, "panel.value.children[0]"), true);
     press(body(element), "Enter");
-    assert.equal(isOpen(element, "panel.value"), false, "Enter closes it");
+    assert.equal(isOpen(element, "panel.value.children[0]"), false, "Enter closes it");
     press(body(element), "Enter");
-    assert.equal(isOpen(element, "panel.value"), true, "and opens it again");
-    assert.match(element.shadowRoot!.querySelector('[role="status"]')!.textContent ?? "", /Panel properties shown/);
+    assert.equal(isOpen(element, "panel.value.children[0]"), true, "and opens it again");
+    assert.match(element.shadowRoot!.querySelector('[role="status"]')!.textContent ?? "", /Card properties shown/);
   });
 
   it("keeps a pinned inspector open as the selection moves, and restores state without an echo", async () => {
@@ -550,24 +552,63 @@ describe("inspectors", () => {
     assert.equal(fired.length, count);
   });
 
-  it("folds children apart from the inspector", async () => {
+  it("folds what a row sets with what it holds, and unfolds to what is selected in it", async () => {
     const element = show(await panel());
-    element.selection = "panel.value";
     head(element, "panel.value").querySelector<HTMLElement>(".fold")!.click();
-    assert.equal(isOpen(element, "panel.value"), true, "folding leaves the inspector open");
-    assert.equal(drawn(element, "panel.value").querySelector(".sheet-held"), null, "and hides the cards");
+    assert.equal(isOpen(element, "panel.value"), false, "its inspector closes");
+    assert.equal(drawn(element, "panel.value").querySelector(".sheet-held"), null, "and its cards are hidden");
     element.selection = "panel.value.children[0]";
     assert.equal(element.folded.includes("panel.value"), false, "selecting a card unfolds its holder");
+    assert.equal(isOpen(element, "panel.value"), true);
   });
 
-  it("keeps state across an empty tree and drops keys a new document lacks", async () => {
+  it("closes an item's inspector as a value of the row that holds it opens for editing", async () => {
+    const element = show(await panel(), true);
+    element.selection = "panel.value.children[0]";
+    drawn(element, "panel.value.x.value").click();
+    assert.ok(element.shadowRoot!.querySelector(".field"), "the value edits");
+    assert.equal(isOpen(element, "panel.value.children[0]"), false);
+  });
+
+  it("no longer keeps a row's inspector hidden once a value elsewhere opens for editing", async () => {
+    const element = show(await panel(), true);
+    const item = "panel.value.children[0]";
+    element.selection = item;
+    head(element, item).querySelector<HTMLElement>(".sheet-kind")!.click();
+    assert.equal(element.detailsState.suppressed, item);
+    drawn(element, "panel.value.x.value").click();
+    assert.equal(element.detailsState.suppressed, undefined);
+  });
+
+  it("folds an item's children apart from its inspector", async () => {
+    const source = [
+      "type Shape = { x:int }",
+      "type Group = { name:string content shapes:Shape* }",
+      "type Drawing = { content groups:Group* }",
+      "let drawing = <Drawing>",
+      '  <Group name="g">',
+      "    <Shape x=1 />",
+      "  </Group>",
+      "</Drawing>",
+      ""
+    ].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///drawing.nx", identity: "drawing.nx", source }]));
+    const group = "drawing.value.groups[0]";
+    element.selection = group;
+    head(element, group).querySelector<HTMLElement>(".fold")!.click();
+    assert.equal(isOpen(element, group), true, "folding leaves the inspector open");
+    assert.equal(drawn(element, group).querySelector(".sheet-held"), null, "and hides the shapes");
+  });
+
+  it("keeps state across an empty tree and drops keys a newer tree lacks", async () => {
     const value = await panel();
     const element = show(value);
     element.detailsState = { pinned: ["panel.value"] };
     element.tree = undefined;
     element.tree = value.tree;
     assert.deepEqual(element.detailsState.pinned, ["panel.value"]);
-    const other = await fixture("user");
+    const source = PANEL.replace("let panel =", "let renamed =");
+    const other = await treeOf([{ uri: "nx:///panel.nx", identity: "panel.nx", source }], { visualizers: { modules: [] } });
     element.text = other.text;
     element.tree = other.tree;
     assert.deepEqual(element.detailsState.pinned, []);
@@ -575,17 +616,17 @@ describe("inspectors", () => {
 
   it("keeps an inspector holding an invalid entry open", async () => {
     const element = show(await panel(), true);
-    element.selection = "panel.value";
-    drawn(element, "panel.value.x.value").click();
+    element.selection = "panel.value.children[0]";
+    drawn(element, "panel.value.children[0].padding.value").click();
     const field = element.shadowRoot!.querySelector<HTMLElement>(".field")!;
     field.textContent = "abc";
-    head(element, "panel.value").querySelector<HTMLElement>(".sheet-kind")!.click();
-    assert.equal(isOpen(element, "panel.value"), true, "a click on the row keeps it open");
+    head(element, "panel.value.children[0]").querySelector<HTMLElement>(".sheet-kind")!.click();
+    assert.equal(isOpen(element, "panel.value.children[0]"), true, "a click on the row keeps it open");
     assert.equal(element.shadowRoot!.querySelector(".field"), field, "with the field");
-    element.selection = "panel.value.children[0]";
-    assert.equal(isOpen(element, "panel.value"), true, "and so does another selection");
-    assert.equal(element.selection, "panel.value", "which does not happen");
-    assert.equal(isOpen(element, "panel.value.children[0]"), false);
+    element.selection = "panel.value.children[1]";
+    assert.equal(isOpen(element, "panel.value.children[0]"), true, "and so does another selection");
+    assert.equal(element.selection, "panel.value.children[0]", "which does not happen");
+    assert.equal(isOpen(element, "panel.value.children[1]"), false);
   });
 
   it("answers a refused host selection with the one it keeps, and drops the entry on a press outside", async () => {
@@ -608,25 +649,35 @@ describe("inspectors", () => {
 
   it("goes from a selected row to its pin with Tab, and from there into its inspector", async () => {
     const element = show(await panel(), true);
-    element.selection = "panel.value";
-    assert.equal(pin(element, "panel.value").tabIndex, 0);
-    assert.equal(pin(element, "panel.value.children[0]").tabIndex, -1);
+    element.selection = "panel.value.children[0]";
+    assert.equal(pin(element, "panel.value.children[0]").tabIndex, 0);
+    assert.equal(pin(element, "panel.value.children[1]").tabIndex, -1);
     body(element).focus();
     press(body(element), "Tab");
-    assert.equal(element.shadowRoot!.activeElement, pin(element, "panel.value"), "the pin takes focus");
-    press(pin(element, "panel.value"), "Tab");
+    assert.equal(element.shadowRoot!.activeElement, pin(element, "panel.value.children[0]"), "the pin takes focus");
+    press(pin(element, "panel.value.children[0]"), "Tab");
     const field = element.shadowRoot!.querySelector<HTMLElement>(".field");
     assert.ok(field, "the first value it can edit opens");
-    assert.equal(element.selection, "panel.value.x");
-    assert.equal(pin(element, "panel.value").tabIndex, 0, "the pin of the row the selection is in stays a stop");
+    assert.equal(element.selection, "panel.value.children[0].title");
+    assert.equal(pin(element, "panel.value.children[0]").tabIndex, 0, "the pin of the row the selection is in stays a stop");
+  });
+
+  it("goes from the last field of an open element value to the last line around it with Tab", async () => {
+    const source = ["type Badge = { label:string }", "type Card = { badge?:Badge title?:string }", 'let card = <Card badge=<Badge label="new" /> />', ""].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///tab.nx", identity: "tab.nx", source }]), true);
+    drawn(element, "card.value.badge.value.label.value").click();
+    press(element.shadowRoot!.querySelector(".field")!, "Tab");
+    const focused = element.shadowRoot!.activeElement as HTMLElement;
+    assert.equal(focused.textContent, "Show 1 unset", "the badge has no last line of its own");
+    assert.equal(focused.dataset["moreKey"], "card.value");
   });
 
   it("walks the rows with Up and Down from a focused pin", async () => {
     const element = show(await panel(), true);
-    element.selection = "panel.value";
-    pin(element, "panel.value").focus();
-    press(pin(element, "panel.value"), "ArrowDown");
-    assert.equal(element.selection, "panel.value.children[0]");
+    element.selection = "panel.value.children[0]";
+    pin(element, "panel.value.children[0]").focus();
+    press(pin(element, "panel.value.children[0]"), "ArrowDown");
+    assert.equal(element.selection, "panel.value.children[1]");
     assert.equal(element.shadowRoot!.activeElement, body(element));
   });
 });

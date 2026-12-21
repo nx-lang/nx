@@ -62,6 +62,7 @@ import {
   unsetPlace,
   type NamedPlace
 } from "./named.js";
+import { foldPlan, type FoldPlan } from "./folds.js";
 import { defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
 import { styles } from "./styles.js";
 import { elementProperties, indexTree, isWholeValue, nodeOf, type TreeIndex } from "./tree.js";
@@ -477,8 +478,10 @@ export class NxViewerElement extends ElementBase {
 
   #detailsState: NxDetailsState = emptyDetails();
   #lastIndex: TreeIndex | undefined;
-  /** The element values unfolded into nested groups of fields. */
-  #valuesOpen = new Set<string>();
+  /** How the tree's elements fold to start with. */
+  #plan: FoldPlan = { folded: [], short: new Set(), collapsed: new Set(), values: [], openRows: new Set() };
+  /** The selected element of a collapsed kind the reader closed, until the selection moves. */
+  #closedWhileSelected: string | undefined;
   /** The elements whose open inspectors also show the properties they do not set. */
   #allProperties = new Set<string>();
   #refreshingDetails = false;
@@ -946,18 +949,30 @@ export class NxViewerElement extends ElementBase {
     return true;
   }
 
+  /**
+   * What is open where `selection` is selected: inspectors, and elements of a collapsed kind. A row can
+   * be both, its inspector pinned and its children closed, so the two are told apart.
+   */
+  #openKeys(selection: string | undefined): Set<string> {
+    return new Set([
+      ...[...this.#openDetailsKeys(selection)].map((key) => `inspector ${key}`),
+      ...this.#openWhileSelected(selection).map((key) => `element ${key}`)
+    ]);
+  }
+
   #reportDetails(): void {
     const detail: NxDetailsDetail = { state: this.detailsState, selection: this.#selection };
     this.dispatchEvent(new CustomEvent(NX_DETAILS_EVENT, { detail, bubbles: true, composed: true }));
   }
 
-  #openDetailsKeys(): Set<string> {
+  #openDetailsKeys(selection: string | undefined = this.#selection): Set<string> {
     const index = this.#index;
     const result = new Set<string>();
     if (index !== undefined) {
-      const owner = compositionOwner(index, this.#selection);
+      const owner = compositionOwner(index, selection);
       for (const node of index.tree.nodes) {
-        if (detailsOpen(this.#detailsState, node.key, owner)) { result.add(node.key); }
+        const open = this.#plan.openRows.has(node.key) ? !this.#folded.has(node.key) : detailsOpen(this.#detailsState, node.key, owner);
+        if (open) { result.add(node.key); }
       }
     }
     return result;
@@ -968,6 +983,15 @@ export class NxViewerElement extends ElementBase {
    * row where it was on screen. An inspector holding an invalid entry stays open.
    */
   #toggleDetails(key: string, action: "toggle" | "pin"): void {
+    if (this.#plan.openRows.has(key)) {
+      const folded = this.#folded.has(key);
+      this.#toggleFold(key, false);
+      if (this.#folded.has(key) !== folded) {
+        const name = this.#rendered.get(key)?.querySelector(".sheet-kind")?.textContent ?? "element";
+        this.#announcer.textContent = `${name} properties ${folded ? "shown" : "hidden"}`;
+      }
+      return;
+    }
     if (!this.finishEditing()) { return; }
     const owner = this.#index === undefined ? undefined : compositionOwner(this.#index, this.#selection);
     const wasOpen = detailsOpen(this.#detailsState, key, owner);
@@ -1006,8 +1030,11 @@ export class NxViewerElement extends ElementBase {
    */
   #shownAll(): Set<string> {
     const open = this.#openDetailsKeys();
+    const folded = this.#foldedNow();
     for (const key of this.#allProperties) {
-      if (!open.has(key) && !this.#valuesOpen.has(key)) {
+      const at = this.#index?.byKey.get(key);
+      const row = at !== undefined && isComposition(this.#index!, at);
+      if (at === undefined || (row ? !open.has(key) : folded.has(key))) {
         this.#allProperties.delete(key);
       }
     }
@@ -1023,19 +1050,6 @@ export class NxViewerElement extends ElementBase {
     const owner = this.#index === undefined ? undefined : compositionOwner(this.#index, key);
     this.#keepRow(owner, () => this.#render());
     [...this.#body.querySelectorAll<HTMLElement>(".inspector-more")].find((candidate) => candidate.dataset["moreKey"] === key)?.focus({ preventScroll: true });
-  }
-
-  /** Unfolds an element value into a nested group of its fields, or folds it back. */
-  #toggleValue(key: string): void {
-    if (!this.finishEditing()) { return; }
-    const open = new Set(this.#valuesOpen);
-    if (!open.delete(key)) {
-      open.add(key);
-    }
-    this.#valuesOpen = open;
-    const owner = this.#index === undefined ? undefined : compositionOwner(this.#index, key);
-    this.#keepRow(owner, () => this.#render());
-    [...this.#body.querySelectorAll<HTMLElement>(".value-fold")].find((candidate) => candidate.dataset["valueKey"] === key)?.focus({ preventScroll: true });
   }
 
   /** The source tree to show, as the language service's `sourceTree` query answers it. */
@@ -1086,6 +1100,16 @@ export class NxViewerElement extends ElementBase {
         const at = next.byKey.get(key);
         return at !== undefined && isComposition(next, at) ? key : undefined;
       });
+      // An element the last tree did not have starts as its kind does, whatever else is folded.
+      if (this.#chosenFolded !== undefined && this.#lastIndex !== undefined) {
+        const last = [...this.#lastIndex.byKey.keys()];
+        const known = new Set(follows ? last.map((key) => mappedKey(key, following.list, following.map, following.sequence)) : last);
+        const added = foldPlan(next).folded.filter((key) => !known.has(key) && !this.#chosenFolded!.has(key));
+        if (added.length > 0) {
+          this.#chosenFolded = new Set([...this.#chosenFolded, ...added]);
+          foldsMoved = true;
+        }
+      }
       this.#lastIndex = next;
     }
     this.#tree = tree;
@@ -1099,11 +1123,11 @@ export class NxViewerElement extends ElementBase {
     }
     if (follows) {
       this.#select(selected, true);
-      if (foldsMoved) {
-        const detail: NxFoldDetail = { folded: [...this.#folded], selection: this.#selection };
-        this.dispatchEvent(new CustomEvent(NX_FOLD_EVENT, { detail, bubbles: true, composed: true }));
-      }
       this.#announcer.textContent = following.said;
+    }
+    if (foldsMoved) {
+      const detail: NxFoldDetail = { folded: [...this.#folded], selection: this.#selection };
+      this.dispatchEvent(new CustomEvent(NX_FOLD_EVENT, { detail, bubbles: true, composed: true }));
     }
   }
 
@@ -1173,32 +1197,37 @@ export class NxViewerElement extends ElementBase {
 
   set folded(keys: readonly string[] | undefined) {
     // A host handing back what the reader just folded changes nothing, and redraws nothing.
+    const chosen = this.#chosenFolded;
     const same =
-      keys !== undefined &&
-      this.#chosenFolded !== undefined &&
-      keys.length === this.#chosenFolded.size &&
-      keys.every((key) => this.#chosenFolded!.has(key));
+      keys === undefined || chosen === undefined
+        ? keys === chosen
+        : keys.length === chosen.size && keys.every((key) => chosen.has(key));
     if (same) {
       return;
     }
     this.#chosenFolded = keys === undefined ? undefined : new Set(keys);
+    this.#closedWhileSelected = undefined;
     this.#render();
   }
 
   /** Folds everything that can fold. */
   collapseAll(): void {
-    if (!this.finishEditing()) {
+    if (this.#tree === undefined || !this.finishEditing()) {
       return;
     }
     // What can fold inside a folded unit is not drawn, so it is found with everything unfolded.
     this.#chosenFolded = new Set();
     this.#render();
-    this.#setFolded(new Set(this.#foldKeys()));
+    this.#setFolded(new Set([...this.#foldKeys(), ...this.#undrawnValues()]));
   }
 
-  /** Unfolds everything. */
+  /** Unfolds everything but the values whose line shows all they set. */
   expandAll(): void {
-    this.#setFolded(new Set());
+    if (this.#tree === undefined || !this.finishEditing()) {
+      return;
+    }
+    this.#closedWhileSelected = undefined;
+    this.#setFolded(new Set(this.#plan.short));
   }
 
   /** Whether the tree is out of date: the reading is muted and badged, and still works. */
@@ -1384,11 +1413,12 @@ export class NxViewerElement extends ElementBase {
     const index = indexTree(tree, this.#text);
     this.#index = index;
     this.#runs = readingRuns(index);
-    this.#folded = this.#chosenFolded ?? new Set(defaultFolded(index));
+    this.#plan = foldPlan(index);
+    this.#folded = this.#chosenFolded ?? new Set(defaultFolded(index, this.#plan, this.#runs));
     const targets = editTargets(index);
     const draw = (wrapped?: ReadonlySet<string>): void => {
       this.#body.replaceChildren(
-        renderSource(this.ownerDocument, index, this.#colors, { wrapped, icons: this.#icons, folded: this.#folded, turning: this.#turning, details: this.#openDetailsKeys(), pinned: this.#detailsState.pinned, valuesOpen: this.#valuesOpen, allProperties: this.#shownAll() })
+        renderSource(this.ownerDocument, index, this.#colors, { wrapped, icons: this.#icons, folded: this.#foldedNow(), turning: this.#turning, details: this.#openDetailsKeys(), pinned: this.#detailsState.pinned, openRows: this.#plan.openRows, allProperties: this.#shownAll() })
       );
     };
     try {
@@ -1432,13 +1462,18 @@ export class NxViewerElement extends ElementBase {
       if (this.#rendered.has(selection)) {
         this.#select(selection, false, false);
       } else {
-        const holder = [...this.#folded]
+        const holder = [...this.#foldedNow()]
           .filter((folded) => this.#rendered.has(folded) && this.#isInside(selection, folded))
           .sort((a, b) => (this.#isInside(a, b) ? -1 : this.#isInside(b, a) ? 1 : 0))[0];
-        if (holder !== undefined) {
+        // A selection on its way unfolds what hides it once this is drawn.
+        if (holder !== undefined && !this.#refreshingDetails) {
           this.#select(holder, true, false);
         }
       }
+    }
+    // With nothing selected, as after the selected item is deleted, no item is one closed by hand.
+    if (this.#selection === undefined && !this.#refreshingDetails) {
+      this.#closedWhileSelected = undefined;
     }
     this.#body.append(this.#highlights);
     this.#paintHighlights();
@@ -1553,6 +1588,29 @@ export class NxViewerElement extends ElementBase {
     requestAnimationFrame(() => requestAnimationFrame(() => toggles.forEach((toggle) => toggle.classList.remove("was-folded", "was-open"))));
   }
 
+  /** The folded elements of a collapsed kind that the selection `key` is in, which open while it is. */
+  #openWhileSelected(key: string | undefined): string[] {
+    const open: string[] = [];
+    for (let at = key === undefined ? undefined : this.#index?.byKey.get(key); at !== undefined; at = this.#index!.tree.nodes[at]!.parent) {
+      const held = this.#index!.tree.nodes[at]!.key;
+      if (this.#plan.collapsed.has(held) && this.#folded.has(held) && held !== this.#closedWhileSelected) {
+        open.push(held);
+      }
+    }
+    return open;
+  }
+
+  /** What is drawn folded where `selection` is selected: what is folded, less what it opens. */
+  #foldedNow(selection: string | undefined = this.#selection): ReadonlySet<string> {
+    const open = this.#openWhileSelected(selection);
+    return open.length === 0 ? this.#folded : new Set([...this.#folded].filter((key) => !open.includes(key)));
+  }
+
+  /** The elements a closed inspector holds, which fold though no control of theirs is drawn. */
+  #undrawnValues(): string[] {
+    return this.#plan.values.filter((key) => !this.#rendered.has(key));
+  }
+
   /** The keys of every fold control drawn, in reading order. */
   #foldKeys(within: Element = this.#body): string[] {
     return [...within.querySelectorAll<HTMLElement>(".fold")].map((toggle) => toggle.dataset["foldKey"]!);
@@ -1566,6 +1624,21 @@ export class NxViewerElement extends ElementBase {
     this.dispatchEvent(new CustomEvent(NX_FOLD_EVENT, { detail, bubbles: true, composed: true }));
   }
 
+  /** Whether something the reading drew has the focus, which drawing it again takes away. */
+  #focusedInside(): boolean {
+    const focused = this.shadowRoot?.activeElement ?? null;
+    return focused !== null && focused !== this.#body && this.#body.contains(focused);
+  }
+
+  /** Closes the selected element of a collapsed kind, or opens it again, leaving its fold as it is. */
+  #toggleOpenWhileSelected(key: string): void {
+    if (!this.finishEditing()) { return; }
+    this.#closedWhileSelected = this.#closedWhileSelected === key ? undefined : key;
+    const focused = this.#focusedInside();
+    this.#keepRow(key, () => this.#render());
+    if (focused) { this.#body.focus({ preventScroll: true }); }
+  }
+
   /**
    * Folds or unfolds the unit with `key`. With `deep`, everything inside it goes the same way, as an
    * Alt+click does in a design tool's layers.
@@ -1573,13 +1646,22 @@ export class NxViewerElement extends ElementBase {
   #toggleFold(key: string, deep: boolean): void {
     if (!this.finishEditing()) { return; }
     const folded = new Set(this.#folded);
-    const folding = !folded.has(key);
+    const folding = !this.#foldedNow().has(key);
+    if (this.#plan.collapsed.has(key)) {
+      // Closed while the selection is in it, it stays closed until the selection moves.
+      if (folding && this.#selection !== undefined && (this.#selection === key || this.#isInside(this.#selection, key))) {
+        this.#closedWhileSelected = key;
+      } else if (this.#closedWhileSelected === key) {
+        this.#closedWhileSelected = undefined;
+      }
+    }
     this.#turning = { key, wasFolded: !folding };
     // The unit stays where it is on the screen: what folds or opens is below it, and the reading
     // is scrolled back by however far its line moved.
     const toggleOf = (): HTMLElement | undefined =>
       [...this.#body.querySelectorAll<HTMLElement>(".fold")].find((toggle) => toggle.dataset["foldKey"] === key);
-    const hadFocus = this.shadowRoot?.activeElement === toggleOf();
+    const focused = this.#focusedInside();
+    const hadFocus = focused && this.shadowRoot?.activeElement === toggleOf();
     const before = toggleOf()?.getBoundingClientRect().top;
     if (folding && deep) {
       // What can fold inside a folded unit is not drawn, so it is found with the unit opened all
@@ -1587,10 +1669,11 @@ export class NxViewerElement extends ElementBase {
       const open = new Set([...folded].filter((other) => other !== key && !this.#isInside(other, key)));
       this.#chosenFolded = open;
       this.#render();
-      const unit = toggleOf()?.closest<HTMLElement>(".sheet, .fold-declaration, .fold-run");
+      const unit = toggleOf()?.closest<HTMLElement>(".nested-field, .sheet, .fold-declaration, .fold-run");
       for (const inner of unit !== null && unit !== undefined ? this.#foldKeys(unit) : [key]) {
         folded.add(inner);
       }
+      this.#undrawnValues().filter((inner) => this.#isInside(inner, key)).forEach((inner) => folded.add(inner));
     } else if (folding) {
       folded.add(key);
     } else {
@@ -1603,8 +1686,17 @@ export class NxViewerElement extends ElementBase {
         }
       }
     }
-    this.#setFolded(folded);
-    if (hadFocus) { toggleOf()?.focus({ preventScroll: true }); }
+    if (folding && !deep && this.#folded.has(key)) {
+      // Open for the selection alone, it was folded all along, so no fold changes.
+      this.#render();
+    } else {
+      this.#setFolded(folded);
+    }
+    if (hadFocus) {
+      toggleOf()?.focus({ preventScroll: true });
+    } else if (focused) {
+      this.#body.focus({ preventScroll: true });
+    }
     const after = toggleOf()?.getBoundingClientRect().top;
     if (before !== undefined && after !== undefined && after !== before) {
       this.#scroller()?.scrollBy({ top: after - before, behavior: "instant" as ScrollBehavior });
@@ -1694,7 +1786,10 @@ export class NxViewerElement extends ElementBase {
           ? group.getClientRects()[0]
           : undefined;
     const selected = this.#selection === undefined ? undefined : this.#rendered.get(this.#selection);
-    const unit = selected?.matches(DRAWN_UNITS) === true ? selected : undefined;
+    // An element value stands on its property's row.
+    const unit = selected?.matches(".nested-head") === true
+      ? (selected.closest<HTMLElement>(".nested-field") ?? undefined)
+      : selected?.matches(DRAWN_UNITS) === true ? selected : undefined;
     if (unit !== undefined) {
       const head = firstLine(unit);
       if (head !== undefined) {
@@ -1729,18 +1824,49 @@ export class NxViewerElement extends ElementBase {
   }
 
   /**
+   * The element next to the one the selection is in, in a list of an inspector that holds a
+   * collapsed kind: the arrows go through such a list an item at a time, opening each. Rows are walked as
+   * any others are.
+   */
+  #besideCollapsed(move: "next" | "previous"): string | undefined {
+    const index = this.#index;
+    for (let at = this.#selection === undefined ? undefined : index?.byKey.get(this.#selection); at !== undefined; at = index!.tree.nodes[at]!.parent) {
+      if (isComposition(index!, at)) {
+        return undefined;
+      }
+      const { nodes } = index!.tree;
+      const { parent, role } = nodes[at]!;
+      const list = role !== "element" || parent === undefined ? [] : index!.children[parent]!.filter((item) => nodes[item]!.role === "element");
+      if (list.some((item) => this.#plan.collapsed.has(nodes[item]!.key))) {
+        const beside = list[list.indexOf(at) + (move === "next" ? 1 : -1)];
+        return beside === undefined ? undefined : nodes[beside]!.key;
+      }
+    }
+    return undefined;
+  }
+
+  /**
    * Selects the next or previous unit, or the one that holds the selected one, or the first it holds.
    * A selection that is not a unit, as a node the host selects inside a row, moves from the unit that
    * holds it, or from where it stands when no unit holds it.
    */
   #stepUnit(move: "next" | "previous" | "out" | "in"): void {
     // A group folds and unfolds before the arrows move past it, as a tree's nodes do.
-    const selected = this.#selection === undefined ? undefined : this.#rendered.get(this.#selection);
-    const toggle = selected?.matches(".sheet") === true ? selected.querySelector<HTMLElement>(":scope > .sheet-head > .fold") : null;
+    const drawn = this.#selection === undefined ? undefined : this.#rendered.get(this.#selection);
+    const selected = drawn?.matches(".nested-head") === true ? drawn.closest<HTMLElement>(".nested-field") : drawn;
+    const toggle = selected?.matches(".sheet, .nested-field") === true ? selected.querySelector<HTMLElement>(":scope > :is(.sheet-head, .field-lead) > .fold") : null;
     if (toggle !== null && toggle !== undefined) {
       const key = toggle.dataset["foldKey"]!;
-      if ((move === "in" && this.#folded.has(key)) || (move === "out" && !this.#folded.has(key))) {
+      if ((move === "in" && this.#foldedNow().has(key)) || (move === "out" && !this.#foldedNow().has(key))) {
         this.#toggleFold(key, false);
+        return;
+      }
+    }
+    if (move === "next" || move === "previous") {
+      const beside = this.#besideCollapsed(move);
+      if (beside !== undefined) {
+        this.#select(beside, true);
+        this.#rendered.get(beside)?.scrollIntoView?.({ block: "nearest" });
         return;
       }
     }
@@ -1786,22 +1912,30 @@ export class NxViewerElement extends ElementBase {
     if (this.#menuKey !== undefined && this.#menuKey !== key) {
       this.#closeMenu(false);
     }
+    const closed = this.#closedWhileSelected;
+    // What is open now, before the selection moves and an item it closed can open again.
+    const before = this.#openKeys(this.#selection);
+    // An item closed by hand stays closed until the selection leaves it, or goes to what it hides.
+    if (
+      closed !== undefined &&
+      key !== closed &&
+      (key === undefined || !this.#isInside(key, closed) || (reveal && key !== this.#selection && !this.#rendered.has(key)))
+    ) {
+      this.#closedWhileSelected = undefined;
+    }
     let detailsChanged = false;
     if (reveal && !this.#refreshingDetails && this.#index !== undefined) {
-      const before = this.#openDetailsKeys();
       const oldOwner = compositionOwner(this.#index, this.#selection);
       const owner = compositionOwner(this.#index, key);
       const priorState = this.#detailsState;
       if (oldOwner !== owner || (key !== this.#selection && key !== owner && key !== undefined && !this.#rendered.has(key))) {
         this.#detailsState = { ...this.#detailsState, suppressed: undefined };
       }
-      const old = this.#selection;
-      this.#selection = key;
-      const after = this.#openDetailsKeys();
-      this.#selection = old;
+      const after = this.#openKeys(key);
       if (before.size !== after.size || [...before].some((value) => !after.has(value))) {
         if (!this.finishEditing()) {
           this.#detailsState = priorState;
+          this.#closedWhileSelected = closed;
           // A host's selection the viewer refuses is answered with the one it keeps, so the two agree.
           if (!fire) {
             this.#announceSelection();
@@ -1872,7 +2006,11 @@ export class NxViewerElement extends ElementBase {
       return;
     }
     // A node folded away is unfolded to, so what is selected can be seen.
-    const hiding = reveal ? [...this.#folded].filter((folded) => folded !== key && this.#isInside(key, folded) && !(compositionOwner(index, key) === folded)) : [];
+    // A row's own fold hides its properties only where they fold with what it holds.
+    const owner = compositionOwner(index, key);
+    const hiding = reveal && !this.#rendered.has(key)
+      ? [...this.#foldedNow(key)].filter((folded) => folded !== key && this.#isInside(key, folded) && (folded !== owner || this.#plan.openRows.has(folded)))
+      : [];
     if (hiding.length > 0) {
       this.#selection = key;
       const folded = new Set(this.#folded);
@@ -2250,7 +2388,7 @@ export class NxViewerElement extends ElementBase {
       this.#settleLive();
     }
     const target = this.#targets.get(key);
-    const span = this.#rendered.get(key);
+    let span = this.#rendered.get(key);
     if (target === undefined || span === undefined) {
       return;
     }
@@ -2262,7 +2400,11 @@ export class NxViewerElement extends ElementBase {
     // Enter on a selected unit does.
     const property = this.#propertyOf(key);
     if (select && caret === undefined && property !== undefined && property !== this.#selection) {
-      this.#select(property, true, false);
+      this.#select(property, true);
+      span = this.#rendered.get(key);
+      if (span === undefined) {
+        return;
+      }
     }
     this.#closeCard();
     this.#closeMenu(false);
@@ -2407,7 +2549,8 @@ export class NxViewerElement extends ElementBase {
     }
     const property = this.#propertyOf(key);
     if (property !== undefined && property !== this.#selection) {
-      this.#select(property, true, false);
+      this.#select(property, true);
+      swatch = this.#rendered.get(key)?.querySelector<HTMLElement>(".swatch") ?? swatch;
     }
     this.#swatchPicker?.remove();
     const from = this.#currentOf(target);
@@ -2878,12 +3021,16 @@ export class NxViewerElement extends ElementBase {
       at += direction;
     }
     const next = from < 0 ? undefined : values[at];
-    // Tab past an inspector's last field stops at its last line, which shows or hides the rest.
-    const inspector = from < 0 ? undefined : values[from]!.closest<HTMLElement>(".inspector");
-    const more = inspector?.querySelector<HTMLElement>(":scope > .inspector-more");
-    if (direction === 1 && more !== null && more !== undefined && (next === undefined || next.closest(".inspector") !== inspector)) {
-      more.focus({ preventScroll: true });
-      return;
+    // Tab past an inspector's last field stops at its last line, which shows or hides the rest. An
+    // element value's own inspector may have none, where the one around it is next.
+    if (direction === 1 && from >= 0) {
+      for (let inspector = values[from]!.closest<HTMLElement>(".inspector"); inspector !== null && !(next !== undefined && inspector.contains(next)); inspector = inspector.parentElement!.closest<HTMLElement>(".inspector")) {
+        const more = inspector.querySelector<HTMLElement>(":scope > .inspector-more");
+        if (more !== null) {
+          more.focus({ preventScroll: true });
+          return;
+        }
+      }
     }
     if (next === undefined) {
       return;
@@ -4637,7 +4784,7 @@ export class NxViewerElement extends ElementBase {
       return undefined;
     }
     const token = target.closest?.(".reference-token") as HTMLElement | null | undefined;
-    const tokenRow = token?.closest<HTMLElement>(".sheet-row[data-key]");
+    const tokenRow = token?.closest<HTMLElement>(".inline-prop[data-key], .sheet-row[data-key]");
     if (tokenRow !== null && tokenRow !== undefined && this.#body.contains(tokenRow) && this.#namedPlaces.has(tokenRow.dataset["key"]!)) {
       return tokenRow.dataset["key"]!;
     }
@@ -4682,7 +4829,7 @@ export class NxViewerElement extends ElementBase {
     this.#closeCard();
     this.#closeNamed(false);
     if (!place.adding && this.#selection !== key) {
-      this.#select(key, true, false);
+      this.#select(key, true);
     }
     const button = this.#namedButtonOf(key);
     const valueKey = place.value === undefined ? undefined : index.tree.nodes[place.value]!.key;
@@ -5307,11 +5454,6 @@ export class NxViewerElement extends ElementBase {
       this.#toggleAllProperties(reveal.dataset["moreKey"]!);
       return;
     }
-    const valueFold = target.closest<HTMLElement>(".value-fold[data-value-key]");
-    if (valueFold !== null && this.#body.contains(valueFold)) {
-      this.#toggleValue(valueFold.dataset["valueKey"]!);
-      return;
-    }
     const toggle = (target.closest?.(".fold-run-head")?.querySelector(".fold") ?? target.closest?.(".fold")) as
       | HTMLElement
       | null
@@ -5352,8 +5494,8 @@ export class NxViewerElement extends ElementBase {
       // A token in a folded element value opens that value first, then its property's popover.
       const nested = target.closest?.(".row-title[data-field]") == null ? undefined : target.closest?.(".nested-head[data-key]");
       const nestedKey = nested === null || nested === undefined ? undefined : keyOf(nested as HTMLElement);
-      if (nestedKey !== undefined && !this.#valuesOpen.has(nestedKey)) {
-        this.#toggleValue(nestedKey);
+      if (nestedKey !== undefined) {
+        this.#openNested(nestedKey);
       }
       if (this.#offeredPlace(tokenPlace) !== undefined) {
         this.#openNamed(tokenPlace);
@@ -5448,7 +5590,10 @@ export class NxViewerElement extends ElementBase {
     }
     // A click chooses the unit it falls in: the element, row or line, not a word in it. Outside
     // every unit, as in a function's body, it chooses the smallest node there.
-    const chosen = this.#unitOf(target) ?? (target.closest?.("[data-key]") as HTMLElement | null | undefined);
+    // An element value of a collapsed kind is chosen by its header, which opens it.
+    const nested = target.closest?.(".nested-head[data-key], .nested-inspector") as HTMLElement | null | undefined;
+    const collapsed = nested?.matches(".nested-head") === true && this.#plan.collapsed.has(keyOf(nested)!) ? nested : undefined;
+    const chosen = collapsed ?? this.#unitOf(target) ?? (target.closest?.("[data-key]") as HTMLElement | null | undefined);
     if (chosen !== null && chosen !== undefined && this.#body.contains(chosen)) {
       // A click on the selected row closes its inspector, and the next opens it again.
       const key = keyOf(chosen);
@@ -5456,7 +5601,26 @@ export class NxViewerElement extends ElementBase {
         this.#toggleDetails(key, "toggle");
         return;
       }
+      // So does a click on the header of the selected element of a collapsed kind.
+      if (key !== undefined && key === this.#selection && this.#plan.collapsed.has(key) && this.#folded.has(key) && target.closest?.(".sheet-head, .nested-head")?.closest("[data-key]") === chosen) {
+        this.#toggleOpenWhileSelected(key);
+        return;
+      }
       this.#select(key, true);
+    }
+  }
+
+  /** Opens the folded element value at `key`: one of a collapsed kind only while the selection is in it. */
+  #openNested(key: string): void {
+    if (this.#foldedNow().has(key) && this.#plan.collapsed.has(key) && this.#selection !== key) {
+      this.#select(key, true);
+    }
+    if (this.#foldedNow().has(key)) {
+      if (this.#plan.collapsed.has(key)) {
+        this.#toggleOpenWhileSelected(key);
+      } else {
+        this.#toggleFold(key, false);
+      }
     }
   }
 
@@ -5470,10 +5634,7 @@ export class NxViewerElement extends ElementBase {
     const nested = named.closest<HTMLElement>(".nested-head[data-key]");
     const row = named.closest<HTMLElement>(".row-element[data-key]");
     if (nested !== null) {
-      const key = keyOf(nested)!;
-      if (!this.#valuesOpen.has(key)) {
-        this.#toggleValue(key);
-      }
+      this.#openNested(keyOf(nested)!);
     } else if (row !== null) {
       const key = keyOf(row)!;
       if (this.#selection !== key) {

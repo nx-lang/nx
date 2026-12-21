@@ -1,9 +1,10 @@
 import { document } from "./dom.js";
 
 import assert from "node:assert/strict";
-import { after, describe, it, type TestContext } from "node:test";
+import { after, describe, it } from "node:test";
 
 import { fixture, nxHost, type Fixture } from "./fixtures.js";
+import { narrow } from "./layout.js";
 import type { NxFoldDetail, NxSelectDetail, NxViewerElement } from "../src/index.js";
 
 const { NX_FOLD_EVENT, NX_SELECT_EVENT, NxViewerElement: ViewerClass, nodeAtSpan } = await import("../src/index.js");
@@ -28,40 +29,6 @@ function show({ tree, text }: Fixture, defaults = false): NxViewerElement {
   element.tree = tree;
   created.push(element);
   return element;
-}
-
-/**
- * Lays the reading out as jsdom does not, for the test `t`: a line or a group's header of more than
- * `columns` characters takes two lines, so its element gives each property a row.
- */
-function narrow(t: TestContext, columns: number): void {
-  const prototype = document.defaultView!.HTMLElement.prototype;
-  const { getClientRects } = prototype;
-  Object.defineProperty(prototype, "clientWidth", { configurable: true, get: () => columns * 8 });
-  // What runs past its line, as a folded group's header does rather than wrap.
-  Object.defineProperty(prototype, "scrollWidth", {
-    configurable: true,
-    get(this: HTMLElement) {
-      return (this.textContent ?? "").replace(/\s+/g, " ").length * 8;
-    }
-  });
-  const tooLong = (element: Element): boolean => (element.textContent ?? "").replace(/\s+/g, " ").length > columns;
-  prototype.getClientRects = function (this: HTMLElement) {
-    // A folded group's header stays on one line however long, as its style keeps it. An element on
-    // a line or a header too long for the pane is squeezed and wraps, wherever it would read once
-    // that one has its rows.
-    const squeezed = this.parentElement?.closest(".line-element, .sheet-head");
-    const long =
-      (tooLong(this) || (squeezed !== null && squeezed !== undefined && tooLong(squeezed))) &&
-      !this.matches(".folded > .sheet-head");
-    const height = long ? 36 : 18;
-    return [{ top: 0, bottom: height, left: 0, right: 100, width: 100, height, x: 0, y: 0, toJSON: () => ({}) }] as unknown as DOMRectList;
-  };
-  t.after(() => {
-    prototype.getClientRects = getClientRects;
-    delete (prototype as { clientWidth?: number }).clientWidth;
-    delete (prototype as { scrollWidth?: number }).scrollWidth;
-  });
 }
 
 function root(element: NxViewerElement): ShadowRoot {
@@ -177,21 +144,16 @@ describe("the reading", () => {
     const element = show(fixtureText);
     const source = root(element).querySelector<HTMLElement>(".source")!;
     assert.deepEqual(Array.from(source.querySelectorAll(".prose"), read), ["// A note for whoever reads the source."]);
-    const uitext = (): (string | null)[] => Array.from(root(element).querySelectorAll<HTMLElement>(".source .uitext"), (node) => node.textContent);
-    assert.deepEqual(uitext(), [
+    const uitext = Array.from(root(element).querySelectorAll<HTMLElement>(".source .uitext"), (node) => node.textContent);
+    assert.deepEqual(uitext, [
       '"Fine"', // a field's default
       '"Hello, "', // in a function that returns uitext
+      "First choice", // a uitext property, in its element's inspector, and not its string value `a`
+      "Pick me", // a property whose type is an alias of uitext
       "Shown to people", // an element's text, bound to a uitext content property, as its row's value
+      '"Second "', // inside an expression a uitext property holds
+      '"choice"'
     ]);
-    const rows = Array.from(source.querySelectorAll<HTMLElement>(".row-element"), (row) => row.dataset["key"]!);
-    element.selection = rows[0]!;
-    const shown = uitext();
-    assert.ok(shown.includes("First choice"), "a uitext property, in its element's inspector");
-    assert.ok(shown.includes("Pick me"), "a property whose type is an alias of uitext");
-    element.selection = rows[2]!;
-    const inExpression = uitext();
-    assert.ok(inExpression.includes('"Second "') && inExpression.includes('"choice"'), "inside an expression a uitext property holds");
-    assert.ok(!shown.includes("a") && !shown.includes('"plain"'), "a string property's value stays code");
     const fine = Array.from(root(element).querySelectorAll<HTMLElement>(".source .uitext")).find((node) => node.textContent === '"Fine"')!;
     assert.equal(fine.querySelectorAll(".uitext-quote").length, 2, "written with its quotes, it sets them apart from its words");
     const block = fine.querySelector<HTMLElement>(".uitext-block")!;
@@ -294,7 +256,6 @@ describe("the reading", () => {
     const named = row.querySelector<HTMLElement>(":scope > .row-head > .row-title")!;
     assert.equal(named.textContent!.trim(), "Hello {who}", "its text, with its embedded value in braces");
     assert.equal(row.querySelector(":scope > .row-head")!.textContent!.includes("quiet"), false, "and nothing else it sets");
-    assert.equal(row.querySelector(":scope > .row-head > .fold"), null, "no fold for a line of text");
     assert.ok(!source.textContent!.includes("</Label>"), "no closing tag");
     element.selection = "labels.value";
     const held = rendered(element, "labels.value.text");
@@ -579,7 +540,7 @@ describe("folding", () => {
     assert.ok(run.classList.contains("folded"), "everything before the value is one folded run");
     assert.equal(run.textContent!.trim(), "1 import · 2 types · 1 function · 1 visualizer");
     assert.ok(source().textContent!.includes("let tasks"), "the value is open");
-    assert.ok(source().querySelector(".sheet:not(.folded)"), "and so is its group");
+    assert.equal(source().querySelector(".row-element")!.textContent, "TaskShip the sitePriority1", "its short task on one line");
     // Opening the run shows each declaration folded to its first line.
     const folds: (readonly string[])[] = [];
     element.addEventListener(NX_FOLD_EVENT, (event) => folds.push((event as CustomEvent<NxFoldDetail>).detail.folded));
@@ -621,7 +582,7 @@ describe("folding", () => {
     const source = root(element).querySelector<HTMLElement>(".source")!;
     assert.equal(source.querySelector(".fold-run")!.textContent!.trim(), "1 type · 2 components");
     const toggles = [...source.querySelectorAll<HTMLElement>(".fold")].map((toggle) => toggle.dataset["foldKey"]);
-    assert.deepEqual(toggles, ["run:Task", "Badge", "Card", "tasks"], "an exported element function is the document's own");
+    assert.deepEqual(toggles, ["run:Task", "Badge", "Card", "Card.body", "tasks", "tasks.value"], "an exported element function is the document's own");
   });
 
   it("folds groups and declarations but not if or for blocks, and draws a folded unit's chevron", async () => {

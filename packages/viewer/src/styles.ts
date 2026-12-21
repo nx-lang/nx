@@ -567,6 +567,11 @@ export const styles = `
 .source .sheet.folded > .sheet-head { column-gap: 0; }
 .source .sheet.folded > .sheet-head > .element-icon { margin-right: 0.6ch; }
 .source .sheet.folded > .sheet-head > .id-value { margin-left: 1ch; }
+/* A row that shows all it sets on its line starts where it does open, and its properties read as
+   they do on a field's line. */
+.source .row-element.folded > .row-head { column-gap: 0.8ch; }
+.source .row-element.after-let { margin-left: 2ch; }
+.source .row-element > .row-head > .inline-props { flex: 0 1 auto; margin-left: 1.2ch; font-weight: 400; }
 /* What a folded group hides stands a little apart from its header, as a property does on a line. */
 .source .sheet.folded > .sheet-head > .fold-summary { margin-left: 2ch; }
 .source .sheet.folded > .sheet-head > .fold-title,

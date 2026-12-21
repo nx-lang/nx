@@ -130,6 +130,7 @@ export function App() {
           preview.reset(opened.source);
           setFolded(undefined);
           setDetailsState(undefined);
+          setSelection(undefined);
           setReadingGeneration((value) => value + 1);
           setNotice(opened.notice);
         }
@@ -175,6 +176,7 @@ export function App() {
     preview.reset(chosen.source);
     setFolded(undefined);
     setDetailsState(undefined);
+    setSelection(undefined);
     setReadingGeneration((value) => value + 1);
     setNotice(null);
   };
@@ -227,6 +229,7 @@ export function App() {
   const reading = useSourceTree(
     source,
     mode === "visual",
+    readingGeneration,
     undefined,
     immediateTree,
   );
