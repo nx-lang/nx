@@ -179,16 +179,17 @@ describe("what starts folded", () => {
     assert.ok(folded!.includes(step(3)));
   });
 
-  it("folds exactly what the host sets for a document it shows again", async () => {
-    const element = show(await read(survey(...THREE)));
-    const other = await read(["type Size = { a:int }", "type Box = { x:Size }", "let box = <Box x=<Size a=1 /> />", ""].join("\n"));
+  it("folds exactly what the host sets before the first tree", async (t) => {
+    narrow(t, 60);
+    const { tree, text } = await read(survey(...THREE));
+    const element = document.createElement("nx-viewer") as NxViewerElement;
     const fired = folds(element);
-    element.collapseAll();
-    fired.length = 0;
-    element.tree = undefined;
+    element.text = text;
     element.folded = [];
-    element.text = other.text;
-    element.tree = other.tree;
+    element.tree = tree;
+    document.body.append(element);
+    created.push(element);
+    assert.deepEqual(openSteps(element), [0, 1, 2]);
     assert.deepEqual(element.folded, []);
     assert.deepEqual(fired, []);
   });

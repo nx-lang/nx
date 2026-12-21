@@ -25,7 +25,7 @@ A click on it selects the element, not its property.
 The reading is drawn again when the edited value's selection closes an item.
 
 ### 🔴 Fixed - RF7 A tree after folds the host set was folded further
-A tree that follows folds the host changed while no tree was shown folds exactly those. A moved item's folds no longer look new. Not changed: keys absent from a tree stay in `folded`, so a
+Each tree is an edit of the last, and a document has a viewer of its own, whose first tree folds exactly those. A moved item's folds no longer look new. Not changed: keys absent from a tree stay in `folded`, so a
 syntax error for a moment loses no fold.
 
 ### 🟡 Fixed - RF8 Closing the selected item by its chevron fired `nx-fold`
@@ -67,4 +67,9 @@ The reviewer confirmed all ten fixed, found the change ready to merge, and repor
 ## After the review
 ### 🔴 Fixed - RF22 An added question started open in ReachMe and the playground
 Found while checking the hosts, not by the reviewer. Both clear `tree` for every update, so each edit counted as another
-document. Now only folds that differ from the last ones, set while no tree is shown, do. A test updates as they do.
+document. The reviewer then showed that nothing a host sets tells the two apart safely. Both hosts already make a viewer
+for each document, so that is now the rule, and the guess is gone. A test updates as the hosts do.
+
+### ⚪ Not changed - RF23 A question added in Source starts open where the host removes the viewer meanwhile
+Once the reader has folded anything, a host such as ReachMe hands a new viewer the folds alone, which do not say what is new.
+Keeping what the reader opened as well as what they folded would fix it, and is left for later.

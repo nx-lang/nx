@@ -482,8 +482,6 @@ export class NxViewerElement extends ElementBase {
   #plan: FoldPlan = { folded: [], short: new Set(), collapsed: new Set(), values: [], openRows: new Set() };
   /** The selected element of a collapsed kind the reader closed, until the selection moves. */
   #closedWhileSelected: string | undefined;
-  /** Whether the host set other folds while no tree was shown, so the next tree folds exactly those. */
-  #hostFolded = false;
   /** The elements whose open inspectors also show the properties they do not set. */
   #allProperties = new Set<string>();
   #refreshingDetails = false;
@@ -1107,7 +1105,7 @@ export class NxViewerElement extends ElementBase {
         return at !== undefined && isComposition(next, at) ? key : undefined;
       });
       // An element the last tree did not have starts as its kind does, whatever else is folded.
-      if (this.#chosenFolded !== undefined && this.#lastIndex !== undefined && !this.#hostFolded) {
+      if (this.#chosenFolded !== undefined && this.#lastIndex !== undefined) {
         const last = [...this.#lastIndex.byKey.keys()];
         const known = new Set(follows ? last.map((key) => mappedKey(key, following.list, following.map, following.sequence)) : last);
         const added = foldPlan(next).folded.filter((key) => !known.has(key) && !this.#chosenFolded!.has(key));
@@ -1117,7 +1115,6 @@ export class NxViewerElement extends ElementBase {
         }
       }
       this.#lastIndex = next;
-      this.#hostFolded = false;
     }
     this.#tree = tree;
     // A new tree says what each edit made of the source, or that it made nothing.
@@ -1214,8 +1211,6 @@ export class NxViewerElement extends ElementBase {
     }
     this.#chosenFolded = keys === undefined ? undefined : new Set(keys);
     this.#closedWhileSelected = undefined;
-    // A host clears the tree for each update, so only folds of its own say this is another document.
-    this.#hostFolded = this.#tree === undefined;
     this.#render();
   }
 
