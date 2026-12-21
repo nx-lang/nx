@@ -170,7 +170,8 @@ export const styles = `
 .source .reference-token :is(.n, span:not(.swatch)), .source .reference-token {
   font-family: var(--nx-viewer-source-font-family, var(--mono));
 }
-/* A row's pin: shown under the pointer, while selected and always while pinned. */
+/* A row's pin: shown under the pointer, while the selection is in the row, when it is a stop for Tab,
+   and always while pinned. */
 .source .row-pin {
   margin-left: auto;
   align-self: center;
@@ -184,7 +185,7 @@ export const styles = `
   visibility: hidden;
 }
 .source .row-pin > svg { width: 13px; height: 13px; }
-.source .row-head:hover > .row-pin, .source .row-element.selected > .row-head > .row-pin,
+.source .row-head:hover > .row-pin, .source .row-element.hovered > .row-head > .row-pin, .source .row-pin[tabindex="0"],
 .source .row-element.pinned > .row-head > .row-pin, .source .row-pin:focus-visible { visibility: visible; }
 .source .row-pin:hover { color: var(--nx-viewer-foreground, CanvasText); }
 .source .row-pin[aria-pressed="true"] { color: var(--nx-viewer-pin-color, light-dark(#9a6700, #e3b341)); }
@@ -202,23 +203,47 @@ export const styles = `
   white-space: normal;
   font-weight: 400;
 }
-/* The last line of an inspector: how many properties the element does not set, which a click shows
-   as empty fields in their places, and then hides again. Quiet, in the labels' column. */
-.source .inspector-more {
-  display: block;
-  margin: 2px 0 0;
+/* How many properties an element does not set, at the end of its header, which lists them: shown
+   under the pointer, while the element or something in its inspector is selected, and while its
+   list is open. */
+.source .unset-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  height: 1lh;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-family: var(--nx-viewer-prose-font-family, inherit);
-  font-size: 0.85em;
   color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e));
   cursor: pointer;
+  visibility: hidden;
 }
-.source .inspector-fields:empty + .inspector-more { margin-top: 0; }
-.source .inspector-more:hover { color: inherit; text-decoration: underline; }
-.source .inspector-more:focus-visible { outline: 2px solid var(--blue-soft); outline-offset: 1px; border-radius: 3px; }
+.source .unset-mark > span {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--nx-viewer-prose-font-family, inherit);
+  font-size: 0.85em;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.source .row-head > .unset-mark { margin-left: auto; }
+.source .row-head > .unset-mark + .row-pin { margin-left: 0; }
+/* An element value's is at the end of its field's first line, over whatever reaches there, so it
+   takes no room in the line: a folded one's field is that line alone. */
+.source .nested-head > .unset-mark { position: absolute; top: 0; right: var(--value-end, 0px); }
+.source .nested-head:has(~ .row-anchor) > .unset-mark { right: calc(var(--value-end, 0px) + 3ch); }
+.source .nested-head:has(~ .row-anchor.with-named) > .unset-mark { right: calc(var(--value-end, 0px) + 6.4ch); }
+.source .nested-head > .unset-mark > span { background: var(--nx-viewer-card-background, light-dark(#ffffff, #202020)); }
+/* Only the innermost element under the pointer, or around the selection, shows its mark. */
+.source .row-head:hover > .unset-mark, .source .row-element.hovered > .row-head > .unset-mark,
+.source .nested-field:is(:hover, .hovered):not(:has(.nested-field:is(:hover, .hovered))) > .sheet-value > .nested-head > .unset-mark,
+.source .unset-mark:is(.current, :focus-visible, [aria-expanded="true"]) { visibility: visible; }
+.source .unset-mark:is(:hover, [aria-expanded="true"]) { color: var(--nx-viewer-foreground, CanvasText); }
+.source .row-head > .unset-mark:is(:hover, [aria-expanded="true"]) > span { background: light-dark(#0000000f, #ffffff17); }
+.source .unset-mark:focus-visible { outline: 2px solid var(--blue-soft); outline-offset: 1px; }
 /* The inspector's fields, one to a line: the labels in a column as wide as the longest, up to 40%
    of the room, and the values beside them. */
 .source .inspector-fields {
@@ -261,13 +286,11 @@ export const styles = `
 .source .content-field > .sheet-value, .source .content-field > .sheet-value * { white-space: normal; }
 .source .field-lead.scrubbable { cursor: ew-resize; touch-action: pan-y; }
 /* A property the element does not write: an empty value with a dashed outline. */
-.source .inspector .sheet-row.prop-field.dimmed-row { opacity: 1; }
 .source .inspector .sheet-row.prop-field.dimmed-row > .sheet-value {
   background: none;
   border: 1px dashed var(--nx-viewer-unset-border, light-dark(#d0d7de, #484f58));
 }
 .source .inspector .dimmed-row > .sheet-value { color: var(--nx-viewer-quiet-color, light-dark(#8c959f, #858585)); }
-.source .inspector .dimmed-row .more-default { display: none; }
 /* A boolean as a checkbox beside its label, with no box around it. */
 .source .inspector .sheet-row.prop-field.boolean-field > .sheet-value { background: none; border-color: transparent; padding-left: 0; }
 .source .inspector .boolean-field .sheet-boolean,
@@ -288,7 +311,8 @@ export const styles = `
 .source .row-element > .sheet-held { padding-top: 0; }
 /* An element value: on its property's line, its icon, kind and the value it is named by, its fold
    left of the label, unfolding into a nested group of its fields under the label, a step in. */
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-bottom: 0; background: none; }
+/* Open, it takes no room on its right, so its fields' boxes end where those around them do. */
+.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { padding-top: 0; padding-right: 0; padding-bottom: 0; border-right: 0; background: none; }
 .source .field-lead > .value-fold { margin-right: 0; }
 /* A case reads as a chosen value, its bare name, as a dropdown shows its choice; only a kind
    reads as a chip. On a property's row, the description its union's visualizer gives it follows it,
@@ -365,8 +389,17 @@ export const styles = `
 .source .inspector.nested-inspector { margin: 2px 0 2px calc(var(--inspector-inset, 0px) + 2ch); padding: 0; }
 /* An open element value keeps its menu on its label's line, at the end, where a closed one has it,
    not on a line of its own under its fields. */
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value { position: relative; }
-.source .inspector .sheet-row.prop-field.nested-field.open > .sheet-value > .row-anchor { position: absolute; right: 0; top: 0; }
+.source .inspector .sheet-row.prop-field.nested-field > .sheet-value { position: relative; }
+/* An element value's own buttons end its line inside the row's highlight, in one column however deep
+   the value is, as the element measures; they stand over whatever reaches there. */
+.source .nested-field > .sheet-value > .row-anchor { position: absolute; right: var(--value-end, 0px); top: 0; width: auto; display: inline-flex; align-items: center; }
+.source .nested-field:not(.open) > .sheet-value > .row-anchor { top: 1px; }
+.source .nested-field:not(.open) > .sheet-value > .nested-head > .unset-mark { top: 1px; }
+.source .nested-field > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { position: static; margin-left: 0; }
+/* The named-values button changes the value, so it stands inside the value's box, not past it with the menu. */
+.source .nested-field > .sheet-value > .row-anchor > .named-values { margin-right: 1.3ch; }
+/* As its count does, the menu of a value around the one under the pointer stays out of sight. */
+.source .nested-field:not(.selected):has(.nested-field:is(:hover, .hovered)) > .sheet-value > .row-anchor > :is(.row-menu, .named-values) { visibility: hidden; }
 .source button.fold { border: 0; padding: 0; background: none; font: inherit; opacity: 1; flex-shrink: 0; }
 .source .sheet-head, .source .sheet-held, .source .sheet-note { grid-column: 1 / -1; }
 .source .sheet-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding-left: 2ch; }
@@ -574,6 +607,15 @@ export const styles = `
 .source .row-element > .row-head > .inline-props { flex: 0 1 auto; margin-left: 1.2ch; font-weight: 400; }
 /* What a folded group hides stands a little apart from its header, as a property does on a line. */
 .source .sheet.folded > .sheet-head > .fold-summary { margin-left: 2ch; }
+/* A folded row's title is cut as an open one's is, before the row's buttons. */
+.source .row-element.folded > .row-head > .row-title { flex: 0 1 auto; }
+/* Where cutting the title is not enough, the id and the summary are cut, and then the name, so the
+   menu stays inside: each shrinks so much more than the next that the next keeps its whole text. */
+.source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.sheet-kind, .id-value, .fold-summary) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.id-value, .fold-summary) { flex-shrink: 100000; }
+.source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > .fold-title { flex-shrink: 10000000000; }
+/* Until it has its menu, a folded item keeps the menu's room, so what fits on its line is measured with it. */
+.body.editable .source .sheet-item > .sheet.folded:not(.row-element) > .sheet-head:not(:has(> .item-menu))::after { content: ""; flex: none; width: 2ch; height: 1px; }
 .source .sheet.folded > .sheet-head > .fold-title,
 .source .fold-title {
   flex: 0 1 auto;
@@ -853,16 +895,9 @@ export const styles = `
 }
 /* What an element does not write: an unset field in its inspector. */
 .source .more { font-weight: 400; }
-.source .dimmed-row { opacity: var(--nx-viewer-dimmed-opacity, 0.55); outline: none; }
-/* A row being set reads at full strength, its field as any other. */
-.source .dimmed-row:has(.field) { opacity: 1; }
-.source .dimmed-row:focus-visible, .source .added-row:focus-visible { opacity: 1; background: var(--nx-viewer-hover, light-dark(#0000000a, #ffffff0d)); border-radius: 3px; outline: none; }
+.source .dimmed-row { outline: none; }
+.source .dimmed-row:focus-visible, .source .added-row:focus-visible { background: var(--nx-viewer-hover, light-dark(#0000000a, #ffffff0d)); border-radius: 3px; outline: none; }
 .source .dimmed-row[hidden], .source .added-row[hidden] { display: none; }
-.source .more-default {
-  color: var(--nx-viewer-quiet-color, light-dark(#8c959f, #858585));
-  font-family: var(--nx-viewer-prose-font-family, inherit);
-  font-size: 0.85em;
-}
 /* An optional property with no default keeps a place for its value, as wide as a short entry, so the
    mark under the pointer and the field it opens are a size to click and type in; it reads the type
    the property takes, quieter. */
@@ -889,8 +924,8 @@ export const styles = `
 .source .more-value.prose-placeholder > .field:empty::before { font-family: var(--nx-viewer-prose-font-family, inherit); }
 /* An empty field still reads as one, with room for the caret. */
 .source .field:empty { display: inline-block; min-width: 1ch; min-height: 1lh; vertical-align: top; }
-/* A written row's menu: a quiet mark just past its value, or past the tools drawn there, under the
-   pointer and when selected, from a point that takes no room, so it moves nothing. */
+/* A written row's menu: a quiet mark at the end of the row's first line, inside its highlight, under
+   the pointer and when selected. The row keeps room for it, so it moves nothing. */
 .source .sheet-row[data-key] { position: relative; }
 .source .row-menu {
   position: absolute;
@@ -905,11 +940,36 @@ export const styles = `
   color: var(--nx-viewer-fold-color, light-dark(#8c959f, #7a7a7a));
   font-weight: 400;
 }
-.source .row-anchor { position: relative; display: inline-block; width: 0; height: 1lh; vertical-align: top; }
-.source .row-anchor > .row-menu { left: 0; }
-.source .sheet-row[data-key]:hover > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
+.source .row-anchor { display: inline-block; width: 0; height: 1lh; vertical-align: top; }
+.source .sheet-row:not(.nested-field) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
+.source .sheet-item > .line-element > .item-menu.row-end > .row-menu { left: auto; right: var(--row-end, 0px); top: 0; margin-left: 0; }
+.source .sheet-row.prop-field:not(.nested-field, .field-below) > .sheet-value > .row-anchor > .row-menu { top: 2px; }
+.body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value,
+.source .sheet-item:has(> .line-element > .item-menu.row-end) { padding-right: 2.5ch; }
+.body.editable .source .sheet-row[data-key]:not(.nested-field) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 5.4ch; }
+/* An inspector's boxes end before that column, all at one place, so no button stands on a value. */
+.body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field.open) > .sheet-value { margin-right: 2.6ch; padding-right: 6px; }
+.body.editable .source .inspector .sheet-row.prop-field:not(.field-below, .nested-field.open) > .sheet-value:has(> .row-anchor.with-named) { padding-right: 3.2ch; }
+.source .sheet-item:has(> .line-element > .item-menu.row-end) { position: relative; }
+.source .line-element > .item-menu.row-end { position: static; }
+/* A row narrower than its highlight stays under the pointer on the way to its menu, along its first
+   line. Only then: from elsewhere the room beside the rows is that of what holds them. */
+.body.editable .source .sheet-row[data-key]:not(.nested-field):hover::before,
+.source .sheet-item:has(> .line-element > .item-menu.row-end):hover::before {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 0;
+  height: 1lh;
+  width: max(0px, calc(-1 * var(--row-end, 0px)));
+}
+.body.editable .source .sheet-row.prop-field:not(.nested-field, .field-below):hover::before { height: calc(1lh + 4px); }
+.source .sheet-row[data-key]:is(:hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
 .source .sheet-row.selected > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
+.source .sheet-item:is(:hover, :has(> .hovered)) > .line-element > .item-menu.row-end > .row-menu,
 .source .row-menu.shared.selected { visibility: visible; }
+/* The menu of a row around the one under the pointer stays out of sight. */
+.source .sheet-row:not(.selected):has(:is(.sheet-row[data-key], .sheet-item, .sheet-head):hover, :is(.sheet-row[data-key], .sheet, .sheet-item > .line-element).hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
 /* While an item that shares the row's line is selected, the row shows the item's mark alone. */
 .source .sheet-row:has(> .row-menu.shared.selected) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu { visibility: hidden; }
 /* An inline property's mark follows it while it is selected, taking room in the line. */
@@ -927,8 +987,18 @@ export const styles = `
 /* A folded group's header lines its parts up by their text; the mark's anchor has none, so it takes
    the line's top instead of standing on the text and making the line taller. */
 .source .sheet.folded > .sheet-head > .item-menu { align-self: flex-start; }
+/* At the end of an item's header it keeps its room, so the header's text ends before it. */
+.source .sheet-head:has(> .item-menu.at-end) { position: relative; }
+.source .sheet:not(.folded, .row-element) > .sheet-head:has(> .item-menu.at-end) { padding-right: 2.5ch; }
+/* A name or an id with no room for its longest word breaks inside it rather than run under the menu. */
+.source .sheet:not(.folded, .row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.sheet-kind, .id-value) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.source .sheet-head > .item-menu.at-end { position: absolute; right: 0; top: 0; width: 2ch; text-align: right; }
+.source .sheet.folded > .sheet-head > .item-menu.at-end, .source .row-element > .row-head > .item-menu.at-end { position: static; flex: none; margin-left: auto; }
+.source .row-element > .row-head > :is(.unset-mark, .row-pin) ~ .item-menu.at-end { margin-left: 0; }
+.source .item-menu.at-end > .row-menu { position: static; margin-left: 0; }
 .source .sheet.selected > .sheet-head > .item-menu > .row-menu:not(.shared),
 .source .sheet-head:hover > .item-menu > .row-menu:not(.shared),
+.source .sheet.hovered > .sheet-head > .item-menu > .row-menu:not(.shared),
 .source .line-element.selected > .item-menu > .row-menu:not(.shared),
 .source .line-element:hover > .item-menu > .row-menu:not(.shared) { visibility: visible; }
 /* An item that moves is dragged by its icon and its name, which keep the usual pointer, as rows in
@@ -1105,7 +1175,7 @@ export const styles = `
 .source .value-tools.with-choices .choices-toggle { display: inline-block; position: relative; width: 12px; cursor: pointer; }
 .source .value-tools.open .choices-toggle::after { transform: rotate(180deg); }
 .body.scrubbing, .body.scrubbing * { cursor: ew-resize !important; user-select: none; }
-/* A property's named-values button: a quiet hexagon just past its value, before its menu, under the
+/* A property's named-values button: a quiet hexagon just past its value, before an inline one's menu, under the
    pointer, while selected or open, from a point that takes no room, so it moves nothing. */
 .source .named-values {
   position: absolute;
@@ -1123,11 +1193,12 @@ export const styles = `
   color: var(--nx-viewer-fold-color, light-dark(#8c959f, #7a7a7a));
 }
 .source .named-values > svg { width: 1em; height: 1em; }
-.source .row-anchor.with-named > .row-menu { left: 3ch; }
+/* A row's stands where its value ends; its menu is at the row's end. */
+.source .sheet-row:not(.nested-field) > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values { left: auto; top: auto; }
 .source .property-menu.with-named:has(> .row-menu.selected) { width: 5.6ch; }
 .source .property-menu.with-named > .row-menu { left: 3ch; }
 .source .named-anchor { position: relative; display: inline-block; width: 0; height: 1lh; vertical-align: top; }
-.source .sheet-row:hover > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values,
+.source .sheet-row:is(:hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values,
 .source .sheet-row.selected > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values,
 .source .sheet-row:has(> .sheet-value .editing) > .sheet-value > .row-anchor > .named-values,
 .source .sheet-row:focus-within > .sheet-value > .row-anchor > .named-values,
@@ -1145,6 +1216,27 @@ export const styles = `
 .source .reference-token { cursor: pointer; }
 /* While a token is replaced by a value, its braces and swatch give way to the value's editor. */
 .source .sheet-value:has(> .replacing.editing) > :is(.value-brace, .swatch) { display: none; }
+/* What an element does not set: each property's name and default, and under them what it is for. */
+.popover.unset { width: max-content; min-width: 16rem; max-width: min(24rem, 100%); }
+.popover.unset > .unset-heading { padding: 2px 8px 4px; font-size: 11px; color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e)); }
+.popover .unset-list { max-height: 22em; overflow: auto; overscroll-behavior: contain; }
+.popover.unset:not(.short) .unset-list { margin-top: 4px; }
+.popover .unset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: baseline;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.popover.view-only .unset-row { cursor: default; }
+.popover .unset-row[hidden] { display: none; }
+.popover .unset-row.active { background: var(--nx-viewer-selection, light-dark(#0969da1f, #388bfd33)); }
+.popover .unset-value { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e)); }
+.popover .unset-value .swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4em; border-radius: 2px; box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.25), rgb(255 255 255 / 0.4)); vertical-align: -0.05em; }
+.popover .unset-doc { grid-column: 1 / -1; color: var(--nx-viewer-fold-summary-color, light-dark(#6e7781, #9a9a9a)); font-size: 12px; }
+.popover .unset-type { font-family: var(--nx-viewer-source-font-family, var(--mono)); font-size: 12px; }
 /* The named-values popover: a search field over the values by group, each with its preview. */
 /* As wide as its widest row, within the room the window leaves; fixed once open. */
 .popover.named { width: max-content; min-width: 22rem; max-width: min(36rem, 100%); padding: 0; display: flex; flex-direction: column; overflow: hidden; }

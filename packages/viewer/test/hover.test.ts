@@ -516,3 +516,33 @@ describe("hover cards", () => {
     }
   });
 });
+
+describe("the room between two rows", () => {
+  it("belongs to the nearer one, for the highlight and for a click, and past it to what holds them", async () => {
+    const editing = await fixture("editing");
+    const element = show(editing);
+    const holder = drawn(element, "latte.value").querySelector<HTMLElement>(".inspector-fields")!;
+    const [above, below] = [...holder.querySelectorAll<HTMLElement>(":scope > .prop-field[data-key]")] as [HTMLElement, HTMLElement];
+    // jsdom has no hit test: the first row ends at 100, the second starts at 104, and beside them is their holder.
+    Object.defineProperty(root(element), "elementFromPoint", {
+      configurable: true,
+      value: (x: number, y: number): Element => (x > 200 || (y > 100 && y < 104) ? holder : y <= 100 ? above : below)
+    });
+    const hovered = (): (string | undefined)[] => [...root(element).querySelectorAll<HTMLElement>(".source .hovered")].map((unit) => unit.dataset["key"]);
+    const send = (type: string, clientX: number, clientY: number): void => {
+      holder.dispatchEvent(new window.MouseEvent(type, { bubbles: true, composed: true, clientX, clientY }));
+    };
+    send("pointerover", 50, 101);
+    assert.deepEqual(hovered(), [above.dataset["key"]]);
+    send("pointermove", 50, 103);
+    assert.deepEqual(hovered(), [below.dataset["key"]], "it moves on within the room");
+    send("click", 50, 103);
+    assert.equal(element.selection, below.dataset["key"]);
+    send("click", 50, 101);
+    assert.equal(element.selection, above.dataset["key"]);
+    send("pointermove", 300, 101);
+    assert.deepEqual(hovered(), ["latte.value"], "beside the rows is their element's");
+    send("click", 300, 101);
+    assert.equal(element.selection, "latte.value");
+  });
+});

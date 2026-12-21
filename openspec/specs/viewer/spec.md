@@ -121,8 +121,10 @@ the element's name as its label and add no text. Without the function, no elemen
 
 ### Requirement: A selection is a unit of the reading
 A click SHALL select the unit it falls in: an element read as a group, by its header or the room
-between its rows; a row of a group; an element read as a line; an element written as its tags that
-starts a line; or a block written as it is, such as an `if`. When the host has set `editable`, a
+beside its rows; a row of a group; an element read as a line; an element written as its tags that
+starts a line; or a block written as it is, such as an `if`. The little room between two lines SHALL
+belong to the nearer one, for a click and for the pointer, so a pointer that crosses it goes from one
+line's highlight and buttons to the next's and never to what holds them. When the host has set `editable`, a
 click on an editable value SHALL instead open its editor and leave the selection as it was. Outside every unit, a click SHALL select the
 smallest node under it, and a drag that selects text SHALL select nothing. Selecting SHALL fire
 `nx-select` with the node's key, role and range, and tell a screen reader what was selected. The host
@@ -158,6 +160,11 @@ value, to just past its end, a selected group's first line stronger than the res
 #### Scenario: From an origin to a node
 - **WHEN** a value's origin names a byte range
 - **THEN** `nodeAtSpan` SHALL give the node with exactly that range, an element where several share it
+
+#### Scenario: Crossing from one question to the next
+- **WHEN** the pointer moves straight down a list of folded questions with a little room between them
+- **THEN** each question SHALL be highlighted in turn and the flow that holds them SHALL NOT be, and a
+  click in that room SHALL select the question highlighted
 
 ### Requirement: The reading folds
 An element read as a group and a top-level declaration written over several lines SHALL each fold:
@@ -466,8 +473,12 @@ SHALL fire `nx-open` with the node's key, role and range. The element SHALL fire
 - **THEN** the element SHALL fire `nx-open` with the key of that value
 
 ### Requirement: A selected row has a menu
-When the host has set `editable`, a written row SHALL show a quiet `⋯` just past its value, or past the
-value's tools when they show, while the pointer is over it and while it is selected. Opening it SHALL list Reset to default for a property with a
+When the host has set `editable`, a written row SHALL show a quiet `⋯` at the end of its first line, inside
+its highlight, in one column with every other row's however deep it is, while the pointer is over it or
+on the way to it along the highlight, and while it is selected; the boxes of an inspector's fields SHALL
+all end at one place before that column, at every depth; of rows inside one another, only the
+innermost under the pointer SHALL show its own. A value too long for its room SHALL wrap before that
+column, and what changes the value, as its choices and its named values, SHALL stay just past it. Opening it SHALL list Reset to default for a property with a
 default, followed, quieter, by the default as the reading draws it when it is a short literal, Remove
 for an optional one, and Show in Source for every row; Reset and Remove SHALL fire
 `nx-edit` removing the attribute, as Delete does, and Show in Source SHALL fire `nx-open` with the
@@ -520,7 +531,7 @@ when no row is active yet, Enter SHALL choose the active
 row, and Escape SHALL close the list before the field. Choosing a choice SHALL commit its value as
 the field would: a value the field would refuse SHALL stay in the field, the list closed, with the
 field's note. Choosing the default's row SHALL leave the attribute out, as the row's Reset to
-default does, or, on a dimmed row, add nothing. The field SHALL stay typeable: the choices suggest
+default does, or, for an unset property, add nothing. The field SHALL stay typeable: the choices suggest
 and never restrict, and any entry the field takes SHALL commit.
 
 A
@@ -634,8 +645,8 @@ SHALL NOT. The element SHALL ask for no confirmation, since the host's undo take
 - **THEN** no `nx-edit` SHALL fire
 
 ### Requirement: A selected item has a menu
-A selected item that moves or can be deleted SHALL show a quiet `⋯` at the end of its first line, as
-a written row does, whose menu lists Move up when the item moves and an item stands before it, Move
+A selected item that moves or can be deleted SHALL show a quiet `⋯` at the end of its first line, in
+the column a written row has it, or, where it shares its line with others, right after it, whose menu lists Move up when the item moves and an item stands before it, Move
 down when it moves and one stands after it, Delete when it can be deleted, and Show in Source, which
 fires `nx-open` with the item's key; the first three SHALL fire the same `nx-edit` as Alt+Up, Alt+Down
 and Delete. The menu SHALL open from the context-menu key and Shift+F10 too, and look and close as a
@@ -943,17 +954,16 @@ SHALL change folds only.
 
 ### Requirement: The inspector shows properties as labeled fields
 An inspector SHALL show, as a field, each property its element writes and its title property
-whether written or not, one to a line, in the resolved property order. When its element's type
-declares other properties, its last line SHALL read `Show`, the number of them and `unset`, as `Show 3 unset`;
-pressing it SHALL show them as fields in their places and turn the line into `Hide unset`, which
-hides them again, and the inspector SHALL forget the choice when it closes. Tab from the
-inspector's last field SHALL reach that line. A field SHALL show the property's resolved label on the
+whether written or not, one to a line, in the resolved property order, and the property being added
+from the list of what the element does not set, while it is. A field SHALL show the property's resolved label on the
 left and its value on the right; a field SHALL show no icon; the labels SHALL share a
 column as wide as the longest, up to about 40% of the inspector, and a longer label SHALL wrap. A
 value over several lines, as a list of elements, SHALL read under its label, a step in; an unfolded
 element value's fields SHALL start under its property's label, a step in, and its menu SHALL stay
-on its label's line. A boolean SHALL read as a checkbox beside its label. A property the element does
-not write SHALL show as an empty value with a dashed outline and its default, if any, as a quiet
+on its label's line. An element value's menu, open or folded, SHALL end that line inside the row's
+highlight, in one column however deep the value is, and SHALL NOT show while the pointer is over an
+element value inside it, unless its property is selected. A boolean SHALL read as a checkbox beside its label. A property the element does
+not write, where it shows, SHALL show as an empty value with a dashed outline and its default, if any, as a quiet
 placeholder, else, for text, "Add" and its label, as `Add description`; setting it SHALL write it,
 and a menu on a written property SHALL offer Reset to default or Remove as the row menu does today.
 The inspector SHALL have no group headings. No label or field SHALL carry a browser tooltip; a
@@ -964,13 +974,12 @@ properties SHALL read in the inspector as fields too.
 - **WHEN** Star's visualizer lists `cx` and `cy` with the labels `Center X` and `Center Y`, then
   `outerRadius`, `innerRadius` and `pointCount`, and Star writes all five but no `stroke`
 - **THEN** the inspector SHALL show `Center X` beside `150` and `Center Y` beside `55` first, then the
-  three labels with no icons, then a line counting the properties Star does not write
-- **AND WHEN** the reader presses that line
-- **THEN** `Stroke` SHALL read in its place beside an empty dashed value
+  three labels with no icons, and nothing for the properties Star does not write
 
 #### Scenario: Unset properties hide again
-- **WHEN** the reader shows a Card's unset properties, selects another row and selects the Card again
-- **THEN** its inspector SHALL show only what the Card writes and its title, and the `Show N unset` line
+- **WHEN** the reader chooses a property from the list of what a Card does not set, writes nothing and
+  selects another row, then the Card again
+- **THEN** its inspector SHALL show only what the Card writes and its title
 
 #### Scenario: A list of elements under its label
 - **WHEN** a Page writes `actions={ <Button label="Export" /> <Button label="Invite" /> }` and the
@@ -1024,7 +1033,7 @@ line (a number, a boolean, a color, a bare case, a reference, a string of at mos
 Its visualizer's `inline` SHALL decide instead when it is set: `true` reads any such value of one-line
 properties on its line, `false` never does. One holding content SHALL NOT. A sole property, or the title, SHALL read without its
 label. Its kind SHALL read as "A kind reads only what the property's type leaves open" says. Its chevron
-SHALL unfold it into the nested group, where the properties it does not set are. An action value, a component's `State.Update` included, SHALL show the action icon. Any other expression SHALL read as written, code-styled, and open in Source.
+SHALL unfold it into the nested group. An action value, a component's `State.Update` included, SHALL show the action icon. Any other expression SHALL read as written, code-styled, and open in Source.
 
 #### Scenario: A shared paint
 - **WHEN** Star writes `fill={blue}` and `let blue: Paint = <Paint.color color=#2563eb/>`
@@ -1087,13 +1096,14 @@ re-run the document, and a new tree SHALL keep an open field, its caret and the 
 ### Requirement: Rows and inspectors are keyboard accessible
 Rows SHALL be tree items with their selection and expansion exposed; Up and Down SHALL move between
 rows, Left and Right fold as today, and Enter SHALL close and reopen the selected row's inspector.
-Tab SHALL move from a row into its open inspector's fields and its pin, when it has one. The pin SHALL be a button with
+Tab SHALL move from a row to its mark of what it does not set, then its pin, where it has them, and then
+into its open inspector's fields. The pin SHALL be a button with
 an element-specific name and a pressed state, reachable without hover and with a visible focus ring.
 Arrow keys in a field SHALL NOT move between rows. Closing an inspector that holds focus SHALL move
 focus to its row. Opening, closing and pinning SHALL be announced briefly.
 
 #### Scenario: Keyboard comparison
-- **WHEN** a keyboard user selects Star, tabs to its pin, presses Space and moves down to Circle
+- **WHEN** a keyboard user selects Star, tabs past its `+N` to its pin, presses Space and moves down to Circle
 - **THEN** both inspectors SHALL be open and the pin SHALL report pressed
 
 ### Requirement: A property offers the named values of its type
@@ -1200,8 +1210,8 @@ offering it only for a color inside sRGB.
   read the token `{env.space.md}`
 
 #### Scenario: Adding an unset property as a token
-- **WHEN** a Card does not write `background`, typed `Color`, and the reader shows its unset
-  properties, opens the popover of `Background` and chooses `env.color.surface`
+- **WHEN** a Card does not write `background`, typed `Color`, and the reader chooses
+  `Background` from the list of what it does not set, then `env.color.surface` from its popover
 - **THEN** the element SHALL fire `nx-edit` adding `background` with the name `env.color.surface`
 
 #### Scenario: Swapping one token for another
@@ -1356,3 +1366,62 @@ or text that does not parse.
 #### Scenario: A file of types
 - **WHEN** a document holds only two types, one written over several lines
 - **THEN** both SHALL read in full, with nothing folded
+
+### Requirement: An item's menu ends its header line
+The menu mark of a list's item that has a header, wherever it is written, SHALL end that header inside
+the row's highlight, in the column the buttons of rows and element values end in, however deep the
+item is and whether it is open or folded. A folded item's line too long for its room SHALL be cut
+before the mark, and an open one's SHALL wrap before it, whether or not the mark shows, so that
+nothing moves as it does. The column SHALL follow the pane's width as it changes.
+
+#### Scenario: Rows of every kind
+- **WHEN** a flow's `presentation` field, one of its questions and one of a question's one-line choices
+  are selected in turn
+- **THEN** each `⋯` SHALL stand in the same column
+
+#### Scenario: A long question
+- **WHEN** a folded question's line is longer than the pane and the reader selects it
+- **THEN** its text SHALL be cut before its `⋯`, and the `⋯` SHALL stand inside the highlight, under
+  the `⋯` of the question above it
+
+### Requirement: An element lists what it does not set
+An element, drawn as a row or as a property's value, that leaves out properties its type declares
+SHALL show their number, as `+3`, at the end of its header line, taking no line of its own and moving
+nothing as it shows. Its title property and its content SHALL NOT count, nor one written under a
+property-list condition or match. The mark SHALL show while the pointer is over the element's header or
+its value's field, while the element or a property in its inspector is selected, while it has the
+focus, and while its list is open; of nested element values, only the innermost under the pointer, or
+around the selection, SHALL show its own.
+
+Clicking the mark, or pressing `+` with the selection in the element, SHALL open a list of those
+properties, in the resolved property order: each its label, its default beside it or else its choices
+or else its type, then its doc comment's first paragraph, its choices when a default took their place,
+and `Required` when it must be set. Typing SHALL filter the list, with the filter in sight from the
+start only for a long one; Up and Down SHALL move through it, and Escape, Tab, a second click on the
+mark or a press elsewhere SHALL close it.
+
+Where the host has set `editable`, choosing a property by a click or Enter SHALL open its element's
+inspector if it is closed, show the property's empty field in its place there, and open its editor on
+its default. A boolean SHALL turn from its default at once, and a property only named values edit SHALL
+open those. A property no editor takes SHALL fire `nx-open` with the element's key. A field left with
+nothing written SHALL go away, and never while a pointer is down, so that the click that left it lands
+where it was aimed. Where the host has not set `editable`, the list SHALL only read.
+
+#### Scenario: What a Card can take
+- **WHEN** a Card declares `padding:int = 8`, `tone:Tone = quiet` and `imageURL?:string`, writes none
+  of them, and the reader points at it and clicks `+3`
+- **THEN** the list SHALL read `Padding` beside `8`, `Tone` beside `quiet` with `quiet · loud` under it,
+  and `Image URL` beside `string`
+
+#### Scenario: Adding a property
+- **WHEN** the reader chooses `Padding`, types `12` and presses Enter
+- **THEN** one `nx-edit` SHALL fire adding `padding` with `12` to the Card, and the mark SHALL read
+  `+2` once the host's tree writes it
+
+#### Scenario: Thinking better of it
+- **WHEN** the reader chooses `Image URL` and presses Escape, or clicks another row
+- **THEN** its field SHALL go, no `nx-edit` SHALL fire, and the row clicked SHALL be selected
+
+#### Scenario: Reading only
+- **WHEN** the host has not set `editable` and the reader opens the list and clicks `Padding`
+- **THEN** the list SHALL stay open and nothing SHALL be added

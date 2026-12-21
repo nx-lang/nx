@@ -12,6 +12,7 @@ import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
 import { readsOnItsLine, type FoldPlan } from "./folds.js";
 import { caseDescription, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
+import { unsetCount } from "./edit.js";
 import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
@@ -58,12 +59,8 @@ export interface SourceLayout {
   readonly pinned?: readonly string[] | undefined;
   /** The rows whose properties show whenever the row is not folded. */
   readonly openRows?: ReadonlySet<string> | undefined;
-  /**
-   * The keys of the elements whose inspectors also show the properties they do not set. Other
-   * inspectors show only what the element sets, its title property, and a last line that reveals
-   * the rest.
-   */
-  readonly allProperties?: ReadonlySet<string> | undefined;
+  /** The property being added to an element, whose empty field shows in its place in the inspector. */
+  readonly adding?: { readonly element: string; readonly name: string } | undefined;
   /**
    * The keys of the elements whose properties do not fit on one line in the pane, which give each
    * property a row. The element measures which those are, from the reading drawn without them.
@@ -1310,6 +1307,10 @@ export function renderSource(
         head.append(value);
       }
     }
+    const more = unsetMark(at);
+    if (more !== undefined) {
+      head.append(more);
+    }
     cell.append(head);
     if (open) {
       const declaration = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
@@ -1498,6 +1499,10 @@ export function renderSource(
     pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${node.name ?? "element"}`);
     pin.setAttribute("aria-pressed", String(pinned));
     pin.innerHTML = PIN_ICON;
+    const more = unsetMark(at);
+    if (more !== undefined) {
+      head.append(more);
+    }
     if (!opens) {
       head.append(pin);
     }
@@ -1519,7 +1524,7 @@ export function renderSource(
         inspector.querySelector(":scope > .inspector-fields")!.prepend(field);
       }
       // An element with no properties at all has nothing to inspect, so it takes no room.
-      if (inspector.querySelector(":scope > .inspector-fields > *, :scope > .inspector-more") !== null) {
+      if (inspector.querySelector(":scope > .inspector-fields > *") !== null) {
         // What the element's type is for, in a quiet line over its fields, so it is found without
         // a card; resting on it shows the whole doc.
         // A union case's own doc says what it is better than its union's, as `Paint.color`'s does.
@@ -1563,11 +1568,34 @@ export function renderSource(
   };
 
   /**
+   * The quiet mark at the end of an element's header that says how many properties it does not set,
+   * and opens the list of them.
+   */
+  const unsetMark = (at: number): HTMLElement | undefined => {
+    const count = unsetCount(index, at);
+    if (count === 0) {
+      return undefined;
+    }
+    const mark = document.createElement("button");
+    mark.type = "button";
+    mark.tabIndex = -1;
+    mark.className = "unset-mark";
+    mark.dataset["unsetKey"] = tree.nodes[at]!.key;
+    mark.setAttribute("aria-label", `${count} more ${count === 1 ? "property" : "properties"} of ${tree.nodes[at]!.name ?? "the element"}`);
+    mark.setAttribute("aria-haspopup", "listbox");
+    mark.setAttribute("aria-expanded", "false");
+    // The button is as tall as the line, so its count centers on it whatever the count's own size.
+    const label = document.createElement("span");
+    label.textContent = `+${count}`;
+    mark.append(label);
+    return mark;
+  };
+
+  /**
    * An element's inspector: a field to each property the element sets, and to its title property
    * so a click on its row's value always has a field to open, in the order its visualizer lists
    * them, then the rest in declaration order, then any it writes that its type does not declare,
-   * each its label beside its value. A last line reveals the properties it does not set, as empty
-   * fields in their places, and hides them again.
+   * each its label beside its value. A property being added has an empty field in its place.
    */
   const writeInspector = (
     at: number,
@@ -1611,11 +1639,10 @@ export function renderSource(
     inspector.setAttribute("aria-label", `Properties of ${kindName}`);
     const fields = document.createElement("span");
     fields.className = "inspector-fields";
-    const all = layout.allProperties?.has(node.key) === true;
-    const unset = names.filter((name) => !written.has(name) && name !== title).length;
+    const adding = layout.adding?.element === node.key ? layout.adding.name : undefined;
     for (const name of names) {
       const attribute = written.get(name);
-      if (attribute === undefined && name !== title && !all) {
+      if (attribute === undefined && name !== title && name !== adding) {
         continue;
       }
       const property = declared.find((candidate) => candidate.name === name);
@@ -1629,16 +1656,6 @@ export function renderSource(
       fields.append(writtenField(attribute, present(tree.nodes[attribute]!.name ?? "")));
     }
     inspector.append(fields);
-    if (unset > 0) {
-      const more = document.createElement("button");
-      more.type = "button";
-      more.tabIndex = -1;
-      more.className = "inspector-more";
-      more.dataset["moreKey"] = node.key;
-      more.setAttribute("aria-expanded", String(all));
-      more.textContent = all ? "Hide unset" : `Show ${unset} unset`;
-      inspector.append(more);
-    }
     return inspector;
   };
 

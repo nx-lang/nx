@@ -70,6 +70,11 @@ function drawn(element: NxViewerElement, key: string): HTMLElement {
   return found;
 }
 
+/** The mark that lists what the element with `key` does not set. */
+function mark(element: NxViewerElement, key: string): HTMLElement {
+  return [...element.shadowRoot!.querySelectorAll<HTMLElement>(".unset-mark")].find((node) => node.dataset["unsetKey"] === key)!;
+}
+
 function isOpen(element: NxViewerElement, key: string): boolean {
   return drawn(element, key).querySelector(":scope > .inspector") !== null;
 }
@@ -242,28 +247,36 @@ describe("inspectors", () => {
     assert.equal(width.querySelector<HTMLElement>(".field-lead")!.dataset["hover"], "panel.value.width", "its card names it as source writes it");
   });
 
-  it("shows what an element sets, and a last line that reveals the rest as dashed fields", async () => {
-    const element = show(await panel());
-    element.selection = "panel.value.children[1]";
-    const row = (): HTMLElement => drawn(element, "panel.value.children[1]");
-    const names = (): (string | undefined)[] => [...row().querySelectorAll<HTMLElement>(":scope > .inspector .prop-field > .field-lead")].map((lead) => lead.textContent ?? undefined);
+  it("shows only what an element sets, and the property being added in its place", async () => {
+    const element = show(await panel(), true);
+    const key = "panel.value.children[1]";
+    element.selection = key;
+    const names = (): (string | null)[] => [...drawn(element, key).querySelectorAll<HTMLElement>(":scope > .inspector .prop-field > .field-lead")].map((lead) => lead.textContent);
     assert.deepEqual(names(), ["Title", "Elevated"], "only what the Card sets");
-    const more = (): HTMLButtonElement => row().querySelector<HTMLButtonElement>(":scope > .inspector > .inspector-more")!;
-    assert.equal(more().textContent, "Show 3 unset");
-    assert.equal(more().getAttribute("aria-expanded"), "false");
-    more().click();
-    const unset = [...row().querySelectorAll<HTMLElement>(":scope > .inspector .dimmed-row")];
-    assert.deepEqual(unset.map((field) => field.dataset["name"]), ["padding", "tone", "imageURL"]);
-    assert.deepEqual(names(), ["Title", "Padding", "Tone", "Elevated", "Image URL"], "each in its place");
-    assert.equal(unset[2]!.querySelector(".field-lead")!.textContent, "Image URL", "a caption derived from its name");
-    assert.equal(unset[0]!.textContent!.replace(/\s+/g, " ").trim(), "Padding8");
-    assert.ok(drawn(element, "panel.value.children[1].elevated").classList.contains("boolean-field"), "a boolean reads as a checkbox");
-    assert.equal(more().textContent, "Hide unset");
-    assert.equal(more().getAttribute("aria-expanded"), "true");
-    // Closing the inspector forgets it: it opens again on what the Card sets.
+    assert.equal(mark(element, key).textContent, "+3");
+    mark(element, key).click();
+    const rows = [...element.shadowRoot!.querySelectorAll<HTMLElement>(".unset-row")];
+    assert.deepEqual(rows.map((row) => row.querySelector(".unset-name")!.textContent), ["Padding", "Tone", "Image URL"]);
+    rows[1]!.click();
+    assert.deepEqual(names(), ["Title", "Tone", "Elevated"]);
+    // Moving on without choosing forgets it.
     element.selection = "panel.value.children[0]";
-    element.selection = "panel.value.children[1]";
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    element.selection = key;
     assert.deepEqual(names(), ["Title", "Elevated"]);
+  });
+
+  it("marks what an element value does not set at its own header, open or folded", async () => {
+    const source = ["type Badge = { label:string count:int = 0 }", "type Card = { badge?:Badge title?:string }", 'let card = <Card badge=<Badge label="new" /> />', ""].join("\n");
+    const element = show(await treeOf([{ uri: "nx:///nested.nx", identity: "nested.nx", source }]), true);
+    const badge = "card.value.badge.value";
+    assert.equal(mark(element, badge).parentElement!.classList.contains("nested-head"), true);
+    element.folded = [badge];
+    element.selection = "card.value.badge";
+    press(body(element), "+", { shiftKey: true });
+    assert.equal(mark(element, badge).getAttribute("aria-expanded"), "true", "+ lists the selected property's own element");
+    element.shadowRoot!.querySelector<HTMLElement>(".unset-row")!.click();
+    assert.equal(element.shadowRoot!.querySelector(".field")?.textContent, "0", "adding to it unfolds it");
   });
 
   it("always shows the title property, so a click on the row's value has a field to open", async () => {
@@ -278,7 +291,7 @@ describe("inspectors", () => {
     element.selection = "note.value";
     const inspector = drawn(element, "note.value").querySelector(":scope > .inspector")!;
     assert.deepEqual([...inspector.querySelectorAll<HTMLElement>(".prop-field > .field-lead")].map((lead) => lead.textContent), ["Text"]);
-    assert.equal(inspector.querySelector(".inspector-more")!.textContent, "Show 1 unset");
+    assert.equal(mark(element, "note.value").textContent, "+1", "which the count leaves out");
   });
 
   it("marks an action value, a component's State.Update included, with the action icon", async () => {
@@ -419,10 +432,12 @@ describe("inspectors", () => {
     const unset = ["type Flags = { on:boolean = false tint?:color size:int = 1 }", "let flags = <Flags size=2 />", ""].join("\n");
     const other = show(await treeOf([{ uri: "nx:///flags.nx", identity: "flags.nx", source: unset }], { visualizers: { modules: [] } }), true);
     other.selection = "flags.value";
-    other.shadowRoot!.querySelector<HTMLElement>(".inspector-more")!.click();
-    const shown = other.shadowRoot!.querySelector<HTMLElement>(".inspector")!;
-    assert.ok(shown.querySelector(".dimmed-row"), "the unset properties show");
-    assert.deepEqual([...shown.querySelectorAll("[title]")].map((node) => node.className), [], "nor on unset ones, or the line that shows them");
+    mark(other, "flags.value").click();
+    other.shadowRoot!.querySelector<HTMLElement>('.unset-row[data-name="on"]')!.click();
+    const shown = other.shadowRoot!.querySelector<HTMLElement>(".row-element")!;
+    assert.ok(shown.querySelector(".added-row"), "the property being added shows");
+    assert.equal(mark(other, "flags.value").title, "");
+    assert.deepEqual([...shown.querySelectorAll(".inspector [title]")].map((node) => node.className), [], "nor on it");
   });
 
   it("reads an element value inline past the size limits when its visualizer says inline=true", async () => {
@@ -647,14 +662,17 @@ describe("inspectors", () => {
     assert.equal(drawn(element, "panel.value.x.value").textContent, "1");
   });
 
-  it("goes from a selected row to its pin with Tab, and from there into its inspector", async () => {
+  it("goes from a selected row to its mark and its pin with Tab, and from there into its inspector", async () => {
     const element = show(await panel(), true);
     element.selection = "panel.value.children[0]";
     assert.equal(pin(element, "panel.value.children[0]").tabIndex, 0);
     assert.equal(pin(element, "panel.value.children[1]").tabIndex, -1);
     body(element).focus();
     press(body(element), "Tab");
-    assert.equal(element.shadowRoot!.activeElement, pin(element, "panel.value.children[0]"), "the pin takes focus");
+    assert.equal(element.shadowRoot!.activeElement, mark(element, "panel.value.children[0]"), "the mark of what it does not set takes focus");
+    assert.equal(mark(element, "panel.value.children[0]").tabIndex, 0);
+    assert.equal(mark(element, "panel.value.children[1]").tabIndex, -1);
+    assert.ok(mark(element, "panel.value.children[0]").nextElementSibling!.matches(".row-pin"), "the browser's own Tab goes on to the pin");
     press(pin(element, "panel.value.children[0]"), "Tab");
     const field = element.shadowRoot!.querySelector<HTMLElement>(".field");
     assert.ok(field, "the first value it can edit opens");
@@ -662,14 +680,34 @@ describe("inspectors", () => {
     assert.equal(pin(element, "panel.value.children[0]").tabIndex, 0, "the pin of the row the selection is in stays a stop");
   });
 
-  it("goes from the last field of an open element value to the last line around it with Tab", async () => {
-    const source = ["type Badge = { label:string }", "type Card = { badge?:Badge title?:string }", 'let card = <Card badge=<Badge label="new" /> />', ""].join("\n");
-    const element = show(await treeOf([{ uri: "nx:///tab.nx", identity: "tab.nx", source }]), true);
-    drawn(element, "card.value.badge.value.label.value").click();
-    press(element.shadowRoot!.querySelector(".field")!, "Tab");
-    const focused = element.shadowRoot!.activeElement as HTMLElement;
-    assert.equal(focused.textContent, "Show 1 unset", "the badge has no last line of its own");
-    assert.equal(focused.dataset["moreKey"], "card.value");
+  it("goes from the mark of a row with no pin into its inspector with Tab", async () => {
+    const element = show(await panel(), true, true);
+    element.selection = "panel.value";
+    assert.equal(drawn(element, "panel.value").querySelector(":scope > .row-head > .row-pin"), null);
+    press(body(element), "Tab");
+    // The Panel sets every property, so it has no mark either.
+    assert.ok(element.shadowRoot!.querySelector(".field"));
+    const source = ["type Card = { title?:string size:int = 1 }", "let card = <Card size=2 />", ""].join("\n");
+    const other = show(await treeOf([{ uri: "nx:///pinless.nx", identity: "pinless.nx", source }]), true);
+    other.selection = "card.value";
+    press(body(other), "Tab");
+    assert.equal(other.shadowRoot!.activeElement, mark(other, "card.value"));
+    press(mark(other, "card.value"), "Tab");
+    assert.equal(other.shadowRoot!.querySelector(".field")?.textContent, "2");
+  });
+
+  it("shows the pin and the mark of the row a selected property is in, where Tab stops", async () => {
+    const element = show(await panel(), true);
+    const key = "panel.value.children[0]";
+    const other = "panel.value.children[1]";
+    element.selection = `${key}.title`;
+    assert.ok(mark(element, key).classList.contains("current"));
+    assert.equal(pin(element, key).tabIndex, 0, "a stop shows");
+    element.selection = other;
+    assert.ok(!mark(element, key).classList.contains("current"));
+    assert.ok(mark(element, other).classList.contains("current"));
+    element.selection = undefined;
+    assert.equal(element.shadowRoot!.querySelector(".unset-mark.current"), null);
   });
 
   it("walks the rows with Up and Down from a focused pin", async () => {

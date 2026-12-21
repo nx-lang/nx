@@ -21,6 +21,7 @@ import {
   editorOfType,
   removalOf,
   runProblem,
+  unsetProperties,
   unwrittenProperties,
   type EditTarget,
   type UnwrittenProperty
@@ -45,7 +46,7 @@ import {
 } from "./editors.js";
 import { renderMarkdown } from "./markdown.js";
 import { ItemMap, itemListOf, mappedKey, needsOne, type ItemList } from "./move.js";
-import { derivedLabel } from "./labels.js";
+import { isBooleanType, presentationOf, derivedLabel } from "./labels.js";
 import {
   attributePlace,
   filterWords,
@@ -63,7 +64,7 @@ import {
   type NamedPlace
 } from "./named.js";
 import { foldPlan, type FoldPlan } from "./folds.js";
-import { defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
+import { docSummary, defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
 import { styles } from "./styles.js";
 import { elementProperties, indexTree, isWholeValue, nodeOf, type TreeIndex } from "./tree.js";
 
@@ -170,6 +171,13 @@ const SCRUB_STEP = 3;
 /** The tooltip of a value's choices chevron. */
 const CHOICES_TITLE = "Choices (Alt+\u2193)";
 
+/** How far short of the pane's edge a row's highlight ends, and how far inside that an element value's buttons do. */
+const HIGHLIGHT_INSET = 8;
+const VALUE_END = 4;
+
+/** The most properties the list of unset ones shows with its filter out of sight until something is typed. */
+const MOST_UNSET_WITHOUT_FILTER = 8;
+
 /** The most cases a case's popover lists with its filter out of sight until something is typed. */
 const MOST_CASES_WITHOUT_FILTER = 5;
 
@@ -221,6 +229,13 @@ const UNITS = ".sheet-head, .sheet-row:not(.more), .line-element, .tag-line, .bl
 /** The units as they are drawn selected: a group stands for itself, not through its header. */
 const DRAWN_UNITS = ".sheet, .sheet-row:not(.more), .line-element, .tag-line, .block-line, .line-property";
 
+/** What holds lines without being one: a point on it is between lines, or beside them. */
+const LINE_HOLDERS =
+  ".sheet, .sheet-item, .sheet-held, .sheet-list, .sheet-below, .inspector, .inspector-fields, .sheet-row.field-below, .nested-field.open, .nested-field.open > .sheet-value";
+
+/** The most room between two lines, in pixels, that belongs to the lines and not to what holds them. */
+const LINE_GAP = 8;
+
 /** How far the pointer moves, in pixels, before a press on an item's handle becomes a drag. */
 const DRAG_SLOP = 4;
 
@@ -248,8 +263,8 @@ function spoken(element: Element): string {
       return;
     }
     const child = node as Element;
-    if (child.classList.contains("row-menu")) {
-      // The row's menu mark is a button of its own, not part of what the row says.
+    if (child.matches(".row-menu, .unset-mark")) {
+      // A mark is a button of its own, not part of what the row says.
       return;
     }
     // What is drawn hidden, as a case's written form, reads nothing, and a case's description
@@ -304,6 +319,14 @@ interface EditSession {
 }
 
 /** The named-values popover open on a place. */
+interface UnsetSession {
+  readonly element: string;
+  readonly mark: HTMLElement;
+  readonly input: HTMLInputElement;
+  readonly rows: readonly HTMLElement[];
+  active: HTMLElement | undefined;
+}
+
 interface NamedSession {
   readonly place: NamedPlace;
   /** What opened it, which it is placed by and marks open. */
@@ -482,8 +505,19 @@ export class NxViewerElement extends ElementBase {
   #plan: FoldPlan = { folded: [], short: new Set(), collapsed: new Set(), values: [], openRows: new Set() };
   /** The selected element of a collapsed kind the reader closed, until the selection moves. */
   #closedWhileSelected: string | undefined;
-  /** The elements whose open inspectors also show the properties they do not set. */
-  #allProperties = new Set<string>();
+  /** The property being added to an element, whose empty field its inspector shows until it is written or left. */
+  #adding: { readonly element: string; readonly name: string } | undefined;
+  /** The open list of the properties an element does not set, if any. */
+  #unset: UnsetSession | undefined;
+  /** The element whose list a press on its own mark just closed, which the click leaves closed. */
+  #unsetClosedOnPress: string | undefined;
+  /** What the open menu is placed by. */
+  #menuAnchor: HTMLElement | undefined;
+  /** Whether a pointer is down, when nothing may move from under it. */
+  #pressing = false;
+  /** A button kept where it was pressed while the field before it closed. */
+  #heldButton: HTMLElement | undefined;
+  #addingTimer: ReturnType<typeof setTimeout> | undefined;
   #refreshingDetails = false;
   #tree: SourceTree | undefined;
   #text = "";
@@ -506,6 +540,11 @@ export class NxViewerElement extends ElementBase {
   #hoveredUnit: HTMLElement | undefined;
   /** The body's width the reading was last measured at, for what fits on a line. */
   #fitWidth = -1;
+  /** The width of each group drawn when the rows' buttons were last lined up, and what sees one change. */
+  readonly #groupWidths = new Map<HTMLElement, number>();
+  #groupsObserver: ResizeObserver | undefined;
+  /** The body's width the rows' buttons were last lined up at. */
+  #titlesWidth = -1;
   /** The measure waiting for the pane's width to settle. */
   #remeasureTimer: ReturnType<typeof setTimeout> | undefined;
   /** Lets go of the height an empty reading holds, once no tree has come for a while. */
@@ -626,6 +665,9 @@ export class NxViewerElement extends ElementBase {
   /** Cancels a popover when the pointer goes down anywhere outside it. */
   readonly #onDocumentPointerDown = (event: PointerEvent): void => {
     const session = this.#session;
+    // A press that opens the browser's menu may never say it ended.
+    this.#pressing = event.button === 0 && !event.ctrlKey;
+    this.#releaseButton();
     // A press on the lead of the open field's own property scrubs into the field, which stays open.
     const onLead =
       session?.field !== undefined &&
@@ -633,6 +675,8 @@ export class NxViewerElement extends ElementBase {
     // A press elsewhere settles an open field first. In the viewer, one holding an invalid entry keeps
     // the press from choosing anything, so the inspector holding it stays open; outside it, the press
     // goes on and the entry is dropped, as leaving the field does.
+    const button = event.composedPath().find((node) => (node as Element).matches?.(".named-values, .row-menu") === true) as HTMLElement | undefined;
+    const pressed = button?.getBoundingClientRect();
     if (session?.field !== undefined && !onLead && !event.composedPath().includes(session.field) && !event.composedPath().includes(this.#tools)) {
       if (!event.composedPath().includes(this)) {
         if (!session.closed) {
@@ -642,6 +686,15 @@ export class NxViewerElement extends ElementBase {
         event.preventDefault();
         event.stopImmediatePropagation();
         return;
+      }
+    }
+    // A field that closes can be wider than its value, and what stands past it moves: a button pressed
+    // there stays under the pointer until its click has been taken.
+    if (button !== undefined && pressed !== undefined && button.isConnected) {
+      const now = button.getBoundingClientRect();
+      if (now.left !== pressed.left || now.top !== pressed.top) {
+        button.style.translate = `${pressed.left - now.left}px ${pressed.top - now.top}px`;
+        this.#heldButton = button;
       }
     }
     this.#closedOnPress = undefined;
@@ -659,6 +712,14 @@ export class NxViewerElement extends ElementBase {
       );
     if (this.#menuKey !== undefined && !onMark && !event.composedPath().includes(this.#menu)) {
       this.#closeMenu(false);
+    }
+    const unset = this.#unset;
+    this.#unsetClosedOnPress = undefined;
+    if (unset !== undefined && !event.composedPath().includes(this.#popover)) {
+      if (event.composedPath().includes(unset.mark)) {
+        this.#unsetClosedOnPress = unset.element;
+      }
+      this.#closeUnset(false);
     }
     // A press outside the named-values popover closes it; one on its own button leaves the click
     // that follows to close it, not open it again.
@@ -680,6 +741,32 @@ export class NxViewerElement extends ElementBase {
       }
     }
   };
+
+  /** The press is over: what waited for it goes once its click has been taken. */
+  readonly #onDocumentPointerEnd = (): void => {
+    this.#pressing = false;
+    this.#settleAddingSoon();
+    setTimeout(() => {
+      if (!this.#pressing) {
+        this.#unsetClosedOnPress = undefined;
+        this.#releaseButton();
+      }
+    }, 0);
+  };
+
+  /** A press a native control or another window ended says so only by the pointer moving with no button down. */
+  readonly #onDocumentPointerMove = (event: PointerEvent): void => {
+    if (this.#pressing && event.buttons === 0) {
+      this.#onDocumentPointerEnd();
+    }
+  };
+
+  #releaseButton(): void {
+    if (this.#heldButton !== undefined) {
+      this.#heldButton.style.translate = "";
+      this.#heldButton = undefined;
+    }
+  }
 
   constructor() {
     super();
@@ -735,11 +822,23 @@ export class NxViewerElement extends ElementBase {
     this.#popover = document.createElement("div");
     this.#popover.className = "popover";
     this.#popover.hidden = true;
-    this.#popover.addEventListener("keydown", (event) => (this.#named === undefined ? this.#onPopoverKey(event) : this.#onNamedKey(event)));
+    this.#popover.addEventListener("keydown", (event) => {
+      if (this.#unset !== undefined) {
+        this.#onUnsetKey(event);
+      } else if (this.#named !== undefined) {
+        this.#onNamedKey(event);
+      } else {
+        this.#onPopoverKey(event);
+      }
+    });
     this.#popover.addEventListener("pointermove", (event) => {
       const row = (event.target as Element).closest?.(".named-row") as HTMLElement | null;
       if (this.#named !== undefined && row !== null && row !== this.#named.active) {
         this.#setNamedActive(this.#named, row, false);
+      }
+      const unset = (event.target as Element).closest?.(".unset-row") as HTMLElement | null;
+      if (this.#unset !== undefined && unset !== null && unset !== this.#unset.active) {
+        this.#setUnsetActive(this.#unset, unset, false);
       }
     });
     // Choosing with the pointer keeps the focus in the popover's field.
@@ -749,6 +848,13 @@ export class NxViewerElement extends ElementBase {
       }
     });
     this.#popover.addEventListener("click", (event) => {
+      if (this.#unset !== undefined) {
+        const row = (event.target as Element).closest?.(".unset-row") as HTMLElement | null;
+        if (row !== null) {
+          this.#chooseUnset(this.#unset, row);
+        }
+        return;
+      }
       const named = this.#named;
       if (named !== undefined) {
         const row = (event.target as Element).closest?.(".named-row") as HTMLElement | null;
@@ -770,6 +876,12 @@ export class NxViewerElement extends ElementBase {
     });
     this.#popover.addEventListener("focusout", (event) => {
       const next = event.relatedTarget as Node | null;
+      if (this.#unset !== undefined) {
+        if (next !== null && !this.#popover.contains(next)) {
+          this.#closeUnset(false);
+        }
+        return;
+      }
       if (this.#named !== undefined) {
         if (next !== null && !this.#popover.contains(next)) {
           this.#closeNamed(false);
@@ -830,6 +942,10 @@ export class NxViewerElement extends ElementBase {
     this.#body.addEventListener("pointermove", (event) => {
       this.#pointerX = event.clientX;
       this.#pointerMoved(event);
+      // Between two lines the nearer one changes with no element entered.
+      if (this.#drag?.started !== true && (event.target as Element).matches?.(LINE_HOLDERS) === true) {
+        this.#setHoveredUnit(this.#unitUnder(event));
+      }
       if (!this.#onScrubMove(event)) {
         this.#onPointerMove(event);
       }
@@ -867,7 +983,7 @@ export class NxViewerElement extends ElementBase {
       } else if (at.x === event.clientX && at.y === event.clientY) {
         this.#cardStillAt = at;
       }
-      this.#setHoveredUnit(this.#unitOf(event.target as Element));
+      this.#setHoveredUnit(this.#unitUnder(event));
       // A held button is a press or a drag on its way: what it passes over opens no card.
       this.#point(event.buttons > 0 ? undefined : this.#hoverTargetOf(event.target));
     });
@@ -878,6 +994,11 @@ export class NxViewerElement extends ElementBase {
     // The highlights follow the layout: a wider pane moves the right edge they run to.
     if (typeof ResizeObserver !== "undefined") {
       new ResizeObserver(() => {
+        // The rows' buttons end where the highlights do, so they follow a divider as it is dragged.
+        if (this.#body.clientWidth !== this.#titlesWidth) {
+          this.#titlesWidth = this.#body.clientWidth;
+          this.#fitTitles();
+        }
         this.#paintHighlights();
         if (this.#body.clientWidth === this.#fitWidth) {
           return;
@@ -908,17 +1029,33 @@ export class NxViewerElement extends ElementBase {
     this.ownerDocument.addEventListener("scroll", this.#onDocumentScroll, true);
     this.ownerDocument.addEventListener("keydown", this.#onDocumentKey);
     this.ownerDocument.addEventListener("pointerdown", this.#onDocumentPointerDown, true);
+    this.ownerDocument.addEventListener("pointerup", this.#onDocumentPointerEnd, true);
+    this.ownerDocument.addEventListener("pointercancel", this.#onDocumentPointerEnd, true);
+    this.ownerDocument.addEventListener("pointermove", this.#onDocumentPointerMove, true);
+    this.ownerDocument.defaultView?.addEventListener("blur", this.#onDocumentPointerEnd);
   }
 
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener("scroll", this.#onDocumentScroll, true);
     this.ownerDocument.removeEventListener("keydown", this.#onDocumentKey);
     this.ownerDocument.removeEventListener("pointerdown", this.#onDocumentPointerDown, true);
+    this.ownerDocument.removeEventListener("pointerup", this.#onDocumentPointerEnd, true);
+    this.ownerDocument.removeEventListener("pointercancel", this.#onDocumentPointerEnd, true);
+    this.ownerDocument.removeEventListener("pointermove", this.#onDocumentPointerMove, true);
+    this.ownerDocument.defaultView?.removeEventListener("blur", this.#onDocumentPointerEnd);
     this.#closeCard();
     // A value still going live is committed: the host has it as one change, and no timer outlives
     // the element.
     this.#settleLive();
+    this.#closeUnset(false);
+    this.#closeNamed(false);
+    this.#closeMenu(false);
     this.#dropSession();
+    this.#pressing = false;
+    this.#unsetClosedOnPress = undefined;
+    this.#releaseButton();
+    clearTimeout(this.#addingTimer);
+    this.#settleAdding();
   }
 
   get detailsState(): NxDetailsState {
@@ -1024,34 +1161,6 @@ export class NxViewerElement extends ElementBase {
     }
   }
 
-  /**
-   * The elements whose inspectors show every property. An inspector that closes forgets it, so it
-   * opens again on what its element sets.
-   */
-  #shownAll(): Set<string> {
-    const open = this.#openDetailsKeys();
-    const folded = this.#foldedNow();
-    for (const key of this.#allProperties) {
-      const at = this.#index?.byKey.get(key);
-      const row = at !== undefined && isComposition(this.#index!, at);
-      if (at === undefined || (row ? !open.has(key) : folded.has(key))) {
-        this.#allProperties.delete(key);
-      }
-    }
-    return this.#allProperties;
-  }
-
-  /** Shows the properties an element does not set in its inspector, or hides them again. */
-  #toggleAllProperties(key: string): void {
-    if (!this.finishEditing()) { return; }
-    if (!this.#allProperties.delete(key)) {
-      this.#allProperties.add(key);
-    }
-    const owner = this.#index === undefined ? undefined : compositionOwner(this.#index, key);
-    this.#keepRow(owner, () => this.#render());
-    [...this.#body.querySelectorAll<HTMLElement>(".inspector-more")].find((candidate) => candidate.dataset["moreKey"] === key)?.focus({ preventScroll: true });
-  }
-
   /** The source tree to show, as the language service's `sourceTree` query answers it. */
   get tree(): SourceTree | undefined {
     return this.#tree;
@@ -1117,6 +1226,10 @@ export class NxViewerElement extends ElementBase {
     this.#pending.clear();
     this.#removed.clear();
     this.#pendingNames.clear();
+    // A property whose edit the host took, or refused, is no longer being added.
+    if (tree !== undefined && !this.#addingHeld()) {
+      this.#adding = undefined;
+    }
     this.#render();
     if (!sameDetails(beforeDetails, this.#detailsState)) {
       this.#reportDetails();
@@ -1273,6 +1386,9 @@ export class NxViewerElement extends ElementBase {
     const next = editable === true;
     if (next !== this.#editable) {
       this.#editable = next;
+      if (!next) {
+        this.#adding = undefined;
+      }
       this.#render();
     }
   }
@@ -1383,6 +1499,8 @@ export class NxViewerElement extends ElementBase {
     this.#dropSession();
     this.#pointedKey = undefined;
     this.#rendered.clear();
+    this.#groupsObserver?.disconnect();
+    this.#groupWidths.clear();
     this.#hoveredUnit = undefined;
     // The reading keeps the height it had while it is drawn again, so the shorter drafts the fitting
     // below measures, or no tree between two, do not pull up what scrolls it: after an edit near
@@ -1400,6 +1518,7 @@ export class NxViewerElement extends ElementBase {
     this.#namedPlaces.clear();
     this.#closeMenu(false);
     this.#closeNamed(false);
+    this.#closeUnset(false);
     if (tree === undefined) {
       // A host that gives the next tree soon, at once or once it has it, keeps the height; one that
       // leaves the reading empty lets it go.
@@ -1418,7 +1537,7 @@ export class NxViewerElement extends ElementBase {
     const targets = editTargets(index);
     const draw = (wrapped?: ReadonlySet<string>): void => {
       this.#body.replaceChildren(
-        renderSource(this.ownerDocument, index, this.#colors, { wrapped, icons: this.#icons, folded: this.#foldedNow(), turning: this.#turning, details: this.#openDetailsKeys(), pinned: this.#detailsState.pinned, openRows: this.#plan.openRows, allProperties: this.#shownAll() })
+        renderSource(this.ownerDocument, index, this.#colors, { wrapped, icons: this.#icons, folded: this.#foldedNow(), turning: this.#turning, details: this.#openDetailsKeys(), pinned: this.#detailsState.pinned, openRows: this.#plan.openRows, adding: this.#adding })
       );
     };
     try {
@@ -1427,6 +1546,7 @@ export class NxViewerElement extends ElementBase {
       // all left on lines fit. Hidden or unattached, nothing is measured, and the size the reading
       // takes when shown draws it again.
       this.#fitWidth = this.#body.clientWidth;
+      this.#titlesWidth = this.#fitWidth;
       const wrapped = new Set<string>();
       // A property's element value on a line or a header that does not fit is measured once that
       // one has its rows, so each pass settles one level of values, and values nested deeper than
@@ -1501,6 +1621,7 @@ export class NxViewerElement extends ElementBase {
         this.#showStepped(scrub.target, scrub.value);
       }
     }
+    this.#settleAddingSoon();
     if (!this.#tools.isConnected) {
       this.#restTools();
     }
@@ -1556,6 +1677,56 @@ export class NxViewerElement extends ElementBase {
     return found
       .filter(({ element }) => !found.some((outer) => outer.element !== element && outer.target.contains(element)))
       .map(({ element }) => element.dataset["key"]!);
+  }
+
+  /**
+   * The unit under the pointer: the one its target is in, or, in the little room between two lines,
+   * the nearer line's, so a pointer that crosses them goes from one to the next.
+   */
+  #unitUnder(event: MouseEvent): HTMLElement | undefined {
+    const target = event.target as Element;
+    const { clientX, clientY } = event;
+    const on = this.#lineAt(target, clientY);
+    const shadow = this.shadowRoot!;
+    // jsdom has no hit test.
+    if (on !== undefined || target.matches?.(LINE_HOLDERS) !== true || typeof shadow.elementFromPoint !== "function") {
+      return on ?? this.#unitOf(target);
+    }
+    const lineNear = (y: number): HTMLElement | undefined => {
+      const found = shadow.elementFromPoint(clientX, y);
+      return found !== null && this.#body.contains(found) ? this.#lineAt(found, y) : undefined;
+    };
+    // A line is taller than the room, so these two find the lines on either side of it, or, in the
+    // empty room beside lines, that there are none, with no more to look for.
+    const above = lineNear(clientY - LINE_GAP);
+    const below = lineNear(clientY + LINE_GAP);
+    if (above === undefined || below === undefined || above === below) {
+      return above ?? below ?? this.#unitOf(target);
+    }
+    for (let away = 1; away < LINE_GAP; away++) {
+      const nearer = lineNear(clientY - away) ?? lineNear(clientY + away);
+      if (nearer !== undefined) {
+        return nearer;
+      }
+    }
+    return above;
+  }
+
+  /** The unit whose line `target` is on at `y`; nothing between lines or beside them. */
+  #lineAt(target: Element, y: number): HTMLElement | undefined {
+    if (target.matches?.(LINE_HOLDERS) !== true) {
+      return this.#unitOf(target);
+    }
+    // An item on one line has all of that line, past its text too, up to its menu.
+    const item = target.matches(".sheet-item") ? target.querySelector<HTMLElement>(":scope > .line-element") : null;
+    if (item !== null) {
+      return item;
+    }
+    // A field that holds lines has its label's line for its own.
+    const field = target.closest<HTMLElement>(".sheet-row.field-below, .nested-field.open");
+    const lead = field !== null && (target === field || target.parentElement === field) ? field.querySelector(":scope > .field-lead") : null;
+    const line = lead?.getBoundingClientRect();
+    return line !== undefined && y >= line.top && y <= line.bottom ? field! : undefined;
   }
 
   /** The unit `target` is in, or the group it falls in between rows, or nothing. */
@@ -1734,6 +1905,9 @@ export class NxViewerElement extends ElementBase {
 
   #setHoveredUnit(unit: HTMLElement | undefined): void {
     if (unit !== this.#hoveredUnit) {
+      // It shows its buttons as well as its highlight while the pointer is only beside it.
+      this.#hoveredUnit?.classList.remove("hovered");
+      unit?.classList.add("hovered");
       this.#hoveredUnit = unit;
       this.#paintHighlights();
     }
@@ -1762,7 +1936,7 @@ export class NxViewerElement extends ElementBase {
       const first = from.matches(".block-line") ? from.getClientRects()[0] : undefined;
       // An element inside a line, as a property's value, or a property on a line, ends where it
       // does, unless it wraps, and is drawn tighter, so it stays clear of the text beside it.
-      const inline = from.matches(".line-element:not(.alone), .line-property") ? from.getClientRects() : undefined;
+      const inline = from.matches(".line-element:not(.alone), .line-property") && from.parentElement?.classList.contains("sheet-item") !== true ? from.getClientRects() : undefined;
       const onOneLine = inline !== undefined && inline.length > 0 && Array.from(inline).every((rect) => Math.abs(rect.top - inline[0]!.top) < 2);
       const tight = onOneLine ? from.getBoundingClientRect() : undefined;
       const pad = tight === undefined ? 4 : 1;
@@ -1773,7 +1947,7 @@ export class NxViewerElement extends ElementBase {
       box.style.top = `${rows.top - frame.top + this.#body.scrollTop}px`;
       // Rows drawn under a line element reach as far as the widest of them.
       const right =
-        tight === undefined ? frame.width - 8 : Math.max(tight.right, reach) - frame.left + pad + this.#body.scrollLeft;
+        tight === undefined ? frame.width - HIGHLIGHT_INSET : Math.max(tight.right, reach) - frame.left + pad + this.#body.scrollLeft;
       box.style.width = `${Math.max(0, right - left)}px`;
       box.style.height = `${rows.height}px`;
       layer.append(box);
@@ -1995,8 +2169,9 @@ export class NxViewerElement extends ElementBase {
       }
     }
     // Only the selected row's pin is a stop for Tab, so the rows are not a long run of them.
-    for (const pin of this.#body.querySelectorAll<HTMLElement>(".row-pin")) {
+    for (const pin of this.#body.querySelectorAll<HTMLElement>(".row-pin, .unset-mark")) {
       pin.tabIndex = -1;
+      pin.classList.remove("current");
     }
     queueMicrotask(() => this.#paintHighlights());
     const index = this.#index;
@@ -2027,10 +2202,10 @@ export class NxViewerElement extends ElementBase {
     }
     // The pin of the row the selection is in, the row itself or a field of its inspector, is a stop.
     const row = original?.closest<HTMLElement>(".row-element");
-    const pin = row?.querySelector<HTMLElement>(":scope > .row-head > .row-pin");
-    if (pin !== null && pin !== undefined) {
+    for (const pin of row?.querySelectorAll<HTMLElement>(":scope > .row-head > :is(.row-pin, .unset-mark)") ?? []) {
       pin.tabIndex = 0;
     }
+    this.#unsetMarkOf(key)?.classList.add("current");
     // The menu mark of an item sharing its line stands apart from it, at the end of its row.
     for (const mark of this.#body.querySelectorAll<HTMLElement>(".row-menu.shared")) {
       if (mark.dataset["menuKey"] === key) {
@@ -2084,8 +2259,8 @@ export class NxViewerElement extends ElementBase {
     for (const key of this.#removed) {
       this.#rendered.get(key)?.classList.add("pending");
     }
-    // Each written row has a menu of what can be done with it, opened from a quiet mark just past its
-    // value, as a property on a line has, from a point that takes no room.
+    // Each written row has a menu of what can be done with it, opened from a quiet mark at the end of
+    // its first line, inside its highlight, in one column with every other row's.
     for (const row of this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]")) {
       const mark = this.ownerDocument.createElement("span");
       mark.className = "row-menu";
@@ -2130,8 +2305,8 @@ export class NxViewerElement extends ElementBase {
       // its head, not past the row, which runs to the pane's edge.
       const head = drawn.matches(".row-element") ? drawn.querySelector<HTMLElement>(":scope > .row-head") : null;
       if (head !== null) {
-        const pin = head.querySelector(":scope > .row-pin");
-        head.insertBefore(anchor, pin);
+        const end = head.querySelector(":scope > :is(.unset-mark, .row-pin)");
+        head.insertBefore(anchor, end);
         continue;
       }
       // After the brace that closes a braced value, so the button follows all of it.
@@ -2219,7 +2394,9 @@ export class NxViewerElement extends ElementBase {
       if (line === null) {
         continue;
       }
-      const ownLine = drawn.parentElement?.classList.contains("sheet-item") === true;
+      const listed = drawn.parentElement?.classList.contains("sheet-item") === true;
+      // A row has a header line of its own wherever it is written, as in a `let`'s braces.
+      const ownLine = listed || drawn.matches(".row-element");
       const mark = this.ownerDocument.createElement("span");
       mark.className = "row-menu";
       mark.textContent = "\u22EF";
@@ -2233,16 +2410,28 @@ export class NxViewerElement extends ElementBase {
       if (!ownLine) {
         mark.classList.add("shared");
       }
+      // One of several on a line has it right after it, as a property there has, so it says which it is of.
+      if (!ownLine && drawn.matches(".line-element")) {
+        const anchor = this.ownerDocument.createElement("span");
+        anchor.className = "property-menu";
+        anchor.append(mark);
+        drawn.after(anchor);
+        continue;
+      }
       if (end?.matches(".sheet-row") === true) {
         end.append(mark);
       } else {
         // The mark hangs past the line's end from a point that takes no room, so nothing moves.
         const anchor = this.ownerDocument.createElement("span");
         anchor.className = "item-menu";
+        // An item with a header of its own has its mark at the header's end, where its row's others are.
+        if (ownLine) {
+          anchor.classList.add(line.matches(".sheet-head") ? "at-end" : "row-end");
+        }
         anchor.append(mark);
         (end ?? line).append(anchor);
       }
-      if (moves && ownLine) {
+      if (moves && listed) {
         for (const part of line.querySelectorAll<HTMLElement>(":scope > .element-icon, :scope > .sheet-kind, :scope > .line-kind")) {
           part.classList.add("drag-handle");
           part.dataset["dragKey"] = key;
@@ -2392,6 +2581,8 @@ export class NxViewerElement extends ElementBase {
     if (target === undefined || span === undefined) {
       return;
     }
+    this.#closeUnset(false);
+    this.#closeNamed(false);
     if (this.#session !== undefined) {
       this.#cancel(this.#session, false);
     }
@@ -2929,6 +3120,7 @@ export class NxViewerElement extends ElementBase {
     this.#closePopover();
     this.#hideTools();
     this.#restTools();
+    this.#settleAddingSoon();
     if (refocus) {
       this.#body.focus({ preventScroll: true });
     }
@@ -3001,7 +3193,6 @@ export class NxViewerElement extends ElementBase {
     }
     const row = span.closest(".dimmed-row");
     row?.classList.replace("dimmed-row", "added-row");
-    row?.querySelector(".more-default")?.remove();
   }
 
   /**
@@ -3021,17 +3212,6 @@ export class NxViewerElement extends ElementBase {
       at += direction;
     }
     const next = from < 0 ? undefined : values[at];
-    // Tab past an inspector's last field stops at its last line, which shows or hides the rest. An
-    // element value's own inspector may have none, where the one around it is next.
-    if (direction === 1 && from >= 0) {
-      for (let inspector = values[from]!.closest<HTMLElement>(".inspector"); inspector !== null && !(next !== undefined && inspector.contains(next)); inspector = inspector.parentElement!.closest<HTMLElement>(".inspector")) {
-        const more = inspector.querySelector<HTMLElement>(":scope > .inspector-more");
-        if (more !== null) {
-          more.focus({ preventScroll: true });
-          return;
-        }
-      }
-    }
     if (next === undefined) {
       return;
     }
@@ -3968,21 +4148,21 @@ export class NxViewerElement extends ElementBase {
   }
 
   /**
-   * Moves a row's menu mark past the tools drawn over the gap after its value, where they would
-   * cover it, and every other mark back to just past its value.
+   * Moves a value's named-values button, or an inline property's menu, past the tools drawn over the
+   * gap after the value, where they would cover it, and every other one back to just past its value.
    */
   #fitRowMark(): void {
-    for (const anchor of this.#body.querySelectorAll<HTMLElement>(".row-anchor, .property-menu")) {
-      anchor.style.transform = "";
+    for (const mark of this.#body.querySelectorAll<HTMLElement>(".row-anchor > .named-values, .property-menu")) {
+      mark.style.transform = "";
     }
     if (!this.#tools.isConnected || this.#tools.classList.contains("in-line")) {
       return;
     }
-    // An inline property's mark follows the property; a row's, its value.
+    // An inline property's menu follows the property; a row's is at the row's end, clear of the tools.
     const after = this.#tools.closest(".line-property")?.nextElementSibling;
     const anchor = after?.matches(".property-menu") === true
       ? (after as HTMLElement)
-      : this.#tools.closest(".sheet-row")?.querySelector<HTMLElement>(":scope > :is(.sheet-value, .sheet-below) > .row-anchor");
+      : this.#tools.closest(".sheet-row")?.querySelector<HTMLElement>(":scope > :is(.sheet-value, .sheet-below) > .row-anchor > .named-values");
     if (anchor === null || anchor === undefined) {
       return;
     }
@@ -4437,13 +4617,24 @@ export class NxViewerElement extends ElementBase {
   }
 
   /**
-   * Fades each row's value where its line cuts it, and sets each open inspector, an unfolded element
-   * value's included, in so its labels start under its element's kind, wherever the icon sits.
+   * Sets each open inspector, an unfolded element value's included, in so its labels start under its
+   * element's kind, wherever the icon sits; ends every row's buttons in one column; and fades each
+   * row's value where its line cuts it.
    */
   #fitTitles(): void {
-    for (const title of this.#body.querySelectorAll<HTMLElement>(".row-title")) {
-      title.classList.toggle("clipped", title.scrollWidth > title.clientWidth + 1);
+    const end = this.#body.getBoundingClientRect().right - HIGHLIGHT_INSET - VALUE_END;
+    // A row in another runs to where the outer one ends, wherever its line starts it. Until it is
+    // measured it is narrower than that, so it is measured on the line it stands on.
+    const inner = [...this.#body.querySelectorAll<HTMLElement>(".row-element > .sheet-held .row-element:not(.inspector *)")];
+    for (const row of inner) {
+      row.style.width = "";
     }
+    const starts = inner.map((row) => (row.getClientRects().length > 0 ? row.getBoundingClientRect().left : end));
+    inner.forEach((row, position) => {
+      if (end > starts[position]!) {
+        row.style.width = `${end - starts[position]!}px`;
+      }
+    });
     for (const inspector of this.#body.querySelectorAll<HTMLElement>(".row-element > .inspector")) {
       const row = inspector.parentElement!;
       const kind = row.querySelector<HTMLElement>(":scope > .row-head > .sheet-kind");
@@ -4465,6 +4656,52 @@ export class NxViewerElement extends ElementBase {
       }
       const inset = lead.getBoundingClientRect().left - head.getBoundingClientRect().left;
       inspector.style.setProperty("--inspector-inset", `${Math.round(inset)}px`);
+    }
+    // Each row's and element value's buttons end in one column, a little inside the highlight's end,
+    // however deep the insets above set them.
+    const heads = [...this.#body.querySelectorAll<HTMLElement>(".sheet-head:is(.row-head, :has(> .item-menu.at-end))")];
+    for (const head of heads) {
+      head.style.width = "";
+      head.style.marginRight = "";
+      // Measured as wide as its own text, not as its group, so it holds no group open that could narrow.
+      head.style.justifySelf = "start";
+    }
+    // All are measured before any is set, since a header's width can change its neighbors'. Its margin
+    // gives back what its width adds, so the columns under it stay as wide as they were.
+    const boxes = heads.map((head) => head.getBoundingClientRect());
+    heads.forEach((head, position) => {
+      head.style.justifySelf = "";
+      const { left, right, width } = boxes[position]!;
+      if (width > 0 && end > left) {
+        head.style.width = `${end - left}px`;
+        head.style.marginRight = `${right - end}px`;
+      }
+    });
+    // An element value's buttons are placed from inside its border.
+    const cells = [...this.#body.querySelectorAll<HTMLElement>(".nested-field > .sheet-value")];
+    const insides = cells.map((cell) => cell.getBoundingClientRect().right - (parseFloat(getComputedStyle(cell).borderRightWidth) || 0));
+    cells.forEach((cell, position) => cell.style.setProperty("--value-end", `${insides[position]! - end}px`));
+    // So do the menus of written rows, and of items on lines of their own.
+    const rows = [...this.#body.querySelectorAll<HTMLElement>(".sheet-row[data-key]:not(.nested-field), .sheet-item:has(> .line-element > .item-menu.row-end)")];
+    const rights = rows.map((row) => row.getBoundingClientRect().right);
+    rows.forEach((row, position) => row.style.setProperty("--row-end", `${rights[position]! - end}px`));
+    // A group is as wide as its widest line, which an open field or a named value just chosen changes.
+    if (typeof ResizeObserver !== "undefined") {
+      this.#groupWidths.clear();
+      this.#groupsObserver ??= new ResizeObserver(() => {
+        if ([...this.#groupWidths].some(([group, width]) => group.isConnected && group.offsetWidth !== width)) {
+          this.#fitTitles();
+          this.#paintHighlights();
+        }
+      });
+      this.#groupsObserver.disconnect();
+      for (const group of this.#body.querySelectorAll<HTMLElement>(".sheet:not(.row-element)")) {
+        this.#groupWidths.set(group, group.offsetWidth);
+        this.#groupsObserver.observe(group);
+      }
+    }
+    for (const title of this.#body.querySelectorAll<HTMLElement>(".row-title")) {
+      title.classList.toggle("clipped", title.scrollWidth > title.clientWidth + 1);
     }
   }
 
@@ -4498,6 +4735,305 @@ export class NxViewerElement extends ElementBase {
     }
   }
 
+  // ---- The list of what an element does not set ---------------------------------------------
+
+  /** The mark of the element the node with `key` is, holds as its value, or else is in. */
+  #unsetMarkOf(key: string | undefined): HTMLElement | undefined {
+    const index = this.#index;
+    let at = key === undefined ? undefined : index?.byKey.get(key);
+    if (index === undefined || at === undefined) {
+      return undefined;
+    }
+    const marks = new Map([...this.#body.querySelectorAll<HTMLElement>(".unset-mark")].map((mark) => [mark.dataset["unsetKey"]!, mark]));
+    const nodes = index.tree.nodes;
+    const value = nodes[at]!.role === "attribute" ? (index.children[at] ?? []).find((child) => nodes[child]!.role === "element") : undefined;
+    // An element drawn with no header of its own, as in a list, has no mark to answer for it.
+    for (at = value !== undefined && marks.has(nodes[value]!.key) ? value : at; at !== undefined; at = nodes[at]!.parent) {
+      const mark = marks.get(nodes[at]!.key);
+      if (mark !== undefined || nodes[at]!.role === "element") {
+        return mark;
+      }
+    }
+    return undefined;
+  }
+
+  /** Lists the properties the element of `mark` does not set, each to add when the reader may edit. */
+  #openUnset(mark: HTMLElement): void {
+    const index = this.#index;
+    const element = mark.dataset["unsetKey"]!;
+    const at = index?.byKey.get(element);
+    if (index === undefined || at === undefined || !this.finishEditing()) {
+      return;
+    }
+    this.#closeMenu(false);
+    this.#closeCard();
+    this.#closeNamed(false);
+    this.#closeUnset(false);
+    const document = this.ownerDocument;
+    const node = index.tree.nodes[at]!;
+    const visualizer = node.declaration === undefined ? undefined : index.tree.declarations[node.declaration]?.visualizer;
+    const part = (className: string, ...content: (Node | string)[]): HTMLElement => {
+      const span = document.createElement("span");
+      span.className = className;
+      span.append(...content);
+      return span;
+    };
+    const rows = unsetProperties(index, at).map((entry, position) => {
+      const { property, editor, hints } = entry;
+      const row = document.createElement("div");
+      row.className = "unset-row";
+      row.id = `nx-viewer-unset-${position}`;
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", "false");
+      if (!this.#editable) {
+        row.setAttribute("aria-disabled", "true");
+      }
+      row.dataset["name"] = property.name;
+      const { label } = presentationOf(visualizer, property.name, isBooleanType(index.tree, property.type));
+      const required = property.default === undefined && property.flags?.includes("optional") !== true && !/[?*]$/.test(property.type);
+      const choices = (
+        editor?.kind === "case"
+          ? (editor.cases ?? []).map((candidate) => candidate.name)
+          : choicesOf(hints, editor?.kind ?? "text").map((choice) => choice.label ?? choice.value)
+      ).join(" \u00b7 ");
+      // Beside the name, what applies when it is left out, or else what it takes.
+      const fallback = defaultShown(document, property.default, editor, entry.format);
+      const beside = fallback.length > 0 ? part("unset-value", ...fallback) : choices !== "" ? part("unset-value", choices) : part("unset-value unset-type", property.type.replace(/\?$/, ""));
+      row.append(part("unset-name", label), beside);
+      const doc = docSummary(property.doc);
+      if (doc !== undefined) {
+        row.append(part("unset-doc", doc));
+      }
+      if (choices !== "" && fallback.length > 0) {
+        row.append(part("unset-doc", choices));
+      }
+      if (required) {
+        row.append(part("unset-doc", "Required"));
+      }
+      row.dataset["search"] = `${label} ${property.name} ${doc ?? ""}`.toLowerCase();
+      return row;
+    });
+    const input = document.createElement("input");
+    input.className = "popover-filter";
+    input.placeholder = "Filter";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-label", mark.getAttribute("aria-label")!);
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", "nx-viewer-unset");
+    const heading = document.createElement("div");
+    heading.className = "unset-heading";
+    heading.id = "nx-viewer-unset-heading";
+    heading.textContent = this.#editable ? "More you can set" : "Not set";
+    const list = document.createElement("div");
+    list.className = "unset-list";
+    list.id = "nx-viewer-unset";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-labelledby", heading.id);
+    list.append(...rows);
+    this.#popover.className = `popover unset${rows.length <= MOST_UNSET_WITHOUT_FILTER ? " short" : ""}${this.#editable ? "" : " view-only"}`;
+    this.#popover.replaceChildren(heading, input, list);
+    this.#popover.hidden = false;
+    mark.setAttribute("aria-expanded", "true");
+    const session: UnsetSession = { element, mark, input, rows, active: undefined };
+    this.#unset = session;
+    input.addEventListener("input", () => {
+      const query = input.value.trim().toLowerCase();
+      for (const row of rows) {
+        row.hidden = !row.dataset["search"]!.includes(query);
+      }
+      this.#placeCard(mark, this.#popover);
+      this.#setUnsetActive(session, rows.find((row) => !row.hidden), true);
+    });
+    this.#placeCard(mark, this.#popover);
+    input.focus({ preventScroll: true });
+  }
+
+  #setUnsetActive(session: UnsetSession, row: HTMLElement | undefined, reveal: boolean): void {
+    session.active = row;
+    for (const candidate of session.rows) {
+      candidate.classList.toggle("active", candidate === row);
+      candidate.setAttribute("aria-selected", String(this.#editable && candidate === row));
+    }
+    if (row === undefined) {
+      session.input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    session.input.setAttribute("aria-activedescendant", row.id);
+    const list = row.parentElement;
+    if (reveal && list !== null) {
+      // Only the list scrolls: `scrollIntoView` would scroll the reading too, and the page.
+      const shown = row.getBoundingClientRect();
+      const port = list.getBoundingClientRect();
+      if (shown.top < port.top) {
+        list.scrollTop -= port.top - shown.top;
+      } else if (shown.bottom > port.bottom) {
+        list.scrollTop += shown.bottom - port.bottom;
+      }
+    }
+  }
+
+  #onUnsetKey(event: KeyboardEvent): void {
+    // The popover's keys are its own, not the reading's or the host's.
+    event.stopPropagation();
+    const session = this.#unset!;
+    const shown = session.rows.filter((row) => !row.hidden);
+    const at = session.active === undefined ? -1 : shown.indexOf(session.active);
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      this.#closeUnset(true);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = event.key === "ArrowDown" ? at + 1 : at < 0 ? shown.length - 1 : at - 1;
+      this.#setUnsetActive(session, shown[Math.max(0, Math.min(shown.length - 1, next))], true);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (session.active !== undefined) {
+        this.#chooseUnset(session, session.active);
+      }
+    }
+  }
+
+  /** Closes the list; with `refocus`, the reading takes the keys again. */
+  #closeUnset(refocus: boolean): void {
+    const session = this.#unset;
+    if (session === undefined) {
+      return;
+    }
+    this.#unset = undefined;
+    session.mark.setAttribute("aria-expanded", "false");
+    this.#closePopover();
+    if (refocus) {
+      this.#body.focus({ preventScroll: true });
+    }
+  }
+
+  /**
+   * Adds the property of `row`: its empty field shows in its element's inspector, which opens, and
+   * its editor opens there. A type no editor takes, as a record's, opens the element in Source.
+   */
+  #chooseUnset(session: UnsetSession, row: HTMLElement): void {
+    const index = this.#index;
+    const { element } = session;
+    const at = index?.byKey.get(element);
+    if (!this.#editable || index === undefined || at === undefined) {
+      return;
+    }
+    const name = row.dataset["name"]!;
+    const entry = unsetProperties(index, at).find(({ property }) => property.name === name);
+    this.#closeUnset(true);
+    if (entry === undefined) {
+      return;
+    }
+    const place = unsetPlace(index, at, entry.property);
+    const named = place !== undefined && namedValues(index.tree, place).length > 0;
+    if (entry.editor === undefined && !named) {
+      this.#fireOpen(at);
+      return;
+    }
+    this.#adding = { element, name };
+    if (isComposition(index, at)) {
+      if (!this.#openDetailsKeys().has(element)) {
+        this.#select(element, true);
+      }
+      if (!this.#openDetailsKeys().has(element)) {
+        this.#toggleDetails(element, "toggle");
+      }
+    } else {
+      this.#openNested(element);
+    }
+    this.#keepRow(compositionOwner(index, element), () => this.#render());
+    const attributeKey = `${element}.${name}`;
+    this.#dimmedFieldOf(attributeKey)?.scrollIntoView?.({ block: "nearest" });
+    if (entry.editor !== undefined) {
+      this.#openEditor(`${attributeKey}.value`);
+    } else {
+      this.#openNamed(attributeKey);
+    }
+  }
+
+  /** The empty field drawn for the unwritten property with `key`. */
+  #dimmedFieldOf(key: string): HTMLElement | undefined {
+    return [...this.#body.querySelectorAll<HTMLElement>(".more[data-more-of]")].find((field) => `${field.dataset["moreOf"]}.${field.dataset["name"]}` === key);
+  }
+
+  /** Whether the property being added is still being edited, or waits for the host's tree. */
+  #addingHeld(): boolean {
+    const adding = this.#adding;
+    if (adding === undefined) {
+      return false;
+    }
+    const key = `${adding.element}.${adding.name}`;
+    const valueKey = `${key}.value`;
+    return (
+      this.#session?.target.key === valueKey ||
+      this.#reopen?.key === valueKey ||
+      this.#live?.target.key === valueKey ||
+      this.#pending.has(valueKey) ||
+      this.#named?.place.key === key ||
+      this.#pendingNames.has(key)
+    );
+  }
+
+  #settleAddingSoon(): void {
+    if (this.#adding !== undefined) {
+      clearTimeout(this.#addingTimer);
+      this.#addingTimer = setTimeout(() => this.#settleAdding(), 0);
+    }
+  }
+
+  /**
+   * Takes away the empty field of the property being added once it was left with nothing written. It
+   * leaves the page alone, rather than drawing the reading again, and never while a pointer is down,
+   * so the click that left it lands where it was aimed.
+   */
+  #settleAdding(): void {
+    const adding = this.#adding;
+    const index = this.#index;
+    // Between two trees there is nothing to settle against; the next one does.
+    if (adding === undefined || index === undefined || this.#pressing) {
+      return;
+    }
+    if (this.#addingHeld()) {
+      return;
+    }
+    const key = `${adding.element}.${adding.name}`;
+    const valueKey = `${key}.value`;
+    this.#adding = undefined;
+    const field = this.#dimmedFieldOf(key);
+    if (field === undefined) {
+      return;
+    }
+    const inspector = field.closest<HTMLElement>(".inspector");
+    if (field.contains(this.shadowRoot?.activeElement ?? null)) {
+      this.#body.focus({ preventScroll: true });
+    }
+    field.remove();
+    this.#targets.delete(valueKey);
+    this.#rendered.delete(valueKey);
+    this.#namedPlaces.delete(key);
+    this.#moreCards.delete(key);
+    this.#moreKeys = this.#moreKeys.filter((other) => other !== valueKey);
+    if (inspector?.querySelector(":scope > .inspector-fields > *") === null) {
+      inspector.remove();
+    }
+    // What is left can move: the insets are measured again, and what is open follows its anchor.
+    this.#fitTitles();
+    this.#paintHighlights();
+    const anchor = this.#unset?.mark ?? this.#named?.anchor ?? this.#session?.span;
+    if (anchor !== undefined && !this.#popover.hidden) {
+      this.#placeCard(anchor, this.#popover);
+    }
+    if (this.#menuAnchor !== undefined && !this.#menu.hidden) {
+      this.#placeCard(this.#menuAnchor, this.#menu);
+    }
+    if (this.#session !== undefined && !this.#problem.hidden) {
+      this.#placeCard(this.#session.field === undefined ? this.#popover : this.#session.span, this.#problem);
+    }
+  }
+
   // ---- A row's menu -------------------------------------------------------------------------
 
   /** Opens the menu of the written row with `key`, against `anchor`, selecting the row. */
@@ -4511,6 +5047,8 @@ export class NxViewerElement extends ElementBase {
       this.#cancel(this.#session, false);
     }
     this.#closeCard();
+    this.#closeUnset(false);
+    this.#closeNamed(false);
     if (this.#selection !== key) {
       this.#select(key, true, false);
     }
@@ -4571,6 +5109,7 @@ export class NxViewerElement extends ElementBase {
     this.#menu.setAttribute("aria-label", `Actions for ${index.tree.nodes[at]!.name ?? "the row"}`);
     this.#menu.hidden = false;
     this.#menuKey = key;
+    this.#menuAnchor = anchor;
     this.#placeCard(anchor, this.#menu);
     items[0]!.focus({ preventScroll: true });
   }
@@ -4599,6 +5138,7 @@ export class NxViewerElement extends ElementBase {
       return;
     }
     this.#menuKey = undefined;
+    this.#menuAnchor = undefined;
     this.#menu.hidden = true;
     this.#menu.replaceChildren();
     if (refocus) {
@@ -4828,6 +5368,7 @@ export class NxViewerElement extends ElementBase {
     this.#closeMenu(false);
     this.#closeCard();
     this.#closeNamed(false);
+    this.#closeUnset(false);
     if (!place.adding && this.#selection !== key) {
       this.#select(key, true);
     }
@@ -5215,6 +5756,7 @@ export class NxViewerElement extends ElementBase {
       return;
     }
     this.#named = undefined;
+    this.#settleAddingSoon();
     session.button?.classList.remove("open");
     session.button?.setAttribute("aria-expanded", "false");
     this.#popover.hidden = true;
@@ -5259,7 +5801,6 @@ export class NxViewerElement extends ElementBase {
           continue;
         }
         row.classList.replace("dimmed-row", "added-row");
-        row.querySelector(".more-default")?.remove();
         value.replaceChildren(...token(name, place));
         value.classList.remove("editable-value");
         value.classList.add("pending", "reference-token");
@@ -5449,9 +5990,18 @@ export class NxViewerElement extends ElementBase {
       this.#toggleDetails(details.dataset["detailsKey"]!, details.dataset["detailsAction"] as "toggle" | "pin");
       return;
     }
-    const reveal = target.closest<HTMLElement>(".inspector-more[data-more-key]");
-    if (reveal !== null && this.#body.contains(reveal)) {
-      this.#toggleAllProperties(reveal.dataset["moreKey"]!);
+    const mark = target.closest<HTMLElement>(".unset-mark");
+    if (mark !== null) {
+      const closed = this.#unsetClosedOnPress === mark.dataset["unsetKey"];
+      this.#unsetClosedOnPress = undefined;
+      if (closed) {
+        return;
+      }
+      if (this.#unset?.element === mark.dataset["unsetKey"]) {
+        this.#closeUnset(true);
+      } else {
+        this.#openUnset(mark);
+      }
       return;
     }
     const toggle = (target.closest?.(".fold-run-head")?.querySelector(".fold") ?? target.closest?.(".fold")) as
@@ -5503,13 +6053,13 @@ export class NxViewerElement extends ElementBase {
       return;
     }
     // A row's menu opens from the mark at its end.
-    const mark = target.closest?.(".row-menu") as HTMLElement | null | undefined;
-    if (mark !== null && mark !== undefined && this.#body.contains(mark)) {
-      const key = mark.dataset["menuKey"]!;
+    const menuMark = target.closest?.(".row-menu") as HTMLElement | null | undefined;
+    if (menuMark !== null && menuMark !== undefined && this.#body.contains(menuMark)) {
+      const key = menuMark.dataset["menuKey"]!;
       if (this.#menuKey === key) {
         this.#closeMenu(true);
       } else {
-        this.#openMenu(key, mark);
+        this.#openMenu(key, menuMark);
       }
       return;
     }
@@ -5593,7 +6143,7 @@ export class NxViewerElement extends ElementBase {
     // An element value of a collapsed kind is chosen by its header, which opens it.
     const nested = target.closest?.(".nested-head[data-key], .nested-inspector") as HTMLElement | null | undefined;
     const collapsed = nested?.matches(".nested-head") === true && this.#plan.collapsed.has(keyOf(nested)!) ? nested : undefined;
-    const chosen = collapsed ?? this.#unitOf(target) ?? (target.closest?.("[data-key]") as HTMLElement | null | undefined);
+    const chosen = collapsed ?? this.#unitUnder(event) ?? (target.closest?.("[data-key]") as HTMLElement | null | undefined);
     if (chosen !== null && chosen !== undefined && this.#body.contains(chosen)) {
       // A click on the selected row closes its inspector, and the next opens it again.
       const key = keyOf(chosen);
@@ -5672,11 +6222,6 @@ export class NxViewerElement extends ElementBase {
       this.#body.focus({ preventScroll: true });
       return true;
     }
-    const more = inspector.querySelector<HTMLElement>(":scope > .inspector-more");
-    if (more !== null) {
-      more.focus({ preventScroll: true });
-      return true;
-    }
     return false;
   }
 
@@ -5694,8 +6239,8 @@ export class NxViewerElement extends ElementBase {
         this.#stepUnit(event.key === "ArrowDown" ? "next" : "previous");
         return;
       }
-      // Tab from a pin goes into its open inspector.
-      if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && button.matches(".row-pin")) {
+      // Tab from a header's last button goes into its open inspector.
+      if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && (button.matches(".row-pin") || (button.matches(".row-head > .unset-mark") && button.parentElement!.querySelector(":scope > .row-pin") === null))) {
         const row = button.closest<HTMLElement>(".row-element");
         const inspector = row?.querySelector<HTMLElement>(":scope > .inspector") ?? null;
         if (inspector !== null && this.#enterInspector(inspector)) {
@@ -5770,12 +6315,12 @@ export class NxViewerElement extends ElementBase {
       }
       return;
     }
-    // Tab from a selected row goes to its pin, the row's own stop, and from there into its open
-    // inspector; a row without a pin goes straight into the inspector.
+    // Tab from a selected row goes to its mark of what it does not set, then its pin, and from there
+    // into its open inspector; a row without either goes straight into the inspector.
     if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && target === this.#body && this.#selection !== undefined) {
       const row = this.#rendered.get(this.#selection);
       if (row?.matches(".row-element") === true) {
-        const pin = row.querySelector<HTMLElement>(":scope > .row-head > .row-pin");
+        const pin = row.querySelector<HTMLElement>(":scope > .row-head > :is(.unset-mark, .row-pin)");
         const inspector = row.querySelector<HTMLElement>(":scope > .inspector");
         if (pin !== null) {
           event.preventDefault();
@@ -5820,6 +6365,15 @@ export class NxViewerElement extends ElementBase {
         }
         return;
       }
+    }
+    // `+` lists what the element the selection is in does not set.
+    if (event.key === "+" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const mark = this.#unsetMarkOf(this.#selection);
+      if (mark !== undefined) {
+        event.preventDefault();
+        this.#openUnset(mark);
+      }
+      return;
     }
     // `i` shows the selected unit's card, and tells a screen reader what it says.
     if (event.key === "i" && !event.ctrlKey && !event.metaKey && !event.altKey && this.#selection !== undefined) {

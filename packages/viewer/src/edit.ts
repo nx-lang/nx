@@ -553,6 +553,48 @@ export interface UnwrittenProperty {
   readonly format: SourceValueFormat | undefined;
 }
 
+/** The title property of the element at `at`, which its inspector always has a field for. */
+function titleOf(index: TreeIndex, at: number): string | undefined {
+  const declaration = index.tree.nodes[at]?.declaration;
+  return declaration === undefined ? undefined : index.tree.declarations[declaration]?.visualizer?.title;
+}
+
+/** Those of `unwrittenProperties` the list of unset properties shows: all but its title. */
+export function unsetProperties(index: TreeIndex, at: number): UnwrittenProperty[] {
+  const title = titleOf(index, at);
+  return unwrittenProperties(index, at).filter(({ property }) => property.name !== title);
+}
+
+/** How many `unsetProperties` answers, without working out how each edits. */
+export function unsetCount(index: TreeIndex, at: number): number {
+  const title = titleOf(index, at);
+  return leftOut(index, at).filter((property) => property.name !== title).length;
+}
+
+/** The properties the element at `at` declares and does not write, its content left out. */
+function leftOut(index: TreeIndex, at: number): SourceProperty[] {
+  const { nodes } = index.tree;
+  const node = nodes[at];
+  const declared = node?.role === "element" ? elementProperties(index.tree, node) : undefined;
+  if (declared === undefined) {
+    return [];
+  }
+  const written = new Set<string>();
+  // A property under a property-list condition or match is written too.
+  const collect = (holder: number): void => {
+    for (const child of index.children[holder] ?? []) {
+      const { role, name } = nodes[child]!;
+      if (role === "attribute") {
+        written.add(name ?? "");
+      } else if (role !== "element" && role !== "declaration") {
+        collect(child);
+      }
+    }
+  };
+  collect(at);
+  return declared.filter((property) => property.flags?.includes("content") !== true && !written.has(property.name));
+}
+
 /**
  * The properties the element at `at` declares and does not write, even under a property-list
  * condition, its content left out, in the order its visualizer lists them, else in declaration
@@ -562,18 +604,10 @@ export function unwrittenProperties(index: TreeIndex, at: number): UnwrittenProp
   const { tree } = index;
   const node = tree.nodes[at];
   const declaration = node?.declaration === undefined ? undefined : tree.declarations[node.declaration];
-  const declared = node?.role === "element" ? elementProperties(tree, node) : undefined;
-  if (declaration === undefined || declared === undefined) {
+  if (declaration === undefined) {
     return [];
   }
-  const written = new Set(
-    tree.nodes.flatMap((candidate, position) =>
-      candidate.role === "attribute" && attributeElement(tree, position) === at ? [candidate.name ?? ""] : []
-    )
-  );
-  const properties = declared.filter(
-    (property) => property.flags?.includes("content") !== true && !written.has(property.name)
-  );
+  const properties = leftOut(index, at);
   const order = (declaration.visualizer?.properties ?? []).map((candidate) => candidate.name);
   const rank = (name: string): number => {
     const found = order.indexOf(name);

@@ -104,9 +104,10 @@ Clicking the selected row, or pressing Enter, closes and reopens its inspector. 
 the label from its visualizer, or else one derived from its name, so
 `outerRadius` reads `Outer radius`. Labels share a column as wide as the longest, up to 40% of the
 inspector. A value over several lines, such as a list of elements, reads under its label. Only the
-properties the element sets show, and its title property; a last line such as `Show 3 unset` shows the
-rest in their places as dashed values with their default, and `Hide unset` hides them again until
-the inspector next closes. Booleans read as checkboxes. A short element value, such as
+properties the element sets show, and its title property. A quiet `+3` at the end of the element's
+header line, there while the pointer is over the element or the selection is in it, counts the rest;
+clicking it, or pressing `+`, lists them, each with its default, or else its choices or its type, and
+its doc comment's first paragraph. Booleans read as checkboxes. A short element value, such as
 `<Rect x=0 y=0 width=400 height=240/>`, reads its properties on its label's line as
 `X 0  Y 0  Width 400  Height 240`, each edited there, with no kind where its property's type implies it;
 a visualizer's `inline=true` or `inline=false` decides instead. A value written in braces keeps them,
@@ -273,7 +274,7 @@ to show the document as the reader left it.
 
 ## Selection
 
-A click selects the unit it falls in: a group (by its header, or the room between its rows), a row, an
+A click selects the unit it falls in: a group (by its header, or the room beside its rows; the little room between two rows is the nearer one's), a row, an
 element on one line, or a block such as an `if`. With `editable` set, a click on a value opens its
 editor instead, and leaves the selection as it was. Outside every unit, as in a function's body, it
 selects the smallest node under the pointer. Selecting fires `nx-select`, whose `detail` is
@@ -385,7 +386,7 @@ chevron, Alt+Down, or typing lists them, typing keeping those whose label or val
 typed; the current value's row is marked. While the list is closed, Up and Down step a number; while it is open, they move through it, from the current value's row,
 Enter picks the active row, and Escape closes the list before the field. Picking a choice commits its
 value, never its label; picking the default's row fires `{ kind: "remove" }` for the attribute, as
-Reset to default does, or, on a dimmed row, adds nothing. The field stays typeable: a choice is a
+Reset to default does, or, for an unset property, adds nothing. The field stays typeable: a choice is a
 suggestion, and any entry the field takes commits. A choice the field would refuse, as one past
 `max`, stays in the field with the field's note. A color's choices lead its popover, over its hex
 field.
@@ -416,7 +417,7 @@ backslash they stand for; a string drawn as code, between its own quotes, reads 
 On a selected row whose property has a default or is optional, Delete, or Cmd+Backspace (a Mac
 laptop's delete key), fires `nx-edit` with `{ kind: "remove" }` for the attribute, and the element it
 was on is selected. Backspace alone does not, since a reader who meant to change the text would
-press it. A written row shows a quiet `⋯` just past its value (and past its chevron) under the pointer and when selected; it opens a
+press it. A written row shows a quiet `⋯` at the end of its first line, in one column with every other row's, under the pointer and when selected; it opens a
 menu, as do the context menu key and Shift+F10, offering Reset to default for a property with a
 default (with the default, quieter, as `Reset to default  8`), Remove for an optional one, and Show in Source, which fires `nx-open` with the row's value.
 A property written on a line has the same menu: a click on its name selects it, and its `⋯` shows
@@ -427,7 +428,7 @@ right after it while it is selected; Delete removes it as it removes a row.
 When the tree carries suggestions (ask for it with `sourceTree(uri, { visualizers: {}, suggestions:
 true })`), a property whose type has a `suggestionKey` offers the named values of that type: the
 environment's tokens first, then the enclosing component's own properties, this document's values
-and those of what it imports. A quiet hexagon past the value, before its `⋯`, shows under the
+and those of what it imports. A quiet hexagon just past the value (before the `⋯` of a property on a line) shows under the
 pointer, while the property is selected and while its field is open, on written and unset
 properties and after a typed `let`'s value; it is not a Tab stop. A click on it, Ctrl+Space, or
 Alt+Escape (Option+Esc on a Mac) opens the named-values popover: a search field over the values by
@@ -464,8 +465,9 @@ where it is unless moved past, and items it makes do not move.
   too; nothing happens at the ends. Delete, or Cmd+Backspace, deletes it with `{ kind: "remove" }`,
   without asking, since the host's undo takes it back, except the only item of a list whose type
   needs one or more (`Step+`).
-- **Menu.** A movable or deletable item shows a quiet `⋯` at the end of its first line under the
-  pointer and when selected; it opens a menu, as do the context menu key and Shift+F10, with Move up,
+- **Menu.** A movable or deletable item shows a quiet `⋯` at the end of its first line, in the column
+  every row's is in, under the pointer and when selected; one that shares its line with others shows
+  it right after it while selected. It opens a menu, as do the context menu key and Shift+F10, with Move up,
   Move down (each where the item has a neighbour that way), Delete and Show in Source, which fires
   `nx-open` with the item's key.
 
@@ -480,13 +482,14 @@ other lists' moves and deletes wait, so a host sets the tree again after an edit
 tree, as Alt+Down held, fire edits keyed as the text will be once the ones before are made, so a host
 that applies edits in order makes them all.
 
-An inspector's `Show N unset` line lists the properties its element does not write as dashed fields among
-the written ones, each with its default or an optional one's type, quieter; one written under a
+The list an element's `+N` opens holds the properties it does not write; one written under a
 property-list `if` or match counts as written, and an element of a union's case offers its case's
-properties. An unset field edits as a written value does, opening on its default; a commit fires
-`nx-edit` with the element's key and `{ kind: "addProperty", name, value }`, and the field reads as
-written until the host's tree. A property no editor takes, such as a record, fires `nx-open` with the
-element's key on Enter or a double-click.
+properties. Up, Down and Enter choose one, typing filters them, and Escape closes the list. Choosing
+one shows its field in its place in the inspector, dashed, with its editor open on its default; a
+boolean turns to its other value at once. A commit fires `nx-edit` with the element's key and
+`{ kind: "addProperty", name, value }`, and the field reads as written until the host's tree. A field
+left with nothing written goes away. A property no editor takes, such as a record, fires `nx-open`
+with the element's key. With `editable = false`, the list only reads.
 
 Enter or a double-click on a value the reading cannot edit, such as an expression or a reference to
 a named value, fires `nx-open` with the node's `{ key, role, range }`, for the
@@ -622,9 +625,7 @@ restyle it:
 | `--nx-viewer-field-border`            | a light or dark blue, the ring around an open field |
 | `--nx-viewer-field-selection`         | a light or dark blue, selected text in a field |
 | `--nx-viewer-invalid`                 | a light or dark red, the ring around an entry a field cannot take, and the border of the note saying why |
-| `--nx-viewer-quiet-color`             | a gray, for a placeholder, a dimmed row's `default` and a choice's value |
-| `--nx-viewer-more-color`              | a gray, for the unset-properties row      |
-| `--nx-viewer-dimmed-opacity`          | `0.55`, for a property an element does not write |
+| `--nx-viewer-quiet-color`             | a gray, for a placeholder, an element's `+N`, an unset property's default and a choice's value |
 
 ## Development
 
