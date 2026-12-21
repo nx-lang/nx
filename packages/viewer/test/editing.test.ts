@@ -1068,6 +1068,54 @@ describe("a row's menu", () => {
     assert.ok(menuOf("shared.value[0]").matches(".item-menu:not(.at-end)"), "a header among others keeps its menu past the line");
   });
 
+  it("ends an outlined item's header too, and lines every header's end up with the body's", async (t) => {
+    // jsdom lays nothing out: the body ends at 700, a header at 500, and each starts where it says.
+    const prototype = document.defaultView!.HTMLElement.prototype;
+    const { getBoundingClientRect } = prototype;
+    let headLeft = 40;
+    let headRight = 500;
+    prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const [left, right] = this.matches(".body") ? [0, 700] : this.matches(".sheet-head") ? [headLeft, headRight] : [0, 0];
+      return { left, right, width: right! - left!, x: left, y: 0, top: 0, bottom: 0, height: 0 } as DOMRect;
+    };
+    t.after(() => {
+      prototype.getBoundingClientRect = getBoundingClientRect;
+    });
+    const source = [
+      "type Choice = { label: string }",
+      "type Question = { id: string choices: Choice* }",
+      "type Flow = { steps: Question* }",
+      "let flow = <Flow steps={",
+      '  <Question id="a" choices={',
+      '    <Choice label="X" />',
+      '    <Choice label="Y" />',
+      "  } />",
+      '  <Question id="b" choices={',
+      '    <Choice label="X" />',
+      '    <Choice label="Y" />',
+      "  } />",
+      "} />",
+      ""
+    ].join("\n");
+    const { tree } = await treeOf([{ uri: "nx:///flow.nx", identity: "flow.nx", source }], { visualizers: { modules: [] } });
+    const element = show({ tree, text: source });
+    const headOf = (selector: string): HTMLElement => root(element).querySelector<HTMLElement>(selector)!;
+    const outlined = ".sheet:not(.row-element) > .sheet-head:has(> .item-menu.at-end:last-child)";
+    assert.equal(headOf(outlined).style.width, "648px", "to 12 pixels inside the body's end");
+    assert.equal(headOf(outlined).style.marginRight, "-188px", "its margin gives back what its width adds");
+    assert.equal(headOf(".row-head").style.width, "648px", "a row's ends there too");
+    const redraw = (): void => {
+      element.tree = undefined;
+      element.tree = tree;
+    };
+    [headLeft, headRight] = [690, 700];
+    redraw();
+    assert.equal(headOf(outlined).style.width + headOf(outlined).style.marginRight, "", "one that starts past the end is left alone");
+    [headLeft, headRight] = [0, 0];
+    redraw();
+    assert.equal(headOf(outlined).style.width + headOf(outlined).style.marginRight, "", "and so is a hidden one");
+  });
+
   it("resets a property with a default, removes an optional one, and shows any row in Source", async (t) => {
     narrow(t, 30);
     const element = show(await fixture("adding"));

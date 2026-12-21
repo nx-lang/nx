@@ -60,3 +60,12 @@ They follow the pane's width on each frame.
 
 ### 🟢 No code change - RF20 An item among others inside a `let`'s braces keeps its menu at the end of their line
 It shares that line, as before this change; the requirement now says it is about items on lines of their own.
+
+### 🟡 Fixed - RF21 A folded question's id was cut while its title still had room
+Found while verifying RF14, with a long name that still pushed the menu out: the title gives way first, then the id
+and the summary, then the name.
+
+### 🟡 Fixed - RF22 A folded item was measured without its menu's room
+
+### 🟡 Fixed - RF23 The narrow-pane check passed with the menu outside the highlight
+It now checks every folded item's menu at 360 pixels, and a unit test covers the arithmetic.

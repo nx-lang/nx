@@ -606,9 +606,13 @@ export const styles = `
 .source .sheet.folded > .sheet-head > .fold-summary { margin-left: 2ch; }
 /* A folded row's title is cut as an open one's is, before the row's buttons. */
 .source .row-element.folded > .row-head > .row-title { flex: 0 1 auto; }
-/* Where cutting the title is not enough, the id and the summary are cut too, so the menu stays inside. */
-.source .sheet.folded > .sheet-head:has(> .item-menu.at-end) > :is(.id-value, .fold-summary) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.source .sheet.folded > .sheet-head:has(> .item-menu.at-end) > .fold-title { flex-shrink: 1000; }
+/* Where cutting the title is not enough, the id and the summary are cut, and then the name, so the
+   menu stays inside: each shrinks so much more than the next that the next keeps its whole text. */
+.source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.sheet-kind, .id-value, .fold-summary) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.id-value, .fold-summary) { flex-shrink: 100000; }
+.source .sheet.folded:not(.row-element) > .sheet-head:has(> .item-menu.at-end) > .fold-title { flex-shrink: 10000000000; }
+/* Until it has its menu, a folded item keeps the menu's room, so what fits on its line is measured with it. */
+.source .sheet-item > .sheet.folded:not(.row-element) > .sheet-head:not(:has(> .item-menu)) { padding-right: 2ch; }
 .source .sheet.folded > .sheet-head > .fold-title,
 .source .fold-title {
   flex: 0 1 auto;

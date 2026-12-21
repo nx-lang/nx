@@ -166,12 +166,12 @@ try {
     return {
       menus: [...element.shadowRoot.querySelectorAll(".item-menu.at-end > .row-menu")].map(right),
       // The last button of rows that are no list's items, and of element values, stand in that column too.
-      others: [...element.shadowRoot.querySelectorAll(".row-head > .row-pin:last-child, .nested-field > .sheet-value > .row-anchor > .row-menu")].map(right),
+      others: [...element.shadowRoot.querySelectorAll(".row-head > :is(.row-pin, .unset-mark):last-child, .nested-field > .sheet-value > .row-anchor > .row-menu")].map(right),
       // An open item's words, a line at a time, against where its menu starts.
       open: [...element.shadowRoot.querySelectorAll(".sheet:not(.folded, .row-element) > .sheet-head > .item-menu.at-end")].map((menu) =>
         Math.max(...[...menu.parentElement.children].filter((part) => part !== menu).flatMap((part) => [...part.getClientRects()].map((box) => box.right))) - menu.getBoundingClientRect().left),
       cut: [...element.shadowRoot.querySelectorAll(".sheet.folded > .sheet-head:has(> .item-menu.at-end) > :is(.fold-title, .row-title)")].map((title) =>
-        ({ over: right(title) - menuOf(title).getBoundingClientRect().left, hidden: title.scrollWidth - title.clientWidth })),
+        ({ over: right(title) - menuOf(title).getBoundingClientRect().left, row: title.matches(".row-title"), end: right(menuOf(title)), hidden: title.scrollWidth - title.clientWidth })),
       edge: right(element.shadowRoot.querySelector(".body")) - 8,
     };
   });
@@ -208,12 +208,22 @@ try {
   assert.ok(unfolded.open.length > 0, "items stand open");
   await viewer.evaluate((element) => {
     element.folded = [...element.shadowRoot.querySelectorAll(".item-menu.at-end > .row-menu")].map((menu) => menu.dataset.menuKey);
-    element.style.width = "260px";
   });
   await frames();
-  const { cut } = await ends();
-  assert.ok(cut.some(({ hidden }) => hidden > 0), "a folded item's text is cut");
-  assert.ok(cut.every(({ over }) => over < 0.5), "and ends before its menu");
+  checkEnds(await ends(), "settings-screen, all folded");
+  // A folded row's title too long for its line, as none here is, is cut before the row's buttons.
+  await viewer.evaluate((element) => {
+    element.shadowRoot.querySelector(".row-element.folded > .row-head:has(> .item-menu.at-end) > .row-title").textContent = "A long title ".repeat(8);
+  });
+  const lengthened = await ends();
+  checkEnds(lengthened, "settings-screen, a long title");
+  assert.ok(lengthened.cut.some(({ hidden, row }) => row && hidden > 0), "a folded row's title is cut");
+  await viewer.evaluate((element) => { element.style.width = "260px"; });
+  await frames();
+  const { cut, edge } = await ends();
+  const items = cut.filter(({ row }) => !row);
+  assert.ok(items.some(({ hidden }) => hidden > 0), "a folded item's title is cut");
+  assert.ok(items.every(({ end }) => end <= edge), "and its menu stays inside the highlight");
   await viewer.evaluate((element) => { element.style.width = ""; });
 
   // Rows, and the if lines among them, keep a steady rhythm: each starts one source line below the last.
