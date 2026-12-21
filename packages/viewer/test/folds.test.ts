@@ -454,6 +454,37 @@ describe("a collapsed kind and the selection", () => {
     assert.equal(held(), true, "opens as something in it is selected");
   });
 
+  it("keeps an item closed by hand while the selection is in it, and forgets that once it leaves", async () => {
+    const source = [
+      'import "@nx/visualizer"',
+      "type Option = { text:string }",
+      "type Question = { title:string score:int content options:Option* }",
+      "visualizer Question = <ElementVisualizer title=title collapsed=true />",
+      "type Page = { title:string count:int content questions:Question* }",
+      "let page = <Page title=\"P\" count=3>",
+      '  <Question title="One" score=10>',
+      '    <Option text="A" />',
+      "  </Question>",
+      "</Page>",
+      ""
+    ].join("\n");
+    const question = "page.value.questions[0]";
+    const element = show(await read(source));
+    const held = (): boolean => element.shadowRoot!.querySelector(`[data-key="${question}.options[0]"]`) !== null;
+    element.detailsState = { pinned: [question] };
+    element.selection = question;
+    assert.equal(held(), true);
+    chevron(element, question).click();
+    element.selection = `${question}.score`;
+    assert.equal(held(), false, "a property already shown opens nothing");
+    drawn(element, "page.value.count.value").click();
+    assert.equal(element.selection, "page.value.count");
+    press(element, "Escape");
+    drawn(element, `${question}.score.value`).click();
+    assert.equal(element.selection, `${question}.score`);
+    assert.equal(held(), true, "coming back by editing a value opens it again");
+  });
+
   it("folds nothing while no tree is shown", async (t) => {
     narrow(t, 60);
     const element = show(await read(survey(...THREE)));

@@ -960,16 +960,6 @@ export class NxViewerElement extends ElementBase {
     ]);
   }
 
-  /**
-   * Selects the property whose value is about to be edited. The reading is drawn again only where
-   * that opens or closes something, so what was clicked may have to be found again.
-   */
-  #selectEdited(property: string): void {
-    const before = this.#openKeys(this.#selection);
-    const after = this.#openKeys(property);
-    this.#select(property, true, before.size !== after.size || [...before].some((key) => !after.has(key)));
-  }
-
   #reportDetails(): void {
     const detail: NxDetailsDetail = { state: this.detailsState, selection: this.#selection };
     this.dispatchEvent(new CustomEvent(NX_DETAILS_EVENT, { detail, bubbles: true, composed: true }));
@@ -1921,7 +1911,12 @@ export class NxViewerElement extends ElementBase {
     const closed = this.#closedWhileSelected;
     // What is open now, before the selection moves and an item it closed can open again.
     const before = this.#openKeys(this.#selection);
-    if (reveal && key !== this.#selection) {
+    // An item closed by hand stays closed until the selection leaves it, or goes to what it hides.
+    if (
+      closed !== undefined &&
+      key !== closed &&
+      (key === undefined || !this.#isInside(key, closed) || (reveal && key !== this.#selection && !this.#rendered.has(key)))
+    ) {
       this.#closedWhileSelected = undefined;
     }
     let detailsChanged = false;
@@ -2401,7 +2396,7 @@ export class NxViewerElement extends ElementBase {
     // Enter on a selected unit does.
     const property = this.#propertyOf(key);
     if (select && caret === undefined && property !== undefined && property !== this.#selection) {
-      this.#selectEdited(property);
+      this.#select(property, true);
       span = this.#rendered.get(key);
       if (span === undefined) {
         return;
@@ -2550,7 +2545,7 @@ export class NxViewerElement extends ElementBase {
     }
     const property = this.#propertyOf(key);
     if (property !== undefined && property !== this.#selection) {
-      this.#selectEdited(property);
+      this.#select(property, true);
       swatch = this.#rendered.get(key)?.querySelector<HTMLElement>(".swatch") ?? swatch;
     }
     this.#swatchPicker?.remove();
@@ -4830,7 +4825,7 @@ export class NxViewerElement extends ElementBase {
     this.#closeCard();
     this.#closeNamed(false);
     if (!place.adding && this.#selection !== key) {
-      this.#selectEdited(key);
+      this.#select(key, true);
     }
     const button = this.#namedButtonOf(key);
     const valueKey = place.value === undefined ? undefined : index.tree.nodes[place.value]!.key;

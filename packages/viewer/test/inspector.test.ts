@@ -11,7 +11,7 @@ import { changeDetails, compositionOwner, detailsOpen, emptyDetails, isCompositi
 import { derivedLabel } from "../src/labels.js";
 import { indexTree } from "../src/tree.js";
 import type { NxDetailsDetail, NxEditDetail, NxViewerElement } from "../src/index.js";
-import { fixture, nxHost, treeOf, type Fixture } from "./fixtures.js";
+import { nxHost, treeOf, type Fixture } from "./fixtures.js";
 
 const { NX_DETAILS_EVENT, NX_EDIT_EVENT } = await import("../src/index.js");
 
@@ -568,6 +568,16 @@ describe("inspectors", () => {
     drawn(element, "panel.value.x.value").click();
     assert.ok(element.shadowRoot!.querySelector(".field"), "the value edits");
     assert.equal(isOpen(element, "panel.value.children[0]"), false);
+  });
+
+  it("no longer keeps a row's inspector hidden once a value elsewhere opens for editing", async () => {
+    const element = show(await panel(), true);
+    const item = "panel.value.children[0]";
+    element.selection = item;
+    head(element, item).querySelector<HTMLElement>(".sheet-kind")!.click();
+    assert.equal(element.detailsState.suppressed, item);
+    drawn(element, "panel.value.x.value").click();
+    assert.equal(element.detailsState.suppressed, undefined);
   });
 
   it("folds an item's children apart from its inspector", async () => {

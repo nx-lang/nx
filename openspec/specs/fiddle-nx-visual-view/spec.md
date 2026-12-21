@@ -5,7 +5,9 @@
 Defines the fiddle's Visual and Source switch for NX: a reading of the snippet in the NX viewer beside
 the editor, how it is computed and drawn, how it shares a selection and folds with the editor, and the
 language-agnostic contract through which a fiddle language offers a visual view.
+
 ## Requirements
+
 ### Requirement: A language can offer a visual view of its source
 The fiddle engine SHALL let a language declare that it offers a visual view of its source, through
 the language contract and its registration script, with no language named in the editor page. While a
@@ -72,7 +74,7 @@ them. Without the icons, the reading SHALL be drawn unmarked.
 
 ### Requirement: The switch offers folding, and folds are kept
 While Visual shows, the switch SHALL also offer Collapse outline and Expand outline, which change
-folds only, not open inspectors or pins. What the visitor folds
+folds only, not pins nor the inspectors a selection opens. What the visitor folds
 SHALL be kept while they switch between Visual and Source and between engines, and forgotten when
 another preset or share is loaded or another language is selected.
 
@@ -215,8 +217,7 @@ sets, such as one carried from Source, SHALL open the inspector that holds it.
 
 #### Scenario: A preset opens
 - **WHEN** a visitor loads an NX preset
-- **THEN** Visual SHALL show its rows with the default folds, no pins, and an inspector only for the
-  selected element, if any
+- **THEN** Visual SHALL show its rows with the viewer's default folds and no pins
 
 #### Scenario: No preview running
 - **WHEN** the snippet is not running
@@ -240,4 +241,3 @@ shares or browser storage, nor enter undo history.
 #### Scenario: Undo is for edits only
 - **WHEN** a visitor edits a property, pins its element, and presses Undo
 - **THEN** Undo SHALL revert the edit and leave the pin
-

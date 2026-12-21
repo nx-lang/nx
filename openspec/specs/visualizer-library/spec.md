@@ -30,7 +30,8 @@ SHALL build with no diagnostics, including no doc-comment warnings.
 `ElementVisualizer` SHALL be a record with the type parameter `Target`, optional fields `title` and
 `id`, each typed `Target.Property`, a field `idPosition:IdPosition` defaulting to `start`, an
 optional field `icon:string` naming an icon from the Lucide set, an optional field `inline:boolean`
-saying whether an element value reads its set properties on its field's line, an optional field
+saying whether an element value reads its set properties on its field's line, an optional field `collapsed:boolean` saying whether an
+element starts collapsed to its line and opens while it is selected, an optional field
 `preview:PreviewVisualizer`, and an optional content field
 `properties` holding one or more `<PropertyVisualizer Target=Target/>`. `IdPosition` SHALL be the
 constant union `start | end`. `PropertyVisualizer` SHALL be a record with the type parameter

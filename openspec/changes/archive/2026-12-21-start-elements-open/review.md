@@ -84,3 +84,10 @@ tree and no selection.
 ### 🟡 Fixed - RF25 Something selected inside an item the reader had closed stayed hidden
 What was open is now worked out before the selection moves. The reviewer checked this and found it still failed for a
 row whose inspector is pinned, whose children also did not follow the selection. Inspectors and children are now told apart.
+
+### 🟡 Fixed - RF26 An item closed by hand opened again, or stayed closed, at the wrong times
+Selecting a property already shown in it opened it; editing a value elsewhere did not end its being closed. It now stays
+closed until the selection leaves it or goes to something it hides, and editing selects as a click does.
+
+### ⚪ Not changed - RF27 A row that takes the selection as it folds shows its inspector only at the second click
+Folding a row over a selected child selects the row with its inspector closed. So it was before this change.
