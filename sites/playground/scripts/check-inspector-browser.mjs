@@ -287,6 +287,7 @@ try {
   checkEnds(await ends(), "settings-screen, typing");
   await page.keyboard.press("Escape");
   await frames();
+  assert.equal(await groupWidth(), narrower, "and narrows again");
   checkEnds(await ends(), "settings-screen, typed");
   await viewer.evaluate((element) => { element.style.width = "360px"; });
   await frames();

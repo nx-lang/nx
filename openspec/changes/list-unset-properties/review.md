@@ -94,3 +94,7 @@ It takes two, and more only between two lines.
 
 ### 🟢 Not a problem - RF33 A drag was said to leave the item it started on highlighted
 Starting one already clears it.
+
+### 🟡 Fixed - RF34 A group widened by an open field stayed wide once the field was shorter again
+Found while verifying RF31, with two smaller points: the way to a menu reached into the next line, and a reading taken
+off the page was still held.

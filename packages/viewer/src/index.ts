@@ -1499,6 +1499,8 @@ export class NxViewerElement extends ElementBase {
     this.#dropSession();
     this.#pointedKey = undefined;
     this.#rendered.clear();
+    this.#groupsObserver?.disconnect();
+    this.#groupWidths.clear();
     this.#hoveredUnit = undefined;
     // The reading keeps the height it had while it is drawn again, so the shorter drafts the fitting
     // below measures, or no tree between two, do not pull up what scrolls it: after an edit near
@@ -4649,11 +4651,14 @@ export class NxViewerElement extends ElementBase {
     for (const head of heads) {
       head.style.width = "";
       head.style.marginRight = "";
+      // Measured as wide as its own text, not as its group, so it holds no group open that could narrow.
+      head.style.justifySelf = "start";
     }
     // All are measured before any is set, since a header's width can change its neighbors'. Its margin
     // gives back what its width adds, so the columns under it stay as wide as they were.
     const boxes = heads.map((head) => head.getBoundingClientRect());
     heads.forEach((head, position) => {
+      head.style.justifySelf = "";
       const { left, right, width } = boxes[position]!;
       if (width > 0 && end > left) {
         head.style.width = `${end - left}px`;

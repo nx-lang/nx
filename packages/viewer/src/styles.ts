@@ -954,9 +954,10 @@ export const styles = `
   position: absolute;
   left: 100%;
   top: 0;
-  height: calc(1lh + 4px);
+  height: 1lh;
   width: max(0px, calc(-1 * var(--row-end, 0px)));
 }
+.body.editable .source .sheet-row.prop-field:not(.nested-field, .field-below):hover::before { height: calc(1lh + 4px); }
 .source .sheet-row[data-key]:is(:hover, .hovered) > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
 .source .sheet-row.selected > :is(.sheet-value, .sheet-below) > .row-anchor > .row-menu,
 .source .sheet-item:is(:hover, :has(> .hovered)) > .line-element > .item-menu.row-end > .row-menu,
