@@ -533,6 +533,8 @@ export class NxViewerElement extends ElementBase {
   #hoveredUnit: HTMLElement | undefined;
   /** The body's width the reading was last measured at, for what fits on a line. */
   #fitWidth = -1;
+  /** The body's width the rows' buttons were last lined up at. */
+  #titlesWidth = -1;
   /** The measure waiting for the pane's width to settle. */
   #remeasureTimer: ReturnType<typeof setTimeout> | undefined;
   /** Lets go of the height an empty reading holds, once no tree has come for a while. */
@@ -978,6 +980,11 @@ export class NxViewerElement extends ElementBase {
     // The highlights follow the layout: a wider pane moves the right edge they run to.
     if (typeof ResizeObserver !== "undefined") {
       new ResizeObserver(() => {
+        // The rows' buttons end where the highlights do, so they follow a divider as it is dragged.
+        if (this.#body.clientWidth !== this.#titlesWidth) {
+          this.#titlesWidth = this.#body.clientWidth;
+          this.#fitTitles();
+        }
         this.#paintHighlights();
         if (this.#body.clientWidth === this.#fitWidth) {
           return;
@@ -1523,6 +1530,7 @@ export class NxViewerElement extends ElementBase {
       // all left on lines fit. Hidden or unattached, nothing is measured, and the size the reading
       // takes when shown draws it again.
       this.#fitWidth = this.#body.clientWidth;
+      this.#titlesWidth = this.#fitWidth;
       const wrapped = new Set<string>();
       // A property's element value on a line or a header that does not fit is measured once that
       // one has its rows, so each pass settles one level of values, and values nested deeper than
@@ -4570,7 +4578,7 @@ export class NxViewerElement extends ElementBase {
     const boxes = heads.map((head) => head.getBoundingClientRect());
     heads.forEach((head, position) => {
       const { left, right, width } = boxes[position]!;
-      if (width > 0) {
+      if (width > 0 && end > left) {
         head.style.width = `${end - left}px`;
         head.style.marginRight = `${right - end}px`;
       }

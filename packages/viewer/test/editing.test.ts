@@ -1038,11 +1038,11 @@ describe("what an element does not write", () => {
 });
 
 describe("a row's menu", () => {
-  it("ends an item's own header, open or folded, and follows an item written on a shared line", async () => {
+  it("ends an item's own header, open or folded, and follows an item on one line or among others", async () => {
     const source = [
-      "type Choice = { label:string }",
-      "type Question = { id:string content choices:Choice* }",
-      "type Flow = { content steps:Question* }",
+      "type Choice = { label: string }",
+      "type Question = { id: string content choices: Choice* }",
+      "type Flow = { content steps: Question* }",
       "let flow = <Flow>",
       '  <Question id="a">',
       '    <Choice label="X" />',
@@ -1053,7 +1053,8 @@ describe("a row's menu", () => {
       '    <Choice label="Y" />',
       "  </Question>",
       "</Flow>",
-      "type Select = { choices:Choice* }",
+      "type Select = { choices: Choice* }",
+      "let shared = { <Question id=\"c\"><Choice label=\"X\" /></Question> <Question id=\"d\"><Choice label=\"X\" /></Question> }",
       'let pick = <Select choices={ <Choice label="X" /> <Choice label="Y" /> } />',
       ""
     ].join("\n");
@@ -1063,7 +1064,8 @@ describe("a row's menu", () => {
     assert.ok(menuOf(step).matches(".sheet-head > .item-menu.at-end:last-child"));
     element.folded = [step];
     assert.ok(menuOf(step).matches(".sheet-head > .item-menu.at-end:last-child"));
-    assert.ok(menuOf("pick.value.choices.value[0]").matches(".item-menu:not(.at-end)"));
+    assert.ok(menuOf("pick.value.choices.value[0]").matches(".line-element > .item-menu:not(.at-end)"));
+    assert.ok(menuOf("shared.value[0]").matches(".item-menu:not(.at-end)"), "a header among others keeps its menu past the line");
   });
 
   it("resets a property with a default, removes an optional one, and shows any row in Source", async (t) => {

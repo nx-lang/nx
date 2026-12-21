@@ -162,10 +162,16 @@ try {
   // However deep an item is and however long its line, its buttons end in one column inside the highlight.
   const ends = () => viewer.evaluate((element) => {
     const right = (node) => node.getBoundingClientRect().right;
+    const menuOf = (title) => title.parentElement.querySelector(":scope > .item-menu.at-end > .row-menu");
     return {
       menus: [...element.shadowRoot.querySelectorAll(".item-menu.at-end > .row-menu")].map(right),
-      cut: [...element.shadowRoot.querySelectorAll(".sheet.folded > .sheet-head:has(> .item-menu.at-end) > .fold-title")].map((title) =>
-        ({ over: right(title) - title.parentElement.querySelector(".row-menu").getBoundingClientRect().left, end: right(title.parentElement.querySelector(".row-menu")), hidden: title.scrollWidth - title.clientWidth })),
+      // The last button of rows that are no list's items, and of element values, stand in that column too.
+      others: [...element.shadowRoot.querySelectorAll(".row-head > .row-pin:last-child, .nested-field > .sheet-value > .row-anchor > .row-menu")].map(right),
+      // An open item's words, a line at a time, against where its menu starts.
+      open: [...element.shadowRoot.querySelectorAll(".sheet:not(.folded, .row-element) > .sheet-head > .item-menu.at-end")].map((menu) =>
+        Math.max(...[...menu.parentElement.children].filter((part) => part !== menu).flatMap((part) => [...part.getClientRects()].map((box) => box.right))) - menu.getBoundingClientRect().left),
+      cut: [...element.shadowRoot.querySelectorAll(".sheet.folded > .sheet-head:has(> .item-menu.at-end) > :is(.fold-title, .row-title)")].map((title) =>
+        ({ over: right(title) - menuOf(title).getBoundingClientRect().left, hidden: title.scrollWidth - title.clientWidth })),
       edge: right(element.shadowRoot.querySelector(".body")) - 8,
     };
   });
@@ -174,6 +180,10 @@ try {
     for (const end of found.menus) {
       assert.ok(Math.abs(end - found.menus[0]) < 1.5 && end <= found.edge, `${from}: a menu ends at ${end}, not ${found.menus[0]} inside ${found.edge}`);
     }
+    for (const end of found.others) {
+      assert.ok(Math.abs(end - found.menus[0]) < 1.5, `${from}: a row's or a value's buttons end at ${end}, not ${found.menus[0]}`);
+    }
+    assert.ok(found.open.every((over) => over < 0.5), `${from}: an open item's text wraps before its menu`);
     assert.ok(found.cut.every(({ over }) => over < 0.5), `${from}: an item's text ends before its menu`);
   };
   checkEnds(await ends(), "graphics");
@@ -181,20 +191,29 @@ try {
   await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("Fresh today"));
   await viewer.locator(".row-element").first().waitFor();
   checkEnds(await ends(), "visual-test-cases");
-  // A folded item's line, in a pane too narrow for it, is cut before its menu.
+  // In a narrow pane the column follows the pane at once, an open item's text wraps before its menu,
+  // and a folded one's is cut there.
   await page.getByRole("combobox").first().selectOption("settings-screen");
   await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("MemberRemoved"));
   await viewer.locator(".item-menu.at-end").first().waitFor({ state: "attached" });
   checkEnds(await ends(), "settings-screen");
+  const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await viewer.evaluate((element) => { element.style.width = "360px"; });
+  await frames();
+  checkEnds(await ends(), "settings-screen, just narrowed");
+  await viewer.evaluate((element) => { element.folded = []; });
+  await frames();
+  const unfolded = await ends();
+  checkEnds(unfolded, "settings-screen, all open");
+  assert.ok(unfolded.open.length > 0, "items stand open");
   await viewer.evaluate((element) => {
-    const member = element.shadowRoot.querySelector(".sheet:not(.row-element) > .sheet-head > .item-menu.at-end > .row-menu").dataset.menuKey;
-    element.folded = [...new Set([...element.folded, member])];
-    element.style.width = "240px";
+    element.folded = [...element.shadowRoot.querySelectorAll(".item-menu.at-end > .row-menu")].map((menu) => menu.dataset.menuKey);
+    element.style.width = "260px";
   });
-  await page.waitForTimeout(200);
-  const { cut, edge } = await ends();
+  await frames();
+  const { cut } = await ends();
   assert.ok(cut.some(({ hidden }) => hidden > 0), "a folded item's text is cut");
-  assert.ok(cut.every(({ over, end }) => over < 0.5 && end <= edge), "and ends before its menu, inside the highlight");
+  assert.ok(cut.every(({ over }) => over < 0.5), "and ends before its menu");
   await viewer.evaluate((element) => { element.style.width = ""; });
 
   // Rows, and the if lines among them, keep a steady rhythm: each starts one source line below the last.

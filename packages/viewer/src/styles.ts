@@ -604,6 +604,11 @@ export const styles = `
 .source .row-element > .row-head > .inline-props { flex: 0 1 auto; margin-left: 1.2ch; font-weight: 400; }
 /* What a folded group hides stands a little apart from its header, as a property does on a line. */
 .source .sheet.folded > .sheet-head > .fold-summary { margin-left: 2ch; }
+/* A folded row's title is cut as an open one's is, before the row's buttons. */
+.source .row-element.folded > .row-head > .row-title { flex: 0 1 auto; }
+/* Where cutting the title is not enough, the id and the summary are cut too, so the menu stays inside. */
+.source .sheet.folded > .sheet-head:has(> .item-menu.at-end) > :is(.id-value, .fold-summary) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.source .sheet.folded > .sheet-head:has(> .item-menu.at-end) > .fold-title { flex-shrink: 1000; }
 .source .sheet.folded > .sheet-head > .fold-title,
 .source .fold-title {
   flex: 0 1 auto;
@@ -952,9 +957,12 @@ export const styles = `
 .source .sheet.folded > .sheet-head > .item-menu { align-self: flex-start; }
 /* At the end of an item's header it keeps its room, so the header's text ends before it. */
 .source .sheet-head:has(> .item-menu.at-end) { position: relative; }
+.source .sheet:not(.folded, .row-element) > .sheet-head:has(> .item-menu.at-end) { padding-right: 2.5ch; }
+/* A name or an id with no room for its longest word breaks inside it rather than run under the menu. */
+.source .sheet:not(.folded, .row-element) > .sheet-head:has(> .item-menu.at-end) > :is(.sheet-kind, .id-value) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .source .sheet-head > .item-menu.at-end { position: absolute; right: 0; top: 0; width: 2ch; text-align: right; }
 .source .sheet.folded > .sheet-head > .item-menu.at-end, .source .row-element > .row-head > .item-menu.at-end { position: static; flex: none; margin-left: auto; }
-.source .row-element > .row-head > .row-pin ~ .item-menu.at-end { margin-left: 0; }
+.source .row-element > .row-head > :is(.unset-mark, .row-pin) ~ .item-menu.at-end { margin-left: 0; }
 .source .item-menu.at-end > .row-menu { position: static; margin-left: 0; }
 .source .sheet.selected > .sheet-head > .item-menu > .row-menu:not(.shared),
 .source .sheet-head:hover > .item-menu > .row-menu:not(.shared),

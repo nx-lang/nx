@@ -42,3 +42,21 @@ The pin shows while it is a stop for Tab.
 
 ### 🔴 Fixed - RF13 Named values and a menu stayed open across a reconnect
 Found while verifying RF5; both close as the element leaves the page.
+
+### 🔴 Fixed - RF14 In a narrow pane a folded row's buttons, or a question's menu, ran past the highlight
+The title, then the id and the summary, are cut before them.
+
+### 🔴 Fixed - RF15 An open item's text ran under its menu in a narrow pane
+Its header keeps the menu's room, and a name or an id too long for the rest breaks inside.
+
+### 🟡 Fixed - RF16 The mark floated mid-row on a row with no pin
+
+### 🟡 Fixed - RF17 A header that starts past the column's end took a margin without its width
+
+### 🟡 Fixed - RF18 The buttons waited for a dragged divider to settle
+They follow the pane's width on each frame.
+
+### 🟡 Fixed - RF19 The menu's tests missed shared lines, open and folded items, other rows' buttons and resizing
+
+### 🟢 No code change - RF20 An item among others inside a `let`'s braces keeps its menu at the end of their line
+It shares that line, as before this change; the requirement now says it is about items on lines of their own.
