@@ -1913,12 +1913,13 @@ export class NxViewerElement extends ElementBase {
       this.#closeMenu(false);
     }
     const closed = this.#closedWhileSelected;
+    // What is open now, before the selection moves and an item it closed can open again.
+    const before = this.#openKeys(this.#selection);
     if (reveal && key !== this.#selection) {
       this.#closedWhileSelected = undefined;
     }
     let detailsChanged = false;
     if (reveal && !this.#refreshingDetails && this.#index !== undefined) {
-      const before = this.#openKeys(this.#selection);
       const oldOwner = compositionOwner(this.#index, this.#selection);
       const owner = compositionOwner(this.#index, key);
       const priorState = this.#detailsState;

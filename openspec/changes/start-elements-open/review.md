@@ -74,6 +74,12 @@ for each document, so that is now the rule, and the guess is gone. A test update
 Once the reader has folded anything, a host such as ReachMe hands a new viewer the folds alone, which do not say what is new.
 Keeping what the reader opened as well as what they folded would fix it, and is left for later.
 
-### ⚪ Not changed - RF24 The playground shows the last example in the new viewer for a moment
-Its new viewer first gets the old example's tree, until the new one is computed. A fold clicked in that half second carries
-over. It did so before this change.
+## Final pass
+The reviewer judged RF23 fit to leave, and found two more bugs. Both are fixed and tested.
+
+### 🟡 Fixed - RF24 The playground showed the last example in the new viewer for a moment
+Its selection carried over too, and could unfold the new example's supporting declarations. A new document now starts with no
+tree and no selection.
+
+### 🟡 Fixed - RF25 Something selected inside an item the reader had closed stayed hidden
+What was open is now worked out before the selection moves.

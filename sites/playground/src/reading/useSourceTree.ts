@@ -8,15 +8,20 @@ export type { Reading } from "./reading.ts";
  * The source tree of `source` while `active`, asked of the worker once typing pauses, as evaluation
  * is. The last tree stays shown, marked stale, until the next one arrives; nothing is asked while
  * the reading view is hidden. The tree of the text `immediate` holds is asked for at once, as after
- * an edit made in the reading itself.
+ * an edit made in the reading itself. Another `document` starts with no tree, never the last one's.
  */
 export function useSourceTree(
   source: string | null,
   active: boolean,
+  document: number,
   debounceMs = 350,
   immediate?: { readonly current: string | null },
 ): Reading {
-  const [answers, setAnswers] = useState<Answers>(NO_ANSWERS);
+  const [held, setHeld] = useState<{ readonly document: number; readonly answers: Answers }>({
+    document,
+    answers: NO_ANSWERS,
+  });
+  const answers = held.document === document ? held.answers : NO_ANSWERS;
 
   useEffect(() => {
     if (!active || source === null || source === answers.text) {
@@ -31,13 +36,19 @@ export function useSourceTree(
           .then(
             (tree) => {
               if (!abort.signal.aborted) {
-                setAnswers({ tree, text: source, failure: null });
+                setHeld({ document, answers: { tree, text: source, failure: null } });
               }
             },
             (error: unknown) => {
               if (!abort.signal.aborted) {
                 const message = error instanceof Error ? error.message : String(error);
-                setAnswers((previous) => ({ ...previous, failure: { source, message } }));
+                setHeld((previous) => ({
+                  document,
+                  answers: {
+                    ...(previous.document === document ? previous.answers : NO_ANSWERS),
+                    failure: { source, message },
+                  },
+                }));
               }
             },
           );
@@ -50,7 +61,7 @@ export function useSourceTree(
     };
     // `answers` is read only to skip work already done; a new answer must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, active, debounceMs]);
+  }, [source, active, document, debounceMs]);
 
   return readingOf(answers, source);
 }

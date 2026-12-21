@@ -152,11 +152,35 @@ try {
     assert.ok(Math.abs(tops.all[index] - tops.all[index - 1] - tops.line) < 0.5, `line ${index} is ${tops.all[index] - tops.all[index - 1]}px below the last`);
   }
 
+  // Another example opens as its own document: its viewer never shows the last one's tree, and takes
+  // none of its selection or folds.
+  await viewer.evaluate((last) => {
+    last.expandAll();
+    last.selection = last.tree.nodes[0].key;
+    window.shown = [];
+    const watch = () => {
+      const viewer = document.querySelector("nx-viewer");
+      if (viewer !== null && viewer !== last && viewer.tree !== undefined) { window.shown.push(viewer.text.includes("CustomerLine")); }
+      window.watching = requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await page.getByRole("combobox").first().selectOption("graphics");
+  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("RegularPolygon"));
+  await viewer.locator(".row-element").first().waitFor();
+  const opened = await viewer.evaluate((element) => {
+    cancelAnimationFrame(window.watching);
+    return { shown: window.shown, selection: element.selection, runs: element.folded.filter((key) => key.startsWith("run:")).length };
+  });
+  assert.ok(!opened.shown.includes(true), "the last example's tree is not shown in the new viewer");
+  assert.equal(opened.selection, undefined);
+  assert.equal(opened.runs, 1, "the supporting declarations start folded");
+
   if (process.env.NX_INSPECTOR_SCREENSHOT) {
     await page.screenshot({ path: process.env.NX_INSPECTOR_SCREENSHOT, fullPage: true });
   }
   assert.deepEqual(errors, []);
-  console.log("PASS: rows, inspectors, close and reopen, pins, anchoring, scrubbing with one undo step, invalid entries, view restoration, folds, keyboard focus, revealing unset properties and row rhythm.");
+  console.log("PASS: rows, inspectors, close and reopen, pins, anchoring, scrubbing with one undo step, invalid entries, view restoration, folds, keyboard focus, revealing unset properties, row rhythm and switching examples.");
 } finally {
   await browser?.close();
   try { process.kill(-server.pid, "SIGTERM"); } catch {}

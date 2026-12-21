@@ -590,7 +590,7 @@ describe("inspectors", () => {
     assert.equal(drawn(element, group).querySelector(".sheet-held"), null, "and hides the shapes");
   });
 
-  it("keeps state across an empty tree and drops keys a new document lacks", async () => {
+  it("keeps state across an empty tree and drops keys a newer tree lacks", async () => {
     const value = await panel();
     const element = show(value);
     element.detailsState = { pinned: ["panel.value"] };

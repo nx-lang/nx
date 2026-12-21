@@ -416,6 +416,17 @@ describe("a collapsed kind and the selection", () => {
     assert.equal(isOpen(element, "question.value"), false);
   });
 
+  it("opens the selected item the reader closed as something in it is selected", async (t) => {
+    narrow(t, 60);
+    const element = show(await read(survey(...THREE)));
+    element.selection = step(0);
+    chevron(element, step(0)).click();
+    assert.deepEqual(openSteps(element), []);
+    element.selection = `${step(0)}.notes`;
+    assert.deepEqual(openSteps(element), [0]);
+    assert.ok(drawn(element, `${step(0)}.notes`));
+  });
+
   it("folds nothing while no tree is shown", async (t) => {
     narrow(t, 60);
     const element = show(await read(survey(...THREE)));

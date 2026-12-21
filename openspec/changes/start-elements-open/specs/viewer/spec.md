@@ -91,7 +91,8 @@ SHALL show while the pointer is over the reading and always on what is folded. C
 or unfold the unit, and an Alt+click SHALL fold or unfold everything inside it as well. With a group
 selected, the left arrow SHALL fold it and the right arrow unfold it before they move the selection.
 An element value in an inspector SHALL fold the same way. `folded` SHALL hold the keys of what is
-folded, setting it SHALL fold exactly those, and setting `undefined` SHALL go back to the defaults.
+folded, setting it SHALL fold exactly those, but for what a newer tree adds, and setting `undefined` SHALL
+go back to the defaults.
 `collapseAll` SHALL fold everything, and `expandAll` unfold everything but what "A value whose line shows all it sets starts folded" keeps folded. Each change the reader makes SHALL
 fire `nx-fold` with the keys folded. Selecting a node folded away SHALL unfold what hides it; folding a unit
 that holds the selection, by the reader, `collapseAll` or the host, SHALL keep it folded and select
