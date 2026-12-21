@@ -200,6 +200,8 @@ pub(crate) struct ResolvedVisualizer {
     pub label: Option<String>,
     /// `true` or `false`: whether an element value reads its properties on its field's line.
     pub inline: Option<String>,
+    /// `true` or `false`: whether an element starts collapsed to its line.
+    pub collapsed: Option<String>,
     pub preview: Option<String>,
     pub format: Option<String>,
     /// Every editor hint the `ValueVisualizer`s write, by name, as text, the latest first: a reader
@@ -272,6 +274,7 @@ impl ResolvedVisualizer {
             (&mut self.id_position, "idPosition"),
             (&mut self.icon, "icon"),
             (&mut self.inline, "inline"),
+            (&mut self.collapsed, "collapsed"),
             (&mut self.format, "format"),
         ] {
             if let Some(value) = text(name) {
@@ -380,7 +383,7 @@ fn is_known_value(name: &str, text: &str) -> bool {
     match name {
         "idPosition" => matches!(text, "start" | "end"),
         "format" => matches!(text, "id" | "color"),
-        "inline" => matches!(text, "true" | "false"),
+        "inline" | "collapsed" => matches!(text, "true" | "false"),
         "editor" => matches!(text, "field" | "dropdown"),
         _ => true,
     }

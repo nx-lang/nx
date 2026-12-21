@@ -349,7 +349,7 @@ describe("moving and deleting in the reading", () => {
     assert.ok(handles("flow.value.steps[0]").some((handle) => handle.classList.contains("element-icon")), "the icon");
     assert.equal(handles("single.value.steps[0]").length, 0, "the only step");
     assert.equal(handles("branch.value.steps[1].then[0]").length, 0, "inside an if");
-    assert.equal(handles("pick.value.choices.value[0]").length, 0, "a list drawn on one line");
+    assert.equal(handles("pick.value.choices.value[0]").length, 1, "an item of a property's list, a line each in the inspector");
   });
 
   it("drags an item by its handle to the gap the pointer is nearest", async () => {

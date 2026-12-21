@@ -88,12 +88,13 @@ try {
   await page.getByRole("button", { name: "Visual", exact: true }).click();
   assert.equal(await head(star).locator(".row-pin").getAttribute("aria-pressed"), "true");
 
-  // Folding children leaves the inspector as it is.
-  await head(drawing).locator(".sheet-kind").click();
+  // A row nothing holds folds its inspector with its children, and has no pin.
+  assert.equal(await head(drawing).locator(".row-pin").count(), 0);
   await head(drawing).locator(".fold").click();
-  assert.equal(await inspector(drawing).isVisible(), true);
+  assert.equal(await inspector(drawing).count(), 0);
   assert.equal(await row(circle).count(), 0);
   await head(drawing).locator(".fold").click();
+  assert.equal(await inspector(drawing).isVisible(), true);
 
   // Keyboard: the selected row's pin is a Tab stop with a visible focus ring.
   await head(circle).locator(".sheet-kind").click();
@@ -146,7 +147,8 @@ try {
     return { line, all: [...rows, ...lines].sort((a, b) => a - b) };
   });
   assert.equal(tops.all.length, 6, "Row, two Texts, if, Badge and the closing brace");
-  for (let index = 1; index < tops.all.length; index++) {
+  // The Row's own inspector is between it and the first Text.
+  for (let index = 2; index < tops.all.length; index++) {
     assert.ok(Math.abs(tops.all[index] - tops.all[index - 1] - tops.line) < 0.5, `line ${index} is ${tops.all[index] - tops.all[index - 1]}px below the last`);
   }
 

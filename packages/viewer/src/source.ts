@@ -10,6 +10,7 @@ import type { SourceDeclarationKind, SourceNode, SourceTree, SourceValueFormat }
 
 import { isComposition } from "./compact.js";
 import { isElementFunction, VALUE_ROLES } from "./card.js";
+import { foldPlan, readsOnItsLine } from "./folds.js";
 import { caseDescription, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
 import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
@@ -55,8 +56,8 @@ export interface SourceLayout {
   readonly details?: ReadonlySet<string> | undefined;
   /** The keys of the composition elements whose inspectors are pinned open. */
   readonly pinned?: readonly string[] | undefined;
-  /** The keys of the element values unfolded into nested groups of fields in an inspector. */
-  readonly valuesOpen?: ReadonlySet<string> | undefined;
+  /** The rows whose properties show whenever the row is not folded. */
+  readonly openRows?: ReadonlySet<string> | undefined;
   /**
    * The keys of the elements whose inspectors also show the properties they do not set. Other
    * inspectors show only what the element sets, its title property, and a last line that reveals
@@ -204,12 +205,17 @@ export function readingRuns(index: TreeIndex): ReadingRun[] {
 }
 
 /**
- * What the reading folds until the reader says otherwise: each run of supporting declarations, and
- * each of those declarations, so opening a run shows them a line each.
+ * What the reading folds until the reader says otherwise: the elements that start folded, each run
+ * of supporting declarations, and each of those declarations, so opening a run shows them a line
+ * each.
  */
 export function defaultFolded(index: TreeIndex): string[] {
-  const keys: string[] = [];
-  for (const run of readingRuns(index)) {
+  const keys: string[] = [...foldPlan(index).folded];
+  // A document of declarations alone has nothing else to open on, so it starts open.
+  const supports = index.tree.nodes.some(
+    (node, at) => node.parent === undefined && !["comment", "docComment"].includes(node.role) && supportingKind(index, at) === undefined
+  );
+  for (const run of supports ? readingRuns(index) : []) {
     keys.push(run.key);
     for (const at of run.nodes) {
       const node = index.tree.nodes[at]!;
@@ -1253,7 +1259,7 @@ export function renderSource(
     if (plan !== undefined) {
       plan.written = true;
     }
-    const open = layout.valuesOpen?.has(node.key) === true;
+    const open = layout.folded?.has(node.key) !== true;
     field.classList.add("nested-field");
     field.classList.toggle("open", open);
     const head = marked(at, "span", "nested-head");
@@ -1261,12 +1267,15 @@ export function renderSource(
     toggle.type = "button";
     toggle.tabIndex = -1;
     toggle.className = open ? "fold value-fold" : "fold value-fold folded";
-    toggle.dataset["valueKey"] = node.key;
+    toggle.dataset["foldKey"] = node.key;
+    if (layout.turning?.key === node.key) {
+      toggle.classList.add(layout.turning.wasFolded ? "was-folded" : "was-open");
+    }
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} ${node.name ?? "value"}`);
     // The fold hangs left of the property's label, as a group's does left of its name.
     field.querySelector<HTMLElement>(":scope > .field-lead")?.prepend(toggle);
-    const inline = !open && inlineable(at);
+    const inline = !open && readsOnItsLine(index, at);
     // The kind reads only where the property's type leaves it open: a union's case alone, as
     // written, and a record's kind in words. Its icon reads with it, and alone on a folded value
     // whose kind the type names, to mark it as an element; unfolded, its fields say that.
@@ -1309,38 +1318,6 @@ export function renderSource(
       // The nested element's own node holds its fields, so selecting inside it selects in it.
       head.append(inspector);
     }
-  };
-
-  /**
-   * Whether an element value reads its set properties on its field's line, each editable there:
-   * as its visualizer says, and otherwise when it sets one to four, each one simple value on a line
-   * of its own, a string no longer than 24 characters.
-   */
-  const inlineable = (at: number): boolean => {
-    const node = tree.nodes[at]!;
-    const said = node.declaration === undefined ? undefined : tree.declarations[node.declaration]?.visualizer?.inline;
-    if (said === false) {
-      return false;
-    }
-    const attributes = childrenOf(at);
-    if (attributes.length === 0 || (said !== true && attributes.length > 4)) {
-      return false;
-    }
-    return attributes.every((attribute) => {
-      const value = soleValue(attribute);
-      if (value === undefined || spansLines(attribute)) {
-        return false;
-      }
-      const written = tree.nodes[value]!;
-      if (written.role === "case" || written.role === "reference") {
-        return true;
-      }
-      if (written.role !== "literal") {
-        return false;
-      }
-      const literal = written.value ?? "";
-      return said === true || !literal.startsWith('"') || literal.length <= 26;
-    });
   };
 
   /**
@@ -1414,6 +1391,10 @@ export function renderSource(
       const cell = document.createElement("span");
       cell.className = "sheet-value inline-value";
       writeValue(cell, attribute);
+      const value = soleValue(attribute);
+      if (value !== undefined && nameAt(index, value) !== undefined) {
+        cell.classList.add("reference-token");
+      }
       field.append(cell);
       properties.append(field);
     }
@@ -1459,15 +1440,21 @@ export function renderSource(
     const inline = inlineContent(at);
     const content = children.filter((child) => tree.nodes[child]!.role === "attribute" && isContent(child) && child !== inline);
     const hasContent = content.some((child) => childrenOf(child).length > 0);
+    // A row whose properties start shown folds them with what it holds.
+    const opens = layout.openRows?.has(node.key) === true;
+    const folds = hasContent || opens;
     const row = marked(at, "span", "sheet row-element");
-    row.classList.toggle("folded", folded && hasContent);
+    row.classList.toggle("folded", folded && folds);
     row.classList.toggle("open", open);
     row.classList.toggle("pinned", pinned);
-    row.style.setProperty("--indent", String(start - (text.lastIndexOf("\n", start - 1) + 1)));
+    // After a `let` on its line, a row that folds leaves its chevron room.
+    const after = opens && !startsItsLine(start);
+    row.classList.toggle("after-let", after);
+    row.style.setProperty("--indent", String(start - (text.lastIndexOf("\n", start - 1) + 1) + (after ? 2 : 0)));
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-selected", "false");
     row.setAttribute("aria-label", node.name ?? "element");
-    if (hasContent) {
+    if (folds) {
       row.setAttribute("aria-expanded", String(!folded));
     }
     if (plan !== undefined) {
@@ -1476,9 +1463,9 @@ export function renderSource(
 
     const head = document.createElement("span");
     head.className = "sheet-head row-head";
-    if (hasContent) {
+    if (folds) {
       const toggle = foldToggle(node.key, folded, true);
-      toggle.setAttribute("aria-label", `${folded ? "Expand" : "Collapse"} children of ${node.name}`);
+      toggle.setAttribute("aria-label", `${folded ? "Expand" : "Collapse"} ${opens ? "" : "children of "}${node.name}`);
       head.append(toggle);
     }
     const marker = elementIcon(at);
@@ -1493,9 +1480,13 @@ export function renderSource(
     }
     writeText(kind, start + 1, nameEnd(text, node, start));
     head.append(kind);
-    const value = headValue(at, false);
-    if (value !== undefined) {
-      head.append(value);
+    if (opens && folded && readsOnItsLine(index, at)) {
+      head.append(writeInlineProperties(at));
+    } else {
+      const value = headValue(at, false);
+      if (value !== undefined) {
+        head.append(value);
+      }
     }
     const pin = document.createElement("button");
     pin.type = "button";
@@ -1507,7 +1498,9 @@ export function renderSource(
     pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${node.name ?? "element"}`);
     pin.setAttribute("aria-pressed", String(pinned));
     pin.innerHTML = PIN_ICON;
-    head.append(pin);
+    if (!opens) {
+      head.append(pin);
+    }
     row.append(head);
 
     if (open) {
