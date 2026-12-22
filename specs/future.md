@@ -894,6 +894,96 @@ the second engine and grammar and keeps the themes in one place; readers see no 
 the two already color alike. Left out of `add-visual-view-to-drawnui-fiddle` (design decision 3,
 review finding RF7) because it adds to `@nx-lang/monaco`'s API for a one-time cost.
 
+## The Visual View: What Is Left After 0.14.0
+
+NX 0.14.0 made `<nx-viewer>` read less like code: element kinds in words on property lines, case
+descriptions, elements that start open, and a list of unset properties. What follows is the rest of
+that plan and what building it turned up. Most of it came from ReachMe's chat link editor, which
+hosts the viewer as its Visual view.
+
+Two closed proposals hold worked-out designs for much of this, written before 0.14.0, so check them
+against the current viewer spec before using them: `polish-visual-values` (PR #106) and
+`name-kinds-and-open-values` (PR #111).
+
+### Reading improvements
+
+- **Kind labels on list items.** An `ElementVisualizer`'s `label` reads only where a property holds
+  the element (`writeNested` in `packages/viewer/src/source.ts`). An item of a list, drawn as a row
+  (`writeRow`) or on a line (`lineParts`), reads by its type's name, so a ReachMe action labeled
+  "Save contact" reads `SaveContactAction`. The label already reaches the viewer, so this is a viewer
+  change only. To settle: whether an item with no label keeps its type's name, which leaves component
+  code reading as it is typed, or reads in words as a kind on a property line does.
+- **References without braces.** `{supportAgent}` and `{env.space.md}` would read as a chip with the
+  name alone, with an arrow that goes to the name's declaration when it is in the document. Today the
+  braces show and Go to is in the `⋯` menu only. Other braced expressions keep their braces.
+  Designed in PR #106.
+- **Summaries of folded values.** A folded element value with no title, text or id would read a quiet
+  line of what it sets, or a count such as "6 questions". A folded item whose text is its content
+  needs the same: ReachMe's `AgentStep` and `FollowUpStep` say nothing of their prompt. Designed in
+  part in PR #106.
+- **Values that hold elements.** A property whose element value holds another element value, as a
+  question flow's `completion`, reads as one long line of tags. It would read as a folded group of
+  rows. Designed in PR #106.
+- **Fields for an element read as a group.** An element drawn as a group of rows, as ReachMe's
+  `QuestionFlow`, shows its own properties by their source names, without the property labels and case
+  descriptions an inspector shows (`presentation  stepped`).
+- **Unset properties on outlined items.** Items such as a survey's questions have no `+N`, since they
+  have no inspector to add a property into.
+- **Long comments start folded.** A comment block of more than three lines would fold to its first
+  sentence, so a file's header does not push its content down. Designed in PR #106.
+- **Labels in the UI font by default.** `--nx-viewer-prose-font-family` falls back to the code font,
+  so labels do too unless the host sets it. Designed in PR #106.
+- **Room for the "Out of date" badge.** It floats over the reading's top right corner and covers text
+  there. It would take a row of its own while it shows. Designed in PR #106.
+- **Labels and order for union cases.** A `CaseVisualizer` gives a case a description but no label, so
+  `to_bottom_right` reads as written, and cases list in declaration order.
+- **Diagnostics in the reading.** A host cannot hand the viewer diagnostics to mark on the rows that
+  hold them, so ReachMe shows a problem only in its Problems tray while Visual is open.
+
+### Structural edits
+
+`sourceEdit` has no edit for these, so an author makes them in Source:
+
+- **Replace an element's kind** with another of the property's declared type, such as a solid
+  background with a gradient, keeping the properties both have.
+- **Add an element-valued property.** `addProperty` takes no element. It would write a skeleton of the
+  property's type, with its required properties to fill in. The unset-properties list sends these to
+  Source today.
+- **Insert an item in a list**, before or after another or in an empty list, with the same skeleton.
+
+### Smaller gaps
+
+- **An element added while the viewer is away starts open.** Once the reader has folded anything, a
+  host that makes a new viewer hands it the folds alone, which do not say what is new. Keeping what
+  the reader opened as well as what they folded would fix it. A host can avoid it by keeping the
+  viewer mounted.
+- **A row that takes the selection as it folds** shows its inspector only at the second click.
+- **A row of a collapsed kind that has children.** Selecting something hidden in its inspector, from
+  Source, also opens the children the reader had closed; and Collapse all leaves the row open when it
+  is selected and nothing around it folds.
+- **Narrow panes.** Under about 360 pixels, a deeply nested row can push its buttons past the
+  highlight, since its title keeps a minimum width.
+- **Text after an element on its line**, as the `}` in `if show { <Badge /> }`, starts at the pane's
+  edge and can be cut off.
+- **Case descriptions.** A row that shows an unset default has none, the case list's filter does not
+  search them, and one given to a case that holds properties gets the general
+  `payload-union-case-requires-constructor` diagnostic.
+- **The graphics browser check** timed out four times in a row during PR #116 and has passed since.
+  The cause was not found.
+
+### Language service
+
+- **Completion after a type name in braces.** After `kind={ChatIdentityKind.`, completion offers
+  keywords and every symbol instead of the union's cases. A bare value (`kind=`) already completes to
+  them. Designed in PR #106, with `.` as a trigger character.
+- **Host visualizer modules.** A host that supplies its own visualizers must pass them as a context
+  document, which authored code can import and whose diagnostics reach every answer. ReachMe runs two
+  language services to avoid that, and analyzes each edit twice. Proposed as
+  `add-host-visualizer-modules` in PR #103, which is open.
+- **A library registry for snapshots.** A language snapshot takes context documents, not a library
+  registry, so `import "../question-flow"` does not resolve in it. ReachMe generates editor variants
+  of its libraries to get around this.
+
 ## Value Constraints: What `add-value-constraints` Left For Later
 
 `add-value-constraints` gave numeric types a `where` clause, `float32 where in 0.0..=1.0`, checked
