@@ -957,6 +957,11 @@ against the current viewer spec before using them: `polish-visual-values` (PR #1
   host that makes a new viewer hands it the folds alone, which do not say what is new. Keeping what
   the reader opened as well as what they folded would fix it. A host can avoid it by keeping the
   viewer mounted.
+- **Folds shift when an item is added or removed above others in Source.** A source tree keys an item
+  of a list by its position, so an item written before others takes the key of the one it pushes down,
+  and each fold stays on the position rather than the item. The viewer carries folds along only for
+  the moves and deletes it makes itself. Keys taken from an item's `id` where it has one, or matching
+  the items of the old and new trees, would keep folds and the selection on their items.
 - **A row that takes the selection as it folds** shows its inspector only at the second click.
 - **A row of a collapsed kind that has children.** Selecting something hidden in its inspector, from
   Source, also opens the children the reader had closed; and Collapse all leaves the row open when it
