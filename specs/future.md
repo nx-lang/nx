@@ -927,6 +927,10 @@ against the current viewer spec before using them: `polish-visual-values` (PR #1
 - **Fields for an element read as a group.** An element drawn as a group of rows, as ReachMe's
   `QuestionFlow`, shows its own properties by their source names, without the property labels and case
   descriptions an inspector shows (`presentation  stepped`).
+- **Fewer type names in the unset-properties list.** A property with no default and no choices shows its
+  type's name at the right, as `SchedulingConfig`, which is noise to someone who is not writing code
+  once a description says what the property does. The type would show only for a property with no
+  description. Defaults and choices stay as they are.
 - **Unset properties on outlined items.** Items such as a survey's questions have no `+N`, since they
   have no inspector to add a property into.
 - **Long comments start folded.** A comment block of more than three lines would fold to its first
@@ -957,6 +961,11 @@ against the current viewer spec before using them: `polish-visual-values` (PR #1
   host that makes a new viewer hands it the folds alone, which do not say what is new. Keeping what
   the reader opened as well as what they folded would fix it. A host can avoid it by keeping the
   viewer mounted.
+- **Folds shift when an item is added or removed above others in Source.** A source tree keys an item
+  of a list by its position, so an item written before others takes the key of the one it pushes down,
+  and each fold stays on the position rather than the item. The viewer carries folds along only for
+  the moves and deletes it makes itself. Keys taken from an item's `id` where it has one, or matching
+  the items of the old and new trees, would keep folds and the selection on their items.
 - **A row that takes the selection as it folds** shows its inspector only at the second click.
 - **A row of a collapsed kind that has children.** Selecting something hidden in its inspector, from
   Source, also opens the children the reader had closed; and Collapse all leaves the row open when it
