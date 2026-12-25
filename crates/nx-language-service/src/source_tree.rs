@@ -2383,19 +2383,13 @@ impl<'a> TreeBuilder<'a> {
                             .fields
                             .iter()
                             .map(|field| {
-                                property(
-                                    &workspace,
-                                    &self.scope,
-                                    module,
-                                    case_field_parts(field),
-                                )
+                                property(&workspace, &self.scope, module, case_field_parts(field))
                             })
                             .collect(),
                         units: source_units(case.units.as_ref()),
-                        implicit: implicit_field(&workspace, origin, case)
-                            .map(|(module, field)| {
-                                property(&workspace, &self.scope, &module, field)
-                            }),
+                        implicit: implicit_field(&workspace, origin, case).map(
+                            |(module, field)| property(&workspace, &self.scope, &module, field),
+                        ),
                     })
                     .collect();
             }
@@ -3283,12 +3277,7 @@ fn field_property(
     module: &str,
     field: &RecordField,
 ) -> SourceProperty {
-    property(
-        workspace,
-        scope,
-        module,
-        record_field_parts(field),
-    )
+    property(workspace, scope, module, record_field_parts(field))
 }
 
 fn property(
@@ -3354,7 +3343,10 @@ fn implicit_field<'w>(
             continue;
         };
         for field in &record.properties {
-            if fields.iter().all(|(_, own)| own.name != field.name.as_str()) {
+            if fields
+                .iter()
+                .all(|(_, own)| own.name != field.name.as_str())
+            {
                 fields.push((base.0.clone(), record_field_parts(field)));
             }
         }

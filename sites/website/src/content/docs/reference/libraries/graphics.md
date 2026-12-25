@@ -12,7 +12,7 @@ is provided by the optional Rust adapter.
 import "@nx/graphics" as g
 let root() = <g.Drawing viewBox=<g.Rect x=0 y=0 width=100 height=100/>>
   <g.Star cx=50 cy=50 outerRadius=40 innerRadius=20 pointCount=5
-          fill=<g.Paint.color color=#2563eb/>/>
+          fill=#2563eb/>
 </g.Drawing>
 ```
 
@@ -68,6 +68,12 @@ Invalid constants report `constraint-violation`; dynamic invalid inputs report
 `nx-ir-constraint` at their binding before rendering. These checks do not replace stop ordering,
 distinct gradient endpoints, helper dimension relationships, computed-overflow checks, backend
 precision rules, or resource limits. Preparation also validates raw SDK values.
+
+## Paints
+
+A color is a paint, so write it directly: `fill=#2563eb`, `stroke=<Stroke paint={theme.accent} />`.
+It is short for `<Paint.color color=#2563eb />`, the
+[implicit case](/reference/syntax/types#implicit-cases) of `Paint`. `none` paints nothing.
 
 ## Gradient paints
 

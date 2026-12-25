@@ -1494,7 +1494,10 @@ fn values_read_as_an_implicit_case() {
     );
     assert_eq!(implicit("Insets").ty, "Length");
     let after = implicit("Hide");
-    assert_eq!((after.name.as_str(), after.ty.as_str()), ("after", "Duration"));
+    assert_eq!(
+        (after.name.as_str(), after.ty.as_str()),
+        ("after", "Duration")
+    );
     assert_eq!(after.units.len(), 2);
 
     // Nothing but what is written has a node.

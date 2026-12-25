@@ -39,10 +39,12 @@ This SHALL hold at every site that gives a value a type: properties, content, de
 `.Update` fields, component state, environment defaults and overrides, annotated `let`s, declared
 results, arguments and list items; and for any expression but these:
 
-- A suffixed literal SHALL be read as `unit-literals` says.
+- A suffixed literal SHALL be read as `unit-literals` says. In a sum it SHALL be an error unless the
+  units come from the other operand: `{size + 50%}` at a union has no one number to be.
 - A bare name SHALL select only a case of the expected union.
 - A run of element text SHALL NOT be read as an implicit case. A braced value in content SHALL.
-- A function value SHALL NOT be converted, and which function types are compatible SHALL be unchanged.
+- A function value SHALL NOT be converted because of its result, and which function types are compatible
+  SHALL be unchanged. An implicit case whose field has a function type takes a function as any value.
 
 One value SHALL go through at most one implicit case: a value that only the implicit case of the
 field's own union would accept SHALL be an error.

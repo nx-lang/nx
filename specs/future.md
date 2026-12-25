@@ -2580,9 +2580,6 @@ wide-gamut color, and the playground and Visual tools around them.
 `add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
 meaning to. Left for later:
 
-- **A plain value at a union** (Bret, 2026-12-24: wanted, as its own change). Let a union mark one case
-  as the one a plain value becomes, so `width=120`, `width={size * 2}`, `fill=#f00` and `padding=20`
-  work. PortableUI's canvas needs both `x=100` and `x=50%`.
 - **Bare names in lists.** `columns={auto 1fr 2fr}` needs `Track.auto` today, because a bare name
   inside braces is a variable.
 - Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
@@ -2590,6 +2587,20 @@ meaning to. Left for later:
 - Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).
 - A constrained type as a type argument, so that a range can be `<Range T=Duration/>`. Units alone are
   already accepted there.
+
+## Plain Values At A Union
+
+`add-implicit-union-cases` lets a union mark one case `implicit`, so that `width=120` and `fill=#f00`
+are read as it. Left for later:
+
+- **Suggestions in Visual.** A color token is a valid `fill`, but Visual suggests only values of the
+  declared type, `Paint`. Going from `auto` or `none` to a plain value is also left to Source.
+- **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
+- **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`. Text
+  has its own rules for joining runs and braces, so it needs its own look.
+- **Two steps**, such as `padding=20` through `Insets` and `Length`, if a real library needs it.
+- **Several implicit cases** whose field types can't overlap, such as a string and a list.
+- **Plain values in host data**, with the textual JSON forms above.
 
 ## Runtime Errors: A Log Hosts And Tools Can Show
 

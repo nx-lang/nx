@@ -134,7 +134,8 @@ repository has one.
 The type is unknown in two other places. A top-level value or environment default that reads an
 unannotated value declared later in the same file gets the same error. A default that reads a sibling field gets the field's declared type, since
 the declaration has it. That also reports a sibling default of the wrong type, such as
-`{ n: string = "a"  flag: boolean = {n} }`, which is accepted by mistake today.
+`{ n: string = "a"  flag: boolean = {n} }`, which is accepted by mistake today, and makes `100 / n` in
+a default an integer division when `n` is an `int`, as it is everywhere else.
 
 ### 9. The checker rewrites, and nothing below it knows
 

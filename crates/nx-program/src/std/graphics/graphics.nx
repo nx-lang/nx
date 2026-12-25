@@ -42,8 +42,9 @@ export type GradientStop = {
 export type Paint =
   /// Disables painting; distinct from a paint whose colors are fully transparent.
   | none
-  /// Paints uniformly with one color, which may be translucent or fully transparent.
-  | color {
+  /// Paints uniformly with one color, which may be translucent or fully transparent. A color can
+  /// be written as the paint itself: `fill=#f00`, `stroke={theme.accent}`.
+  | implicit color {
       color: Color  /// Shared sRGB color and alpha used throughout the painted geometry.
     }
   /// Transitions along the line from (x1, y1) to (x2, y2); colors are constant perpendicular to it.

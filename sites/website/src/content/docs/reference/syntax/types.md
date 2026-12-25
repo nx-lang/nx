@@ -517,7 +517,7 @@ let fill = <Box width=auto />
 ```
 
 A case without the clause takes no suffix, whatever its name, and two cases of a union cannot list
-the same unit.
+the same unit. To let a plain `width=120` be a case too, mark one [implicit](#implicit-cases).
 
 ### Percentages
 At a floating-point type with no `units`, `n%` is `n / 100`, so an opacity reads as people write it.
@@ -721,6 +721,37 @@ Unions are closed: cases can only be declared in the union's own case list, and 
 cannot extend a union to add cases. The names in a case list are always new cases, never existing
 types: `type Result = Success | Failure` declares a union with the cases `Result.Success` and
 `Result.Failure`, even where records named `Success` and `Failure` are in scope.
+
+### Implicit cases
+Mark one case `implicit`, and a plain value written where the union is expected becomes that case:
+
+```nx
+type Length =
+  | auto
+  | implicit px { value: float64 } units { px  in=96 }
+  | percent { value: float64 } units { % }
+
+type Box = { width: Length }
+
+let fixed = <Box width=120 />                                // <Length.px value=120 />
+let double(size: float64) = <Box width={size * 2} />         // <Length.px value={size * 2} />
+let half = <Box width=50% />                                 // <Length.percent value=50 />
+let fill = <Box width=auto />                                // Length.auto
+```
+
+This is like the way Swift wraps a plain `5` in `.some` for an `Int?`, or Rust's `#[from]` does for an
+error type. A C# union takes a value of any case's type. In NX the union marks the one case, so adding
+another never changes what a plain value means.
+
+- The case must have exactly one required field, of any type. Other fields need a default or a `?`.
+- A value that is already a `Length` stays as it is, also in one branch of an `if`, as in
+  `width={if wide { 50% } else { size }}`.
+- In a list, each item is read on its own: `columns={80 1fr size}`.
+- Only one step is taken. If `Insets` has `| implicit all { value: Length }`, then `padding=20px` works,
+  because the suffix makes a `Length`, but `padding=20` is an error.
+- A value of unknown type is an error, so annotate values you export: `export let size: float64 = 12`.
+- It works where a value is given to the union, not beside an operator: compare with a suffix, as in
+  `width == 120px`.
 
 ## Nested records
 

@@ -152,7 +152,8 @@ function hintsInUnit(
  * The units a number takes at a place whose type ends at `base` and declares `units`, with the
  * place's `hints` and `bounds`: those its type declares, or, for a floating-point type with none,
  * `%` as hundredths; at a union, those of its cases, whose number field gives the bounds, and those
- * its implicit case's field takes. `union` is the place's union where it is known.
+ * its implicit case's field takes, `nested`, whose type has to list them. `union` is the place's union
+ * where it is known.
  */
 function numberUnits(
   index: TreeIndex,
@@ -166,7 +167,9 @@ function numberUnits(
   const accepted = new Map<string, NumberUnit>();
   if (base !== undefined && NUMBER_TYPES.has(base)) {
     const declared = units ?? [];
-    const taken = declared.length > 0 ? declared : FLOAT_TYPES.has(base) ? [{ name: "%", factor: 0.01 }] : [];
+    // A hundredth of a field that is not named where the number is written would mislead.
+    const hundredths = !nested && FLOAT_TYPES.has(base) ? [{ name: "%", factor: 0.01 }] : [];
+    const taken = declared.length > 0 ? declared : hundredths;
     for (const { name, factor } of taken) {
       accepted.set(name, { factor, hints: hintsInUnit(hints, bounds, base, factor) });
     }

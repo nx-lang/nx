@@ -3793,7 +3793,11 @@ mod tests {
         ] {
             let hover = hover_at(&format!("{TYPES}{source}\n")).expect(source);
             for part in expected {
-                assert!(hover.contents.contains(part), "`{source}`: {}", hover.contents);
+                assert!(
+                    hover.contents.contains(part),
+                    "`{source}`: {}",
+                    hover.contents
+                );
             }
         }
         // A case's own literal, and an operand of a value read as a case, say nothing of it.
@@ -3802,7 +3806,11 @@ mod tests {
             "let c = <Card width={si⟨cursor⟩ze * 2} />",
         ] {
             let hover = hover_at(&format!("{TYPES}{source}\n")).expect(source);
-            assert!(!hover.contents.contains("implicit"), "`{source}`: {}", hover.contents);
+            assert!(
+                !hover.contents.contains("implicit"),
+                "`{source}`: {}",
+                hover.contents
+            );
         }
     }
 

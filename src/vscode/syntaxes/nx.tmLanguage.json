@@ -661,7 +661,7 @@
         },
         {
           "name": "meta.definition.type.union.nx",
-          "begin": "^(\\s*)((private|export)\\s+)?(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(extends)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(=)\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|\\|))",
+          "begin": "^(\\s*)((private|export)\\s+)?(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(extends)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(=)\\s*(?:(implicit)\\s+(?=[A-Za-z_]))?([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|\\|))",
           "beginCaptures": {
             "3": {
               "name": "storage.modifier.visibility.nx"
@@ -682,6 +682,9 @@
               "name": "keyword.operator.assignment.nx"
             },
             "9": {
+              "name": "storage.modifier.implicit.nx"
+            },
+            "10": {
               "name": "entity.name.type.union.case.nx"
             }
           },
@@ -895,12 +898,15 @@
       "patterns": [
         {
           "name": "meta.definition.type.union.case.nx",
-          "begin": "(\\|)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "begin": "(\\|)\\s*(?:(implicit)\\s+(?=[A-Za-z_]))?([A-Za-z_][A-Za-z0-9_]*)",
           "beginCaptures": {
             "1": {
               "name": "punctuation.separator.union-case.nx"
             },
             "2": {
+              "name": "storage.modifier.implicit.nx"
+            },
+            "3": {
               "name": "entity.name.type.union.case.nx"
             }
           },

@@ -343,8 +343,13 @@ try {
   assert.ok(everyDepth.boxes.length > deep.rows / 2);
   checkEnds({ ...everyDepth, menus: everyDepth.menus.length > 0 ? everyDepth.menus : everyDepth.others }, "gradients, all open");
   // A folded element value's named-values button stands inside its box.
-  await page.getByRole("combobox").first().selectOption("graphics");
-  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("env.colorMode"));
+  await page.getByRole("combobox").first().selectOption("visual-test-cases");
+  await page.waitForFunction(() => document.querySelector("nx-viewer")?.text.includes("let painted"));
+  await viewer.locator(".row-element").first().waitFor();
+  await viewer.evaluate((element) => {
+    element.folded = ["painted.value.paint.value"];
+    element.detailsState = { pinned: ["painted.value"] };
+  });
   await viewer.locator(".nested-field:not(.open) .named-values").first().waitFor({ state: "attached" });
   const past = await viewer.evaluate((element) => [...element.shadowRoot.querySelectorAll(".nested-field:not(.open) > .sheet-value > .row-anchor > .named-values")]
     .map((button) => button.getBoundingClientRect().right - button.closest(".sheet-value").getBoundingClientRect().right));

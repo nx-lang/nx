@@ -417,11 +417,17 @@ type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
 
 type Length =
   | auto
-  | px { value: float64 } units { px  in=96 }
+  | implicit px { value: float64 } units { px  in=96 }
 ```
 
 Prefer a number with its unit, `duration=1.5s` or `opacity=50%`, where the type takes one. It says
 what the number means without a look at the type.
+
+## Implicit cases
+
+Mark a case [`implicit`](/reference/syntax/types#implicit-cases) only where a reader would know what a
+plain value means there, as `width=120` or `fill=#2563eb`. Then write the plain value, not the case
+in full. `hide=2` could mean seconds or tries, so leave that case unmarked, and let `hide=2s` name it.
 
 ## Applying the guide
 

@@ -271,8 +271,9 @@ UnionCaseList
   - note: the leading PIPE on the first case is required. `type Result = Success | Failure` is not a union declaration.
 
 UnionCase (AST: UnionCaseSyntax)
-- UnionCase → PIPE IDENTIFIER UnionCasePayloadOpt UnitsClauseOpt
-  - fields: name: string, properties: PropertyDefinitionSyntax[], units?: UnitsClauseSyntax
+- UnionCase → PIPE "implicit"? IDENTIFIER UnionCasePayloadOpt UnitsClauseOpt
+  - note: `implicit` is a keyword only before a case's name. Analysis accepts it on one case of a union, with exactly one required field.
+  - fields: isImplicit: boolean, name: string, properties: PropertyDefinitionSyntax[], units?: UnitsClauseSyntax
 
 UnionCasePayloadOpt
 - UnionCasePayloadOpt → LBRACE PropertyDefinition* RBRACE
@@ -865,7 +866,7 @@ This section lists the AST node types with fields for implementers.
 - RecordDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, key?: KeyClauseSyntax, properties: RecordPropertyDefinitionSyntax[]
 - KeyClauseSyntax: fields: string[]
 - UnionDefinitionSyntax: visibility?: "private"|"export", name: string, base?: QualifiedNameSyntax, cases: UnionCaseSyntax[]
-- UnionCaseSyntax: name: string, properties: PropertyDefinitionSyntax[], units?: UnitsClauseSyntax
+- UnionCaseSyntax: isImplicit: boolean, name: string, properties: PropertyDefinitionSyntax[], units?: UnitsClauseSyntax
 - ActionDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, properties: RecordPropertyDefinitionSyntax[]
 - RecordPropertyDefinitionSyntax: modifier?: "content", name: string, type: TypeSyntax, default?: ExpressionSyntax
 - ValueDefinitionSyntax: visibility?: "private"|"export", name: string, type?: TypeSyntax, value: ExpressionSyntax

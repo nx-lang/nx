@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { after, afterEach, describe, it, type TestContext } from "node:test";
 
 import { fixture, nxHost, treeOf, type Fixture } from "./fixtures.js";
-import { editTargets, isRemovable, unwrittenProperties } from "../src/edit.js";
+import { editOf, editTargets, isRemovable, unwrittenProperties } from "../src/edit.js";
 import { cardOf } from "../src/card.js";
-import { offsetAtPoint, rangeProblem } from "../src/editors.js";
+import { offsetAtPoint, rangeProblem, sameValue } from "../src/editors.js";
 import { indexTree } from "../src/tree.js";
 import type { NxEditDetail, NxOpenDetail, NxViewerElement } from "../src/index.js";
 
@@ -2415,5 +2415,76 @@ describe("numbers with a unit", () => {
     open.dispatchEvent(new window.Event("input", { bubbles: true }));
     element.tree = structuredClone(shown.tree);
     assert.equal(reads(element), "2.5|s");
+  });
+});
+
+describe("plain values at a union", () => {
+  /** Opens the value `key` of the `implicit` fixture and types `entry`; answers the text it writes. */
+  async function typed(key: string, entry: string): Promise<{ text?: string | undefined; problem?: string | null | undefined }> {
+    const element = show(await fixture("implicit"));
+    const { edits } = events(element);
+    rendered(element, key).click();
+    enter(element, entry);
+    const edit = edits.at(-1)?.edit;
+    return edit?.kind === "setValue" && edit.value.kind === "number" ? { text: edit.value.text } : { problem: note(element) };
+  }
+
+  it("edits a plain number as one, and takes the suffixes of the union", async () => {
+    assert.deepEqual(await typed("card.value.width.value", "140"), { text: "140" });
+    assert.deepEqual(await typed("card.value.width.value", "50%"), { text: "50%" });
+    assert.deepEqual(await typed("card.value.width.value", "2in"), { text: "2in" });
+    assert.deepEqual(await typed("card.value.gaps.value[0]", "8"), { text: "8" });
+  });
+
+  it("keeps it within the bounds of the case's field, in the written unit", async () => {
+    assert.deepEqual(await typed("card.value.width.value", "1500"), { problem: "At most 1000" });
+    assert.deepEqual(await typed("card.value.width.value", "150%"), { problem: "At most 100%" });
+    assert.deepEqual(await typed("card.value.width.value", "5s"), { problem: "Takes px, in or %" });
+    const element = show(await fixture("implicit"));
+    rendered(element, "card.value.width.value").click();
+    press(field(element)!, "ArrowUp");
+    assert.equal(field(element)!.textContent, "220", "a tenth of the field's range is a step");
+  });
+
+  it("reads a suffix at the case's field", async () => {
+    assert.deepEqual(await typed("card.value.hide.value", "2"), { text: "2s" });
+    assert.deepEqual(await typed("card.value.hide.value", "200ms"), { text: "200ms" });
+    assert.deepEqual(await typed("card.value.hide.value", "-1"), { problem: "At least 0s" });
+    assert.deepEqual(await typed("card.value.padding.value", "30"), { text: "30px" });
+    assert.deepEqual(await typed("card.value.padding.value", "50%"), { text: "50%" });
+    assert.deepEqual(await typed("card.value.track.value", "2fr"), { text: "2fr" });
+    assert.deepEqual(await typed("card.value.track.value", "50%"), { problem: "Takes fr" }, "no type lists it");
+    const element = show(await fixture("implicit"));
+    rendered(element, "card.value.hide.value").click();
+    press(field(element)!, "ArrowUp");
+    assert.equal(field(element)!.textContent, "1.55", "a step of 50 is 0.05 seconds");
+  });
+
+  it("knows the same length in two spellings", async () => {
+    const { tree, text } = await fixture("implicit");
+    const targets = editTargets(indexTree(tree, text));
+    const width = targets.get("card.value.width.value")!;
+    assert.deepEqual([...width.units!.keys()], ["px", "in", "%"]);
+    assert.equal(sameValue("number", "96", "1in", width.units), true);
+    assert.equal(sameValue("number", "50", "50%", width.units), false);
+    const padding = targets.get("card.value.padding.value")!;
+    assert.deepEqual([...padding.units!.keys()], ["px", "in", "%"]);
+    assert.equal(sameValue("number", "50px", "50%", padding.units), false);
+  });
+
+  it("edits text as text, and another case as a choice of cases", async () => {
+    const { tree, text } = await fixture("implicit");
+    const targets = editTargets(indexTree(tree, text));
+    assert.equal(targets.get("card.value.label.value")?.kind, "text");
+    const height = targets.get("card.value.height.value");
+    assert.equal(height?.kind, "case");
+    assert.deepEqual(height?.cases?.map((entry) => entry.name), ["auto"]);
+  });
+
+  it("picks a color at a paint", async () => {
+    const { tree, text } = await fixture("implicit");
+    const fill = editTargets(indexTree(tree, text)).get("paint.value.fill.value")!;
+    assert.deepEqual([fill.kind, fill.value], ["color", "#ff0000"]);
+    assert.deepEqual(editOf(fill, "#00ff00"), { kind: "setValue", value: { kind: "color", text: "#00ff00" } });
   });
 });
