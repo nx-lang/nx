@@ -470,7 +470,7 @@ document, sums and comparisons beside twenty kinds of operand, and spellings of 
 `a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant`, the six `unit_literal_tests::a_*`
 tests of `nx-api` and the viewer's "numbers with a unit" suite; all pass.
 
-### 🟡 Fixed - RF20: `10%-0x1F` and `10%-1.0e1` are still a silent change from remainder to subtraction
+### ✅ Verified - RF20: `10%-0x1F` and `10%-1.0e1` are still a silent change from remainder to subtraction
 - Severity: Low. Confidence: High (reproduced against `@nx-lang/sdk-wasm` 0.14.0).
 - Claim: unit-literals/spec.md, "A remainder glued to its operands is reported", with the line RF18
   added for `{10%-n}`.
@@ -484,6 +484,11 @@ tests of `nx-api` and the viewer's "numbers with a unit" suite; all pass.
   spellings to the test.
 - Fix applied: `negated_operand` tells a hex literal and an exponent from a unit, and quotes the whole
   number, `1.0e-1` included. Cases added to the same test.
+- **Verification:** Verified at 3e88b704 with the Rust tests and a scratch test of 44 spellings.
+  `10%-0x1F`, `10%-0X1f`, `10%-1.0e1`, `10%-1.0E1`, `10%-1.0e-1`, `10%-1.0e+1` and `10%-2.5` each
+  get the one "can be read two ways" error, quoting the whole number; `50%-10%`, `50%-2.5%`,
+  `100%-2px`, `100%-2.5em`, `50%-1.5e3ms` and `10% - n` have none. The eleven tests of
+  `unit_literals` pass. The fix refuses three spellings it accepted before: RF22.
 
 ### 🟡 Fixed - RF21: The artifacts do not say that an unannotated value read from elsewhere has no units
 - Severity: Low. Confidence: High.
@@ -507,6 +512,63 @@ tests of `nx-api` and the viewer's "numbers with a unit" suite; all pass.
   later, note that in `specs/future.md`.
 - Fix applied: stated in unit-literals/spec.md with a scenario, in design decision 8 and on the
   website's units page. The test covers `%` too.
+- **Verification:** Reopened at 3e88b704: the scenario holds, the sentence around it says more than
+  the code does. Holding (scratch test, two modules): with `export let u = {d}`, `{u > 1s}`,
+  `{u + 1s}` and `{u + 50%}` at a `boolean` or `float64` site are `unit-literal-without-type`, and
+  none is an error once `u` is annotated with a `Duration` that lists `s` and `%`; the same for a
+  local value read by another value before its declaration. Not holding for "a suffixed literal
+  beside it, `%` included, SHALL be an error" (spec.md:140-142; design.md:151-152 says the same):
+  - A site that has the units resolves the literal: `let root(): Duration = {u + 1s}` is 1200 and
+    `{u + 50%}` there is 700 (with `%=10`), both without an error.
+  - `%` beside `*` is the fraction as everywhere: `let root(): float64 = {u * 50%}` is 100 and
+    `{n * 50%}` with `export let n = 5` is 2.5.
+  - "only after its declaration in its own module": a function body reads a value declared below
+    it with its units, `let root(): boolean = {later > 1s}` before `let later = {d}` is accepted.
+    Only a value's initializer that reads a later value is refused.
+  Fix: narrow the sentence to a literal that would take its units from that value (`+`, `-` or a
+  comparison, at a site that gives no units), and "before its declaration" to another value's
+  initializer. The website's lines are right as they stand.
+- Fix applied (second): the requirement and design decision 8 now cover only a literal that would
+  take its units from such a value, name where a value or call has no known type, and say a site with
+  units and `*` or `/` are unaffected. The test covers both of those.
+
+## New Findings Discovered During 2026-12-25 02:48 Verification
+
+At 3e88b704, with the Rust tests named in RF20 and RF21 and two scratch tests (removed again): 44
+spellings after `%-` through `parse_str`, and 33 two-module programs through
+`build_workspace_program_artifact`. The wasm build and the viewer were not used.
+
+### 🟡 Fixed - RF22: `50%-1.0e1%` and `50%-1.5e-3ms` are refused as a possible remainder
+- Severity: Low. Confidence: High (reproduced; a regression of RF20's fix).
+- Claim: `crates/nx-syntax/tests/unit_literals.rs:142`, "A number with a unit was never a
+  remainder's operand"; `negated_operand`'s own comment.
+- Evidence: `let r = {50%-1.0e1%}`, `{50%-1.0e-1%}` and `{50%-1.5e-3ms}` now report "`50%-1.0e1`
+  can be read two ways; write `50 % -1.0e1` …", though the operand has a unit, as `50%-10%` and
+  `50%-1.5e3ms` do, which are accepted. Before 3e88b704 all three were accepted.
+  `negated_operand` (`crates/nx-syntax/src/unit_literals.rs:188-190`) returns as soon as the
+  operand has an exponent, without looking at what follows the exponent: a `%` in `following`
+  after `e1`, or `%` or letters after the digits of `e-1`. The same early return makes `100%-0x`
+  and `100%-0xy` (zero with a unit `x` or `xy`, line 184) an error; before, they were not.
+- Fix: after the exponent, return the operand only when no `%` and no letter follows it; treat
+  `0x` as hexadecimal only when a hexadecimal digit follows, as `validate_suffix` does. Add
+  `50%-1.0e1%`, `50%-1.0e-1%` and `50%-1.5e-3ms` to the accepted cases of the test.
+- Fix applied: the operand's number is measured on its own (`number_length`), and it is only reported
+  when no unit follows it. The three spellings are in the test.
+
+### 🟡 Fixed - RF23: A unit beside a call of an unannotated function declared later names `T0`
+- Severity: Low. Confidence: High (reproduced; not checked whether it predates 3e88b704).
+- Claim: the sentence RF21 added, and the message of `unit-literal-without-type`
+  (`crates/nx-types/src/check.rs:344-349`).
+- Evidence: `let root(): boolean = {f() > 1s}` before `let f() = {d}` (`d: Duration`) reports
+  "`1s` takes the units of the value beside it, and `T0` declares no units". With `f` declared
+  first, or with `let f(): Duration`, it is accepted. `T0` is the checker's own placeholder for a
+  result type nothing has decided, and the message does not say that an annotation on `f` is what
+  is missing. The spec's new sentence covers values, not a function's result.
+- Fix: treat an undecided result type like the unknown type of RF17, so the literal gets the
+  "add a type annotation" message, and name a function's result in the spec sentence. Add the case
+  to `a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation`.
+- Fix applied: an undecided result type counts as unknown in `operand_site` and `chain_site`
+  (`is_undecided`), so the literal asks for the annotation. Added to the RF17 test.
 
 ## Questions
 
@@ -537,8 +599,18 @@ These hold as the spec is written; they are listed because each surprised in a p
   Low (RF16). Both are fixed and verified.
 - Second pass: three new findings: RF17 (Medium), RF18 and RF19 (Low). All three are fixed and
   verified.
-- Third pass: two new findings, both Low and open: RF20 (a hexadecimal or exponent operand after
-  `%-`) and RF21 (the artifacts do not state the limit RF17's fix chose).
+- Third pass: two new findings, both Low: RF20 (a hexadecimal or exponent operand after `%-`) and
+  RF21 (the artifacts do not state the limit RF17's fix chose).
+- Fourth pass, at 3e88b704: RF20 is verified. RF21 is reopened: its scenario holds, but the
+  sentence added to the spec and to design decision 8 promises an error in cases the code accepts.
+  Two new findings, both Low and open: RF22 (an operand with an exponent and a unit after `%-` is
+  refused, a regression of RF20's fix) and RF23 (a message that names `T0`). Open now: RF21, RF22
+  and RF23, all Low; everything else is verified.
+- Not checked in the fourth pass: anything through the wasm build, the viewer or a browser (the
+  local wasm is older than 3e88b704); the website page as rendered; the changed
+  `fixtures/revisions/7/manifest.json`; the full test suites. Only
+  `cargo test -p nx-syntax --test unit_literals` and
+  `cargo test -p nx-api --test codegen_parity unit_literal` were run (11 and 8 tests, all pass).
 - Not checked in the third pass: the viewer in a browser, the Node, FFI and C# bindings, a
   published library's interface, the full test suites, and why
   `crates/nx-graphics-skia/fixtures/revisions/5/manifest.json` changed in 57318874 (only its

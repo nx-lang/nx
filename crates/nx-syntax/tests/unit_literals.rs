@@ -143,6 +143,9 @@ fn a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant() {
     assert_eq!(suffixed("let r = {50%-10%}"), ["50%", "10%"]);
     assert_eq!(suffixed("let r = {50%-2.5%}"), ["50%", "2.5%"]);
     assert_eq!(suffixed("let r = {100%-2px}"), ["100%", "2px"]);
+    assert_eq!(suffixed("let r = {50%-1.0e1%}"), ["50%", "1.0e1%"]);
+    assert_eq!(suffixed("let r = {50%-1.5e-3ms}"), ["50%", "1.5e-3ms"]);
+    assert_eq!(suffixed("let r = {100%-0x}"), ["100%", "0x"]);
     assert_eq!(suffixed("let r = {10% - n}"), ["10%"]);
 }
 

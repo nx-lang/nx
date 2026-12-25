@@ -179,16 +179,44 @@ fn validate_suffix(
 /// can only be subtracted, as `10%` in `50%-10%`.
 fn negated_operand(rest: &str) -> Option<&str> {
     let after = rest.strip_prefix('-')?;
-    let operand = glued_operand(after)?;
-    let suffix = operand.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-    if suffix.len() == operand.len() || operand.starts_with("0x") || operand.starts_with("0X") {
-        return Some(operand);
+    if !after.starts_with(|c: char| c.is_ascii_digit()) {
+        return glued_operand(after);
     }
-    let following = &after[operand.len()..];
-    if let Some(length) = exponent_length(suffix, following) {
-        return Some(&after[..operand.len() - suffix.len() + length]);
+    let length = number_length(after);
+    let has_unit =
+        after[length..].starts_with(|c: char| c == '%' || c == '_' || c.is_ascii_alphanumeric());
+    (!has_unit).then_some(&after[..length])
+}
+
+/// The length of the number that `text`, which starts with a digit, spells before any unit.
+fn number_length(text: &str) -> usize {
+    let digits = |from: usize, digit: fn(&u8) -> bool| {
+        text.as_bytes()[from..]
+            .iter()
+            .take_while(|b| digit(b))
+            .count()
+    };
+    if text.starts_with("0x") || text.starts_with("0X") {
+        let hex = digits(2, u8::is_ascii_hexdigit);
+        return if hex > 0 { 2 + hex } else { 1 };
     }
-    (suffix.is_empty() && !following.starts_with('%')).then_some(operand)
+    let whole = digits(0, u8::is_ascii_digit);
+    if !text[whole..].starts_with('.') {
+        return whole;
+    }
+    let fraction = digits(whole + 1, u8::is_ascii_digit);
+    if fraction == 0 {
+        return whole;
+    }
+    let end = whole + 1 + fraction;
+    if !text[end..].starts_with(['e', 'E']) {
+        return end;
+    }
+    let sign = usize::from(text[end + 1..].starts_with(['+', '-']));
+    match digits(end + 1 + sign, u8::is_ascii_digit) {
+        0 => end,
+        exponent => end + 1 + sign + exponent,
+    }
 }
 
 /// The operand written straight after `%`, as `3`, `n` or `(n)`, or `None` when nothing that could

@@ -273,6 +273,12 @@ impl InferenceContext<'_> {
         }
     }
 
+    /// Whether nothing says yet what `ty` is, as at a value of another module with no annotation, or
+    /// at a call of a function whose result is inferred later.
+    fn is_undecided(ty: &Type) -> bool {
+        ty.is_error() || matches!(ty, Type::Variable(_))
+    }
+
     /// What the operand of `op` beside one of type `other` reads its suffix by.
     fn operand_site(op: BinOp, other: &Type) -> UnitSite {
         let item = other.item();
@@ -280,7 +286,8 @@ impl InferenceContext<'_> {
             BinOp::Mul | BinOp::Div => UnitSite::Scaling(op),
             _ if *other == Type::PendingUnits => UnitSite::Untyped,
             BinOp::And | BinOp::Or => UnitSite::Untyped,
-            _ if item.is_error() || !item.units().is_empty() => UnitSite::Type(item.clone()),
+            _ if Self::is_undecided(item) => UnitSite::Type(Type::Error),
+            _ if !item.units().is_empty() => UnitSite::Type(item.clone()),
             BinOp::Eq | BinOp::Ne if item.numeric_item().is_none() => Self::unit_site(item),
             _ => UnitSite::Beside(item.clone()),
         }

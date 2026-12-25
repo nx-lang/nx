@@ -148,10 +148,10 @@ of a pending side and a typed one is pending too. At the site, one walk goes dow
 the spec lists, resolves each literal, and works out the joined types again on the way up. A pending
 type that reaches no site is a fraction for `%` and an error otherwise.
 
-A value without an annotation has no type for the checker in another module, or before its own
-declaration, as on main. A literal beside one asks for the annotation, `%` too, since the value's type
-might list `%` with another meaning. Inferring types across modules would lift this and is a change
-of its own.
+A value without an annotation has no type for the checker in another module, or in an earlier value's
+initializer, as on main; nor does a call of a function that is inferred later. A literal that would
+take its units from one asks for the annotation, `%` too, since that type might list `%` with another
+meaning. Inferring types across modules would lift this and is a change of its own.
 
 ### 9. No suffix reaches the IR
 
