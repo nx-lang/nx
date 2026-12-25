@@ -208,7 +208,8 @@ fn a_range_of_an_alias_with_units_reads_its_bounds_by_it() {
 
 #[test]
 fn the_design_types_and_colors_take_units() {
-    let imports = "import { Durations, Spacing, Opacity } from \"@nx/design\"\nimport \"@nx/color\" as c\n\
+    let imports =
+        "import { Durations, Spacing, Opacity } from \"@nx/design\"\nimport \"@nx/color\" as c\n\
                    type Box = { padding: Spacing  opacity: Opacity = 1 }\n\
                    let blue: c.Color = #3366ff\n";
     for (suffixed, plain) in [

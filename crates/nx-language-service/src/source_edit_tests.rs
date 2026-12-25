@@ -253,7 +253,7 @@ fn an_unknown_key() {
 #[test]
 fn values_that_cannot_be_spelled() {
     for (key, change) in [
-        ("root.body[1].padding.value", number("12px")),
+        ("root.body[1].padding.value", number("12px2")),
         ("root.body[1].padding.value", number("1e5")),
         ("root.body[1].padding.value", number("")),
         ("root.body[1].size.value", case("very large")),
@@ -273,7 +273,8 @@ fn values_that_cannot_be_spelled() {
 #[test]
 fn numeric_literals() {
     for good in [
-        "0", "12", "-3", "1.5", "-0.25", "1.5e3", "2.0E-4", "0xFF", "-0x1a",
+        "0", "12", "-3", "1.5", "-0.25", "1.5e3", "2.0E-4", "0xFF", "-0x1a", "50%", "-90deg",
+        "1.5e3ms", "0xpt",
     ] {
         assert!(
             spell_value(&SourceEditValue::Number { text: good.into() }).is_ok(),
@@ -281,7 +282,8 @@ fn numeric_literals() {
         );
     }
     for bad in [
-        "", "-", "1.", ".5", "1e3", "0x", "1_000", "+1", "12px", "--1",
+        "", "-", "1.", ".5", "1e3", "0xfpt", "1_000", "+1", "12 px", "12px2", "px", "%", "5%%",
+        "--1",
     ] {
         assert!(
             spell_value(&SourceEditValue::Number { text: bad.into() }).is_err(),
@@ -367,6 +369,23 @@ fn a_negative_number_only_where_the_grammar_takes_one() {
     assert_eq!(answer.refused, Some(SourceEditRefusal::InvalidValue));
     let after = edited(source, "v.value.p.value", number("3"));
     assert!(after.contains("p={3}"), "{after}");
+}
+
+#[test]
+fn a_number_with_a_unit() {
+    let source =
+        "type T = { opacity: float64  width: float64 }\nlet v = <T opacity=50% width=12 />\n\
+                  let turns = { 0deg 90deg }\n";
+    let after = edited(source, "v.value.opacity.value", number("60%"));
+    assert!(after.contains("opacity=60% width"), "{after}");
+    let after = edited(source, "v.value.opacity.value", number("-0.5"));
+    assert!(after.contains("opacity=-0.5 width"), "{after}");
+    let after = edited(source, "v.value.width.value", number("20px"));
+    assert!(after.contains("width=20px />"), "{after}");
+    let after = edited(source, "turns.value[1]", number("45deg"));
+    assert!(after.contains("{ 0deg 45deg }"), "{after}");
+    let answer = edit(source, "turns.value[1]", number("-90deg"));
+    assert_eq!(answer.refused, Some(SourceEditRefusal::InvalidValue));
 }
 
 #[test]
@@ -1494,6 +1513,50 @@ fn color_channel_edits_use_short_source_numbers_and_preserve_comments() {
         "{after}"
     );
     assert_eq!(after, "import \"@nx/color\" as c\nlet accent = <c.Color.srgb r=0.35686275 g=0.43137255 b=0.9607843 alpha=0.5019608/>\n");
+}
+
+#[test]
+fn color_edits_keep_percentage_channels() {
+    for (written, chosen, expected) in [
+        (
+            "<c.Color.srgb r=100% g=50% b=0% />",
+            "#ff4000",
+            "<c.Color.srgb r=100% g=25% b=0% />",
+        ),
+        (
+            "<c.Color.srgb r=100% g=0.5 b=0% alpha=100% />",
+            "#ff402680",
+            "<c.Color.srgb r=100% g=0.2509804 b=15% alpha=50% />",
+        ),
+        ("{c.rgb(100%, 50%, 0)}", "#ff8007", "{c.rgb(100%, 50%, 7)}"),
+        (
+            "{c.rgba(100%, 128, 0%, 50%)}",
+            "#fe8000ff",
+            "{c.rgba(99.6%, 128, 0%, 100%)}",
+        ),
+        (
+            "{c.srgb(100%, 50%, 0%)}",
+            "#ff800080",
+            "{c.srgb(100%, 50%, 0%, 0.5019608)}",
+        ),
+    ] {
+        let source = format!("import \"@nx/color\" as c\nlet accent: c.Color = {written}\n");
+        let tree = snapshot_for(&source)
+            .source_tree(&DocumentUri::from(URI))
+            .unwrap();
+        let color = tree.nodes.iter().find(|node| node.color.is_some());
+        let color = color.unwrap_or_else(|| panic!("`{written}` has a swatch"));
+        let after = edited(
+            &source,
+            &color.key,
+            SourceEdit::SetValue {
+                value: SourceEditValue::Color {
+                    text: chosen.into(),
+                },
+            },
+        );
+        assert_eq!(after, source.replace(written, expected));
+    }
 }
 
 #[test]

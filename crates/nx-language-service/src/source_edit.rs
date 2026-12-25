@@ -13,7 +13,7 @@ use crate::source_tree::{
     SourceDeclarationKind, SourceFlag, SourceNode, SourceProperty, SourceRole, SourceTree,
 };
 use crate::{DocumentUri, EditorRange, LineIndex, SnapshotError, WorkspaceSnapshot};
-use nx_syntax::{parse_str, SyntaxKind, SyntaxNode};
+use nx_syntax::{is_unit_name, parse_str, split_suffixed_literal, SyntaxKind, SyntaxNode};
 use serde::{Deserialize, Serialize};
 use text_size::{TextRange as ByteTextRange, TextSize};
 
@@ -494,14 +494,22 @@ fn quote_string(value: &str) -> String {
 }
 
 /// Whether `text` is an NX numeric literal: an integer, a real or a hex literal, with an optional
-/// leading minus.
+/// leading minus, or a decimal number with a unit.
 pub(crate) fn is_numeric_literal(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
     if let Some(hex) = digits
         .strip_prefix("0x")
         .or_else(|| digits.strip_prefix("0X"))
     {
-        return !hex.is_empty() && hex.chars().all(|ch| ch.is_ascii_hexdigit());
+        // `0xpt` has the unit `xpt`; with a digit after the `x`, it is a hex literal or nothing.
+        return if hex.starts_with(|ch: char| ch.is_ascii_hexdigit()) {
+            hex.chars().all(|ch| ch.is_ascii_hexdigit())
+        } else {
+            split_suffixed_literal(digits).is_some_and(|(_, suffix)| is_unit_name(suffix))
+        };
+    }
+    if split_suffixed_literal(digits).is_some_and(|(_, suffix)| is_unit_name(suffix)) {
+        return true;
     }
     let (mantissa, exponent) = match digits.find(['e', 'E']) {
         Some(at) => (&digits[..at], Some(&digits[at + 1..])),
@@ -1079,11 +1087,10 @@ fn set_constructor_color(
                     })
                     .ok_or(SourceEditRefusal::NotEditable)?;
                 let (start, end) = byte_span(literal);
-                let old = source[start..end]
-                    .parse::<f64>()
-                    .map_err(|_| SourceEditRefusal::NotEditable)?;
+                let written = &source[start..end];
+                let old = written_channel(written, 1.0)?;
                 if (old * 255.0).round() != (channels[i] * 255.0).round() {
-                    replacements.push((start, end, (channels[i] as f32).to_string()));
+                    replacements.push((start, end, channel_text(written, channels[i], 1.0)));
                 }
             } else if i == 3 && channels[3] != 1.0 {
                 replacements.extend(add_property(
@@ -1154,24 +1161,15 @@ fn set_constructor_color(
     let mut edits = Vec::new();
     for (i, arg) in args.iter().enumerate() {
         let (start, end) = byte_span(arg);
-        let previous = source[start..end]
-            .parse::<f64>()
-            .map_err(|_| SourceEditRefusal::NotEditable)?;
+        let written = &source[start..end];
         let scale = if i == 3 || normalized { 1.0 } else { 255.0 };
+        let previous = written_channel(written, scale)?;
         // A byte picker cannot express existing sub-byte precision. Leave a channel alone when
         // its displayed byte did not change, including an unchanged alpha.
-        if (previous / scale * 255.0).round() == (channels[i] * 255.0).round() {
+        if (previous * 255.0).round() == (channels[i] * 255.0).round() {
             continue;
         }
-        edits.push((
-            start,
-            end,
-            if scale == 255.0 {
-                (channels[i] * 255.0).round().to_string()
-            } else {
-                (channels[i] as f32).to_string()
-            },
-        ));
+        edits.push((start, end, channel_text(written, channels[i], scale)));
     }
     if args.len() == 3 && channels[3] != 1.0 {
         if declaration.name == "rgb" {
@@ -1181,4 +1179,36 @@ fn set_constructor_color(
         edits.push((end, end, format!(", {}", channels[3] as f32)));
     }
     Ok(edits)
+}
+
+/// The fraction a channel written as `text` is, where 1 is written as `scale` or `100%`.
+fn written_channel(text: &str, scale: f64) -> Result<f64, SourceEditRefusal> {
+    let (number, scale) = match text.strip_suffix('%') {
+        Some(number) => (number, 100.0),
+        None => (text, scale),
+    };
+    number
+        .parse::<f64>()
+        .map(|number| number / scale)
+        .map_err(|_| SourceEditRefusal::NotEditable)
+}
+
+/// The channel `fraction` spelled as `written` is: a percentage with the fewest decimals that keep
+/// its byte, a byte where 1 is written as 255, or a fraction.
+fn channel_text(written: &str, fraction: f64, scale: f64) -> String {
+    let byte = (fraction * 255.0).round();
+    if written.ends_with('%') {
+        for decimals in 0..3 {
+            let percent = format!("{:.decimals$}", fraction * 100.0);
+            let read = percent.parse::<f64>().unwrap_or(f64::NAN);
+            if (read / 100.0 * 255.0).round() == byte {
+                return format!("{percent}%");
+            }
+        }
+        format!("{}%", fraction * 100.0)
+    } else if scale == 255.0 {
+        byte.to_string()
+    } else {
+        (fraction as f32).to_string()
+    }
 }
