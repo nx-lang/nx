@@ -18,6 +18,7 @@ import {
   isHexColor,
   isRemovable,
   editorOfType,
+  implicitField,
   removalOf,
   runProblem,
   unsetProperties,
@@ -5880,7 +5881,12 @@ export class NxViewerElement extends ElementBase {
         ? { target: { ...base, kind: "color", value: hex, colorLiteral: true }, value: hex }
         : undefined;
     }
-    const editor = editorOfType(index, place.type, undefined);
+    // At a union with an implicit case, a plain value fills that case's field. A case of the field's
+    // own type can't be written there: its bare name would be a case of the union.
+    const field = implicitField(index, place.type);
+    const fieldKey = field?.suggestionKey;
+    const fillsField = fieldKey !== undefined && namedValues(index.tree, { ...place, suggestionKey: fieldKey }).some((value) => value.name === place.current);
+    const editor = editorOfType(index, preview.kind === "case" ? place.type : (field?.type ?? place.type), undefined);
     switch (preview.kind) {
       case "number":
         return editor?.kind === "number" ? { target: { ...base, kind: "number", value: preview.value }, value: preview.value } : undefined;
@@ -5889,7 +5895,7 @@ export class NxViewerElement extends ElementBase {
       case "boolean":
         return editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
       case "case":
-        return editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
+        return !fillsField && editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
           ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseDescriptions: editor.caseDescriptions ?? [] }, value: preview.value }
           : undefined;
       default:

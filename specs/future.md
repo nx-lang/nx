@@ -2528,8 +2528,8 @@ meaning to. Left for later:
 `add-implicit-union-cases` lets a union mark one case `implicit`, so that `width=120` and `fill=#f00`
 are read as it. Left for later:
 
-- **Suggestions in Visual.** A color token is a valid `fill`, but Visual suggests only values of the
-  declared type, `Paint`. Going from `auto` or `none` to a plain value is also left to Source.
+- **A plain value in place of a case, in Visual.** Going from `auto` or `none` to a typed-in value is left
+  to Source. A named value can take its place.
 - **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
 - **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`. Text
   has its own rules for joining runs and braces, so it needs its own look.

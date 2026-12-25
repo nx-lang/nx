@@ -56,6 +56,40 @@ const CARD = [
   ""
 ].join("\n");
 
+const PLAIN = [
+  'import "@nx/graphics"',
+  'import "@nx/design"',
+  "",
+  "type Gap = | none | wide | implicit step { value: Spacing }",
+  "type Insets = | none | implicit all { size: Gap }",
+  "",
+  "let sunset: Paint = #f59e0b",
+  "let empty: Paint = none",
+  "let step: Spacing = 4",
+  "let closed: Gap = none",
+  "",
+  "component <Box gap: Gap = 2 padding: Insets = none /> = {",
+  "  <div />",
+  "}",
+  "",
+  "let red() = <Circle cx=1 cy=1 r=1 fill=#f00 />",
+  "",
+  "let token() = <Circle cx=1 cy=1 r=1 fill={env.color.accent} />",
+  "",
+  "let bare() = <Circle cx=1 cy=1 r=1 />",
+  "",
+  "let clear() = <Circle cx=1 cy=1 r=1 fill={empty} />",
+  "",
+  "let box() = <Box gap={step} padding={closed} />",
+  "",
+  "let shut() = <Box gap={closed} />",
+  ""
+].join("\n");
+
+async function plain(): Promise<Fixture> {
+  return treeOf([{ uri: "nx:///plain.nx", identity: "plain.nx", source: PLAIN }], { visualizers: { modules: [] }, suggestions: true });
+}
+
 async function card(): Promise<Fixture> {
   return treeOf([{ uri: "nx:///card.nx", identity: "card.nx", source: CARD }], { visualizers: { modules: [] }, suggestions: true });
 }
@@ -473,7 +507,8 @@ describe("named values in graphics", () => {
   });
 
   it("binds a paint written as an element to a named paint", async () => {
-    const element = show(await treeOf([{ uri: "nx:///drawing.nx", identity: "drawing.nx", source: DRAWING }], { visualizers: { modules: [] }, suggestions: true }));
+    const source = DRAWING.split("\n").filter((line) => !line.includes("@nx/design") && !line.includes("env.")).join("\n");
+    const element = show(await treeOf([{ uri: "nx:///drawing.nx", identity: "drawing.nx", source }], { visualizers: { modules: [] }, suggestions: true }));
     const fill = button(element, "drawing.body.fill");
     assert.ok(fill, "a paint element offers named paints");
     const changes = edits(element);
@@ -536,5 +571,66 @@ describe("named values in graphics", () => {
     const muted = popover(element).querySelector<HTMLElement>('.named-row[data-name="env.color.text.muted"]')!;
     assert.equal(muted.querySelector(".named-name")!.textContent, "color.text.muted");
     assert.ok(![...popover(element).querySelectorAll(".named-quiet")].some((quiet) => quiet.textContent === "design."));
+  });
+
+  describe("at a union with an implicit case", () => {
+    /** Opens the menu of the row `key` and answers its Replace with value, when it offers one. */
+    function replaceItem(element: NxViewerElement, key: string): HTMLElement | undefined {
+      rendered(element, key).querySelector<HTMLElement>(".row-menu")!.click();
+      return [...root(element).querySelectorAll<HTMLElement>(".menu .menu-item")].find((item) => item.dataset["action"] === "replace");
+    }
+
+    it("offers colors and paints at a plain fill, and writes the name", async () => {
+      const element = show(await plain());
+      const fired = edits(element);
+      const named = button(element, "red.body.fill");
+      assert.ok(named, "a plain color has the button");
+      named.click();
+      const rows = listed(element);
+      assert.equal(rows[0], "# Environment");
+      for (const row of ["color.accent #155dfc", "sunset #f59e0b", "empty none", "# @nx/design"]) {
+        assert.ok(rows.includes(row), `${row} in\n${rows.join("\n")}`);
+      }
+      assert.ok(!rows.some((row) => row.startsWith("space.")), "no spacing");
+      choose(element, "env.color.accent");
+      assert.deepEqual(fired, [{ key: "red.body.fill.value", edit: { kind: "setValue", value: { kind: "name", name: "env.color.accent" } } }]);
+    });
+
+    it("adds an unset fill as a token", async () => {
+      const element = show(await plain());
+      const fired = edits(element);
+      add(element, "bare.body", "fill");
+      button(element, "bare.body.fill")!.click();
+      choose(element, "env.color.accent");
+      assert.deepEqual(fired, [{ key: "bare.body", edit: { kind: "addProperty", name: "fill", value: { kind: "name", name: "env.color.accent" } } }]);
+    });
+
+    it("marks the current token and replaces it with its color", async () => {
+      const element = show(await plain());
+      rendered(element, "token.body.fill").querySelector<HTMLElement>(".reference-token")!.click();
+      assert.ok(listed(element).includes("* color.accent #155dfc"), listed(element).join("\n"));
+      press(popover(element).querySelector("input")!, "Escape");
+      const replace = replaceItem(element, "token.body.fill");
+      assert.match(replace?.textContent ?? "", /#155dfc/);
+    });
+
+    it("replaces a named number with the number, which the implicit case's field takes", async () => {
+      const element = show(await plain());
+      const fired = edits(element);
+      const replace = replaceItem(element, "box.body.gap");
+      assert.ok(replace, "Replace with value is offered");
+      replace.click();
+      const field = root(element).querySelector<HTMLElement>(".field")!;
+      field.textContent = "14";
+      press(field, "Enter");
+      assert.deepEqual(fired, [{ key: "box.body.gap.value", edit: { kind: "setValue", value: { kind: "number", text: "14" } } }]);
+    });
+
+    it("replaces a name with a case of the union, not of its implicit case's field", async () => {
+      const element = show(await plain());
+      assert.ok(replaceItem(element, "shut.body.gap"), "Gap's own `none`");
+      assert.ok(replaceItem(element, "clear.body.fill"), "Paint's own `none`");
+      assert.equal(replaceItem(element, "box.body.padding"), undefined, "`none` there would be Insets's");
+    });
   });
 });

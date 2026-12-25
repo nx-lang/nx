@@ -638,6 +638,13 @@ function unionNamed(index: TreeIndex, base: string | undefined): SourceDeclarati
   return base === undefined ? undefined : declarationNamed(index, base, "union");
 }
 
+/** The field a plain value fills where the type `spelled` is a union with an implicit case. */
+export function implicitField(index: TreeIndex, spelled: string | undefined): SourceProperty | undefined {
+  const declared = resolveType(index, spelled);
+  const union = declared.list ? undefined : unionNamed(index, declared.base);
+  return union?.cases?.find((candidate) => candidate.implicit !== undefined)?.implicit;
+}
+
 /** The editor a value of the type `spelled` opens, and what it needs: nothing for a type no editor takes. */
 export interface TypeEditor {
   readonly kind: Exclude<EditorKind, "run">;

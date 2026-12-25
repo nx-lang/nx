@@ -170,8 +170,8 @@ let motion = <Motion fade=85% delay=1.5s width=50% />
 
 // Plain values at a union: width=120 is Extent.px through its implicit case, and edits as a number, up
 // to 1000; typing 50% or 2in there changes the unit. hide steps by 0.05s, and paint opens the color
-// picker. label edits as text, and height, which is auto, opens a list with auto alone. paint's case
-// written out, as in painted, reads as its color, with the tokens a color takes.
+// picker, and its hexagon offers the color tokens. label edits as text, and height, which is auto, opens
+// a list with auto alone. paint's case written out, as in painted, reads as its color.
 type Hide = never | implicit after { delay: Time }
 type Fill = none | implicit color { color: design.Color }
 type Caption = none | implicit text { text: uitext }
