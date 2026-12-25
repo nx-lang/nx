@@ -280,6 +280,8 @@ both produce identical output. A literal operand of a binary operator takes the 
 numeric type on the same terms, so a width chosen for one operand is not lost to the literal's
 default: with `w: float32`, `w * 1.5` is a `float32`, and with `n: int32`, `n + 1` is an `int32`.
 
+A literal may also carry a unit, as in `50%` or `1.5s`; see [Units](#units).
+
 A literal that its target type cannot hold is rejected rather than rounded or wrapped, and a real
 literal takes no integer type:
 
@@ -460,6 +462,97 @@ already satisfy the constraint.
 
 The tree-walking interpreter reports every compile-time diagnostic but does not check values when
 the program runs; the IR runtimes do.
+
+## Units
+A number may be written with a suffix: `50%`, `12px`, `1.5s`, `-90deg`. The suffix has no space
+before it, and is `%` or letters. As with a CSS length, the unit says what the number means; unlike
+one, it is resolved when the program is compiled, so the value is the same as if you had written the
+plain number or union case, and nothing about it exists at run time.
+
+The type of the site gives a suffix its meaning. Nothing has to be imported.
+
+### Units on a numeric type
+A `units` clause after a numeric alias, and after any `where`, lists the suffixes its values take.
+Each may say how many of the stored number one of it is:
+
+```nx
+export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
+
+type Fade = { duration: Duration = 200ms }
+
+let quick = <Fade duration=150ms />
+let slow = <Fade duration=1.5s />     // 1500
+let same = <Fade duration=1500 />     // a plain number is not scaled
+```
+
+A suffix the type does not list is an error that names those it does. The conversion is exact, so
+`0.1s` is exactly `100`, and at an integer type a result that is not whole is an error:
+
+```nx invalid
+type FileSize = int units { B  KB=1024 }
+
+let small: FileSize = 1.5KB      // 1536
+let odd: FileSize = 0.3KB        // unit-literal-not-whole: 307.2
+let other: FileSize = 10ms       // unknown-unit: FileSize takes B and KB
+```
+
+An alias of the alias keeps its units unless it declares its own, which replace them. Units are not
+part of the type: a `Duration` and any other `float64` with the same constraint are interchangeable,
+and NX does not check dimensions.
+
+### Units on a union case
+A case with exactly one number may list units after its fields. A suffix then selects the case:
+
+```nx
+type Length =
+  | auto
+  | px { value: float64 } units { px  in=96 }
+  | percent { value: float64 } units { % }
+
+type Box = { width: Length }
+
+let half = <Box width=50% />     // the same as width={<Length.percent value=50 />}
+let inch = <Box width=1in />     // the same as width={<Length.px value=96 />}
+let fill = <Box width=auto />
+```
+
+A case without the clause takes no suffix, whatever its name, and two cases of a union cannot list
+the same unit.
+
+### Percentages
+At a floating-point type with no `units`, `n%` is `n / 100`, so an opacity reads as people write it.
+A type can store percentages another way by listing `%`, and one that lists other units takes `%`
+only if it lists it too:
+
+```nx
+type Channel = float64 units { %=2.55 }
+
+type Paint = {
+  opacity: float64 where in 0.0..=1.0 = 100%
+  red: Channel = 0
+}
+
+let paint = <Paint opacity=85% red=50% />     // 0.85 and 127.5
+```
+
+Where nothing declares a type, `let half = 50%` is the `float64` 0.5, and any other suffix asks for a
+type annotation. In a string, write quotes: `label="50%"`.
+
+### Units in expressions
+Beside `*` and `/`, a percentage is always a fraction. Beside `+`, `-` and the comparisons, a suffix
+takes the units of the other operand, and a chain of `+` and `-` those of its first operand that has
+any:
+
+```nx
+type Duration = float64 units { ms  s=1000 }
+
+let later(d: Duration): Duration = { d + 1s + 50ms }     // d + 1050
+let half(d: Duration): Duration = { d * 50% }            // d * 0.5
+let long(d: Duration): boolean = { d > 1.5s }            // d > 1500
+```
+
+`%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`. After a name
+nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.
 
 ## Record Types
 Record types use `type Name = { ... }` declarations. Record inheritance is limited to single-base

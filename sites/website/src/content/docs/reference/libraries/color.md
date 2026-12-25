@@ -35,7 +35,7 @@ let root() = { accent overlay }
 `alpha` that defaults to 1 and is not premultiplied:
 
 ```nx
-export type Hue = float32 where >= 0.0 && < 360.0
+export type Hue = float32 where >= 0.0 && < 360.0 units { deg  turn=360 }
 export type Color =
   | srgb {
       r: float32 where in 0.0..=1.0
@@ -99,6 +99,20 @@ Constructors accept float64 calculations, validate before narrowing, and round t
 | `displayP3(r,g,b,alpha=1)` | `Color.displayP3` | Encoded Display P3 0..1 |
 | `oklab(l,a,b,alpha=1)` | `Color.oklab` | Lightness 0..1, finite opponent channels |
 | `oklch(l,c,h,alpha=1)` | `Color.oklch` | Lightness 0..1, nonnegative chroma, hue degrees |
+
+Every channel also takes a [percentage](/reference/syntax/types#units), and every hue `deg` or
+`turn`, so a color can be written as CSS writes it. 100% is the end of the channel's range: 255 for
+`rgb`, 1 for the rest, and 0.4 for Oklab's `a` and `b` and Oklch's chroma, as in CSS.
+
+```nx
+import "@nx/color" as c
+
+let orange = { c.rgb(100%, 50%, 0%) }
+let green = { c.hsl(120deg, 50%, 50%) }
+let olive = { c.oklch(70%, 37.5%, 0.3turn, 80%) }
+
+let root() = { orange green olive }
+```
 
 Hue wraps modulo 360; achromatic conversion hue is zero. Strict numerical constructors reject
 invalid channels. Named CSS color constants use camelCase NX identifiers, such as `c.red`,

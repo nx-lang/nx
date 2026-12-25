@@ -53,6 +53,7 @@ Literals
 - INT_LITERAL
 - REAL_LITERAL
 - HEX_LITERAL
+- SUFFIXED_LITERAL (a decimal INT_LITERAL or REAL_LITERAL with `%` or a name right after it: `50%`, `12px`)
 - BOOL_LITERAL (true|false)
 
  Punctuation and operators
@@ -270,8 +271,8 @@ UnionCaseList
   - note: the leading PIPE on the first case is required. `type Result = Success | Failure` is not a union declaration.
 
 UnionCase (AST: UnionCaseSyntax)
-- UnionCase → PIPE IDENTIFIER UnionCasePayloadOpt
-  - fields: name: string, properties: PropertyDefinitionSyntax[]
+- UnionCase → PIPE IDENTIFIER UnionCasePayloadOpt UnitsClauseOpt
+  - fields: name: string, properties: PropertyDefinitionSyntax[], units?: UnitsClauseSyntax
 
 UnionCasePayloadOpt
 - UnionCasePayloadOpt → LBRACE PropertyDefinition* RBRACE
@@ -286,8 +287,16 @@ RecordPropertyDefaultOpt
 - RecordPropertyDefaultOpt → ε
 
 TypeAliasDefinition (AST: TypeAliasDefinitionSyntax)
-- TypeAliasDefinition → VisibilityModifier? TYPE IDENTIFIER EQ Type
-  - fields: visibility?: "private"|"export", name: string, type: TypeSyntax
+- TypeAliasDefinition → VisibilityModifier? TYPE IDENTIFIER EQ Type UnitsClauseOpt
+  - fields: visibility?: "private"|"export", name: string, type: TypeSyntax, units?: UnitsClauseSyntax
+
+UnitsClause (AST: UnitsClauseSyntax)
+- UnitsClause → "units" LBRACE UnitDefinition* RBRACE
+  - note: `units` is a keyword only after an alias's type or a union case. Validation requires at least one unit, each named once.
+- UnitDefinition → ( IDENTIFIER | PERCENT ) ( EQ ( INT_LITERAL | REAL_LITERAL | HEX_LITERAL | SUFFIXED_LITERAL | SignedNumericLiteral ) )?
+  - fields: name: string, factor?: LiteralExpressionSyntax
+  - note: validation requires a name of ASCII letters or `%`, and a positive factor.
+- UnitsClauseOpt → UnitsClause | ε
 
 ValueDefinition (AST: ValueDefinitionSyntax)
 - ValueDefinition → VisibilityModifier? LET IDENTIFIER ValueDefinitionTypeOpt EQ RhsExpression
@@ -500,7 +509,7 @@ ContextualName (AST: ContextualNameSyntax)
     `fit=obj.field`, and the unbraced-is-a-literal invariant would be gone.
 
 SignedNumericLiteral (AST: LiteralExpressionSyntax)
-- SignedNumericLiteral → MINUS ( INT_LITERAL | REAL_LITERAL | HEX_LITERAL )
+- SignedNumericLiteral → MINUS ( INT_LITERAL | REAL_LITERAL | HEX_LITERAL | SUFFIXED_LITERAL )
   - Accepted only where a literal is grammatically required: unbraced values and patterns.
     Tokenization is unchanged and MINUS remains a prefix operator in expressions, so `a-1` is still
     subtraction. Lowering folds `-` applied directly to a numeric literal into a negative literal in
@@ -583,7 +592,7 @@ ExistsExpression (AST: ExistsExpressionSyntax)
   - fields: operand: ExpressionSyntax
 
 Literal (AST: LiteralExpressionSyntax)
-- Literal → STRING_LITERAL | INT_LITERAL | REAL_LITERAL | HEX_LITERAL | BOOL_LITERAL
+- Literal → STRING_LITERAL | INT_LITERAL | REAL_LITERAL | HEX_LITERAL | SUFFIXED_LITERAL | BOOL_LITERAL
   - fields: kind: "string"|"int"|"real"|"hex"|"bool", value: token payload
   - There is no null literal. `{}` — an empty ValuesBracedExpression — is the absent value.
 
@@ -851,11 +860,12 @@ This section lists the AST node types with fields for implementers.
 - SelectiveImportSyntax: name: string, alias?: QualifiedNameSyntax
 - LibraryPathSyntax: value: string
 - TypeDefinitionSyntax: TypeAliasDefinitionSyntax | RecordDefinitionSyntax | UnionDefinitionSyntax
-- TypeAliasDefinitionSyntax: visibility?: "private"|"export", name: string, type: TypeSyntax
+- TypeAliasDefinitionSyntax: visibility?: "private"|"export", name: string, type: TypeSyntax, units?: UnitsClauseSyntax
+- UnitsClauseSyntax: units: { name: string, factor?: LiteralExpressionSyntax }[]
 - RecordDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, key?: KeyClauseSyntax, properties: RecordPropertyDefinitionSyntax[]
 - KeyClauseSyntax: fields: string[]
 - UnionDefinitionSyntax: visibility?: "private"|"export", name: string, base?: QualifiedNameSyntax, cases: UnionCaseSyntax[]
-- UnionCaseSyntax: name: string, properties: PropertyDefinitionSyntax[]
+- UnionCaseSyntax: name: string, properties: PropertyDefinitionSyntax[], units?: UnitsClauseSyntax
 - ActionDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, properties: RecordPropertyDefinitionSyntax[]
 - RecordPropertyDefinitionSyntax: modifier?: "content", name: string, type: TypeSyntax, default?: ExpressionSyntax
 - ValueDefinitionSyntax: visibility?: "private"|"export", name: string, type?: TypeSyntax, value: ExpressionSyntax

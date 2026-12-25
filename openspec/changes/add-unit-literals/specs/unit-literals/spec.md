@@ -57,7 +57,7 @@ site it SHALL suggest quotes.
 - **THEN** each branch SHALL resolve against `Length`
 
 #### Scenario: A loop and a range
-- **WHEN** a file writes `columns={for c in cols { 1fr }}` at a `Track+` site and `{0s..1.5s}` at a `<Range T=Duration/>` site
+- **WHEN** a file writes `columns={for c in cols { 1fr }}` at a `Track+` site and, with `type Seconds = float64 units { ms s=1000 }`, `{0s..1.5s}` at a `<Range T=Seconds/>` site
 - **THEN** each item SHALL be `Track.fr` with 1, and the range SHALL run from 0 to 1500
 
 #### Scenario: Text
