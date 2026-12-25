@@ -39,6 +39,9 @@ pub struct SourceSuggestion {
     pub name: String,
     /// The suggestion key of the properties it fits.
     pub key: String,
+    /// Whether it fits as a plain value: `key` is a union's, which reads it as its implicit case.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub implicit: bool,
     /// Where it comes from.
     pub group: SourceSuggestionGroup,
     /// For a parameter or state field, the table index of the top-level declaration whose body
@@ -351,13 +354,6 @@ impl UsedKeys {
         }
         matched
     }
-}
-
-/// A suggestion found for a value, before its declaration, scope and `self` are filled in.
-struct Found {
-    suggestion: SourceSuggestion,
-    /// Whether its key is a union's that reads the value as its implicit case.
-    filled: bool,
 }
 
 /// A key as the answer spells it.
@@ -1013,8 +1009,6 @@ impl TreeBuilder<'_> {
 
         // Keys, for the declarations listed so far only.
         let mut used: FxHashSet<DeclarationOrigin> = FxHashSet::default();
-        // This document's values without a declared type, with their keys.
-        let mut untyped: Vec<(DeclarationOrigin, String)> = Vec::new();
         let origins: FxHashMap<u32, DeclarationOrigin> = self
             .table_index
             .iter()
@@ -1084,9 +1078,6 @@ impl TreeBuilder<'_> {
                             property.suggestion_key =
                                 keyed(property_key(&workspace, &origin.0, &field.ty));
                         }
-                        if let Some(property) = &mut case.implicit {
-                            property.suggestion_key = keyed(implicit_key(&workspace, origin));
-                        }
                     }
                 }
                 Item::Value(value)
@@ -1103,9 +1094,6 @@ impl TreeBuilder<'_> {
                             .and_then(|ty| candidate_keys(&workspace, &ty).into_iter().next()),
                     };
                     entry.suggestion_key = keyed(key);
-                    if let (None, Some(key)) = (&value.ty, &entry.suggestion_key) {
-                        untyped.push((origin.clone(), key.clone()));
-                    }
                 }
                 _ => {}
             }
@@ -1178,7 +1166,7 @@ impl TreeBuilder<'_> {
             );
             let inferred = matches!(root.ty, CandidateType::Inferred(_));
             if inferred && root.start.0 != self.identity {
-                found.retain(|found| !annotated_only.contains(&found.suggestion.key));
+                found.retain(|suggestion| !annotated_only.contains(&suggestion.key));
             }
             if found.is_empty() {
                 continue;
@@ -1208,27 +1196,15 @@ impl TreeBuilder<'_> {
                 }
             }
             let self_ = self.sorted_entries(&self_origins);
-            for Found {
-                mut suggestion,
-                filled,
-            } in found
-            {
+            for mut suggestion in found {
                 suggestion.declaration = declaration;
                 suggestion.scope = scope;
-                suggestion.self_ = self_.clone();
-                let mut also = Vec::new();
-                if inferred && annotated_only.contains(&suggestion.key) {
-                    also = values_above(&lowered, self.identity, &root.start);
-                }
-                // Nothing says that a value without a declared type is one of the union's, so a
-                // plain value written there would change its type.
-                if filled {
-                    let values = untyped.iter().filter(|(_, key)| *key == suggestion.key);
-                    also.extend(values.map(|(origin, _)| origin.clone()));
-                }
-                if !also.is_empty() {
-                    suggestion.self_ = self.sorted_entries(self_origins.iter().chain(&also));
-                }
+                suggestion.self_ = if inferred && annotated_only.contains(&suggestion.key) {
+                    let above = values_above(&lowered, self.identity, &root.start);
+                    self.sorted_entries(self_origins.iter().chain(&above))
+                } else {
+                    self_.clone()
+                };
                 suggestions.push(suggestion);
             }
         }
@@ -1259,7 +1235,7 @@ impl TreeBuilder<'_> {
         path: &[String],
         ty: &CandidateType,
         doc: Option<String>,
-        out: &mut Vec<Found>,
+        out: &mut Vec<SourceSuggestion>,
     ) {
         let matched = used.matched(workspace, ty);
         if !matched.is_empty() {
@@ -1274,10 +1250,11 @@ impl TreeBuilder<'_> {
                 CandidateType::Declared(_, ty) => type_ref_display(ty),
                 CandidateType::Inferred(ty) => ty.to_string(),
             };
-            for (key, filled) in matched {
-                let suggestion = SourceSuggestion {
+            for (key, implicit) in matched {
+                out.push(SourceSuggestion {
                     name: name.clone(),
                     key: key_text(workspace, &key),
+                    implicit,
                     group: context.group.clone(),
                     scope: context.scope,
                     ty: spelled.clone(),
@@ -1285,8 +1262,7 @@ impl TreeBuilder<'_> {
                     doc: doc.clone(),
                     preview: preview.clone(),
                     self_: context.self_.clone(),
-                };
-                out.push(Found { suggestion, filled });
+                });
             }
         }
         if path.len() >= FIELD_DEPTH {

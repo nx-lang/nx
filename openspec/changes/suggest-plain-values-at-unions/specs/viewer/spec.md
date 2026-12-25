@@ -6,7 +6,8 @@ offer its named values: the tree's suggestions whose key is the property's `sugg
 out each one whose `scope` is not the top-level declaration the property is written in and each one
 marked `self` with that declaration. A property with none SHALL offer nothing and read as it does
 without this requirement. A `let` value whose declaration carries a `suggestionKey` SHALL offer them
-the same way.
+the same way, except that one without a written type SHALL leave out those marked `implicit`, which
+would change its type.
 
 A property that offers named values SHALL show a quiet named-values button after its value and
 before its `⋯`, written or unset; for a `let` whose value is drawn as an element row, after the
@@ -66,6 +67,11 @@ row announced.
   swatches, and the document's named `Paint`s in the same list
 - **AND** choosing `env.color.accent` SHALL write `fill={env.color.accent}`
 
+#### Scenario: A let without a type
+- **WHEN** a document declares `let paint = <Paint.color color=#00f />`,
+  `let typed: Paint = <Paint.color color=#00f />` and `let sunset: Paint = #f59e0b`
+- **THEN** the popover of `typed` SHALL offer `sunset` and the color tokens, and that of `paint` only `sunset`
+
 #### Scenario: Filtering
 - **WHEN** the reader types `text mu` in the popover of a `Color`
 - **THEN** the list SHALL hold `color.text.muted` and no row whose name and doc lack either word
@@ -105,8 +111,10 @@ not take, SHALL NOT offer Replace with value; for a color, the color-tooling cap
 offering it only for a color inside sRGB.
 
 At a union with an implicit case, a preview that is a number, a string or a boolean SHALL open the number
-or text field or be written, as at a property of that case's field's type. A name that fits only that field and previews as a case SHALL NOT offer Replace with
-value, since a bare case name there is the union's own.
+or text field or be written, as at a property of that case's field's type. Where that field is itself
+typed by a union with an implicit case, Replace with value SHALL NOT be offered for a plain value, a color
+included, since it could not be written there. A name that fits only the field and previews as a case SHALL
+NOT offer it either, since a bare case name there is the union's own.
 
 #### Scenario: Binding a padding to a token
 - **WHEN** the reader opens the popover of `padding=8` and chooses `env.space.md`
@@ -136,6 +144,11 @@ value, since a bare case name there is the union's own.
 - **WHEN** a Box writes `gap={env.space.md}`, `gap` typed `Gap` with `implicit step { value: Spacing }`, and
   the reader chooses Replace with value, types `14` and presses Enter
 - **THEN** the element SHALL fire `nx-edit` setting the number `14`
+
+#### Scenario: Two implicit cases
+- **WHEN** a Box writes `padding={two}`, `padding` typed `Insets` with `implicit all { size: Gap }`, and
+  `let two: Gap = 2`
+- **THEN** the token's menu SHALL NOT offer Replace with value
 
 #### Scenario: A case of the field's own type
 - **WHEN** a Box writes `padding={closed}`, `padding` typed `Insets` with `implicit all { size: Gap }`, both

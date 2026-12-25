@@ -71,10 +71,13 @@ const PLAIN = [
   "let empty: Paint = none",
   "let step: Spacing = 4",
   "let closed: Gap = none",
+  "let two: Gap = 2",
+  "let all: Insets = {two}",
+  "type Wrap = | none | implicit paint { p: Paint }",
   'let hello: Title = "Hello"',
   "let on: Flag = true",
   "",
-  "component <Box gap: Gap = 2 padding: Insets = none label: Label = none shown: Shown = auto /> = {",
+  "component <Box gap: Gap = 2 padding: Insets = none label: Label = none shown: Shown = auto wrap: Wrap = none /> = {",
   "  <div />",
   "}",
   "",
@@ -91,6 +94,13 @@ const PLAIN = [
   "let shut() = <Box gap={closed} label={hello} shown={on} />",
   "",
   "let own = <Paint.color color=#00f />",
+  "",
+  "let twice() = <Box padding={two} wrap={sunset} />",
+  "",
+  "let named() = <Box padding={all} />",
+  "",
+  "type Tree = | leaf | implicit n { value: Spacing } | node { left: Tree }",
+  "let tree = <Tree.node left=leaf />",
   ""
 ].join("\n");
 
@@ -642,6 +652,21 @@ describe("named values in graphics", () => {
       press(popover(element), "Escape");
       replaceItem(element, "shut.body.shown")!.click();
       assert.deepEqual(fired, [{ key: "shut.body.shown.value", edit: { kind: "setValue", value: { kind: "boolean", value: true } } }]);
+    });
+
+    it("writes no plain value where the implicit case's field is such a union too", async () => {
+      const element = show(await plain());
+      for (const key of ["twice.body.padding", "twice.body.wrap", "named.body.padding"]) {
+        assert.equal(replaceItem(element, key), undefined, key);
+        press(popover(element), "Escape");
+      }
+    });
+
+    it("offers a place inside an untyped let what its own type takes", async () => {
+      const element = show(await plain());
+      button(element, "tree.value.left")!.click();
+      assert.ok(listed(element).includes("step 4"), listed(element).join("\n"));
+      assert.equal(button(element, "tree"), undefined, "no other tree, and a spacing would change the let's type");
     });
 
     it("offers colors to a typed paint, and only paints to an untyped one, whose type they would change", async () => {

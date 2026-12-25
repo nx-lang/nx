@@ -12,7 +12,8 @@
   keeps a value from being offered inside itself. A `Color` property still offers both.
 - **An untyped `let` keeps its union.** `let paint = <Paint.color … />` has the key `Paint` from its value.
   Writing a color there would make `paint` a color, and break what reads it as a paint, so it is offered
-  paints only, as before.
+  paints only, as before. An entry that fits only through the implicit case is marked `implicit`, and the
+  viewer leaves it out as that `let`'s own value. `self` would leave it out of everything inside the `let`.
 - **One list, in the usual order.** Paints and colors stand together under each group's label. Splitting
   them would add headings to say what the names and swatches already show.
 - **Replace with value follows the field, except for a case.** A number, a string or a boolean written at

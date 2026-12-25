@@ -2,7 +2,7 @@
 
 - [x] 1.1 Match a named value to the unions whose implicit case's field it fits.
 - [x] 1.2 Leave out, at those unions, the values whose type the checker doesn't know there.
-- [x] 1.3 Give the implicit case's field its suggestion key.
+- [x] 1.3 Mark a suggestion that fits a union as a plain value.
 - [x] 1.4 Tests, one of them writing every name offered at a `fill`.
 
 ## 2. Viewer

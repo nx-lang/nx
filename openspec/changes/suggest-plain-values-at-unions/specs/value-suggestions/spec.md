@@ -13,7 +13,8 @@ alias of it, not those of `Spacing`.
 A named value SHALL also match the key of a union with an implicit case when it matches the key of the
 type of that case's field, inherited or not. This SHALL go through one implicit case only: where that
 field is itself typed by a union with an implicit case, the values of that second case's field SHALL NOT
-match the first union. A value that matches a union both ways SHALL be suggested for it once.
+match the first union. Such a suggestion SHALL say that it fits as a plain value. A value that matches a
+union both ways SHALL be suggested for it once, as one of the union's.
 
 #### Scenario: A user alias of a token type
 - **WHEN** a document declares `type ButtonGap = Spacing` and `let gap: ButtonGap = 6`
@@ -59,10 +60,6 @@ since any other is an error there. So for the key of such a union:
   top-level value and environment value of the document declared above it, beside those that would read it
   in a cycle.
 
-The key of a `let` without a declared type can be such a union's too, when its value is one of the
-union's cases. A value that matches the union only through its implicit case SHALL list that `let` in
-`self`, since writing it there would make the `let` a plain value.
-
 For every other key, a value without a declared type SHALL be suggested as the requirements above say.
 
 #### Scenario: Another file's value without a type
@@ -76,11 +73,6 @@ For every other key, a value without a declared type SHALL be suggested as the r
   `let below = <Circle … />`, and a component `Dot`
 - **THEN** the suggestion `red` for `Paint` SHALL list `above` in `self`, and neither `below` nor `Dot`
 - **AND** the suggestion `red` for `Color` SHALL list none of the three
-
-#### Scenario: A let without a type
-- **WHEN** a document declares `let red: Color = #f00`, `let paint = <Paint.color color=#00f />` and
-  `let typed: Paint = <Paint.color color=#00f />`
-- **THEN** the suggestion `red` for `Paint` SHALL list `paint` in `self`, and not `typed`
 
 #### Scenario: What is offered can be written
 - **WHEN** a name suggested for `Circle`'s `fill` is written at one, in a declaration that is its `scope`

@@ -33,7 +33,7 @@ None.
 ### Modified Capabilities
 
 - `value-suggestions`: a value also matches a union whose implicit case's field it fits.
-- `source-tree`: the implicit case's field carries a suggestion key.
+- `source-tree`: a suggestion says when it fits a union through its implicit case.
 - `viewer`: named values and Replace with value at a union with an implicit case.
 
 ## Impact

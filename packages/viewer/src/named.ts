@@ -70,6 +70,8 @@ export interface NamedPlace {
   readonly default?: string;
   /** The property's type, as spelled. */
   readonly type?: string;
+  /** Set for a `let` without a written type, which takes the type of its value. */
+  readonly untyped?: boolean;
 }
 
 /** The node kinds a named value may be written over: a literal, a case, a name, an element, or a color call. */
@@ -160,16 +162,19 @@ export function letPlace(index: TreeIndex, at: number): NamedPlace | undefined {
     value,
     adding: false,
     ...(current === undefined ? {} : { current }),
-    ...(declaration.type === undefined ? {} : { type: declaration.type })
+    ...(declaration.type === undefined ? {} : { type: declaration.type }),
+    ...((index.children[at] ?? []).some((child) => index.slots[child] === "type") ? {} : { untyped: true })
   };
 }
 
 /**
  * The named values `place` offers, in the tree's order: those with its key, leaving out a parameter
- * or state field of another declaration and a value marked `self` with the place's declaration.
+ * or state field of another declaration and a value marked `self` with the place's declaration. Where
+ * no type is written, nothing reads a plain value as a union's implicit case, so it would change the
+ * type, and is left out too.
  */
 export function namedValues(tree: SourceTree, place: NamedPlace): SourceSuggestion[] {
-  return (tree.suggestions ?? []).filter((suggestion) => suggestion.key === place.suggestionKey && reaches(suggestion, place.within));
+  return (tree.suggestions ?? []).filter((suggestion) => suggestion.key === place.suggestionKey && !(place.untyped === true && suggestion.implicit === true) && reaches(suggestion, place.within));
 }
 
 /** Whether `suggestion` reaches a place written in the declaration at index `within`. */

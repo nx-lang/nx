@@ -5875,18 +5875,20 @@ export class NxViewerElement extends ElementBase {
       detach: true,
       ...(place.property === undefined ? {} : { property: place.property })
     };
+    // At a union with an implicit case, a plain value can only fill that case's field, so the preview
+    // says which editor it takes. None can where the field's own type is such a union, and a case of the
+    // field's type can't either: its bare name would be a case of the union.
+    const field = implicitField(index, place.type);
+    if (preview.kind !== "case" && implicitField(index, field?.type) !== undefined) {
+      return undefined;
+    }
+    const fillsField = namedValues(index.tree, place).some((value) => value.name === place.current && value.implicit === true);
     if (preview.kind === "color") {
       const hex = preview.hex;
       return hex !== undefined && preview.outsideSrgb !== true
         ? { target: { ...base, kind: "color", value: hex, colorLiteral: true }, value: hex }
         : undefined;
     }
-    // At a union with an implicit case, a plain value can only fill that case's field, so the preview
-    // says which editor it takes. A case of the field's own type can't be written there: its bare name
-    // would be a case of the union.
-    const field = implicitField(index, place.type);
-    const fieldKey = field?.suggestionKey;
-    const fillsField = fieldKey !== undefined && namedValues(index.tree, { ...place, suggestionKey: fieldKey }).some((value) => value.name === place.current);
     const editor = editorOfType(index, place.type, undefined);
     switch (preview.kind) {
       case "number":

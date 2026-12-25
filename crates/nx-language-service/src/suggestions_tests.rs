@@ -779,10 +779,12 @@ let root() = <Circle cx=1 cy=1 r=1 fill=<Paint.color color=#f00 /> />
         );
         assert_eq!(paint.preview, color.preview, "{name}");
         assert_eq!(paint.self_, color.self_, "{name}");
+        assert!(paint.implicit && !color.implicit, "{name}");
     }
     for name in ["sunset", "line"] {
         assert!(paints.contains(&name.to_string()), "{name} in {paints:?}");
         assert!(!colors.contains(&name.to_string()), "{name} in {colors:?}");
+        assert!(!suggestion(&tree, PAINT, name).implicit, "{name}");
     }
     for name in ["gap", "maybe", "env.space.md"] {
         assert!(!paints.contains(&name.to_string()), "{name} in {paints:?}");
@@ -827,14 +829,6 @@ let root() = <Box width=1 gap=1 padding={gap} />
     assert_eq!(offered("padding"), ["gap", "padding", "gap"]);
     let gaps = names(&tree, &key_of(&tree, "Box", "gap").expect("a key"));
     assert!(gaps.contains(&"env.space.md".to_string()), "{gaps:?}");
-    let field = |union: &str| {
-        let entry = tree.declarations.iter().find(|entry| entry.name == union);
-        let implicit = entry.and_then(|entry| entry.cases.iter().find_map(|c| c.implicit.as_ref()));
-        implicit.expect("an implicit case").suggestion_key.clone()
-    };
-    assert_eq!(field("Length"), None);
-    assert_eq!(field("Gap").as_deref(), Some(SPACING));
-    assert_eq!(field("Insets"), key_of(&tree, "Box", "gap"));
     let insets = names(&tree, &key_of(&tree, "Box", "padding").expect("a key"));
     assert!(!insets.contains(&"env.space.md".to_string()), "{insets:?}");
 }
@@ -877,29 +871,6 @@ component <Dot tone: Color = #000 /> = { <Circle cx=1 cy=1 r=1 fill=none /> }
     let paints = names(&tree, PAINT);
     assert!(paints.contains(&"ours".to_string()), "{paints:?}");
     assert!(!paints.contains(&"theirs".to_string()), "{paints:?}");
-}
-
-/// A value without a declared type takes the type of what is written there, so it is offered the
-/// union's own values only.
-#[test]
-fn an_untyped_value_keeps_its_union() {
-    let tree = tree(
-        r#"import "@nx/graphics"
-let red: Color = #f00
-let sunset: Paint = #f59e0b
-let paint = <Paint.color color=#00f />
-let typed: Paint = <Paint.color color=#00f />
-"#,
-    );
-    let key = |name: &str| {
-        let entry = tree.declarations.iter().find(|entry| entry.name == name);
-        entry.and_then(|entry| entry.suggestion_key.clone())
-    };
-    assert_eq!(key("paint").as_deref(), Some(PAINT));
-    assert_eq!(key("typed").as_deref(), Some(PAINT));
-    assert!(!offered_in(&tree, PAINT, "red", "paint"));
-    assert!(offered_in(&tree, PAINT, "sunset", "paint"));
-    assert!(offered_in(&tree, PAINT, "red", "typed"));
 }
 
 /// What a paint offers in each place is what the checker accepts there: every name offered can be
