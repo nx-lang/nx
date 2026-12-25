@@ -25,8 +25,8 @@ NX can do what Swift does for `Optional`, for any union, by marking the case as 
 type says so once, no code runs, and the declaration is all a reader or an editor has to look at. Like
 Haxe, whose casts aren't transitive, it takes one step.
 
-Zig doesn't convert plain values to its tagged unions, partly because a later change to the union could
-quietly change which case a value becomes. The mark avoids that: only it decides the case, and moving it
+Zig doesn't convert plain values to its tagged unions. One reason its users give is that a later change
+to the union could quietly change which case a value becomes. The mark avoids that: only it decides the case, and moving it
 is a visible change to the declaration.
 
 ## Decisions
