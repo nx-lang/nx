@@ -12,14 +12,22 @@ When only one branch of an `if` is a number, the message says "found object".
 
 | Language | Form | What converts |
 | --- | --- | --- |
+| Swift | `let n: Int? = 5` is `.some(5)` | Any value, but only for `Optional`, whose case is built in. |
+| Rust, with `thiserror` | `Io(#[from] io::Error)` on a case | Any value, where `?` returns an error. The case may have no other data field. |
+| C# 15 unions | `union Pet(Cat, Dog)` | Any value of any case's type; an error when two cases fit equally. |
 | Swift | `ExpressibleByFloatLiteral` | Literals only; `size * 2` needs `.px(size * 2)`. |
 | C#, Scala | `implicit operator Length(double)`, `given Conversion` | Any value; user code runs, so scope and ambiguity rules are needed. |
 | Haxe | `abstract Length(Float) from Float` | Any value; declared on the type, no code. |
 | Rust | `impl From<f32> for Length` | Any value, where the callee writes `impl Into<Length>`. |
 | TypeScript | `number \| "auto"` | Nothing converts; the union is untagged. |
 
-NX can do what Haxe does: the type says so once, no code runs, and the declaration is all a reader or
-an editor has to look at.
+NX can do what Swift does for `Optional`, for any union, by marking the case as `thiserror` does. The
+type says so once, no code runs, and the declaration is all a reader or an editor has to look at. Like
+Haxe, whose casts aren't transitive, it takes one step.
+
+Zig doesn't convert plain values to its tagged unions, partly because a later change to the union could
+quietly change which case a value becomes. The mark avoids that: only it decides the case, and moving it
+is a visible change to the declaration.
 
 ## Decisions
 
