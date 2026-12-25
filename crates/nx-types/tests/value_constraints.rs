@@ -704,3 +704,22 @@ fn each_content_list_literal_is_checked_against_the_item_constraint() {
         "type M = { content xs?: (float32 where >= 0.0)+ }\nlet root() = <M>{0.1}{1}{2}</M>",
     );
 }
+
+#[test]
+fn a_constrained_number_matches_a_literal_as_its_base_type_does() {
+    assert_clean(
+        "type Ratio = float32 where in 0.0..=1.0\n\
+         let f(r: Ratio, d?: float64 where >= 0.0): string = {\n\
+           if r is { 1.0 => \"one\" 0.5 => if d is { 1000 => \"half\" else => \"\" } else => \"\" }\n\
+         }",
+    );
+    let found = diagnostics(
+        "let f(n: int where >= 0): string = { if n is { \"a\" => \"a\" else => \"b\" } }",
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(_, _, message, _)| message.contains("Cannot compare")),
+        "{found:?}"
+    );
+}

@@ -2967,8 +2967,10 @@ impl<'a> InferenceContext<'a> {
             return;
         }
 
-        if !self.type_satisfies_expected(scrutinee_ty, pattern_ty)
-            && !self.type_satisfies_expected(pattern_ty, scrutinee_ty)
+        // A constraint limits which patterns match, not which can be compared.
+        let compared = scrutinee_ty.unconstrained();
+        if !self.type_satisfies_expected(&compared, pattern_ty)
+            && !self.type_satisfies_expected(pattern_ty, &compared)
         {
             self.error(
                 "type-mismatch",

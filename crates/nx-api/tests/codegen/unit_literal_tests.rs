@@ -219,6 +219,25 @@ fn a_union_the_module_cannot_name_gives_its_cases() {
 }
 
 #[test]
+fn a_value_with_units_matches_plain_numbers() {
+    let program = |second: &str, half: &str| {
+        format!(
+            "import {{ Duration }} from \"./lib/ui.nx\"\n\
+             let named(d: Duration): string = {{ if d is {{ 1000 => \"second\" else => \"other\" }} }}\n\
+             let part(p: float32 where in 0.0..=1.0): string = {{ if p is {{ 0.5 => \"half\" else => \"\" }} }}\n\
+             let root() = {{ named({second}) + part({half}) }}\n"
+        )
+    };
+    // Generated code does not support a match on a number, so this compares the IR.
+    let suffixed = build(&program("1s", "50%"));
+    assert!(images(&suffixed) == images(&build(&program("1000.0", "0.5"))));
+    match eval_program_artifact(&suffixed) {
+        EvalResult::Ok(value) => assert!(format!("{value:?}").contains("secondhalf"), "{value:?}"),
+        EvalResult::Err(diagnostics) => panic!("{diagnostics:?}"),
+    }
+}
+
+#[test]
 fn a_range_of_an_alias_with_units_reads_its_bounds_by_it() {
     let clip =
         "type Seconds = float64 units { ms  s=1000 }\ntype Clip = { span: <Range T=Seconds/> }\n";
