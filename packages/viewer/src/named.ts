@@ -70,6 +70,8 @@ export interface NamedPlace {
   readonly default?: string;
   /** The property's type, as spelled. */
   readonly type?: string;
+  /** For a property, the module of the element's declaration, which spells the type. */
+  readonly from?: string;
   /** Set for a `let` without a written type, which takes the type of its value. */
   readonly untyped?: boolean;
 }
@@ -120,7 +122,8 @@ export function attributePlace(index: TreeIndex, at: number): NamedPlace | undef
     adding: false,
     ...(current === undefined ? {} : { current }),
     ...(property.default === undefined ? {} : { default: property.default }),
-    type: property.type
+    type: property.type,
+    ...(element.declaration === undefined ? {} : { from: tree.declarations[element.declaration]!.module })
   };
 }
 
@@ -138,7 +141,8 @@ export function unsetPlace(index: TreeIndex, elementAt: number, property: Source
     property: { element: element.key, name: property.name },
     adding: true,
     ...(property.default === undefined ? {} : { default: property.default }),
-    type: property.type
+    type: property.type,
+    ...(element.declaration === undefined ? {} : { from: tree.declarations[element.declaration]!.module })
   };
 }
 

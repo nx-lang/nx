@@ -5878,7 +5878,7 @@ export class NxViewerElement extends ElementBase {
     // At a union with an implicit case, a plain value can only fill that case's field, so the preview
     // says which editor it takes. None can where the field's own type is such a union, and a case of the
     // field's type can't either: its bare name would be a case of the union.
-    const field = implicitType(index, place.type);
+    const field = implicitType(index, place.type, place.from);
     if (preview.kind !== "case" && field !== undefined && implicitType(index, field.type, field.from) !== undefined) {
       return undefined;
     }

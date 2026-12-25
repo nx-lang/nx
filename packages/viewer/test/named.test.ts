@@ -671,7 +671,7 @@ describe("named values in graphics", () => {
         "export component <Box gap: Gap padding: Insets /> = { <div /> }",
         ""
       ].join("\n");
-      const source = 'import "./types.nx" as t\ntype Gap = float64\ntype Step = string\nlet box() = <t.Box gap={t.two} padding={t.two} />\n';
+      const source = 'import "./types.nx" as t\ntype Gap = float64\ntype Step = string\ntype Insets = float64\nlet box() = <t.Box gap={t.two} padding={t.two} />\n';
       const element = show(
         await treeOf(
           [
@@ -683,7 +683,7 @@ describe("named values in graphics", () => {
       );
       assert.ok(replaceItem(element, "box.body.gap"), "a Gap takes the number");
       press(popover(element), "Escape");
-      assert.equal(replaceItem(element, "box.body.padding"), undefined, "Insets doesn't, though the document has another Gap");
+      assert.equal(replaceItem(element, "box.body.padding"), undefined, "Insets doesn't, though the document has another Gap and Insets");
     });
 
     it("offers a place inside an untyped let what its own type takes", async () => {

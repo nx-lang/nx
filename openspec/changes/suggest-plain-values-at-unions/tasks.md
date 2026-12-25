@@ -16,4 +16,4 @@
 - [x] 3.1 Update the tokens tutorial, the viewer README, `specs/future.md` and the visual test cases.
 - [x] 3.2 The named-values browser check covers a plain paint.
 - [x] 3.3 Language service, viewer, wasm and playground tests, format, clippy.
-- [ ] 3.4 Independent review, its findings fixed and verified.
+- [x] 3.4 Independent review, its findings fixed and verified.
