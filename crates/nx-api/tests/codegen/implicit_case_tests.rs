@@ -52,10 +52,6 @@ fn assert_same_root(short: &str, long: &str) {
     );
 }
 
-fn errors(main: &str) -> Vec<String> {
-    same_program::errors(LIBRARY, main)
-}
-
 #[test]
 fn a_plain_value_is_the_case_it_stands_for() {
     for (short, long) in [

@@ -1,0 +1,767 @@
+{
+  "main.nx::chosen#large": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 23
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4069000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::chosen#narrow": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 67,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 23
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4049000000000000"
+        }
+      },
+      "record": "Length.percent"
+    }
+  },
+  "main.nx::chosen#small": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 23
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "ui.nx",
+          "name": "wide"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4084000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::computed#of10": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 142,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 12
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "padding": {
+          "fields": {
+            "value": {
+              "fields": {
+                "value": {
+                  "float": "4010000000000000"
+                }
+              },
+              "record": "Length.px"
+            }
+          },
+          "record": "Insets.all"
+        },
+        "width": {
+          "fields": {
+            "value": {
+              "float": "402e000000000000"
+            }
+          },
+          "record": "Length.px"
+        }
+      },
+      "record": "Box"
+    }
+  },
+  "main.nx::defaults": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 142,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 2
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "padding": {
+          "fields": {
+            "value": {
+              "fields": {
+                "value": {
+                  "float": "4010000000000000"
+                }
+              },
+              "record": "Length.px"
+            }
+          },
+          "record": "Insets.all"
+        },
+        "width": {
+          "fields": {
+            "value": {
+              "float": "4054000000000000"
+            }
+          },
+          "record": "Length.px"
+        }
+      },
+      "record": "Box"
+    }
+  },
+  "main.nx::fallback#empty": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 65
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "ui.nx",
+          "name": "wide"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4084000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::fallback#given": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 65
+        },
+        {
+          "iteration": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fallback"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4014000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::listed#negative": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::listed#of12": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 116,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 32
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "columns": {
+          "list": [
+            {
+              "fields": {
+                "value": {
+                  "float": "4054000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "3ff0000000000000"
+                }
+              },
+              "record": "Track.fr"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "4028000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            }
+          ]
+        }
+      },
+      "record": "Grid"
+    }
+  },
+  "main.nx::mixed#two": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 116,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 47
+        },
+        {
+          "iteration": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "mixed"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "columns": {
+          "list": [
+            {
+              "fields": {
+                "value": {
+                  "float": "3ff0000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "3ff0000000000000"
+                }
+              },
+              "record": "Track.fr"
+            }
+          ]
+        }
+      },
+      "record": "Grid"
+    }
+  },
+  "main.nx::optional#empty": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 59
+        }
+      ]
+    },
+    "value": {
+      "empty": true
+    }
+  },
+  "main.nx::optional#given": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 59
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4014000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::provided": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 73,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 78
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 82
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "read"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.gap"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "value": {
+              "float": "4028000000000000"
+            }
+          },
+          "record": "Length.px"
+        },
+        {
+          "fields": {
+            "value": {
+              "float": "4034000000000000"
+            }
+          },
+          "record": "Length.px"
+        }
+      ]
+    }
+  },
+  "main.nx::read": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 74
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.gap"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4028000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::repeated#three": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 98,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 55
+        },
+        {
+          "iteration": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "repeated"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "columns": {
+          "list": [
+            {
+              "fields": {
+                "value": {
+                  "float": "4024000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "4034000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "403e000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            }
+          ]
+        }
+      },
+      "record": "Grid"
+    }
+  },
+  "main.nx::root": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 83
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "ui.nx",
+          "name": "wide"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4084000000000000"
+        }
+      },
+      "record": "Length.px"
+    }
+  },
+  "main.nx::several#negative": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::several#three": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 98,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 38
+        },
+        {
+          "iteration": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "several"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "columns": {
+          "list": [
+            {
+              "fields": {
+                "value": {
+                  "float": "3ff0000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            },
+            {
+              "fields": {
+                "value": {
+                  "float": "4008000000000000"
+                }
+              },
+              "record": "Track.fixed"
+            }
+          ]
+        }
+      },
+      "record": "Grid"
+    }
+  },
+  "main.nx::twice#one": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 131,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 73
+        },
+        {
+          "iteration": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "twice"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "assignees": {
+          "list": [
+            {
+              "fields": {
+                "role": {
+                  "string": "owner"
+                },
+                "who": {
+                  "fields": {
+                    "id": {
+                      "string": "a"
+                    }
+                  },
+                  "record": "Person"
+                }
+              },
+              "record": "Assignee.person"
+            },
+            {
+              "fields": {
+                "role": {
+                  "string": "owner"
+                },
+                "who": {
+                  "fields": {
+                    "id": {
+                      "string": "a"
+                    }
+                  },
+                  "record": "Person"
+                }
+              },
+              "record": "Assignee.person"
+            }
+          ]
+        }
+      },
+      "record": "Task"
+    }
+  },
+  "main.nx::written": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 142,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 7
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "ui.nx",
+          "name": "wide"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "padding": {
+          "fields": {
+            "value": {
+              "fields": {
+                "value": {
+                  "float": "4084000000000000"
+                }
+              },
+              "record": "Length.px"
+            }
+          },
+          "record": "Insets.all"
+        },
+        "width": {
+          "fields": {
+            "value": {
+              "float": "405e000000000000"
+            }
+          },
+          "record": "Length.px"
+        }
+      },
+      "record": "Box"
+    }
+  }
+}

@@ -455,10 +455,9 @@ A value outside the interval fails evaluation with `nx-ir-constraint`, and a val
 fails with `nx-ir-boundary-constraint`, naming the argument. `NaN` fails every constraint. The author
 writes nothing for these checks, and a value checked once is not checked again where it is passed on.
 A [match arm](/reference/syntax/if/#numeric-patterns) narrows its scrutinee to its pattern, so a value
-matched there needs no check. A record or union-case field's default is typed without the other
-fields' types, so a default whose type depends on another field, such as
-`inset: int where >= 0 = {width - 1}`, is checked when it runs even when that field's own type would
-already satisfy the constraint.
+matched there needs no check. A field's default may read the fields before it, by their declared
+types: `inset: int where >= 0 = {width - 1}` is checked when it runs, and `{width}` needs no check
+where `width` is `int where >= 0` too.
 
 The tree-walking interpreter reports every compile-time diagnostic but does not check values when
 the program runs; the IR runtimes do.

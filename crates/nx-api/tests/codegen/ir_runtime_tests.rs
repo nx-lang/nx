@@ -1076,7 +1076,7 @@ fn a_failure_a_default_raises_names_no_argument() {
         ),
         division
     );
-    // The checker accepts this default because it reads another field (`specs/future.md`).
+    // The checker does not know the type of an unannotated value declared further down.
     assert_eq!(
         by_name(
             &program,
