@@ -304,7 +304,7 @@
 
 ## New Findings Discovered During 2026-12-25 10:46 Verification
 
-### 🟡 Fixed - RF22 A default can no longer read a field named `env`
+### 🟢 Verified - RF22 A default can no longer read a field named `env`
 - **Severity:** Low
 - **Confidence:** High (run on HEAD and on a build of `e2ea02ba`)
 - **Evidence:** A field may be named `env` (`with_stays_a_field_name` asserts it), and until this change a later default could read it by its name. The walk over defaults reaches `ast::Expr::Ident` named `env` before it looks the name up (`crates/nx-hir/src/scope.rs`, the arm `ast::Expr::Ident(name) if name.as_str() == "env"`), and reports it. That rule was written for function and component bodies, where nothing can be named `env`.
@@ -316,6 +316,7 @@
 - **Recommendation:** In that arm, report only when the name does not resolve below the module scope, and add the read to `with_stays_a_field_name`. Or keep the error, since `env.x` beside such a field already means the environment, and then list it in the proposal's "What Changes" and the PR description, and say so in the message. Either is small; nobody is likely to have such a default, so it need not hold the merge if it is listed.
 - **Introduced by:** the fix of RF14 (commit 115f3612), which made the walk cover record and union-case defaults.
 - **Fix applied (2026-12-25):** The walk reports `env` as reserved only where no field of that name is in scope, as it looks up any other name. `with_stays_a_field_name` reads fields named `with` and `env` in later defaults.
+- **Verification (2026-12-25 10:50):** The arm in `crates/nx-hir/src/scope.rs` now reports only when `resolves_below_root` finds no binding of the name under the module scope, and only a field can be one, since every other binding named `env` is refused where it is declared. The finding's three programs print `<O b="e" env="e" />`, `<U.on b=3 env=2 />` and `<D b=3 env=2 />` again; the read also works inside an operator, parentheses and an `if`, and takes the value given at the use (`<O env="z" />`). Still reported, with the messages as before: `env` alone in a function body, a component body and a state default, in a default of a record with no such field, in a default written above the field, and in a record beside another record that has the field; a component prop, a parameter and a loop variable named `env`; `env with` outside `provide`, in a function and in a default beside such a field. `env.x` in a default beside the field reads the environment in a record, a union case and an inheriting record, with `{env}` next to it reading the field, and `env.zzz` is `No environment value named 'zzz'`. `with_expressions` passes (13 tests). `scripts/check-graphics-preview.py` still fails on a fixture that differs: `main.nx` and `image.png` assert at once as before, and a manifest that differs is recorded in `changed` and fails at `assert not changed` after the loop, with the differences of both fixtures printed first (read from the diff; Skia can't run here).
 
 ### Summary of the verification (2026-12-25 10:46)
 - Verified: RF16, RF20, RF21.
