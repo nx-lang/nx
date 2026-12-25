@@ -1,6 +1,6 @@
 module @nx/design/palette.nx fingerprint 12365593852589900184
-links @nx/color/color.nx version "346e014081a62e17" fingerprint 16291222639973348538
-links @nx/color/operations.nx version "346e014081a62e17" fingerprint 7353843330997707954
+links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
+links @nx/color/operations.nx version "bc68e154ee3da773" fingerprint 5201228338124772905
 requires update-records-v1 property-unions-v1
 entrypoints functions [] components []
 

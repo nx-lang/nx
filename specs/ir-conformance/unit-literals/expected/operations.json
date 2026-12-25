@@ -1,0 +1,16 @@
+{
+  "counts": {
+    "main.nx::chosen#narrow": 23,
+    "main.nx::chosen#wide": 23,
+    "main.nx::clip": 22,
+    "main.nx::defaults": 15,
+    "main.nx::grid": 28,
+    "main.nx::half#of500": 6,
+    "main.nx::long#equal": 6,
+    "main.nx::long#longer": 6,
+    "main.nx::repeated#three": 39,
+    "main.nx::root": 6,
+    "main.nx::sum#of500": 8,
+    "main.nx::written": 15
+  }
+}

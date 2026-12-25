@@ -1,0 +1,240 @@
+{
+  "main.nx::chosen#narrow": {
+    "source": "unit-literals/main.nx::chosen#narrow",
+    "values": [
+      {
+        "fields": {
+          "delay": {
+            "float": "4069000000000000"
+          },
+          "opacity": {
+            "float": "3fe99999a0000000"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "4028000000000000"
+              }
+            },
+            "record": "Length.px"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::chosen#wide": {
+    "source": "unit-literals/main.nx::chosen#wide",
+    "values": [
+      {
+        "fields": {
+          "delay": {
+            "float": "4069000000000000"
+          },
+          "opacity": {
+            "float": "3fe99999a0000000"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "4059000000000000"
+              }
+            },
+            "record": "Length.percent"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::clip": {
+    "source": "unit-literals/main.nx::clip",
+    "values": [
+      {
+        "fields": {
+          "span": {
+            "open": {
+              "$type": {
+                "string": "Range"
+              },
+              "end": {
+                "int": "1500"
+              },
+              "endInclusive": {
+                "bool": true
+              },
+              "start": {
+                "int": "0"
+              }
+            }
+          }
+        },
+        "record": "Clip"
+      }
+    ]
+  },
+  "main.nx::defaults": {
+    "source": "unit-literals/main.nx::defaults",
+    "values": [
+      {
+        "fields": {
+          "delay": {
+            "float": "4069000000000000"
+          },
+          "opacity": {
+            "float": "3fe99999a0000000"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "4059000000000000"
+              }
+            },
+            "record": "Length.percent"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::grid": {
+    "source": "unit-literals/main.nx::grid",
+    "values": [
+      {
+        "fields": {
+          "columns": {
+            "list": [
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              },
+              {
+                "fields": {
+                  "pixels": {
+                    "int": "24"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              }
+            ]
+          }
+        },
+        "record": "Grid"
+      }
+    ]
+  },
+  "main.nx::half#of500": {
+    "source": "unit-literals/main.nx::half#of500",
+    "values": [
+      {
+        "int": "250"
+      }
+    ]
+  },
+  "main.nx::long#equal": {
+    "source": "unit-literals/main.nx::long#equal",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::long#longer": {
+    "source": "unit-literals/main.nx::long#longer",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::repeated#three": {
+    "source": "unit-literals/main.nx::repeated#three",
+    "values": [
+      {
+        "fields": {
+          "columns": {
+            "list": [
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              }
+            ]
+          }
+        },
+        "record": "Grid"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "unit-literals/main.nx::root",
+    "values": [
+      {
+        "int": "3000"
+      }
+    ]
+  },
+  "main.nx::sum#of500": {
+    "source": "unit-literals/main.nx::sum#of500",
+    "values": [
+      {
+        "int": "1550"
+      }
+    ]
+  },
+  "main.nx::written": {
+    "source": "unit-literals/main.nx::written",
+    "values": [
+      {
+        "fields": {
+          "delay": {
+            "float": "406f400000000000"
+          },
+          "opacity": {
+            "float": "3fd54fdf40000000"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "4062000000000000"
+              }
+            },
+            "record": "Length.px"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  }
+}

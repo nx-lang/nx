@@ -4,15 +4,24 @@
 
 import "./color.nx"
 
+/// An sRGB channel in [0, 255], where 100% is 255.
+type ByteChannel = float64 units { %=2.55 }
+
+/// An angle around the hue circle, in degrees; any number of turns either way.
+type HueAngle = float64 units { deg  turn=360 }
+
+/// An Oklch chroma or an Oklab `a` or `b` coordinate. As in CSS, 100% is 0.4.
+type OklabAmount = float64 units { %=0.004 }
+
 // ------------------------------------------------------------------------------------------------
 // Constructors
 // ------------------------------------------------------------------------------------------------
 
 /// Constructs `Color.srgb` from channels in [0, 255], with opaque alpha.
-export external rgb(r: float64, g: float64, b: float64): Color
+export external rgb(r: ByteChannel, g: ByteChannel, b: ByteChannel): Color
 
 /// Constructs `Color.srgb` from channels in [0, 255] and alpha in [0, 1].
-export external rgba(r: float64, g: float64, b: float64, a: float64): Color
+export external rgba(r: ByteChannel, g: ByteChannel, b: ByteChannel, a: float64): Color
 
 /// Constructs `Color.srgb` from encoded channels and alpha in [0, 1].
 export external srgb(r: float64, g: float64, b: float64, alpha: float64 = 1): Color
@@ -21,26 +30,26 @@ export external srgb(r: float64, g: float64, b: float64, alpha: float64 = 1): Co
 export external linearRgb(r: float64, g: float64, b: float64, alpha: float64 = 1): Color
 
 /// Constructs `Color.srgb` from hue in degrees and saturation, lightness, and alpha in [0, 1].
-export external hsl(h: float64, s: float64, l: float64, alpha: float64 = 1): Color
+export external hsl(h: HueAngle, s: float64, l: float64, alpha: float64 = 1): Color
 
 /// Constructs `Color.srgb` from hue in degrees and saturation, value, and alpha in [0, 1].
-export external hsv(h: float64, s: float64, v: float64, alpha: float64 = 1): Color
+export external hsv(h: HueAngle, s: float64, v: float64, alpha: float64 = 1): Color
 
 /// Constructs `Color.srgb` from hue in degrees and whiteness, blackness, and alpha in [0, 1].
 /// Normalizes whiteness and blackness when their sum exceeds 1.
-export external hwb(h: float64, w: float64, b: float64, alpha: float64 = 1): Color
+export external hwb(h: HueAngle, w: float64, b: float64, alpha: float64 = 1): Color
 
 /// Constructs `Color.displayP3` from encoded channels and alpha in [0, 1].
 export external displayP3(r: float64, g: float64, b: float64, alpha: float64 = 1): Color
 
 /// Constructs `Color.oklab` from lightness in [0, 1], finite opponent channels, and alpha in [0, 1].
 /// Keeps the color as given, even outside every screen's gamut.
-export external oklab(l: float64, a: float64, b: float64, alpha: float64 = 1): Color
+export external oklab(l: float64, a: OklabAmount, b: OklabAmount, alpha: float64 = 1): Color
 
 /// Constructs `Color.oklch` from lightness in [0, 1], nonnegative chroma, hue in degrees, and alpha
 /// in [0, 1]. Wraps the hue into [0, 360) and keeps the color as given, even outside every screen's
 /// gamut.
-export external oklch(l: float64, c: float64, h: float64, alpha: float64 = 1): Color
+export external oklch(l: float64, c: OklabAmount, h: HueAngle, alpha: float64 = 1): Color
 
 /// Parses supported standalone CSS color text; fails with color-invalid-text on invalid input.
 export external parse(text: string): Color
@@ -123,7 +132,7 @@ export external saturate(value: Color, amount: float64): Color
 export external desaturate(value: Color, amount: float64): Color
 
 /// Rotates Oklch hue by degrees, wrapping modulo 360.
-export external rotateHue(value: Color, degrees: float64): Color
+export external rotateHue(value: Color, degrees: HueAngle): Color
 
 /// Rotates Oklch hue by 180 degrees.
 export external complement(value: Color): Color

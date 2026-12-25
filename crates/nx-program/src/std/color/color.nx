@@ -1,7 +1,13 @@
 // Unstable renderer-independent color standard library.
 
 /// A hue in degrees, in [0, 360).
-export type Hue = float32 where >= 0.0 && < 360.0
+export type Hue = float32 where >= 0.0 && < 360.0 units { deg  turn=360 }
+
+/// An Oklch chroma. As in CSS, 100% is 0.4.
+type Chroma = float32 where >= 0.0 units { %=0.004 }
+
+/// An Oklab `a` or `b` coordinate. As in CSS, 100% is 0.4.
+type OklabAxis = float32 units { %=0.004 }
 
 /// A color, in the color space it was written in. Alpha is non-premultiplied in every space.
 ///
@@ -25,14 +31,14 @@ export type Color =
   /// Oklab: perceptual lightness and two opponent axes; can describe colors no screen shows.
   | oklab {
       l: float32 where in 0.0..=1.0          /// Lightness: 0 is black and 1 is white.
-      a: float32                             /// Green (negative) to red (positive).
-      b: float32                             /// Blue (negative) to yellow (positive).
+      a: OklabAxis                           /// Green (negative) to red (positive).
+      b: OklabAxis                           /// Blue (negative) to yellow (positive).
       alpha: float32 where in 0.0..=1.0 = 1  /// 0 is transparent and 1 is opaque.
     }
   /// Oklch: Oklab as lightness, chroma and hue; can describe colors no screen shows.
   | oklch {
       l: float32 where in 0.0..=1.0          /// Lightness: 0 is black and 1 is white.
-      c: float32 where >= 0.0                /// Chroma: 0 is gray.
+      c: Chroma                              /// Chroma: 0 is gray.
       h: Hue                                 /// Hue in degrees.
       alpha: float32 where in 0.0..=1.0 = 1  /// 0 is transparent and 1 is opaque.
     }

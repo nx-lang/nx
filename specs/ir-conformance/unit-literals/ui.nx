@@ -1,0 +1,21 @@
+export type Length =
+  | auto
+  | px { value: float64 } units { px  in=96 }
+  | percent { value: float64 } units { % }
+
+/// Not exported, so a module that writes `1fr` cannot name the case it means.
+type Track =
+  | fr { value: float64 where > 0.0 } units { fr }
+  | fixed { pixels: int32 } units { px }
+
+export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
+
+export type Box = {
+  width: Length = 100%
+  delay: Duration = 0.2s
+  opacity: float32 where in 0.0..=1.0 = 80%
+}
+
+export type Grid = { columns: Track+ }
+
+export let wait: Duration = 1.5s

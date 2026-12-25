@@ -289,6 +289,9 @@ its own, `occurrence-patterns`. `constraints` holds value constraints' checks th
 inclusive and exclusive ends, `NaN`, a host value outside its interval, nested fields, sequences and
 interval patterns, with their operation counts; its interval match arms keep it out of generated
 JavaScript, whose checks the emitter's own tests cover.
+`unit-literals` writes numbers with units: cases of a union, one of which its module cannot name,
+scaled and `float32` numbers, a range, defaults, branches, a loop and operators. No image holds a
+suffix, so what it pins is that every reader sees the plain numbers and cases.
 
 The size budget lives here too: every image emitted without its debug and templates sections is at
 most six times the UTF-8 length of its module's compiler input: source plus canonical typed runtime-function descriptors when present. Math counts its descriptors alongside its source constants; it is not exempt from the size budget. The templates section, which describes the node table's

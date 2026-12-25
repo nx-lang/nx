@@ -1,0 +1,39 @@
+{
+  "main.nx::chosen#narrow": [
+    {"path": "", "module": "main.nx", "start": 660, "end": 706},
+    {"path": "/width", "module": "main.nx", "start": 696, "end": 700}
+  ],
+  "main.nx::chosen#wide": [
+    {"path": "", "module": "main.nx", "start": 660, "end": 706},
+    {"path": "/width", "module": "main.nx", "start": 682, "end": 686}
+  ],
+  "main.nx::clip": [
+    {"path": "", "module": "main.nx", "start": 954, "end": 979},
+    {"path": "/span", "module": "main.nx", "start": 966, "end": 975}
+  ],
+  "main.nx::defaults": [
+    {"path": "", "module": "main.nx", "start": 225, "end": 232},
+    {"path": "/width", "module": "ui.nx", "start": 419, "end": 423}
+  ],
+  "main.nx::grid": [
+    {"path": "", "module": "main.nx", "start": 444, "end": 477},
+    {"path": "/columns/0", "module": "main.nx", "start": 459, "end": 462},
+    {"path": "/columns/1", "module": "main.nx", "start": 463, "end": 467},
+    {"path": "/columns/2", "module": "main.nx", "start": 468, "end": 473}
+  ],
+  "main.nx::half#of500": [],
+  "main.nx::long#equal": [],
+  "main.nx::long#longer": [],
+  "main.nx::repeated#three": [
+    {"path": "", "module": "main.nx", "start": 516, "end": 560},
+    {"path": "/columns/0", "module": "main.nx", "start": 551, "end": 554},
+    {"path": "/columns/1", "module": "main.nx", "start": 551, "end": 554},
+    {"path": "/columns/2", "module": "main.nx", "start": 551, "end": 554}
+  ],
+  "main.nx::root": [],
+  "main.nx::sum#of500": [],
+  "main.nx::written": [
+    {"path": "", "module": "main.nx", "start": 307, "end": 352},
+    {"path": "/width", "module": "main.nx", "start": 318, "end": 323}
+  ]
+}

@@ -21,3 +21,5 @@ mod math_tests;
 mod support;
 #[path = "codegen/tests.rs"]
 mod tests;
+#[path = "codegen/unit_literal_tests.rs"]
+mod unit_literal_tests;

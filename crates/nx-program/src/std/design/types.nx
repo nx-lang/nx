@@ -1,7 +1,8 @@
 // @nx/design, unstable: declarations may change incompatibly in any NX release.
 //
 // Token value types: the DTCG 2025.10 type list as NX type aliases. Each alias is transparent to
-// type checking, so `padding=12` stays valid; the names let tools tell spacing from radius.
+// type checking, so `padding=12` stays valid; the names let tools tell spacing from radius. A type
+// that measures something lists its units: `padding=12px`, `duration=1.5s`.
 
 import "@nx/color" as colors
 
@@ -9,16 +10,16 @@ import "@nx/color" as colors
 export type Color = colors.Color
 
 /// Gaps, padding and margins, in layout units.
-export type Spacing = float64 where finite && >= 0.0
+export type Spacing = float64 where finite && >= 0.0 units { px }
 
 /// Corner radii, in layout units.
-export type Radius = float64 where finite && >= 0.0
+export type Radius = float64 where finite && >= 0.0 units { px }
 
 /// Border and stroke widths, in layout units.
-export type BorderWidth = float64 where finite && >= 0.0
+export type BorderWidth = float64 where finite && >= 0.0 units { px }
 
 /// Font sizes, in layout units.
-export type FontSize = float64 where finite && > 0.0
+export type FontSize = float64 where finite && > 0.0 units { px }
 
 /// A line height, as a multiple of the font size.
 export type LineHeight = float64 where finite && > 0.0
@@ -33,7 +34,7 @@ export type FontFamily = string
 export type Opacity = float64 where in 0.0..=1.0
 
 /// A length of time, in milliseconds.
-export type Duration = float64 where finite && >= 0.0
+export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
 
 /// A cubic Bézier timing curve from (0, 0) to (1, 1), as in CSS `cubic-bezier()`.
 export type Easing = {
