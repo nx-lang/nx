@@ -562,6 +562,12 @@ impl Previewer<'_> {
                         (None, None) => return None,
                     }
                 }
+                // A plain value read as a union's implicit case previews as it is written.
+                Expr::ResolvedUnionCase { properties, .. }
+                    if lowered.is_implied(id) && properties.len() == 1 =>
+                {
+                    (module.clone(), properties[0].value)
+                }
                 _ => return Some((module, id)),
             };
             module = next.0;

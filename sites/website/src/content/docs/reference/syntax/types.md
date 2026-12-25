@@ -455,10 +455,9 @@ A value outside the interval fails evaluation with `nx-ir-constraint`, and a val
 fails with `nx-ir-boundary-constraint`, naming the argument. `NaN` fails every constraint. The author
 writes nothing for these checks, and a value checked once is not checked again where it is passed on.
 A [match arm](/reference/syntax/if/#numeric-patterns) narrows its scrutinee to its pattern, so a value
-matched there needs no check. A record or union-case field's default is typed without the other
-fields' types, so a default whose type depends on another field, such as
-`inset: int where >= 0 = {width - 1}`, is checked when it runs even when that field's own type would
-already satisfy the constraint.
+matched there needs no check. A field's default may read the fields before it, by their declared
+types: `inset: int where >= 0 = {width - 1}` is checked when it runs, and `{width}` needs no check
+where `width` is `int where >= 0` too.
 
 The tree-walking interpreter reports every compile-time diagnostic but does not check values when
 the program runs; the IR runtimes do.
@@ -517,7 +516,7 @@ let fill = <Box width=auto />
 ```
 
 A case without the clause takes no suffix, whatever its name, and two cases of a union cannot list
-the same unit.
+the same unit. To let a plain `width=120` be a case too, mark one [implicit](#implicit-cases).
 
 ### Percentages
 At a floating-point type with no `units`, `n%` is `n / 100`, so an opacity reads as people write it.
@@ -721,6 +720,38 @@ Unions are closed: cases can only be declared in the union's own case list, and 
 cannot extend a union to add cases. The names in a case list are always new cases, never existing
 types: `type Result = Success | Failure` declares a union with the cases `Result.Success` and
 `Result.Failure`, even where records named `Success` and `Failure` are in scope.
+
+### Implicit cases
+Mark one case `implicit`, and a plain value written where the union is expected becomes that case:
+
+```nx
+type Length =
+  | auto
+  | implicit px { value: float64 } units { px  in=96 }
+  | percent { value: float64 } units { % }
+
+type Box = { width: Length }
+
+let fixed = <Box width=120 />                                // <Length.px value=120 />
+let double(size: float64) = <Box width={size * 2} />         // <Length.px value={size * 2} />
+let half = <Box width=50% />                                 // <Length.percent value=50 />
+let fill = <Box width=auto />                                // Length.auto
+```
+
+This is like the way Swift wraps a plain `5` in `.some` for an `Int?`, or Rust's `#[from]` does for an
+error type. A C# union takes a value of any case's type. In NX the union marks the one case, so adding
+another never changes what a plain value means.
+
+- The case must have exactly one required field, of any type. Other fields need a default or a `?`.
+- A value that is already a `Length` stays as it is, also in one branch of an `if`, as in
+  `width={if wide { 50% } else { size }}`.
+- In a list, each item is read on its own: `columns={80 1fr size}`.
+- Only one step is taken. If `Insets` has `| implicit all { value: Length }`, then `padding=20px` works,
+  because the suffix makes a `Length`, but `padding=20` is an error.
+- A value of unknown type is an error, so annotate values you export, and give a function a result type
+  if it is exported or used above its declaration: `export let size: float64 = 12`.
+- It works where a value is given to the union, not beside an operator: compare with a suffix, as in
+  `width == 120px`.
 
 ## Nested records
 

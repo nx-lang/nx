@@ -292,6 +292,9 @@ JavaScript, whose checks the emitter's own tests cover.
 `unit-literals` writes numbers with units: cases of a union, one of which its module cannot name,
 scaled and `float32` numbers, a range, defaults, branches, a loop and operators. No image holds a
 suffix, so what it pins is that every reader sees the plain numbers and cases.
+`implicit-cases` writes plain values where a union with an implicit case is expected: literals,
+computed values, branches, items one by one and from a sequence, a value that may be empty,
+defaults and environment values. An image holds the case as if it had been written out.
 
 The size budget lives here too: every image emitted without its debug and templates sections is at
 most six times the UTF-8 length of its module's compiler input: source plus canonical typed runtime-function descriptors when present. Math counts its descriptors alongside its source constants; it is not exempt from the size budget. The templates section, which describes the node table's

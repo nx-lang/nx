@@ -600,6 +600,25 @@ let root() = <Box />
     assert_eq!(preview("wide"), None);
 }
 
+/// A plain value read as a union's implicit case previews as the author wrote it.
+#[test]
+fn implicit_case_previews() {
+    let tree = tree(
+        "import { Paint, Rectangle } from \"@nx/graphics\"\n\
+         let accent: Paint = #e11d48\nlet same: Paint = {accent}\n\
+         let root() = <Rectangle width=1 height=1 fill=#f00 />",
+    );
+    let paint = key_of(&tree, "Rectangle", "fill").expect("a key");
+    for name in ["accent", "same"] {
+        let preview = suggestion(&tree, &paint, name).preview.as_ref();
+        assert_eq!(
+            preview.map(|preview| (preview.kind, preview.value.as_str())),
+            Some((SourcePreviewKind::Color, "#e11d48ff")),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn string_boolean_and_case_previews() {
     let tree = tree(

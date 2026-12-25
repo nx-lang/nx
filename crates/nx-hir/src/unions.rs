@@ -181,6 +181,7 @@ pub fn complete_property_unions(module: &mut PreparedModule) {
                 .iter()
                 .map(|field| UnionCaseDef {
                     name: field.name.clone(),
+                    implicit: None,
                     fields: Vec::new(),
                     units: None,
                     doc: field.doc.clone(),

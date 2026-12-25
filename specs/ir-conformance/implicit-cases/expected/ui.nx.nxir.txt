@@ -1,0 +1,55 @@
+module ui.nx fingerprint 5446097744578938635
+requires constraints-v1 record-keys-v1
+entrypoints functions [] components []
+
+union Length @1:1-4:43
+  case auto constant
+  case px
+    value: float64 required
+  case percent
+    value: float64 required
+
+union Insets @6:1-6:61
+  case all
+    value: Length required
+  case none constant
+
+union Track @9:1-11:51
+  case fixed
+    value: float64 where >= 0.0 required
+  case fr
+    value: float64 where > 0.0 required
+
+record Person key [0] @13:1-16:2
+  id: string required
+
+union Assignee @17:1-17:90
+  case person
+    who: Person required
+    role: string = "owner"
+  case nobody constant
+
+record Box @19:1-22:2
+  width: Length = <Length.px value=80.0 />
+  padding: Insets = <Insets.all value=<Length.px value=4.0 /> />
+
+record Grid @23:1-23:39
+  columns: Track+ required
+
+record Task @24:1-24:45
+  assignees: Assignee*
+
+value wide: Length @26:1-26:30 =
+  <Length.px value=640.0 />
+
+templates
+  template @2 in Box
+    <Length.px> @2
+      value=80.0
+  template @5 in Box
+    <Insets.all> @5
+      value=<Length.px> @4
+        value=4.0
+  template @7 in wide
+    <Length.px> @7
+      value=640.0

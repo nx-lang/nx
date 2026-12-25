@@ -156,7 +156,7 @@ let layout = <Layout opacity=0.9 layer=0.5 columns=4 />
 // each with its own range. Click the motion's +1 for hold, whose default is 1.5s.
 type Time = float64 where >= 0.0 units { ms  s=1000 }
 type Extent =
-  | px { value: float64 where >= 0.0 } units { px  in=96 }
+  | implicit px { value: float64 where in 0.0..=1000.0 } units { px  in=96 }
   | percent { value: float64 where in 0.0..=100.0 } units { % }
   | auto
 type Motion = {
@@ -167,6 +167,18 @@ type Motion = {
 }
 visualizer Motion = <ElementVisualizer><PropertyVisualizer property=delay step=100 /></ElementVisualizer>
 let motion = <Motion fade=85% delay=1.5s width=50% />
+
+// Plain values at a union: width=120 is Extent.px through its implicit case, and edits as a number, up
+// to 1000; typing 50% or 2in there changes the unit. hide steps by 0.05s, and paint opens the color
+// picker. label edits as text, and height, which is auto, opens a list with auto alone. paint's case
+// written out, as in painted, reads as its color, with the tokens a color takes.
+type Hide = never | implicit after { delay: Time }
+type Fill = none | implicit color { color: design.Color }
+type Caption = none | implicit text { text: uitext }
+type Panel = { width: Extent  height: Extent  hide: Hide  paint: Fill  label: Caption }
+visualizer Time = <ValueVisualizer step=50 />
+let panel = <Panel width=120 height=auto hide=1.5s paint=#2563eb label="Details" />
+let painted = <Panel width=50% height=2in hide=never paint=<Fill.color color={env.color.accent} /> label=none />
 
 // Text content: each run edits as one line, and the space before {total} stays. Typing a < b is
 // refused, and the run over two lines does not edit.

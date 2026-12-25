@@ -972,6 +972,117 @@ pub fn apply_constraint_checks(
     created
 }
 
+/// A value that is read as the implicit case of the union expected where it is written.
+pub struct ImplicitCaseRewrite {
+    pub case: ContextualRewrite,
+    /// The case's field that holds the value.
+    pub field: Name,
+    /// Whether the value may be empty or several, so that each of its items becomes the case.
+    pub each: bool,
+    /// The check each item needs. A value that is exactly one was given its own by
+    /// [`apply_constraint_checks`].
+    pub item_check: Option<ConstraintCheckRewrite>,
+}
+
+/// What [`apply_implicit_cases`] made of one value.
+pub struct CreatedImplicitCase {
+    /// The value's own id, which now holds the case, or the loop that makes one of each item.
+    pub site: ExprId,
+    /// The id the value moved to.
+    pub value: ExprId,
+    /// The loop's body and the item it reads, innermost last, when the value is read item by item.
+    pub each: Option<CreatedImplicitLoop>,
+}
+
+/// The nodes of the loop that reads a value's items as cases.
+pub struct CreatedImplicitLoop {
+    pub case: ExprId,
+    /// The check around the item, when it needs one.
+    pub check: Option<ExprId>,
+    pub item: ExprId,
+}
+
+/// Wraps each value the checker read as a union's implicit case in that case, as if the author had
+/// written `<Length.px value={n} />` for `n`, or `for x in xs { <Length.px value={x} /> }` for a
+/// value `xs` that may be empty or several.
+///
+/// <para>Like [`apply_constraint_checks`], which runs first, it puts the case in the value's place
+/// and moves the value. Every node it makes has the value's span, since that is what the author
+/// wrote, and is marked as implied.</para>
+pub fn apply_implicit_cases(
+    module: &mut PreparedModule,
+    rewrites: impl IntoIterator<Item = (ExprId, ImplicitCaseRewrite)>,
+) -> Vec<CreatedImplicitCase> {
+    let mut rewrites: Vec<_> = rewrites.into_iter().collect();
+    rewrites.sort_by_key(|(id, _)| id.into_raw().into_u32());
+
+    let raw_module = module.raw_module_mut();
+    let mut created = Vec::new();
+    for (site, rewrite) in rewrites {
+        let span = raw_module.expr_span(site);
+        let value = raw_module.expr(site).clone();
+        let value = raw_module.alloc_expr(value);
+        raw_module.set_expr_span(value, span);
+
+        let ContextualRewrite {
+            union,
+            case,
+            module_identity,
+            definition_id,
+        } = rewrite.case;
+        let field = rewrite.field;
+        let case_of = |value: ExprId| ast::Expr::ResolvedUnionCase {
+            union,
+            case,
+            module_identity,
+            definition_id,
+            properties: vec![ast::RecordLiteralProperty {
+                name: field,
+                value,
+                span,
+            }],
+            span,
+        };
+
+        let (wrapped, each) = if rewrite.each {
+            let mut add = |expr: ast::Expr| {
+                let id = raw_module.alloc_expr(expr);
+                raw_module.set_expr_span(id, span);
+                raw_module.mark_implied(id);
+                id
+            };
+            // No author can write this name, so it hides nothing.
+            let name = Name::new("$value");
+            let item = add(ast::Expr::Ident(name.clone()));
+            let check = rewrite.item_check.map(|check| {
+                add(ast::Expr::ConstraintCheck {
+                    expr: item,
+                    base: check.base,
+                    interval: check.interval,
+                    site: check.site,
+                    span,
+                })
+            });
+            let case = add(case_of(check.unwrap_or(item)));
+            let each = ast::Expr::For {
+                item: name,
+                index: None,
+                iterable: value,
+                key: None,
+                body: case,
+                span,
+            };
+            (each, Some(CreatedImplicitLoop { case, check, item }))
+        } else {
+            (case_of(value), None)
+        };
+        *raw_module.expr_mut(site) = wrapped;
+        raw_module.mark_implied(site);
+        created.push(CreatedImplicitCase { site, value, each });
+    }
+    created
+}
+
 /// Wraps each branch of a join that type analysis found to widen in an [`ast::Expr::Widen`].
 ///
 /// <para>Runs on the same terms as [`apply_string_conversions`]. `widened` maps a branch of an

@@ -1018,16 +1018,6 @@ It left these for later:
 - **Signature help.** The language service offers no signature help yet (it is a reserved query).
   When it does, a constrained parameter is to read as hover spells it, `amount: float32 where in
   0.0..=1.0`.
-- **Typing a default against its sibling fields.** A record or union-case default is typed with
-  its sibling fields as values of unknown type, so a constrained field's default whose type depends
-  on a sibling's type is checked when it runs, whatever that type is:
-  `{ a: int where >= 0  c: int where >= 0 = {a} }` checks `c` though `a` already satisfies it. (A
-  default whose type does not depend on a sibling, such as a call with a constrained return type, is
-  treated as anywhere else.) Typing a default with the fields' declared types would drop that check
-  and would also report a default that does not fit its field, such as
-  `{ n: int  label: string = {n} }`, at compile time rather than when it runs. That second effect
-  changes what programs compile (some runtime tests rely on such a default), so it is its own
-  change.
 - **Naming the alias in `constraint-violation`.** The message spells the site's resolved type, so
   `type Low = Ratio where <= 0.5` with `let l: Low = 0.75` names `float32 where in 0.0..=0.5`, not
   `Low`. Naming the alias the site was written with, beside the resolved interval, would point the
@@ -1585,60 +1575,6 @@ in an element call. That is harmless today, but if paren functions stay value he
 `content` in a paren signature would make the split between the styles clearer. This one is
 optional.
 
-## A record default that reads a later field passes the checker and fails at run time
-
-`type R = { b:int = { a + 1 } a:int }` type-checks, and `<R a=1 />` then fails at run time with
-"Undefined variable: a". A union case's fields behave the same (`type U = | c { b:int = { a + 1 }
-a:int }`). Every runtime builds a record's fields in declaration order, binding each field as it
-goes, so a default can only read the fields declared before it. The checker does not enforce that
-order for records.
-
-Component props and state, and function parameters, already enforce it. The undefined-identifier
-check (`crates/nx-hir/src/scope.rs`) defines them in order and checks each default before its own
-name is defined, so `component <C b:int = { a + 1 } a:int />` and `let f(a:int = { b }, b:int = 1)`
-report `Undefined identifier` at the default. The fix is to walk record and union-case fields the
-same way. An inherited field counts as declared before the record's own fields, as it is in the
-flattened order the runtimes use.
-
-## A record default of the wrong type passes the checker when it reads another field
-
-`type Req = { n:int label:string = { n } }` type-checks, and so does `label:string = { n + 1 }`.
-Building a `Req` then fails at run time: the interpreter reports "Type mismatch in record field
-'label': expected string, got int", and the IR runtimes report `nx-ir-boundary-type`, "Expected
-req.label to be a string." A default that reads no field is checked (`label:string = { 1 }` is
-"Default value for record property 'label' expects string, found int"), and so is a function
-parameter's default that reads an earlier parameter (`let f(n:int, label:string = { n })`). So
-the gap is a record field's default whose expression mentions another field. A union case's
-fields were not tried.
-
-It matters beyond the late error. The IR runtimes fill a record's defaults in while they check a
-host's argument that holds the record, so the failure carries a boundary code although the host's
-value fits. `@nx-lang/agent` reported that to the model as its own mistake
-(`add-agent-host-package`, review finding RF16) until
-`name-the-argument-in-boundary-diagnostics`: a failure a default raises now names no argument,
-and the package reports it as `evaluation-failed`. The program is wrong either way.
-
-Three tests compile `type Unfit = { n:int label:string = { n } }` (or `Req`) to show it: the
-argument tests of `runtime/typescript/test/emitted-ir.test.mjs` and of
-`crates/nx-api/tests/codegen/ir_runtime_tests.rs`, and one of `packages/agent/test/execute.test.ts`.
-They stop compiling when the checker rejects the default. Drop those assertions then. The
-runtimes do not depend on them: the `Stepper` cases of the same two test files and of the
-conformance program `argument-diagnostics` (`fieldDefault`, `parameterDefault`) have a default
-that fails with `nx-ir-arguments` by calling a function value the host supplied, which needs no
-gap, and they are what fail when a runtime stops telling a default's failure from an argument's.
-The package's test has no such replacement, since a tool's function cannot take a function from
-a model; its rule is held by `packages/agent/test/classify.test.ts`.
-
-The same review saw a second program of this kind fail differently and did not find out why: a
-field `total:int = { for i in 0..n { for j in 0..n { i * j } } n }` compiles and then fails in the
-TypeScript IR runtime with `nx-ir-number` on the multiplication. It was not run in the Rust
-runtime. Worth reproducing when this is picked up, since it may be a second gap.
-
-The fix is in the checker: type a record field's default with the earlier fields in scope, as a
-parameter's default is typed with the earlier parameters in scope, and report the same
-diagnostic. It belongs with "A record default that reads a later field passes the checker and
-fails at run time" above, which is the same walk over a record's fields.
-
 ## Generated JavaScript does not give a record default its sibling fields
 
 Code from `nxlang codegen --target javascript` fills a record or union-case field's
@@ -1647,10 +1583,9 @@ means at module level. `type Box = { a: int  c: int = {a} }` with a top-level `l
 `c = 5` for `<Box a=1 />`, where both IR runtimes give `1`; with no top-level
 `a`, building a `Box` throws "a is not defined". It happens with or without constraints. The IR
 runtimes bind each field as they build the record, and the checker types such a default with the
-record's fields as unknown (see "Typing a default against its sibling fields" above), so only the
-generated source code disagrees. The fix is to emit a record's defaults with the fields before
-each one in scope, in the flattened order the runtimes use, and to add a corpus case where a
-top-level value shares a field's name.
+record's fields, so only the generated source code disagrees. The fix is to emit a record's defaults
+with the fields before each one in scope, in the flattened order the runtimes use, and to add a corpus
+case where a top-level value shares a field's name.
 
 ## HIR type references carry no span and no error form
 
@@ -2580,9 +2515,6 @@ wide-gamut color, and the playground and Visual tools around them.
 `add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
 meaning to. Left for later:
 
-- **A plain value at a union** (Bret, 2026-12-24: wanted, as its own change). Let a union mark one case
-  as the one a plain value becomes, so `width=120`, `width={size * 2}`, `fill=#f00` and `padding=20`
-  work. PortableUI's canvas needs both `x=100` and `x=50%`.
 - **Bare names in lists.** `columns={auto 1fr 2fr}` needs `Track.auto` today, because a bare name
   inside braces is a variable.
 - Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
@@ -2590,6 +2522,23 @@ meaning to. Left for later:
 - Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).
 - A constrained type as a type argument, so that a range can be `<Range T=Duration/>`. Units alone are
   already accepted there.
+
+## Plain Values At A Union
+
+`add-implicit-union-cases` lets a union mark one case `implicit`, so that `width=120` and `fill=#f00`
+are read as it. Left for later:
+
+- **Suggestions in Visual.** A color token is a valid `fill`, but Visual suggests only values of the
+  declared type, `Paint`. Going from `auto` or `none` to a plain value is also left to Source.
+- **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
+- **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`. Text
+  has its own rules for joining runs and braces, so it needs its own look.
+- **Types of declarations further down.** An unannotated value or function has no type above its own
+  declaration, so `width={size}` there asks for an annotation, and so does a suffix beside it. Inferring
+  declarations in the order they need each other would lift both.
+- **Two steps**, such as `padding=20` through `Insets` and `Length`, if a real library needs it.
+- **Several implicit cases** whose field types can't overlap, such as a string and a list.
+- **Plain values in host data**, with the textual JSON forms above.
 
 ## Runtime Errors: A Log Hosts And Tools Can Show
 

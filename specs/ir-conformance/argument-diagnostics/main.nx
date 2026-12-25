@@ -31,7 +31,7 @@ let ratio(n:int): int = { 100 / n }
 // call the default makes then lacks `m`: `nx-ir-arguments`, the code of a missing argument. The
 // failure is the default's, so it names no argument, and nothing but where it was raised says so.
 let needsTwo(n:int, m:int): int = { n + m }
-type Stepper = { step: <function n:int />: int value:int = { step(1) } }
+type Stepper = { step: <function n:int />: int value:int = { <step n={1} /> } }
 // `fieldDefault` passes a `Stepper` whose `step` names `needsTwo` and that has no `value`: the
 // record fits, and its field default fails while the argument that holds it is checked.
 let stepperValue(s:Stepper): int = { s.value }

@@ -578,13 +578,15 @@ test("a wrong-typed argument beside a context that fits is the model's mistake",
 });
 
 test("a field default that does not fit its field is an evaluation failure, though its code is a boundary code", async () => {
-  // The checker accepts this default because it reads another field (`specs/future.md`). The
+  // The checker does not know the type of an unannotated value declared further down. The
   // runtime fills it in while it checks `req`, and the failure is not in what the model sent.
   const defaulted = compileProgram(`
-type Req = { n:int label:string = { n } }
+type Req = { n:int label:string = { later } }
 
 /// Reads the label of a request.
 let labelOf(req: Req): string = { req.label }
+let later = {five}
+let five = 5
 
 let root(): Agent = { <Agent name="support" tools={ <FunctionTool function={labelOf} /> }>Be brief.</Agent> }
 `);

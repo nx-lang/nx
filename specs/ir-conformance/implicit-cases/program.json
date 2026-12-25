@@ -1,0 +1,31 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx",
+    "ui.nx"
+  ],
+  "entrypoints": [
+    { "module": "main.nx", "function": "defaults" },
+    { "module": "main.nx", "function": "written" },
+    { "module": "main.nx", "function": "computed", "case": "of10", "arguments": [10] },
+    { "module": "main.nx", "function": "chosen", "case": "narrow", "arguments": [5, true] },
+    { "module": "main.nx", "function": "chosen", "case": "large", "arguments": [200, false] },
+    { "module": "main.nx", "function": "chosen", "case": "small", "arguments": [5, false] },
+    { "module": "main.nx", "function": "listed", "case": "of12", "arguments": [12] },
+    { "module": "main.nx", "function": "listed", "case": "negative", "arguments": [-1], "fails": true },
+    { "module": "main.nx", "function": "several", "case": "three", "arguments": [[1, 2, 3]] },
+    { "module": "main.nx", "function": "several", "case": "negative", "arguments": [[1, -2, 3]], "fails": true },
+    { "module": "main.nx", "function": "mixed", "case": "two", "arguments": [[1, 2]] },
+    { "module": "main.nx", "function": "repeated", "case": "three", "arguments": [[1, 2, 3]] },
+    { "module": "main.nx", "function": "optional", "case": "given", "arguments": [5] },
+    { "module": "main.nx", "function": "optional", "case": "empty", "arguments": [null] },
+    { "module": "main.nx", "function": "fallback", "case": "given", "arguments": [5] },
+    { "module": "main.nx", "function": "fallback", "case": "empty", "arguments": [null] },
+    { "module": "main.nx", "function": "twice", "case": "one", "arguments": [{ "$type": "Person", "id": "a" }] },
+    { "module": "main.nx", "function": "staffed" },
+    { "module": "main.nx", "function": "sized" },
+    { "module": "main.nx", "function": "read" },
+    { "module": "main.nx", "function": "provided" },
+    { "module": "main.nx", "function": "root" }
+  ]
+}

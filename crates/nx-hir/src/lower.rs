@@ -909,6 +909,7 @@ impl LoweringContext {
                 .iter()
                 .map(|field| UnionCaseDef {
                     name: field.name.clone(),
+                    implicit: None,
                     fields: Vec::new(),
                     units: None,
                     doc: field.doc.clone(),
@@ -2901,6 +2902,9 @@ impl LoweringContext {
 
         UnionCaseDef {
             name,
+            implicit: node
+                .child_by_field("implicit")
+                .map(|modifier| modifier.span()),
             fields,
             units: lower_units(node),
             doc: self.doc_for(node),

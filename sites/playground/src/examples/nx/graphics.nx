@@ -4,15 +4,15 @@ import "@nx/design"
 // Colors, widths and radii come from the design tokens in @nx/design, so a theme restyles the
 // drawing. The panel on the right sets env.colorMode to dark, and every token read inside it follows.
 
-let accent: Paint = <Paint.color color={env.color.accent}/>
+let accent: Paint = {env.color.accent}
 let outline: Stroke = <Stroke
-  paint=<Paint.color color={env.color.text.normal}/>
+  paint={env.color.text.normal}
   width={env.borderWidth.thick}
 />
 
 <Drawing
   viewBox=<Rect x=0 y=0 width=400 height=240/>
-  background=<Paint.color color={env.color.background}/>
+  background={env.color.background}
 >
   <RegularPolygon
     cx=55 cy=55
@@ -55,7 +55,7 @@ let outline: Stroke = <Stroke
       x=245 y=125
       width=145 height=70
       rx={env.radius.xl}
-      fill=<Paint.color color={env.color.surface}/>
+      fill={env.color.surface}
       stroke={outline}
     />
     <Circle cx=275 cy=160 r=15 fill={accent}/>
