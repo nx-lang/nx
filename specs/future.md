@@ -2533,6 +2533,9 @@ are read as it. Left for later:
 - **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
 - **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`. Text
   has its own rules for joining runs and braces, so it needs its own look.
+- **Types of declarations further down.** An unannotated value or function has no type above its own
+  declaration, so `width={size}` there asks for an annotation, and so does a suffix beside it. Inferring
+  declarations in the order they need each other would lift both.
 - **Two steps**, such as `padding=20` through `Insets` and `Length`, if a real library needs it.
 - **Several implicit cases** whose field types can't overlap, such as a string and a list.
 - **Plain values in host data**, with the textual JSON forms above.

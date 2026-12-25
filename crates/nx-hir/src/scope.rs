@@ -474,17 +474,22 @@ impl<'a> UndefinedIdentifierChecker<'a> {
         inherited: Vec<(Name, TextSpan)>,
         fields: impl Iterator<Item = (&'f Name, Option<ExprId>, TextSpan)> + Clone,
     ) {
+        // Defined directly: a field may have a name that is reserved elsewhere, such as `with`.
         let scope = self.scope_manager.create_child(self.scope_manager.root());
         for (name, span) in inherited {
             if fields.clone().all(|(own, ..)| *own != name) {
-                self.scope_manager_define(scope, name, SymbolKind::Parameter, span);
+                self.scope_manager
+                    .define(scope, Symbol::new(name, SymbolKind::Parameter, span));
             }
         }
         for (name, default, span) in fields {
             if let Some(default) = default {
                 self.check_expr(default, scope);
             }
-            self.scope_manager_define(scope, name.clone(), SymbolKind::Parameter, span);
+            self.scope_manager.define(
+                scope,
+                Symbol::new(name.clone(), SymbolKind::Parameter, span),
+            );
         }
     }
 

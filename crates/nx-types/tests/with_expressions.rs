@@ -135,6 +135,10 @@ fn with_is_reserved_as_a_name() {
 #[test]
 fn with_stays_a_field_name() {
     assert_clean("type Options = { with:string }");
+    assert_clean(
+        "abstract type Base = { with:string }\ntype Options extends Base = { env:string }",
+    );
+    assert_clean("type Options =\n  | on { with:string  provide:int } | off");
 }
 
 #[test]

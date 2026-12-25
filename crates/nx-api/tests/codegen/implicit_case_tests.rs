@@ -180,7 +180,7 @@ fn a_sequence_is_read_item_by_item() {
         for options in [CodegenOptions::javascript(), CodegenOptions::typescript()] {
             let short_code: Vec<_> = generated(&short_program, &options)
                 .into_values()
-                .map(|code| code.replace("__nx_value", "item"))
+                .map(|code| code.replace("$value", "item"))
                 .collect();
             let long_code: Vec<_> = generated(&long_program, &options).into_values().collect();
             assert_eq!(short_code, long_code, "`{short}`");
