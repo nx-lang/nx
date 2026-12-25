@@ -152,8 +152,8 @@ pub use doc_links::{
 };
 pub use env::{TypeBinding, TypeEnvironment};
 pub use infer::{
-    pattern_interval_at, ConstraintCheckSite, ContextualResolution, InferenceContext, LoopKey,
-    TypeInference, UnitLiteral, UnitMeaning,
+    pattern_interval_at, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
+    LoopKey, TypeInference, UnitLiteral, UnitMeaning,
 };
 pub use semantics::{
     common_supertype, is_object_type, numeric_literal_target, resolve_type_ref_with,

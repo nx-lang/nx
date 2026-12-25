@@ -26,6 +26,9 @@ pub(super) enum UnitSite {
     Beside(Type),
     /// An operand of `+` beside a string.
     Text,
+    /// An operand of a sum written where `union` is expected, whose implicit case holds the sum in
+    /// a field of type `field_ty`, which declares no units.
+    Summand { union: String, field_ty: Type },
 }
 
 /// What a suffixed literal resolved to, for the rewrite after checking and for editors.
@@ -104,12 +107,7 @@ impl InferenceContext<'_> {
             }
             ast::Expr::For { iterable, body, .. } => {
                 self.resolve_units(body, site);
-                let iterated = match self.recorded_type(iterable) {
-                    Type::Seq { occ, .. } => occ,
-                    // A range iterates zero or more times.
-                    _ => Occurrence::ZERO_OR_MORE,
-                };
-                self.type_for(iterated, body)
+                self.type_for(self.iterated_occurrence(iterable), body)
             }
             ast::Expr::Range {
                 start,
@@ -167,6 +165,15 @@ impl InferenceContext<'_> {
 
     pub(super) fn recorded_type(&self, expr: ExprId) -> Type {
         self.env.get_expr_type(expr).cloned().unwrap_or(Type::Error)
+    }
+
+    /// How many times a `for` over `iterable` runs its body.
+    pub(super) fn iterated_occurrence(&self, iterable: ExprId) -> Occurrence {
+        match self.recorded_type(iterable) {
+            Type::Seq { occ, .. } => occ,
+            // A range iterates zero or more times.
+            _ => Occurrence::ZERO_OR_MORE,
+        }
     }
 
     pub(super) fn any_pending(&self, exprs: &[ExprId]) -> bool {
@@ -275,7 +282,7 @@ impl InferenceContext<'_> {
 
     /// Whether nothing says yet what `ty` is, as at a value of another module with no annotation, or
     /// at a call of a function whose result is inferred later.
-    fn is_undecided(ty: &Type) -> bool {
+    pub(super) fn is_undecided(ty: &Type) -> bool {
         ty.is_error() || matches!(ty, Type::Variable(_))
     }
 
@@ -332,7 +339,7 @@ impl InferenceContext<'_> {
                 UnitSite::Type(Type::Error)
             }
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
-            UnitSite::Beside(_) => site.clone(),
+            UnitSite::Beside(_) | UnitSite::Summand { .. } => site.clone(),
             _ => self
                 .first_operand(expr, &|ty| ty.numeric_item().is_some())
                 .map_or(UnitSite::Untyped, UnitSite::Beside),
@@ -438,6 +445,18 @@ impl InferenceContext<'_> {
                     format!(
                         "`{written}` takes the units of the value beside it, and `{other}` \
                          declares no units"
+                    ),
+                    span,
+                );
+                return None;
+            }
+            UnitSite::Summand { union, field_ty } => {
+                self.error(
+                    "unknown-unit",
+                    format!(
+                        "`{written}` cannot be part of a sum here: only on its own can a number \
+                         with a unit be a `{union}`, and the sum is a `{field_ty}`, which declares \
+                         no units"
                     ),
                     span,
                 );
@@ -602,13 +621,19 @@ impl InferenceContext<'_> {
             if let Some(only) = only {
                 name = format!("{name}.{only}");
             }
-            let accepted = if cases.is_empty() {
+            let units: Vec<Name> = match only {
+                Some(_) => cases
+                    .iter()
+                    .flat_map(|(_, units)| units.iter().map(|unit| unit.name.clone()))
+                    .collect(),
+                None => self.units_at_union(&Type::Union(union_ty.clone())),
+            };
+            let accepted = if units.is_empty() {
                 "it takes no units".to_string()
             } else {
-                let units = cases.iter().flat_map(|(_, units)| units.iter());
                 format!(
                     "its units are {}",
-                    list_names(units.map(|unit| unit.name.as_str()))
+                    list_names(units.iter().map(|unit| unit.as_str()))
                 )
             };
             self.error(
@@ -675,31 +700,17 @@ impl InferenceContext<'_> {
         entry: &UnionEntry,
         case: &UnionCaseDef,
     ) -> Result<(Name, Type), String> {
-        let declaring_module = entry
-            .origin
-            .as_ref()
-            .map(|origin| origin.module_identity().to_string());
-        let mut fields = Vec::new();
-        if let Some(base) = entry.def.base.as_ref() {
-            for field in self.union_base_fields(declaring_module.as_deref(), base) {
-                let ty =
-                    self.type_from_type_ref_in_quietly(Some(&field.module_identity), &field.ty);
-                fields.push((field.name, ty, field.optional));
+        let mut fields = self.case_fields(entry, case);
+        match (fields.pop(), fields.len()) {
+            (None, _) => Err("has no field".to_string()),
+            (Some(field), 0) if field.optional => {
+                Err(format!("may leave out its field `{}`", field.name))
             }
-        }
-        for field in &case.fields {
-            let ty = self.type_from_type_ref_in_quietly(declaring_module.as_deref(), &field.ty);
-            fields.push((field.name.clone(), ty, field.optional));
-        }
-
-        match fields.as_slice() {
-            [] => Err("has no field".to_string()),
-            [(name, _, true)] => Err(format!("may leave out its field `{name}`")),
-            [(name, ty, false)] if ty.is_error() || is_one_number(ty) => {
-                Ok((name.clone(), ty.clone()))
+            (Some(field), 0) if field.ty.is_error() || is_one_number(&field.ty) => {
+                Ok((field.name, field.ty))
             }
-            [(name, ty, false)] => Err(format!("has the field `{name}`, a `{ty}`")),
-            _ => Err(format!("has {} fields", fields.len())),
+            (Some(field), 0) => Err(format!("has the field `{}`, a `{}`", field.name, field.ty)),
+            (Some(_), others) => Err(format!("has {} fields", others + 1)),
         }
     }
 
