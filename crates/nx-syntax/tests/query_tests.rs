@@ -214,6 +214,20 @@ fn highlights_do_not_treat_a_name_key_as_a_keyword() {
 }
 
 #[test]
+fn highlights_capture_an_implicit_case() {
+    let captures =
+        highlight_captures("type Length = | implicit px { value: float64 } | implicit | auto");
+    let named = |name: &str| -> Vec<&str> {
+        let found = captures
+            .iter()
+            .filter(|(n, t)| n == name && t == "implicit");
+        found.map(|(_, t)| t.as_str()).collect()
+    };
+    assert_eq!(named("keyword").len(), 1, "{captures:?}");
+    assert_eq!(named("constant").len(), 1, "{captures:?}");
+}
+
+#[test]
 fn highlights_capture_units() {
     let captures = highlight_captures(
         "type Amount = float64 units { ms  s=1000  %=0.01 }\nlet units: Amount = 1.5s\n\

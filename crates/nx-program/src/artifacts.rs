@@ -4480,6 +4480,7 @@ fn build_interface_item(
                 .iter()
                 .map(|case| nx_hir::InterfaceUnionCase {
                     name: case.name.clone(),
+                    implicit: case.implicit,
                     fields: case
                         .fields
                         .iter()

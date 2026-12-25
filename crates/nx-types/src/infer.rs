@@ -10004,6 +10004,7 @@ mod tests {
             cases: vec![
                 UnionCaseDef {
                     name: Name::new("north"),
+                    implicit: None,
                     fields: Vec::new(),
                     units: None,
                     doc: None,
@@ -10011,6 +10012,7 @@ mod tests {
                 },
                 UnionCaseDef {
                     name: Name::new("south"),
+                    implicit: None,
                     fields: Vec::new(),
                     units: None,
                     doc: None,
@@ -10057,6 +10059,7 @@ mod tests {
             base: None,
             cases: vec![UnionCaseDef {
                 name: Name::new("active"),
+                implicit: None,
                 fields: Vec::new(),
                 units: None,
                 doc: None,
@@ -10093,6 +10096,7 @@ mod tests {
             base: None,
             cases: vec![UnionCaseDef {
                 name: Name::new("active"),
+                implicit: None,
                 fields: Vec::new(),
                 units: None,
                 doc: None,
@@ -10141,6 +10145,7 @@ mod tests {
             base: None,
             cases: vec![UnionCaseDef {
                 name: Name::new("north"),
+                implicit: None,
                 fields: Vec::new(),
                 units: None,
                 doc: None,

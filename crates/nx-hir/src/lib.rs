@@ -465,6 +465,8 @@ impl UnionCaseField {
 pub struct UnionCaseDef {
     /// Case name scoped to the owning union.
     pub name: Name,
+    /// The `implicit` modifier, when a plain value at the union becomes this case.
+    pub implicit: Option<TextSpan>,
     /// Case-specific payload fields.
     pub fields: Vec<UnionCaseField>,
     /// The suffixes that write this case as a number. `None` without a `units` clause.
