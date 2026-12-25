@@ -19,11 +19,12 @@ its meaning has to be settled by the type it is written at.
   - At any other floating-point type, `50%` is 0.5, and other suffixes are errors.
 - Add the `units { … }` clause, on a type alias of a numeric type and on a union case that holds one
   number. Each unit has a factor, 1 when left out: `units { ms  s = 1000 }`.
-- In arithmetic `50%` is always 0.5, so `{env.space.m * 50%}` halves a spacing. Another suffix
-  beside `+`, `-` or a comparison takes the units of the other operand's type.
+- Beside `*` and `/`, `50%` is 0.5, so `{env.space.m * 50%}` halves a spacing. Beside `+`, `-` and
+  comparisons a suffix takes the units of the other operand's type, so `{d + 1s + 50ms}` works.
 - Give the standard library units: `Duration` takes `ms` and `s`; `Spacing`, `Radius`,
-  `BorderWidth` and `FontSize` take `px`; `Hue` takes `deg` and `turn`. Color channels, `alpha` and
-  `Opacity` take percentages with no change, and the 0 to 255 channels of `c.rgb` list `% = 2.55`.
+  `BorderWidth` and `FontSize` take `px`; hues take `deg` and `turn`, in fields and functions. Color
+  channels, `alpha` and `Opacity` take percentages with no change; `c.rgb`'s 0 to 255 channels and
+  chroma list `%` with their own factors, so that percentages mean what they do in CSS.
 - Editors: highlighting, hover showing the value, and Visual number editing that keeps the suffix.
 - **BREAKING**: `10%3`, with nothing between, is an error that asks for `10 % 3`. `{10px}` was a
   list of `10` and the variable `px`; it is now one literal.
@@ -50,7 +51,8 @@ JSON and generated code, so no runtime changes.
 
 - `unbraced-literal-forms`: a sign may precede a suffixed literal.
 - `design-tokens`: the token types declare units.
-- `color-library`: `Hue` declares units, and channels take percentages.
+- `color-library`: hues, `rgb` channels and chroma declare units.
+- `color-tooling`: the picker edits channels written as percentages.
 - `source-tree`: a suffixed literal and an alias's units are described.
 - `source-edits`: a number is set with a suffix.
 - `viewer`: the number editor keeps the suffix.
@@ -58,7 +60,8 @@ JSON and generated code, so no runtime changes.
 
 ## Impact
 
-Grammar and validation (`crates/nx-syntax`), HIR (`nx-hir`), type checker (`nx-types`), interface
-metadata for imported aliases (`nx-program`), `std/design/types.nx` and `std/color/color.nx`, the
-language service and protocol, the viewer, the TextMate grammar, and the website's types,
-expressions, design and color pages. The IR format and both runtimes are untouched.
+Grammar and validation (`crates/nx-syntax`), HIR (`nx-hir`), type checker (`nx-types`), IR builder
+(`nx-codegen`, for literals that become a case), interface metadata for imported aliases
+(`nx-program`), `std/design/types.nx` and `std/color/color.nx`, the language service and protocol,
+the viewer, the TextMate grammar, and the website's types, expressions, design and color pages. The
+IR format and both runtimes are untouched.

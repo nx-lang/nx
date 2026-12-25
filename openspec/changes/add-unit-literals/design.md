@@ -68,19 +68,27 @@ Inside, `value: Duration` already has units of its own for `<Timeout.after value
 export type Duration = float64 where finite && >= 0.0 units { ms  s = 1000 }
 ```
 
-Each factor is the number of base units in one of that unit, and 1 when left out. It allows only the scaling every use so
-far needs, and stays data that hover and the Visual editor can read and invert. The clause goes
-on an alias, after `where`, and not on an inline type; there `units` needs no reservation, because nothing else can follow.
+Each factor is the number of base units in one of that unit, and 1 when left out. It allows only the
+scaling every use so far needs, and stays data that hover and the Visual editor can read and invert.
+The clause goes on an alias, after `where`, and not on an inline type; there `units` needs no
+reservation, because nothing else can follow.
 
-`%` may be listed too, for a type that doesn't store a fraction. `c.rgb` needs it: its channels run
-from 0 to 255, so without `units { % = 2.55 }` the `c.rgb(100%, 50%, 0%)` that `env-future.md` asks
-for would be almost black.
+`%` may be listed too, for a type that doesn't store a plain fraction. `@nx/color` needs it twice.
+The channels of `c.rgb` run from 0 to 255, so without `units { % = 2.55 }` the
+`c.rgb(100%, 50%, 0%)` that `env-future.md` asks for would be almost black. And 100% chroma is 0.4 in
+CSS, so chroma declares `units { % = 0.004 }`.
 
 A union such as `| ms { value } | s { value }` would also type `1.5s`, but a duration would stop
 being a number: no arithmetic, and every host would convert.
 
 Units travel with the type as constraints do, through aliases, and are ignored by type equality and
-satisfaction: `Duration`, `Spacing` and the same `float64 where …` inline stay interchangeable.
+satisfaction: `Duration`, `Spacing` and the same `float64 where …` inline stay interchangeable. They
+can't stay on the site's type reference, because an argument is checked against a function type and
+an operand's units come from its inferred type. So the constrained form of `nx_types::Type` carries
+them, with an unbounded interval when there is no `where`, and with hand-written `Eq` and `Hash` that
+skip units and treat an unbounded constrained type as its primitive. Code that matches
+`Type::Primitive` directly has to go through the existing `numeric_item` instead; that audit is the
+main risk in the checker work.
 
 ### 4. `50%` is 0.5 at other floating-point types
 
@@ -90,13 +98,18 @@ unannotated `let half = 50%`, and it is what Slint does. Declaring units without
 coordinate does accept `50%` as 0.5; a type whose percentages mean something else should say so with
 a union or with units. At an integer type `%` is an error.
 
-### 5. Arithmetic
+### 5. Operators
 
-An operand has no site. `%` there is always the fraction, which is what `size * 50%` means. For
-other suffixes, `{env.duration.fast + 50ms}` reads `ms` from the other operand's type for `+`, `-`,
-`%` and comparisons, as a plain literal already takes the other operand's width. Beside `*` or `/`,
-or where the other operand declares no units, it is an error. An arithmetic result has the base type,
-so `a + 1s + 50ms` is reported at `50ms`; parentheses or a plain number fix it.
+What a suffix means beside an operator follows from what the operator does:
+
+- **`*` and `/` scale**, so `%` is always the fraction there: `{space * 50%}` is half. `space * 2px`
+  has no meaning and is an error.
+- **`+`, `-` and comparisons put like beside like**, so a suffix takes the units of the other operand:
+  `{env.duration.fast + 50ms}`, `{d > 1s}`. `%` follows the same rule. `{opacity + 10%}` adds 0.1, and
+  `{fontSize + 50%}` is an error, as `fontSize=50%` is.
+
+A sum may be long, as in `{d + 1s + 50ms}`, though `d + 1s` is a plain number. So a chain of `+` and
+`-` is resolved as a whole, from its first operand with units, or from the site for `{1s + 50ms}`.
 
 ### 6. Conversion is exact, then rounded once
 
@@ -104,6 +117,9 @@ so `a + 1s + 50ms` is reported at `50ms`; parentheses or a plain number fix it.
 The checker computes the product, or the division by 100, in decimal and rounds the result once to
 the site's type. `7%` is then the same number as `0.07`. An integer type with units
 (`int units { B KB = 1024 }`) takes a literal whose product is a whole number.
+
+A whole-number result follows the rules plain integers already have, so one a `float64` can't hold
+exactly is an error, not a rounding.
 
 Range checks see the converted value, and the message gives both: `150% is 1.5, …`.
 
@@ -114,25 +130,37 @@ prototype of the grammar generated with no new conflicts and left `10 % 3`, `i%2
 and `50%` in element text as they are. Two cases get a dedicated error, since both would otherwise
 be read as a two-item list:
 
-- `10%3`: "write `10 % 3` for a remainder".
+- `10%3`, `10%n` and `10%(n)`: "write `10 % 3` for a remainder".
 - `1e3`: "write `1.0e3`"; NX real literals need a fraction.
 
 Hex literals take no suffix.
 
-### 8. Nothing after the checker sees a suffix
+### 8. Literals resolve from the site down
 
-The checker records what each literal resolved to and the rewrite after analysis puts a plain
-literal or a case record in the module, as it does for `24` at a float site and for bare names. IR,
-runtimes, codegen and fingerprints are unchanged.
+The checker infers from the leaves up, and an `if` joins its branches before any site is known. A
+suffixed literal has no type until then, so it infers as a pending type, as a bare name does. A join
+of a pending side and a typed one is pending too. At the site, one walk goes down through the forms
+the spec lists, resolves each literal, and works out the joined types again on the way up. A pending
+type that reaches no site is a fraction for `%` and an error otherwise.
 
-### 9. Visual editing keeps what was written
+### 9. No suffix reaches the IR
 
-The number editor edits the number, shows the suffix beside it and writes both back. Steps are in
-the written unit, and limits from constraints are converted to it, so `opacity=50%` steps by 1 and
-stops at 100%.
+After analysis, a literal at a numeric site is rewritten to a plain literal, as `24` at a float site
+is. One at a union needs more than bare names do: the node they are rewritten to has no fields, and
+elements find their type by a name that must be visible. So the HIR's resolved-case node gains
+properties, addressed by the union's origin, and the IR builder emits it as the case record it already
+emits for `<Length.px value=12 />`. The IR format and both runtimes are unchanged.
+
+### 10. Visual editing keeps what was written
+
+The number editor edits the number, shows the suffix beside it and writes both back. Bounds, hints and
+steps are converted to the written unit. The step follows the existing rule, so `opacity=50%` steps by
+10 and stops at 100%.
 
 ## Risks
 
+- **Hue functions wrap and the `Hue` field doesn't**, so `1turn` is accepted by `c.hsl` and rejected
+  in `<Color.oklch h=1turn />`, as 360 is today.
 - **`10% 3` becomes a list of 0.1 and 3** where it was a remainder. No NX source in the repository
   writes a remainder with a glued `%` after a number.
 - **`x=50%` at a plain `float64` is 0.5.** See decision 4.

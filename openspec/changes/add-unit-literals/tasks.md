@@ -1,25 +1,26 @@
 ## 1. Syntax
 
 - [ ] 1.1 Add the `suffixed_literal` token to values and `signed_numeric_literal`, and the `units` clause to `type_definition` and to a union case, in `crates/nx-syntax/grammar.js`; regenerate; parser tests for every lexing case in design decision 7, element text, `units` as a name, and unit names that are keywords elsewhere (`in`).
-- [ ] 1.2 Validation: `10%3`, `1e3`, suffixes on hex, in patterns and in `where` bounds, and malformed `units` clauses.
+- [ ] 1.2 Validation: `%` glued on both sides (`10%3`, `10%n`, `10%(n)`), `1e3`, suffixes on hex, in patterns and in `where` bounds, and malformed `units` clauses.
 - [ ] 1.3 Lower to an HIR literal that keeps the decimal text and suffix, with `-` folded in, and the units on aliases and union cases, including interface metadata for imported ones.
 
 ## 2. Type checker
 
-- [ ] 2.1 Carry units on resolved numeric types through aliases and occurrences, outside equality and satisfaction.
+- [ ] 2.1 Carry units on constrained types (design decision 3), with `Eq` and `Hash` that skip them; audit direct `Type::Primitive` matches; the join, widening and `unconstrained` rules in the spec.
 - [ ] 2.1a Check `units` clauses: the target type, a case's one numeric field, repeated units in a clause or a union.
-- [ ] 2.2 Resolve suffixed literals at every site that converts integer literals, and through branches and `??`: union cases, units, fractions; exact decimal conversion; range checks on the result.
-- [ ] 2.3 Operands: `%` as a fraction, other suffixes from the other operand, string concatenation, constant folding.
-- [ ] 2.4 Rewrite resolved literals into plain literals and case records after analysis; diagnostics that list a type's suffixes.
+- [ ] 2.2 The pending type and the walk from the site (design decision 8), for every form the spec lists; union cases, units, fractions; exact decimal conversion; range checks on the result.
+- [ ] 2.3 Operators: scaling, additive chains, comparisons, string concatenation, constant folding.
+- [ ] 2.4 Rewrite numeric literals to plain literals. Give the resolved union case node properties, build it in `nx-codegen`, and update every consumer: `nx-hir` scope and components, `nx-program` schema and visualizers, language service; test with a union the module doesn't import. Diagnostics that list a type's suffixes.
 - [ ] 2.5 Tests for each scenario in `unit-literals`, and IR equality with the plain spelling, in generated JS too.
 
 ## 3. Standard library
 
-- [ ] 3.1 Units on `Duration`, `Spacing`, `Radius`, `BorderWidth`, `FontSize`, `Hue` and the `rgb`/`rgba` channels; regenerate fixtures that hold library offsets; an `ir-conformance` program run on both runtimes.
+- [ ] 3.1 Units on `Duration`, `Spacing`, `Radius`, `BorderWidth`, `FontSize` and `Hue`; aliases with units for hue parameters, `rgb`/`rgba` channels, chroma and Oklab axes; regenerate fixtures that hold library offsets; an `ir-conformance` program run on both runtimes.
 
 ## 4. Editors
 
 - [ ] 4.1 Hover, source tree, source edits and the protocol types (Rust, wasm, Node, TypeScript).
+- [ ] 4.1a Color picker edits of percentage channels.
 - [ ] 4.2 Viewer number editor; playground "Visual test cases" entry checked in a browser.
 - [ ] 4.3 Tree-sitter queries and the TextMate grammar.
 
