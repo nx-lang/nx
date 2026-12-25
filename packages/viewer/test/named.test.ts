@@ -662,6 +662,30 @@ describe("named values in graphics", () => {
       }
     });
 
+    it("reads the implicit case's type as the union's module does", async () => {
+      const types = [
+        "export type Step = float64",
+        "export type Gap = | none | implicit step { value: Step }",
+        "export type Insets = | none | implicit all { size: Gap }",
+        "export let two: Gap = 2",
+        "export component <Box gap: Gap padding: Insets /> = { <div /> }",
+        ""
+      ].join("\n");
+      const source = 'import "./types.nx" as t\ntype Gap = float64\ntype Step = string\nlet box() = <t.Box gap={t.two} padding={t.two} />\n';
+      const element = show(
+        await treeOf(
+          [
+            { uri: "file:///app/main.nx", identity: "app/main.nx", source },
+            { uri: "file:///app/types.nx", identity: "app/types.nx", source: types }
+          ],
+          { visualizers: { modules: [] }, suggestions: true }
+        )
+      );
+      assert.ok(replaceItem(element, "box.body.gap"), "a Gap takes the number");
+      press(popover(element), "Escape");
+      assert.equal(replaceItem(element, "box.body.padding"), undefined, "Insets doesn't, though the document has another Gap");
+    });
+
     it("offers a place inside an untyped let what its own type takes", async () => {
       const element = show(await plain());
       button(element, "tree.value.left")!.click();
