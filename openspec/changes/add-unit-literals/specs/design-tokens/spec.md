@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Token types declare their units
-`Duration` SHALL declare `units { ms s = 1000 }`, and `Spacing`, `Radius`, `BorderWidth` and
+`Duration` SHALL declare `units { ms s=1000 }`, and `Spacing`, `Radius`, `BorderWidth` and
 `FontSize` SHALL declare `units { px }`, where a `px` is one layout unit. `Opacity` and
 `LineHeight` SHALL declare none, so that a percentage is a fraction there.
 

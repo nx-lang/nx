@@ -15,10 +15,10 @@ its meaning has to be settled by the type it is written at.
     and `percent { value: float64 } units { % }`, `width=12px` is `<Length.px value=12 />` and
     `width=50%` is `<Length.percent value=50 />`.
   - At a numeric type that declares units, the suffix scales the number. `type Duration = float64
-    where finite && >= 0.0 units { ms s = 1000 }` makes `duration=1.5s` the number 1500.
+    where finite && >= 0.0 units { ms s=1000 }` makes `duration=1.5s` the number 1500.
   - At any other floating-point type, `50%` is 0.5, and other suffixes are errors.
 - Add the `units { … }` clause, on a type alias of a numeric type and on a union case that holds one
-  number. Each unit has a factor, 1 when left out: `units { ms  s = 1000 }`.
+  number. Each unit has a factor, 1 when left out: `units { ms  s=1000 }`.
 - Beside `*` and `/`, `50%` is 0.5, so `{env.space.m * 50%}` halves a spacing. Beside `+`, `-` and
   comparisons a suffix takes the units of the other operand's type, so `{d + 1s + 50ms}` works.
 - Give the standard library units: `Duration` takes `ms` and `s`; `Spacing`, `Radius`,

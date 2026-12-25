@@ -26,7 +26,7 @@
 
 ## 5. Documentation
 
-- [ ] 5.1 Website: types, expressions, design, color, visualizer and style guide; `nx-grammar.md`, `nx-grammar-spec.md`, changelog.
+- [ ] 5.1 Website: types, expressions, design, color, visualizer and style guide (`s=1000`, no spaces); `nx-grammar.md`, `nx-grammar-spec.md`, changelog.
 - [ ] 5.2 Update the percentage note in `specs/env-future.md`; add the design's "Next" list to `specs/future.md`.
 
 ## 6. Review

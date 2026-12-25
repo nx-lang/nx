@@ -77,7 +77,7 @@ repeated name and a factor that is not positive SHALL be errors. `units` SHALL r
 name.
 
 #### Scenario: A factor may be left out
-- **WHEN** two aliases of `float64` declare `units { ms s = 1000 }` and `units { ms = 1 s = 1000 }`
+- **WHEN** two aliases of `float64` declare `units { ms s=1000 }` and `units { ms=1 s=1000 }`
 - **THEN** the two clauses SHALL mean the same
 
 #### Scenario: A field named units
@@ -97,7 +97,7 @@ that it accepts none. Units declared by the field's own type SHALL apply only wh
 is written, not at the union.
 
 #### Scenario: Unit and percentage cases
-- **WHEN** `type Length = | auto | px { value: float64 } units { px in = 96 } | percent { value: float64 } units { % }` types a site
+- **WHEN** `type Length = | auto | px { value: float64 } units { px in=96 } | percent { value: float64 } units { % }` types a site
 - **THEN** `12px` SHALL equal `<Length.px value=12 />`, `1in` SHALL equal `<Length.px value=96 />` and `50%` SHALL equal `<Length.percent value=50 />`
 
 #### Scenario: A unit named differently from its case
@@ -137,7 +137,7 @@ the result SHALL keep units only when every side has the same ones. An operator'
 units.
 
 #### Scenario: Scaling
-- **WHEN** `type Duration = float64 where finite && >= 0.0 units { ms s = 1000 }` types a site
+- **WHEN** `type Duration = float64 where finite && >= 0.0 units { ms s=1000 }` types a site
 - **THEN** `1.5s`, `1500ms` and `1500` SHALL be the same value
 
 #### Scenario: A percentage is not a unit
@@ -145,7 +145,7 @@ units.
 - **THEN** the error SHALL list `px`
 
 #### Scenario: A type stores percentages its own way
-- **WHEN** `type RgbChannel = float64 units { % = 2.55 }` types a site
+- **WHEN** `type RgbChannel = float64 units { %=2.55 }` types a site
 - **THEN** `100%` SHALL be exactly 255 and `50%` SHALL be 127.5
 
 #### Scenario: Aliases stay transparent
@@ -153,7 +153,7 @@ units.
 - **THEN** type checking SHALL accept it
 
 #### Scenario: An integer type
-- **WHEN** `type FileSize = int units { B KB = 1024 }` types a site
+- **WHEN** `type FileSize = int units { B KB=1024 }` types a site
 - **THEN** `1.5KB` SHALL be 1536
 - **AND** `0.3KB` SHALL be reported as `unit-literal-not-whole`
 
@@ -181,7 +181,7 @@ result.
 - **THEN** each pair SHALL be equal
 
 #### Scenario: A whole number out of range
-- **WHEN** `9999999999KB` is written at an `int32` alias with `units { B KB = 1024 }`
+- **WHEN** `9999999999KB` is written at an `int32` alias with `units { B KB=1024 }`
 - **THEN** it SHALL be reported as `integer-literal-out-of-range`
 
 ### Requirement: Suffixes work beside operators
@@ -211,7 +211,7 @@ Beside a string in `+`, a suffixed literal SHALL be an error that suggests writi
 - **THEN** `{opacity + 10%}` SHALL be 0.6 and `{opacity == 50%}` SHALL be `true`
 
 #### Scenario: Comparing at a type with its own percentages
-- **WHEN** `channel` is 200 at a type with `units { % = 2.55 }`
+- **WHEN** `channel` is 200 at a type with `units { %=2.55 }`
 - **THEN** `{channel > 50%}` SHALL compare it with 127.5
 
 #### Scenario: A chain

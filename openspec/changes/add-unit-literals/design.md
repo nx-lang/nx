@@ -44,7 +44,7 @@ inverted by an editor.
 ```nx
 export type Length =
   | auto
-  | px { value: float64 } units { px  in = 96 }
+  | px { value: float64 } units { px  in=96 }
   | percent { value: float64 } units { % }
   | fraction { value: float64 } units { fr }
 ```
@@ -65,7 +65,7 @@ Inside, `value: Duration` already has units of its own for `<Timeout.after value
 ### 3. A numeric type declares units in its alias
 
 ```nx
-export type Duration = float64 where finite && >= 0.0 units { ms  s = 1000 }
+export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
 ```
 
 Each factor is the number of base units in one of that unit, and 1 when left out. It allows only the
@@ -73,10 +73,14 @@ scaling every use so far needs, and stays data that hover and the Visual editor 
 The clause goes on an alias, after `where`, and not on an inline type; there `units` needs no
 reservation, because nothing else can follow.
 
+A unit is written `s=1000`, with no spaces around `=`. It is one entry of a list, like an attribute or
+a `with { x=1 }` field, and unlike a declaration's `=`; without spaces, a list of units also reads as
+separate items. Spaces parse too. The style guide will say so.
+
 `%` may be listed too, for a type that doesn't store a plain fraction. `@nx/color` needs it twice.
-The channels of `c.rgb` run from 0 to 255, so without `units { % = 2.55 }` the
+The channels of `c.rgb` run from 0 to 255, so without `units { %=2.55 }` the
 `c.rgb(100%, 50%, 0%)` that `env-future.md` asks for would be almost black. And 100% chroma is 0.4 in
-CSS, so chroma declares `units { % = 0.004 }`.
+CSS, so chroma declares `units { %=0.004 }`.
 
 A union such as `| ms { value } | s { value }` would also type `1.5s`, but a duration would stop
 being a number: no arithmetic, and every host would convert.
@@ -116,7 +120,7 @@ A sum may be long, as in `{d + 1s + 50ms}`, though `d + 1s` is a plain number. S
 `0.07` has no exact binary form, so multiplying floats can give `1.1 * 100 = 110.00000000000001`.
 The checker computes the product, or the division by 100, in decimal and rounds the result once to
 the site's type. `7%` is then the same number as `0.07`. An integer type with units
-(`int units { B KB = 1024 }`) takes a literal whose product is a whole number.
+(`int units { B KB=1024 }`) takes a literal whose product is a whole number.
 
 A whole-number result follows the rules plain integers already have, so one a `float64` can't hold
 exactly is an error, not a rounding.

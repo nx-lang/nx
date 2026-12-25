@@ -3,10 +3,10 @@
 ### Requirement: Color is a union of color spaces
 `Color` SHALL be a union with the cases `srgb { r g b alpha }`, `displayP3 { r g b alpha }`, `oklab
 { l a b alpha }` and `oklch { l c h alpha }`, each field float32 and each `alpha` non-premultiplied
-with default 1. The library SHALL export `Hue = float32 where >= 0.0 && < 360.0 units { deg turn = 360 }`. `r`, `g`, `b`, `l` and every
+with default 1. The library SHALL export `Hue = float32 where >= 0.0 && < 360.0 units { deg turn=360 }`. `r`, `g`, `b`, `l` and every
 `alpha` SHALL have type `float32 where in 0.0..=1.0`. Oklch `c`
 SHALL be constrained to `>= 0.0` and `h` SHALL have type `Hue`. Oklab `a` and `b` SHALL be finite
-and otherwise unconstrained. The types of `c`, `a` and `b` SHALL declare `units { % = 0.004 }`, so
+and otherwise unconstrained. The types of `c`, `a` and `b` SHALL declare `units { %=0.004 }`, so
 that 100% is 0.4 as in CSS. `srgb` and `displayP3` channels SHALL be encoded with the sRGB transfer
 curve, using the sRGB and Display P3 primaries respectively. Because the ranges are value
 constraints, an ordinary record construction SHALL be checked by the existing constant and runtime
@@ -50,9 +50,9 @@ conversion.
 ### Requirement: Color functions take percentages and hue units
 A function's parameter SHALL take the suffixes its color field takes. Channels, lightness,
 saturation, whiteness, blackness and alpha that range from 0 to 1 SHALL accept percentages as
-fractions. The 0 to 255 channels of `rgb` and `rgba` SHALL declare `units { % = 2.55 }`, and Oklch
-chroma and Oklab `a` and `b` SHALL declare `units { % = 0.004 }`. Hue parameters and the `degrees` of
-`rotateHue` SHALL declare `units { deg turn = 360 }` without a range, since these functions wrap.
+fractions. The 0 to 255 channels of `rgb` and `rgba` SHALL declare `units { %=2.55 }`, and Oklch
+chroma and Oklab `a` and `b` SHALL declare `units { %=0.004 }`. Hue parameters and the `degrees` of
+`rotateHue` SHALL declare `units { deg turn=360 }` without a range, since these functions wrap.
 Stored values SHALL NOT change.
 
 #### Scenario: Percentages
