@@ -60,6 +60,10 @@ Each entry is the number of base units in one of that unit. It allows only the s
 far needs, and stays data that hover and the Visual editor can read and invert. The clause goes only
 on an alias, after `where`; there `units` needs no reservation, because nothing else can follow.
 
+`%` may be listed too, for a type that doesn't store a fraction. `c.rgb` needs it: its channels run
+from 0 to 255, so without `units { % = 2.55 }` the `c.rgb(100%, 50%, 0%)` that `env-future.md` asks
+for would be almost black.
+
 A union such as `| ms { value } | s { value }` would also type `1.5s`, but a duration would stop
 being a number: no arithmetic, and every host would convert.
 
@@ -68,8 +72,8 @@ satisfaction: `Duration`, `Spacing` and the same `float64 where …` inline stay
 
 ### 4. `50%` is 0.5 at other floating-point types
 
-This covers `alpha=50%`, `c.rgb(100%, 50%, 0%)`, `opacity=50%`, a line height of `150%` and an
-unannotated `let half = 50%`, and it is what Slint does. Declaring units turns it off, so
+This covers `alpha=50%`, `c.srgb(100%, 50%, 0%)`, `opacity=50%`, a line height of `150%` and an
+unannotated `let half = 50%`, and it is what Slint does. Declaring units without `%` turns it off, so
 `fontSize=50%` is an error that lists `px`, not a silent half-pixel font. A plain `x: float64`
 coordinate does accept `50%` as 0.5; a type whose percentages mean something else should say so with
 a union or with units. At an integer type `%` is an error.

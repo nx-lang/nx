@@ -77,14 +77,15 @@ as written, including the field's own checks.
 
 ### Requirement: A numeric alias declares units
 A type alias whose target is a numeric type without an occurrence SHALL accept
-`units { name = factor … }` after its type and any `where` clause. A name SHALL be ASCII letters. A
+`units { name = factor … }` after its type and any `where` clause. A name SHALL be ASCII letters or `%`. A
 factor SHALL be a positive numeric literal: how many of the type's own units one of that unit is. An
 empty clause, a repeated name, another target type and a factor that is not positive SHALL be
 errors. An alias of an alias with units SHALL have the same units unless it declares its own, which
 replace them. `units` SHALL remain usable as a name.
 
 At a site of such a type, a listed suffix SHALL give the number multiplied by its factor, a plain
-number SHALL be unscaled, and any other suffix, `%` included, SHALL be an error that lists the units.
+number SHALL be unscaled, and any other suffix SHALL be an error that lists the units. `%` SHALL be
+listed like any other unit to be accepted there.
 
 Units SHALL NOT affect type equality, satisfaction, encoding or operations.
 
@@ -95,6 +96,10 @@ Units SHALL NOT affect type equality, satisfaction, encoding or operations.
 #### Scenario: A percentage is not a unit
 - **WHEN** `fontSize=50%` is written at a type with `units { px = 1 }`
 - **THEN** the error SHALL list `px`
+
+#### Scenario: A type stores percentages its own way
+- **WHEN** `type RgbChannel = float64 units { % = 2.55 }` types a site
+- **THEN** `100%` SHALL be exactly 255 and `50%` SHALL be 127.5
 
 #### Scenario: Aliases stay transparent
 - **WHEN** a value of an alias with units is given to a property of another numeric alias with the same base and constraint
@@ -126,7 +131,8 @@ SHALL equal the plain literal that spells that result.
 - **THEN** each pair SHALL be equal
 
 ### Requirement: Suffixes work beside arithmetic and comparison operators
-As an operand of an arithmetic or ordering operator, `n%` SHALL be the fraction. Another suffix SHALL
+As an operand of an arithmetic or ordering operator, `n%` SHALL be the fraction, whatever units the
+other operand's type declares. Another suffix SHALL
 take the units of the other operand's type for `+`, `-`, `%`, ordering and equality, and otherwise
 SHALL be an error. For equality with a union operand, a suffixed literal SHALL resolve against that
 union. Beside a string in `+`, a suffixed literal SHALL be an error suggesting text.

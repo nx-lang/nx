@@ -14,7 +14,7 @@
 
 ## 3. Standard library
 
-- [ ] 3.1 Units on `Duration`, `Spacing`, `Radius`, `BorderWidth`, `FontSize` and `Hue`; regenerate fixtures that hold library offsets; an `ir-conformance` program run on both runtimes.
+- [ ] 3.1 Units on `Duration`, `Spacing`, `Radius`, `BorderWidth`, `FontSize`, `Hue` and the `rgb`/`rgba` channels; regenerate fixtures that hold library offsets; an `ir-conformance` program run on both runtimes.
 
 ## 4. Editors
 

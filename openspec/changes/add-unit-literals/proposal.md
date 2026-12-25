@@ -22,7 +22,7 @@ its meaning has to be settled by the type it is written at.
   beside `+`, `-` or a comparison takes the units of the other operand's type.
 - Give the standard library units: `Duration` takes `ms` and `s`; `Spacing`, `Radius`,
   `BorderWidth` and `FontSize` take `px`; `Hue` takes `deg` and `turn`. Color channels, `alpha` and
-  `Opacity` take percentages with no change.
+  `Opacity` take percentages with no change, and the 0 to 255 channels of `c.rgb` list `% = 2.55`.
 - Editors: highlighting, hover showing the value, and Visual number editing that keeps the suffix.
 - **BREAKING**: `10%3`, with nothing between, is an error that asks for `10 % 3`. `{10px}` was a
   list of `10` and the variable `px`; it is now one literal.
