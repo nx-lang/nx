@@ -62,13 +62,19 @@ const PLAIN = [
   "",
   "type Gap = | none | wide | implicit step { value: Spacing }",
   "type Insets = | none | implicit all { size: Gap }",
+  "type Title = string",
+  "type Label = | none | implicit text { value: Title }",
+  "type Flag = boolean",
+  "type Shown = | auto | implicit always { value: Flag }",
   "",
   "let sunset: Paint = #f59e0b",
   "let empty: Paint = none",
   "let step: Spacing = 4",
   "let closed: Gap = none",
+  'let hello: Title = "Hello"',
+  "let on: Flag = true",
   "",
-  "component <Box gap: Gap = 2 padding: Insets = none /> = {",
+  "component <Box gap: Gap = 2 padding: Insets = none label: Label = none shown: Shown = auto /> = {",
   "  <div />",
   "}",
   "",
@@ -82,7 +88,9 @@ const PLAIN = [
   "",
   "let box() = <Box gap={step} padding={closed} />",
   "",
-  "let shut() = <Box gap={closed} />",
+  "let shut() = <Box gap={closed} label={hello} shown={on} />",
+  "",
+  "let own = <Paint.color color=#00f />",
   ""
 ].join("\n");
 
@@ -624,6 +632,26 @@ describe("named values in graphics", () => {
       field.textContent = "14";
       press(field, "Enter");
       assert.deepEqual(fired, [{ key: "box.body.gap.value", edit: { kind: "setValue", value: { kind: "number", text: "14" } } }]);
+    });
+
+    it("replaces a named string and boolean", async () => {
+      const element = show(await plain());
+      const fired = edits(element);
+      const text = replaceItem(element, "shut.body.label");
+      assert.match(text?.textContent ?? "", /"Hello"/);
+      press(popover(element), "Escape");
+      replaceItem(element, "shut.body.shown")!.click();
+      assert.deepEqual(fired, [{ key: "shut.body.shown.value", edit: { kind: "setValue", value: { kind: "boolean", value: true } } }]);
+    });
+
+    it("offers colors to a typed paint, and only paints to an untyped one, whose type they would change", async () => {
+      const element = show(await plain());
+      button(element, "sunset")!.click();
+      assert.ok(listed(element).includes("color.accent #155dfc"), listed(element).join("\n"));
+      button(element, "own")!.click();
+      const rows = listed(element);
+      assert.ok(rows.includes("sunset #f59e0b"), rows.join("\n"));
+      assert.ok(!rows.some((row) => row.startsWith("color.")), rows.join("\n"));
     });
 
     it("replaces a name with a case of the union, not of its implicit case's field", async () => {

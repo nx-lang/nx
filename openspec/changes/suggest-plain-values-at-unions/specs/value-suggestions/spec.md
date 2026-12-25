@@ -59,7 +59,11 @@ since any other is an error there. So for the key of such a union:
   top-level value and environment value of the document declared above it, beside those that would read it
   in a cycle.
 
-For every other key, such a value SHALL be suggested as the requirements above say.
+The key of a `let` without a declared type can be such a union's too, when its value is one of the
+union's cases. A value that matches the union only through its implicit case SHALL list that `let` in
+`self`, since writing it there would make the `let` a plain value.
+
+For every other key, a value without a declared type SHALL be suggested as the requirements above say.
 
 #### Scenario: Another file's value without a type
 - **WHEN** `brand.nx` declares `export let theirs = #0f0` and `export let ours: Color = #0f0`, and a
@@ -73,7 +77,12 @@ For every other key, such a value SHALL be suggested as the requirements above s
 - **THEN** the suggestion `red` for `Paint` SHALL list `above` in `self`, and neither `below` nor `Dot`
 - **AND** the suggestion `red` for `Color` SHALL list none of the three
 
+#### Scenario: A let without a type
+- **WHEN** a document declares `let red: Color = #f00`, `let paint = <Paint.color color=#00f />` and
+  `let typed: Paint = <Paint.color color=#00f />`
+- **THEN** the suggestion `red` for `Paint` SHALL list `paint` in `self`, and not `typed`
+
 #### Scenario: What is offered can be written
-- **WHEN** each name suggested for `Circle`'s `fill` is written there, in a function at the end of the
-  document
-- **THEN** none SHALL be reported
+- **WHEN** a name suggested for `Circle`'s `fill` is written at one, in a declaration that is its `scope`
+  if it has one and that its `self` does not list
+- **THEN** it SHALL NOT be reported

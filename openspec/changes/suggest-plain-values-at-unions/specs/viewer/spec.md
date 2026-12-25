@@ -104,8 +104,8 @@ cancelling SHALL leave the token. A token without a preview, or with one the pro
 not take, SHALL NOT offer Replace with value; for a color, the color-tooling capability decides,
 offering it only for a color inside sRGB.
 
-At a union with an implicit case, a preview that is a number, a string or a boolean SHALL open the editor
-of that case's field. A name that fits only that field and previews as a case SHALL NOT offer Replace with
+At a union with an implicit case, a preview that is a number, a string or a boolean SHALL open the number
+or text field or be written, as at a property of that case's field's type. A name that fits only that field and previews as a case SHALL NOT offer Replace with
 value, since a bare case name there is the union's own.
 
 #### Scenario: Binding a padding to a token

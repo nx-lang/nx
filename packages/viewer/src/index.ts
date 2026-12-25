@@ -5881,19 +5881,20 @@ export class NxViewerElement extends ElementBase {
         ? { target: { ...base, kind: "color", value: hex, colorLiteral: true }, value: hex }
         : undefined;
     }
-    // At a union with an implicit case, a plain value fills that case's field. A case of the field's
-    // own type can't be written there: its bare name would be a case of the union.
+    // At a union with an implicit case, a plain value can only fill that case's field, so the preview
+    // says which editor it takes. A case of the field's own type can't be written there: its bare name
+    // would be a case of the union.
     const field = implicitField(index, place.type);
     const fieldKey = field?.suggestionKey;
     const fillsField = fieldKey !== undefined && namedValues(index.tree, { ...place, suggestionKey: fieldKey }).some((value) => value.name === place.current);
-    const editor = editorOfType(index, preview.kind === "case" ? place.type : (field?.type ?? place.type), undefined);
+    const editor = editorOfType(index, place.type, undefined);
     switch (preview.kind) {
       case "number":
-        return editor?.kind === "number" ? { target: { ...base, kind: "number", value: preview.value }, value: preview.value } : undefined;
+        return field !== undefined || editor?.kind === "number" ? { target: { ...base, kind: "number", value: preview.value }, value: preview.value } : undefined;
       case "string":
-        return editor?.kind === "text" ? { target: { ...base, kind: "text", value: preview.value }, value: JSON.stringify(preview.value) } : undefined;
+        return field !== undefined || editor?.kind === "text" ? { target: { ...base, kind: "text", value: preview.value }, value: JSON.stringify(preview.value) } : undefined;
       case "boolean":
-        return editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
+        return field !== undefined || editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
       case "case":
         return !fillsField && editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
           ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseDescriptions: editor.caseDescriptions ?? [] }, value: preview.value }

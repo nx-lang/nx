@@ -10,10 +10,13 @@
   module, or, inside a `let` or an environment value, an unannotated value declared below it. The first is
   left out for such a union, and the second lists the declarations above it in `self`, the list that already
   keeps a value from being offered inside itself. A `Color` property still offers both.
+- **An untyped `let` keeps its union.** `let paint = <Paint.color … />` has the key `Paint` from its value.
+  Writing a color there would make `paint` a color, and break what reads it as a paint, so it is offered
+  paints only, as before.
 - **One list, in the usual order.** Paints and colors stand together under each group's label. Splitting
   them would add headings to say what the names and swatches already show.
 - **Replace with value follows the field, except for a case.** A number, a string or a boolean written at
-  the union fills the field, so the field's type picks the editor. A bare case name always means a case of
+  the union can only fill the field, so the preview's kind picks the editor. A bare case name always means a case of
   the union itself. So a name that fits only the field, and previews as a case, has no Replace with value.
 
 ## Risks
