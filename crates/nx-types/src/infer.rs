@@ -8634,11 +8634,12 @@ impl<'a> InferenceContext<'a> {
             .bindings(PreparedNamespace::Value)
             .cloned()
             .collect::<Vec<_>>();
-        // A local value's initializer may read a value declared before it, so local values are
-        // inferred in declaration order; everything reached from elsewhere carries its own type.
+        // A local value's initializer may read an imported value or a value declared before it. So
+        // everything reached from elsewhere, which carries its own type, is bound first, and local
+        // values are inferred in declaration order.
         bindings.sort_by_key(|binding| match &binding.target {
-            nx_hir::PreparedBindingTarget::Local { definition_id } => (0, definition_id.index()),
-            _ => (1, 0),
+            nx_hir::PreparedBindingTarget::Local { definition_id } => (1, definition_id.index()),
+            _ => (0, 0),
         });
 
         for binding in bindings {

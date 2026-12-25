@@ -13,11 +13,12 @@ visualizer reader as a plain `Expr::Literal` after the rewrite; interface metada
 planned in task 1.3 (`InterfaceItemKind::TypeAlias` and `InterfaceUnionCase` hold no units today,
 `crates/nx-hir/src/prepared.rs:101,146`).
 
-All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not yet verified.
+All 14 findings were addressed in the artifacts on 2026-12-25, and each fix was verified against the
+artifacts on 2026-12-25 (see "Verification of RF1–RF14" below).
 
 ## Findings
 
-### RF1: A union-case literal has nothing to be rewritten into
+### ✅ Verified - RF1: A union-case literal has nothing to be rewritten into
 - Severity: High. Confidence: High.
 - Claim: design.md:124-126 says the rewrite "puts a plain literal or a case record in the module,
   as it does for ... bare names", and proposal.md:61-64 lists no change to `nx-codegen`.
@@ -40,7 +41,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   The IR format and runtimes can still stay unchanged; add a test that `12px` and
   `<Length.px value=12 />` give equal IR when `Length` is not imported.
 
-### RF2: "Through `if`, match and `??`" is new machinery the artifacts do not design
+### ✅ Verified - RF2: "Through `if`, match and `??`" is new machinery the artifacts do not design
 - Severity: High. Confidence: High.
 - Claim: unit-literals/spec.md:34-36 and the "A branch" scenario (47-49); tasks.md:11.
 - Evidence: the checker infers bottom-up. An `if` joins its branch types with `common_supertype`
@@ -61,7 +62,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   descends through a named list of expression forms and then recomputes the join. Put the full
   list of transparent positions in the requirement, with a scenario for `for` and for a range.
 
-### RF3: Where units live on a type is not designed, and the type is structural
+### ✅ Verified - RF3: Where units live on a type is not designed, and the type is structural
 - Severity: Medium. Confidence: High.
 - Claim: design.md:82-83 and unit-literals/spec.md:117; tasks.md:9.
 - Evidence:
@@ -81,7 +82,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   `??`, type arguments and unannotated bindings; a join keeps units only when both sides have the
   same ones; an operator result has none (today only design.md:98-99 says so).
 
-### RF4: `a + 1s + 50ms` is an error, and the fix the design offers does not work
+### ✅ Verified - RF4: `a + 1s + 50ms` is an error, and the fix the design offers does not work
 - Severity: Medium. Confidence: High.
 - Claim: design.md:98-99: the result "has the base type, so `a + 1s + 50ms` is reported at `50ms`;
   parentheses or a plain number fix it".
@@ -93,7 +94,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   chain against the units of any typed leaf. Add the chain as a scenario. Otherwise correct the
   design text and add a scenario that states the error.
 
-### RF5: `%` beside `+`, `-` and comparisons undoes decision 4
+### ✅ Verified - RF5: `%` beside `+`, `-` and comparisons undoes decision 4
 - Severity: Medium. Confidence: High.
 - Claim: unit-literals/spec.md:161-162: `n%` is the fraction as an operand "whatever units the
   other operand's type declares"; design.md:89-90 says `fontSize=50%` must be an error, "not a
@@ -106,7 +107,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   equality treat `%` like any other suffix: the other operand's units if it declares any (an error
   when `%` is not among them), else the fraction at a floating-point type.
 
-### RF6: The source-edits delta contradicts the existing setValue rule
+### ✅ Verified - RF6: The source-edits delta contradicts the existing setValue rule
 - Severity: Medium. Confidence: High.
 - Claim: source-edits/spec.md (delta) 4-5: a suffix the type does not accept "SHALL be refused".
 - Evidence: `openspec/specs/source-edits/spec.md:76-78`: "The service SHALL NOT check the value
@@ -122,7 +123,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   suffixes the source tree lists). State what setting a plain number on a suffixed literal at a
   union site does, since `width=20` is a type error until the later change.
 
-### RF7: The step of a suffixed number contradicts the existing step rule
+### ✅ Verified - RF7: The step of a suffixed number contradicts the existing step rule
 - Severity: Medium. Confidence: High.
 - Claim: viewer/spec.md (delta) 5-6 "Steps SHALL be in the written unit"; design.md:130-132 says
   `opacity=50%` "steps by 1".
@@ -137,7 +138,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   converted too, and with no hint the derived step is computed on the converted range. Then fix
   the design sentence or the rule so they agree, and add a scenario whose answer depends on it.
 
-### RF8: `deg` and `turn` do not reach the places hues are written
+### ✅ Verified - RF8: `deg` and `turn` do not reach the places hues are written
 - Severity: Medium. Confidence: High.
 - Claim: color-library/spec.md (delta) 6: "`Hue` SHALL declare `units { deg turn = 360 }`".
 - Evidence:
@@ -153,7 +154,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   type the hue and `degrees` parameters with it; add scenarios for `c.oklch(…, 0.5turn)` and for
   `1turn` at `Hue`; change line 226 with a MODIFIED requirement instead of adding beside it.
 
-### RF9: A percentage of chroma or of Oklab `a`/`b` is not CSS's
+### ✅ Verified - RF9: A percentage of chroma or of Oklab `a`/`b` is not CSS's
 - Severity: Low. Confidence: Medium (CSS Color 4 values from memory: 100% is 0.4 for these).
 - Claim: color-library/spec.md (delta) 4-5 and proposal.md:5 ("written where CSS takes `50%`").
 - Evidence: `c: float32 where >= 0.0` and Oklab `a`, `b: float32` declare no units
@@ -162,7 +163,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
 - Fix: give chroma and `a`/`b` an alias with `units { % = 0.004 }`, or one with units that omit
   `%` so it is an error; the hue alias of RF8 already rejects `%`.
 
-### RF10: Color tooling is not in the change, and percent channels become read-only
+### ✅ Verified - RF10: Color tooling is not in the change, and percent channels become read-only
 - Severity: Medium. Confidence: High.
 - Evidence: the picker edit reads each written channel with `source[start..end].parse::<f64>()`
   and refuses `NotEditable` on failure (`crates/nx-language-service/src/source_edit.rs:1081-1084`,
@@ -174,7 +175,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   factor and an edit writes the channel back in the written suffix (or state that such colors are
   read-only for now). Add a task under 4.1.
 
-### RF11: Sites that are neither numeric nor a union have no rule
+### ✅ Verified - RF11: Sites that are neither numeric nor a union have no rule
 - Severity: Low. Confidence: High.
 - Evidence: unit-literals/spec.md:140-142 covers floating-point and integer types, 77-81 unions,
   36-37 "a site that expects no type". Not covered: `string` (`<Label text=50% />`, and text
@@ -185,7 +186,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   non-numeric, non-union site is an error naming the type; a case-type site accepts that case's
   units only (or none).
 
-### RF12: Only `10%3` gets the remainder error; `10%n` and `10%(n)` become lists silently
+### ✅ Verified - RF12: Only `10%3` gets the remainder error; `10%n` and `10%(n)` become lists silently
 - Severity: Low. Confidence: High.
 - Evidence: design.md:113-117 and unit-literals/spec.md:21-23 name a digit after `%` only. By the
   token rule `{10%n}` lexes as `10%` then `n`, a two-item list (`grammar.js:710-713`), where it is
@@ -194,7 +195,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
 - Fix: report a suffixed `%` literal followed with no space by a digit, an identifier start or
   `(`, with the same "write `10 % n`" message, and add both to the scenario and to task 1.2.
 
-### RF13: Out-of-range and inexact results conflict with the existing no-rounding rule
+### ✅ Verified - RF13: Out-of-range and inexact results conflict with the existing no-rounding rule
 - Severity: Low. Confidence: Medium.
 - Evidence: unit-literals/spec.md:153-154 rounds once and says the result "SHALL equal the plain
   literal that spells that result". `openspec/specs/contextual-numeric-literals/spec.md:108-116`
@@ -206,7 +207,7 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   range at an integer site, with their existing codes) and that only a fractional result is
   rounded; name the code for a non-whole result at an integer type.
 
-### RF14: Hover cannot show `Duration` from the type alone
+### ✅ Verified - RF14: Hover cannot show `Duration` from the type alone
 - Severity: Low. Confidence: High.
 - Claim: unit-literals/spec.md:190-192: hovering `1.5s` "SHALL show `1500` and `Duration`".
 - Evidence: an expression's hover prints `ty.to_string()`
@@ -214,3 +215,115 @@ All 14 findings were addressed in the artifacts on 2026-12-25; the fixes are not
   structural `float64 where finite && >= 0.0` (`ty.rs:296-307`); the alias name is gone.
 - Fix: either have the units carried on a type remember the alias that declared them (fits RF3),
   or change the scenario to show the value, the unit's factor and the type as hover spells it today.
+
+## Verification of RF1–RF14
+
+Verified 2026-12-25 at 1b80866f, by reading the artifacts and, where a rule can be run, by probing
+the implementation through the wasm build of this branch.
+
+- RF1: design decision 9, Impact (`nx-codegen`) and task 2.4 describe the case node with properties;
+  `<Box width=1.5in />` type-checks in a module that imports `Box` but not its non-exported
+  `Length` (two documents; checked, not evaluated).
+- RF2: design decision 8; the requirement lists the transparent forms, with loop, range and branch
+  scenarios. Probed: parentheses, `if`, match arms, `for`, `??`, lists, a declared result.
+- RF3: design decision 3 (units on the constrained type, `Eq`/`Hash` skip them) and the "Units SHALL
+  NOT affect…" paragraph with the join rule.
+- RF4: design decision 5 and the "A chain" scenarios; `{d + 1s + 50ms}` and `{d + (1s + 50ms)}` run.
+- RF5: `%` is a fraction only beside `*` and `/`; `{fontSize + 50%}` is an error that lists `px`,
+  `{opacity == 50%}` is true; `{channel > 50%}` against 127.5 is asserted by
+  `crates/nx-types/tests/unit_literals.rs` (read, not run).
+- RF6: the delta is now a MODIFIED "A value is set in the spelling its place takes", with no refusal
+  by type and the two new scenarios.
+- RF7: viewer delta states the conversion and the derived step; design says 10; the 85% scenario
+  depends on it.
+- RF8: hue parameters declare `units { deg turn=360 }` without a range; `Hue` keeps its range; the
+  requirement is MODIFIED; scenarios for `0.5turn` and `1turn`.
+- RF9: chroma and Oklab `a`/`b` declare `units { %=0.004 }`.
+- RF10: `color-tooling` delta and task 4.1a.
+- RF11: the paragraph on `object`, type variables, one-case sites and other types; `label=50%`
+  suggests quotes, a `boolean` site names its type.
+- RF12: `10%3`, `10%n` and `10%(n)` each report `invalid-number-suffix` with the spaced spelling.
+- RF13: "Conversion is exact and rounded at most once" names the integer rules and
+  `unit-literal-not-whole`; `9007199254740993ms` is `float-literal-not-exact`, `9999999999KB` at an
+  `int32` alias is `integer-literal-out-of-range`.
+- RF14: the hover scenario shows the value and the type as hover spells it.
+
+## New Findings Discovered During 2026-12-25 Implementation Review
+
+Reviewed at 1b80866f: the diff from `origin/main`, generated files skipped. Probes ran through
+`@nx-lang/sdk-wasm` built from this branch (`buildProgramArtifact` plus the TypeScript IR runtime for
+values; `createLanguageSnapshot` for several documents, hover, the source tree and `setValue`).
+Not covered for lack of time: the viewer's number editor (`packages/viewer/src/{edit,editors,index}.ts`)
+beyond its service calls, the TextMate grammar, the color picker edit, generated JS, and a
+line-by-line read of `crates/nx-types/src/infer/units.rs`.
+
+### 🟡 Fixed - RF15: A value imported from another module loses its units
+- Severity: High. Confidence: High (reproduced; root cause not traced).
+- Claim: unit-literals/spec.md, "A numeric alias declares units": "Reading a declared name, field,
+  environment value or call result SHALL keep its type's units".
+- Evidence: two documents in one language snapshot.
+  ```nx
+  // ui.nx
+  export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
+  export type Tok = { fast: Duration = 100ms }
+  export let d0: Duration = 5
+  export let e0: Duration = {5}
+  export let tok: Tok = <Tok />
+  // main.nx
+  import { d0, tok, e0, Tok } from "./ui.nx"
+  let c: float64 = {d0 + 1s}
+  let c2: float64 = {tok.fast + 1s}
+  let c3: float64 = {e0 + 1s}
+  let c4(t: Tok): float64 = {t.fast + 1s}
+  ```
+  `c`, `c2` and `c3` each report ``unknown-unit: `1s` takes the units of the value beside it, and
+  `float64` declares no units``; `{d0 > 1s}` fails the same way. `c4` is accepted, as are a call of
+  an imported function (`{wait(2s) + 1s}`), `{env.motion.duration.fast + 50ms}` from `@nx/design`,
+  and `{d0 + 1s}` written inside `ui.nx`. Hover on `d0` in `main.nx` still shows `let d0: Duration`.
+  So the type an imported `let` is bound with (`crates/nx-types/src/infer.rs:8640-8741`, both the
+  workspace-peer and the interface branch) does not carry the units that the same reference
+  resolves to for a parameter, a field or a function result. No test imports a value:
+  `specs/ir-conformance/unit-literals/main.nx` imports `wait` but only multiplies it.
+- Fix: find where the binding of an imported value drops the units (the message prints a bare
+  `float64`, so check whether the constraint is dropped with them) and bind the type the declaring
+  module resolves. Add a checker test and a line in the conformance program for `{imported + 1s}`,
+  `{imported > 1s}` and a field read through an imported value.
+- Fix applied: imported values were bound after the module's own values were inferred, so in a `let`
+  initializer an imported name had no type at all (an error type that also hid real mistakes, such as
+  `let text: string = {d0}`). `register_value_bindings` now binds imports first. Test:
+  `an_imported_value_has_its_types_units_in_a_values_initializer` (nx-api, IR, generated code and
+  values).
+
+### 🟡 Fixed - RF16: `units` on an inline type is a bare "Syntax error"
+- Severity: Low. Confidence: High.
+- Claim: design decision 3 puts the clause on an alias only; task 1.2 lists "malformed `units`
+  clauses" among the dedicated diagnostics.
+- Evidence: `export let d1: float64 units { s=1000 } = 5` reports `syntax-error: Syntax error` twice
+  (line start and column 15), with nothing about where a `units` clause may go. An author who has
+  just read `type X = float64 units { … }` will try this next.
+- Fix: recognize `units {` after an inline type in validation (`crates/nx-syntax/src/unit_literals.rs`)
+  and report `invalid-units` asking for a type alias; add a parser test.
+- Fix applied: `inline_units_clause` in `crates/nx-syntax/src/validation.rs` reports `invalid-units`
+  on the clause, once, for a `let`, a field, a parameter and a component property. Test:
+  `units_on_a_type_written_in_place_ask_for_an_alias`.
+
+## Questions
+
+These hold as the spec is written; they are listed because each surprised in a probe.
+
+- `let g(d?: Duration): float64 = { d ?? 1s }` is `unknown-unit`: `??` hands both sides the site's
+  type (`float64`), not the units of its other side, unlike `+` and comparisons. Intended?
+- A comparison whose other side is a sum has no units to read: `{d + 1s > 2s}` reports `2s`, and
+  `{1s > 50ms}` reports both. `{d / 1s}` is an error too, though a ratio of two durations is a
+  common thing to write.
+- proposal.md and design.md write `env.space.m` and `env.duration.fast`; the library's names are
+  `env.space.md` and `env.motion.duration.fast`. The website pages don't repeat the mistake.
+
+## Summary
+
+- RF1–RF14 are verified. The implementation matched the spec in every single-module probe: about
+  120 cases over lexing, diagnostics, site propagation, operators, decimal conversion, aliases,
+  defaults, components, state, `with`, hover, the source tree and `setValue`.
+- One High finding: units are lost on values imported from another module (RF15). One Low (RF16).
+- Seen and not part of this change: `if d is { 1000 => … }` with `d` of a constrained float type
+  reports "Cannot compare types … and int" at line 1, column 1, with or without units.

@@ -226,3 +226,18 @@ fn a_malformed_units_clause_is_reported() {
         assert!(message.contains(expected), "{source}: {message}");
     }
 }
+
+#[test]
+fn units_on_a_type_written_in_place_ask_for_an_alias() {
+    for source in [
+        "export let d: float64 units { s=1000 } = 5",
+        "type A = {\n  d: float64 units { s=1000 }\n  e: int\n}",
+        "type A = {\n  d: float64 where >= 0.0 units { ms s=1000 } = 5s\n}",
+        "let f(d: float64 units { s=1 }) = { d }",
+        "component <A d: float64 units { s=1 } /> = { <p/> }",
+    ] {
+        let (code, message) = error(source);
+        assert_eq!(code, "invalid-units", "{source}");
+        assert!(message.contains("type alias"), "{source}: {message}");
+    }
+}

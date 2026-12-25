@@ -109,7 +109,7 @@ What a suffix means beside an operator follows from what the operator does:
 - **`*` and `/` scale**, so `%` is always the fraction there: `{space * 50%}` is half. `space * 2px`
   has no meaning and is an error.
 - **`+`, `-` and comparisons put like beside like**, so a suffix takes the units of the other operand:
-  `{env.duration.fast + 50ms}`, `{d > 1s}`. `%` follows the same rule. `{opacity + 10%}` adds 0.1, and
+  `{env.motion.duration.fast + 50ms}`, `{d > 1s}`. `%` follows the same rule. `{opacity + 10%}` adds 0.1, and
   `{fontSize + 50%}` is an error, as `fontSize=50%` is.
 
 A sum may be long, as in `{d + 1s + 50ms}`, though `d + 1s` is a plain number. So a chain of `+` and
@@ -168,7 +168,7 @@ steps are converted to the written unit. The step follows the existing rule, so 
 - **`10% 3` becomes a list of 0.1 and 3** where it was a remainder. No NX source in the repository
   writes a remainder with a glued `%` after a number.
 - **`x=50%` at a plain `float64` is 0.5.** See decision 4.
-- **Units on a type raise the question of dimensions.** `padding={env.duration.fast}` stays
+- **Units on a type raise the question of dimensions.** `padding={env.motion.duration.fast}` stays
   accepted, as it is today.
 
 ## Next

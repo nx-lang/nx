@@ -19,7 +19,7 @@ its meaning has to be settled by the type it is written at.
   - At any other floating-point type, `50%` is 0.5, and other suffixes are errors.
 - Add the `units { … }` clause, on a type alias of a numeric type and on a union case that holds one
   number. Each unit has a factor, 1 when left out: `units { ms  s=1000 }`.
-- Beside `*` and `/`, `50%` is 0.5, so `{env.space.m * 50%}` halves a spacing. Beside `+`, `-` and
+- Beside `*` and `/`, `50%` is 0.5, so `{env.space.md * 50%}` halves a spacing. Beside `+`, `-` and
   comparisons a suffix takes the units of the other operand's type, so `{d + 1s + 50ms}` works.
 - Give the standard library units: `Duration` takes `ms` and `s`; `Spacing`, `Radius`,
   `BorderWidth` and `FontSize` take `px`; hues take `deg` and `turn`, in fields and functions. Color

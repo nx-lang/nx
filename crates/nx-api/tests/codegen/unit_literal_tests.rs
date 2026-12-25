@@ -24,6 +24,7 @@ export let turned: Hidden = {angle()}
 export type Box = { width: Length  delay: Duration = 0  opacity: float32 where in 0.0..=1.0 = 1 }
 export type Grid = { columns: Track+ }
 export let wait(d: Duration = 1s): float64 = { d }
+export let shown: Box = <Box width=1px delay=2s />
 "#;
 
 fn build(main: &str) -> ProgramArtifact {
@@ -47,8 +48,13 @@ fn build(main: &str) -> ProgramArtifact {
 
 /// The messages of the errors a main module is reported for.
 fn errors(main: &str) -> Vec<String> {
-    let module = NxWorkspaceModule::from_source("main.nx", main.to_string()).expect("module");
-    let workspace = NxWorkspace::new(vec![module]).expect("workspace");
+    let modules = [("lib/ui.nx", LIBRARY), ("main.nx", main)]
+        .into_iter()
+        .map(|(identity, source)| {
+            NxWorkspaceModule::from_source(identity, source).expect("workspace module")
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
     let program =
         build_workspace_program_artifact(&workspace, "main.nx", &ProgramBuildContext::empty());
     match program {
@@ -162,6 +168,27 @@ fn a_program_with_units_is_the_program_it_spells() {
         )
     };
     assert_same_program(&declare("1.5s", "80%"), &declare("1500.0", "0.8"));
+}
+
+#[test]
+fn an_imported_value_has_its_types_units_in_a_values_initializer() {
+    let imports = "import { delay, shown } from \"./lib/ui.nx\"\n";
+    let program = |later: &str, long: &str, field: &str| {
+        format!(
+            "{imports}let later: float64 = {{delay + {later}}}\nlet long: boolean = {{delay > {long}}}\n\
+             let field: float64 = {{shown.delay + {field}}}\nlet root() = {{ later }}\n"
+        )
+    };
+    assert_same_program(
+        &program("1s", "1.5s", "50ms"),
+        &program("1000.0", "1500.0", "50.0"),
+    );
+    // Its type is known there, so a wrong use of it is reported there too.
+    let wrong = errors(&format!("{imports}let text: string = {{delay}}\n"));
+    assert!(
+        matches!(&wrong[..], [message] if message.contains("string")),
+        "{wrong:?}"
+    );
 }
 
 #[test]
