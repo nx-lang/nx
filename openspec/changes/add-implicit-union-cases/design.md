@@ -131,11 +131,17 @@ This is only at unions that mark a case. A `Paint` or another marked union passe
 gets the error too, although it works today; the fix is to annotate the export. No library in this
 repository has one.
 
-The type is unknown in two other places. A top-level value or environment default that reads an
-unannotated value declared later in the same file gets the same error. A default that reads a sibling field gets the field's declared type, since
-the declaration has it. That also reports a sibling default of the wrong type, such as
-`{ n: string = "a"  flag: boolean = {n} }`, which is accepted by mistake today, and makes `100 / n` in
-a default an integer division when `n` is an `int`, as it is everywhere else.
+The type is unknown in two other places in the same file. A top-level value or environment default that
+reads an unannotated value declared later gets the same error, and so does a call of a function declared
+later without a result type. Inferring declarations in the order they need each other would lift both;
+that is a change of its own, and suffixes would gain from it too.
+
+A default that reads a field of its own record or union case is no longer such a place. The declaration
+has the field's type, and the default gets it. A record is built in order, inherited fields first, so a
+default sees only the fields before it; its own name and a later field's mean what they mean in the
+module, or nothing. This is the rule that component props, state and parameters already have. It reports
+defaults that are accepted by mistake today, such as `{ n: string = "a"  flag: boolean = {n} }`, and it
+changes one result: `100 / n` is an integer division when `n` is an `int`, as it is everywhere else.
 
 ### 9. The checker rewrites, and nothing below it knows
 

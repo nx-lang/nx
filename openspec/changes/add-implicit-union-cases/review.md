@@ -147,3 +147,111 @@
 - Verification, 2026-12-25: RF1 to RF9 are verified. RF10 and RF11 are new, from the text the fixes added. On RF3, the decision reads consistently; see the note there.
 - Second verification, 2026-12-25: RF3 (as reversed), RF10 and RF11 are verified. RF12 is new and Low: editors for a suffixed literal read through the implicit field. A few wording leftovers are listed under RF3.
 - Third verification, 2026-12-25: RF12 is verified. RF13 is new and Low: the precedents section states a reason for Zig that comes from its users, not from the language. The other precedents added were checked and hold.
+
+## Implementation review (2026-12-25)
+
+**Reviewed code:** `git diff e2ea02ba..HEAD` (commits 40d5f632 to 9adff99c): `crates/nx-types/src/infer/implicit.rs`, `infer/units.rs`, `infer.rs`, `check.rs`; `apply_implicit_cases` and `implied_exprs` in `crates/nx-hir`; `crates/nx-language-service`; `packages/language-protocol`, `packages/viewer/src/edit.ts`; the grammars; the website pages; `specs/future.md`; and the spec text changed during implementation.  
+**Method:** probe programs run with `nxlang run`, `nxlang codegen --target nx-ir|javascript|typescript` and `nxlang ir explain`, each short form compared with its long form; the same programs on a build of `e2ea02ba` for regressions; hover and the source tree through the Node binding. Every program below was run, and its output is what the build printed.
+
+### 🟡 Fixed - RF14 A default is typed with fields declared after it, and with its own field, though the runtimes read a top-level value of that name
+- **Severity:** High
+- **Confidence:** High (run on both builds)
+- **Evidence:** `bind_sibling_fields` is called with every field of the record or case before any default is checked (`crates/nx-types/src/infer.rs:8459-8468` for records, `:8589-8597` for union cases). The runtimes bind a field only once it is built, so in a default a name that is both a top-level value and a later field (or the default's own field) is the top-level value. Before this change every field was bound as unknown, which was harmless. Now the checker and the runtimes disagree on the type, in three ways.
+  - A plain value reaches the union unconverted:
+    ```nx
+    type Length = | auto | implicit px { value: float64 } units { px } | percent { value: float64 } units { % }
+    let size: float64 = 5
+    type O = { w: Length = {size}  size: Length = auto }
+    let root() = { <O /> }
+    ```
+    The checker reads `size` as the field, a `Length`, and keeps it. Output: `error m.nx::root: [nx-ir-boundary-type] Expected O.w to be an object.` The same happens in a union case (`| implicit one { w: Length = {size}  req: int  size: Length = auto }` gives `Expected U.one.w to be an object.`).
+  - A value of the union is converted a second time. With `let size: Length = 50%` and `type O = { w: Length = {size}  size: float64 = 2 }`: `[nx-ir-boundary-type] Expected Length.px.value to be a number.`
+  - A correct program with no `implicit` in it is refused:
+    ```nx
+    let size: string = "top"
+    type O = { label: string = {size}  size: int = 3 }
+    let root() = { <O /> }
+    ```
+    `e2ea02ba` prints `<O label="top" size=3 />`. HEAD: `Default value for record property 'label' expects string, found int`. Likewise `let b: int = 5` with `type U = | one { a: float64 = {b / 2}  b: string = "x" } | two` ran before and is now `Binary operator Div cannot be applied to types string and int`.
+  - The reverse is still accepted and fails when it runs: `let a: string = "top"` with `type O = { a: int = {a} }` type-checks and gives `[nx-ir-boundary-type] Expected O.a to be a number.` This is the kind of default the change set out to report.
+
+  Component props and function parameters are right already: `component <C half: float64 = {count / 2}  count: string = "x" />` with a top-level `count: int` is accepted on both builds, because those defaults see only what is declared before them. The website says the same of record fields ("A field's default may read the fields before it", `sites/website/src/content/docs/reference/syntax/types.md:458`), while the `value-constraints` delta added during implementation says "each of the record's or case's fields SHALL have its declared type, also where a top-level value shares the field's name", which is the behaviour that is wrong for later fields.
+- **Recommendation:** Bind inherited fields, then each own field only after its own default has been checked, in the flattened order the runtimes use, so that a later name falls through to the module scope. Reword the `value-constraints` sentence to "each field declared before it". Add tests for a top-level value that shares the name of a later field and of the default's own field, with and without an implicit union, and one that runs them. A default that reads a later field with no top-level value of that name is the separate, older item in `specs/future.md`.
+- **Fix applied (2026-12-25):** Inherited fields are in scope first, and each own field only after its default is checked, for records and for each union case. The undefined-identifier check (`crates/nx-hir/src/scope.rs`) now walks these defaults in the same order, so a later field's name with no top-level value is reported as `Undefined identifier`, and the item about it in `specs/future.md` is gone. The rule is its own requirement in a new `record-construction-validation` delta, and `value-constraints` says "declared before it". Tests: `a_default_sees_only_the_fields_before_it`, `a_default_knows_the_fields_it_reads`, and the corpus entrypoint `implicit-cases::sized`, which runs in every runtime.
+
+### 🟡 Fixed - RF15 Generated JavaScript and TypeScript call the implied loop's variable `value`, so a case default that reads a top-level `value` gets the item
+- **Severity:** Medium
+- **Confidence:** High (generated code run in Node, compared with `nxlang run`)
+- **Evidence:** The loop is made with the name `$value` (`crates/nx-hir/src/components.rs:1055`), and `safe_identifier` drops the `$` (`crates/nx-codegen/src/emit.rs:6258`), so the emitted parameter is the ordinary identifier `value`. Generated code fills a case's other defaults inline at the construction, inside that arrow function.
+  ```nx
+  type Person = { key id  id: string  w: float64 = 1 }
+  let two: Person+ = { <Person id="a" /> <Person id="a" /> }
+  let ada = <Person id="a" />
+  let value: string = "top"
+  type A2 = | implicit person { who: Person  role: string = {value} } | nobody
+  let ps(q: Person+): A2+ = { q }
+  let one(q: Person): A2 = { q }
+  let root() = { ps(two) one(ada) }
+  ```
+  `nxlang run` gives `role="top"` for all three. The JavaScript target emits `nxItems(q).flatMap((value, _index) => (() => { const __nx_prop_0 = value; const __nx_field_0 = __nx_prop_0; const __nx_field_1 = value; return { $type: "A2.person", who: __nx_field_0, role: __nx_field_1 }; })())`, and running `root()` gives `"role":{"$type":"Person","id":"a","w":1}` for the two items of `ps(two)` and `"role":"top"` for `one(ada)`. The TypeScript target emits the same line. Design decision 5 says the variable "neither hides nor captures another", and "An implicit case leaves no trace" requires the same generated code as the long form; here the author wrote no loop and no name. `the_generated_code_is_the_long_forms` cannot see this, since it compares with a long form whose own loop variable is `value` after `code.replace("$value", "value")` (`crates/nx-api/tests/codegen/implicit_case_tests.rs:170-185`).
+- **Recommendation:** Emit a name no NX identifier can produce and no other generated name uses, through `unique_identifier` or a reserved prefix such as `__nx_item_0`, and compare generated code with the name normalised on both sides. Add a parity case in which a default of the implicit case reads a top-level value named `value`. A loop the author writes with a variable that a default also names has the same capture; that one is older and belongs with "Generated JavaScript does not give a record default its sibling fields" in `specs/future.md`.
+- **Fix applied (2026-12-25):** `safe_identifier` gives a name the compiler made, one that starts with `$`, the reserved prefix: `$value` becomes `__nx_value`. The names of a `with` rewrite (`$with0`) go the same way. `a_sequence_is_read_item_by_item` normalises to `item`, and the corpus entrypoint `implicit-cases::staffed` has a default that reads a top-level `value`; it runs in both IR runtimes and as generated JavaScript.
+
+### 🟡 Fixed - RF16 Typing defaults by their sibling fields changes the result of programs that compile, which the proposal says cannot happen, and refuses more than it names
+- **Severity:** Medium
+- **Confidence:** High for the behaviour; the fix is a matter of what the owner was told
+- **Evidence:** `proposal.md:34` says "No program that is accepted today changes its meaning", and lists two kinds of program that become errors. Neither statement holds for the sibling-field part of the change, with no `implicit` anywhere:
+  - `type O = { a: int = 3  b: float64 = {a / 2} }` with `<O />`: `e2ea02ba` prints `b=1.5`, HEAD prints `b=1.0`. The same for an `action` (`<A />` went from `b=1.5` to `b=1.0`), and `h: float64 = {a / 4}` with `a: int = 2` went from `0.5` to `0.0`. One sentence about this was added to design decision 8 during implementation; the proposal, the requirement and the website were not changed, and no test or scenario holds the new result.
+  - Newly refused, beyond "a sibling field of the wrong type": a default that reads an optional sibling (`{ a?: int  b: int = {a} }`, "expects int, found int?"; before, `<O a=1 />` gave `b=1`), one that reads a sequence (`{ a: int+  b: int = {a} }`, and `first: int = {for x in xs { x }}`), and one that reads a field typed by a type parameter (`{ T:type  v: T  w: int = {v} }`; before, `<G T=int v=3 />` gave `w=3`).
+  - Newly working, which is good and also unlisted: `d: string = {"x" + c}` with `c: int` failed before with `[nx-ir-number] Operator 'add' requires numeric operands` and now gives `"x6"`.
+
+  Each of these is the consistent result, and the same expressions already behave this way in component props and parameters. The point is that a release with this change alters output silently for the first kind.
+- **Recommendation:** Say it in the proposal ("What Changes" and the sentence at line 34) and in the `value-constraints` requirement, with a scenario for the division and one for an optional sibling; add tests for both; and note it for the release's changelog as a behaviour change. Fix RF14 first, since it changes which fields a default sees.
+- **Fix applied (2026-12-25):** The proposal lists the change under "What Changes" and says which programs without an implicit case give another result or an error. The new requirement has scenarios for the division and the optional field. Tests: `a_default_reads_a_field_at_its_declared_type`. The PR description and the note to the owner say it too.
+
+### 🟡 Fixed - RF17 An undefined name in a default at a union with an implicit case is reported as a value that lacks a type annotation
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Scope checking does not report an undefined name in a record or case default, so its type is unknown and `read_value_at_union` records it in `unknown_implicit_values` (`crates/nx-types/src/infer/implicit.rs:419-424`).
+  ```nx
+  type R = { w: Length = {zzz} }
+  ```
+  Output: `Nothing says whether this is a `Length` or a plain value: its type is not known here; add a type annotation where it is declared`, pointing at `zzz`, which is declared nowhere. `w: Length = {auto}` gets the same message for a case name in braces. At a site with no implicit case both builds say `[codegen-unresolved-name] Name 'zzz' reaches no binding and no declaration`, which is at least true; in a function body the same mistake is `Undefined identifier 'zzz'`.
+- **Recommendation:** Report the new diagnostic only for a name that resolves to a declaration; leave an unresolved one to the existing error, or report `Undefined identifier` for defaults as for bodies.
+- **Fix applied (2026-12-25):** Fixed with RF14: an undefined name in a default is `Undefined identifier`, and the new diagnostic is not added on top.
+
+### 🟡 Fixed - RF18 A call to a function declared later in the file without a result type is refused at such a union, which neither the proposal nor the website mentions
+- **Severity:** Low
+- **Confidence:** High for the behaviour; it follows from the requirement as written
+- **Evidence:**
+  ```nx
+  let root() = { <Box width={raw(3)} height={rawL(4)} /> }
+  let raw(q: float64) = { q }
+  let rawL(q: float64) = { <Length.px value={q} /> }
+  ```
+  Both values get `Nothing says whether this is a `Length` or a plain value…`. With the two functions above `root` it compiles. The second value is a `Length` and was accepted before the case was marked, so a program that passes a `Paint` from a helper written below its use now fails. A value, as opposed to a function, read from a function body does not have this problem (`let root(): Length = { later }` with `let later = 12` below gives `<Length.px value=12.0 />`), so the rule an author meets is uneven. The proposal and design decision 8 speak of values, exports and top-level readers; `types.md` says only "annotate values you export".
+- **Recommendation:** Either infer the result types of all functions before checking bodies, so that order in a file does not matter here, or say in the proposal, design decision 8 and `types.md` that a function used before its declaration needs a result type at such a union, and say so in the message ("add a result type to `rawL`").
+- **Fix applied (2026-12-25):** Said in the proposal, design decision 8, the requirement with a scenario, and `types.md`. At a call, the message asks to "add a result type to the function". Inferring declarations in the order they need each other would lift it for suffixes too, so design decision 8 leaves it to a change of its own.
+
+### 🟡 Fixed - RF19 Two diagnostics mislead
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:**
+  - Content shows the converted type, a property the written one. `<Row>{o}</Row>` with `o: float64?` at `content sizes: Track+`: `expects Track+, found Track.fixed?, which may be empty`. `<Box width={maybe} />` says `found float64?`. `bind_content_at_union` passes the converted type as the written one (`check_union_occurrence(&ty, &ty, …)`, `crates/nx-types/src/infer/implicit.rs:295`).
+  - The operator hint is given for ordering too. `{w < 5}` with `w: Length`: `Cannot compare types Length and int; an operator does not read a plain value as `Length.px`, so write `<Length.px value=… />``. Following it, `{w < <Length.px value=5 />}` type-checks (as it did before this change) and fails when it runs with `[nx-ir-number] Operator 'lt' requires numeric operands.` The requirement asks for the hint on a comparison of a union with a plain value; for `<`, `<=`, `>`, `>=` no way of writing the case helps.
+- **Recommendation:** Keep each content item's written type for the message. Give the hint only for `==` and `!=`. Also drop the stale sentence in `bind_value` that a sibling default "is inferred before that field is in scope" (`crates/nx-types/src/infer.rs`, in the comment above `require_constraint_check`'s first use).
+- **Fix applied (2026-12-25):** Content is typed before it is converted, and the message shows that type. The hint is given for `==` and `!=` only. The stale sentence is gone.
+
+### What held up
+
+- **Same IR and generated code as the long form** (apart from positions, the loop's name, and RF15): literals, computed values, `if`, match, `??`, lists, `for` with and without a key, sequences with a constrained and an unconstrained field, optional values at optional sites, conditional properties (`if a { width=3 }`, `if { … }`, `if s is { … }`), `with { … }` and nested paths, `.Update` records, component state defaults, handlers (`State.Update`, emitted actions, `on…` at the use), `provide env.x=`, `provide env with` bundles and `env.Update` values, environment defaults that read other values, content with several items, arguments of paren calls, element-style functions and function-typed values, parameter defaults, type arguments of generic records and components, a record or function as the field's value, an alias of the union, a union with a base, and a union the file does not import.
+- **Checks:** a constant is checked at compile time and a computed value once at run time, per item for a sequence; no value was checked twice. Two steps are refused; a suffix reaches the field's own units or union; `%` is not a fraction there.
+- **Unknown types:** an unannotated export, a computed value over one, a branch that holds one, and a value declared later are all reported; an annotated one converts.
+- **Declarations:** every invalid form in the requirement is reported; `implicit` works as a case name in each position tried, in both grammars.
+- **Editors:** hover names the case for a literal, a reference, each item of a sequence, a suffixed literal through the field, and with a constrained field (where a check node shares the span); the source tree carries `implicitCase` on literals only, both cases for `padding=2in`, and the field's bounds and units, also for a union in another module that the file cannot name.
+- **Docs:** the examples in `types.md`, `graphics.md` and the style guide compile and mean what the pages say.
+
+### Summary of the implementation review
+- The rewrite itself is sound: no probe produced IR that differs from the long form, a wrong side-table entry, or a panic.
+- The defects are at the edges the change touched on the way: which sibling fields a default sees (RF14, the only one that lets a value reach a runtime in the wrong shape, and a regression for programs without `implicit`), the loop variable's name in generated code (RF15), and what the owner was told about defaults (RF16).
+- Fix RF14 and RF15 before merging. RF16 needs text and tests. RF17 to RF19 are small.

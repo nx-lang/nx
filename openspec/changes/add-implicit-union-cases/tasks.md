@@ -8,7 +8,7 @@
 - [x] 2.1 Check the declaration: one implicit case for each union, its one required field (inherited fields included), and a field type that no value of the union satisfies.
 - [x] 2.2 At a site whose item type is such a union, extend the walk from the site to every form the spec lists, whether or not anything in it is pending, and to content with several items; keep, convert or report each leaf; types of the joined forms.
 - [x] 2.3 Leaves with an occurrence, item by item, as a `for` with no key and a name no source can write, with the field's check on its variable.
-- [x] 2.3a Report values of unknown type at such a site; give a default the declared types of its sibling fields.
+- [x] 2.3a Report values of unknown type at such a site; check a record or union-case default against the fields before it, at their declared types, and report a name that means nothing there.
 - [x] 2.4 Suffixes that only the implicit case's field accepts, a numeric type or a union.
 - [x] 2.5 Rewrite to the resolved union case after every other rewrite, moving what checking recorded for the expression (design decision 9).
 - [x] 2.6 Diagnostics: the mismatch message, a value that may be empty, element text, and a hint beside operators.

@@ -138,6 +138,39 @@
       }
     ]
   },
+  "main.nx::sized": [
+    {
+      "$type": "Sized",
+      "size": "auto",
+      "width": {
+        "$type": "Length.px",
+        "value": 5.0
+      }
+    },
+    {
+      "$type": "Sized",
+      "size": {
+        "$type": "Length.px",
+        "value": 192.0
+      },
+      "width": {
+        "$type": "Length.px",
+        "value": 5.0
+      }
+    }
+  ],
+  "main.nx::staffed": [
+    {
+      "$type": "Role.held",
+      "by": "a",
+      "note": "top"
+    },
+    {
+      "$type": "Role.held",
+      "by": "b",
+      "note": "top"
+    }
+  ],
   "main.nx::twice#one": {
     "$type": "Task",
     "assignees": [

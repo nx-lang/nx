@@ -44,7 +44,7 @@
   ],
   "main.nx::provided": [
     {"path": "/0", "module": "main.nx", "start": 91, "end": 93},
-    {"path": "/1", "module": "main.nx", "start": 1396, "end": 1398}
+    {"path": "/1", "module": "main.nx", "start": 1888, "end": 1890}
   ],
   "main.nx::read": [
     {"path": "", "module": "main.nx", "start": 91, "end": 93}
@@ -63,6 +63,17 @@
     {"path": "/columns/0", "module": "main.nx", "start": 783, "end": 788},
     {"path": "/columns/1", "module": "main.nx", "start": 783, "end": 788},
     {"path": "/columns/2", "module": "main.nx", "start": 783, "end": 788}
+  ],
+  "main.nx::sized": [
+    {"path": "/0", "module": "main.nx", "start": 1731, "end": 1740},
+    {"path": "/0/width", "module": "main.nx", "start": 1686, "end": 1690},
+    {"path": "/1", "module": "main.nx", "start": 1741, "end": 1759},
+    {"path": "/1/size", "module": "main.nx", "start": 1753, "end": 1756},
+    {"path": "/1/width", "module": "main.nx", "start": 1686, "end": 1690}
+  ],
+  "main.nx::staffed": [
+    {"path": "/0", "module": "main.nx", "start": 1496, "end": 1501},
+    {"path": "/1", "module": "main.nx", "start": 1496, "end": 1501}
   ],
   "main.nx::twice#one": [
     {"path": "", "module": "main.nx", "start": 1222, "end": 1267},

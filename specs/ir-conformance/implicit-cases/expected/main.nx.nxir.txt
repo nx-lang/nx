@@ -1,8 +1,8 @@
-module main.nx fingerprint 13634663503207652780
+module main.nx fingerprint 4607772807567014163
 links ui.nx version "" fingerprint 5446097744578938635
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires ranges-v1 occurrence-v1 environment-v1 constraints-v1
-entrypoints functions [defaults written computed chosen listed several mixed repeated optional fallback twice read provided root] components []
+entrypoints functions [defaults written computed chosen listed several mixed repeated optional fallback twice roles staffed sized read provided root] components []
 
 environment gap: ui.nx:Length @3:1-3:29 =
   <ui.nx:Length.px value=12.0 />
@@ -71,10 +71,36 @@ function twice(person: ui.nx:Person): ui.nx:Task @26:1-26:84 =
   >
   </ui.nx:Task>
 
-function read(): ui.nx:Length @29:1-29:33 =
+value value: string @29:1-29:26 =
+  "top"
+
+union Role @30:1-30:74
+  case held
+    by: string required
+    note: string = value
+  case open constant
+
+function roles(names: string+): Role+ @31:1-31:45 =
+  for $value in names yield
+    <Role.held by=$value />
+
+function staffed() @32:1-32:37 =
+  roles(["a", "b"])
+
+value size: float64 @35:1-35:22 =
+  5.0
+
+record Sized @36:1-36:61
+  width: ui.nx:Length = <ui.nx:Length.px value=size />
+  size: ui.nx:Length = ui.nx:Length.auto
+
+function sized() @37:1-37:47 =
+  [<Sized />, <Sized size=<ui.nx:Length.px value=192.0 /> />]
+
+function read(): ui.nx:Length @40:1-40:33 =
   env.gap
 
-function provided() @30:1-30:60 =
+function provided() @41:1-41:60 =
   [
     read()
     provide env.gap=<ui.nx:Length.px value=20.0 /> {
@@ -82,7 +108,7 @@ function provided() @30:1-30:60 =
     }
   ]
 
-function root() @32:1-32:22 =
+function root() @43:1-43:22 =
   ui.nx:wide
 
 templates
@@ -161,6 +187,22 @@ templates
   template @73 in twice
     <ui.nx:Task> @73
       #0={hole 0: value @72}
-  template @78 in provided
-    <ui.nx:Length.px> @78
+  template @78 in roles
+    <Role.held> @78
+      by={hole 0: value @77}
+      note={hole 1: default @75}
+  template @87 in Sized
+    <ui.nx:Length.px> @87
+      #0={hole 0: value @86}
+  template @89 in sized
+    <Sized> @89
+      width={hole 0: default @87}
+      size=ui.nx:Length.auto
+  template @92 in sized
+    <Sized> @92
+      size=<ui.nx:Length.px> @91
+        #0=192.0
+      width={hole 0: default @87}
+  template @98 in provided
+    <ui.nx:Length.px> @98
       #0=20.0

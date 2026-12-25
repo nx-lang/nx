@@ -424,8 +424,67 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                         self.check_expr(body, scope);
                     }
                 }
-                Item::TypeAlias(_) | Item::Union(_) | Item::Record(_) => {}
+                // As for a component: a default sees the inherited fields and the ones declared
+                // before it.
+                Item::Record(record) => {
+                    let inherited = self.record_fields(&record.name);
+                    let fields = record.properties.iter();
+                    self.check_field_defaults(
+                        inherited,
+                        fields.map(|field| (&field.name, field.default, field.span)),
+                    );
+                }
+                Item::Union(union_def) => {
+                    let inherited = match &union_def.base {
+                        Some(base) => self.record_fields(base),
+                        None => Vec::new(),
+                    };
+                    for case in &union_def.cases {
+                        let fields = case.fields.iter();
+                        self.check_field_defaults(
+                            inherited.clone(),
+                            fields.map(|field| (&field.name, field.default, field.span)),
+                        );
+                    }
+                }
+                Item::TypeAlias(_) => {}
             }
+        }
+    }
+
+    /// The fields of the record `name`, inherited ones included.
+    fn record_fields(&self, name: &Name) -> Vec<(Name, TextSpan)> {
+        crate::effective_record_shape_for_name(self.module, name)
+            .ok()
+            .flatten()
+            .map(|shape| {
+                shape
+                    .fields
+                    .into_iter()
+                    .map(|field| (field.name, field.span))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Checks the defaults of a record's or union case's `fields` in the order they are built,
+    /// after the `inherited` ones.
+    fn check_field_defaults<'f>(
+        &mut self,
+        inherited: Vec<(Name, TextSpan)>,
+        fields: impl Iterator<Item = (&'f Name, Option<ExprId>, TextSpan)> + Clone,
+    ) {
+        let scope = self.scope_manager.create_child(self.scope_manager.root());
+        for (name, span) in inherited {
+            if fields.clone().all(|(own, ..)| *own != name) {
+                self.scope_manager_define(scope, name, SymbolKind::Parameter, span);
+            }
+        }
+        for (name, default, span) in fields {
+            if let Some(default) = default {
+                self.check_expr(default, scope);
+            }
+            self.scope_manager_define(scope, name.clone(), SymbolKind::Parameter, span);
         }
     }
 

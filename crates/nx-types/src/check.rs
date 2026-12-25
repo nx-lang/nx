@@ -355,11 +355,15 @@ pub fn analyze_prepared_module(
             let Some(union) = unknown_implicit_values.get(&id) else {
                 continue;
             };
+            let fix = match prepared_module.raw_module().expr(id) {
+                ast::Expr::Call { .. } => "add a result type to the function",
+                _ => "add a type annotation where it is declared",
+            };
             diagnostics.push(
                 Diagnostic::error("implicit-case-without-type")
                     .with_message(format!(
                         "Nothing says whether this is a `{union}` or a plain value: its type is \
-                         not known here; add a type annotation where it is declared"
+                         not known here; {fix}"
                     ))
                     .with_label(Label::primary(
                         file_name,

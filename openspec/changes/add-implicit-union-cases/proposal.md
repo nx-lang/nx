@@ -31,13 +31,24 @@ with one everyday case: a paint is almost always one color, and has to be writte
 - Hover, the source tree and Visual understand it: `width=120` opens the number editor, and
   `fill=#f00` the color picker.
 
-No program that is accepted today changes its meaning, because every use this adds is a type error
-now. Two kinds of program become errors:
+- A default of a record or union-case field is checked as a component's is. It reads the fields before
+  it, at their declared types, and any other name is the module's. Today the checker knows neither the
+  type of such a field nor whether the name exists.
 
-- A value of a union with an implicit case, `Paint` included, whose declaration has no type annotation
-  and is in another module or later in the file. The checker doesn't know its type there, so it can't
-  tell whether to convert it, and asks for the annotation.
-- A default that reads a sibling field of the wrong type, which goes unnoticed today.
+Marking a case changes no program that is accepted today, because every use it adds is a type error
+now, with one exception. A value of a union with an implicit case, `Paint` included, becomes an error if
+its declaration has no type annotation and is in another module or later in the file; so does a call of
+a function without a result type. The checker doesn't know the type there, so it can't tell whether to
+convert the value, and asks for the annotation.
+
+Checking defaults does change programs without an implicit case:
+
+- `{a / 2}` in a default is an integer division where `a` is an `int`, as it is everywhere else:
+  `{ a: int = 3  b: float64 = {a / 2} }` gives 1, not 1.5. Write `{a / 2.0}` for the old result.
+- A default that reads a field whose type doesn't fit is an error, also where the value would fit when
+  the program runs: `{ a?: int  b: int = {a} }` needs `{a ?? 0}`.
+- A default that reads a field declared after it is an error where it is written. It fails today when it
+  is used.
 
 Nothing after the type checker sees the difference: `width=120` and
 `<Length.px value=120 />` give the same IR, runtime value, JSON and generated code.

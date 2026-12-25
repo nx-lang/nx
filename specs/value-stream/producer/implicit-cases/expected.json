@@ -350,6 +350,84 @@
       }
     ]
   },
+  "main.nx::sized": {
+    "source": "implicit-cases/main.nx::sized",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "size": {
+                "case": "auto",
+                "union": "Length"
+              },
+              "width": {
+                "fields": {
+                  "value": {
+                    "float": "4014000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Sized"
+          },
+          {
+            "fields": {
+              "size": {
+                "fields": {
+                  "value": {
+                    "float": "4068000000000000"
+                  }
+                },
+                "record": "Length.px"
+              },
+              "width": {
+                "fields": {
+                  "value": {
+                    "float": "4014000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Sized"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::staffed": {
+    "source": "implicit-cases/main.nx::staffed",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "by": {
+                "string": "a"
+              },
+              "note": {
+                "string": "top"
+              }
+            },
+            "record": "Role.held"
+          },
+          {
+            "fields": {
+              "by": {
+                "string": "b"
+              },
+              "note": {
+                "string": "top"
+              }
+            },
+            "record": "Role.held"
+          }
+        ]
+      }
+    ]
+  },
   "main.nx::twice#one": {
     "source": "implicit-cases/main.nx::twice#one",
     "values": [

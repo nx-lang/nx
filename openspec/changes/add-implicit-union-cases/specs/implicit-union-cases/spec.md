@@ -144,9 +144,10 @@ expression SHALL be evaluated once.
 
 ### Requirement: A value of unknown type is not passed through
 A site whose union has an implicit case SHALL report a value whose type the checker does not know, and
-ask for a type annotation where the value is declared, unless an error has been reported for it already.
-Such a value SHALL NOT reach the site as it is. A default that reads a field of its own record or union
-case SHALL know that field's declared type.
+ask for a type annotation where the value is declared, or for a result type where it is a call of a
+function that has none, unless an error has been reported for it already. Such a value SHALL NOT reach
+the site as it is. A default that reads a field before it in its own record or union case SHALL know that
+field's declared type.
 
 #### Scenario: An imported value without an annotation
 - **WHEN** another module has `export let size = 12` and a file writes `width={size}` or `width={size * 2}` at a `Length` whose `px` case is implicit
@@ -156,11 +157,13 @@ case SHALL know that field's declared type.
 #### Scenario: A default that reads a sibling
 - **WHEN** a record declares `size: float64 = 3  width: Length = {size}`
 - **THEN** `width` SHALL default to `Length.px` with `size`
+- **AND** with `width` declared first and a top-level `let size: float64 = 5`, `width` SHALL default to `Length.px` with 5, whatever the type of the field `size`
 
 #### Scenario: A value declared later in the file
 - **WHEN** a file has `let card = <Card width={size} />` and, below it, `let size = 12`
 - **THEN** `width={size}` SHALL be an error that asks for an annotation on `size`
 - **AND** with `let size: int = 12` it SHALL be `Length.px` with 12
+- **AND** the same SHALL hold for `width={size()}` and `let size() = { 12 }`, with the result type `let size(): int = { 12 }`
 
 ### Requirement: Operators and patterns don't read a plain value as a case
 An operand SHALL NOT be read as an implicit case because of the operand beside it, and neither SHALL a

@@ -145,6 +145,13 @@ fn a_mismatch_names_the_implicit_case() {
         "width={maybe}",
         &["found float64?", "may be empty", "`??`"],
     );
+    // Content shows the type that was written, too.
+    reported(
+        "let x = <Row>{maybe}</Row>",
+        "content-type-mismatch",
+        "<Row>{maybe}</Row>",
+        &["found float64?", "may be empty"],
+    );
     accepted("let x = <Box height={maybe} width={maybe ?? w} />");
     // Only the branch that does not fit is reported.
     reported(
@@ -256,7 +263,12 @@ fn a_value_of_unknown_type_asks_for_an_annotation() {
         let found = diagnostics(&format!("{TYPES}{source}"));
         assert_eq!(found.len(), 1, "`{source}`: {found:#?}");
         assert_eq!(found[0].0, "implicit-case-without-type", "`{source}`");
-        assert!(found[0].1.contains("add a type annotation"), "{found:?}");
+        let fix = if source.contains("later()") {
+            "add a result type to the function"
+        } else {
+            "add a type annotation where it is declared"
+        };
+        assert!(found[0].1.contains(fix), "{found:?}");
         assert!(found[0].2.contains("later"), "{found:?}");
         accepted(
             &source
@@ -265,12 +277,13 @@ fn a_value_of_unknown_type_asks_for_an_annotation() {
         );
     }
     // Not on top of the error that explains it.
-    reported(
+    for source in [
         "let x: Length = {nope}",
-        "undefined-identifier",
-        "nope",
-        &[],
-    );
+        "type R = { w: Length = {nope} }",
+        "type U = | c { w: Length = {nope} }",
+    ] {
+        reported(source, "undefined-identifier", "nope", &[]);
+    }
     // A union without an implicit case is as it was.
     accepted("type Plain = | a { v: int } | b\nlet x: Plain = {later}\nlet later = 12");
 }
@@ -289,6 +302,13 @@ type Card extends Sized = { width: Length = {size} }",
         "width: Length = {name}",
         &["found string"],
     );
+    // Its own name and a later field's are the module's, as they are when the default runs.
+    let size = "let size: float64 = 5\nlet label = \"a\"\n";
+    accepted(&format!(
+        "{size}type Pane = {{ width: Length = {{size}}  size: string = {{label}} }}
+type Own = {{ size: Length = {{size}} }}
+type Look = | plain {{ width: Length = {{size}}  size: string = \"a\" }}"
+    ));
 }
 
 #[test]
@@ -301,6 +321,9 @@ fn an_operator_does_not_read_a_plain_value_as_a_case() {
             &["`Length.px`"],
         );
     }
+    // Writing the case out would not make an ordering work.
+    let message = reported("let x = {w < 120}", "type-mismatch", "w < 120", &[]);
+    assert!(!message.contains("Length.px"), "{message}");
     let message = reported("let x = {w == \"a\"}", "type-mismatch", "w == \"a\"", &[]);
     assert!(!message.contains("Length.px"), "{message}");
     accepted("let x = {w == 120px}");

@@ -184,6 +184,54 @@ fn a_default_is_not_typed_by_a_top_level_value_sharing_a_field_name() {
 }
 
 #[test]
+fn a_default_sees_only_the_fields_before_it() {
+    // `a` is declared later, or is the field itself, so the default reads the top-level `string`.
+    let top = "let a: string = \"x\"\n";
+    assert_clean(&format!("{top}type Box = {{ c: string = {{a}}  a: int }}"));
+    assert_clean(&format!(
+        "{top}type Shape =\n  | dot {{ c: string = {{a}}  a: int }}"
+    ));
+    let message = reported(
+        &format!("{top}type Box = {{ a: int = {{a}} }}"),
+        "record-default-type-mismatch",
+        "a: int = {a}",
+    );
+    assert!(message.contains("found string"), "{message}");
+    // Each case has fields of its own.
+    assert_clean(&format!(
+        "{top}type Shape =\n  | dot {{ a: int }}\n  | line {{ c: string = {{a}} }}"
+    ));
+    // Without a top-level value, there is nothing to read.
+    for source in [
+        "type Box = { c: int = {a}  a: int }",
+        "type Box = { a: int = {a} }",
+        "type Shape =\n  | dot { c: int = {a}  a: int }",
+        "type Shape =\n  | dot { a: int }\n  | line { c: int = {a} }",
+    ] {
+        reported(source, "undefined-identifier", "a");
+    }
+}
+
+#[test]
+fn a_default_reads_a_field_at_its_declared_type() {
+    // An `int` divided by an `int` is one, as everywhere else.
+    assert_clean("type Box = { a: int  half: int = {a / 2} }");
+    for (fields, found) in [
+        ("a?: int  b: int = {a}", "found int?"),
+        ("a: int+  b: int = {a}", "found int+"),
+        ("T:type  a: T  b: int = {a}", "found T"),
+    ] {
+        let message = reported(
+            &format!("type Box = {{ {fields} }}"),
+            "record-default-type-mismatch",
+            "b: int = {a}",
+        );
+        assert!(message.contains(found), "{message}");
+    }
+    assert_clean("type Box = { a?: int  b: int = {a ?? 1} }");
+}
+
+#[test]
 fn a_violation_spells_the_sites_resolved_interval() {
     let message = reported(
         "type Small = int where < 10\nlet s: Small = 10",

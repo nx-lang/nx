@@ -22,6 +22,8 @@
     { "module": "main.nx", "function": "fallback", "case": "given", "arguments": [5] },
     { "module": "main.nx", "function": "fallback", "case": "empty", "arguments": [null] },
     { "module": "main.nx", "function": "twice", "case": "one", "arguments": [{ "$type": "Person", "id": "a" }] },
+    { "module": "main.nx", "function": "staffed" },
+    { "module": "main.nx", "function": "sized" },
     { "module": "main.nx", "function": "read" },
     { "module": "main.nx", "function": "provided" },
     { "module": "main.nx", "function": "root" }

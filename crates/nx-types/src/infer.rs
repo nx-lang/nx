@@ -3450,10 +3450,15 @@ impl<'a> InferenceContext<'a> {
                 {
                     Type::boolean()
                 } else {
-                    let hint = self
-                        .implicit_comparison_hint(&lhs_ty, &rhs_ty)
-                        .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
-                        .unwrap_or_default();
+                    // Two union values compare for equality only, so writing the case out would
+                    // not make an ordering work.
+                    let hint = if matches!(op, Eq | Ne) {
+                        self.implicit_comparison_hint(&lhs_ty, &rhs_ty)
+                            .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
+                            .unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
                     self.error(
                         "type-mismatch",
                         format!("Cannot compare types {} and {}{hint}", lhs_ty, rhs_ty),
@@ -7423,8 +7428,7 @@ impl<'a> InferenceContext<'a> {
 
         if self.type_satisfies_expected(actual, expected) {
             // A value whose type is not known here satisfies any site vacuously, so it cannot prove
-            // a constraint either: a record or union-case default read from a sibling field is
-            // inferred before that field is in scope. It is checked when it runs.
+            // a constraint either. It is checked when it runs.
             if let Some((base, interval)) = constrained.filter(|_| actual.is_error() && !proven) {
                 self.require_constraint_check(expr, base, interval, site);
             }
@@ -8449,23 +8453,23 @@ impl<'a> InferenceContext<'a> {
                     }
                 }
                 let previous_scope = std::mem::replace(&mut self.type_parameter_scope, scope);
-                // A default reads the record's own fields, inherited ones included, not a
-                // top-level value that shares a name with one.
-                let inherited = match self.effective_record_shape(&record_def.name) {
+                // A record's fields are built in order, the inherited ones first, so a default
+                // reads the ones before it. Any other name, its own included, is the module's.
+                let mut inherited = match self.effective_record_shape(&record_def.name) {
                     Ok(Some(shape)) => shape.fields,
                     _ => Vec::new(),
                 };
+                inherited.retain(|field| {
+                    record_def
+                        .properties
+                        .iter()
+                        .all(|prop| prop.name != field.name)
+                });
                 self.env.push_scope();
                 self.bind_sibling_fields(inherited.iter().map(|field| {
                     let module = Some(field.module_identity.as_str());
                     (&field.name, module, &field.ty, field.optional)
                 }));
-                self.bind_sibling_fields(
-                    record_def
-                        .properties
-                        .iter()
-                        .map(|prop| (&prop.name, None, &prop.ty, prop.optional)),
-                );
                 for prop in &record_def.properties {
                     let expected = self.property_slot_type(prop.span, &prop.name, &prop.ty);
                     if let Some(default_expr) = prop.default {
@@ -8480,6 +8484,7 @@ impl<'a> InferenceContext<'a> {
                             prop.name.as_str(),
                         );
                     }
+                    self.bind_sibling_fields([(&prop.name, None, &prop.ty, prop.optional)]);
                 }
                 self.env.pop_scope();
                 self.type_parameter_scope = previous_scope;
@@ -8578,8 +8583,8 @@ impl<'a> InferenceContext<'a> {
         let local_items = self.module.raw_module().items().to_vec();
         for item in local_items {
             if let Item::Union(union_def) = item {
-                // As for a record: a default reads the case's own fields and those of the union's
-                // abstract base.
+                // As for a record: a default reads the fields of the union's abstract base, and the
+                // case's own fields before it.
                 let inherited = match union_def.base.as_ref() {
                     Some(base) => self.union_base_fields(None, base),
                     None => Vec::new(),
@@ -8590,11 +8595,6 @@ impl<'a> InferenceContext<'a> {
                         let module = Some(field.module_identity.as_str());
                         (&field.name, module, &field.ty, field.optional)
                     }));
-                    self.bind_sibling_fields(
-                        case.fields
-                            .iter()
-                            .map(|field| (&field.name, None, &field.ty, field.optional)),
-                    );
                     for field in &case.fields {
                         // Resolved whether or not it has a default, so a type reference that names
                         // nothing usable — a generic record with no arguments, say — is reported
@@ -8615,6 +8615,7 @@ impl<'a> InferenceContext<'a> {
                                 field.name.as_str(),
                             );
                         }
+                        self.bind_sibling_fields([(&field.name, None, &field.ty, field.optional)]);
                     }
                     self.env.pop_scope();
                 }

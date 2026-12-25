@@ -254,8 +254,15 @@ impl InferenceContext<'_> {
     ) -> bool {
         let text_runs = self.module.raw_module().element(element).text_runs.clone();
         let mut accepted = true;
+        for item in content {
+            self.infer_for_site(*item);
+        }
+        let written = match content {
+            [only] => self.recorded_type(*only),
+            _ => self.normalized_sequence_type(content, report.span),
+        };
         for (index, item) in content.iter().enumerate() {
-            let actual = self.infer_for_site(*item);
+            let actual = self.recorded_type(*item);
             // Runs of text have rules of their own for joining, so they are not plain values.
             if text_runs.contains(&index) {
                 let text = match self.module.raw_module().expr(*item) {
@@ -292,7 +299,7 @@ impl InferenceContext<'_> {
             [only] => self.recorded_type(*only),
             _ => self.normalized_sequence_type(content, report.span),
         };
-        self.check_union_occurrence(&ty, &ty, expected, report)
+        self.check_union_occurrence(&ty, &written, expected, report)
     }
 
     /// Checks that a value of type `ty`, every item of which is the union's, is as many values as

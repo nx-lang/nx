@@ -1575,21 +1575,6 @@ in an element call. That is harmless today, but if paren functions stay value he
 `content` in a paren signature would make the split between the styles clearer. This one is
 optional.
 
-## A record default that reads a later field passes the checker and fails at run time
-
-`type R = { b:int = { a + 1 } a:int }` type-checks, and `<R a=1 />` then fails at run time with
-"Undefined variable: a". A union case's fields behave the same (`type U = | c { b:int = { a + 1 }
-a:int }`). Every runtime builds a record's fields in declaration order, binding each field as it
-goes, so a default can only read the fields declared before it. The checker does not enforce that
-order for records.
-
-Component props and state, and function parameters, already enforce it. The undefined-identifier
-check (`crates/nx-hir/src/scope.rs`) defines them in order and checks each default before its own
-name is defined, so `component <C b:int = { a + 1 } a:int />` and `let f(a:int = { b }, b:int = 1)`
-report `Undefined identifier` at the default. The fix is to walk record and union-case fields the
-same way. An inherited field counts as declared before the record's own fields, as it is in the
-flattened order the runtimes use.
-
 ## Generated JavaScript does not give a record default its sibling fields
 
 Code from `nxlang codegen --target javascript` fills a record or union-case field's
@@ -1598,9 +1583,9 @@ means at module level. `type Box = { a: int  c: int = {a} }` with a top-level `l
 `c = 5` for `<Box a=1 />`, where both IR runtimes give `1`; with no top-level
 `a`, building a `Box` throws "a is not defined". It happens with or without constraints. The IR
 runtimes bind each field as they build the record, and the checker types such a default with the
-record's fields, so only the generated source code disagrees. The fix is to emit a record's defaults with the fields before
-each one in scope, in the flattened order the runtimes use, and to add a corpus case where a
-top-level value shares a field's name.
+record's fields, so only the generated source code disagrees. The fix is to emit a record's defaults
+with the fields before each one in scope, in the flattened order the runtimes use, and to add a corpus
+case where a top-level value shares a field's name.
 
 ## HIR type references carry no span and no error form
 

@@ -748,7 +748,8 @@ another never changes what a plain value means.
 - In a list, each item is read on its own: `columns={80 1fr size}`.
 - Only one step is taken. If `Insets` has `| implicit all { value: Length }`, then `padding=20px` works,
   because the suffix makes a `Length`, but `padding=20` is an error.
-- A value of unknown type is an error, so annotate values you export: `export let size: float64 = 12`.
+- A value of unknown type is an error, so annotate values you export, and give a function a result type
+  if it is exported or used above its declaration: `export let size: float64 = 12`.
 - It works where a value is given to the union, not beside an operator: compare with a suffix, as in
   `width == 120px`.
 

@@ -16,6 +16,8 @@
     "main.nx::repeated#three": 51,
     "main.nx::root": 8,
     "main.nx::several#three": 45,
+    "main.nx::sized": 34,
+    "main.nx::staffed": 38,
     "main.nx::twice#one": 52,
     "main.nx::written": 24
   }

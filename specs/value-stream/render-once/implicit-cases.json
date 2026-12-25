@@ -419,13 +419,13 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 78
+          "node": 98
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 82
+          "node": 102
         },
         {
           "call": 2,
@@ -476,7 +476,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 74
+          "node": 94
         },
         {
           "derivedRun": 1,
@@ -567,7 +567,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 83
+          "node": 103
         },
         {
           "derivedRun": 1,
@@ -645,6 +645,131 @@
         }
       },
       "record": "Grid"
+    }
+  },
+  "main.nx::sized": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 118,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 93
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "size"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "size": {
+              "case": "auto",
+              "union": "Length"
+            },
+            "width": {
+              "fields": {
+                "value": {
+                  "float": "4014000000000000"
+                }
+              },
+              "record": "Length.px"
+            }
+          },
+          "record": "Sized"
+        },
+        {
+          "fields": {
+            "size": {
+              "fields": {
+                "value": {
+                  "float": "4068000000000000"
+                }
+              },
+              "record": "Length.px"
+            },
+            "width": {
+              "fields": {
+                "value": {
+                  "float": "4014000000000000"
+                }
+              },
+              "record": "Length.px"
+            }
+          },
+          "record": "Sized"
+        }
+      ]
+    }
+  },
+  "main.nx::staffed": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 80,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 84
+        },
+        {
+          "call": 1,
+          "iteration": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "roles"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "value"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "by": {
+              "string": "a"
+            },
+            "note": {
+              "string": "top"
+            }
+          },
+          "record": "Role.held"
+        },
+        {
+          "fields": {
+            "by": {
+              "string": "b"
+            },
+            "note": {
+              "string": "top"
+            }
+          },
+          "record": "Role.held"
+        }
+      ]
     }
   },
   "main.nx::twice#one": {

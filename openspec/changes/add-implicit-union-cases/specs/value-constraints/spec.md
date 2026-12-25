@@ -9,8 +9,8 @@ nothing for the check. The sites SHALL be the ones the constant check covers, pl
 property, and a field of an update record derived from a record or component state with a
 constrained field. For a sequence or a value that may be empty, the check SHALL apply to each item,
 and the empty value SHALL pass. `NaN` SHALL fail every constraint. In a record or union-case
-default, each of the record's or case's fields SHALL have its declared type, also where a top-level
-value shares the field's name. A default SHALL be checked only when its type does not satisfy the
+default, each field declared before it, the inherited ones first, SHALL have its declared type, also where a
+top-level value shares the field's name. A default SHALL be checked only when its type does not satisfy the
 field, as any other value is: `{a}` needs no check where `a` has the same constraint, `{width - 1}`
 does, and a call whose return type satisfies the field needs none. A default of a type that the field
 does not accept SHALL be an error where it is declared.

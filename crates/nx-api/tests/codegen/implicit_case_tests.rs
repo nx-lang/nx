@@ -168,11 +168,11 @@ fn each_arm_of_a_match_is_read_on_its_own() {
 #[test]
 fn a_sequence_is_read_item_by_item() {
     for (short, long) in [
-        ("<Grid columns={sizes} />", "<Grid columns={for value in sizes { <Track.fixed value={value} /> }} />"),
-        ("<Grid columns={sizes 1fr} />", "<Grid columns={(for value in sizes { <Track.fixed value={value} /> }) <Track.fr value=1 />} />"),
-        ("<Box width=auto height={maybe} />", "<Box width=auto height={for value in maybe { <Length.px value={value} /> }} />"),
-        ("<Box width={maybe ?? wide} />", "<Box width={(for value in maybe { <Length.px value={value} /> }) ?? wide} />"),
-        ("<Grid columns={if yes { sizes } else { 1fr }} />", "<Grid columns={if yes { for value in sizes { <Track.fixed value={value} /> } } else { <Track.fr value=1 /> }} />"),
+        ("<Grid columns={sizes} />", "<Grid columns={for item in sizes { <Track.fixed value={item} /> }} />"),
+        ("<Grid columns={sizes 1fr} />", "<Grid columns={(for item in sizes { <Track.fixed value={item} /> }) <Track.fr value=1 />} />"),
+        ("<Box width=auto height={maybe} />", "<Box width=auto height={for item in maybe { <Length.px value={item} /> }} />"),
+        ("<Box width={maybe ?? wide} />", "<Box width={(for item in maybe { <Length.px value={item} /> }) ?? wide} />"),
+        ("<Grid columns={if yes { sizes } else { 1fr }} />", "<Grid columns={if yes { for item in sizes { <Track.fixed value={item} /> } } else { <Track.fr value=1 /> }} />"),
         ("<Team members={ada ada} />", "<Team members={<Assignee.person who={ada} /> <Assignee.person who={ada} />} />"),
     ] {
         let root = |body: &str| build(LIBRARY, &format!("{NAMES}let root() = {body}"));
@@ -180,7 +180,7 @@ fn a_sequence_is_read_item_by_item() {
         for options in [CodegenOptions::javascript(), CodegenOptions::typescript()] {
             let short_code: Vec<_> = generated(&short_program, &options)
                 .into_values()
-                .map(|code| code.replace("$value", "value"))
+                .map(|code| code.replace("__nx_value", "item"))
                 .collect();
             let long_code: Vec<_> = generated(&long_program, &options).into_values().collect();
             assert_eq!(short_code, long_code, "`{short}`");
