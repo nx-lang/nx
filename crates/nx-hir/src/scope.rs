@@ -669,7 +669,11 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     self.check_expr(value, scope);
                 }
             }
-            ast::Expr::Ident(name) if name.as_str() == "env" => {
+            // A record's field may be called `env`, and a later default may read it.
+            ast::Expr::Ident(name)
+                if name.as_str() == "env"
+                    && !self.scope_manager.resolves_below_root(name, scope) =>
+            {
                 self.report_reserved_env(self.module.raw_module().expr_span(expr_id), None);
             }
             ast::Expr::Ident(name) => {

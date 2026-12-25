@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='nx-preview-') as d:
     assert supplied['renderer'].startswith('skia-')
 
     original=(root/'examples/graphics/main.nx').read_text()
-    revisions=[]
+    revisions=[];changed=[]
     for count,label in [(5,'NX graphics'),(7,'Measured seven-tip revision')]:
         metrics=measure(label);x=(400-metrics['advance'])/2
         source=original.replace('pointCount=5 rotation=-90',f'pointCount={count} rotation=-90').replace('<g.Text x=250 y=165',f'<g.Text x={x} y=225').replace('>NX graphics</g.Text>',f'>{label}</g.Text>')
@@ -103,7 +103,9 @@ with tempfile.TemporaryDirectory(prefix='nx-preview-') as d:
                         yield f'{path}: stored {json.dumps(a)[:200]} produced {json.dumps(b)[:200]}'
                 for line in list(differences(stored,manifest))[:40]:
                     print(f'fixture {count}{line}')
-            assert stored==manifest,message
+                changed.append(count)
+    # After both fixtures, so that one run names what differs in each.
+    assert not changed,message
     assert revisions[0]!=revisions[1]
     previous=(output/'current.json').read_bytes()
     for source in [

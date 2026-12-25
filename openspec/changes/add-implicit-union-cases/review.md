@@ -201,7 +201,7 @@
 - **Fix applied (2026-12-25):** `safe_identifier` gives a name the compiler made, one that starts with `$`, a name of its own (`__nx_value` at first; `$value` since RF20). The names of a `with` rewrite (`$with0`) go the same way. `a_sequence_is_read_item_by_item` normalises to `item`, and the corpus entrypoint `implicit-cases::staffed` has a default that reads a top-level `value`; it runs in both IR runtimes and as generated JavaScript.
 - **Verification (2026-12-25):** The program of the finding, generated for JavaScript and run in Node, gives `"role":"top"` for all three values, as `nxlang run` does; the TypeScript target emits the same code, and the generated TypeScript of the `implicit-cases` corpus program passes `tsc --strict`. The parameter is `__nx_value`. A loop made inside the default of a case that is itself built in such a loop (`tracks: Track+ = {sizes}` on an implicit case read from a sequence) nests two parameters of that name; each body reads only its own, so the output is right. The other compiler-made names that reach `safe_identifier` are `$with0`… (now `__nx_with0`, which also ends a capture of an author's `with0` that the old output had) and the `$nxColor` import alias, which is not emitted. `the_generated_code_is_the_long_forms` now normalises the name instead of hiding it. What is left is that `__nx_value` is still a name an author can write: RF20.
 
-### 🟡 Fixed - RF16 Typing defaults by their sibling fields changes the result of programs that compile, which the proposal says cannot happen, and refuses more than it names
+### 🟢 Verified - RF16 Typing defaults by their sibling fields changes the result of programs that compile, which the proposal says cannot happen, and refuses more than it names
 - **Severity:** Medium
 - **Confidence:** High for the behaviour; the fix is a matter of what the owner was told
 - **Evidence:** `proposal.md:34` says "No program that is accepted today changes its meaning", and lists two kinds of program that become errors. Neither statement holds for the sibling-field part of the change, with no `implicit` anywhere:
@@ -214,6 +214,7 @@
 - **Fix applied (2026-12-25):** The proposal lists the change under "What Changes" and says which programs without an implicit case give another result or an error. The new requirement has scenarios for the division and the optional field. Tests: `a_default_reads_a_field_at_its_declared_type`. The PR description and the note to the owner say it too.
 - **Verification (2026-12-25):** The repository is right: the proposal lists the change under "What Changes", limits "changes no program" to marking a case, and names the three kinds of program without an implicit case that change (checked on a build of `e2ea02ba`: `b: float64 = {a / 2}` went from `1.5` to `1.0`; `{ a?: int  b: int = {a} }` is refused; a later field is `Undefined identifier`). Design decision 8, the new `record-construction-validation` requirement with its four scenarios, the `value-constraints` sentence and the tests `a_default_reads_a_field_at_its_declared_type` and `a_default_sees_only_the_fields_before_it` agree with the build. Still open, and it is the point of the finding: the description of PR 121 was not changed (last updated 10:32:03 UTC, the push; read 10:40 UTC). It still says "Every use this adds is a type error today, so no accepted program changes its meaning. A few become errors: … a default that reads a sibling field of the wrong type." It says nothing of the integer division, of a default that reads an optional or later field, or of undefined names in defaults, though the fix note says it does. Update the description with the three bullets of the proposal, and this is verified.
 - **Fix applied (2026-12-25, second round):** The description of PR 121 has the proposal's three bullets on defaults, and no longer says that no accepted program changes its meaning.
+- **Verification (2026-12-25 10:46):** Read from `gh api repos/nx-lang/nx/pulls/121`. The description now limits "changes no accepted program" to marking a case, and has a paragraph in bold that defaults of record and union-case fields change without `implicit`, with the three bullets: the integer division (`b: float64 = {a / 2}` gives 1, not 1.5), a field whose type doesn't fit (`{ a?: int  b: int = {a} }`), and a later field or a missing name as an error where it is written. Each matches the proposal and the build. One more program of this kind is not in it: RF22.
 
 ### 🟢 Verified - RF17 An undefined name in a default at a union with an implicit case is reported as a value that lacks a type annotation
 - **Severity:** Low
@@ -267,7 +268,7 @@
 
 ## New Findings Discovered During 2026-12-25 10:40 Verification
 
-### 🟡 Fixed - RF20 The reserved names in generated code can still be written by an author, so the capture of RF15 remains for those names
+### 🟢 Verified - RF20 The reserved names in generated code can still be written by an author, so the capture of RF15 remains for those names
 - **Severity:** Low
 - **Confidence:** High (generated code run in Node, compared with `nxlang run`)
 - **Evidence:** `safe_identifier` turns a compiler-made name into `__nx_…` (`crates/nx-codegen/src/emit.rs:6258-6263`), and its comment says the result "must not become one that an author can write". An NX name may start with `_`, and nothing reserves the prefix (no diagnostic, no spec, no page), so the result is an ordinary NX name. Two programs, both accepted:
@@ -285,6 +286,7 @@
 - **Recommendation:** Reserve the prefix: report a declaration, parameter, field or binding whose name starts with `__nx_` (one check beside the reserved names in `crates/nx-hir/src/scope.rs`), which closes it for every generated temporary at once, and say so in the style guide or the `cli-code-generation` spec. Or pass these names through `unique_identifier` against the names in scope. Nobody is likely to write such a name, so this need not hold the merge; if it is left, drop "an author cannot write" from the comment and note it in `specs/future.md` beside "Generated JavaScript does not give a record default its sibling fields".
 - **Introduced by:** the fix of RF15 for `__nx_value` and `__nx_with0`; the other temporaries are older.
 - **Fix applied (2026-12-25, second round):** `safe_identifier` keeps the `$` of a name the compiler made, so the loop's variable is `$value` and a `with` rewrite's is `$with0`. JavaScript and TypeScript allow `$` in a name and NX doesn't, so no author's name can meet one. Both programs of the finding give in Node what `nxlang run` gives. The older `__nx_prop_N`, `__nx_field_N` and `__nx_has_N` are as they were.
+- **Verification (2026-12-25 10:46):** Both programs were generated for JavaScript and run in Node, each with the author's `__nx_value` or `__nx_with0` beside a `value` or `with0`: the first gives `"other":"author","role":"top"` for every item and the second `"y":16`, as `nxlang run` does. The emitted names are `($value, _index) =>` and `const $with0 = mk()`; the TypeScript target emits the same line. Only `$value` (`crates/nx-hir/src/components.rs`) and `$withN` (`crates/nx-types/src/with_rewrite.rs`) are made with a `$` and emitted as a variable, the two targets are JavaScript and TypeScript, and the runtime helpers use neither name. `codegen_parity implicit_case` passes (5 tests). The older `__nx_prop_N` temporaries can still be captured, as the finding says; that is not from this change.
 
 ### Summary of the verification (2026-12-25 10:40)
 - Verified: RF13, RF14, RF15, RF17, RF18, RF19. Each was read in the code and run; RF14 was also compared with a build of `e2ea02ba` for programs it might newly refuse, and none was found beyond what the proposal lists.
@@ -294,7 +296,28 @@
 
 ## Found by the test suite after the 2026-12-25 10:40 verification
 
-### 🟡 Fixed - RF21 A field named `with`, `provide` or `env` is reported as a reserved name
+### 🟢 Verified - RF21 A field named `with`, `provide` or `env` is reported as a reserved name
 - **Severity:** High
 - **Evidence:** `type Options = { with: string }` gives `'with' is reserved` twice, where it was accepted before RF14's fix. The new walk over defaults defined the fields with the method that reports reserved names, which is for declarations, parameters and bindings. The existing tests `with_stays_a_field_name` and `provide_cannot_be_declared_as_a_name` failed.
 - **Fix applied (2026-12-25):** `check_field_defaults` defines the fields directly. `with_stays_a_field_name` now covers inherited fields, union-case fields and all three names.
+- **Verification (2026-12-25 10:46):** `check_field_defaults` calls `scope_manager.define` for inherited and own fields, so no reserved-name report is made for a field. Run on HEAD and on a build of `e2ea02ba`, with the same output: fields named `with`, `provide` and `env` in a record, in a union case, inherited from an abstract record by a record and by a union, in an `action`, and in a generic record; each also with a default of its own; and a later default that reads a field named `with` (`b: string = {with}`). A component prop and a loop variable of these names are still refused, as they should be. `with_expressions` passes (13 tests). The same walk still refuses one thing a field could do before: RF22.
+
+## New Findings Discovered During 2026-12-25 10:46 Verification
+
+### 🟡 Fixed - RF22 A default can no longer read a field named `env`
+- **Severity:** Low
+- **Confidence:** High (run on HEAD and on a build of `e2ea02ba`)
+- **Evidence:** A field may be named `env` (`with_stays_a_field_name` asserts it), and until this change a later default could read it by its name. The walk over defaults reaches `ast::Expr::Ident` named `env` before it looks the name up (`crates/nx-hir/src/scope.rs`, the arm `ast::Expr::Ident(name) if name.as_str() == "env"`), and reports it. That rule was written for function and component bodies, where nothing can be named `env`.
+  ```nx
+  type O = { env: string = "e"  b: string = {env} }
+  let root() = { <O /> }
+  ```
+  `e2ea02ba` prints `<O b="e" env="e" />`. HEAD: `'env' is reserved: read an environment value as `env.name``. The same for a union case (`| on { env: int = 2  b: int = {env + 1} }`, before `<U.on b=3 env=2 />`) and for an inherited field (`abstract type Base = { env: int = 2 }`, `type D extends Base = { b: int = {env + 1} }`, before `<D b=3 env=2 />`). A field named `with` is still read (`b: string = {with}` gives `"e"` on both builds), so the two names differ now. Neither the proposal nor the PR description lists this among the programs that become errors. `env.x` in such a default is an environment read on both builds, and `provide` can't start a read on either.
+- **Recommendation:** In that arm, report only when the name does not resolve below the module scope, and add the read to `with_stays_a_field_name`. Or keep the error, since `env.x` beside such a field already means the environment, and then list it in the proposal's "What Changes" and the PR description, and say so in the message. Either is small; nobody is likely to have such a default, so it need not hold the merge if it is listed.
+- **Introduced by:** the fix of RF14 (commit 115f3612), which made the walk cover record and union-case defaults.
+- **Fix applied (2026-12-25):** The walk reports `env` as reserved only where no field of that name is in scope, as it looks up any other name. `with_stays_a_field_name` reads fields named `with` and `env` in later defaults.
+
+### Summary of the verification (2026-12-25 10:46)
+- Verified: RF16, RF20, RF21.
+- New: RF22, Low.
+- Looked for and not found, each run on both builds: another rule of the walk that changes a record or union-case default. A loop variable named `with` or `env` inside a default is now refused, which is the rule for bindings. `env with` outside a `provide` now gets its own message instead of a codegen error. `provide env.x={field} { … }`, a bundle held in a field, a general `with` on an earlier field (which failed in codegen before and now runs), a handler in a default with and without a field named `action`, a field that hides a function, a union case or a type of its name, and a loop that hides a field all give what they gave, or a compile-time error where they failed at run time. One older mismatch is unchanged: with a field named as a union (`M: int`), `{M.dark}` in a later default passes the checker as the case and fails at run time, on both builds.
