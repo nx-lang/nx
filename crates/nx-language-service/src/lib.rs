@@ -2697,7 +2697,8 @@ fn is_unresolved_type(ty: &nx_types::Type) -> bool {
         nx_types::Type::Unknown
         | nx_types::Type::Error
         | nx_types::Type::Variable(_)
-        | nx_types::Type::ContextualName(_) => true,
+        | nx_types::Type::ContextualName(_)
+        | nx_types::Type::PendingUnits => true,
         nx_types::Type::Seq { item, .. } => is_unresolved_type(item),
         nx_types::Type::Function { params, ret } => {
             params.iter().any(|param| is_unresolved_type(&param.ty)) || is_unresolved_type(ret)

@@ -516,9 +516,9 @@ fn attribute_value(module: &LoweredModule, expr: ExprId) -> Option<VisualizerAtt
         Expr::Literal(Literal::String(text)) => Some(VisualizerAttribute::Text(text.to_string())),
         Expr::Literal(Literal::Boolean(value)) => Some(VisualizerAttribute::Boolean(*value)),
         Expr::Ident(name) => Some(VisualizerAttribute::Name(name.as_str().to_string())),
-        Expr::ResolvedUnionCase { case, .. } => {
-            Some(VisualizerAttribute::Name(case.as_str().to_string()))
-        }
+        Expr::ResolvedUnionCase {
+            case, properties, ..
+        } if properties.is_empty() => Some(VisualizerAttribute::Name(case.as_str().to_string())),
         _ => number_value(module, expr).map(VisualizerAttribute::Number),
     }
 }

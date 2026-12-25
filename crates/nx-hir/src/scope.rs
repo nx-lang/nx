@@ -564,6 +564,7 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                 }
             }
             ast::Expr::Literal(_)
+            | ast::Expr::SuffixedLiteral { .. }
             | ast::Expr::ContextualName { .. }
             | ast::Expr::ResolvedUnionCase { .. }
             | ast::Expr::Error(_) => {}

@@ -3187,7 +3187,7 @@ pub(crate) fn type_interval(
 ) -> Option<(nx_types::Primitive, nx_hir::ast::Interval)> {
     let (primitive, interval) = numeric_interval(workspace, module, ty, depth)?;
     match nx_types::Type::constrained(primitive, interval) {
-        nx_types::Type::Constrained { base, interval } => Some((base, interval)),
+        nx_types::Type::Constrained { base, interval, .. } => Some((base, interval)),
         _ => None,
     }
 }
@@ -3206,7 +3206,7 @@ fn numeric_interval(
     }
     match ty {
         TypeRef::Seq { inner, .. } => numeric_interval(workspace, module, inner, depth + 1),
-        TypeRef::Constrained { base, pattern } => {
+        TypeRef::Constrained { base, pattern, .. } => {
             let (primitive, outer) = numeric_interval(workspace, module, base, depth + 1)?;
             let interval = nx_types::pattern_interval_at(primitive, pattern)?.intersect(&outer);
             Some((primitive, interval))

@@ -7,6 +7,7 @@ mod ast;
 mod doc_comments;
 mod syntax_kind;
 mod syntax_node;
+mod unit_literals;
 mod validation;
 
 pub use ast::{
@@ -16,6 +17,7 @@ pub use ast::{
 pub use doc_comments::{doc_comments, doc_text_source_offset, DocComment, DocComments};
 pub use syntax_kind::{syntax_kind_from_str, SyntaxKind};
 pub use syntax_node::SyntaxNode;
+pub use unit_literals::{is_unit_name, split_suffixed_literal};
 pub use validation::validate;
 
 use nx_diagnostics::{Diagnostic, Label, Severity};

@@ -94,6 +94,9 @@ pub fn validate(tree: &SyntaxTree, file_name: &str) -> Vec<Diagnostic> {
     // Report the removed `provide bundle` form and blocks that mix a bundle with `env.` overrides.
     validate_provide_forms(&root, file_name, &mut diagnostics);
 
+    // Report number suffixes no type could accept, and malformed `units` clauses.
+    crate::unit_literals::validate_unit_literals(tree, file_name, &mut diagnostics);
+
     // Report doc comments that document nothing, or document an item ambiguously or twice.
     crate::doc_comments::validate_doc_comments(&root, file_name, &mut diagnostics);
 
@@ -368,7 +371,7 @@ fn enum_replacement_form(after_keyword: &str) -> String {
     }
 }
 
-/// Drops the parse errors that a removed declaration form already explains.
+/// Drops the parse errors that a removed declaration form, or a number's suffix, already explains.
 ///
 /// A recognized removed declaration reports itself by name. The parser also fails on it, and that
 /// generic "unexpected syntax here" says nothing the targeted diagnostic has not already said
@@ -379,7 +382,11 @@ pub(crate) fn suppress_parse_errors_for_removed_declarations(diagnostics: &mut V
         .filter(|diagnostic| {
             matches!(
                 diagnostic.code(),
-                Some("removed-enum-keyword") | Some("removed-conditional-operator")
+                Some(
+                    "removed-enum-keyword"
+                        | "removed-conditional-operator"
+                        | crate::unit_literals::INVALID_NUMBER_SUFFIX
+                )
             )
         })
         .flat_map(|diagnostic| diagnostic.labels())

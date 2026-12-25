@@ -1,0 +1,29 @@
+//! The `units` clause of a numeric alias or a union case.
+
+use crate::Name;
+use nx_diagnostics::TextSpan;
+use smol_str::SmolStr;
+
+/// One suffix a type takes, and how many of the stored number one of it is.
+///
+/// Example: `s=1000` in `type Duration = float64 units { ms  s=1000 }`
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnitDef {
+    /// The suffix: `%` or letters.
+    pub name: Name,
+    /// The factor in decimal, as written: `1` where the source leaves it out.
+    pub factor: SmolStr,
+    /// Source span
+    pub span: TextSpan,
+}
+
+/// The suffixes a numeric alias or a union case takes.
+///
+/// Example: `units { px  in=96 }`
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnitsClause {
+    /// The units in source order. Parsing has already reported an empty clause and a repeated name.
+    pub units: Vec<UnitDef>,
+    /// Source span
+    pub span: TextSpan,
+}

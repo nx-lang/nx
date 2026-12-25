@@ -1,3 +1,4 @@
+use crate::units::Units;
 use crate::{FunctionParam, Primitive, Type};
 use nx_hir::{ast, Name};
 use rustc_hash::FxHashSet;
@@ -15,10 +16,6 @@ pub fn common_supertype(lhs: &Type, rhs: &Type) -> Type {
         return Type::Error;
     }
 
-    if lhs == rhs {
-        return lhs.clone();
-    }
-
     let (lhs_item, lhs_occ) = lhs.split();
     let (rhs_item, rhs_occ) = rhs.split();
     let item = common_item_supertype(lhs_item, rhs_item);
@@ -26,11 +23,10 @@ pub fn common_supertype(lhs: &Type, rhs: &Type) -> Type {
 }
 
 /// The join of two item types, with the bottom type as the identity.
+///
+/// <para>The join has units only when both sides have the same ones, wherever it writes a numeric
+/// type: units are no part of a type's identity, so equal types can differ in them.</para>
 pub(crate) fn common_item_supertype(lhs: &Type, rhs: &Type) -> Type {
-    if lhs == rhs {
-        return lhs.clone();
-    }
-
     if let Type::Primitive(Primitive::Never) = lhs {
         return rhs.clone();
     }
@@ -38,6 +34,18 @@ pub(crate) fn common_item_supertype(lhs: &Type, rhs: &Type) -> Type {
         return lhs.clone();
     }
 
+    if lhs == rhs {
+        return lhs.with_shared_units(rhs);
+    }
+    let joined = joined_item_type(lhs, rhs);
+    match (lhs.numeric_item(), rhs.numeric_item()) {
+        (Some(_), Some(_)) if lhs.units().same_as(&rhs.units()) => joined.with_units(lhs.units()),
+        (Some(_), Some(_)) => joined.with_units(Units::default()),
+        _ => joined,
+    }
+}
+
+fn joined_item_type(lhs: &Type, rhs: &Type) -> Type {
     if let (Type::Primitive(a), Type::Primitive(b)) = (lhs, rhs) {
         if let Some(promoted) = Primitive::numeric_promotion(*a, *b) {
             return Type::Primitive(promoted);

@@ -138,6 +138,7 @@ pub mod env;
 pub mod infer;
 pub mod semantics;
 pub mod ty;
+mod units;
 mod with_rewrite;
 
 // Re-export main types
@@ -152,7 +153,7 @@ pub use doc_links::{
 pub use env::{TypeBinding, TypeEnvironment};
 pub use infer::{
     pattern_interval_at, ConstraintCheckSite, ContextualResolution, InferenceContext, LoopKey,
-    TypeInference,
+    TypeInference, UnitLiteral, UnitMeaning,
 };
 pub use semantics::{
     common_supertype, is_object_type, numeric_literal_target, resolve_type_ref_with,
@@ -163,3 +164,4 @@ pub use ty::{
     FunctionMismatch, FunctionParam, Interval, IntervalEnd, Occurrence, Primitive, Type, TypeId,
     UnionCaseType, UnionType,
 };
+pub use units::{Decimal, Unit, Units};

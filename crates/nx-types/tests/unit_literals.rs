@@ -1,0 +1,612 @@
+//! Type checking of numbers with units: `50%`, `12px`, `1.5s`.
+//!
+//! One case per type-checking scenario in the `unit-literals` capability. Parsing is covered in
+//! `nx-syntax`, and that a program's IR is that of its plain spelling in `nx-codegen`.
+
+use nx_hir::ast::{Expr, Literal};
+use nx_hir::Item;
+use nx_types::{check_str, Type};
+
+const LENGTH: &str = "type Length = \n  | auto\n  | px { value: float64 } units { px in=96 }\n  | percent { value: float64 } units { % }\n";
+const TRACK: &str = "type Track =\n  | auto\n  | fr { value: float64 where > 0.0 } units { fr }\n";
+const DURATION: &str = "type Duration = float64 where finite && >= 0.0 units { ms s=1000 }\n";
+const PX: &str = "type Spacing = float64 units { px }\n";
+
+/// Each diagnostic of `source` as its code, its message and the text it points at.
+fn diagnostics(source: &str) -> Vec<(String, String, String)> {
+    check_str(source, "test.nx")
+        .all_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let at = diagnostic
+                .labels()
+                .first()
+                .and_then(|label| source.get(std::ops::Range::<usize>::from(label.range)))
+                .unwrap_or_default()
+                .to_string();
+            (
+                diagnostic.code().unwrap_or_default().to_string(),
+                diagnostic.message().to_string(),
+                at,
+            )
+        })
+        .collect()
+}
+
+/// The one diagnostic of `source`, which must have `code` and point at `at`.
+#[track_caller]
+fn reported(source: &str, code: &str, at: &str) -> String {
+    let found = diagnostics(source);
+    assert_eq!(found.len(), 1, "`{source}`: {found:#?}");
+    assert_eq!(found[0].0, code, "`{source}`: {found:#?}");
+    assert_eq!(found[0].2, at, "`{source}`: {found:#?}");
+    found[0].1.clone()
+}
+
+/// The value of the declaration `x` in `source`, which must check cleanly, spelled as a literal,
+/// a case with its number, or a list of those; and its type.
+#[track_caller]
+fn checked(source: &str) -> (String, Type) {
+    let found = diagnostics(source);
+    assert!(found.is_empty(), "`{source}` reported {found:#?}");
+    let analysis = check_str(source, "test.nx");
+    let module = analysis.lowered_module.as_ref().expect("a lowered module");
+    let value = module
+        .items()
+        .iter()
+        .find_map(|item| match item {
+            Item::Value(value) if value.name.as_str() == "x" => Some(value.value),
+            Item::Function(function) if function.name.as_str() == "x" => Some(function.body),
+            _ => None,
+        })
+        .expect("a declaration named x");
+    let ty = analysis.type_of(value).cloned().expect("a type");
+    (spelled(module, value), ty)
+}
+
+fn spelled(module: &nx_hir::LoweredModule, expr: nx_hir::ExprId) -> String {
+    let list = |exprs: &[nx_hir::ExprId]| {
+        exprs
+            .iter()
+            .map(|expr| spelled(module, *expr))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    match module.expr(expr) {
+        Expr::Literal(Literal::Int(value)) => format!("{value}"),
+        Expr::Literal(Literal::Int32(value)) => format!("{value}i32"),
+        Expr::Literal(Literal::Float(value)) => format!("{:?}", value.0),
+        Expr::Literal(Literal::Float32(value)) => format!("{:?}f32", value.0 as f32),
+        Expr::Literal(Literal::Boolean(value)) => format!("{value}"),
+        Expr::Ident(name) => name.to_string(),
+        Expr::ResolvedUnionCase {
+            union,
+            case,
+            properties,
+            ..
+        } => {
+            let properties: Vec<_> = properties
+                .iter()
+                .map(|property| format!(" {}={}", property.name, spelled(module, property.value)))
+                .collect();
+            format!("{union}.{case}{}", properties.concat())
+        }
+        Expr::Array { elements, .. } => format!("[{}]", list(elements)),
+        Expr::BinaryOp { lhs, op, rhs, .. } => {
+            format!(
+                "({} {op:?} {})",
+                spelled(module, *lhs),
+                spelled(module, *rhs)
+            )
+        }
+        Expr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => format!(
+            "if({} {})",
+            spelled(module, *then_branch),
+            else_branch.map_or("-".into(), |expr| spelled(module, expr))
+        ),
+        Expr::Match {
+            arms, else_branch, ..
+        } => {
+            let bodies: Vec<_> = arms
+                .iter()
+                .map(|arm| arm.body)
+                .chain(*else_branch)
+                .collect();
+            format!("match({})", list(&bodies))
+        }
+        Expr::Coalesce { left, right, .. } => {
+            format!(
+                "({} ?? {})",
+                spelled(module, *left),
+                spelled(module, *right)
+            )
+        }
+        Expr::For { body, .. } => format!("for({})", spelled(module, *body)),
+        Expr::ConstraintCheck { expr, .. } => format!("check({})", spelled(module, *expr)),
+        Expr::Widen { expr, .. } => format!("widen({})", spelled(module, *expr)),
+        Expr::RecordLiteral { properties, .. } => format!(
+            "record({})",
+            list(&properties.iter().map(|p| p.value).collect::<Vec<_>>())
+        ),
+        other => format!("{other:?}"),
+    }
+}
+
+#[track_caller]
+fn assert_value(source: &str, expected: &str) {
+    assert_eq!(checked(source).0, expected, "`{source}`");
+}
+
+#[test]
+fn a_suffix_selects_the_case_that_lists_it() {
+    for (written, expected) in [
+        ("12px", "Length.px value=12.0"),
+        ("-1.5px", "Length.px value=-1.5"),
+        ("1in", "Length.px value=96.0"),
+        ("50%", "Length.percent value=50.0"),
+        ("33.3%", "Length.percent value=33.3"),
+    ] {
+        assert_value(&format!("{LENGTH}let x: Length = {written}"), expected);
+        assert_value(&format!("{LENGTH}let x: Length = {{{written}}}"), expected);
+    }
+    let (_, ty) = checked(&format!("{LENGTH}let x: Length = 12px"));
+    assert_eq!(ty.to_string(), "Length.px");
+}
+
+#[test]
+fn a_suffix_no_case_lists_is_reported_with_those_that_are() {
+    let message = reported(
+        &format!("{LENGTH}let x: Length = 12em"),
+        "unknown-unit",
+        "12em",
+    );
+    assert!(message.contains("`px`, `in` and `%`"), "{message}");
+
+    let named = "type Track = | fraction { value: float64 } units { fr }\n";
+    assert_value(
+        &format!("{named}let x: Track = 2fr"),
+        "Track.fraction value=2.0",
+    );
+    let message = reported(
+        &format!("{named}let x: Track = 2fraction"),
+        "unknown-unit",
+        "2fraction",
+    );
+    assert!(message.contains("`fr`"), "{message}");
+
+    let shape = "type Shape = | circle { radius: float64 } | square { side: float64 }\n";
+    let message = reported(
+        &format!("{shape}let x: Shape = 10circle"),
+        "unknown-unit",
+        "10circle",
+    );
+    assert!(message.contains("takes no units"), "{message}");
+}
+
+#[test]
+fn a_case_field_checks_the_number_as_a_construction_would() {
+    let message = reported(
+        &format!("{TRACK}let x: Track = 0fr"),
+        "constraint-violation",
+        "0fr",
+    );
+    assert!(message.contains("`0fr` is 0"), "{message}");
+
+    let sizes = "type Size = | b { n: int32 } units { B KB=1024 } | f { n: float32 } units { f }\n";
+    assert_value(&format!("{sizes}let x: Size = 1.5KB"), "Size.b n=1536i32");
+    assert_value(&format!("{sizes}let x: Size = 0.1f"), "Size.f n=0.1f32");
+    reported(
+        &format!("{sizes}let x: Size = 0.3KB"),
+        "unit-literal-not-whole",
+        "0.3KB",
+    );
+    reported(
+        &format!("{sizes}let x: Size = 9999999KB"),
+        "integer-literal-out-of-range",
+        "9999999KB",
+    );
+}
+
+#[test]
+fn a_site_of_one_case_takes_that_cases_units() {
+    // A match arm narrows `width` to the one case it proves.
+    let compared = |with: &str| {
+        format!("{LENGTH}let x(width: Length): boolean = {{if width is {{ px => width == {with} else => false }}}}")
+    };
+    assert_value(
+        &compared("1in"),
+        "match((width Eq Length.px value=96.0) false)",
+    );
+    let message = reported(&compared("50%"), "unknown-unit", "50%");
+    assert!(message.contains("`Length.px`"), "{message}");
+}
+
+#[test]
+fn an_inherited_field_may_hold_the_number() {
+    let source = "abstract type Measure = { value: float64 }\n\
+                  type Length extends Measure = | px units { px } | percent units { % }\n\
+                  let x: Length = 12px";
+    assert_value(source, "Length.px value=12.0");
+}
+
+#[test]
+fn a_units_clause_needs_a_place_for_one_number() {
+    for (case, problem) in [
+        ("| a units { a }", "has no field"),
+        ("| a { x: float64 y: float64 } units { a }", "has 2 fields"),
+        ("| a { x: string } units { a }", "a `string`"),
+        ("| a { x: float64+ } units { a }", "a `float64+`"),
+        ("| a { x?: float64 } units { a }", "may leave out"),
+    ] {
+        let message = reported(&format!("type T = {case}"), "invalid-units", "units { a }");
+        assert!(message.contains(problem), "{message}");
+    }
+    let message = reported(
+        "type T = | a { x: float64 } units { px } | b { x: float64 } units { px }",
+        "invalid-units",
+        "px",
+    );
+    assert!(message.contains("'a'"), "{message}");
+
+    for target in ["string", "float64+", "{ x: int }"] {
+        let source = format!("type T = {target} units {{ px }}");
+        if target.starts_with('{') {
+            // A record takes no clause at all.
+            assert!(!diagnostics(&source).is_empty());
+        } else {
+            reported(&source, "invalid-units", "units { px }");
+        }
+    }
+}
+
+#[test]
+fn a_numeric_alias_scales_by_its_factors() {
+    for (written, expected) in [("1.5s", "1500.0"), ("1500ms", "1500.0"), ("1500", "1500.0")] {
+        assert_value(&format!("{DURATION}let x: Duration = {written}"), expected);
+    }
+    let message = reported(&format!("{PX}let x: Spacing = 50%"), "unknown-unit", "50%");
+    assert!(message.contains("`px`"), "{message}");
+
+    let channel = "type RgbChannel = float64 units { %=2.55 }\n";
+    assert_value(&format!("{channel}let x: RgbChannel = 100%"), "255.0");
+    assert_value(&format!("{channel}let x: RgbChannel = 50%"), "127.5");
+
+    let size = "type FileSize = int units { B KB=1024 }\n";
+    assert_value(&format!("{size}let x: FileSize = 1.5KB"), "1536");
+    let message = reported(
+        &format!("{size}let x: FileSize = 0.3KB"),
+        "unit-literal-not-whole",
+        "0.3KB",
+    );
+    assert!(message.contains("307.2"), "{message}");
+    reported(
+        "type FileSize = int32 units { B KB=1024 }\nlet x: FileSize = 9999999999KB",
+        "integer-literal-out-of-range",
+        "9999999999KB",
+    );
+    reported(
+        &format!("{DURATION}let x: Duration = -1s"),
+        "constraint-violation",
+        "-1s",
+    );
+}
+
+#[test]
+fn an_alias_of_an_alias_has_its_units_unless_it_declares_some() {
+    assert_value(
+        &format!("{DURATION}type Delay = Duration\nlet x: Delay = 1s"),
+        "1000.0",
+    );
+    assert_value(
+        &format!("{DURATION}type Delay = Duration where <= 5000.0\nlet x: Delay = 1s"),
+        "1000.0",
+    );
+    let own = format!("{DURATION}type Seconds = Duration units {{ s }}\n");
+    assert_value(&format!("{own}let x: Seconds = 1s"), "1.0");
+    reported(&format!("{own}let x: Seconds = 1ms"), "unknown-unit", "1ms");
+}
+
+#[test]
+fn aliases_with_units_stay_transparent() {
+    assert_value(
+        &format!(
+            "{PX}type Radius = float64 units {{ pt }}\nlet a: Spacing = 1px\nlet x: Radius = {{a}}"
+        ),
+        "a",
+    );
+    assert_value(
+        &format!("{PX}let a: Spacing = 1px\nlet x: float64 = {{a}}"),
+        "a",
+    );
+    let (_, ty) = checked(&format!("{PX}let a: Spacing = 1px\nlet x = {{a * 2.0}}"));
+    assert_eq!(ty.to_string(), "float64");
+}
+
+#[test]
+fn elsewhere_a_percentage_is_a_fraction() {
+    let opacity = "type Opacity = float64 where in 0.0..=1.0\n";
+    assert_value(&format!("{opacity}let x: Opacity = 50%"), "0.5");
+    let message = reported(
+        &format!("{opacity}let x: Opacity = 150%"),
+        "constraint-violation",
+        "150%",
+    );
+    assert!(message.contains("`150%` is 1.5"), "{message}");
+    for (ty, expected) in [("float64", "0.07"), ("float32", "0.07f32")] {
+        assert_value(&format!("let x: {ty} = 7%"), expected);
+    }
+    assert_value("let x: float64 = 33.3%", "0.333");
+    assert_value("let x: float32 = 33.3%", "0.333f32");
+    reported("let x: float64 = 12px", "unknown-unit", "12px");
+    for suffix in ["%", "px"] {
+        let written = format!("50{suffix}");
+        reported(&format!("let x: int = {written}"), "unknown-unit", &written);
+    }
+    // Past 2^53, a whole number that `float64` cannot hold is reported, as an integer literal is.
+    reported(
+        "type Big = float64 units { u }\nlet x: Big = 9007199254740993u",
+        "float-literal-not-exact",
+        "9007199254740993u",
+    );
+}
+
+#[test]
+fn without_a_type_only_a_percentage_means_something() {
+    let (value, ty) = checked("let x = 50%");
+    assert_eq!(
+        (value.as_str(), ty.to_string().as_str()),
+        ("0.5", "float64")
+    );
+    assert_value("let x: object = 50%", "0.5");
+    let message = reported("let gap = 12px", "unit-literal-without-type", "12px");
+    assert!(message.contains("type annotation"), "{message}");
+}
+
+#[test]
+fn another_type_takes_no_suffix() {
+    let message = reported("let x: string = 50%", "unit-literal-type-mismatch", "50%");
+    assert!(message.contains("`\"50%\"`"), "{message}");
+    let message = reported(
+        "type R = { a: int }\nlet x: R = 5px",
+        "unit-literal-type-mismatch",
+        "5px",
+    );
+    assert!(message.contains("`R`"), "{message}");
+    // The site's own type is what is wrong, and it is reported alone.
+    assert_eq!(diagnostics("let x: Nope = 5px").len(), 1);
+}
+
+#[test]
+fn a_sites_type_reaches_through_each_form() {
+    let tracks = format!("{TRACK}let cols: int+ = {{1 2}}\nlet n: int = 1\nlet c: boolean = true\nlet o: Track? = {{}}\n");
+    for (written, expected) in [
+        ("{1fr 2fr}", "[Track.fr value=1.0 Track.fr value=2.0]"),
+        ("{(1fr)}", "Track.fr value=1.0"),
+        ("{for i in cols { 1fr }}", "for(Track.fr value=1.0)"),
+        (
+            "{if c { 1fr } else { 2fr }}",
+            "if(Track.fr value=1.0 Track.fr value=2.0)",
+        ),
+        ("{o ?? 3fr}", "(o ?? Track.fr value=3.0)"),
+        (
+            "{if n is { 1 => 1fr else => {2fr 3fr} }}",
+            "match([Track.fr value=1.0] [Track.fr value=2.0 Track.fr value=3.0])",
+        ),
+    ] {
+        assert_value(&format!("{tracks}let x: Track+ = {written}"), expected);
+    }
+    assert_value(
+        &format!("{TRACK}let x(wide: boolean): Track = {{ if wide {{ 1fr }} else {{ 2fr }} }}"),
+        "if(Track.fr value=1.0 Track.fr value=2.0)",
+    );
+    // The type of the whole expression is what the plain spelling has.
+    let (_, ty) = checked(&format!("{tracks}let x: Track+ = {{1fr 2fr}}"));
+    assert_eq!(ty.to_string(), "Track+");
+}
+
+#[test]
+fn each_branch_reads_the_same_site() {
+    assert_value(
+        &format!("{LENGTH}let wide: boolean = true\nlet x: Length = {{if wide {{ 50% }} else {{ 12px }}}}"),
+        "if(Length.percent value=50.0 Length.px value=12.0)",
+    );
+    assert_value(
+        "let c: boolean = true\nlet x = {if c { 50% } else { 1.0 }}",
+        "if(0.5 1.0)",
+    );
+}
+
+#[test]
+fn a_property_an_argument_a_default_and_content_are_sites() {
+    let declared = format!(
+        "{LENGTH}{DURATION}type Box = {{ width: Length = 100% gap: Duration = 1s }}\n\
+         let wait(d: Duration = 2s): float64 = {{ d }}\n\
+         let list(content tracks: Length+): int = {{ 1 }}\n"
+    );
+    for body in [
+        "let x = <Box width=12px gap=250ms />",
+        "let x = {<Box /> with { width=5% }}",
+        "let x = {wait(1.5s)}",
+        "let x = <wait d=1.5s />",
+        "let x = <list>{12px}{5%}</list>",
+        "let x = <list>{12px}</list>",
+        "component <Card width: Length = 50% /> = { state { d: Duration = 1s } <Box width={width} gap={d} /> }",
+    ] {
+        let source = format!("{declared}{body}");
+        assert!(
+            diagnostics(&source).is_empty(),
+            "`{body}`: {:#?}",
+            diagnostics(&source)
+        );
+    }
+}
+
+#[test]
+fn units_reach_a_value_read_by_name() {
+    // `d` keeps the units of its declared type without an annotation, in a list and under `?`.
+    let base = format!("{DURATION}let d: Duration = 200\nlet c: boolean = true\n");
+    for (written, expected) in [
+        ("let e = {d}\nlet x: float64 = {e + 1s}", "(e Add 1000.0)"),
+        (
+            "let e = {if c { d } else { d }}\nlet x: float64 = {e + 1s}",
+            "(e Add 1000.0)",
+        ),
+        (
+            "let f(o?: Duration): float64 = { 1.0 }\nlet x(o?: Duration): float64 = { (o ?? d) + 1s }",
+            "((o ?? d) Add 1000.0)",
+        ),
+    ] {
+        assert_value(&format!("{base}{written}"), expected);
+    }
+    // A join of types with different units has none.
+    for other in [
+        "let e: float64 = 1",
+        "type S = float64 units { px }\nlet e: S = 1",
+    ] {
+        for joined in ["{if c { d } else { e }}", "{if c { e } else { d }}"] {
+            let source = format!("{base}{other}\nlet j = {joined}\nlet x: float64 = {{j + 1s}}");
+            reported(&source, "unknown-unit", "1s");
+        }
+    }
+}
+
+#[test]
+fn a_percentage_scales_beside_times_and_divide() {
+    let base = format!("{PX}{LENGTH}let space: Spacing = 16\nlet w: float32 = 2\n");
+    assert_value(
+        &format!("{base}let x: float64 = {{space * 50%}}"),
+        "(space Mul 0.5)",
+    );
+    assert_value(
+        &format!("{base}let x: float64 = {{50% * space}}"),
+        "(0.5 Mul space)",
+    );
+    assert_value(
+        &format!("{base}let x: float32 = {{w / 33.3%}}"),
+        "(w Div 0.333f32)",
+    );
+    reported(
+        &format!("{base}let x: Spacing = {{space * 2px}}"),
+        "unit-literal-type-mismatch",
+        "2px",
+    );
+}
+
+#[test]
+fn a_sum_takes_the_units_of_its_first_operand_that_has_any() {
+    let base = format!(
+        "{DURATION}{PX}let d: Duration = 200\nlet fontSize: Spacing = 16\nlet n: float64 = 1\nlet opacity: float64 where in 0.0..=1.0 = 0.5\n"
+    );
+    for (written, expected) in [
+        ("{d + 1s + 50ms}", "((d Add 1000.0) Add 50.0)"),
+        ("{d + (1s + 50ms)}", "(d Add (1000.0 Add 50.0))"),
+        ("{1s + 50ms - d}", "((1000.0 Add 50.0) Sub d)"),
+        ("{n + 1s + d}", "((n Add 1000.0) Add d)"),
+        ("{d + (n + 1s)}", "(d Add (n Add 1000.0))"),
+        ("{opacity + 10%}", "(opacity Add 0.1)"),
+        ("{d % 1s}", "(d Mod 1000.0)"),
+    ] {
+        assert_value(&format!("{base}let x: float64 = {written}"), expected);
+    }
+    // The first from the left decides, wherever it is nested.
+    reported(
+        &format!("{base}let x: float64 = {{fontSize + (1s + d)}}"),
+        "unknown-unit",
+        "1s",
+    );
+    let message = reported(
+        &format!("{base}let x: Spacing = {{fontSize + 50%}}"),
+        "unknown-unit",
+        "50%",
+    );
+    assert!(message.contains("`px`"), "{message}");
+    // With none, the site's.
+    assert_value(
+        &format!("{base}type Free = float64 units {{ s=1000 ms }}\nlet x: Free = {{1s + 50ms}}"),
+        "(1000.0 Add 50.0)",
+    );
+    assert_value(
+        &format!("{base}let x: Duration = {{1s + 50ms}}"),
+        "(1000.0 Add 50.0)",
+    );
+    let message = reported(&format!("{base}let x = {{n + 1s}}"), "unknown-unit", "1s");
+    assert!(message.contains("`float64` declares no units"), "{message}");
+    reported("let x = {1s + 50%}", "unit-literal-without-type", "1s");
+}
+
+#[test]
+fn a_comparison_takes_the_other_sides_type() {
+    let base = format!(
+        "{DURATION}{LENGTH}type Channel = float64 units {{ %=2.55 }}\nlet d: Duration = 200\nlet width: Length = 12px\nlet channel: Channel = 200\nlet opacity: float64 where in 0.0..=1.0 = 0.5\nlet n: int = 1\n"
+    );
+    for (written, expected) in [
+        ("{d > 1s}", "(d Gt 1000.0)"),
+        ("{1s <= d}", "(1000.0 Le d)"),
+        ("{channel > 50%}", "(channel Gt 127.5)"),
+        ("{opacity == 50%}", "(opacity Eq 0.5)"),
+        ("{width == 12px}", "(width Eq Length.px value=12.0)"),
+        ("{50% != width}", "(Length.percent value=50.0 Ne width)"),
+    ] {
+        assert_value(&format!("{base}let x: boolean = {written}"), expected);
+    }
+    // An ordering has no union to take units from.
+    assert!(!diagnostics(&format!("{base}let x = {{width > 12px}}")).is_empty());
+}
+
+#[test]
+fn a_suffix_beside_a_string_is_not_text() {
+    let message = reported(
+        "let x: string = {\"width: \" + 50%}",
+        "unit-literal-type-mismatch",
+        "50%",
+    );
+    assert!(message.contains("write it in the text"), "{message}");
+    reported(
+        "let x = {50% + \" wide\"}",
+        "unit-literal-type-mismatch",
+        "50%",
+    );
+    // A sum that is not a string yet is one.
+    assert_eq!(
+        diagnostics("let n: float64 = 1\nlet x: string = {n + 50% + \" wide\"}").len(),
+        0
+    );
+}
+
+#[test]
+fn a_constant_expression_folds_with_the_numbers_it_means() {
+    let opacity = "type Opacity = float32 where in 0.0..=1.0\n";
+    assert_value(
+        &format!("{opacity}let x: Opacity = {{50% * 0.5}}"),
+        "0.25f32",
+    );
+    assert_eq!(
+        diagnostics(&format!("{opacity}let x: Opacity = {{50% * 3.0}}"))[0].0,
+        "constraint-violation"
+    );
+}
+
+#[test]
+fn what_a_literal_resolved_to_is_kept_for_editors() {
+    let source =
+        format!("{DURATION}{LENGTH}let a: Duration = 1.5s\nlet b: Length = 1in\nlet x = 5%");
+    let analysis = check_str(&source, "test.nx");
+    let mut found: Vec<_> = analysis
+        .unit_literals
+        .values()
+        .map(|literal| format!("{} x{} {}", literal.value, literal.factor, literal.ty))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "0.05 x0.01 float64",
+            "1500 x1000 float64 where finite && >= 0.0",
+            "96 x96 Length.px",
+        ]
+    );
+}

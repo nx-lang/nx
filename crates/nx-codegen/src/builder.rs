@@ -779,7 +779,11 @@ fn build_declaration(
                     .lookup(&function.name)
                     .and_then(Type::function_parts)
                     .map(|(_, result)| result.clone())
-                    .or_else(|| type_env.get_expr_type(function.body).cloned()),
+                    .or_else(|| {
+                        type_env
+                            .get_expr_type(function.body)
+                            .map(Type::without_units)
+                    }),
                 declared_return_type,
             }
         }
@@ -804,7 +808,7 @@ fn build_declaration(
             )?;
             CodegenDeclarationKind::Environment {
                 default,
-                ty: type_env.lookup(&value.name).cloned(),
+                ty: type_env.lookup(&value.name).map(Type::without_units),
                 declared_ty,
             }
         }
@@ -835,7 +839,7 @@ fn build_declaration(
                 ty: type_env
                     .lookup(&value.name)
                     .cloned()
-                    .or_else(|| type_env.get_expr_type(value.value).cloned()),
+                    .or_else(|| type_env.get_expr_type(value.value).map(Type::without_units)),
                 declared_ty,
             }
         }
@@ -1553,7 +1557,7 @@ fn build_expression(
     // Literals and identifiers carry no span of their own; theirs live in the module's span map,
     // which `expr_span` consults before falling back to the node.
     let span = lowered_module.expr_span(expr_id);
-    let ty = type_env.get_expr_type(expr_id).cloned();
+    let ty = type_env.get_expr_type(expr_id).map(Type::without_units);
     let kind = match expr {
         ast::Expr::Literal(literal) => CodegenExpressionKind::Literal(literal.clone()),
         ast::Expr::StandardColor { op, args, .. } => CodegenExpressionKind::StandardColor {
@@ -1600,8 +1604,27 @@ fn build_expression(
             case,
             module_identity,
             definition_id,
+            properties,
             ..
         } => {
+            let mut built = Vec::with_capacity(properties.len());
+            for property in properties {
+                built.push(CodegenProperty {
+                    spread: false,
+                    name: property.name.as_str().to_string(),
+                    value: build_expression(
+                        artifact,
+                        resolved_module,
+                        prepared_cache,
+                        lowered_module,
+                        type_env,
+                        property.value,
+                        scope,
+                        diagnostics,
+                    )?,
+                    span: property.span,
+                });
+            }
             match build_union_case_from_origin(
                 artifact,
                 prepared_cache,
@@ -1621,7 +1644,7 @@ fn build_expression(
                     is_constant: case.is_constant,
                     union_is_constant,
                     fields: case.fields,
-                    properties: Vec::new(),
+                    properties: built,
                     content_field: None,
                     content: Vec::new(),
                 },
@@ -2491,6 +2514,15 @@ fn build_expression(
             ));
             return None;
         }
+        // Type analysis gives every number with a unit a value or reports it.
+        ast::Expr::SuffixedLiteral { span, .. } => {
+            diagnostics.push(unsupported_diagnostic(
+                resolved_module,
+                *span,
+                "an unresolved number with a unit cannot be emitted",
+            ));
+            return None;
+        }
         // The check the checker placed where a value enters a constrained site.
         ast::Expr::ConstraintCheck {
             expr,
@@ -2628,7 +2660,7 @@ fn build_action_handler(
     Some(CodegenExpression {
         expr_id: expr_id_u32(expr_id),
         span: lowered_module.expr_span(expr_id),
-        ty: type_env.get_expr_type(expr_id).cloned(),
+        ty: type_env.get_expr_type(expr_id).map(Type::without_units),
         kind: CodegenExpressionKind::ActionHandler(CodegenActionHandler {
             component,
             emit: emit.as_str().to_string(),
@@ -3947,7 +3979,7 @@ fn build_type_ref_resolving_aliases(
         // The base resolves first, so a constrained alias's own interval is intersected with the
         // clause's; anything other than a numeric primitive was reported by the checker and is
         // emitted as its base.
-        ast::TypeRef::Constrained { base, pattern } => {
+        ast::TypeRef::Constrained { base, pattern, .. } => {
             let base = build_type_ref_resolving_aliases(
                 artifact,
                 resolved_module,

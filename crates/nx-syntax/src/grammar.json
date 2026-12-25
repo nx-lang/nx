@@ -581,6 +581,114 @@
             "type": "SYMBOL",
             "name": "type"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "units",
+              "content": {
+                "type": "SYMBOL",
+                "name": "units_clause"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        }
+      ]
+    },
+    "units_clause": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "units"
+        },
+        {
+          "type": "STRING",
+          "value": "{"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SYMBOL",
+            "name": "unit_definition"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "}"
+        }
+      ]
+    },
+    "unit_definition": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "identifier"
+              },
+              {
+                "type": "STRING",
+                "value": "%"
+              }
+            ]
+          }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "="
+                },
+                {
+                  "type": "FIELD",
+                  "name": "factor",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "int_literal"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "real_literal"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "hex_literal"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "suffixed_literal"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "signed_numeric_literal"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },
@@ -737,6 +845,22 @@
                   "value": "}"
                 }
               ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "units",
+              "content": {
+                "type": "SYMBOL",
+                "name": "units_clause"
+              }
             },
             {
               "type": "BLANK"
@@ -2636,6 +2760,10 @@
             {
               "type": "SYMBOL",
               "name": "hex_literal"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "suffixed_literal"
             }
           ]
         }
@@ -3666,6 +3794,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "suffixed_literal"
+        },
+        {
+          "type": "SYMBOL",
           "name": "bool_literal"
         }
       ]
@@ -3729,6 +3861,10 @@
     "hex_literal": {
       "type": "PATTERN",
       "value": "0[xX][0-9a-fA-F]+"
+    },
+    "suffixed_literal": {
+      "type": "PATTERN",
+      "value": "[0-9]+(\\.[0-9]+([eE][+-]?[0-9]+)?)?(%|[a-zA-Z_][a-zA-Z0-9_]*)"
     },
     "bool_literal": {
       "type": "CHOICE",
@@ -5813,6 +5949,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "suffixed_literal"
+        },
+        {
+          "type": "SYMBOL",
           "name": "signed_numeric_literal"
         }
       ]
@@ -6116,6 +6256,10 @@
     [
       "identifier_expression",
       "qualified_markup_name"
+    ],
+    [
+      "_union_case_name_and_body",
+      "qualified_name"
     ],
     [
       "identifier_expression",

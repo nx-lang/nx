@@ -1,0 +1,774 @@
+//! Numbers with units: what `50%`, `12px` and `1.5s` mean at the place they are written.
+//!
+//! <para>A suffix has no meaning of its own. Inference types a suffixed literal, and every form
+//! through which a site's type reaches one, as [`Type::PendingUnits`]. The binding site then walks
+//! back down with the type it expects and gives each literal its value, after which each form is
+//! typed as it would have been had the literals been written as those values.</para>
+
+use super::{ContextualResolution, InferenceContext, UnionEntry};
+use crate::semantics::is_object_type;
+use crate::ty::{Occurrence, Primitive, Type, UnionCaseType, UnionType};
+use crate::units::{list_names, Decimal, Units};
+use nx_diagnostics::TextSpan;
+use nx_hir::ast::{self, BinOp, Literal, OrderedFloat};
+use nx_hir::{ExprId, Item, Name, UnionCaseDef, UnitsClause};
+
+/// What a place where a suffixed literal is written says about its suffix.
+#[derive(Debug, Clone)]
+pub(super) enum UnitSite {
+    /// Nothing is expected: a percentage is a fraction, and no other suffix means anything.
+    Untyped,
+    /// A value of this item type is expected.
+    Type(Type),
+    /// An operand of `*` or `/`, which a percentage scales.
+    Scaling(BinOp),
+    /// An operand beside a value of this type, which declares no units.
+    Beside(Type),
+    /// An operand of `+` beside a string.
+    Text,
+}
+
+/// What a suffixed literal resolved to, for the rewrite after checking and for editors.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnitLiteral {
+    /// How many of the stored number one of the unit is: 0.01 for a percentage read as a fraction.
+    pub factor: Decimal,
+    /// The number the literal stands for: what was written times the factor.
+    pub value: Decimal,
+    /// The type the literal was read at: its site's, or a union case.
+    pub ty: Type,
+    /// The value it is rewritten to.
+    pub meaning: UnitMeaning,
+}
+
+/// The value a suffixed literal is rewritten to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UnitMeaning {
+    /// A plain number, at the type such a literal has on its own.
+    Number(Literal),
+    /// A union case with the number, at the field's own width, in its one field.
+    Case {
+        /// The union case that lists the unit.
+        case: ContextualResolution,
+        /// The case's one field.
+        field: Name,
+        /// The field's value.
+        value: Literal,
+    },
+}
+
+impl InferenceContext<'_> {
+    /// Gives every pending literal in `expr` its meaning at `site`, and returns the type `expr`
+    /// then has. An expression with nothing pending keeps its type.
+    pub(super) fn resolve_units(&mut self, expr: ExprId, site: &UnitSite) -> Type {
+        let recorded = self.recorded_type(expr);
+        if recorded != Type::PendingUnits {
+            return recorded;
+        }
+        let ty = match self.module.raw_module().expr(expr).clone() {
+            ast::Expr::SuffixedLiteral { number, unit, span } => {
+                self.resolve_suffixed_literal(expr, &number, &unit, span, site)
+            }
+            ast::Expr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                self.resolve_units(then_branch, site);
+                if let Some(else_branch) = else_branch {
+                    self.resolve_units(else_branch, site);
+                }
+                self.type_if(then_branch, else_branch)
+            }
+            ast::Expr::Match {
+                arms, else_branch, ..
+            } => {
+                let bodies: Vec<ExprId> =
+                    arms.iter().map(|arm| arm.body).chain(else_branch).collect();
+                for body in &bodies {
+                    self.resolve_units(*body, site);
+                }
+                let uncovered = self.uncovered_matches.contains(&expr);
+                self.type_match(&bodies, uncovered)
+            }
+            ast::Expr::Array { elements, span } => {
+                for element in &elements {
+                    self.resolve_units(*element, site);
+                }
+                self.type_array(&elements, span)
+            }
+            ast::Expr::Coalesce { left, right, span } => {
+                self.resolve_units(left, site);
+                self.resolve_units(right, site);
+                self.type_coalesce(left, right, span)
+            }
+            ast::Expr::For { iterable, body, .. } => {
+                self.resolve_units(body, site);
+                let iterated = match self.recorded_type(iterable) {
+                    Type::Seq { occ, .. } => occ,
+                    // A range iterates zero or more times.
+                    _ => Occurrence::ZERO_OR_MORE,
+                };
+                self.type_for(iterated, body)
+            }
+            ast::Expr::Range {
+                start,
+                end,
+                inclusive,
+                span,
+            } => {
+                let bounds = match site {
+                    UnitSite::Type(ty) => match self.prelude_range_argument(ty.item()) {
+                        Some(argument) => UnitSite::Type(argument),
+                        None if ty.is_error() => UnitSite::Type(Type::Error),
+                        None => UnitSite::Untyped,
+                    },
+                    _ => UnitSite::Untyped,
+                };
+                self.resolve_units(start, &bounds);
+                self.resolve_units(end, &bounds);
+                self.type_range(start, end, inclusive, span)
+            }
+            ast::Expr::Provide { body, .. } | ast::Expr::Let { body, .. } => {
+                self.resolve_units(body, site)
+            }
+            ast::Expr::Block {
+                expr: Some(result), ..
+            } => self.resolve_units(result, site),
+            ast::Expr::BinaryOp { .. } => {
+                let site = self.chain_site(expr, site);
+                self.resolve_additive(expr, &site)
+            }
+            // No other form is left pending.
+            _ => Type::Error,
+        };
+        self.env.set_expr_type(expr, ty.clone());
+        ty
+    }
+
+    /// What a site expecting `expected` says to a suffixed literal written there.
+    pub(super) fn unit_site(expected: &Type) -> UnitSite {
+        match expected.item() {
+            Type::Variable(_) | Type::Unknown => UnitSite::Untyped,
+            item if is_object_type(item) => UnitSite::Untyped,
+            item => UnitSite::Type(item.clone()),
+        }
+    }
+
+    /// `ty`, the type inference gave `expr`, or what `expr` is at a site expecting `expected` when
+    /// it was still pending.
+    pub(super) fn settled_at(&mut self, expr: ExprId, ty: Type, expected: &Type) -> Type {
+        if ty == Type::PendingUnits {
+            self.resolve_units(expr, &Self::unit_site(expected))
+        } else {
+            ty
+        }
+    }
+
+    pub(super) fn recorded_type(&self, expr: ExprId) -> Type {
+        self.env.get_expr_type(expr).cloned().unwrap_or(Type::Error)
+    }
+
+    pub(super) fn any_pending(&self, exprs: &[ExprId]) -> bool {
+        exprs
+            .iter()
+            .any(|expr| self.env.get_expr_type(*expr) == Some(&Type::PendingUnits))
+    }
+
+    /// The plain literal `expr` is, or that a suffixed literal resolved to.
+    pub(super) fn numeric_literal(&self, expr: ExprId) -> Option<Literal> {
+        match self.module.raw_module().expr(expr) {
+            ast::Expr::Literal(literal) => Some(literal.clone()),
+            ast::Expr::SuffixedLiteral { .. } => match &self.unit_literals.get(&expr)?.meaning {
+                UnitMeaning::Number(literal) => Some(literal.clone()),
+                UnitMeaning::Case { .. } => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Rounds a resolved literal to `float32` from its exact value, so that taking the narrower
+    /// type at its site does not round it a second time.
+    pub(super) fn narrow_unit_literal(&mut self, expr: ExprId) {
+        if let Some(UnitLiteral {
+            value,
+            meaning: UnitMeaning::Number(literal @ Literal::Float(_)),
+            ..
+        }) = self.unit_literals.get_mut(&expr)
+        {
+            *literal = Literal::Float(OrderedFloat(f64::from(value.to_f32())));
+        }
+    }
+
+    /// The type of a suffixed literal inference reaches: the one it resolved to, when an earlier
+    /// visit did.
+    pub(super) fn infer_suffixed_literal(&mut self, expr: ExprId) -> Type {
+        if self.rejected_unit_literals.contains(&expr) {
+            return Type::Error;
+        }
+        match self.unit_literals.get(&expr) {
+            Some(literal) => match &literal.meaning {
+                UnitMeaning::Number(Literal::Int(_)) => Type::int(),
+                UnitMeaning::Number(_) => Type::float64(),
+                UnitMeaning::Case { .. } => literal.ty.clone(),
+            },
+            None => Type::PendingUnits,
+        }
+    }
+
+    // ---- Operators ----
+
+    /// Types `+` and `-` with every operand, nested ones included, left pending when any is.
+    fn infer_additive(&mut self, expr: ExprId) -> Type {
+        let Some((op, lhs, rhs, span)) = self.additive_parts(expr) else {
+            return self.infer_for_site(expr);
+        };
+        let lhs_ty = self.infer_additive(lhs);
+        let rhs_ty = self.infer_additive(rhs);
+        let ty = if self.any_pending(&[lhs, rhs]) {
+            Type::PendingUnits
+        } else {
+            self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
+        };
+        self.env.set_expr_type(expr, ty.clone());
+        ty
+    }
+
+    /// Infers an operator, resolving each suffixed operand by the operand beside it.
+    ///
+    /// <para>A chain of `+` and `-` whose operands declare no units stays pending: the type the
+    /// whole chain's site expects may declare some.</para>
+    pub(super) fn infer_binop(
+        &mut self,
+        expr: ExprId,
+        op: BinOp,
+        lhs: ExprId,
+        rhs: ExprId,
+        span: TextSpan,
+    ) -> Type {
+        if matches!(op, BinOp::Add | BinOp::Sub) {
+            let ty = self.infer_additive(expr);
+            return match self.chain_units(expr) {
+                Some(units) if ty == Type::PendingUnits => {
+                    self.resolve_additive(expr, &UnitSite::Type(units))
+                }
+                _ => ty,
+            };
+        }
+
+        let lhs_ty = self.infer_for_site(lhs);
+        let rhs_ty = self.infer_for_site(rhs);
+        let lhs_site = Self::operand_site(op, &rhs_ty);
+        let rhs_site = Self::operand_site(op, &lhs_ty);
+        let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
+        let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
+        self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
+    }
+
+    fn resolve_units_of(&mut self, expr: ExprId, ty: Type, site: &UnitSite) -> Type {
+        if ty == Type::PendingUnits {
+            self.resolve_units(expr, site)
+        } else {
+            ty
+        }
+    }
+
+    /// What the operand of `op` beside one of type `other` reads its suffix by.
+    fn operand_site(op: BinOp, other: &Type) -> UnitSite {
+        let item = other.item();
+        match op {
+            BinOp::Mul | BinOp::Div => UnitSite::Scaling(op),
+            _ if *other == Type::PendingUnits => UnitSite::Untyped,
+            BinOp::And | BinOp::Or => UnitSite::Untyped,
+            _ if item.is_error() || !item.units().is_empty() => UnitSite::Type(item.clone()),
+            BinOp::Eq | BinOp::Ne if item.numeric_item().is_none() => Self::unit_site(item),
+            _ => UnitSite::Beside(item.clone()),
+        }
+    }
+
+    fn additive_parts(&self, expr: ExprId) -> Option<(BinOp, ExprId, ExprId, TextSpan)> {
+        match self.module.raw_module().expr(expr) {
+            ast::Expr::BinaryOp {
+                lhs,
+                op: op @ (BinOp::Add | BinOp::Sub),
+                rhs,
+                span,
+            } => Some((*op, *lhs, *rhs, *span)),
+            _ => None,
+        }
+    }
+
+    /// The type of the first operand of a `+` and `-` chain, from the left, that `wanted` accepts.
+    fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(&Type) -> bool) -> Option<Type> {
+        match self.additive_parts(expr) {
+            Some((_, lhs, rhs, _)) => self
+                .first_operand(lhs, wanted)
+                .or_else(|| self.first_operand(rhs, wanted)),
+            None => {
+                let ty = self.env.get_expr_type(expr)?.item();
+                wanted(ty).then(|| ty.clone())
+            }
+        }
+    }
+
+    fn chain_units(&self, expr: ExprId) -> Option<Type> {
+        self.first_operand(expr, &|ty| !ty.units().is_empty())
+    }
+
+    /// What the literals of a chain whose operands declare no units read their suffixes by, when
+    /// the chain is written at `site`.
+    fn chain_site(&self, expr: ExprId, site: &UnitSite) -> UnitSite {
+        match site {
+            UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
+            UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
+            UnitSite::Beside(_) => site.clone(),
+            _ => self
+                .first_operand(expr, &|ty| ty.numeric_item().is_some())
+                .map_or(UnitSite::Untyped, UnitSite::Beside),
+        }
+    }
+
+    /// Resolves the pending operands of a `+` and `-` chain, all at `site`, and types the chain.
+    fn resolve_additive(&mut self, expr: ExprId, site: &UnitSite) -> Type {
+        let recorded = self.recorded_type(expr);
+        let Some((op, lhs, rhs, span)) = self.additive_parts(expr) else {
+            return self.resolve_units(expr, site);
+        };
+        if recorded != Type::PendingUnits {
+            return recorded;
+        }
+        // A nested sum is typed first, so that a literal beside one that makes a string is seen
+        // to be beside a string.
+        for operand in [lhs, rhs] {
+            if self.additive_parts(operand).is_some() {
+                self.resolve_additive(operand, site);
+            }
+        }
+        for (operand, other) in [(lhs, rhs), (rhs, lhs)] {
+            if op == BinOp::Add && self.recorded_type(other) == Type::string() {
+                self.resolve_units(operand, &UnitSite::Text);
+            } else {
+                self.resolve_units(operand, site);
+            }
+        }
+        let (lhs_ty, rhs_ty) = (self.recorded_type(lhs), self.recorded_type(rhs));
+        let ty = self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span);
+        self.env.set_expr_type(expr, ty.clone());
+        ty
+    }
+
+    // ---- One literal ----
+
+    fn resolve_suffixed_literal(
+        &mut self,
+        expr: ExprId,
+        number: &str,
+        unit: &Name,
+        span: TextSpan,
+        site: &UnitSite,
+    ) -> Type {
+        let written = format!("{number}{unit}");
+        let resolved = Decimal::parse(number)
+            .and_then(|number| self.read_suffix(&number, unit, &written, span, site));
+        match resolved {
+            Some(literal) => {
+                self.unit_literals.insert(expr, literal);
+            }
+            None => {
+                self.rejected_unit_literals.insert(expr);
+            }
+        }
+        self.infer_suffixed_literal(expr)
+    }
+
+    /// The meaning of `written`, which is `number` with the suffix `unit`, at `site`; `None` once
+    /// it is reported to have none.
+    fn read_suffix(
+        &mut self,
+        number: &Decimal,
+        unit: &Name,
+        written: &str,
+        span: TextSpan,
+        site: &UnitSite,
+    ) -> Option<UnitLiteral> {
+        let is_percent = unit.as_str() == "%";
+        let fraction = Decimal::percent();
+        let ty = match site {
+            UnitSite::Type(ty) => ty,
+            UnitSite::Untyped | UnitSite::Scaling(_) | UnitSite::Beside(_) if is_percent => {
+                return self.number_at(number, fraction, &Type::float64(), written, span);
+            }
+            UnitSite::Untyped => {
+                self.error(
+                    "unit-literal-without-type",
+                    format!(
+                        "Nothing here says what `{unit}` means in `{written}`; add a type \
+                         annotation, naming a type that declares `{unit}` in its `units`"
+                    ),
+                    span,
+                );
+                return None;
+            }
+            UnitSite::Scaling(op) => {
+                self.error(
+                    "unit-literal-type-mismatch",
+                    format!(
+                        "`{written}` cannot scale a value: beside `{}`, a number takes no suffix \
+                         but `%`",
+                        super::binop_spelling(*op)
+                    ),
+                    span,
+                );
+                return None;
+            }
+            UnitSite::Beside(other) => {
+                self.error(
+                    "unknown-unit",
+                    format!(
+                        "`{written}` takes the units of the value beside it, and `{other}` \
+                         declares no units"
+                    ),
+                    span,
+                );
+                return None;
+            }
+            UnitSite::Text => {
+                self.error(
+                    "unit-literal-type-mismatch",
+                    format!(
+                        "`{written}` is a number with a unit, not text; to join it to a string, \
+                         write it in the text, as in `\"… {written}\"`"
+                    ),
+                    span,
+                );
+                return None;
+            }
+        };
+
+        match ty {
+            // Reported where the type was written.
+            Type::Error => return None,
+            Type::Union(union_ty) => {
+                let union_ty = union_ty.clone();
+                return self.case_at(number, unit, &union_ty, None, written, span);
+            }
+            Type::UnionCase(case_ty) => {
+                let UnionCaseType { union, case, .. } = case_ty;
+                let entry = self.union_entry_for(union, case_ty.origin())?;
+                let (shape, case) = (entry.shape(), case.clone());
+                return self.case_at(number, unit, &shape, Some(&case), written, span);
+            }
+            _ => {}
+        }
+
+        let Some(base) = ty.numeric_item() else {
+            let hint = if *ty == Type::string() {
+                format!("; for text, write `\"{written}\"`")
+            } else {
+                String::new()
+            };
+            self.error(
+                "unit-literal-type-mismatch",
+                format!("`{written}` is a number with a unit, and a `{ty}` is expected here{hint}"),
+                span,
+            );
+            return None;
+        };
+
+        let units = ty.units();
+        if let Some(unit) = units.get(unit.as_str()) {
+            return self.number_at(number, unit.factor.clone(), ty, written, span);
+        }
+        if units.is_empty() && base.is_float() && is_percent {
+            return self.number_at(number, fraction, ty, written, span);
+        }
+        let accepted = match (units.is_empty(), base.is_float()) {
+            (false, _) => format!("its units are {}", units.listed()),
+            (true, true) => "it declares no units, so it takes `%` alone, for a fraction".into(),
+            (true, false) => "it declares no units".into(),
+        };
+        self.error(
+            "unknown-unit",
+            format!("`{ty}` has no unit `{unit}`, so it does not take `{written}`; {accepted}"),
+            span,
+        );
+        None
+    }
+
+    /// The number `written` stands for at the numeric type `ty`.
+    fn number_at(
+        &mut self,
+        number: &Decimal,
+        factor: Decimal,
+        ty: &Type,
+        written: &str,
+        span: TextSpan,
+    ) -> Option<UnitLiteral> {
+        let value = number.times(&factor);
+        let base = ty.numeric_item()?;
+        let literal = self.unit_number(&value, base, written, span)?;
+        Some(UnitLiteral {
+            factor,
+            value,
+            ty: ty.clone(),
+            meaning: UnitMeaning::Number(literal),
+        })
+    }
+
+    /// `value` as a literal of `base`: an integer literal, or a real one rounded once. A whole
+    /// number follows the rules of an integer literal, since that is how it would be written.
+    fn unit_number(
+        &mut self,
+        value: &Decimal,
+        base: Primitive,
+        written: &str,
+        span: TextSpan,
+    ) -> Option<Literal> {
+        if base.is_integer() {
+            if !value.is_whole() {
+                self.error(
+                    "unit-literal-not-whole",
+                    format!("`{written}` is {value}, and `{base}` holds whole numbers only"),
+                    span,
+                );
+                return None;
+            }
+            let fits = value
+                .to_i64()
+                .filter(|value| base != Primitive::Int32 || i32::try_from(*value).is_ok());
+            if fits.is_none() {
+                self.error(
+                    "integer-literal-out-of-range",
+                    format!("`{written}` is {value}, which is out of range for `{base}`"),
+                    span,
+                );
+            }
+            return fits.map(Literal::Int);
+        }
+
+        let rounded = if base == Primitive::Float32 {
+            f64::from(value.to_f32())
+        } else {
+            value.to_f64()
+        };
+        if value.is_whole() && !value.equals_float(rounded) {
+            self.error(
+                "float-literal-not-exact",
+                format!("`{written}` is {value}, which is not exactly representable as `{base}`"),
+                span,
+            );
+            return None;
+        }
+        Some(Literal::Float(OrderedFloat(rounded)))
+    }
+
+    /// The case of `union_ty` that lists `unit`, holding the number `written` stands for. With
+    /// `only`, the site takes that case alone.
+    fn case_at(
+        &mut self,
+        number: &Decimal,
+        unit: &Name,
+        union_ty: &UnionType,
+        only: Option<&Name>,
+        written: &str,
+        span: TextSpan,
+    ) -> Option<UnitLiteral> {
+        let entry = self
+            .union_entry_for(&union_ty.name, union_ty.origin())
+            .cloned()?;
+        let cases: Vec<(&UnionCaseDef, Units)> = entry
+            .def
+            .cases
+            .iter()
+            .filter(|case| only.is_none_or(|only| case.name == *only))
+            .filter_map(|case| Some((case, Units::from_defs(&case.units.as_ref()?.units))))
+            .collect();
+        let found = cases
+            .iter()
+            .find_map(|(case, units)| Some((*case, units.get(unit.as_str())?)));
+        let Some((case, listed)) = found else {
+            let mut name = self.display_union_name(union_ty);
+            if let Some(only) = only {
+                name = format!("{name}.{only}");
+            }
+            let accepted = if cases.is_empty() {
+                "it takes no units".to_string()
+            } else {
+                let units = cases.iter().flat_map(|(_, units)| units.iter());
+                format!(
+                    "its units are {}",
+                    list_names(units.map(|unit| unit.name.as_str()))
+                )
+            };
+            self.error(
+                "unknown-unit",
+                format!(
+                    "`{name}` has no unit `{unit}`, so it does not take `{written}`; {accepted}"
+                ),
+                span,
+            );
+            return None;
+        };
+
+        // A case that cannot hold one number is reported where the union is declared.
+        let (field, field_ty) = self.unit_field(&entry, case).ok()?;
+        let base = field_ty.numeric_item()?;
+        let value = number.times(&listed.factor);
+        let literal = self.unit_number(&value, base, written, span)?;
+        let literal = match (literal, base) {
+            (Literal::Int(value), Primitive::Int32) => Literal::Int32(i32::try_from(value).ok()?),
+            (Literal::Float(value), Primitive::Float32) => Literal::Float32(value),
+            (literal, _) => literal,
+        };
+        if let Some((_, interval)) = field_ty.constraint() {
+            let stored = match &literal {
+                Literal::Int(value) => *value as f64,
+                Literal::Int32(value) => f64::from(*value),
+                Literal::Float(value) | Literal::Float32(value) => value.0,
+                _ => return None,
+            };
+            if !super::constraints::constant_satisfies(stored, base, &interval) {
+                self.error(
+                    "constraint-violation",
+                    format!(
+                        "`{written}` is {value}, which is outside the constraint for `{field}`: \
+                         `{field_ty}`"
+                    ),
+                    span,
+                );
+                return None;
+            }
+        }
+        Some(UnitLiteral {
+            factor: listed.factor.clone(),
+            value,
+            ty: entry.case_type(case.name.clone()),
+            meaning: UnitMeaning::Case {
+                case: ContextualResolution {
+                    type_name: union_ty.name.clone(),
+                    member: case.name.clone(),
+                    origin: entry.origin.clone(),
+                },
+                field,
+                value: literal,
+            },
+        })
+    }
+
+    // ---- `units` clauses ----
+
+    /// The one numeric field a case with a `units` clause stores its number in, or what is wrong
+    /// with the case.
+    fn unit_field(
+        &mut self,
+        entry: &UnionEntry,
+        case: &UnionCaseDef,
+    ) -> Result<(Name, Type), String> {
+        let declaring_module = entry
+            .origin
+            .as_ref()
+            .map(|origin| origin.module_identity().to_string());
+        let mut fields = Vec::new();
+        if let Some(base) = entry.def.base.as_ref() {
+            for field in self.union_base_fields(declaring_module.as_deref(), base) {
+                let ty =
+                    self.type_from_type_ref_in_quietly(Some(&field.module_identity), &field.ty);
+                fields.push((field.name, ty, field.optional));
+            }
+        }
+        for field in &case.fields {
+            let ty = self.type_from_type_ref_in_quietly(declaring_module.as_deref(), &field.ty);
+            fields.push((field.name.clone(), ty, field.optional));
+        }
+
+        match fields.as_slice() {
+            [] => Err("has no field".to_string()),
+            [(name, _, true)] => Err(format!("may leave out its field `{name}`")),
+            [(name, ty, false)] if ty.is_error() || is_one_number(ty) => {
+                Ok((name.clone(), ty.clone()))
+            }
+            [(name, ty, false)] => Err(format!("has the field `{name}`, a `{ty}`")),
+            _ => Err(format!("has {} fields", fields.len())),
+        }
+    }
+
+    /// Reports each `units` clause of this module on something that cannot store its number.
+    pub(super) fn validate_units_clauses(&mut self) {
+        for item in self.module.raw_module().items().to_vec() {
+            match item {
+                Item::TypeAlias(alias) => {
+                    let Some(clause) = alias.units.as_ref() else {
+                        continue;
+                    };
+                    let ty = self
+                        .resolved_type_aliases
+                        .get(&alias.name)
+                        .cloned()
+                        .unwrap_or(Type::Error);
+                    if !ty.is_error() && !is_one_number(&ty) {
+                        self.error(
+                            "invalid-units",
+                            format!(
+                                "Units apply to one number, and '{}' is a `{ty}`",
+                                alias.name
+                            ),
+                            clause.span,
+                        );
+                    }
+                }
+                Item::Union(union_def) => {
+                    let Some(entry) = self.union_defs.get(&union_def.name).cloned() else {
+                        continue;
+                    };
+                    let mut claimed: Vec<(Name, Name)> = Vec::new();
+                    for case in &union_def.cases {
+                        let Some(clause) = case.units.as_ref() else {
+                            continue;
+                        };
+                        if let Err(problem) = self.unit_field(&entry, case) {
+                            self.error(
+                                "invalid-units",
+                                format!(
+                                    "Case '{}' {problem}; a case with units has exactly one \
+                                     field, a number",
+                                    case.name
+                                ),
+                                clause.span,
+                            );
+                        }
+                        for unit in &clause.units {
+                            let first = claimed.iter().find(|(name, _)| *name == unit.name);
+                            if let Some((_, first)) = first {
+                                self.error(
+                                    "invalid-units",
+                                    format!(
+                                        "Case '{first}' of '{}' already takes `{}`; one suffix \
+                                         names one case",
+                                        union_def.name, unit.name
+                                    ),
+                                    unit.span,
+                                );
+                            } else {
+                                claimed.push((unit.name.clone(), case.name.clone()));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// `ty`, the target of an alias, with the units the alias declares. Units on anything but one
+    /// number are reported where the alias is declared, and are dropped here.
+    pub(super) fn with_declared_units(ty: Type, clause: Option<&UnitsClause>) -> Type {
+        match clause {
+            Some(clause) if is_one_number(&ty) => ty.with_units(Units::from_defs(&clause.units)),
+            _ => ty,
+        }
+    }
+}
+
+fn is_one_number(ty: &Type) -> bool {
+    ty.numeric_item().is_some() && ty.occurrence().is_one()
+}
