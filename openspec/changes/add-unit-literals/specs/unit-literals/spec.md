@@ -139,9 +139,10 @@ units.
 
 Some values have no known type where they are read: a value declared without an annotation, read in
 another module or in the initializer of a value declared before it, and a call of a function with no
-declared result, read before the function. A suffixed literal that would take its units from one,
-`%` included, SHALL be an error that asks for an annotation. A literal whose site has units, or that
-stands beside `*` or `/`, takes none from it and SHALL be read as beside any other value.
+declared result, read in a value's initializer or in a function declared before it. A suffixed
+literal that would take its units from one, `%` included, SHALL be an error that asks for an
+annotation. A literal whose site has units, or that stands beside `*` or `/`, takes none from it and
+SHALL be read as beside any other value.
 
 #### Scenario: A value without an annotation, read from another module
 - **WHEN** one module declares `export let u = {d}`, with `d` a `Duration`, and another reads

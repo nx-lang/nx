@@ -328,7 +328,9 @@ impl InferenceContext<'_> {
         match site {
             UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
             // An operand of unknown type may declare units, so its chain is not said to have none.
-            _ if self.first_operand(expr, &Type::is_error).is_some() => UnitSite::Type(Type::Error),
+            _ if self.first_operand(expr, &Self::is_undecided).is_some() => {
+                UnitSite::Type(Type::Error)
+            }
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
             UnitSite::Beside(_) => site.clone(),
             _ => self

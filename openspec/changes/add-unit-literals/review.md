@@ -490,7 +490,7 @@ tests of `nx-api` and the viewer's "numbers with a unit" suite; all pass.
   `100%-2px`, `100%-2.5em`, `50%-1.5e3ms` and `10% - n` have none. The eleven tests of
   `unit_literals` pass. The fix refuses three spellings it accepted before: RF22.
 
-### 🟡 Fixed - RF21: The artifacts do not say that an unannotated value read from elsewhere has no units
+### ✅ Verified - RF21: The artifacts do not say that an unannotated value read from elsewhere has no units
 - Severity: Low. Confidence: High.
 - Claim: unit-literals/spec.md, "A numeric alias declares units": "Reading a declared name … SHALL
   keep its type's units, as SHALL … a `let` without an annotation"; design decision 8: "A pending
@@ -531,6 +531,14 @@ tests of `nx-api` and the viewer's "numbers with a unit" suite; all pass.
 - Fix applied (second): the requirement and design decision 8 now cover only a literal that would
   take its units from such a value, name where a value or call has no known type, and say a site with
   units and `*` or `/` are unaffected. The test covers both of those.
+- **Verification (second):** Verified at 36b87bea for values, with a scratch test of 50 two-module
+  programs (removed again). `derived` (imported, no annotation) beside `> 1s`, `== 1s`, `+ 1s`,
+  `+ 50%`, `1s +` and `2 + … + 1s` at a `boolean` or `float64` site is `unit-literal-without-type`;
+  `{derived + 1s}` at a `Duration` site, `{derived * 50%}` and `{derived / 50%}` have no error. A
+  value's initializer that reads a later unannotated value is refused the same way and accepted at
+  a `Duration` site or beside `*`; a function body that reads a later value, and anything that
+  reads an earlier one, is accepted. Spec, scenario and decision 8 say this. What the same sentence
+  says of a function's call is RF23.
 
 ## New Findings Discovered During 2026-12-25 02:48 Verification
 
@@ -538,7 +546,7 @@ At 3e88b704, with the Rust tests named in RF20 and RF21 and two scratch tests (r
 spellings after `%-` through `parse_str`, and 33 two-module programs through
 `build_workspace_program_artifact`. The wasm build and the viewer were not used.
 
-### 🟡 Fixed - RF22: `50%-1.0e1%` and `50%-1.5e-3ms` are refused as a possible remainder
+### ✅ Verified - RF22: `50%-1.0e1%` and `50%-1.5e-3ms` are refused as a possible remainder
 - Severity: Low. Confidence: High (reproduced; a regression of RF20's fix).
 - Claim: `crates/nx-syntax/tests/unit_literals.rs:142`, "A number with a unit was never a
   remainder's operand"; `negated_operand`'s own comment.
@@ -554,6 +562,12 @@ spellings after `%-` through `parse_str`, and 33 two-module programs through
   `50%-1.0e1%`, `50%-1.0e-1%` and `50%-1.5e-3ms` to the accepted cases of the test.
 - Fix applied: the operand's number is measured on its own (`number_length`), and it is only reported
   when no unit follows it. The three spellings are in the test.
+- **Verification:** Verified at 36b87bea with a scratch test of 54 spellings (removed again).
+  Accepted as two literals: `50%-1.0e1%`, `50%-1.0e-1%`, `50%-1.5e-3ms`, `50%-1.5E+3ms`, `100%-0x`,
+  `100%-0xy`, `50%-10%`, `100%-2.5em`. Still the "two ways" error, quoting the whole number:
+  `10%-3`, `10%-2.5`, `10%-0x1F`, `10%-0X1f`, `10%-1.0e1`, `10%-1.0e-1`, `10%-1.0e+1`, `10%-1.5e3`,
+  `10%-1.0e1-2`, `10%-n`, `10%-(n)`, and `50%-10%-3` for its second `%`. The eleven tests of
+  `unit_literals` pass.
 
 ### 🟡 Fixed - RF23: A unit beside a call of an unannotated function declared later names `T0`
 - Severity: Low. Confidence: High (reproduced; not checked whether it predates 3e88b704).
@@ -569,6 +583,26 @@ spellings after `%-` through `parse_str`, and 33 two-module programs through
   to `a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation`.
 - Fix applied: an undecided result type counts as unknown in `operand_site` and `chain_site`
   (`is_undecided`), so the literal asks for the annotation. Added to the RF17 test.
+- **Verification:** Reopened at 36b87bea. A comparison is fixed: `{f() > 1s}`, `{1s < f()}` and
+  `{f() == 1s}` before `let f() = {delay}` get the "add a type annotation" message, and none once
+  `f` is declared first or has a declared result. Two things are left (scratch test, removed):
+  - A sum is not covered. `is_undecided` is used in `operand_site` only
+    (`crates/nx-types/src/infer/units.rs:289`); `chain_site` still asks `Type::is_error`
+    (`units.rs:331`), which a `Type::Variable` is not. With `import { delay }` and `let f() = {delay}`
+    declared below: `let r(): float64 = {f() + 1s}` and `{1s + f()}` report "`1s` takes the units of
+    the value beside it, and `float64` declares no units", which is untrue of `f` and asks for no
+    annotation, and `let r(): float64 = {f() + 50%}` reports only "Binary operator Add cannot be
+    applied to types T0 and float64". The spec (unit-literals/spec.md:140-143) says each SHALL be
+    an error that asks for an annotation. Fix: `first_operand(expr, &Self::is_undecided)` in
+    `chain_site`, and add `{f() + 1s}` and `{f() + 50%}` at a `float64` site to the test.
+  - "read before the function" (spec.md:142) is narrower than the code. A value's initializer has
+    no type for a call of any function without a declared result, one declared above it too:
+    `let f() = {delay}` then `let c: boolean = {f() > 1s}` is `unit-literal-without-type`, while
+    `let r(): boolean = {f() > 1s}` in the same place is accepted. Decision 8's "a function that is
+    inferred later" fits; the spec sentence should say "read before the function or in a value's
+    initializer".
+- Fix applied (second): `chain_site` uses `is_undecided` too, so both sums ask for the annotation; they
+  are in the test. The spec names a value's initializer as well.
 
 ## Questions
 
@@ -604,8 +638,18 @@ These hold as the spec is written; they are listed because each surprised in a p
 - Fourth pass, at 3e88b704: RF20 is verified. RF21 is reopened: its scenario holds, but the
   sentence added to the spec and to design decision 8 promises an error in cases the code accepts.
   Two new findings, both Low and open: RF22 (an operand with an exponent and a unit after `%-` is
-  refused, a regression of RF20's fix) and RF23 (a message that names `T0`). Open now: RF21, RF22
-  and RF23, all Low; everything else is verified.
+  refused, a regression of RF20's fix) and RF23 (a message that names `T0`).
+- Fifth pass, at 36b87bea: RF21 and RF22 are verified. RF23 is reopened: a comparison beside an
+  uninferred call now asks for the annotation, a sum (`{f() + 1s}`, `{f() + 50%}` at a `float64`
+  site) does not, and the spec's "read before the function" leaves out a value's initializer that
+  calls a function declared above it. No new finding. Open now: RF23 (Low); everything else is
+  verified.
+- Not checked in the fifth pass: anything through the wasm build, the viewer or a browser; the
+  website page; the full test suites; whether the two messages left in RF23 were the same before
+  36b87bea; the scenario's "once `u` is declared with `Duration`" clause again (checked at
+  3e88b704, and the commit does not touch that path). Run: `cargo test -p nx-syntax --test
+  unit_literals` (11 tests) and `cargo test -p nx-api --test codegen_parity unit_literal` (8
+  tests), all pass.
 - Not checked in the fourth pass: anything through the wasm build, the viewer or a browser (the
   local wasm is older than 3e88b704); the website page as rendered; the changed
   `fixtures/revisions/7/manifest.json`; the full test suites. Only

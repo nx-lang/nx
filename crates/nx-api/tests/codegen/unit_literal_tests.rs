@@ -220,13 +220,19 @@ fn a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation() {
         );
     }
     // A function's result is not known either until the function is inferred.
-    let found = errors(
-        "import { delay } from \"./lib/ui.nx\"\nlet r(): boolean = {f() > 1s}\nlet f() = {delay}\n",
-    );
-    assert!(
-        matches!(&found[..], [message] if message.contains("add a type annotation")),
-        "{found:?}"
-    );
+    for value in [
+        "boolean = {f() > 1s}",
+        "float64 = {f() + 1s}",
+        "float64 = {f() + 50%}",
+    ] {
+        let found = errors(&format!(
+            "import {{ delay }} from \"./lib/ui.nx\"\nlet r(): {value}\nlet f() = {{delay}}\n"
+        ));
+        assert!(
+            matches!(&found[..], [message] if message.contains("add a type annotation")),
+            "{value}: {found:?}"
+        );
+    }
     // A site that has the units, and an operator that takes a fraction, need nothing more.
     assert_eq!(
         errors(
