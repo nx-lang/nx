@@ -4232,6 +4232,72 @@ fn component_boundary_widths_and_nominal_cases_are_validated() {
 }
 
 #[test]
+fn an_imported_components_handler_binds_its_action_inside_any_tags_property() {
+    let base = r#"
+      export abstract external component <Element />
+      export external component <Field extends Element emits { Changed { value:string } } />
+      export external component <Frame extends Element content child:Element />
+    "#;
+    let handled = "<Field onChanged=<Form.Edited text={action.value} /> />";
+    for body in [
+        // A function's property, plain and conditional.
+        format!("<Framed editor={handled} />"),
+        format!("<Framed if on {{ editor={handled} }} else {{ editor=<Field /> }} />"),
+        format!("<Framed if on is {{ true => editor={handled} else => editor=<Field /> }} />"),
+        // A record's property.
+        format!("<Opened slot=<Slot editor={handled} /> />"),
+        // A property of a function held in a prop.
+        format!("<look editor={handled} />"),
+    ] {
+        let main = format!(
+            r#"
+              import "./base.nx"
+              type Slot = {{ editor:Element  name:string = "slot" }}
+              type Look = <function editor:Element />: Element
+              let <Framed editor:Element />: Element = <Frame>{{editor}}</Frame>
+              let <Opened slot:Slot />: Element = <Frame>{{slot.editor}}</Frame>
+              component <Form on:boolean = true look:Look = {{Framed}} emits {{ Edited {{ text:string }} }} /> =
+                {{ {body} }}
+            "#
+        );
+        let workspace = NxWorkspace::new(
+            [("main.nx", main.as_str()), ("base.nx", base)]
+                .into_iter()
+                .map(|(identity, source)| NxWorkspaceModule::from_source(identity, source).unwrap())
+                .collect(),
+        )
+        .unwrap();
+        let artifact =
+            build_workspace_program_artifact(&workspace, "main.nx", &ProgramBuildContext::empty())
+                .unwrap_or_else(|error| panic!("{body}: {error:?}"));
+        let runtime = link(&artifact, false);
+        let form = runtime
+            .initialize_component(
+                "Form",
+                &BTreeMap::new(),
+                &ComponentInit::default(),
+                &options(),
+            )
+            .unwrap_or_else(|error| panic!("{body}: {error:?}"));
+        let NxValue::Record { properties, .. } = &form.rendered else {
+            panic!("{body}: expected Frame")
+        };
+        let NxValue::Record { properties, .. } = &properties["child"] else {
+            panic!("{body}: expected Field")
+        };
+        let token = token_of(properties.get("onChanged"));
+        let invocation = format!(
+            r#"{{"$type":"ActionHandlerInvocation","token":"{token}","action":{{"$type":"Field.Changed","value":"hi"}}}}"#
+        );
+        let result = runtime
+            .dispatch_component_actions(&form.instance, &[json(&invocation)], &options())
+            .unwrap_or_else(|error| panic!("{body}: {error:?}"));
+        assert_eq!(result.effects.len(), 1, "{body}");
+        assert_same(&result.effects[0], r#"{"$type":"Form.Edited","text":"hi"}"#);
+    }
+}
+
+#[test]
 fn imported_component_actions_use_the_declaring_modules_payload_and_defaults() {
     let modules = [
         (

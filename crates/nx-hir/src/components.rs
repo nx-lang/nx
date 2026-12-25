@@ -2,7 +2,7 @@ use crate::{
     ast, interface_component, same_declaration, Component, ComponentEmit, ComponentEmitKind,
     DeclarationKey, DeclaringOrigin, EffectiveEmit, EffectiveField, EffectiveTypeParameter,
     Element, ElementId, ExprId, InterfaceField, InterfaceItem, InterfaceItemKind, Item,
-    LocalDefinitionId, Name, PreparedModule, PreparedNamespace, PropertyEntry,
+    LocalDefinitionId, Name, PreparedModule, PreparedNamespace, Property, PropertyEntry,
     ResolvedPreparedItem,
 };
 use nx_diagnostics::TextSpan;
@@ -1694,16 +1694,19 @@ fn collect_handler_rewrites_in_element(
 ) {
     let element = module.raw_module().element(element_id);
 
-    if let Ok(Some(contract)) = effective_component_contract_for_name(module, &element.tag) {
-        collect_handler_rewrites_in_property_entries(
-            module,
-            element_id,
-            element.property_entries(),
-            &contract,
-            owner,
-            rewrites,
-        );
-    }
+    // Only a component's own properties can be handler bindings, but any tag's property values
+    // (a function's, a record's, a template's) can hold elements that have some.
+    let contract = effective_component_contract_for_name(module, &element.tag)
+        .ok()
+        .flatten();
+    collect_handler_rewrites_in_property_entries(
+        module,
+        element_id,
+        element.property_entries(),
+        contract.as_ref(),
+        owner,
+        rewrites,
+    );
 
     for content in &element.content {
         collect_handler_rewrites_in_expr(module, *content, owner, rewrites);
@@ -1714,43 +1717,17 @@ fn collect_handler_rewrites_in_property_entries(
     module: &PreparedModule,
     element_id: ElementId,
     entries: &[PropertyEntry],
-    contract: &EffectiveComponentContract,
+    contract: Option<&EffectiveComponentContract>,
     owner: Option<&Name>,
     rewrites: &mut Vec<PendingHandlerRewrite>,
 ) {
     for entry in entries {
         match entry {
             PropertyEntry::Value(property) => {
-                if !contract
-                    .props
-                    .iter()
-                    .any(|field| field.name == property.key)
-                {
-                    let prop_name = property.key.as_str();
-                    if is_handler_binding_candidate(prop_name) {
-                        if let Some(emit) = contract
-                            .emits
-                            .iter()
-                            .find(|emit| handler_prop_name(emit.emit.name.as_str()) == prop_name)
-                        {
-                            if !matches!(
-                                module.raw_module().expr(property.value),
-                                ast::Expr::ActionHandler { .. }
-                            ) {
-                                rewrites.push(PendingHandlerRewrite {
-                                    element: element_id,
-                                    property_span: property.span,
-                                    component: contract.component.name.clone(),
-                                    emit: emit.emit.name.clone(),
-                                    action_name: emit.emit.action_name.clone(),
-                                    action_module_identity: emit.module_identity.clone(),
-                                    owner: owner.cloned(),
-                                    span: property.span,
-                                    body: property.value,
-                                });
-                            }
-                        }
-                    }
+                if let Some(rewrite) = contract.and_then(|contract| {
+                    handler_rewrite_for_property(module, element_id, property, contract, owner)
+                }) {
+                    rewrites.push(rewrite);
                 }
 
                 collect_handler_rewrites_in_expr(module, property.value, owner, rewrites);
@@ -1833,6 +1810,46 @@ fn collect_handler_rewrites_in_property_entries(
             }
         }
     }
+}
+
+/// The rewrite that makes `property` a handler for one of the actions `contract` emits, or `None`
+/// when it is an ordinary property or is already a handler.
+fn handler_rewrite_for_property(
+    module: &PreparedModule,
+    element_id: ElementId,
+    property: &Property,
+    contract: &EffectiveComponentContract,
+    owner: Option<&Name>,
+) -> Option<PendingHandlerRewrite> {
+    let prop_name = property.key.as_str();
+    if !is_handler_binding_candidate(prop_name)
+        || contract
+            .props
+            .iter()
+            .any(|field| field.name == property.key)
+        || matches!(
+            module.raw_module().expr(property.value),
+            ast::Expr::ActionHandler { .. }
+        )
+    {
+        return None;
+    }
+
+    let emit = contract
+        .emits
+        .iter()
+        .find(|emit| handler_prop_name(emit.emit.name.as_str()) == prop_name)?;
+    Some(PendingHandlerRewrite {
+        element: element_id,
+        property_span: property.span,
+        component: contract.component.name.clone(),
+        emit: emit.emit.name.clone(),
+        action_name: emit.emit.action_name.clone(),
+        action_module_identity: emit.module_identity.clone(),
+        owner: owner.cloned(),
+        span: property.span,
+        body: property.value,
+    })
 }
 
 fn rewrite_property_handler(element: &mut Element, property_span: TextSpan, handler: ExprId) {
