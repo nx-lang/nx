@@ -34,8 +34,8 @@ with one everyday case: a paint is almost always one color, and has to be writte
 No program that is accepted today changes its meaning, because every use this adds is a type error
 now. One kind of program becomes an error: a value of a union with an implicit case, `Paint` included,
 that another module exports without a type annotation. The checker can't tell whether to convert it, so
-it asks for the annotation. Nothing after the type checker sees the difference: `width=120` and `<Length.px value=120 />`
-give the same IR, runtime value, JSON and generated code.
+it asks for the annotation. Nothing after the type checker sees the difference: `width=120` and
+`<Length.px value=120 />` give the same IR, runtime value, JSON and generated code.
 
 ## Non-goals
 

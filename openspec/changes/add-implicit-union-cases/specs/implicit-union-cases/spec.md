@@ -136,8 +136,8 @@ SHALL be unchanged, and the expression SHALL be evaluated once.
 - **AND** `width={n ?? auto_width}` with `auto_width: Length` SHALL be `Length.px` or `auto_width`
 
 ### Requirement: A value of unknown type is not passed through
-Where the checker does not know a value's type and no error has been reported for it, a site whose
-union has an implicit case SHALL report the value and ask for a type annotation where it is declared.
+A site whose union has an implicit case SHALL report a value whose type the checker does not know, and
+ask for a type annotation where the value is declared, unless an error has been reported for it already.
 Such a value SHALL NOT reach the site as it is. A default that reads a field of its own record or union
 case SHALL know that field's declared type.
 
