@@ -14,6 +14,10 @@ type a suffix the union accepts, and the editor SHALL then write it.
 - **WHEN** the reader types `50%` in that field
 - **THEN** the source SHALL read `width=50%`
 
+#### Scenario: Another case keeps its editor
+- **WHEN** the reader clicks `auto` in `width=auto`
+- **THEN** the choices SHALL be the union's cases as they are without the modifier, and a plain value is written in Source
+
 #### Scenario: A color at a paint
 - **WHEN** the reader clicks the color in `fill=#f00`
 - **THEN** the color picker SHALL open, and a picked color SHALL be written as a color

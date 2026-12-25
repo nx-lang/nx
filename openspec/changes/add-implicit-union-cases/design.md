@@ -86,7 +86,9 @@ are then worked out again on the way up.
 A leaf that holds several values is converted one by one, as widening is: `{xs}` with `xs: float64+` at
 `Length+` is `{for x in xs { <Length.px value={x} /> }}`, and an optional number at an optional site
 stays empty when it is empty. The checker can write exactly that `for`, which already keeps the
-occurrence, so nothing is evaluated twice and no runtime support is needed.
+occurrence, so nothing is evaluated twice and no runtime support is needed. It has to give the loop what
+checking gives a written one: a key, when the item type has a `key` clause, and a name for its variable
+that can't be written in source, so that it neither hides nor captures another.
 
 ### 6. One step, not a chain
 
@@ -95,7 +97,8 @@ If `Insets` has `implicit all { value: Length }`, `padding=<Length.percent value
 once are hard to see in the source, and an error would have to explain both. Allowing it later breaks
 nothing.
 
-Bare names also stay with the union that is expected: `padding=auto` doesn't look inside `Length`.
+Bare names also stay with the union that is expected: `padding=auto` doesn't look inside `Length`, and
+neither does `padding=20px`.
 
 ### 7. Suffixes
 
@@ -105,18 +108,36 @@ implicit case's own field, so that with `| implicit after { delay: Duration } | 
 is a fraction at any float doesn't apply, or `50%` at a `Length` without a percentage case would be
 half a pixel.
 
-### 8. The checker rewrites, and nothing below it knows
+### 8. A value of unknown type is reported
+
+The checker has no type for a value that another module exports without an annotation. Such a value
+satisfies any site today, so `width={size}` with `export let size = 12` is accepted and fails later. With
+an implicit case that would be worse: whether to convert depends on the type, so the number would reach
+the union unconverted. The checker therefore asks for an annotation, as it does for `{size > 1s}`.
+
+This is only at unions that mark a case. A `Paint` or another marked union passed by an unannotated export
+gets the error too, although it works today; the fix is to annotate the export. A default that reads a
+sibling field is the other place where the type is unknown, and there the declaration has it, so this
+change gives the checker that type.
+
+### 9. The checker rewrites, and nothing below it knows
 
 `Expr::ResolvedUnionCase` already has properties, added for suffixed literals. The checker's rewrite
 moves the written expression to a new node and puts the case in its place, with the expression as the
 field's value. The IR builder then emits the record it emits for the long form.
 
-Several results of checking are kept by expression: its type, constraint checks, literal widths and
-resolved names. They have to move with the expression, so this rewrite has to run after the others
-have been applied. That order is the main risk, and a test compares the IR with the long form's for
-every kind of leaf.
+Several results of checking are kept by expression, and have to end up on the moved one. So this rewrite
+runs last, after `apply_constraint_checks`, which puts the field's check inside the case, and it moves
+the entries that pass moves (`range_for_expressions`, `loop_keys`) and the ones editors read
+(`unit_literals`). A leaf needs two types: its own, for the value, and the case, for typing the `if` or
+list around it again. The moved expression keeps its span and the case gets the same one, so whatever
+finds an expression by position has to prefer the written one. That order is the main risk, and a test
+compares the IR with the long form's for every kind of leaf.
 
-### 9. Editors show what was written
+Today `settled_at` and `resolve_units` walk only forms whose type is pending, and content with several
+items doesn't go through `check_typed_binding_for`. Both have to change.
+
+### 10. Editors show what was written
 
 `width=120` is a number in the source, so Visual edits it as one, with the bounds of the case's field.
 Typing `50%` there gives the percentage case, which works already. The source tree says which case the
@@ -131,8 +152,14 @@ value became, as it does for `50%`.
 - **Library changes.** Adding a second required field to an implicit case is an error at the
   declaration, so it can't silently change what a plain value means.
 
+- **An unannotated export of a marked union is an error.** See decision 8.
+
 ## Next
 
+- **Suggestions in Visual.** At `fill`, a color token such as `env.colors.accent` becomes a valid value, but
+  Visual suggests only values of the declared type, `Paint`. Going from `auto` or `none` to a plain value
+  is also left to Source.
+- **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
 - **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`.
   Text has its own rules for joining runs and braces, so it needs its own look.
 - **Two steps**, such as `padding=20` through `Insets` and `Length`, if a real library needs it.

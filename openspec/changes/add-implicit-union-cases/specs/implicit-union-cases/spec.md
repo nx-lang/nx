@@ -35,9 +35,17 @@ when it is accepted there, the result SHALL be equal in every respect to constru
 that value: the literal's width, numeric widening, the field's constraint and the other fields'
 defaults included. The union's implicit case SHALL apply whether or not the file imports the union.
 
-This SHALL hold at every site where numeric widening does, and for any expression. One value SHALL go
-through at most one implicit case: a value that only the implicit case of the field's own union would
-accept SHALL be an error. A bare name SHALL select only a case of the expected union.
+This SHALL hold at every site that gives a value a type: properties, content, defaults, record and
+`.Update` fields, component state, environment defaults and overrides, annotated `let`s, declared
+results, arguments and list items; and for any expression but these:
+
+- A suffixed literal SHALL be read as `unit-literals` says.
+- A bare name SHALL select only a case of the expected union.
+- A run of element text SHALL NOT be read as an implicit case. A braced value in content SHALL.
+- A function value SHALL NOT be converted, and which function types are compatible SHALL be unchanged.
+
+One value SHALL go through at most one implicit case: a value that only the implicit case of the
+field's own union would accept SHALL be an error.
 
 #### Scenario: Literals
 - **WHEN** `type Length = | auto | implicit px { value: float64 } units { px } | percent { value: float64 } units { % }` types `width`
@@ -66,23 +74,53 @@ accept SHALL be an error. A bare name SHALL select only a case of the expected u
 - **THEN** `padding={w}` with `w: Length` SHALL be `Insets.all`
 - **AND** `padding=20` SHALL be an error
 
+#### Scenario: Content
+- **WHEN** `Row` has `content sizes: Track+` with `implicit fixed { value: float64 }`, and a file writes `<Row>{80}{1fr}</Row>`
+- **THEN** the items SHALL be `Track.fixed` with 80 and `Track.fr` with 1
+
+#### Scenario: Element text
+- **WHEN** `type Label = | implicit text { value: string } | none` types the content of `Button`
+- **THEN** `<Button>{"Save"}</Button>` SHALL be `Label.text`
+- **AND** `<Button>Save</Button>` SHALL be an error that suggests the braced string
+
+#### Scenario: Updates, state and environment values
+- **WHEN** a file writes `box with { width=12 }`, a component state field `w: Length = 12`, an environment value `gap: Length = 12` and `provide env.gap=20`
+- **THEN** each SHALL be the implicit case
+
+#### Scenario: A type argument
+- **WHEN** a file writes `<Pair T=Length a={other} b=120 />`, where `a` and `b` have type `T`
+- **THEN** `b` SHALL be `Length.px` with 120
+
+#### Scenario: A union the file does not import
+- **WHEN** a file imports a component whose `width` is a `Length`, and not `Length` itself
+- **THEN** `width=120` SHALL be `Length.px` with 120
+
+#### Scenario: A function result
+- **WHEN** a function declared to return `float64` is given where a function returning `Length` is expected
+- **THEN** it SHALL be an error, as it is without the modifier
+
 #### Scenario: No implicit case
 - **WHEN** no case of the union is marked
 - **THEN** `width=120` SHALL be an error, as it is without this capability
 
 ### Requirement: Each branch and each item is read on its own
 The site SHALL reach a plain value through the forms by which it reaches a suffixed literal:
-parentheses, list items, the branches of `if` and match, the body of `for`, both sides of `??`, a
-block's result and a function's declared result. Each value reached SHALL be kept or read as the
+parentheses, list items, the branches of `if` and match, the body of `for`, `let … in` or `provide`,
+both sides of `??`, a block's result and a function's declared result. Each value reached SHALL be kept or read as the
 implicit case on its own, whatever the others are, and the type of the whole SHALL be what it would be
 had the cases been written out.
 
-An expression that can hold no value or several SHALL be read item by item, with its number of items
-unchanged, and SHALL be evaluated once.
+An expression that can hold no value or several SHALL be read item by item. `{xs}` SHALL be equal to
+`{for x in xs { <Case field={x} /> }}`, whose key is the item type's own, if any: the number of items
+SHALL be unchanged, and the expression SHALL be evaluated once.
 
 #### Scenario: Branches of different kinds
 - **WHEN** a file writes `width={if a { n } else { if b { other } else { 50% } }}` with `n: float64` and `other: Length`
 - **THEN** the branches SHALL be `Length.px` with `n`, `other` itself, and `Length.percent` with 50
+
+#### Scenario: A match and a loop
+- **WHEN** a file writes `width={if size is { small => 80 else => 50% }}` and `columns={for n in sizes { n }}`
+- **THEN** 80 SHALL be `Length.px`, 50 SHALL be `Length.percent`, and each `n` SHALL be `Track.fixed`
 
 #### Scenario: A list
 - **WHEN** `columns` has type `Track+` with `implicit fixed { value: float64 }` and `fr { value: float64 } units { fr }`
@@ -97,6 +135,21 @@ unchanged, and SHALL be evaluated once.
 - **THEN** an empty `n` SHALL leave `width` empty, and 5 SHALL be `Length.px` with 5
 - **AND** `width={n ?? auto_width}` with `auto_width: Length` SHALL be `Length.px` or `auto_width`
 
+### Requirement: A value of unknown type is not passed through
+Where the checker does not know a value's type and no error has been reported for it, a site whose
+union has an implicit case SHALL report the value and ask for a type annotation where it is declared.
+Such a value SHALL NOT reach the site as it is. A default that reads a field of its own record or union
+case SHALL know that field's declared type.
+
+#### Scenario: An imported value without an annotation
+- **WHEN** another module has `export let size = 12` and a file writes `width={size}` or `width={size * 2}` at a `Length` whose `px` case is implicit
+- **THEN** each SHALL be an error that asks for an annotation where `size` is declared
+- **AND** with `export let size: int = 12`, each SHALL be `Length.px`
+
+#### Scenario: A default that reads a sibling
+- **WHEN** a record declares `size: float64 = 3  width: Length = {size}`
+- **THEN** `width` SHALL default to `Length.px` with `size`
+
 ### Requirement: Operators and patterns don't read a plain value as a case
 An operand SHALL NOT be read as an implicit case because of the operand beside it, and neither SHALL a
 match pattern. Where a comparison of a union with a plain value is rejected and the implicit case
@@ -109,12 +162,17 @@ would take the value, the diagnostic SHALL name the case.
 
 ### Requirement: A mismatch names the implicit case
 When a value satisfies neither a union nor its implicit case's field, the diagnostic SHALL name the
-union, the implicit case and the type of its field. When the value fits the field's type but fails the
+union, the implicit case and the type of its field. It SHALL suggest only what would be accepted: the
+bare names of cases for a string, unless the implicit case takes a string. When the value fits the field's type but fails the
 field's own check, that check's diagnostic SHALL be the only one.
 
 #### Scenario: A string at a length
 - **WHEN** a file writes `width="wide"`
 - **THEN** the diagnostic SHALL say that a `Length` is expected, or a `float64` for `Length.px`
+
+#### Scenario: A value that may be empty
+- **WHEN** a file writes `width={n}` with `n: float64?`, at a site typed `Length`
+- **THEN** the diagnostic SHALL say that the value may be empty, and name `??`
 
 ### Requirement: An implicit case leaves no trace
 A program SHALL have the same IR, runtime values, canonical output and generated code whether a value
@@ -124,6 +182,10 @@ implicit case.
 #### Scenario: The same IR
 - **WHEN** one program writes `width={n}` and another `width=<Length.px value={n} />`
 - **THEN** their IR SHALL differ at most in source positions
+
+#### Scenario: The same IR for a sequence
+- **WHEN** one program writes `items={rows}` and another `items={for r in rows { <Item.one row={r} /> }}`, where the field's type has a `key` clause or a constraint
+- **THEN** their IR SHALL differ at most in source positions and in the loop's name
 
 ### Requirement: Hover shows the case
 Hover on a value that is read as an implicit case SHALL show the case as well as the value's own type,

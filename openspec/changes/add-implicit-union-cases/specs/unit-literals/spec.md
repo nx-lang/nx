@@ -9,8 +9,8 @@ SHALL take no suffix, whatever its name.
 At a union site, a suffix SHALL select the case that lists it, and the literal SHALL be equal in every
 respect to constructing that case with the number multiplied by the factor, including the field's own
 checks. A suffix that no case lists SHALL be read at the field of the union's implicit
-case, when it has one and the field's type declares that unit, and SHALL otherwise be an error that
-lists the suffixes the union accepts, or says that it accepts none. The units of any other field's type
+case, when it has one and the field's type is a numeric type that declares that unit, and SHALL otherwise be an error that
+lists the suffixes accepted there, those of the implicit case's field included, or says that it accepts none. The units of any other field's type
 SHALL apply only where that field itself is written, not at the union.
 
 #### Scenario: Unit and percentage cases
@@ -41,6 +41,10 @@ SHALL apply only where that field itself is written, not at the union.
 #### Scenario: A unit of the implicit case's field
 - **WHEN** `type Hide = | implicit after { delay: Duration } | never` types a site and `Duration` declares `units { ms s=1000 }`
 - **THEN** `1.5s` SHALL equal `<Hide.after delay=1.5s />`
+
+#### Scenario: A suffix takes one step
+- **WHEN** `type Insets = | implicit all { value: Length } | none` types `padding`
+- **THEN** `padding=20px` SHALL be an error, as `padding=20` is
 
 #### Scenario: A percentage is not a fraction at a union
 - **WHEN** a union has `implicit px { value: float64 }` and no case that lists `%`

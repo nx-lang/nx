@@ -32,7 +32,9 @@ with one everyday case: a paint is almost always one color, and has to be writte
   `fill=#f00` the color picker.
 
 No program that is accepted today changes its meaning, because every use this adds is a type error
-now. Nothing after the type checker sees the difference: `width=120` and `<Length.px value=120 />`
+now. One kind of program becomes an error: a value of a union with an implicit case, `Paint` included,
+that another module exports without a type annotation. The checker can't tell whether to convert it, so
+it asks for the annotation. Nothing after the type checker sees the difference: `width=120` and `<Length.px value=120 />`
 give the same IR, runtime value, JSON and generated code.
 
 ## Non-goals
@@ -41,6 +43,7 @@ give the same IR, runtime value, JSON and generated code.
 - Several implicit cases in one union, or going through two unions in one step.
 - Conversions beside operators. `{width == 120}` stays an error, and `{width == 120px}` works.
 - Plain numbers in host data. JSON for a `Length` is still `{"$type": "Length.px", "value": 120}`.
+- Token suggestions for a plain value in Visual. See design, "Next".
 - Element text, as in `<Button>Save</Button>` with a `Label` union. See design, "Next".
 
 ## Capabilities
