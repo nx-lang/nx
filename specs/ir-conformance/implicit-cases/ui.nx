@@ -1,0 +1,26 @@
+export type Length =
+  | auto
+  | implicit px { value: float64 } units { px  in=96 }
+  | percent { value: float64 } units { % }
+
+export type Insets = | implicit all { value: Length } | none
+
+/// Not exported, so a module that writes `80` cannot name the case it means.
+type Track =
+  | implicit fixed { value: float64 where >= 0.0 }
+  | fr { value: float64 where > 0.0 } units { fr }
+
+export type Person = {
+  key id
+  id: string
+}
+export type Assignee = | implicit person { who: Person  role: string = "owner" } | nobody
+
+export type Box = {
+  width: Length = 80
+  padding: Insets = 4px
+}
+export type Grid = { columns: Track+ }
+export type Task = { assignees?: Assignee+ }
+
+export let wide: Length = 640

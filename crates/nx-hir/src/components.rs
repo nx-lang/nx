@@ -1007,8 +1007,8 @@ pub struct CreatedImplicitLoop {
 /// value `xs` that may be empty or several.
 ///
 /// <para>Like [`apply_constraint_checks`], which runs first, it puts the case in the value's place
-/// and moves the value. The value keeps its span and the case gets an empty one, so that an editor
-/// asking what is written there finds the value.</para>
+/// and moves the value. Every node it makes has the value's span, since that is what the author
+/// wrote, and is marked as implied.</para>
 pub fn apply_implicit_cases(
     module: &mut PreparedModule,
     rewrites: impl IntoIterator<Item = (ExprId, ImplicitCaseRewrite)>,
@@ -1020,7 +1020,6 @@ pub fn apply_implicit_cases(
     let mut created = Vec::new();
     for (site, rewrite) in rewrites {
         let span = raw_module.expr_span(site);
-        let start = TextSpan::empty(span.start());
         let value = raw_module.expr(site).clone();
         let value = raw_module.alloc_expr(value);
         raw_module.set_expr_span(value, span);
@@ -1048,7 +1047,8 @@ pub fn apply_implicit_cases(
         let (wrapped, each) = if rewrite.each {
             let mut add = |expr: ast::Expr| {
                 let id = raw_module.alloc_expr(expr);
-                raw_module.set_expr_span(id, start);
+                raw_module.set_expr_span(id, span);
+                raw_module.mark_implied(id);
                 id
             };
             // No author can write this name, so it hides nothing.
@@ -1077,7 +1077,7 @@ pub fn apply_implicit_cases(
             (case_of(value), None)
         };
         *raw_module.expr_mut(site) = wrapped;
-        raw_module.set_expr_span(site, start);
+        raw_module.mark_implied(site);
         created.push(CreatedImplicitCase { site, value, each });
     }
     created

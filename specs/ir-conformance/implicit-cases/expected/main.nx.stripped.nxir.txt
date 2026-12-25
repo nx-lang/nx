@@ -1,0 +1,166 @@
+module main.nx fingerprint 13634663503207652780
+links ui.nx version "" fingerprint 5446097744578938635
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires ranges-v1 occurrence-v1 environment-v1 constraints-v1
+entrypoints functions [defaults written computed chosen listed several mixed repeated optional fallback twice read provided root] components []
+
+environment gap: ui.nx:Length =
+  <ui.nx:Length.px value=12.0 />
+
+function defaults() =
+  <ui.nx:Box />
+
+function written() =
+  <ui.nx:Box width=<ui.nx:Length.px value=120.0 /> padding=<ui.nx:Insets.all value=ui.nx:wide /> />
+
+function computed(size: int): ui.nx:Box =
+  <ui.nx:Box width=<ui.nx:Length.px value=(size mul 1.5) /> />
+
+function chosen(size: float64, narrow: boolean): ui.nx:Length =
+  if narrow then
+    <ui.nx:Length.percent value=50.0 />
+  else
+    if (size gt 100.0) then
+      <ui.nx:Length.px value=size />
+    else
+      ui.nx:wide
+
+function listed(size: float64) =
+  <ui.nx:Grid columns=[<ui.nx:Track.fixed value=80.0 />, <ui.nx:Track.fr value=1.0 />, <ui.nx:Track.fixed value=(check value: size as float64 where >= 0.0) />] />
+
+function several(sizes: float64+): ui.nx:Grid =
+  <ui.nx:Grid
+    columns=for $value in sizes yield
+      <ui.nx:Track.fixed value=(check value: $value as float64 where >= 0.0) />
+  >
+  </ui.nx:Grid>
+
+function mixed(sizes: float64+): ui.nx:Grid =
+  <ui.nx:Grid
+    columns=[
+      for $value in sizes yield
+        <ui.nx:Track.fixed value=(check value: $value as float64 where >= 0.0) />
+      <ui.nx:Track.fr value=1.0 />
+    ]
+  >
+  </ui.nx:Grid>
+
+function repeated(items: int+): ui.nx:Grid =
+  <ui.nx:Grid
+    columns=for item in items yield
+      <ui.nx:Track.fixed value=(check value: (item mul 10) as float64 where >= 0.0) />
+  >
+  </ui.nx:Grid>
+
+function optional(size?: float64): ui.nx:Length? (optional result) =
+  for $value in size yield
+    <ui.nx:Length.px value=$value />
+
+function fallback(size?: float64): ui.nx:Length =
+  (
+    for $value in size yield
+      <ui.nx:Length.px value=$value />
+    ??
+    ui.nx:wide
+  )
+
+function twice(person: ui.nx:Person): ui.nx:Task =
+  <ui.nx:Task
+    assignees=for n in <@nx/prelude.nx:Range start=0 end=2 endInclusive=false /> yield
+      <ui.nx:Assignee.person who=person />
+  >
+  </ui.nx:Task>
+
+function read(): ui.nx:Length =
+  env.gap
+
+function provided() =
+  [
+    read()
+    provide env.gap=<ui.nx:Length.px value=20.0 /> {
+      read()
+    }
+  ]
+
+function root() =
+  ui.nx:wide
+
+templates
+  template @1 in env.gap
+    <ui.nx:Length.px> @1
+      #0=12.0
+  template @2 in defaults
+    <ui.nx:Box> @2
+      #0={hole 0: default linked}
+      #1={hole 1: default linked}
+  template @7 in written
+    <ui.nx:Box> @7
+      #0=<ui.nx:Length.px> @4
+        #0=120.0
+      #1=<ui.nx:Insets.all> @6
+        #0={hole 0: value @5}
+  template @12 in computed
+    <ui.nx:Box> @12
+      #0=<ui.nx:Length.px> @11
+        #0={hole 1: value @10}
+      #1={hole 0: default linked}
+  template @15 in chosen
+    <ui.nx:Length.percent> @15
+      #0=50.0
+  template @20 in chosen
+    <ui.nx:Length.px> @20
+      #0={hole 0: value @19}
+  template @25 in listed
+    <ui.nx:Track.fixed> @25
+      #0=80.0
+  template @27 in listed
+    <ui.nx:Track.fr> @27
+      #0=1.0
+  template @30 in listed
+    <ui.nx:Track.fixed> @30
+      #0={hole 0: value @29}
+  template @32 in listed
+    <ui.nx:Grid> @32
+      #0={hole 0: value @31}
+  template @36 in several
+    <ui.nx:Track.fixed> @36
+      #0={hole 0: value @35}
+  template @38 in several
+    <ui.nx:Grid> @38
+      #0={hole 0: value @37}
+  template @42 in mixed
+    <ui.nx:Track.fixed> @42
+      #0={hole 0: value @41}
+  template @45 in mixed
+    <ui.nx:Track.fr> @45
+      #0=1.0
+  template @47 in mixed
+    <ui.nx:Grid> @47
+      #0={hole 0: value @46}
+  template @53 in repeated
+    <ui.nx:Track.fixed> @53
+      #0={hole 0: value @52}
+  template @55 in repeated
+    <ui.nx:Grid> @55
+      #0={hole 0: value @54}
+  template @58 in optional
+    <ui.nx:Length.px> @58
+      #0={hole 0: value @57}
+  template @62 in fallback
+    <ui.nx:Length.px> @62
+      #0={hole 0: value @61}
+  template @69 in twice
+    <@nx/prelude.nx:Range> @69
+      #0=0
+      #1=2
+      #2=false
+  template @71 in twice
+    <ui.nx:Assignee.person> @71
+      #0={hole 0: value @70}
+      #1={hole 1: default linked}
+  template @73 in twice
+    <ui.nx:Task> @73
+      #0={hole 0: value @72}
+  template @78 in provided
+    <ui.nx:Length.px> @78
+      #0=20.0

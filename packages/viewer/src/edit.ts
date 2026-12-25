@@ -101,7 +101,7 @@ export interface EditorHints extends SourceEditorHints {
 export interface NumberUnit {
   /** What one of it is worth in the site's type, or in the field of the case it selects. */
   readonly factor: number;
-  /** The case of the site's union the suffix selects. */
+  /** The case of the site's union the suffix selects, unless a number without one is read as it too. */
   readonly case?: string;
   /** The hints a number written in the unit edits with, their range and step in that unit. */
   readonly hints: EditorHints | undefined;
@@ -151,8 +151,8 @@ function hintsInUnit(
 /**
  * The units a number takes at a place whose type ends at `base` and declares `units`, with the
  * place's `hints` and `bounds`: those its type declares, or, for a floating-point type with none,
- * `%` as hundredths; at a union, those of its cases, whose number field gives the bounds. `union` is
- * the place's union where it is known.
+ * `%` as hundredths; at a union, those of its cases, whose number field gives the bounds, and those
+ * its implicit case's field takes. `union` is the place's union where it is known.
  */
 function numberUnits(
   index: TreeIndex,
@@ -160,7 +160,8 @@ function numberUnits(
   units: readonly SourceUnit[] | undefined,
   hints: SourceEditorHints | undefined,
   bounds: SourceBounds | undefined,
-  union?: SourceDeclaration
+  union?: SourceDeclaration,
+  nested = false
 ): NumberUnits | undefined {
   const accepted = new Map<string, NumberUnit>();
   if (base !== undefined && NUMBER_TYPES.has(base)) {
@@ -170,14 +171,27 @@ function numberUnits(
       accepted.set(name, { factor, hints: hintsInUnit(hints, bounds, base, factor) });
     }
   } else {
-    const cases = (union ?? (base === undefined ? undefined : declarationNamed(index, base, "union")))?.cases ?? [];
+    const cases = (union ?? unionNamed(index, base))?.cases ?? [];
     // A range or a step hinted for the property is in no one case's unit, so only the choices stay.
     const choices = hints?.choices === undefined ? undefined : { choices: hints.choices };
-    for (const { name: selected, units: listed, properties } of cases) {
-      const field = properties?.[0];
+    for (const { name: selected, units: listed, properties, implicit } of cases) {
+      const field = implicit ?? properties?.[0];
+      const own = implicit === undefined ? { case: selected } : {};
       for (const { name, factor } of listed ?? []) {
         const type = resolveType(index, field?.type).base;
-        accepted.set(name, { factor, case: selected, hints: hintsInUnit(choices, field?.bounds, type, factor) });
+        accepted.set(name, { factor, ...own, hints: hintsInUnit(choices, field?.bounds, type, factor) });
+      }
+    }
+    for (const { name: selected, implicit } of cases) {
+      if (implicit === undefined || nested) {
+        continue;
+      }
+      const type = resolveType(index, implicit.type);
+      const inner = numberUnits(index, type.base, implicit.units, { ...type.editor, ...choices }, implicit.bounds, undefined, true);
+      for (const [name, unit] of inner ?? []) {
+        if (!accepted.has(name)) {
+          accepted.set(name, unit.case === undefined ? unit : { ...unit, case: `${selected}.${unit.case}` });
+        }
       }
     }
   }
@@ -445,16 +459,18 @@ function targetOf(
   const place = placeOf(index, at);
   if (isHexColor(written)) return { at, key, kind: "color", value: written, colorLiteral: true, ...extra };
   if (written.startsWith('"') && written.endsWith('"') && written.length >= 2) {
-    const format = formats.get(at) ?? declared.format;
+    const filled = unionNamed(index, declared.base)?.cases?.find((candidate) => candidate.implicit !== undefined);
+    const format = formats.get(at) ?? declared.format ?? resolveType(index, filled?.implicit?.type).format;
     const value = decodeString(written);
     return value === undefined ? undefined : { at, key, kind: format === "color" ? "color" : "text", value, ...extra };
   }
   if (written === "true" || written === "false") {
     return { at, key, kind: "boolean", value: written, ...extra };
   }
-  // The number refers to the union its suffix selects a case of, however the place names it.
-  const referred = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
-  const union = referred?.kind === "union" ? referred : undefined;
+  // The number refers to the union it is read as a case of, however the place names it.
+  const read = node.implicitCase?.declaration ?? node.declaration;
+  const referred = read === undefined ? undefined : tree.declarations[read];
+  const union = referred?.kind === "union" ? referred : unionNamed(index, declared.base);
   // Where no type is declared, as at `let half = 50%`, the number says what its own suffix means.
   const own: NumberUnits | undefined =
     declared.base === undefined && node.suffix !== undefined && node.factor !== undefined
@@ -462,12 +478,25 @@ function targetOf(
       : undefined;
   const units = numberUnits(index, declared.base, place?.units, hints, place?.bounds, union) ?? own;
   const number = writtenNumber(written);
-  // At a union, only a number with a suffix can be a value, one of the case the suffix selects.
-  const numeric = declared.base === undefined || NUMBER_TYPES.has(declared.base) || (number?.suffix !== "" && units !== undefined);
+  // At a union, a number is the case its suffix selects, or fills the field of its implicit case.
+  const field = union?.cases?.find((candidate) => candidate.implicit !== undefined)?.implicit;
+  const filled = resolveType(index, field?.type);
+  const takes = (base: string | undefined): boolean => base !== undefined && NUMBER_TYPES.has(base);
+  const numeric =
+    declared.base === undefined || takes(declared.base) || (number?.suffix === "" ? takes(filled.base) : units !== undefined);
   if (number !== undefined && numeric) {
     const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
     const signed = (owner?.role === "attribute" || owner?.role === "declaration") && node.flags?.includes("braced") !== true;
-    const bounded = boundedHints(hints, place?.bounds, declared.base);
+    // A range or a step hinted for the property is for the union, so only its choices say something
+    // about the field.
+    const bounded =
+      field === undefined || takes(declared.base)
+        ? boundedHints(hints, place?.bounds, declared.base)
+        : boundedHints(
+            { ...filled.editor, ...(hints?.choices === undefined ? {} : { choices: hints.choices }) },
+            field.bounds,
+            filled.base
+          );
     return {
       at,
       key,
@@ -599,6 +628,11 @@ function declarationNamed(index: TreeIndex, name: string, kind: "alias" | "union
   const exact = declarations.find((entry) => entry.kind === kind && entry.name === name);
   const dot = name.lastIndexOf(".");
   return exact ?? (dot < 0 ? undefined : declarations.find((entry) => entry.kind === kind && entry.name === name.slice(dot + 1) && entry.range === undefined));
+}
+
+/** The union a type that ends at `base` names, or nothing when it names none the tree lists. */
+function unionNamed(index: TreeIndex, base: string | undefined): SourceDeclaration | undefined {
+  return base === undefined ? undefined : declarationNamed(index, base, "union");
 }
 
 /** The editor a value of the type `spelled` opens, and what it needs: nothing for a type no editor takes. */

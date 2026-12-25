@@ -37,6 +37,7 @@ use crate::{
 };
 use nx_hir::{
     ast::Expr, Doc, ExprId, FunctionForm, Item, LocalDefinitionId, RecordField, RecordKind,
+    UnionCaseDef, UnionCaseField,
 };
 use nx_program::{VisualizerAttribute, VisualizerChoice};
 use nx_syntax::{parse_str, split_suffixed_literal, SyntaxKind, SyntaxNode};
@@ -146,6 +147,11 @@ pub struct SourceNode {
     /// case's field. Absent when the suffix means nothing at its site.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub factor: Option<SourceNumber>,
+    /// The implicit case a literal is read as, `Length.px` for `120` where a `Length` is expected.
+    /// A suffix may give the literal a meaning of its own at the case's field: `20px` there can be
+    /// a case of another union, which `name` and `declaration` then say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implicit_case: Option<SourceImplicitCase>,
     /// The text type of a typed body, as `markdown` in `<Note:markdown>`, on the element and on
     /// each run of its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -257,6 +263,8 @@ pub enum SourceFlag {
     Abstract,
     /// The component is `external`.
     External,
+    /// The union's case is `implicit`: a plain value at the union is read as it.
+    Implicit,
     /// The declaration is `export`.
     Export,
     /// The declaration is `private`.
@@ -531,6 +539,17 @@ pub struct SourceProperty {
     pub suggestion_key: Option<String>,
 }
 
+/// The implicit case a plain value is read as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceImplicitCase {
+    /// The case's name.
+    pub name: String,
+    /// The index in the declaration table of the case's union.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<u32>,
+}
+
 /// One case of a union.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -546,6 +565,10 @@ pub struct SourceCase {
     /// The units that select the case, each giving a number for its one field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<SourceUnit>,
+    /// For the union's implicit case, the field a plain value fills, which may be inherited. The
+    /// suffixes its type takes are read at the union too, unless one of the cases lists them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implicit: Option<SourceProperty>,
 }
 
 impl SourceNode {
@@ -730,7 +753,7 @@ impl<'a> TreeBuilder<'a> {
         let mut items = FxHashMap::default();
         if let Some(analysis) = &analysis {
             let module = analysis.lowered_module();
-            for (id, _) in module.exprs() {
+            for (id, _) in module.exprs().filter(|(id, _)| !module.is_implied(*id)) {
                 if let Some(span) = module.known_expr_span(id).filter(|span| !span.is_empty()) {
                     exprs.entry(span).or_insert(id);
                 }
@@ -784,6 +807,7 @@ impl<'a> TreeBuilder<'a> {
             color_outside_srgb: false,
             suffix: None,
             factor: None,
+            implicit_case: None,
             text_type: None,
             ty: None,
             declaration: None,
@@ -1112,6 +1136,9 @@ impl<'a> TreeBuilder<'a> {
         let name = field_text(node, "name").unwrap_or_default();
         let index = self.push(SourceRole::UnionCase, node.span(), Some(owner), &*name);
         self.nodes[index].name = written(name);
+        if node.child_by_field("implicit").is_some() {
+            self.nodes[index].flags.push(SourceFlag::Implicit);
+        }
         self.declaration_parts(node, index, SourceRole::Field);
     }
 
@@ -1208,6 +1235,7 @@ impl<'a> TreeBuilder<'a> {
                 let index = self.push_expression(SourceRole::Literal, node, parent, segment, flags);
                 self.nodes[index].value = Some(node.text().to_string());
                 self.unit_literal(node, index);
+                self.nodes[index].implicit_case = self.implicit_case_at(node.span());
             }
             // A bundle after `env with` is written as a name, `brand.theme`, not an expression.
             SyntaxKind::IDENTIFIER_EXPRESSION | SyntaxKind::QUALIFIED_NAME => {
@@ -2169,6 +2197,19 @@ impl<'a> TreeBuilder<'a> {
         analysis.unit_literal(self.expr_at(span)?).cloned()
     }
 
+    /// The implicit case the value written at exactly `span` is read as.
+    fn implicit_case_at(&mut self, span: ByteTextRange) -> Option<SourceImplicitCase> {
+        let analysis = self.analysis.as_ref()?;
+        let case = &analysis.implicit_case(self.expr_at(span)?)?.case;
+        let name = case.member.to_string();
+        let union = (case.origin.as_ref())
+            .map(|origin| (origin.module_identity().to_string(), origin.definition_id()));
+        Some(SourceImplicitCase {
+            name,
+            declaration: union.and_then(|union| self.entry(&union)),
+        })
+    }
+
     /// The type of the expression lowered at exactly `span`, as hover reports it there.
     fn type_at(&self, span: ByteTextRange) -> Option<String> {
         let analysis = self.analysis.as_ref()?;
@@ -2346,18 +2387,15 @@ impl<'a> TreeBuilder<'a> {
                                     &workspace,
                                     &self.scope,
                                     module,
-                                    PropertyParts {
-                                        name: field.name.as_str(),
-                                        ty: &field.ty,
-                                        optional: field.optional,
-                                        content: field.is_content,
-                                        default: field.default,
-                                        doc: field.doc.as_ref(),
-                                    },
+                                    case_field_parts(field),
                                 )
                             })
                             .collect(),
                         units: source_units(case.units.as_ref()),
+                        implicit: implicit_field(&workspace, origin, case)
+                            .map(|(module, field)| {
+                                property(&workspace, &self.scope, &module, field)
+                            }),
                     })
                     .collect();
             }
@@ -2544,6 +2582,23 @@ impl<'a> TreeBuilder<'a> {
         }
         let mut index = 0;
         while index < self.table.len() {
+            // A plain value at a union edits as its implicit case's field does.
+            if self.table[index].kind == SourceDeclarationKind::Union {
+                let target = self.origin_of(index).and_then(|origin| {
+                    let Some(Item::Union(union_def)) = item_at(workspace, &origin) else {
+                        return None;
+                    };
+                    let mut cases = union_def.cases.iter();
+                    let (module, field) =
+                        cases.find_map(|case| implicit_field(workspace, &origin, case))?;
+                    let name = written_type_name(field.ty)?;
+                    let namespace = workspace.type_namespaces.get(module.as_str())?;
+                    namespace.get(name.as_str()).cloned()
+                });
+                if let Some(target) = target {
+                    self.entry(&target);
+                }
+            }
             if self.table[index].kind == SourceDeclarationKind::Alias {
                 let target = self.origin_of(index).and_then(|origin| {
                     let Some(Item::TypeAlias(alias)) = item_at(workspace, &origin) else {
@@ -3200,6 +3255,28 @@ struct PropertyParts<'i> {
     doc: Option<&'i Doc>,
 }
 
+fn record_field_parts(field: &RecordField) -> PropertyParts<'_> {
+    PropertyParts {
+        name: field.name.as_str(),
+        ty: &field.ty,
+        optional: field.optional,
+        content: field.is_content,
+        default: field.default,
+        doc: field.doc.as_ref(),
+    }
+}
+
+fn case_field_parts(field: &UnionCaseField) -> PropertyParts<'_> {
+    PropertyParts {
+        name: field.name.as_str(),
+        ty: &field.ty,
+        optional: field.optional,
+        content: field.is_content,
+        default: field.default,
+        doc: field.doc.as_ref(),
+    }
+}
+
 fn field_property(
     workspace: &WorkspaceDeclarations,
     scope: &DocumentScope,
@@ -3210,14 +3287,7 @@ fn field_property(
         workspace,
         scope,
         module,
-        PropertyParts {
-            name: field.name.as_str(),
-            ty: &field.ty,
-            optional: field.optional,
-            content: field.is_content,
-            default: field.default,
-            doc: field.doc.as_ref(),
-        },
+        record_field_parts(field),
     )
 }
 
@@ -3266,6 +3336,32 @@ fn type_bounds(
         min_exclusive: exclusive(interval.low),
         max_exclusive: exclusive(interval.high),
     })
+}
+
+/// The field a plain value fills when `case`, of the union at `union`, is implicit, with the module
+/// that declares it: the one field, inherited ones included, that construction must supply.
+fn implicit_field<'w>(
+    workspace: &'w WorkspaceDeclarations,
+    union: &DeclarationOrigin,
+    case: &'w UnionCaseDef,
+) -> Option<(String, PropertyParts<'w>)> {
+    case.implicit?;
+    let mut fields: Vec<_> = (case.fields.iter())
+        .map(|field| (union.0.clone(), case_field_parts(field)))
+        .collect();
+    for base in base_chain(workspace, union) {
+        let Some(Item::Record(record)) = item_at(workspace, &base) else {
+            continue;
+        };
+        for field in &record.properties {
+            if fields.iter().all(|(_, own)| own.name != field.name.as_str()) {
+                fields.push((base.0.clone(), record_field_parts(field)));
+            }
+        }
+    }
+    fields.retain(|(_, field)| !field.optional && field.default.is_none());
+    let field = fields.pop();
+    field.filter(|_| fields.is_empty())
 }
 
 fn source_units(clause: Option<&nx_hir::UnitsClause>) -> Vec<SourceUnit> {

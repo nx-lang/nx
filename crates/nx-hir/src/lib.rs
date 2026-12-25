@@ -36,7 +36,7 @@ pub mod visualizers;
 
 use la_arena::{Arena, Idx};
 use nx_diagnostics::{Diagnostic, Label, Severity, TextSize, TextSpan};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 pub use doc::{Doc, DocData, DocLink};
@@ -1373,6 +1373,8 @@ pub struct LoweredModule {
     exprs: Arena<ast::Expr>,
     /// Source spans for expressions that carry token-precise locations.
     expr_spans: FxHashMap<ExprId, TextSpan>,
+    /// The expressions a rewrite put around a written one, whose span they share.
+    implied_exprs: FxHashSet<ExprId>,
     /// Arena for all elements
     elements: Arena<Element>,
     /// Every type name written in a type position, as lowered, with where it was written.
@@ -1480,6 +1482,7 @@ impl LoweredModule {
             diagnostics: Vec::new(),
             exprs: Arena::new(),
             expr_spans: FxHashMap::default(),
+            implied_exprs: FxHashSet::default(),
             elements: Arena::new(),
             type_name_spans: Vec::new(),
             annotation_spans: FxHashMap::default(),
@@ -1625,6 +1628,17 @@ impl LoweredModule {
         self.expr_spans.insert(id, span);
     }
 
+    /// Records that no one wrote the expression `id`: a rewrite put it around the one written at
+    /// its span.
+    pub fn mark_implied(&mut self, id: ExprId) {
+        self.implied_exprs.insert(id);
+    }
+
+    /// Whether [`Self::mark_implied`] recorded `id`, so that it is not what is written at its span.
+    pub fn is_implied(&self, id: ExprId) -> bool {
+        self.implied_exprs.contains(&id)
+    }
+
     /// Returns an expression's source span when one is known: the recorded span, or else the
     /// expression's own, except for an identifier, which has only a recorded one.
     ///
@@ -1688,7 +1702,7 @@ impl LoweredModule {
     /// offset, so without that bound a position inside a construct carrying no expression of its
     /// own would be answered by whatever encloses it. An expression lowering recorded no span for
     /// is skipped: it cannot be located by offset, so it is not the answer to a question asked by
-    /// offset.</para>
+    /// offset. So is an implied one, whose span is that of the written expression it holds.</para>
     ///
     /// <para>The search is linear in the size of the arena. Modules are hundreds of expressions
     /// and this runs once per position query, so it is not worth an index yet; when it is, the
@@ -1698,6 +1712,9 @@ impl LoweredModule {
         for (id, _) in self.exprs.iter() {
             let span = self.expr_span(id);
             if span.is_empty() || !within.contains_range(span) || !span.contains_inclusive(offset) {
+                continue;
+            }
+            if self.is_implied(id) {
                 continue;
             }
             match best {

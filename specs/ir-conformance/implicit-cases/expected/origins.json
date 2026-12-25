@@ -1,0 +1,78 @@
+{
+  "main.nx::chosen#large": [
+    {"path": "", "module": "main.nx", "start": 558, "end": 562}
+  ],
+  "main.nx::chosen#narrow": [
+    {"path": "", "module": "main.nx", "start": 527, "end": 530}
+  ],
+  "main.nx::chosen#small": [
+    {"path": "", "module": "ui.nx", "start": 701, "end": 704}
+  ],
+  "main.nx::computed#of10": [
+    {"path": "", "module": "main.nx", "start": 349, "end": 375},
+    {"path": "/padding", "module": "ui.nx", "start": 584, "end": 587},
+    {"path": "/padding/value", "module": "ui.nx", "start": 584, "end": 587},
+    {"path": "/width", "module": "main.nx", "start": 361, "end": 371}
+  ],
+  "main.nx::defaults": [
+    {"path": "", "module": "main.nx", "start": 192, "end": 199},
+    {"path": "/padding", "module": "ui.nx", "start": 584, "end": 587},
+    {"path": "/padding/value", "module": "ui.nx", "start": 584, "end": 587},
+    {"path": "/width", "module": "ui.nx", "start": 561, "end": 563}
+  ],
+  "main.nx::fallback#empty": [
+    {"path": "", "module": "ui.nx", "start": 701, "end": 704}
+  ],
+  "main.nx::fallback#given": [
+    {"path": "", "module": "main.nx", "start": 1108, "end": 1112}
+  ],
+  "main.nx::listed#of12": [
+    {"path": "", "module": "main.nx", "start": 696, "end": 726},
+    {"path": "/columns/0", "module": "main.nx", "start": 711, "end": 713},
+    {"path": "/columns/1", "module": "main.nx", "start": 714, "end": 717},
+    {"path": "/columns/2", "module": "main.nx", "start": 718, "end": 722}
+  ],
+  "main.nx::mixed#two": [
+    {"path": "", "module": "main.nx", "start": 832, "end": 860},
+    {"path": "/columns/0", "module": "main.nx", "start": 847, "end": 852},
+    {"path": "/columns/1", "module": "main.nx", "start": 847, "end": 852},
+    {"path": "/columns/2", "module": "main.nx", "start": 853, "end": 856}
+  ],
+  "main.nx::optional#empty": [],
+  "main.nx::optional#given": [
+    {"path": "", "module": "main.nx", "start": 1060, "end": 1064}
+  ],
+  "main.nx::provided": [
+    {"path": "/0", "module": "main.nx", "start": 91, "end": 93},
+    {"path": "/1", "module": "main.nx", "start": 1396, "end": 1398}
+  ],
+  "main.nx::read": [
+    {"path": "", "module": "main.nx", "start": 91, "end": 93}
+  ],
+  "main.nx::repeated#three": [
+    {"path": "", "module": "main.nx", "start": 899, "end": 949},
+    {"path": "/columns/0", "module": "main.nx", "start": 934, "end": 943},
+    {"path": "/columns/1", "module": "main.nx", "start": 934, "end": 943},
+    {"path": "/columns/2", "module": "main.nx", "start": 934, "end": 943}
+  ],
+  "main.nx::root": [
+    {"path": "", "module": "ui.nx", "start": 701, "end": 704}
+  ],
+  "main.nx::several#three": [
+    {"path": "", "module": "main.nx", "start": 768, "end": 792},
+    {"path": "/columns/0", "module": "main.nx", "start": 783, "end": 788},
+    {"path": "/columns/1", "module": "main.nx", "start": 783, "end": 788},
+    {"path": "/columns/2", "module": "main.nx", "start": 783, "end": 788}
+  ],
+  "main.nx::twice#one": [
+    {"path": "", "module": "main.nx", "start": 1222, "end": 1267},
+    {"path": "/assignees/0", "module": "main.nx", "start": 1255, "end": 1261},
+    {"path": "/assignees/1", "module": "main.nx", "start": 1255, "end": 1261}
+  ],
+  "main.nx::written": [
+    {"path": "", "module": "main.nx", "start": 281, "end": 313},
+    {"path": "/padding", "module": "main.nx", "start": 305, "end": 309},
+    {"path": "/padding/value", "module": "ui.nx", "start": 701, "end": 704},
+    {"path": "/width", "module": "main.nx", "start": 292, "end": 295}
+  ]
+}
