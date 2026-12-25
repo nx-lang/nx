@@ -11,13 +11,14 @@ its meaning has to be settled by the type it is written at.
 - Add suffixed number literals: a number with `%` or letters glued to it, such as `50%`, `1.5s`,
   `-90deg` and `2fr`. They need no braces and no import.
 - **The site's type decides what a suffix means**, as it already decides what a bare name means:
-  - At a union, the suffix names a case, the way `width=auto` does. `width=12px` is
-    `<Length.px value=12 />` and `width=50%` is `<Length.percent value=50 />`; `%` names the case
-    `percent`. Any case with exactly one field, a number, can be written this way.
+  - At a union, the suffix selects the case that lists it. With `px { value: float64 } units { px }`
+    and `percent { value: float64 } units { % }`, `width=12px` is `<Length.px value=12 />` and
+    `width=50%` is `<Length.percent value=50 />`.
   - At a numeric type that declares units, the suffix scales the number. `type Duration = float64
-    where finite && >= 0.0 units { ms = 1 s = 1000 }` makes `duration=1.5s` the number 1500.
+    where finite && >= 0.0 units { ms s = 1000 }` makes `duration=1.5s` the number 1500.
   - At any other floating-point type, `50%` is 0.5, and other suffixes are errors.
-- Add the `units { … }` clause on a type alias of a numeric type.
+- Add the `units { … }` clause, on a type alias of a numeric type and on a union case that holds one
+  number. Each unit has a factor, 1 when left out: `units { ms  s = 1000 }`.
 - In arithmetic `50%` is always 0.5, so `{env.space.m * 50%}` halves a spacing. Another suffix
   beside `+`, `-` or a comparison takes the units of the other operand's type.
 - Give the standard library units: `Duration` takes `ms` and `s`; `Spacing`, `Radius`,

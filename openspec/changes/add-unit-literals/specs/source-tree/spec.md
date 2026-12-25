@@ -3,7 +3,7 @@
 ### Requirement: Suffixed literals and units are described
 A suffixed literal's node SHALL carry its text as written, with its suffix and the factor or
 fraction it scales by where its site is numeric. A union site's suffixed literal SHALL remain one
-literal node and SHALL carry the case it names. An alias or property whose type has units SHALL list
+literal node and SHALL carry the case it names. An alias, a union case or a property whose type has units SHALL list
 them in the declaration table.
 
 #### Scenario: A duration

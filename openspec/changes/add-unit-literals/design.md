@@ -39,26 +39,38 @@ in scope, so nothing shadows it and nothing is imported. The other choice, suffi
 scope, needs an import in every file, cannot give `%` two meanings without overloads, and cannot be
 inverted by an editor.
 
-### 2. At a union, a suffix names a case
+### 2. A union case lists its units
 
-`12px` is the case `px`; `auto` is the case `auto`. The case must have exactly one field, counting
-inherited ones, of a numeric type with no occurrence. `%` cannot be a case name, so it names
-`percent`. The field gets the number as written: `50%` gives 50.
+```nx
+export type Length =
+  | auto
+  | px { value: float64 } units { px  in = 96 }
+  | percent { value: float64 } units { % }
+  | fraction { value: float64 } units { fr }
+```
 
-This needs no new declaration syntax. It does mean that any such case can be written this way, so
-`Shape.circle { radius: float64 }` admits `10circle`. That reads oddly but is harmless: it is typed
-and has one meaning. The alternative is to opt in per case, `| px { value: float64 } suffix px`,
-which repeats the name in the common case and adds a keyword.
+The clause is explicit (Bret, 2026-12-24). An earlier draft let a suffix name any case with one
+numeric field, as `width=auto` names one. That needed no syntax, but `Shape.circle { radius }` then
+admitted `10circle`, nothing in a declaration showed that a literal was intended, `%` needed a
+special rule, and a unit could not differ from its case's name.
+
+It is the same clause as decision 3, not a second keyword such as `suffix px`, so one rule covers
+both: a unit's factor says how much of the stored number it is. A case can then take several units.
+The case must hold exactly one number, so there is no question of which field is meant, and a unit
+belongs to one case of a union.
+
+The clause follows the case's fields, outside the braces, because it is about writing the whole case.
+Inside, `value: Duration` already has units of its own for `<Timeout.after value=2s />`.
 
 ### 3. A numeric type declares units in its alias
 
 ```nx
-export type Duration = float64 where finite && >= 0.0 units { ms = 1  s = 1000 }
+export type Duration = float64 where finite && >= 0.0 units { ms  s = 1000 }
 ```
 
-Each entry is the number of base units in one of that unit. It allows only the scaling every use so
-far needs, and stays data that hover and the Visual editor can read and invert. The clause goes only
-on an alias, after `where`; there `units` needs no reservation, because nothing else can follow.
+Each factor is the number of base units in one of that unit, and 1 when left out. It allows only the scaling every use so
+far needs, and stays data that hover and the Visual editor can read and invert. The clause goes
+on an alias, after `where`, and not on an inline type; there `units` needs no reservation, because nothing else can follow.
 
 `%` may be listed too, for a type that doesn't store a fraction. `c.rgb` needs it: its channels run
 from 0 to 255, so without `units { % = 2.55 }` the `c.rgb(100%, 50%, 0%)` that `env-future.md` asks
@@ -91,7 +103,7 @@ so `a + 1s + 50ms` is reported at `50ms`; parentheses or a plain number fix it.
 `0.07` has no exact binary form, so multiplying floats can give `1.1 * 100 = 110.00000000000001`.
 The checker computes the product, or the division by 100, in decimal and rounds the result once to
 the site's type. `7%` is then the same number as `0.07`. An integer type with units
-(`int units { B = 1 KB = 1024 }`) takes a literal whose product is a whole number.
+(`int units { B KB = 1024 }`) takes a literal whose product is a whole number.
 
 Range checks see the converted value, and the message gives both: `150% is 1.5, …`.
 

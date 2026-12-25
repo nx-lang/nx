@@ -11,7 +11,7 @@ A suffixed literal SHALL NOT be accepted in a match pattern or a `where` bound; 
 say so.
 
 #### Scenario: Unbraced and braced
-- **WHEN** a file writes `<Box width=50% />` and `<Box width={50%} />` where `width` is a union with a `percent` case
+- **WHEN** a file writes `<Box width=50% />` and `<Box width={50%} />` where a case of `width`'s union lists `%`
 - **THEN** both SHALL give the same value
 
 #### Scenario: Remainder is unaffected
@@ -38,10 +38,10 @@ no type SHALL resolve `%` as a `float64` fraction and SHALL report any other suf
 
 #### Scenario: No import is needed
 - **WHEN** a property's type is a union from a library the file does not import by name
-- **THEN** `width=12px` SHALL resolve to that union's `px` case
+- **THEN** `width=12px` SHALL resolve to that union's case that lists `px`
 
 #### Scenario: A sequence
-- **WHEN** `columns` has type `Track+` and `Track` has a case `fr { value: float64 }`
+- **WHEN** `columns` has type `Track+` and `Track` has a case `fr { value: float64 } units { fr }`
 - **THEN** `columns={1fr 2fr}` SHALL be the two `Track.fr` values 1 and 2
 
 #### Scenario: A branch
@@ -53,35 +53,62 @@ no type SHALL resolve `%` as a `float64` fraction and SHALL report any other suf
 - **THEN** `half` SHALL be the `float64` 0.5
 - **AND** `12px` SHALL be reported, asking for a type annotation
 
-### Requirement: At a union a suffix names a case
-At a union site the suffix SHALL name the case of the same name, and `%` SHALL name the case
-`percent`. The case SHALL have exactly one field, inherited fields included, of a numeric type with
-no occurrence. The literal SHALL be equal in every respect to constructing the case with the number
-as written, including the field's own checks.
+### Requirement: A `units` clause lists suffixes and their factors
+A `units { … }` clause SHALL list one or more units, each a name of ASCII letters or `%`, optionally
+followed by `=` and a factor. A factor SHALL be a positive numeric literal: how many of the stored
+number one of that unit is. A unit with no factor SHALL have the factor 1. An empty clause, a
+repeated name and a factor that is not positive SHALL be errors. `units` SHALL remain usable as a
+name.
+
+#### Scenario: A factor may be left out
+- **WHEN** two aliases of `float64` declare `units { ms s = 1000 }` and `units { ms = 1 s = 1000 }`
+- **THEN** the two clauses SHALL mean the same
+
+#### Scenario: A field named units
+- **WHEN** a record or a union case declares a field `units: GradientUnits`
+- **THEN** it SHALL parse as a field
+
+### Requirement: A union case declares its units
+A union case SHALL accept a `units` clause after its fields. The case SHALL have exactly one field,
+inherited fields included, of a numeric type with no occurrence; anything else SHALL be an error at
+the clause. A unit listed by two cases of one union SHALL be an error. A case without the clause
+SHALL take no suffix, whatever its name.
+
+At a union site, a suffix SHALL select the case that lists it, and the literal SHALL be equal in every
+respect to constructing that case with the number multiplied by the factor, including the field's own
+checks. A suffix that no case lists SHALL be an error that lists those the union accepts, or says
+that it accepts none. Units declared by the field's own type SHALL apply only where the field itself
+is written, not at the union.
 
 #### Scenario: Unit and percentage cases
-- **WHEN** `type Length = | auto | px { value: float64 } | percent { value: float64 }` types a site
-- **THEN** `12px` SHALL equal `<Length.px value=12 />` and `50%` SHALL equal `<Length.percent value=50 />`
+- **WHEN** `type Length = | auto | px { value: float64 } units { px in = 96 } | percent { value: float64 } units { % }` types a site
+- **THEN** `12px` SHALL equal `<Length.px value=12 />`, `1in` SHALL equal `<Length.px value=96 />` and `50%` SHALL equal `<Length.percent value=50 />`
+
+#### Scenario: A unit named differently from its case
+- **WHEN** a case is `fraction { value: float64 } units { fr }`
+- **THEN** `2fr` SHALL be that case with 2
+- **AND** `2fraction` SHALL be an error that lists `fr`
+
+#### Scenario: A case with no clause
+- **WHEN** `type Shape = | circle { radius: float64 } | square { side: float64 }` types a site
+- **THEN** `10circle` SHALL be an error
+
+#### Scenario: Two cases claim a unit
+- **WHEN** two cases of one union list `px`
+- **THEN** the second SHALL be an error naming the first
 
 #### Scenario: The field's constraint applies
-- **WHEN** the case is `fr { value: float64 where > 0.0 }`
+- **WHEN** the case is `fr { value: float64 where > 0.0 } units { fr }`
 - **THEN** `0fr` SHALL be reported as a constraint violation
 
-#### Scenario: An unknown suffix
-- **WHEN** `12em` is written at a `Length` site
-- **THEN** the error SHALL name `Length` and list `px` and `%`
-
-#### Scenario: A case that cannot be written this way
-- **WHEN** the suffix names a case with no field, or with several
-- **THEN** the error SHALL show how that case is written
+#### Scenario: A clause on a case that cannot hold one number
+- **WHEN** a case with no field, with two fields, or with a string field has a `units` clause
+- **THEN** the clause SHALL be an error
 
 ### Requirement: A numeric alias declares units
-A type alias whose target is a numeric type without an occurrence SHALL accept
-`units { name = factor … }` after its type and any `where` clause. A name SHALL be ASCII letters or `%`. A
-factor SHALL be a positive numeric literal: how many of the type's own units one of that unit is. An
-empty clause, a repeated name, another target type and a factor that is not positive SHALL be
-errors. An alias of an alias with units SHALL have the same units unless it declares its own, which
-replace them. `units` SHALL remain usable as a name.
+A type alias whose target is a numeric type without an occurrence SHALL accept a `units` clause after
+its type and any `where` clause; on an alias of another type it SHALL be an error. An alias of an
+alias with units SHALL have the same units unless it declares its own, which replace them.
 
 At a site of such a type, a listed suffix SHALL give the number multiplied by its factor, a plain
 number SHALL be unscaled, and any other suffix SHALL be an error that lists the units. `%` SHALL be
@@ -90,11 +117,11 @@ listed like any other unit to be accepted there.
 Units SHALL NOT affect type equality, satisfaction, encoding or operations.
 
 #### Scenario: Scaling
-- **WHEN** `type Duration = float64 where finite && >= 0.0 units { ms = 1 s = 1000 }` types a site
+- **WHEN** `type Duration = float64 where finite && >= 0.0 units { ms s = 1000 }` types a site
 - **THEN** `1.5s`, `1500ms` and `1500` SHALL be the same value
 
 #### Scenario: A percentage is not a unit
-- **WHEN** `fontSize=50%` is written at a type with `units { px = 1 }`
+- **WHEN** `fontSize=50%` is written at a type with `units { px }`
 - **THEN** the error SHALL list `px`
 
 #### Scenario: A type stores percentages its own way
@@ -106,7 +133,7 @@ Units SHALL NOT affect type equality, satisfaction, encoding or operations.
 - **THEN** type checking SHALL accept it
 
 #### Scenario: An integer type
-- **WHEN** `type FileSize = int units { B = 1 KB = 1024 }` types a site
+- **WHEN** `type FileSize = int units { B KB = 1024 }` types a site
 - **THEN** `1.5KB` SHALL be 1536
 - **AND** `0.3KB` SHALL be an error, since it is not a whole number
 
@@ -138,7 +165,7 @@ SHALL be an error. For equality with a union operand, a suffixed literal SHALL r
 union. Beside a string in `+`, a suffixed literal SHALL be an error suggesting text.
 
 #### Scenario: Scaling by a percentage
-- **WHEN** `space` is 16 at a type with `units { px = 1 }`
+- **WHEN** `space` is 16 at a type with `units { px }`
 - **THEN** `{space * 50%}` SHALL be 8
 
 #### Scenario: Adding a unit

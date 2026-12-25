@@ -1,12 +1,13 @@
 ## 1. Syntax
 
-- [ ] 1.1 Add the `suffixed_literal` token to values and `signed_numeric_literal`, and the `units` clause to `type_definition`, in `crates/nx-syntax/grammar.js`; regenerate; parser tests for every lexing case in design decision 7, element text, and `units` as a name.
+- [ ] 1.1 Add the `suffixed_literal` token to values and `signed_numeric_literal`, and the `units` clause to `type_definition` and to a union case, in `crates/nx-syntax/grammar.js`; regenerate; parser tests for every lexing case in design decision 7, element text, `units` as a name, and unit names that are keywords elsewhere (`in`).
 - [ ] 1.2 Validation: `10%3`, `1e3`, suffixes on hex, in patterns and in `where` bounds, and malformed `units` clauses.
-- [ ] 1.3 Lower to an HIR literal that keeps the decimal text and suffix, with `-` folded in, and the units on the alias, including interface metadata for imported aliases.
+- [ ] 1.3 Lower to an HIR literal that keeps the decimal text and suffix, with `-` folded in, and the units on aliases and union cases, including interface metadata for imported ones.
 
 ## 2. Type checker
 
 - [ ] 2.1 Carry units on resolved numeric types through aliases and occurrences, outside equality and satisfaction.
+- [ ] 2.1a Check `units` clauses: the target type, a case's one numeric field, repeated units in a clause or a union.
 - [ ] 2.2 Resolve suffixed literals at every site that converts integer literals, and through branches and `??`: union cases, units, fractions; exact decimal conversion; range checks on the result.
 - [ ] 2.3 Operands: `%` as a fraction, other suffixes from the other operand, string concatenation, constant folding.
 - [ ] 2.4 Rewrite resolved literals into plain literals and case records after analysis; diagnostics that list a type's suffixes.

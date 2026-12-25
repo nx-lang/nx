@@ -21,5 +21,5 @@ binary subtraction keeps its current meaning and `a-1` continues to parse as sub
 - **AND** `classify(-1)` SHALL evaluate to `"neg one"`
 
 #### Scenario: Negative suffixed literal
-- **WHEN** a property's type is a union with the case `deg { value: float64 }` and a file writes `angle=-90deg`
+- **WHEN** a property's type is a union with the case `deg { value: float64 } units { deg }` and a file writes `angle=-90deg`
 - **THEN** the value SHALL be that case with -90
