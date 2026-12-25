@@ -8,6 +8,9 @@ Every construct in NX yields a value: literals, conditionals, loops, object crea
 ## Literals and Basic Forms
 - Numbers, strings and booleans use familiar literal syntax; a sequence is written in braces with
   no delimiter between items.
+- A number may carry a [unit](/reference/syntax/types#units) its type gives a meaning to: `50%`,
+  `12px`, `1.5s`. `%` right after a number is a percentage, so the remainder of two numbers is
+  written with spaces, `10 % 3`.
 - `{}` is the empty value: the empty sequence, and the one way to write "no value". There is no
   `null`. It can stand anywhere a value can, including as an item or an operand:
   `{ "a" {} }`, `x == {}`, `if c { {} } else { 1 }`.
@@ -68,6 +71,10 @@ numerically, so `2 == 2.0` is `true`. A pair with no common type, `int64` with e
 rejected naming both types. Division of two integers is integer division (`7 / 2` is `3`); with a
 floating-point operand it is not (`7 / 2.0` is `3.5`). Division or remainder by zero is a runtime
 error.
+
+A number with a unit takes the units of the operand beside it, `d > 1.5s`, except that beside `*` and
+`/` a percentage is a fraction, `d * 50%`. See
+[Units in expressions](/reference/syntax/types#units-in-expressions).
 
 ### String concatenation
 `+` concatenates when either operand is a `string`. The other operand may be a `string`, any

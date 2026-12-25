@@ -275,9 +275,25 @@ pub enum Expr {
         span: TextSpan,
     },
 
+    /// A number with a unit, whose meaning the type of its binding site gives.
+    ///
+    /// <para>Type analysis rewrites every one: to a plain [`Expr::Literal`] at a numeric site, and
+    /// to an [`Expr::ResolvedUnionCase`] holding the number at a union's. The number keeps the text
+    /// it was written with, so the conversion is exact.</para>
+    ///
+    /// Example: `50%`, `-1.5s`
+    SuffixedLiteral {
+        /// The number in decimal, with its sign.
+        number: SmolStr,
+        /// The suffix: `%` or letters.
+        unit: Name,
+        span: TextSpan,
+    },
+
     /// A union case reached by the declaring origin of its union rather than by a visible name.
     ///
-    /// Produced by the rewrite that replaces a resolved [`Expr::ContextualName`]. The origin is the
+    /// Produced by the rewrites that replace a resolved [`Expr::ContextualName`], and an
+    /// [`Expr::SuffixedLiteral`] at a union site, whose number is its one property. The origin is the
     /// `(module identity, definition id)` pair a resolved program already addresses items by, so
     /// code generation and evaluation reach the declaration without the union being nameable at the
     /// use site. `union` is display information: the name the declaring module gave the type.
@@ -288,6 +304,8 @@ pub enum Expr {
         case: Name,
         module_identity: String,
         definition_id: LocalDefinitionId,
+        /// The case's fields. Empty for a bare name.
+        properties: Vec<RecordLiteralProperty>,
         span: TextSpan,
     },
 
@@ -637,6 +655,7 @@ impl Expr {
             } // Literals don't track spans yet
             Expr::Ident(_) => TextSpan::new(TextSize::from(0), TextSize::from(0)),
             Expr::ContextualName { span, .. } => *span,
+            Expr::SuffixedLiteral { span, .. } => *span,
             Expr::ResolvedUnionCase { span, .. } => *span,
             Expr::EnvRead { span, .. } => *span,
             Expr::Provide { span, .. } => *span,

@@ -1,7 +1,13 @@
-module @nx/color/operations.nx fingerprint 7353843330997707954
-links @nx/color/color.nx version "346e014081a62e17" fingerprint 16291222639973348538
+module @nx/color/operations.nx fingerprint 5201228338124772905
+links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
 requires standard-color-v2
 entrypoints functions [rgb rgba srgb linearRgb hsl hsv hwb displayP3 oklab oklch parse tryParse validate inGamut toGamut toHex toCss toRgb toHsl toHsv toHwb toLinearRgb toOklab toOklch withAlpha fadeIn fadeOut lighten darken saturate desaturate rotateHue complement grayscale invert mix composite relativeLuminance contrastRatio bestTextColor] components []
+
+alias ByteChannel
+
+alias HueAngle
+
+alias OklabAmount
 
 function rgb(r: float64, g: float64, b: float64): @nx/color/color.nx:Color =
   color.rgb(r, g, b)

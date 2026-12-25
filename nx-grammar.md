@@ -84,10 +84,10 @@ UnionCaseList ::=
     | BareUnionCase UnionCase+
 
 BareUnionCase ::=
-    Identifier ["{" {PropertyDefinition} "}"]
+    Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
 
 UnionCase ::=
-    "|" Identifier ["{" {PropertyDefinition} "}"]
+    "|" Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
 
 RecordDefinition ::=
     [VisibilityModifier] ["abstract"] "type" Identifier ["extends" QualifiedName] "=" "{"
@@ -103,7 +103,19 @@ KeyClause ::=
     | "key" "{" MarkupIdentifier {MarkupIdentifier} "}"
 
 TypeAliasDefinition ::=
-    [VisibilityModifier] "type" Identifier "=" TypeDeclaration
+    [VisibilityModifier] "type" Identifier "=" TypeDeclaration [UnitsClause]
+
+(* The suffixes a numeric alias or a union case takes, `units { ms  s=1000 }`: each unit is ASCII
+   letters or "%", and its factor, 1 when left out, turns one of it into the stored number. "units"
+   is a keyword only here. The parser reads an empty clause, any name and any number, and validation
+   reports those that are not at least one unit, a unit's name and a positive factor, or that repeat
+   a unit, as `invalid-units`. Analysis accepts a clause only on an alias of a numeric type with no
+   occurrence, or on a case whose one field is a number. *)
+UnitsClause ::=
+    "units" "{" {UnitDefinition} "}"
+
+UnitDefinition ::=
+    ( Identifier | "%" ) ["=" ( IntegerLiteral | RealLiteral | HexLiteral | SuffixedLiteral | SignedNumericLiteral )]
 
 ActionDefinition ::=
     [VisibilityModifier] ["abstract"] "action" Identifier ["extends" QualifiedName] "=" "{"
@@ -429,7 +441,7 @@ ContextualName ::=
 (* A `-` directly before a numeric literal, accepted only where a literal is required. Tokenization
    is unchanged and `-` remains a prefix operator in expressions, so `a-1` is still subtraction. *)
 SignedNumericLiteral ::=
-    "-" ( IntegerLiteral | RealLiteral | HexLiteral )
+    "-" ( IntegerLiteral | RealLiteral | HexLiteral | SuffixedLiteral )
 
 (* A braced expression can be empty, a single value, or multiple, space delimited. `{}` is the
    empty value; ElementsBracedExpression and EmbedBracedExpression still require at least one
@@ -536,6 +548,7 @@ Literal ::=
     | IntegerLiteral
     | RealLiteral
     | HexLiteral
+    | SuffixedLiteral
     | BooleanLiteral
 
 ```
@@ -734,6 +747,12 @@ RealLiteral      ::=
     | DigitsUnderscore ExponentPart
 ExponentPart     ::=
     ( "e" | "E" ) [ "+" | "-" ] DigitsUnderscore
+
+(* A number with a unit, `50%`, `12px`, `1.5s`, is one token with no space inside, so `10 % 3` is a
+   remainder and `10%` a percentage. The expected type gives the suffix its meaning. Validation
+   reports a suffix that is not "%" or ASCII letters, and one in a Pattern or a WhereClause. *)
+SuffixedLiteral  ::=
+    ( IntegerLiteral | RealLiteral ) ( "%" | Identifier )
 
 HexLiteral       ::=
     ( "0x" | "0X" ) HexDigitsUnderscore

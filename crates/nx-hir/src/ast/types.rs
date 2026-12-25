@@ -204,6 +204,10 @@ pub enum TypeRef {
         base: Box<TypeRef>,
         /// The pattern its values must match.
         pattern: NumericPattern,
+        /// The suffixes a number of the type takes, in the type published for a declaration that
+        /// is not annotated. Source declares units only on an alias, so lowering leaves this empty,
+        /// and `pattern` has no terms when the published type has units alone.
+        units: Vec<crate::UnitDef>,
     },
 }
 
@@ -576,19 +580,35 @@ impl Interval {
     }
 
     /// Spells the interval as a pattern: `in 0.0..=1.0` when both ends are present and the low one
-    /// is inclusive, comparison terms joined by `&&` otherwise. `float` decides whether a whole
-    /// bound is written with a fraction, `1.0` rather than `1`.
+    /// is inclusive, comparison terms joined by `&&` otherwise. An end at the largest number of the
+    /// base is spelled `finite`, as in `finite && >= 0.0`. `float` decides whether a whole bound is
+    /// written with a fraction, `1.0` rather than `1`.
     pub fn spelling(&self, float: bool) -> String {
-        self.spelled_with(|value| spell_bound(value, float))
+        self.spelled_with(f64::MAX, |value| spell_bound(value, float))
     }
 
     /// The interval spelled on a `float32` base: each bound in the shortest digits that round to
     /// the same `float32`, `0.1` rather than the widening's `0.10000000149011612`.
     pub fn spelling_float32(&self) -> String {
-        self.spelled_with(spell_float32_bound)
+        self.spelled_with(f64::from(f32::MAX), spell_float32_bound)
     }
 
-    fn spelled_with(&self, bound: impl Fn(f64) -> String) -> String {
+    fn spelled_with(&self, max: f64, bound: impl Fn(f64) -> String) -> String {
+        let without = |end: Option<IntervalEnd>, max: f64| {
+            end.filter(|end| *end != IntervalEnd::inclusive(max))
+        };
+        if let (Some(_), Some(_)) = (self.low, self.high) {
+            let rest = Self {
+                low: without(self.low, -max),
+                high: without(self.high, max),
+            };
+            if rest.is_all() {
+                return "finite".to_owned();
+            }
+            if rest != *self {
+                return format!("finite && {}", rest.spelled_with(max, bound));
+            }
+        }
         match (self.low, self.high) {
             (Some(low), Some(high)) if !low.exclusive => format!(
                 "in {}{}{}",
@@ -855,7 +875,10 @@ pub fn spell_type_ref(ty: &TypeRef) -> String {
         TypeRef::AnyFunction { return_type } => {
             spell_function_reference_type(&spell_type_ref(return_type))
         }
-        TypeRef::Constrained { base, pattern } => {
+        TypeRef::Constrained { base, pattern, .. } if pattern.terms.is_empty() => {
+            spell_type_ref(base)
+        }
+        TypeRef::Constrained { base, pattern, .. } => {
             format!("{} where {}", spell_type_ref(base), pattern.spelling())
         }
     }

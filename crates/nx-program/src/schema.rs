@@ -858,7 +858,7 @@ impl<'a> Program<'a> {
             }
             // A constraint narrows a numeric base, written or reached through aliases; on any
             // other base the checker has already rejected it, and the base stands alone.
-            TypeRef::Constrained { base, pattern } => {
+            TypeRef::Constrained { base, pattern, .. } => {
                 match self.denote(self.resolve(module, base, args)) {
                     Shape::Primitive(primitive) if primitive.is_numeric() => {
                         match nx_types::pattern_interval_at(primitive, pattern) {
@@ -899,7 +899,7 @@ impl<'a> Program<'a> {
         match ty {
             Type::Primitive(Primitive::Never) => Shape::NoJsonForm(NoJsonForm::UnresolvedResult),
             Type::Primitive(primitive) => Shape::Primitive(*primitive),
-            Type::Constrained { base, interval } => Shape::Constrained(*base, *interval),
+            Type::Constrained { base, interval, .. } => constrained_shape(*base, *interval),
             Type::Seq { item, occ } => Shape::Seq(Box::new(self.shape_of_checked(item)), *occ),
             Type::Function { .. } => Shape::NoJsonForm(NoJsonForm::FunctionType(ty.to_string())),
             Type::AnyFunction { .. } => {
@@ -934,9 +934,11 @@ impl<'a> Program<'a> {
                 None => Shape::NoJsonForm(NoJsonForm::Unresolved(ty.to_string())),
             },
             Type::Parameter(_) => Shape::Object,
-            Type::Variable(_) | Type::ContextualName(_) | Type::Unknown | Type::Error => {
-                Shape::NoJsonForm(NoJsonForm::UnresolvedResult)
-            }
+            Type::Variable(_)
+            | Type::ContextualName(_)
+            | Type::PendingUnits
+            | Type::Unknown
+            | Type::Error => Shape::NoJsonForm(NoJsonForm::UnresolvedResult),
         }
     }
 

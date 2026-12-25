@@ -368,7 +368,9 @@ export interface DocumentSymbol {
  *
  * `keyClause` is a record's key clause, keyed `$key`, with a `reference` to each field it names,
  * keyed `$key[0]`, `$key[1]`; `binding` is a name a `for` binds, and a loop's written key is its
- * child in the slot `$key`; `matchArm` is an arm of an `is` expression or of a condition list; `provide` is a `provide` block, its `env.` overrides as attributes; `unparsed` is a region the parser could not read.
+ * child in the slot `$key`; `matchArm` is an arm of an `is` expression or of a condition list;
+ * `provide` is a `provide` block, its `env.` overrides as attributes; `units` is the `units` clause
+ * of a type alias or a union case, keyed `$units`; `unparsed` is a region the parser could not read.
  */
 export type SourceRole =
   | "import"
@@ -379,6 +381,7 @@ export type SourceRole =
   | "unionCase"
   | "emit"
   | "keyClause"
+  | "units"
   | "typeReference"
   | "element"
   | "attribute"
@@ -439,6 +442,14 @@ export interface SourceNode {
   name?: string;
   /** What the construct says as written: a literal, an operator's token, a type, a text run, a comment. */
   value?: string;
+  /** The suffix of a number written with one, `px` in `16px`; `value` holds the literal whole. */
+  suffix?: string;
+  /**
+   * What one of the suffix is worth in the type it is written at, `1000` for the `s` of a type with
+   * `units { ms  s=1000 }`, or at a union, in the field of the case the suffix selects. Absent when
+   * the suffix means nothing there.
+   */
+  factor?: number;
   /** A statically known canonical color, formatted for a host swatch. */
   color?: string;
   /** Validation failure for a statically recognized color constructor. */
@@ -464,6 +475,14 @@ export type SourceDeclarationKind =
   | "function"
   | "value";
 
+/** One unit a type or a union case declares: a suffix a number may take there. */
+export interface SourceUnit {
+  /** The suffix, such as `px` or `%`. */
+  name: string;
+  /** What one of it is worth: `1000` for `s=1000`, and `1` where none is written. */
+  factor: number;
+}
+
 /** One property of a declaration, or one field of a union case or of a component's state. */
 export interface SourceProperty {
   name: string;
@@ -480,6 +499,11 @@ export interface SourceProperty {
    * when its type is constrained directly or through aliases.
    */
   bounds?: SourceBounds;
+  /**
+   * The units of the property's type, or of its items', declared directly or through aliases. A
+   * floating-point type with none takes `%` as hundredths, which is not listed.
+   */
+  units?: SourceUnit[];
   /**
    * The key of the suggestions that fit the property; present only when the request asked for
    * `suggestions` and the property's type has one.
@@ -507,6 +531,8 @@ export interface SourceCase {
   name: string;
   doc?: string;
   properties?: SourceProperty[];
+  /** The units whose numbers select the case, each worth its factor in the case's number field. */
+  units?: SourceUnit[];
 }
 
 /** One declaration a source node refers to, from this module or any other. */
@@ -533,6 +559,8 @@ export interface SourceDeclaration {
   valueRange?: EditorRange;
   /** The bounds of an alias's or a value's constraint, when its type is constrained. */
   bounds?: SourceBounds;
+  /** The units of an alias or of a value's type, declared directly or through aliases. */
+  units?: SourceUnit[];
   /**
    * How a viewer presents the declaration, resolved from every visualizer declaration that applies
    * to it; present only when the request asked for `visualizers`.

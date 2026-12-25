@@ -1,0 +1,98 @@
+module main.nx fingerprint 12387837162758382352
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+links ui.nx version "" fingerprint 14211812603020846579
+requires constraints-v1
+entrypoints functions [defaults written grid repeated chosen sum half long clip root] components []
+
+alias Seconds
+
+record Clip
+  span: @nx/prelude.nx:Range required
+
+function defaults() =
+  <ui.nx:Box />
+
+function written() =
+  <ui.nx:Box width=<ui.nx:Length.px value=144.0 /> delay=250.0 opacity=0.3330000042915344 />
+
+function grid() =
+  <ui.nx:Grid columns=[<ui.nx:Track.fr value=1.0 />, <ui.nx:Track.fixed pixels=24 />, <ui.nx:Track.fr value=0.5 />] />
+
+function repeated(items: int+): ui.nx:Grid =
+  <ui.nx:Grid
+    columns=for item in items yield
+      <ui.nx:Track.fr value=1.0 />
+  >
+  </ui.nx:Grid>
+
+function chosen(wide: boolean): ui.nx:Box =
+  <ui.nx:Box
+    width=if wide then
+      <ui.nx:Length.percent value=100.0 />
+    else
+      <ui.nx:Length.px value=12.0 />
+  >
+  </ui.nx:Box>
+
+function sum(d: float64 where in 0.0..=179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368.0): float64 =
+  ((d add 1000.0) add 50.0)
+
+function half(d: float64 where in 0.0..=179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368.0): float64 =
+  (d mul 0.5)
+
+function long(d: float64 where in 0.0..=179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368.0): boolean =
+  (d gt 1000.0)
+
+function clip(): Clip =
+  <Clip span=<@nx/prelude.nx:Range start=0.0 end=1500.0 endInclusive=true /> />
+
+function root() =
+  (ui.nx:wait mul 2.0)
+
+templates
+  template @0 in defaults
+    <ui.nx:Box> @0
+      #0={hole 0: default linked}
+      #1={hole 1: default linked}
+      #2={hole 2: default linked}
+  template @5 in written
+    <ui.nx:Box> @5
+      #0=<ui.nx:Length.px> @2
+        #0=144.0
+      #1=250.0
+      #2=0.3330000042915344
+  template @7 in grid
+    <ui.nx:Track.fr> @7
+      #0=1.0
+  template @9 in grid
+    <ui.nx:Track.fixed> @9
+      #0=24
+  template @11 in grid
+    <ui.nx:Track.fr> @11
+      #0=0.5
+  template @13 in grid
+    <ui.nx:Grid> @13
+      #0={hole 0: value @12}
+  template @16 in repeated
+    <ui.nx:Track.fr> @16
+      #0=1.0
+  template @18 in repeated
+    <ui.nx:Grid> @18
+      #0={hole 0: value @17}
+  template @21 in chosen
+    <ui.nx:Length.percent> @21
+      #0=100.0
+  template @23 in chosen
+    <ui.nx:Length.px> @23
+      #0=12.0
+  template @25 in chosen
+    <ui.nx:Box> @25
+      #0={hole 0: value @24}
+      #1={hole 1: default linked}
+      #2={hole 2: default linked}
+  template @41 in clip
+    <Clip> @41
+      span=<@nx/prelude.nx:Range> @40
+        #0=0.0
+        #1=1500.0
+        #2=true

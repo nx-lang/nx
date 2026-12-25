@@ -212,3 +212,25 @@ fn highlights_do_not_treat_a_name_key_as_a_keyword() {
         "{captures:?}"
     );
 }
+
+#[test]
+fn highlights_capture_units() {
+    let captures = highlight_captures(
+        "type Amount = float64 units { ms  s=1000  %=0.01 }\nlet units: Amount = 1.5s\n\
+         let left = {7 % 2}\nlet half = 50%",
+    );
+    let count = |name: &str, text: &str| {
+        captures
+            .iter()
+            .filter(|(n, t)| n == name && t == text)
+            .count()
+    };
+    assert_eq!(count("keyword", "units"), 1, "{captures:?}");
+    for name in ["ms", "s", "%"] {
+        assert_eq!(count("attribute", name), 1, "{name}: {captures:?}");
+    }
+    for number in ["1000", "0.01", "1.5s", "50%"] {
+        assert_eq!(count("number", number), 1, "{number}: {captures:?}");
+    }
+    assert_eq!(count("operator", "%"), 1, "{captures:?}");
+}

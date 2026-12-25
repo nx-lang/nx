@@ -5,7 +5,6 @@ Defines what may be written as a value without braces — the invariant that an 
 always a literal, the signed numeric literal form, and the bare contextual name that resolves
 against the declared type of the site it binds to — and requires first-party NX-syntax value output
 to emit those forms so that it round-trips.
-
 ## Requirements
 ### Requirement: A bare name is a contextual literal resolved against the expected type
 An unquoted single identifier SHALL be accepted as a property value, and SHALL resolve against the
@@ -188,7 +187,7 @@ SHALL NOT be observable downstream of type checking.
 ### Requirement: A signed numeric literal is a literal where a literal is required
 A numeric literal prefixed by `-` SHALL be accepted in every position that grammatically requires a
 literal: unbraced property values, property defaults, record field defaults, and match patterns. The
-`-` SHALL apply only to integer, real, and hexadecimal literals; it SHALL NOT apply to string or
+`-` SHALL apply only to integer, real, hexadecimal and suffixed literals; it SHALL NOT apply to string or
 boolean literals, and no other prefix operator SHALL be accepted in those positions.
 
 Tokenization SHALL be unchanged: `-` SHALL NOT be absorbed into a numeric literal by the lexer.
@@ -204,6 +203,10 @@ binary subtraction keeps its current meaning and `a-1` continues to parse as sub
 - **WHEN** a file contains `let classify(n: int) = {if n is { -1 => "neg one" 0 => "zero" else => "other" }}`
 - **THEN** parsing and type checking SHALL accept the negative pattern
 - **AND** `classify(-1)` SHALL evaluate to `"neg one"`
+
+#### Scenario: Negative suffixed literal
+- **WHEN** a property's type is a union with the case `deg { value: float64 } units { deg }` and a file writes `angle=-90deg`
+- **THEN** the value SHALL be that case with -90
 
 ### Requirement: A negated numeric literal has one representation
 Prefix negation applied directly to a numeric literal SHALL be folded to a negative literal during
@@ -397,3 +400,4 @@ flattened run of its items — a different value, reported by nothing.
 - **WHEN** first-party formatting renders a `float64` field holding `24.0`
 - **THEN** the output SHALL be `24.0`
 - **AND** it SHALL NOT be shortened to `24`
+

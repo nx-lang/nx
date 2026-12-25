@@ -4,7 +4,15 @@
  */
 import type { SourceCase, SourceCaseVisualizer, SourceEditorHints, SourceValueFormat } from "@nx-lang/language-protocol";
 
-import { isHexColor, isNumericLiteral, type EditorHints, type EditTarget, type TypeEditor } from "./edit.js";
+import {
+  isHexColor,
+  isNumericLiteral,
+  writtenNumber,
+  type EditorHints,
+  type EditTarget,
+  type NumberUnits,
+  type TypeEditor
+} from "./edit.js";
 import { decodeString, hexParts } from "./source.js";
 import { caseDescription } from "./labels.js";
 
@@ -140,6 +148,60 @@ export function stepNumber(text: string, steps: number, signed = true, hints?: E
   return rangeProblem(shown, hints) === undefined || rangeProblem(trimmed, hints) !== undefined ? shown : trimmed;
 }
 
+/**
+ * `text`, a number as `target` holds it, moved by `steps` of its unit's step, which `fine` makes a
+ * tenth as long, though never below one for a whole number. It keeps its suffix. Nothing when `text`
+ * is not a decimal number, or is in a unit the place does not take.
+ */
+export function stepTarget(target: EditTarget, text: string, steps: number, fine = false): string | undefined {
+  const written = writtenNumber(text.trim());
+  if (written === undefined || (written.suffix !== "" && target.units?.has(written.suffix) !== true)) {
+    return undefined;
+  }
+  const hints = hintsFor(target, written.suffix);
+  const step = hints?.step !== undefined && hints.step > 0 ? hints.step : 1;
+  const tenth = hints?.integer === true ? Math.max(1, Math.round(step / 10)) : step / 10;
+  const stepped = stepNumber(written.number, steps, target.signed !== false, fine ? { ...hints, step: tenth } : hints);
+  return stepped === undefined ? undefined : stepped + written.suffix;
+}
+
+/** `entry` with `suffix` after it, when it is a number with none of its own. */
+export function withSuffix(entry: string, suffix: string): string {
+  const number = entry.trim();
+  return isNumericLiteral(number) ? number + suffix : entry;
+}
+
+/** The hints a number of `target` written with `suffix` edits with, or with none when it is empty. */
+function hintsFor(target: EditTarget, suffix: string): EditorHints | undefined {
+  return suffix === "" ? target.hints : target.units?.get(suffix)?.hints;
+}
+
+/**
+ * Why `target` cannot take the number `entry`, its suffix included, or nothing when it can: a range
+ * reads in the entry's own unit, as `At most 100%`.
+ */
+export function numberProblem(target: EditTarget, entry: string): string | undefined {
+  const written = writtenNumber(entry);
+  if (written === undefined) {
+    return "Not a number";
+  }
+  const { number, suffix } = written;
+  if (suffix !== "" && target.units?.has(suffix) !== true) {
+    const units = [...(target.units?.keys() ?? [])];
+    return units.length === 0 ? "Not a number" : `Takes ${listed(units)}`;
+  }
+  if (target.signed === false && number.startsWith("-")) {
+    return "Cannot be negative here";
+  }
+  const problem = rangeProblem(number, hintsFor(target, suffix));
+  return problem === undefined ? undefined : problem + suffix;
+}
+
+/** `names` in words: `px`, `px or %`, `px, % or auto`. */
+function listed(names: readonly string[]): string {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
 /** How many decimals a number is written with, `1e-7` with seven. */
 function decimalsOf(text: string): number {
   const exponent = /[eE]([+-]?\d+)$/.exec(text);
@@ -195,14 +257,22 @@ export interface Choice {
 
 /**
  * The choices of `hints` that `kind`'s editor takes, as its field holds them: a number's text for a
- * number, a string's content for a text or a color.
+ * number, a string's content for a text or a color. A plain number reads in the unit `suffix`, when
+ * the value is written in one of `units`, so that picking it keeps the unit.
  */
-export function choicesOf(hints: SourceEditorHints | undefined, kind: EditTarget["kind"]): Choice[] {
+export function choicesOf(
+  hints: SourceEditorHints | undefined,
+  kind: EditTarget["kind"],
+  units?: NumberUnits,
+  suffix = ""
+): Choice[] {
+  const unit = units?.get(suffix);
   const choices: Choice[] = [];
   for (const choice of hints?.choices ?? []) {
     const value = choice.value;
     if (kind === "number" && value.kind === "number" && isNumericLiteral(value.text)) {
-      choices.push({ value: value.text, label: choice.label });
+      const converted = unit === undefined ? value.text : inUnit(Number(value.text), unit.factor) + suffix;
+      choices.push({ value: converted, label: choice.label });
     } else if ((kind === "text" || kind === "color") && value.kind === "string") {
       choices.push({ value: value.value, label: choice.label });
     }
@@ -210,12 +280,30 @@ export function choicesOf(hints: SourceEditorHints | undefined, kind: EditTarget
   return choices;
 }
 
-/** Whether `a` and `b` are the same value of `kind`: the same number, however written, or the same text. */
-export function sameValue(kind: EditTarget["kind"], a: string, b: string): boolean {
+/** `value`, a number in a type's own unit, as the text of a number in a unit worth `factor`. */
+function inUnit(value: number, factor: number): string {
+  const digits = String(Number((value / factor).toPrecision(12)));
+  // An exponent needs decimals before it to read as one.
+  return digits.replace(/^(-?\d+)e/, "$1.0e");
+}
+
+/**
+ * Whether `a` and `b` are the same value of `kind`: the same number, however written, `1500` and
+ * `1.5s` alike where `units` make them so, or the same text.
+ */
+export function sameValue(kind: EditTarget["kind"], a: string, b: string, units?: NumberUnits): boolean {
   if (kind === "number") {
-    const left = Number(a.trim());
-    const right = Number(b.trim());
-    return a.trim() !== "" && b.trim() !== "" && Number.isFinite(left) && left === right;
+    const worth = (text: string): { amount: number; case?: string | undefined } | undefined => {
+      const written = writtenNumber(text.trim());
+      const unit = written === undefined || written.suffix === "" ? undefined : units?.get(written.suffix);
+      if (written === undefined || (written.suffix !== "" && unit === undefined)) {
+        return undefined;
+      }
+      return { amount: Number((Number(written.number) * (unit?.factor ?? 1)).toPrecision(12)), case: unit?.case };
+    };
+    const left = worth(a);
+    const right = worth(b);
+    return left !== undefined && right !== undefined && left.amount === right.amount && left.case === right.case;
   }
   return a === b;
 }
@@ -270,7 +358,7 @@ export function choiceRows(
     option.dataset["default"] = "true";
     rows.push(option);
   }
-  const marked = current === undefined ? -1 : choices.findIndex((choice) => sameValue(target.kind, choice.value, current));
+  const marked = current === undefined ? -1 : choices.findIndex((choice) => sameValue(target.kind, choice.value, current, target.units));
   choices.forEach((choice, position) => rows.push(row(choice.value, choice.label, position === marked)));
   return rows;
 }
@@ -297,7 +385,7 @@ export function defaultValue(written: string | undefined, editor: TypeEditor | u
   }
   switch (editor.kind) {
     case "number":
-      return isNumericLiteral(text) ? text : "";
+      return writtenNumber(text) === undefined ? "" : text;
     case "boolean":
       return text === "true" || text === "false" ? text : "";
     case "case": {

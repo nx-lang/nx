@@ -2575,6 +2575,22 @@ These follow-ups live in [`env-future.md`](env-future.md): what `add-environment
 `add-design-tokens`, `add-visual-value-suggestions` and `place-scoped-environment` left for later,
 wide-gamut color, and the playground and Visual tools around them.
 
+## Numbers With Units
+
+`add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
+meaning to. Left for later:
+
+- **A plain value at a union** (Bret, 2026-12-24: wanted, as its own change). Let a union mark one case
+  as the one a plain value becomes, so `width=120`, `width={size * 2}`, `fill=#f00` and `padding=20`
+  work. PortableUI's canvas needs both `x=100` and `x=50%`.
+- **Bare names in lists.** `columns={auto 1fr 2fr}` needs `Track.auto` today, because a bare name
+  inside braces is a variable.
+- Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
+- Printing evaluated values with suffixes, and completing suffixes in the editor.
+- Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).
+- A constrained type as a type argument, so that a range can be `<Range T=Duration/>`. Units alone are
+  already accepted there.
+
 ## Runtime Errors: A Log Hosts And Tools Can Show
 
 A runtime error in a session is easy to miss today. Each kind is reported in its own way, to the

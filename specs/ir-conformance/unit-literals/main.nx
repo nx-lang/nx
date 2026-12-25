@@ -1,0 +1,26 @@
+import { Box, Duration, Grid, wait } from "./ui.nx"
+
+type Seconds = float64 units { ms  s=1000 }
+type Clip = { span: <Range T=Seconds/> }
+
+/// Defaults written with units, in the module that declares them.
+let defaults() = { <Box /> }
+
+/// Cases, a scaled number and a float32 percentage.
+let written() = { <Box width=1.5in delay=250ms opacity=33.3% /> }
+
+/// Cases of a union this module cannot name, in a list and from a loop.
+let grid() = { <Grid columns={1fr 24px 0.5fr} /> }
+let repeated(items: int+): Grid = { <Grid columns={for item in items { 1fr }} /> }
+
+/// A literal in each branch takes the type of the property.
+let chosen(wide: boolean): Box = { <Box width={if wide { 100% } else { 12px }} /> }
+
+/// Beside a value with units a suffix means one of them, and `%` scales with `*`.
+let sum(d: Duration): float64 = { d + 1s + 50ms }
+let half(d: Duration): float64 = { d * 50% }
+let long(d: Duration): boolean = { d > 1s }
+
+let clip(): Clip = { <Clip span={0s..=1.5s} /> }
+
+let root() = { wait * 200% }

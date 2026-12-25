@@ -139,7 +139,7 @@ test("a refused edit, or one that changes nothing, leaves the text and says so",
   const queue = createEditQueue(service, uri, edited, () => assert.fail("nothing is applied"), () => (unchanged += 1));
   const latte = await keyOf(example, "Latte", "name");
   await queue({ key: "no.such.node", edit: { kind: "setValue", value: { kind: "string", value: "x" } } });
-  await queue({ key: latte, edit: { kind: "setValue", value: { kind: "number", text: "12px" } } });
+  await queue({ key: latte, edit: { kind: "setValue", value: { kind: "number", text: "12 px" } } });
   await queue({ key: latte, edit: { kind: "setValue", value: { kind: "string", value: "Latte" } } });
   assert.equal(edited.text(), example);
   assert.deepEqual(edited.steps, []);
@@ -326,4 +326,19 @@ test("a preview never splits a character outside the BMP", async () => {
   const last = ranges.at(-1)!;
   assert.equal(last.newText, "😁", "the whole character is replaced");
   assert.equal(last.range.endByte - last.range.startByte, 4);
+});
+
+test("a number keeps its unit in the text, or takes another its type accepts", async () => {
+  const source = `type Time = float64 units { ms  s=1000 }
+type Length = | px { value: float64 } units { px } | percent { value: float64 } units { % }
+type Card = { delay: Time opacity: float64 where in 0.0..=1.0 = 50% width: Length }
+let card = <Card delay=1.5s width=50% />
+`;
+  const edited = document(source);
+  const queue = createEditQueue(service, uri, edited, () => undefined);
+  const number = (text: string) => ({ kind: "number" as const, text });
+  await queue({ key: "card.value.delay.value", edit: { kind: "setValue", value: number("1.6s") } });
+  await queue({ key: "card.value.width.value", edit: { kind: "setValue", value: number("12px") } });
+  await queue({ key: "card.value", edit: { kind: "addProperty", name: "opacity", value: number("60%") } });
+  assert.ok(edited.text().endsWith("let card = <Card delay=1.6s width=12px opacity=60% />\n"), edited.text());
 });

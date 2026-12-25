@@ -7,6 +7,7 @@
 
 use super::InferenceContext;
 use crate::ty::{Interval, IntervalEnd, Primitive, Type};
+use crate::units::Decimal;
 use nx_diagnostics::TextSpan;
 use nx_hir::ast::{self, CompareOp, Literal, NumericPattern, PatternBound, PatternTerm};
 
@@ -194,7 +195,7 @@ impl InferenceContext<'_> {
         }
         let (primitive, existing) = match &base {
             Type::Primitive(primitive) if primitive.is_numeric() => (*primitive, Interval::ALL),
-            Type::Constrained { base, interval } => (*base, *interval),
+            Type::Constrained { base, interval, .. } => (*base, *interval),
             _ => {
                 if report {
                     self.error(
@@ -228,7 +229,7 @@ impl InferenceContext<'_> {
             }
             return base;
         }
-        Type::constrained(primitive, combined)
+        Type::constrained(primitive, combined).with_units(base.units())
     }
 
     /// Reports a constrained type where none may stand: a type argument or a function type.
@@ -448,65 +449,84 @@ impl InferenceContext<'_> {
         span: TextSpan,
         site: &str,
     ) -> Option<bool> {
-        let values = self.constant_numbers(expr)?;
-        for (value, value_span) in values {
-            if !constant_satisfies(value, base, interval) {
-                let written = if base == Primitive::Float32 {
-                    ast::spell_float32_bound(value)
-                } else if base.is_float() {
-                    ast::spell_bound(value, true)
-                } else if value.fract() == 0.0 {
-                    format!("{}", value as i64)
-                } else {
-                    format!("{value}")
-                };
-                let what = if site.is_empty() {
-                    String::new()
-                } else {
-                    format!(" for `{site}`")
-                };
-                self.error(
-                    "constraint-violation",
-                    format!(
-                        "`{written}` is outside the constraint{what}: `{}`",
-                        expected.item()
-                    ),
-                    value_span.unwrap_or(span),
-                );
-                return Some(false);
+        for number in self.constant_numbers(expr)? {
+            let value = number.value;
+            if constant_satisfies(value, base, interval) {
+                continue;
             }
+            let problem = match number.with_unit {
+                Some((written, value)) => format!("`{written}` is {value}, which is outside"),
+                None => {
+                    let written = if base == Primitive::Float32 {
+                        ast::spell_float32_bound(value)
+                    } else if base.is_float() {
+                        ast::spell_bound(value, true)
+                    } else if value.fract() == 0.0 {
+                        format!("{}", value as i64)
+                    } else {
+                        format!("{value}")
+                    };
+                    format!("`{written}` is outside")
+                }
+            };
+            let what = if site.is_empty() {
+                String::new()
+            } else {
+                format!(" for `{site}`")
+            };
+            self.error(
+                "constraint-violation",
+                format!("{problem} the constraint{what}: `{}`", expected.item()),
+                number.span.unwrap_or(span),
+            );
+            return Some(false);
         }
         Some(true)
     }
 
-    /// The numbers a constant expression holds, each with its span, or `None` when `expr` is not
-    /// a constant.
-    fn constant_numbers(&self, expr: nx_hir::ExprId) -> Option<Vec<(f64, Option<TextSpan>)>> {
+    /// The numbers a constant expression holds, or `None` when `expr` is not a constant.
+    fn constant_numbers(&self, expr: nx_hir::ExprId) -> Option<Vec<ConstantNumber>> {
         let module = self.module.raw_module();
         let span = Some(module.expr_span(expr)).filter(|span| !span.is_empty());
-        match module.expr(expr) {
-            ast::Expr::Literal(Literal::Int(value)) => Some(vec![(*value as f64, span)]),
-            ast::Expr::Literal(Literal::Int32(value)) => Some(vec![(*value as f64, span)]),
-            ast::Expr::Literal(Literal::Float(value) | Literal::Float32(value)) => {
-                Some(vec![(value.0, span)])
-            }
-            ast::Expr::BinaryOp { .. } | ast::Expr::UnaryOp { .. } => {
-                match self.fold_constant(expr)? {
-                    Ok(Literal::Int(value)) => Some(vec![(value as f64, span)]),
-                    Ok(Literal::Float(value)) => Some(vec![(value.0, span)]),
-                    _ => None,
-                }
+        let with_unit = match module.expr(expr) {
+            ast::Expr::SuffixedLiteral { number, unit, .. } => {
+                let resolved = self.unit_literals.get(&expr)?;
+                Some((format!("{number}{unit}"), resolved.value.clone()))
             }
             ast::Expr::Array { elements, .. } => {
                 let mut values = Vec::new();
                 for element in elements {
                     values.extend(self.constant_numbers(*element)?);
                 }
-                Some(values)
+                return Some(values);
             }
             _ => None,
-        }
+        };
+        let literal = match self.numeric_literal(expr) {
+            Some(literal) => literal,
+            None => self.fold_constant(expr)?.ok()?,
+        };
+        let value = match literal {
+            Literal::Int(value) => value as f64,
+            Literal::Int32(value) => f64::from(value),
+            Literal::Float(value) | Literal::Float32(value) => value.0,
+            _ => return None,
+        };
+        Some(vec![ConstantNumber {
+            value,
+            span,
+            with_unit,
+        }])
     }
+}
+
+/// A number a constant expression holds.
+struct ConstantNumber {
+    value: f64,
+    /// Where it is written.
+    span: Option<TextSpan>,
+    /// Its text and exact value, when it is written with a unit.
+    with_unit: Option<(String, Decimal)>,
 }
 
 /// Inclusive finite magnitudes at the selected floating precision.

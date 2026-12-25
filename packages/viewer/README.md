@@ -362,6 +362,7 @@ viewer.liveTypingDelay = 0; // every keystroke goes live
 | -------------------------------------------------- | ------------------------------------------------------------- |
 | A string, `uitext` or an id                        | A field in the value's place, holding it without quotes or escapes |
 | An `int`, `float32` or `float64`, or an alias of one | A number field: the up and down arrows step by 1, Shift by 10; dragging the field's lead sideways scrubs it, committed once on release |
+| A number with a unit, as `85%` or `1.5s`           | A number field with the unit beside it, which an edit keeps; a number typed with another unit its type takes changes it, and one it does not take stays in the field with a note, as `Takes ms or s`. The range, the steps and the choices read in the unit written, as `At most 100%` |
 | A boolean                                          | Toggles: a click on its mark, or Space                         |
 | A bare case of a union                             | A popover listing the union's cases that hold no properties, each with its description or else its doc under its name, filtered as the reader types; five or fewer list with the filter out of sight until something is typed |
 | A string formatted as `color`                      | A popover with a hex field and the browser's color picker      |

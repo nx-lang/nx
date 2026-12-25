@@ -223,7 +223,7 @@ impl InferenceContext<'_> {
             }
             seen.push(&field.path);
 
-            let actual = self.infer_expr(field.value);
+            let actual = self.infer_for_site(field.value);
             let Some((last, steps)) = field.path.split_last() else {
                 paths.push(Vec::new());
                 continue;

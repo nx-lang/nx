@@ -4,7 +4,6 @@
 The standard library `@nx/design`: token value types, the semantic tokens every NX UI library reads
 as environment values, their light and dark defaults on the standard palette, and the conventions
 for extending and theming them.
-
 ## Requirements
 ### Requirement: `@nx/design` is an unstable standard library of token types and tokens
 The system SHALL provide a standard library `@nx/design`, imported as `import "@nx/design"`, that
@@ -151,4 +150,17 @@ field does not break.
 - **WHEN** a reader opens the `@nx/design` reference page
 - **THEN** it SHALL say that the library is unstable, list what will count as breaking once it is
   stable, and recommend `.Update` records for themes
+
+### Requirement: Token types declare their units
+`Duration` SHALL declare `units { ms s=1000 }`, and `Spacing`, `Radius`, `BorderWidth` and
+`FontSize` SHALL declare `units { px }`, where a `px` is one layout unit. `Opacity` and
+`LineHeight` SHALL declare none, so that a percentage is a fraction there.
+
+#### Scenario: Written with units
+- **WHEN** a file writes `<Durations fast=100ms normal=0.2s slow=300 />`
+- **THEN** the values SHALL be 100, 200 and 300
+
+#### Scenario: A percentage of nothing
+- **WHEN** a file writes `50%` at a `Spacing` site
+- **THEN** it SHALL be an error that lists `px`
 

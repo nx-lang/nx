@@ -150,6 +150,24 @@ type Layout = {
 visualizer Layout = <ElementVisualizer><PropertyVisualizer property=columns max=12 /></ElementVisualizer>
 let layout = <Layout opacity=0.9 layer=0.5 columns=4 />
 
+// Units: each number opens with its unit beside it, and keeps it. fade is an opacity, so its steppers
+// move by 10 and stop at 100%, and typing 150 reads "At most 100%". delay steps by 0.1s, its hint's 100
+// in seconds; typing 250ms changes its unit, and 20px reads "Takes ms or s". width takes px, in or %,
+// each with its own range. Click the motion's +1 for hold, whose default is 1.5s.
+type Time = float64 where >= 0.0 units { ms  s=1000 }
+type Extent =
+  | px { value: float64 where >= 0.0 } units { px  in=96 }
+  | percent { value: float64 where in 0.0..=100.0 } units { % }
+  | auto
+type Motion = {
+  fade: float64 where in 0.0..=1.0
+  delay: Time
+  width: Extent
+  hold: Time = 1.5s
+}
+visualizer Motion = <ElementVisualizer><PropertyVisualizer property=delay step=100 /></ElementVisualizer>
+let motion = <Motion fade=85% delay=1.5s width=50% />
+
 // Text content: each run edits as one line, and the space before {total} stays. Typing a < b is
 // refused, and the run over two lines does not edit.
 let welcome = <Note>Welcome back</Note>

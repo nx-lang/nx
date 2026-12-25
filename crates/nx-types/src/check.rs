@@ -1,10 +1,14 @@
 //! High-level type checking and source-analysis API.
 
-use crate::{resolve_doc_links, InferenceContext, ResolvedDocLink, Type, TypeEnvironment};
+use crate::{
+    resolve_doc_links, InferenceContext, ResolvedDocLink, Type, TypeEnvironment, UnitLiteral,
+    UnitMeaning,
+};
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
+    ast::{self, Literal},
     lower, ElementId, ExprId, Import, LoweredModule, LoweringDiagnostic, Name, PreparedBinding,
-    PreparedModule, PreparedNamespace, SourceId,
+    PreparedModule, PreparedNamespace, SourceId, UnitRewrite,
 };
 use nx_syntax::{parse_file as syntax_parse_file, parse_str as syntax_parse_str};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -57,6 +61,11 @@ pub struct ModuleArtifact {
     /// <para>A key taken from the item type has no expression in the HIR, so this is what tells
     /// the IR builder to emit one.</para>
     pub loop_keys: FxHashMap<ExprId, crate::LoopKey>,
+    /// What each number with a unit resolved to.
+    ///
+    /// <para>After checking, such a literal is the number or the union case it means, so this is
+    /// what tells an editor its unit and the type that gave it a meaning.</para>
+    pub unit_literals: FxHashMap<ExprId, UnitLiteral>,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -285,6 +294,7 @@ pub fn analyze_prepared_module(
     let environment_bindings = ctx.environment_bindings().clone();
     let override_bindings = ctx.override_bindings().clone();
     let with_sites = ctx.with_sites().clone();
+    let unit_literals = ctx.unit_literals().clone();
     let (mut type_env, type_diagnostics) = ctx.finish();
     diagnostics.extend(normalize_diagnostics_file_name(type_diagnostics, file_name));
 
@@ -310,6 +320,50 @@ pub fn analyze_prepared_module(
                 ))
                 .build(),
         );
+    }
+
+    // A number with a unit beside a value of unknown type is not reported where it is read, since
+    // the unknown type may be an error already reported. When there is no error, it is the type of
+    // a value that nothing annotates, such as another module's.
+    let has_errors = diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity() == Severity::Error);
+    let unit_rewrites: FxHashMap<_, _> = unit_literals
+        .iter()
+        .filter_map(|(expr, literal)| Some((*expr, unit_rewrite(literal)?)))
+        .collect();
+    if !has_errors {
+        for (id, expr) in prepared_module.raw_module().exprs() {
+            let ast::Expr::SuffixedLiteral { number, unit, span } = expr else {
+                continue;
+            };
+            if unit_rewrites.contains_key(&id) {
+                continue;
+            }
+            diagnostics.push(
+                Diagnostic::error("unit-literal-without-type")
+                    .with_message(format!(
+                        "Nothing here says what `{unit}` means in `{number}{unit}`: the value it \
+                         is used with has no known type; add a type annotation where that value is \
+                         declared"
+                    ))
+                    .with_label(Label::primary(file_name, *span))
+                    .build(),
+            );
+        }
+    }
+
+    // A number with a unit becomes the number or the union case it means before anything else, so
+    // that every pass below, and everything after checking, sees what the author could have
+    // written in its place.
+    for (created, literal) in nx_hir::apply_unit_literals(&mut prepared_module, unit_rewrites) {
+        let ty = match literal {
+            Literal::Int(_) => Type::int(),
+            Literal::Int32(_) => Type::int32(),
+            Literal::Float32(_) => Type::float32(),
+            _ => Type::float64(),
+        };
+        type_env.set_expr_type(created, ty);
     }
 
     // A numeric literal that took a type from its site becomes a literal of that width, for the
@@ -440,11 +494,33 @@ pub fn analyze_prepared_module(
         prepared_bindings,
         element_type_arguments,
         function_value_calls,
+        unit_literals,
         range_for_expressions,
         loop_keys,
         prepared_module: Some(Arc::new(prepared_module)),
         doc_links,
     }
+}
+
+/// The rewrite that makes a resolved number with a unit the value it means, or `None` for a case
+/// of a union with no known declaration.
+fn unit_rewrite(literal: &UnitLiteral) -> Option<UnitRewrite> {
+    Some(match &literal.meaning {
+        UnitMeaning::Number(literal) => UnitRewrite::Number(literal.clone()),
+        UnitMeaning::Case { case, field, value } => {
+            let origin = case.origin.as_ref()?;
+            UnitRewrite::Case {
+                case: nx_hir::ContextualRewrite {
+                    union: case.type_name.clone(),
+                    case: case.member.clone(),
+                    module_identity: origin.module_identity().to_string(),
+                    definition_id: origin.definition_id(),
+                },
+                field: field.clone(),
+                value: value.clone(),
+            }
+        }
+    })
 }
 
 fn collect_prepared_bindings(prepared_module: &PreparedModule) -> Vec<PreparedBinding> {
@@ -558,6 +634,7 @@ fn module_artifact(
         prepared_bindings: Vec::new(),
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
+        unit_literals: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
         loop_keys: FxHashMap::default(),
         prepared_module: None,

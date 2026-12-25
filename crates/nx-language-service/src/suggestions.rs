@@ -689,7 +689,13 @@ impl Previewer<'_> {
                     Literal::Float(value) | Literal::Float32(value) => value.0.to_string(),
                     _ => return None,
                 };
-                plain(SourcePreviewKind::Number, text(id).unwrap_or(fallback))
+                // A unit means something only at the type it is written at, so the preview, which
+                // can be written elsewhere, is the number it stands for.
+                let written = match workspace.artifact(module) {
+                    Some(artifact) if artifact.unit_literals.contains_key(&id) => None,
+                    _ => text(id),
+                };
+                plain(SourcePreviewKind::Number, written.unwrap_or(fallback))
             }
             Expr::UnaryOp {
                 op: UnOp::Neg,
@@ -698,9 +704,9 @@ impl Previewer<'_> {
             } if matches!(lowered.expr(*expr), Expr::Literal(_)) => {
                 plain(SourcePreviewKind::Number, text(id)?)
             }
-            Expr::ResolvedUnionCase { case, .. } => {
-                plain(SourcePreviewKind::Case, case.as_str().to_string())
-            }
+            Expr::ResolvedUnionCase {
+                case, properties, ..
+            } if properties.is_empty() => plain(SourcePreviewKind::Case, case.as_str().to_string()),
             Expr::ContextualName { name, .. } => {
                 plain(SourcePreviewKind::Case, name.as_str().to_string())
             }
@@ -784,7 +790,9 @@ fn number(lowered: &nx_hir::LoweredModule, id: ExprId) -> Option<f64> {
 /// The case a pattern or a value names, when it is a bare case.
 fn case_name(lowered: &nx_hir::LoweredModule, id: ExprId) -> Option<String> {
     match lowered.expr(id) {
-        Expr::ResolvedUnionCase { case, .. } => Some(case.as_str().to_string()),
+        Expr::ResolvedUnionCase {
+            case, properties, ..
+        } if properties.is_empty() => Some(case.as_str().to_string()),
         Expr::ContextualName { name, .. } => Some(name.as_str().to_string()),
         _ => None,
     }

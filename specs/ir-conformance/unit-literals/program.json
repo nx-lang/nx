@@ -1,0 +1,21 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx",
+    "ui.nx"
+  ],
+  "entrypoints": [
+    { "module": "main.nx", "function": "defaults" },
+    { "module": "main.nx", "function": "written" },
+    { "module": "main.nx", "function": "grid" },
+    { "module": "main.nx", "function": "repeated", "case": "three", "arguments": [[1, 2, 3]] },
+    { "module": "main.nx", "function": "chosen", "case": "wide", "arguments": [true] },
+    { "module": "main.nx", "function": "chosen", "case": "narrow", "arguments": [false] },
+    { "module": "main.nx", "function": "sum", "case": "of500", "arguments": [500] },
+    { "module": "main.nx", "function": "half", "case": "of500", "arguments": [500] },
+    { "module": "main.nx", "function": "long", "case": "longer", "arguments": [1001] },
+    { "module": "main.nx", "function": "long", "case": "equal", "arguments": [1000] },
+    { "module": "main.nx", "function": "clip" },
+    { "module": "main.nx", "function": "root" }
+  ]
+}

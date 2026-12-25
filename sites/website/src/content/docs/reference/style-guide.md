@@ -407,6 +407,22 @@ type Ratio = float32 where in 0.0..=1.0
 type Fade = { from: Ratio  to: Ratio }
 ```
 
+## Units
+
+Write a `units` clause on the type's line, after any `where`, with two spaces between units and none
+around a factor's `=`. List the unit a plain number is in first:
+
+```nx
+type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
+
+type Length =
+  | auto
+  | px { value: float64 } units { px  in=96 }
+```
+
+Prefer a number with its unit, `duration=1.5s` or `opacity=50%`, where the type takes one. It says
+what the number means without a look at the type.
+
 ## Applying the guide
 
 Apply these conventions to new NX source and to declarations you edit. Keep broad formatting

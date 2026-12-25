@@ -16,13 +16,13 @@ import {
   editOf,
   editTargets,
   isHexColor,
-  isNumericLiteral,
   isRemovable,
   editorOfType,
   removalOf,
   runProblem,
   unsetProperties,
   unwrittenProperties,
+  writtenNumber,
   type EditTarget,
   type UnwrittenProperty
 } from "./edit.js";
@@ -39,9 +39,10 @@ import {
   expandHex,
   preserveHexAlpha,
   withOpacity,
-  rangeProblem,
+  withSuffix,
+  numberProblem,
   showValue,
-  stepNumber,
+  stepTarget,
   valueHost
 } from "./editors.js";
 import { renderMarkdown } from "./markdown.js";
@@ -315,6 +316,8 @@ interface EditSession {
   /** For a color edited in its parts: which part its field holds, and the color it opened on. */
   colorPart?: "hex" | "opacity";
   colorFrom?: string;
+  /** The suffix shown past a number's field, which an entry with none of its own takes. */
+  readonly unit?: HTMLElement | undefined;
   closed: boolean;
 }
 
@@ -2697,6 +2700,9 @@ export class NxViewerElement extends ElementBase {
   #draftOf(session: EditSession): string | undefined {
     if (session.field !== undefined) {
       const entry = fieldText(session.field);
+      if (session.unit !== undefined) {
+        return withSuffix(entry, session.unit.textContent ?? "");
+      }
       return session.colorPart === undefined ? entry : colorFromPart(session.colorPart, entry, session.colorFrom!);
     }
     const raw = session.input?.value;
@@ -2789,6 +2795,16 @@ export class NxViewerElement extends ElementBase {
     field.setAttribute("role", "textbox");
     field.setAttribute("aria-label", this.#labelOf(target));
     field.spellcheck = target.kind === "run";
+    // A number's suffix stays beside its field: the entry's own, or, for an entry with none, as one half
+    // typed, the current value's.
+    const suffix =
+      target.kind === "number" ? writtenNumber(text.trim())?.suffix || writtenNumber(this.#currentOf(target).trim())?.suffix : undefined;
+    const unit = suffix === undefined || suffix === "" ? undefined : document.createElement("span");
+    if (unit !== undefined) {
+      unit.className = "number-unit";
+      unit.textContent = suffix!;
+      field.setAttribute("aria-label", `${this.#labelOf(target)} (${suffix})`);
+    }
     field.textContent = withEndOfLines(text);
     // A placeholder reads, quieter, while the field is empty, and is never written.
     // An unset property's field keeps reading the type its place showed until something is typed.
@@ -2807,13 +2823,17 @@ export class NxViewerElement extends ElementBase {
       field.classList.toggle("field-lines", field.classList.contains("field-multiline") || (field.textContent ?? "").includes("\n"));
     };
     lines();
-    host.replaceChildren(...keep, ...(lead === undefined ? [] : [lead]), field, ...(trail === undefined ? [] : [trail]));
+    host.replaceChildren(...keep, ...(lead === undefined ? [] : [lead]), field, ...(unit === undefined ? [] : [unit]), ...(trail === undefined ? [] : [trail]));
     span.classList.add("editing");
-    const session: EditSession = { target, span, host, restore, field, closed: false };
+    const session: EditSession = { target, span, host, restore, field, unit, closed: false };
+    if (unit !== undefined) {
+      this.#showEntry(session, text);
+    }
     this.#session = session;
     field.addEventListener("keydown", (event) => this.#onFieldKey(event, session));
     field.addEventListener("input", (event) => {
       lines();
+      this.#markUnit(session);
       // An entry being composed, as with an input method or a dead key, goes live once it is composed:
       // drawing the field again mid-composition would end it.
       this.#validate(session, false, (event as InputEvent).isComposing ? null : this.#liveTypingDelay);
@@ -2859,6 +2879,21 @@ export class NxViewerElement extends ElementBase {
     }
   }
 
+  /** Puts `value` in `session`'s field, less the suffix shown beside it. */
+  #showEntry(session: EditSession, value: string): void {
+    const suffix = session.unit?.textContent ?? "";
+    const written = writtenNumber(value.trim());
+    session.field!.textContent = written !== undefined && written.suffix === suffix ? written.number : value;
+    this.#markUnit(session);
+  }
+
+  /** Shows the suffix beside `session`'s field unless the entry has a suffix of its own. */
+  #markUnit(session: EditSession): void {
+    if (session.unit !== undefined) {
+      session.unit.hidden = (writtenNumber(fieldText(session.field!).trim())?.suffix ?? "") !== "";
+    }
+  }
+
   /** Selects all `field` holds, so typing replaces it. */
   #selectAll(field: HTMLElement): void {
     const selection = this.#domSelection();
@@ -2883,16 +2918,8 @@ export class NxViewerElement extends ElementBase {
   /** Why the field's entry cannot be taken, or nothing when it can. */
   #problemOf(target: EditTarget, value: string): string | undefined {
     switch (target.kind) {
-      case "number": {
-        const entry = value.trim();
-        if (!isNumericLiteral(entry)) {
-          return "Not a number";
-        }
-        if (target.signed === false && entry.startsWith("-")) {
-          return "Cannot be negative here";
-        }
-        return rangeProblem(entry, target.hints);
-      }
+      case "number":
+        return numberProblem(target, value.trim());
       case "run":
         return runProblem(value);
       case "color":
@@ -3039,9 +3066,9 @@ export class NxViewerElement extends ElementBase {
         }
         event.preventDefault();
         const steps = (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1);
-        const stepped = stepNumber((field.textContent ?? "").trim(), steps, target.signed !== false, target.hints);
+        const stepped = stepTarget(target, this.#draftOf(session) ?? "", steps);
         if (stepped !== undefined) {
-          field.textContent = stepped;
+          this.#showEntry(session, stepped);
           this.#validate(session, false, 0);
           this.#selectAll(field);
         }
@@ -3881,7 +3908,7 @@ export class NxViewerElement extends ElementBase {
     if (target.kind !== "number" && target.kind !== "text" && target.kind !== "color") {
       return;
     }
-    const choices = choicesOf(target.hints, target.kind);
+    const choices = choicesOf(target.hints, target.kind, target.units, writtenNumber(this.#currentOf(target))?.suffix);
     if (choices.length === 0) {
       return;
     }
@@ -4070,7 +4097,7 @@ export class NxViewerElement extends ElementBase {
     if (row.dataset["default"] !== "true" && this.#problemOf(target, value) !== undefined) {
       if (session.field !== undefined) {
         this.#setChoicesOpen(session, false);
-        session.field.textContent = value;
+        this.#showEntry(session, value);
         this.#selectAll(session.field);
       } else if (session.input !== undefined) {
         session.input.value = value;
@@ -4357,7 +4384,7 @@ export class NxViewerElement extends ElementBase {
     event.preventDefault();
     event.stopPropagation();
     const session = this.#session?.target.key === target.key && this.#session.field !== undefined ? this.#session : undefined;
-    const from = session !== undefined ? (session.field!.textContent ?? "").trim() : this.#shownOf(target);
+    const from = session !== undefined ? (this.#draftOf(session) ?? "").trim() : this.#shownOf(target);
     this.#scrub = { target, pointer: event.pointerId, x: event.clientX, from, value: undefined };
     try {
       this.#body.setPointerCapture?.(event.pointerId);
@@ -4392,11 +4419,8 @@ export class NxViewerElement extends ElementBase {
       }
       return true;
     }
-    const step = target.hints?.step !== undefined && target.hints.step > 0 ? target.hints.step : 1;
-    // Alt steps a tenth as far, though never below one for a whole number.
-    const fine = target.hints?.integer === true ? Math.max(1, Math.round(step / 10)) : step / 10;
-    const hints = event.altKey ? { ...target.hints, step: fine } : target.hints;
-    const value = steps === 0 ? scrub.from : stepNumber(scrub.from, steps, target.signed !== false, hints) ?? scrub.from;
+    // Alt steps a tenth as far.
+    const value = steps === 0 ? scrub.from : stepTarget(target, scrub.from, steps, event.altKey) ?? scrub.from;
     if (value !== scrub.value) {
       scrub.value = value;
       this.#showStepped(target, value);
@@ -4469,7 +4493,7 @@ export class NxViewerElement extends ElementBase {
   #showStepped(target: EditTarget, value: string): void {
     const session = this.#session;
     if (session?.target.key === target.key && session.field !== undefined) {
-      session.field.textContent = value;
+      this.#showEntry(session, value);
       this.#validate(session, false, 0);
       return;
     }
@@ -4542,7 +4566,7 @@ export class NxViewerElement extends ElementBase {
   /** Fills the empty field of a property the element at `at`, with `key`, does not write. */
   #fillDimmed(index: TreeIndex, at: number, key: string, field: HTMLElement, entry: UnwrittenProperty): void {
     const document = this.ownerDocument;
-    const { property, editor, hints } = entry;
+    const { property, editor, hints, units } = entry;
     const attributeKey = `${key}.${property.name}`;
     const valueKey = `${attributeKey}.value`;
     field.tabIndex = -1;
@@ -4578,6 +4602,7 @@ export class NxViewerElement extends ElementBase {
         ...(editor.caseDescriptions === undefined ? {} : { caseDescriptions: editor.caseDescriptions }),
         signed: true,
         ...(hints === undefined ? {} : { hints }),
+        ...(units === undefined ? {} : { units }),
         property: { element: key, name: property.name },
         adding: true
       };

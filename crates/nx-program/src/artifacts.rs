@@ -3535,6 +3535,7 @@ fn parse_failure_artifact(
         function_value_calls: Default::default(),
         range_for_expressions: Default::default(),
         loop_keys: Default::default(),
+        unit_literals: Default::default(),
         prepared_module: None,
         doc_links: Vec::new(),
     }
@@ -4468,6 +4469,7 @@ fn build_interface_item(
         },
         Item::TypeAlias(type_alias) => LibraryInterfaceKind::TypeAlias {
             ty: type_alias.ty.clone(),
+            units: type_alias.units.clone(),
             span: type_alias.span,
         },
         Item::Union(union_def) => LibraryInterfaceKind::Union {
@@ -4483,6 +4485,7 @@ fn build_interface_item(
                         .iter()
                         .map(union_case_field_to_interface_field)
                         .collect(),
+                    units: case.units.clone(),
                     doc: case.doc.clone(),
                     span: case.span,
                 })
@@ -4595,11 +4598,23 @@ fn interval_pattern(
 fn type_to_type_ref(ty: &Type) -> Option<TypeRef> {
     match ty {
         Type::Primitive(primitive) => Some(TypeRef::name(primitive.as_str())),
-        // A constrained type publishes as its base and the pattern its interval spells, so an
-        // importing module resolves the same constraint.
-        Type::Constrained { base, interval } => Some(TypeRef::Constrained {
+        // A constrained type publishes as its base, the pattern its interval spells and its units,
+        // so an importing module resolves the same type.
+        Type::Constrained {
+            base,
+            interval,
+            units,
+        } => Some(TypeRef::Constrained {
             base: Box::new(TypeRef::name(base.as_str())),
             pattern: interval_pattern(*base, interval),
+            units: units
+                .iter()
+                .map(|unit| nx_hir::UnitDef {
+                    name: unit.name.clone(),
+                    factor: unit.factor.to_string().into(),
+                    span: nx_diagnostics::TextSpan::default(),
+                })
+                .collect(),
         }),
         Type::Seq { item, occ } => Some(TypeRef::seq(type_to_type_ref(item)?, *occ)),
         Type::Function { params, ret } => Some(TypeRef::function(
@@ -4638,8 +4653,12 @@ fn type_to_type_ref(ty: &Type) -> Option<TypeRef> {
         // in the declaring module's namespace, where the parameter is in scope again.
         Type::Parameter(param) => Some(TypeRef::name(param.name.clone())),
         // A pending contextual name is resolved (or reported) at its binding site, so it never
-        // reaches a published artifact type.
-        Type::ContextualName(_) | Type::Variable(_) | Type::Unknown | Type::Error => None,
+        // reaches a published artifact type, and neither does a number with a unit.
+        Type::ContextualName(_)
+        | Type::PendingUnits
+        | Type::Variable(_)
+        | Type::Unknown
+        | Type::Error => None,
     }
 }
 

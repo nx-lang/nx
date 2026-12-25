@@ -94,6 +94,9 @@ pub fn validate(tree: &SyntaxTree, file_name: &str) -> Vec<Diagnostic> {
     // Report the removed `provide bundle` form and blocks that mix a bundle with `env.` overrides.
     validate_provide_forms(&root, file_name, &mut diagnostics);
 
+    // Report number suffixes no type could accept, and malformed `units` clauses.
+    crate::unit_literals::validate_unit_literals(tree, file_name, &mut diagnostics);
+
     // Report doc comments that document nothing, or document an item ambiguously or twice.
     crate::doc_comments::validate_doc_comments(&root, file_name, &mut diagnostics);
 
@@ -368,7 +371,7 @@ fn enum_replacement_form(after_keyword: &str) -> String {
     }
 }
 
-/// Drops the parse errors that a removed declaration form already explains.
+/// Drops the parse errors that a removed declaration form, or a number's suffix, already explains.
 ///
 /// A recognized removed declaration reports itself by name. The parser also fails on it, and that
 /// generic "unexpected syntax here" says nothing the targeted diagnostic has not already said
@@ -379,7 +382,11 @@ pub(crate) fn suppress_parse_errors_for_removed_declarations(diagnostics: &mut V
         .filter(|diagnostic| {
             matches!(
                 diagnostic.code(),
-                Some("removed-enum-keyword") | Some("removed-conditional-operator")
+                Some(
+                    "removed-enum-keyword"
+                        | "removed-conditional-operator"
+                        | crate::unit_literals::INVALID_NUMBER_SUFFIX
+                )
             )
         })
         .flat_map(|diagnostic| diagnostic.labels())
@@ -1935,6 +1942,31 @@ fn walk_and_collect_errors(
                         .build(),
                 );
             }
+        } else if let Some(clause) =
+            inline_units_clause(source, raw_start as usize, raw_end as usize)
+        {
+            let range = TextRange::new((clause.start as u32).into(), (clause.end as u32).into());
+            let reported = errors.iter().any(|diagnostic| {
+                diagnostic.code() == Some("invalid-units")
+                    && diagnostic.labels().iter().any(|label| label.range == range)
+            });
+            if !reported {
+                errors.push(
+                    Diagnostic::error("invalid-units")
+                        .with_message(
+                            "Units belong on a type alias, not on a type written in place",
+                        )
+                        .with_label(
+                            Label::primary(file_name, range)
+                                .with_message("only a named type or a union case lists units"),
+                        )
+                        .with_note(
+                            "Name the type and use the name, as in \
+                             `type Duration = float64 units { ms  s=1000 }` and `delay: Duration`.",
+                        )
+                        .build(),
+                );
+            }
         } else {
             push_syntax_error(node, source, file_name, raw_start, raw_end, errors);
         }
@@ -1945,6 +1977,33 @@ fn walk_and_collect_errors(
     for child in node.children(&mut cursor) {
         walk_and_collect_errors(child, source, file_name, errors);
     }
+}
+
+/// The `units { … }` clause written after the type of a property, a parameter or a `let` in the lines
+/// from `start` to `end`, if there is one. A type annotation follows a `:`, which an alias's clause
+/// and a union case's, after its closing brace, do not.
+fn inline_units_clause(source: &str, start: usize, end: usize) -> Option<std::ops::Range<usize>> {
+    let end = end.min(source.len());
+    let line_start = source
+        .get(..start)?
+        .rfind('\n')
+        .map_or(0, |newline| newline + 1);
+    let region = source.get(line_start..end)?;
+    region.match_indices("units").find_map(|(at, word)| {
+        let after = region[at + word.len()..].trim_start();
+        if !region[..at].ends_with([' ', '\t']) || !after.starts_with('{') {
+            return None;
+        }
+        let line = region[..at].rsplit('\n').next()?;
+        let written = line.rsplit(['{', '}', '(', ',']).next()?;
+        let annotation = written.split_once(':')?.1;
+        if annotation.trim().is_empty() || written.contains("//") || written.contains('"') {
+            return None;
+        }
+        let open = region.len() - after.len();
+        let close = open + after.find('}').map_or(1, |close| close + 1);
+        Some(line_start + at..line_start + close)
+    })
 }
 
 /// The offset of a comma that follows a `where` clause's pattern on the same line, when the error
