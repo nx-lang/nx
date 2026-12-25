@@ -246,10 +246,6 @@ and `toGamut`. Left for later:
   `add-visual-value-suggestions` because editing `graphics.nx` shifts library source offsets, so the
   graphics preview fixtures (`crates/nx-graphics-skia/fixtures/revisions/*/manifest.json`) must be
   regenerated with it.
-- Percentage literals for color (Bret, 2026-11-22). NX will get `23%` literals as a general
-  language feature. Once they exist, color creation should accept them where CSS does. Channels,
-  lightness and alpha would take `50%` for 0.5, as in `c.rgb(100%, 50%, 0%)`,
-  `<c.Color.srgb r=100% … />` and `alpha=50%`. Visual and hovers could then show these 0 to 1
-  fields as percentages. The stored value stays 0 to 1, which is why `color.nx` writes the range
-  inline instead of naming it `Percentage`. Note that `Length.percent` in the drawn-UI proposal
-  stores 50 for 50%, so the literal's meaning has to be settled per target type.
+- Percentages for color, done in `add-unit-literals`: every channel, lightness, alpha and chroma takes
+  one, as in `c.rgb(100%, 50%, 0%)` and `alpha=50%`, and hues take `deg` and `turn`. What is left is
+  for Visual and hovers to show 0 to 1 fields as percentages where the source wrote a plain number.

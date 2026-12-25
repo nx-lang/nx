@@ -575,6 +575,31 @@ let root() = <Box />
     );
 }
 
+/// A unit means nothing at another type, so the preview, which can be written over the name, is what
+/// the number stands for, and a case with a number has none.
+#[test]
+fn unit_previews() {
+    let tree = tree(
+        r#"type Duration = float64 units { ms  s=1000 }
+type Length = | auto | px { value: float64 } units { px }
+let slow: Duration = 1.5s
+let quick: Duration = 150.0
+let wide: Length = 12px
+component <Box time: Duration = 0 width: Length = auto /> = { <div /> }
+let root() = <Box />
+"#,
+    );
+    let preview = |name: &str| {
+        let entry = tree.suggestions.iter().find(|entry| entry.name == name);
+        entry
+            .and_then(|entry| entry.preview.clone())
+            .map(|preview| preview.value)
+    };
+    assert_eq!(preview("slow").as_deref(), Some("1500"));
+    assert_eq!(preview("quick").as_deref(), Some("150.0"));
+    assert_eq!(preview("wide"), None);
+}
+
 #[test]
 fn string_boolean_and_case_previews() {
     let tree = tree(

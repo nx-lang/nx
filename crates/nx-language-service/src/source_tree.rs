@@ -39,7 +39,8 @@ use nx_hir::{
     ast::Expr, Doc, ExprId, FunctionForm, Item, LocalDefinitionId, RecordField, RecordKind,
 };
 use nx_program::{VisualizerAttribute, VisualizerChoice};
-use nx_syntax::{parse_str, SyntaxKind, SyntaxNode};
+use nx_syntax::{parse_str, split_suffixed_literal, SyntaxKind, SyntaxNode};
+use nx_types::{Decimal, UnitLiteral, UnitMeaning};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -121,7 +122,7 @@ pub struct SourceNode {
     pub key: String,
     /// The name the construct declares or names: a declaration's, a member's, an attribute's, an
     /// element's tag, a case, a referenced name, an accessed member, a loop binding, an import's
-    /// alias.
+    /// alias, the case a literal's unit selects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// What the construct says as written: a literal, an operator's token, a type's spelling, a
@@ -137,6 +138,14 @@ pub struct SourceNode {
     /// Whether the color in `color` is outside sRGB, so an sRGB screen shows it differently.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub color_outside_srgb: bool,
+    /// The unit a number is written with: `%`, `px`, `s`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    /// How many of the number its type holds one `suffix` is: 1000 for `s` at a type in
+    /// milliseconds, 0.01 for a percentage read as a fraction. At a union it is how many of the
+    /// case's field. Absent when the suffix means nothing at its site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub factor: Option<SourceNumber>,
     /// The text type of a typed body, as `markdown` in `<Note:markdown>`, on the element and on
     /// each run of its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -174,6 +183,8 @@ pub enum SourceRole {
     Emit,
     /// A record's key clause, with a reference to each field it names, keyed `$key`.
     KeyClause,
+    /// The `units` clause of an alias or a union case, with its text, keyed `$units`.
+    Units,
     /// A type written in the source, with the type spelled in NX.
     TypeReference,
     /// An element construction, with the declaration of its kind when it resolves.
@@ -184,7 +195,8 @@ pub enum SourceRole {
     Text,
     /// An `@{…}` inside text.
     Embed,
-    /// A string, number or boolean, with its value as written.
+    /// A string, number or boolean, with its value as written. A number with a unit also has its
+    /// suffix and factor and, at a union, the case the unit selects and the union's declaration.
     Literal,
     /// `{}`.
     Empty,
@@ -295,10 +307,23 @@ pub struct SourceDeclaration {
     /// The interval an alias's or a value's constrained type admits, through aliases too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bounds: Option<SourceBounds>,
+    /// The units an alias's or a value's numeric type declares, through aliases too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<SourceUnit>,
     /// For a parameterless `let` this document declares, the key of the suggestions that fit its
     /// value; present only when the request asked for suggestions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion_key: Option<String>,
+}
+
+/// A unit a numeric type or a union case takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceUnit {
+    /// The suffix: `%` or letters.
+    pub name: String,
+    /// How many of the number the type holds one of the unit is.
+    pub factor: SourceNumber,
 }
 
 /// The interval a constrained numeric type admits. An integer's exclusive ends are given as the
@@ -497,6 +522,9 @@ pub struct SourceProperty {
     /// an optional; absent when the type is not constrained.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bounds: Option<SourceBounds>,
+    /// The units the property's numeric type declares, or its item type's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<SourceUnit>,
     /// The key of the suggestions that fit the property; present only when the request asked for
     /// suggestions and the type has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -515,6 +543,22 @@ pub struct SourceCase {
     /// The case's payload fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<SourceProperty>,
+    /// The units that select the case, each giving a number for its one field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<SourceUnit>,
+}
+
+impl SourceNode {
+    /// The number a numeric literal stands for at its site: 1500 for `1.5s` in milliseconds.
+    fn number(&self) -> Option<f64> {
+        let text = self.value.as_deref()?;
+        let Some(suffix) = &self.suffix else {
+            return text.parse().ok();
+        };
+        let number = text.strip_suffix(suffix.as_str())?;
+        let factor = Decimal::parse(&self.factor?.0.to_string())?;
+        Some(Decimal::parse(number)?.times(&factor).to_f64())
+    }
 }
 
 impl WorkspaceSnapshot {
@@ -617,8 +661,7 @@ impl WorkspaceSnapshot {
                     .find(|node| {
                         node.parent == Some(attribute as u32) && node.role == SourceRole::Literal
                     })
-                    .and_then(|node| node.value.as_ref())
-                    .and_then(|text| text.parse::<f64>().ok());
+                    .and_then(SourceNode::number);
                 if let Some(value) = value {
                     channels[channel] = value;
                     seen[channel] = true;
@@ -739,6 +782,8 @@ impl<'a> TreeBuilder<'a> {
             color: None,
             color_error: None,
             color_outside_srgb: false,
+            suffix: None,
+            factor: None,
             text_type: None,
             ty: None,
             declaration: None,
@@ -1006,6 +1051,11 @@ impl<'a> TreeBuilder<'a> {
                 (_, SyntaxKind::EMIT_DEFINITION) => self.emit_definition(child, owner),
                 (_, SyntaxKind::EMIT_REFERENCE) => self.emit_reference(child, owner),
                 (_, SyntaxKind::KEY_CLAUSE) => self.key_clause(node, child, owner),
+                (_, SyntaxKind::UNITS_CLAUSE) => {
+                    let index = self.push(SourceRole::Units, child.span(), Some(owner), "$units");
+                    self.nodes[index].value = Some(child.text().to_string());
+                    self.nested_trivia(child, index);
+                }
                 (_, SyntaxKind::STATE_GROUP) => {
                     self.declaration_parts(child, owner, SourceRole::StateField)
                 }
@@ -1152,10 +1202,12 @@ impl<'a> TreeBuilder<'a> {
         match node.kind() {
             SyntaxKind::LITERAL
             | SyntaxKind::SIGNED_NUMERIC_LITERAL
+            | SyntaxKind::SUFFIXED_LITERAL
             | SyntaxKind::UNIT_LITERAL
             | SyntaxKind::COLOR_LITERAL => {
                 let index = self.push_expression(SourceRole::Literal, node, parent, segment, flags);
                 self.nodes[index].value = Some(node.text().to_string());
+                self.unit_literal(node, index);
             }
             // A bundle after `env with` is written as a name, `brand.theme`, not an expression.
             SyntaxKind::IDENTIFIER_EXPRESSION | SyntaxKind::QUALIFIED_NAME => {
@@ -1237,6 +1289,25 @@ impl<'a> TreeBuilder<'a> {
                 }
             }
             _ => self.wrapper(node, parent, segment, flags),
+        }
+    }
+
+    /// Gives the literal at `index` its suffix and what the suffix means there.
+    fn unit_literal(&mut self, node: SyntaxNode<'_>, index: usize) {
+        let suffixed = descendant(node, SyntaxKind::SUFFIXED_LITERAL);
+        let Some((_, suffix)) = suffixed.and_then(|literal| split_suffixed_literal(literal.text()))
+        else {
+            return;
+        };
+        self.nodes[index].suffix = Some(suffix.to_string());
+        let Some(literal) = self.unit_at(node.span()) else {
+            return;
+        };
+        self.nodes[index].factor = Some(SourceNumber(literal.factor.to_f64()));
+        self.nodes[index].ty = Some(literal.ty.to_string());
+        if let UnitMeaning::Case { case, .. } = literal.meaning {
+            self.nodes[index].declaration = self.case_declaration(node.span());
+            self.nodes[index].name = Some(case.member.to_string());
         }
     }
 
@@ -1433,7 +1504,11 @@ impl<'a> TreeBuilder<'a> {
                                     .ok()
                                     .map(nx_value::NxValue::String)
                             } else {
-                                text.parse::<f64>().ok().map(nx_value::NxValue::Float)
+                                let number = match self.unit_at(child.span()) {
+                                    Some(literal) => Some(literal.value.to_f64()),
+                                    None => text.parse::<f64>().ok(),
+                                };
+                                number.map(nx_value::NxValue::Float)
                             }
                         })
                         .collect();
@@ -2088,6 +2163,12 @@ impl<'a> TreeBuilder<'a> {
         self.exprs.get(&span).copied()
     }
 
+    /// What the number with a unit written at exactly `span` means at its site.
+    fn unit_at(&self, span: ByteTextRange) -> Option<UnitLiteral> {
+        let analysis = self.analysis.as_ref()?;
+        analysis.unit_literal(self.expr_at(span)?).cloned()
+    }
+
     /// The type of the expression lowered at exactly `span`, as hover reports it there.
     fn type_at(&self, span: ByteTextRange) -> Option<String> {
         let analysis = self.analysis.as_ref()?;
@@ -2203,6 +2284,7 @@ impl<'a> TreeBuilder<'a> {
             value_range: None,
             visualizer: None,
             bounds: None,
+            units: Vec::new(),
             suggestion_key: None,
         });
 
@@ -2275,18 +2357,26 @@ impl<'a> TreeBuilder<'a> {
                                 )
                             })
                             .collect(),
+                        units: source_units(case.units.as_ref()),
                     })
                     .collect();
             }
             Item::TypeAlias(alias) => {
                 entry.ty = Some(type_ref_display(&alias.ty));
                 entry.bounds = type_bounds(&workspace, module, &alias.ty, 0);
+                entry.units = match &alias.units {
+                    Some(units) => source_units(Some(units)),
+                    None => type_units(&workspace, module, &alias.ty),
+                };
             }
             Item::Value(value) => {
                 entry.bounds = value
                     .ty
                     .as_ref()
                     .and_then(|ty| type_bounds(&workspace, module, ty, 0));
+                entry.units = (value.ty.as_ref())
+                    .map(|ty| type_units(&workspace, module, ty))
+                    .unwrap_or_default();
                 entry.ty = match &value.ty {
                     Some(ty) => Some(type_ref_display(ty)),
                     None => workspace
@@ -3153,6 +3243,7 @@ fn property(
         doc: scope.render_doc(module, parts.doc),
         flags,
         bounds: type_bounds(workspace, module, parts.ty, 0),
+        units: type_units(workspace, module, parts.ty),
         suggestion_key: None,
     }
 }
@@ -3177,6 +3268,49 @@ fn type_bounds(
     })
 }
 
+fn source_units(clause: Option<&nx_hir::UnitsClause>) -> Vec<SourceUnit> {
+    clause
+        .into_iter()
+        .flat_map(|clause| &clause.units)
+        .map(|unit| SourceUnit {
+            name: unit.name.to_string(),
+            factor: SourceNumber(unit.factor.parse().unwrap_or(f64::NAN)),
+        })
+        .collect()
+}
+
+/// The units the numeric type `ty`, or a sequence or optional of one, declares, read in `module`
+/// through aliases: the nearest alias that declares some gives them.
+fn type_units(
+    workspace: &WorkspaceDeclarations,
+    module: &str,
+    ty: &nx_hir::ast::TypeRef,
+) -> Vec<SourceUnit> {
+    use nx_hir::ast::TypeRef;
+    let (mut module, mut current) = (module, ty);
+    for _ in 0..16 {
+        while let TypeRef::Seq { inner, .. } | TypeRef::Constrained { base: inner, .. } = current {
+            current = inner;
+        }
+        let TypeRef::Name(name) = current else {
+            break;
+        };
+        let alias = workspace
+            .type_namespaces
+            .get(module)
+            .and_then(|namespace| namespace.get(name.as_str()))
+            .and_then(|origin| Some((origin, item_at(workspace, origin)?)));
+        let Some((origin, Item::TypeAlias(alias))) = alias else {
+            break;
+        };
+        if alias.units.is_some() {
+            return source_units(alias.units.as_ref());
+        }
+        (module, current) = (&origin.0, &alias.ty);
+    }
+    Vec::new()
+}
+
 /// The base and the interval of a constrained `ty`, the item type's for a sequence or an
 /// optional, intersected through every alias it names; `None` when nothing constrains it.
 pub(crate) fn type_interval(
@@ -3187,7 +3321,7 @@ pub(crate) fn type_interval(
 ) -> Option<(nx_types::Primitive, nx_hir::ast::Interval)> {
     let (primitive, interval) = numeric_interval(workspace, module, ty, depth)?;
     match nx_types::Type::constrained(primitive, interval) {
-        nx_types::Type::Constrained { base, interval } => Some((base, interval)),
+        nx_types::Type::Constrained { base, interval, .. } => Some((base, interval)),
         _ => None,
     }
 }
@@ -3206,7 +3340,7 @@ fn numeric_interval(
     }
     match ty {
         TypeRef::Seq { inner, .. } => numeric_interval(workspace, module, inner, depth + 1),
-        TypeRef::Constrained { base, pattern } => {
+        TypeRef::Constrained { base, pattern, .. } => {
             let (primitive, outer) = numeric_interval(workspace, module, base, depth + 1)?;
             let interval = nx_types::pattern_interval_at(primitive, pattern)?.intersect(&outer);
             Some((primitive, interval))

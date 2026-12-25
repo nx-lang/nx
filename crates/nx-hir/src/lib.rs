@@ -31,6 +31,7 @@ pub mod prepared;
 pub mod records;
 pub mod scope;
 pub mod unions;
+mod units;
 pub mod visualizers;
 
 use la_arena::{Arena, Idx};
@@ -55,13 +56,13 @@ pub use prepared::{
 pub use components::{
     apply_constant_folds, apply_constraint_checks, apply_contextual_name_resolutions,
     apply_environment_bindings, apply_join_lifts, apply_join_widenings, apply_literal_conversions,
-    apply_range_constructions, apply_string_conversions, component_declaration_origin,
-    effective_component_contract, effective_component_contract_at,
+    apply_range_constructions, apply_string_conversions, apply_unit_literals,
+    component_declaration_origin, effective_component_contract, effective_component_contract_at,
     effective_component_contract_for_name, erase_type_parameters, is_component_subtype,
     promote_component_handler_bindings, remove_property_entries, resolve_component_definition,
     validate_component_definitions, ComponentAncestor, ComponentResolutionError,
     ConstraintCheckRewrite, ContextualRewrite, EffectiveComponentContract,
-    InvalidComponentBaseReason, StringConversions,
+    InvalidComponentBaseReason, StringConversions, UnitRewrite,
 };
 
 // Re-export database types
@@ -84,6 +85,7 @@ pub use unions::{
     complete_property_unions, resolve_union_definition, validate_union_definitions,
     InvalidUnionBaseReason, UnionValidationError,
 };
+pub use units::{UnitDef, UnitsClause};
 pub use visualizers::{
     resolve_visualizer_target, VisualizerRecord, VisualizerTarget, VisualizerTargetError,
     VISUALIZER_LIBRARY_MODULE, VISUALIZER_LIBRARY_ROOT, VISUALIZER_TARGET_PARAMETER,
@@ -367,6 +369,8 @@ pub struct TypeAlias {
     pub visibility: Visibility,
     /// Target type reference
     pub ty: ast::TypeRef,
+    /// The suffixes a number of this type may be written with. `None` without a `units` clause.
+    pub units: Option<UnitsClause>,
     /// Documentation from `///` doc comments, if any.
     pub doc: Option<Doc>,
     /// Source span
@@ -463,6 +467,8 @@ pub struct UnionCaseDef {
     pub name: Name,
     /// Case-specific payload fields.
     pub fields: Vec<UnionCaseField>,
+    /// The suffixes that write this case as a number. `None` without a `units` clause.
+    pub units: Option<UnitsClause>,
     /// Documentation from `///` doc comments, if any.
     pub doc: Option<Doc>,
     /// Source span

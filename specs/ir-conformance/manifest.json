@@ -36,7 +36,8 @@
         "rows-function",
         "session-audit",
         "session-updates",
-        "two-module"
+        "two-module",
+        "unit-literals"
       ],
       "and": [
         "design-tokens",
@@ -140,7 +141,8 @@
         "question-flow",
         "realized-items",
         "session-audit",
-        "session-updates"
+        "session-updates",
+        "unit-literals"
       ],
       "idiv": [
         "argument-diagnostics",
@@ -202,7 +204,8 @@
         "lean-live-tree-cases",
         "lean-live-tree-cases.v2",
         "parameter-defaults",
-        "ranges"
+        "ranges",
+        "unit-literals"
       ],
       "ne": [
         "expressions",
@@ -253,7 +256,8 @@
         "occurrence-lifting",
         "question-flow",
         "ranges",
-        "templates"
+        "templates",
+        "unit-literals"
       ],
       "int": [
         "agent-library",
@@ -305,6 +309,7 @@
         "templates",
         "trailing-element",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ]
     },
@@ -426,6 +431,7 @@
         "templates",
         "trailing-element",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "provides": [
@@ -481,6 +487,7 @@
         "session-updates",
         "templates",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "typeAlias": [
@@ -496,7 +503,8 @@
         "hot-reload.v2",
         "occurrence-lifting",
         "realized-items",
-        "records"
+        "records",
+        "unit-literals"
       ],
       "union": [
         "agent-library",
@@ -522,7 +530,8 @@
         "lean-live-tree.v2",
         "question-flow",
         "records",
-        "two-module"
+        "two-module",
+        "unit-literals"
       ],
       "value": [
         "agent-library",
@@ -554,7 +563,8 @@
         "parameter-defaults",
         "question-flow",
         "session-audit",
-        "snippet"
+        "snippet",
+        "unit-literals"
       ]
     },
     "intrinsics": {
@@ -735,6 +745,7 @@
         "session-audit",
         "session-updates",
         "templates",
+        "unit-literals",
         "with-expressions"
       ],
       "binary": [
@@ -783,7 +794,8 @@
         "rows-function",
         "session-audit",
         "session-updates",
-        "two-module"
+        "two-module",
+        "unit-literals"
       ],
       "bool": [
         "conditional-function-values",
@@ -813,6 +825,7 @@
         "snippet",
         "templates",
         "trailing-element",
+        "unit-literals",
         "with-expressions"
       ],
       "call": [
@@ -1034,6 +1047,7 @@
         "rows-function",
         "session-audit",
         "session-updates",
+        "unit-literals",
         "with-expressions"
       ],
       "forRange": [
@@ -1075,6 +1089,7 @@
         "rows-function",
         "session-audit",
         "session-updates",
+        "unit-literals",
         "with-expressions"
       ],
       "ifIs": [
@@ -1208,6 +1223,7 @@
         "templates",
         "trailing-element",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "optionalMember": [
@@ -1258,6 +1274,7 @@
         "session-updates",
         "templates",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "reference": [
@@ -1314,6 +1331,7 @@
         "snippet",
         "templates",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "slot": [
@@ -1370,6 +1388,7 @@
         "session-updates",
         "templates",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "standardColor": [
@@ -1485,7 +1504,8 @@
         "lean-live-tree.v2",
         "question-flow",
         "records",
-        "two-module"
+        "two-module",
+        "unit-literals"
       ]
     },
     "types": {
@@ -1501,7 +1521,8 @@
         "design-tokens",
         "design-tokens-theme",
         "geometry-library",
-        "templates"
+        "templates",
+        "unit-literals"
       ],
       "function": [
         "argument-diagnostics",
@@ -1568,6 +1589,7 @@
         "snippet",
         "trailing-element",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "primitive": [
@@ -1627,6 +1649,7 @@
         "templates",
         "trailing-element",
         "two-module",
+        "unit-literals",
         "with-expressions"
       ],
       "seq": [
@@ -1676,6 +1699,7 @@
         "snippet",
         "templates",
         "trailing-element",
+        "unit-literals",
         "with-expressions"
       ]
     },
@@ -1751,6 +1775,7 @@
     "templates",
     "trailing-element",
     "two-module",
+    "unit-literals",
     "with-expressions"
   ]
 }

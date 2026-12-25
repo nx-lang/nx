@@ -2102,19 +2102,19 @@ describe("color editor revisions", () => {
   });
 });
 
+/** Types `entry` in the open field of `element` and presses Enter. */
+function enter(element: NxViewerElement, entry: string): void {
+  const input = field(element)!;
+  input.textContent = entry;
+  input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  press(input, "Enter");
+}
+
+function note(element: NxViewerElement): string | null | undefined {
+  return root(element).querySelector(".edit-problem")?.textContent;
+}
+
 describe("value constraints", () => {
-  /** Types `entry` in the open field of `element` and presses Enter. */
-  function enter(element: NxViewerElement, entry: string): void {
-    const input = field(element)!;
-    input.textContent = entry;
-    input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    press(input, "Enter");
-  }
-
-  function note(element: NxViewerElement): string | null | undefined {
-    return root(element).querySelector(".edit-problem")?.textContent;
-  }
-
   it("edits a constrained number as a number, through an alias and in a let, with its bounds", async () => {
     const { tree, text } = await fixture("constraints");
     const index = indexTree(tree, text);
@@ -2221,5 +2221,199 @@ describe("value constraints", () => {
     choices(element).find((row) => row.dataset["value"] === "50")!.click();
     assert.deepEqual(edits, []);
     assert.equal(note(element), "At most 10");
+  });
+});
+
+describe("numbers with a unit", () => {
+  /** What the open field reads, with the suffix shown beside it. */
+  function reads(element: NxViewerElement): string {
+    const open = field(element)!;
+    const unit = open.nextElementSibling as HTMLElement | null;
+    return `${open.textContent}|${unit?.className === "number-unit" && !unit.hidden ? unit.textContent : ""}`;
+  }
+
+  /** The number edits fired, as their text. */
+  function written(edits: readonly NxEditDetail[]): string[] {
+    return edits.map(({ edit }) => (edit.kind !== "remove" && "value" in edit && edit.value.kind === "number" ? edit.value.text : edit.kind));
+  }
+
+  it("opens on the number with its suffix beside it, and writes the same suffix back", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.opacity.value").click();
+    assert.equal(reads(element), "85|%");
+    assert.equal(field(element)!.getAttribute("aria-label"), "opacity (%)");
+    enter(element, "60");
+    assert.deepEqual(edits, [{ key: "card.value.opacity.value", edit: { kind: "setValue", value: { kind: "number", text: "60%" } } }]);
+    assert.match(rendered(element, "card.value.opacity.value").textContent ?? "", /60%/);
+    rendered(element, "card.value.count.value").click();
+    assert.equal(reads(element), "3|");
+  });
+
+  it("edits a percentage where no type is declared", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "half.value").click();
+    assert.equal(reads(element), "50|%");
+    press(field(element)!, "ArrowUp");
+    assert.equal(field(element)!.textContent, "51");
+    enter(element, "60");
+    assert.equal(written(edits).at(-1), "60%");
+    assert.match(rendered(element, "half.value").textContent ?? "", /60%/);
+  });
+
+  it("changes nothing when the number is left as it was", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.opacity.value").click();
+    press(field(element)!, "Enter");
+    assert.deepEqual(edits, []);
+    assert.match(rendered(element, "card.value.opacity.value").textContent ?? "", /85%/);
+  });
+
+  it("steps a percentage through the constraint's range, in percent", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.opacity.value").click();
+    const open = field(element)!;
+    press(open, "ArrowUp");
+    assert.equal(reads(element), "95|%");
+    press(open, "ArrowUp");
+    assert.equal(reads(element), "100|%");
+    press(open, "Enter");
+    assert.deepEqual(written(edits), ["100%"]);
+  });
+
+  it("notes a range in the written unit", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.opacity.value").click();
+    enter(element, "150");
+    assert.deepEqual(edits, []);
+    assert.equal(note(element), "At most 100%");
+    enter(element, "1.5");
+    assert.deepEqual(written(edits), ["1.5%"], "a number typed alone keeps the suffix");
+  });
+
+  it("divides a step hint by the unit's factor", async () => {
+    const element = show(await fixture("units"));
+    rendered(element, "card.value.delay.value").click();
+    press(field(element)!, "ArrowUp");
+    assert.equal(reads(element), "1.6|s");
+    press(field(element)!, "ArrowDown", { shiftKey: true });
+    assert.equal(reads(element), "0.6|s");
+  });
+
+  it("takes another suffix the type accepts, and no other", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.delay.value").click();
+    const open = field(element)!;
+    enter(element, "20px");
+    assert.deepEqual(edits, []);
+    assert.equal(note(element), "Takes ms or s");
+    open.textContent = "250ms";
+    open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.equal(reads(element), "250ms|", "the entry's own suffix is the one it has");
+    press(open, "ArrowUp");
+    assert.equal(reads(element), "350ms|", "stepped in its own unit");
+    press(open, "Enter");
+    assert.deepEqual(written(edits), ["350ms"]);
+    rendered(element, "card.value.count.value").click();
+    enter(element, "3px");
+    assert.equal(note(element), "Not a number");
+  });
+
+  it("lets a number written plainly take a unit", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "plain.value.delay.value").click();
+    enter(element, "2s");
+    rendered(element, "plain.value.opacity.value").click();
+    enter(element, "0.4");
+    assert.deepEqual(written(edits), ["2s", "0.4"]);
+  });
+
+  it("bounds a number at a union by its case's field, and takes any case's unit", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.width.value").click();
+    assert.equal(reads(element), "50|%");
+    enter(element, "101");
+    assert.equal(note(element), "At most 100%");
+    enter(element, "-1px");
+    assert.equal(note(element), "At least 0px");
+    enter(element, "101px");
+    // Through an alias of the union too.
+    rendered(element, "card.value.height.value").click();
+    press(field(element)!, "ArrowUp");
+    assert.equal(reads(element), "13|px");
+    press(field(element)!, "Enter");
+    assert.deepEqual(written(edits), ["101px", "13px"]);
+  });
+
+  it("edits an item of a list in its unit", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.steps.value[1]").click();
+    assert.equal(reads(element), "2|s");
+    enter(element, "3");
+    assert.deepEqual(edits, [{ key: "card.value.steps.value[1]", edit: { kind: "setValue", value: { kind: "number", text: "3s" } } }]);
+  });
+
+  it("steps a whole number's unit by one, and a float32 between its bounds as written", async () => {
+    const element = show(await fixture("units"));
+    rendered(element, "card.value.hours.value").click();
+    press(field(element)!, "ArrowUp");
+    assert.equal(reads(element), "3|day");
+    press(field(element)!, "Escape");
+    rendered(element, "card.value.fine.value").click();
+    enter(element, "71");
+    assert.equal(note(element), "At most 70%");
+    enter(element, "9");
+    assert.equal(note(element), "At least 10%");
+  });
+
+  it("offers choices in the value's own unit", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "card.value.fade.value").click();
+    press(field(element)!, "ArrowDown", { altKey: true });
+    const rows = choices(element);
+    assert.deepEqual(rows.map((row) => row.dataset["value"]), ["1.5s", "0.25s"]);
+    assert.ok(rows[1]!.classList.contains("current"), "0.25s is the 250 of its row");
+    rows[0]!.click();
+    assert.deepEqual(written(edits), ["1.5s"]);
+  });
+
+  it("opens an unwritten property on its default, unit and all", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    add(element, "card.value", "dim");
+    assert.equal(reads(element), "50|%");
+    press(field(element)!, "ArrowUp");
+    press(field(element)!, "Enter");
+    assert.deepEqual(edits, [
+      { key: "card.value", edit: { kind: "addProperty", name: "dim", value: { kind: "number", text: "60%" } } }
+    ]);
+  });
+
+  it("scrubs in the written unit", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    const caption = lead(element, "card.value.delay");
+    scrub(caption, [4, 7]);
+    assert.equal(written(edits).at(-1), "1.7s");
+  });
+
+  it("keeps an entry and its suffix when the reading is drawn again", async () => {
+    const shown = await fixture("units");
+    const element = show(shown);
+    rendered(element, "card.value.delay.value").click();
+    const open = field(element)!;
+    open.textContent = "2.5";
+    open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    element.tree = structuredClone(shown.tree);
+    assert.equal(reads(element), "2.5|s");
   });
 });

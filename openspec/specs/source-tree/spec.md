@@ -7,9 +7,7 @@ and the declarations the nodes refer to are listed once in a table beside them. 
 facts about the source and nothing about presentation, so a viewer, a change view, an outline, a
 lint rule or a structural editor can each build on it. It is distinct from the parser's syntax
 tree, which stays internal and free to change.
-
 ## Requirements
-
 ### Requirement: The language service answers a source tree for a document
 The language service SHALL answer a `sourceTree` query for a document of a workspace snapshot with
 the document's URI, identity and version, a list of nodes and a list of declarations. The answer
@@ -405,3 +403,14 @@ with the case's `name` and its `description`. A union whose visualizer gives no 
 #### Scenario: Descriptions in case order
 - **WHEN** `type Kind = business | person | team` and its visualizer gives `person` the description `round mark`, then `business` the description `square mark`, and `team` an empty description
 - **THEN** `Kind`'s `visualizer.cases` SHALL be `business` with `square mark`, then `person` with `round mark`
+
+### Requirement: Suffixed literals and units are described
+A suffixed literal's node SHALL carry its text as written, with its suffix and the factor or
+fraction it scales by where its site is numeric. A union site's suffixed literal SHALL remain one
+literal node and SHALL carry the case it selects. An alias, a union case or a property whose type has units SHALL list
+them in the declaration table.
+
+#### Scenario: A duration
+- **WHEN** a document writes `duration=1.5s` at a `Duration` site
+- **THEN** its node SHALL carry the value `1.5s`, the suffix `s` and the factor 1000
+

@@ -3626,9 +3626,11 @@ fn emit_type(
         // code receives the component's values dynamically and has nothing to bind it to, so
         // it is erased to the host's top type.
         Type::Parameter(_) => "unknown".to_string(),
-        Type::ContextualName(_) | Type::Variable(_) | Type::Unknown | Type::Error => {
-            "unknown".to_string()
-        }
+        Type::ContextualName(_)
+        | Type::PendingUnits
+        | Type::Variable(_)
+        | Type::Unknown
+        | Type::Error => "unknown".to_string(),
     }
 }
 
@@ -5301,6 +5303,7 @@ fn collect_type_references(module: &CodegenModule, ty: &Type, output: &mut Vec<C
         | Type::Constrained { .. }
         | Type::Parameter(_)
         | Type::ContextualName(_)
+        | Type::PendingUnits
         | Type::Variable(_)
         | Type::Unknown
         | Type::Error => {}

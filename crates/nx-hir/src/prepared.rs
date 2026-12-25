@@ -101,6 +101,7 @@ pub struct InterfaceField {
 pub struct InterfaceUnionCase {
     pub name: Name,
     pub fields: Vec<InterfaceField>,
+    pub units: Option<crate::UnitsClause>,
     pub doc: Option<Doc>,
     pub span: TextSpan,
 }
@@ -137,6 +138,7 @@ pub enum InterfaceItemKind {
     },
     TypeAlias {
         ty: ast::TypeRef,
+        units: Option<crate::UnitsClause>,
         span: TextSpan,
     },
     Union {
@@ -825,10 +827,11 @@ pub fn binding_specs_for_item(item: &Item) -> Vec<(PreparedNamespace, PreparedIt
 /// Converts imported interface metadata into a type-alias-like view when possible.
 pub fn interface_type_alias(item: &InterfaceItem) -> Option<TypeAlias> {
     match &item.item {
-        InterfaceItemKind::TypeAlias { ty, span } => Some(TypeAlias {
+        InterfaceItemKind::TypeAlias { ty, units, span } => Some(TypeAlias {
             name: Name::new(item.item_name.as_str()),
             visibility: item.visibility,
             ty: ty.clone(),
+            units: units.clone(),
             doc: item.doc.clone(),
             span: *span,
         }),
@@ -949,6 +952,7 @@ pub fn interface_union(item: &InterfaceItem) -> Option<UnionDef> {
                         .iter()
                         .map(UnionCaseField::from_interface_field)
                         .collect(),
+                    units: case.units.clone(),
                     doc: case.doc.clone(),
                     span: case.span,
                 })

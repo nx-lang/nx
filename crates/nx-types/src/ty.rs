@@ -2,6 +2,7 @@
 //!
 //! Defines the core `Type` enum and related types.
 
+use crate::units::Units;
 pub use nx_hir::ast::Occurrence;
 pub use nx_hir::ast::{Interval, IntervalEnd};
 use nx_hir::{same_declaration, Name};
@@ -205,7 +206,10 @@ impl fmt::Display for Primitive {
 /// A type in the NX type system.
 ///
 /// Types are immutable and can be shared via `Arc` for efficiency.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+///
+/// <para>Equality is structural and never sees units: an alias with units is the type it names, so
+/// a constrained type that has only units equals its base.</para>
+#[derive(Debug, Clone)]
 pub enum Type {
     /// Primitive type (int, int32, int64, float32, float64, string, boolean, never)
     Primitive(Primitive),
@@ -290,14 +294,22 @@ pub enum Type {
     /// site that supplies no expected type is a diagnostic rather than a silent success.
     ContextualName(Name),
 
-    /// A numeric primitive narrowed to an interval: its base type plus a check.
+    /// A number with a unit, or a form made of one, awaiting the type of its binding site.
+    ///
+    /// Produced by inference for `Expr::SuffixedLiteral`, whose meaning only the site gives, and
+    /// for every form through which a site's type reaches such a literal: an `if` with one in a
+    /// branch, a list with one among its items. The site resolves it, and a place that supplies no
+    /// type reads a percentage as a fraction and reports any other unit.
+    PendingUnits,
+
+    /// A numeric primitive narrowed to an interval, given units, or both.
     ///
     /// <para>A value of the type is a value of the base, with the same representation and
     /// operations. The type is structural: an alias of one and the same constraint written inline
     /// are equal, and on an integer base the interval's ends are always inclusive, so
-    /// `int where > 0` and `int where >= 1` are one type. [`Type::constrained`] is the one
-    /// constructor and keeps that normalization; it never builds one with an unbounded
-    /// interval.</para>
+    /// `int where > 0` and `int where >= 1` are one type. [`Type::constrained`] and
+    /// [`Type::with_units`] are the constructors and keep that normalization; they build one with
+    /// an unbounded interval only when it has units.</para>
     ///
     /// Example: `float32 where in 0.0..=1.0`, `int where >= 1`
     Constrained {
@@ -305,6 +317,8 @@ pub enum Type {
         base: Primitive,
         /// The values of the base the type admits.
         interval: Interval,
+        /// The suffixes a number of the type may be written with. No part of the type's identity.
+        units: Units,
     },
 
     /// Unknown type (inference failed or error)
@@ -767,20 +781,106 @@ impl Type {
         if interval.is_all() {
             Type::Primitive(base)
         } else {
-            Type::Constrained { base, interval }
+            Type::Constrained {
+                base,
+                interval,
+                units: Units::default(),
+            }
+        }
+    }
+
+    /// The type with its item's units replaced by `units`, or removed when `units` is empty. A
+    /// type that is not numeric has none and is returned as it is.
+    pub fn with_units(&self, units: Units) -> Type {
+        let (base, interval) = match self {
+            Type::Primitive(primitive) if primitive.is_numeric() => (*primitive, Interval::ALL),
+            Type::Constrained { base, interval, .. } => (*base, *interval),
+            Type::Seq { item, occ } => return Type::seq(item.with_units(units), *occ),
+            other => return other.clone(),
+        };
+        if units.is_empty() {
+            Type::constrained(base, interval)
+        } else {
+            Type::Constrained {
+                base,
+                interval,
+                units,
+            }
+        }
+    }
+
+    /// This type without the units that `other`, a type equal to it, does not have in the same
+    /// place.
+    pub(crate) fn with_shared_units(&self, other: &Type) -> Type {
+        match (self, other) {
+            (Type::Constrained { units, .. }, _) if !units.same_as(&other.units()) => {
+                self.with_units(Units::default())
+            }
+            (Type::Seq { item, occ }, Type::Seq { item: other, .. }) => {
+                Type::seq(item.with_shared_units(other), *occ)
+            }
+            (Type::Named(named), Type::Named(other)) if !named.args().is_empty() => {
+                let args = named
+                    .args()
+                    .iter()
+                    .zip(other.args())
+                    .map(|((name, ty), (_, other))| (name.clone(), ty.with_shared_units(other)))
+                    .collect();
+                Type::Named(named.with_args(args))
+            }
+            _ => self.clone(),
+        }
+    }
+
+    /// This type with no units anywhere in it: what everything after checking reads, since units
+    /// only say how a number may be written.
+    pub fn without_units(&self) -> Type {
+        match self {
+            Type::Constrained { .. } => self.with_units(Units::default()),
+            Type::Seq { item, occ } => Type::seq(item.without_units(), *occ),
+            Type::Function { params, ret } => Type::function(
+                params
+                    .iter()
+                    .map(|param| FunctionParam {
+                        ty: param.ty.without_units(),
+                        ..param.clone()
+                    })
+                    .collect::<Vec<_>>(),
+                ret.without_units(),
+            ),
+            Type::AnyFunction { ret } => Type::any_function(ret.without_units()),
+            Type::Named(named) if !named.args().is_empty() => {
+                let args = named
+                    .args()
+                    .iter()
+                    .map(|(name, ty)| (name.clone(), ty.without_units()))
+                    .collect();
+                Type::Named(named.with_args(args))
+            }
+            _ => self.clone(),
+        }
+    }
+
+    /// The units of the item type; empty for a type that declares none.
+    pub fn units(&self) -> Units {
+        match self.item() {
+            Type::Constrained { units, .. } => units.clone(),
+            _ => Units::default(),
         }
     }
 
     /// The base and interval of a constrained item type, or `None` for any other item.
     pub fn constraint(&self) -> Option<(Primitive, Interval)> {
         match self.item() {
-            Type::Constrained { base, interval } => Some((*base, *interval)),
+            Type::Constrained { base, interval, .. } if !interval.is_all() => {
+                Some((*base, *interval))
+            }
             _ => None,
         }
     }
 
-    /// The type with any constraint on its item removed, its occurrence kept: `float32?` for
-    /// `(float32 where in 0.0..=1.0)?`. What an operation on a constrained value computes at.
+    /// The type with any constraint and units on its item removed, its occurrence kept: `float32?`
+    /// for `(float32 where in 0.0..=1.0)?`. What an operation on a constrained value computes at.
     pub fn unconstrained(&self) -> Type {
         match self {
             Type::Constrained { base, .. } => Type::Primitive(*base),
@@ -946,6 +1046,7 @@ impl Type {
     /// Returns true if this is a primitive type.
     pub fn is_primitive(&self) -> bool {
         matches!(self, Type::Primitive(_))
+            || matches!(self, Type::Constrained { interval, .. } if interval.is_all())
     }
 
     /// The parameters and result of a function type, or `None` for any other type.
@@ -1014,11 +1115,21 @@ impl Type {
             (Type::Constrained { base, .. }, Type::Primitive(target)) => {
                 return base.widens_to(*target);
             }
+            // Units alone narrow nothing.
             (
-                Type::Constrained { base, interval },
+                Type::Primitive(base),
+                Type::Constrained {
+                    base: target,
+                    interval,
+                    ..
+                },
+            ) if interval.is_all() => return base.widens_to(*target),
+            (
+                Type::Constrained { base, interval, .. },
                 Type::Constrained {
                     base: target,
                     interval: wanted,
+                    ..
                 },
             ) => return base.widens_to(*target) && interval.is_within(wanted),
             (_, Type::Constrained { .. }) if !matches!(self, Type::Seq { .. }) => return false,
@@ -1059,6 +1170,73 @@ impl Type {
     }
 }
 
+impl PartialEq for Type {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Type::Primitive(a), Type::Primitive(b)) => a == b,
+            (Type::Seq { item: a, occ: x }, Type::Seq { item: b, occ: y }) => x == y && a == b,
+            (Type::Function { params: a, ret: x }, Type::Function { params: b, ret: y }) => {
+                a == b && x == y
+            }
+            (Type::AnyFunction { ret: a }, Type::AnyFunction { ret: b }) => a == b,
+            (Type::Named(a), Type::Named(b)) => a == b,
+            (Type::Union(a), Type::Union(b)) => a == b,
+            (Type::UnionCase(a), Type::UnionCase(b)) => a == b,
+            (Type::Parameter(a), Type::Parameter(b)) => a == b,
+            (Type::Variable(a), Type::Variable(b)) => a == b,
+            (Type::ContextualName(a), Type::ContextualName(b)) => a == b,
+            (
+                Type::Constrained {
+                    base: a,
+                    interval: x,
+                    ..
+                },
+                Type::Constrained {
+                    base: b,
+                    interval: y,
+                    ..
+                },
+            ) => a == b && x == y,
+            (Type::Constrained { base, interval, .. }, Type::Primitive(primitive))
+            | (Type::Primitive(primitive), Type::Constrained { base, interval, .. }) => {
+                interval.is_all() && base == primitive
+            }
+            (Type::PendingUnits, Type::PendingUnits)
+            | (Type::Unknown, Type::Unknown)
+            | (Type::Error, Type::Error) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Type {}
+
+/// Hashes what equality compares: units are skipped, and a constrained type with units alone
+/// hashes as its base.
+impl Hash for Type {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Type::Primitive(primitive) => (0u8, primitive).hash(state),
+            Type::Constrained { base, interval, .. } if interval.is_all() => {
+                (0u8, base).hash(state)
+            }
+            Type::Constrained { base, interval, .. } => (1u8, base, interval).hash(state),
+            Type::Seq { item, occ } => (2u8, item, occ).hash(state),
+            Type::Function { params, ret } => (3u8, params, ret).hash(state),
+            Type::AnyFunction { ret } => (4u8, ret).hash(state),
+            Type::Named(named) => (5u8, named).hash(state),
+            Type::Union(union_ty) => (6u8, union_ty).hash(state),
+            Type::UnionCase(case_ty) => (7u8, case_ty).hash(state),
+            Type::Parameter(param) => (8u8, param).hash(state),
+            Type::Variable(id) => (9u8, id).hash(state),
+            Type::ContextualName(name) => (10u8, name).hash(state),
+            Type::PendingUnits => 11u8.hash(state),
+            Type::Unknown => 12u8.hash(state),
+            Type::Error => 13u8.hash(state),
+        }
+    }
+}
+
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1089,7 +1267,9 @@ impl fmt::Display for Type {
             Type::Parameter(param) => write!(f, "{}", param.name),
             Type::Variable(id) => write!(f, "T{}", id),
             Type::ContextualName(name) => write!(f, "{}", name),
-            Type::Constrained { base, interval } => {
+            Type::PendingUnits => f.write_str("a number with a unit"),
+            Type::Constrained { base, interval, .. } if interval.is_all() => write!(f, "{base}"),
+            Type::Constrained { base, interval, .. } => {
                 let spelling = if *base == Primitive::Float32 {
                     interval.spelling_float32()
                 } else {
@@ -1227,7 +1407,10 @@ fn qualified_postfix_display(inner: &Type, suffix: &str) -> String {
 
 fn write_postfix_type(f: &mut fmt::Formatter<'_>, inner: &Type, suffix: &str) -> fmt::Result {
     match inner {
-        Type::Function { .. } | Type::AnyFunction { .. } | Type::Constrained { .. } => {
+        Type::Function { .. } | Type::AnyFunction { .. } => {
+            write!(f, "({inner}){suffix}")
+        }
+        Type::Constrained { interval, .. } if !interval.is_all() => {
             write!(f, "({inner}){suffix}")
         }
         _ => write!(f, "{inner}{suffix}"),

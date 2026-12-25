@@ -760,6 +760,9 @@ export const styles = `
 }
 /* A number's field never breaks inside the number. */
 .source .field.field-number { white-space: nowrap; overflow-wrap: normal; }
+/* The suffix a number keeps, just past its field, clear of the field's border. */
+.source .number-unit { margin-left: 4px; color: var(--nx-viewer-unit-color, light-dark(#6e6e6e, #9a9a9a)); }
+.source .number-unit[hidden] { display: none; }
 /* Over several lines, a field is one box, as wide as its longest line. */
 .source .field.field-lines { display: inline-block; vertical-align: top; }
 .source .field::selection {

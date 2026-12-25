@@ -24,7 +24,7 @@ pub use source_tree::{
     SourceDeclarationKind, SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePreview,
     SourcePreviewKind, SourcePreviewVisualizer, SourceProperty, SourcePropertyVisualizer,
     SourceRole, SourceSuggestion, SourceSuggestionGroup, SourceSuggestionGroupKind, SourceTree,
-    SourceTreeOptions, SourceTreeVisualizers, SourceVisualizer,
+    SourceTreeOptions, SourceTreeVisualizers, SourceUnit, SourceVisualizer,
 };
 
 use nx_hir::{
@@ -1020,6 +1020,9 @@ impl WorkspaceSnapshot {
             .lowered_module()
             .innermost_expr_at(within, (offset as u32).into())?;
 
+        if let Some(literal) = analysis.unit_literal(id) {
+            return Some(hover::fenced(hover::unit_literal(literal)));
+        }
         let ty = analysis.type_env().get_expr_type(id)?;
         if is_unresolved_type(ty) {
             return None;
@@ -1983,8 +1986,8 @@ fn local_declaration_type<'a>(
     }
 }
 
-/// `` `Ratio` is `float32 where in 0.0..=1.0` ``: the constraint behind a type written as the name
-/// of a constrained alias, read in `module`, so a hover shows what the name admits. A type written
+/// `` `Ratio` is `float32 where in 0.0..=1.0` ``: the constraint and the units behind a type written
+/// as the name of an alias, read in `module`, so a hover shows what the name admits. A type written
 /// with its own `where` clause already shows its constraint and has no note.
 fn alias_constraint_note(
     workspace: &WorkspaceDeclarations,
@@ -1998,7 +2001,6 @@ fn alias_constraint_note(
     let TypeRef::Name(name) = named else {
         return None;
     };
-    let (base, interval) = source_tree::type_interval(workspace, module, named, 0)?;
     let mut current_module = module.to_owned();
     let mut current = named;
     for _ in 0..16 {
@@ -2012,16 +2014,17 @@ fn alias_constraint_note(
         let Some(Item::TypeAlias(alias)) = source_tree::item_at(workspace, origin) else {
             break;
         };
-        if matches!(alias.ty, TypeRef::Constrained { .. }) {
+        if alias.units.is_some() || matches!(alias.ty, TypeRef::Constrained { .. }) {
             return Some(format!(
                 "`{}` is `{}`",
                 name.as_str(),
-                nx_hir::ast::spell_type_ref(&alias.ty)
+                hover::alias_target(alias)
             ));
         }
         current_module = origin.0.clone();
         current = &alias.ty;
     }
+    let (base, interval) = source_tree::type_interval(workspace, module, named, 0)?;
     Some(format!(
         "`{}` is `{}`",
         name.as_str(),
@@ -2357,6 +2360,11 @@ impl ModuleAnalysis {
     /// The inferred type of every expression the checker reached.
     fn type_env(&self) -> &TypeEnvironment {
         &self.artifact().type_env
+    }
+
+    /// What the number with a unit lowered as `id` means at its site.
+    fn unit_literal(&self, id: nx_hir::ExprId) -> Option<&nx_types::UnitLiteral> {
+        self.artifact().unit_literals.get(&id)
     }
 
     fn artifact(&self) -> &ModuleArtifact {
@@ -2697,7 +2705,8 @@ fn is_unresolved_type(ty: &nx_types::Type) -> bool {
         nx_types::Type::Unknown
         | nx_types::Type::Error
         | nx_types::Type::Variable(_)
-        | nx_types::Type::ContextualName(_) => true,
+        | nx_types::Type::ContextualName(_)
+        | nx_types::Type::PendingUnits => true,
         nx_types::Type::Seq { item, .. } => is_unresolved_type(item),
         nx_types::Type::Function { params, ret } => {
             params.iter().any(|param| is_unresolved_type(&param.ty)) || is_unresolved_type(ret)
@@ -3689,6 +3698,51 @@ mod tests {
     /// The completion list is the primitive set, and `void` is no longer in it.
     /// A name directly after `<` hovers at its first character, as a record type's name does at
     /// its own. The `<` ends where the name starts, and used to take the position.
+    #[test]
+    fn hover_shows_what_a_unit_means() {
+        const TYPES: &str = "type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }\n\
+                             type Angle = float64 units { deg  turn=360 }\n\
+                             type Length = | auto | px { value: float64 } units { px  in=96 }\n\
+                             type Fade = { time: Duration  turn: Angle = 0  width: Length = auto }\n";
+        for (source, expected) in [
+            (
+                "let fade = <Fade time=1.5⟨cursor⟩s />",
+                "```nx\n(number) 1500: float64 where finite && >= 0.0\n```",
+            ),
+            (
+                "let fade = <Fade time=0 turn=-0.2⟨cursor⟩5turn />",
+                "```nx\n(number) -90: float64\n```",
+            ),
+            (
+                "let fade = <Fade time=0 width=2⟨cursor⟩in />",
+                "```nx\n<Length.px value=192 />\n```",
+            ),
+            (
+                "let half = 5⟨cursor⟩0%",
+                "```nx\n(number) 0.5: float64\n```",
+            ),
+            (
+                "let d: Dur⟨cursor⟩ation = 0",
+                "type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }",
+            ),
+            (
+                "let l: Len⟨cursor⟩gth = auto",
+                "  | px { value:float64 } units { px  in=96 }",
+            ),
+            (
+                "let fade = <Fade time=0 tu⟨cursor⟩rn=0 />",
+                "`Angle` is `float64 units { deg  turn=360 }`",
+            ),
+        ] {
+            let hover = hover_at(&format!("{TYPES}{source}\n")).expect(source);
+            assert!(
+                hover.contents.contains(expected),
+                "`{source}`: {}",
+                hover.contents
+            );
+        }
+    }
+
     #[test]
     fn hover_answers_on_the_first_character_of_a_name_after_an_angle_bracket() {
         const SOURCE: &str = "external component <Button label:string />\n\

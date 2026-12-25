@@ -7,7 +7,9 @@ use crate::{
         check_function_types, read_type, DeclaringOrigin, FunctionMismatch, FunctionParam,
         NamedType, Occurrence, Primitive, TypeParameterRef, UnionCaseType, UnionType,
     },
-    type_satisfies_expected as generic_type_satisfies_expected, Type, TypeEnvironment,
+    type_satisfies_expected as generic_type_satisfies_expected,
+    units::Units,
+    Type, TypeEnvironment,
 };
 use nx_diagnostics::{Diagnostic, Label, TextSpan};
 use nx_hir::{
@@ -18,13 +20,16 @@ use nx_hir::{
     StringConversions, UnionCaseDef, UnionDef, UpdateIntrinsic,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
+use units::UnitSite;
 
 mod constraints;
 mod keys;
+mod units;
 mod with;
 
 pub use constraints::{pattern_interval_at, ConstraintCheckSite};
 pub use keys::LoopKey;
+pub use units::{UnitLiteral, UnitMeaning};
 pub use with::{WithKind, WithPathStep, WithSite};
 
 /// What kind of value an editor hint edits.
@@ -83,6 +88,8 @@ fn record_lineage(shape: &nx_hir::EffectiveRecordShape) -> Vec<nx_hir::RecordAnc
 /// reached it otherwise.</para>
 struct TypeAliasInfo {
     target: ast::TypeRef,
+    /// The suffixes the alias declares, which replace those of its target.
+    units: Option<nx_hir::UnitsClause>,
     /// Namespace in which the target was written, including its import aliases.
     origin: DeclaringOrigin,
     /// Whether another module wrote the alias. A name its target fails to resolve is that
@@ -179,7 +186,7 @@ struct ResolvedTypeArguments {
 }
 
 /// One resolved contextual name, and everything needed to rewrite it to a reference.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ContextualResolution {
     /// The union that the bare name resolved against, as the declaring module displays it.
     pub type_name: Name,
@@ -469,6 +476,13 @@ pub struct InferenceContext<'a> {
     range_for_expressions: FxHashSet<ExprId>,
     /// The key of every `for` loop that has one, written or taken from its item type.
     loop_keys: FxHashMap<ExprId, LoopKey>,
+    /// What each number with a unit resolved to.
+    unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    /// The numbers with a unit that were reported to mean nothing where they are written.
+    rejected_unit_literals: FxHashSet<ExprId>,
+    /// The matches awaiting their site's type that leave a value unmatched without an `else`, so
+    /// that they also give the empty value.
+    uncovered_matches: FxHashSet<ExprId>,
     /// The `for` loops with an index whose body is being checked, innermost last.
     ///
     /// Read when a type error is reported, to say which name is the item and which the index
@@ -557,6 +571,9 @@ impl<'a> InferenceContext<'a> {
             resolved_type_arguments: FxHashMap::default(),
             range_for_expressions: FxHashSet::default(),
             loop_keys: FxHashMap::default(),
+            unit_literals: FxHashMap::default(),
+            rejected_unit_literals: FxHashSet::default(),
+            uncovered_matches: FxHashSet::default(),
             indexed_loops: Vec::new(),
             narrowings: Vec::new(),
         };
@@ -570,6 +587,7 @@ impl<'a> InferenceContext<'a> {
         ctx.validate_local_record_defaults();
         ctx.validate_local_union_defaults();
         ctx.validate_local_record_keys();
+        ctx.validate_units_clauses();
         ctx
     }
 
@@ -651,9 +669,11 @@ impl<'a> InferenceContext<'a> {
     }
 
     /// Infers `expr` with `narrowings` in force, and removes them afterwards.
+    ///
+    /// <para>The expression is a branch, so a number with a unit in it stays pending.</para>
     fn infer_under_narrowings(&mut self, narrowings: Vec<(Vec<Name>, Type)>, expr: ExprId) -> Type {
         let depth = self.push_narrowings(narrowings);
-        let ty = self.infer_expr(expr);
+        let ty = self.infer_for_site(expr);
         self.pop_narrowings(depth);
         ty
     }
@@ -737,13 +757,27 @@ impl<'a> InferenceContext<'a> {
         narrowings.push((path, narrowed));
     }
 
-    /// Infers the type of an expression.
+    /// Infers the type of an expression written where nothing is expected of its type: a number
+    /// with a unit there is a fraction, for a percentage, or an error.
     pub fn infer_expr(&mut self, expr_id: ExprId) -> Type {
+        match self.infer_for_site(expr_id) {
+            Type::PendingUnits => self.resolve_units(expr_id, &UnitSite::Untyped),
+            ty => ty,
+        }
+    }
+
+    /// Infers the type of an expression whose binding site may supply a type.
+    ///
+    /// <para>The type is [`Type::PendingUnits`] when that type reaches a number with a unit in the
+    /// expression, and the caller then settles it, with [`Self::check_typed_binding_for`] or
+    /// [`Self::settled_at`]. Every other caller wants [`Self::infer_expr`].</para>
+    fn infer_for_site(&mut self, expr_id: ExprId) -> Type {
         let expr = self.module.raw_module().expr(expr_id);
 
         let ty = match expr {
             // Literals have known types
             ast::Expr::Literal(lit) => self.infer_literal(lit),
+            ast::Expr::SuffixedLiteral { .. } => self.infer_suffixed_literal(expr_id),
             // A numeric pattern is typed by the match that holds it, against the scrutinee.
             ast::Expr::NumericPattern { .. } => Type::Error,
             // A check is inserted after analysis; a re-inference reads it as its interval.
@@ -817,7 +851,7 @@ impl<'a> InferenceContext<'a> {
                     let span = self.module.raw_module().expr_span(bundle);
                     self.check_environment_bundle(&actual, span);
                 }
-                self.infer_expr(body)
+                self.infer_for_site(body)
             }
 
             // A bundle: each entry is checked as an override, a record value also taking its
@@ -983,7 +1017,8 @@ impl<'a> InferenceContext<'a> {
                     });
 
                     // Infer argument types
-                    let arg_tys: Vec<_> = args.iter().map(|arg| self.infer_expr(*arg)).collect();
+                    let arg_tys: Vec<_> =
+                        args.iter().map(|arg| self.infer_for_site(*arg)).collect();
 
                     self.infer_call(&func_ty, args, &arg_tys, required, *span)
                 }
@@ -1010,30 +1045,18 @@ impl<'a> InferenceContext<'a> {
                 // A presence test in the condition narrows the tested path in the branch it
                 // proves: `p?` in the `then`, `!p?` in the `else`.
                 let then_narrowings = self.condition_narrowings(*condition, true);
-                let then_ty = self.infer_under_narrowings(then_narrowings, *then_branch);
+                self.infer_under_narrowings(then_narrowings, *then_branch);
 
-                // A missing `else` is an `else { }`. Joining with the empty value is the whole of
-                // the rule: the join takes the least upper bound of the occurrences, so a branch
-                // producing `T` gives `T?` and one producing `T+` gives `T*` -- including a branch
-                // that is itself a conditional with no `else`, which is why nesting needs nothing
-                // of its own. Only branches that exist can be widened.
-                match else_branch {
-                    Some(else_id) => {
-                        let else_narrowings = self.condition_narrowings(*condition, false);
-                        let else_ty = self.infer_under_narrowings(else_narrowings, *else_id);
-                        let joined = self.common_supertype(&then_ty, &else_ty);
-                        let members = [(*then_branch, then_ty), (*else_id, else_ty)];
-                        self.record_join_lifts(&members, &joined);
-                        self.record_join_widenings(&members, &joined);
-                        joined
-                    }
-                    None => {
-                        let joined = self.common_supertype(&then_ty, &Type::empty());
-                        let members = [(*then_branch, then_ty)];
-                        self.record_join_lifts(&members, &joined);
-                        self.record_join_widenings(&members, &joined);
-                        joined
-                    }
+                let mut branches = vec![*then_branch];
+                if let Some(else_id) = else_branch {
+                    let else_narrowings = self.condition_narrowings(*condition, false);
+                    self.infer_under_narrowings(else_narrowings, *else_id);
+                    branches.push(*else_id);
+                }
+                if self.any_pending(&branches) {
+                    Type::PendingUnits
+                } else {
+                    self.type_if(*then_branch, *else_branch)
                 }
             }
 
@@ -1042,7 +1065,7 @@ impl<'a> InferenceContext<'a> {
                 arms,
                 else_branch,
                 span,
-            } => self.infer_match_expr(*scrutinee, arms, *else_branch, *span),
+            } => self.infer_match_expr(expr_id, *scrutinee, arms, *else_branch, *span),
 
             // Braced values
             ast::Expr::Array { elements, span } => {
@@ -1055,29 +1078,16 @@ impl<'a> InferenceContext<'a> {
                     Type::empty()
                 } else if elements.len() == 1 {
                     // A single item is itself: `{x}` is `x`.
-                    self.infer_expr(elements[0])
+                    self.infer_for_site(elements[0])
                 } else {
-                    // Items splice: each contributes its item type and its occurrence, and the
-                    // occurrences add -- two items that may each be present may be two, and the
-                    // collection is at least one when any item is. The join is over item types,
-                    // and so is the widening that follows it: what `{ns 1.5}` has to widen to
-                    // `float64` is the `int` inside `ns`, not `ns` itself. The widening is still
-                    // recorded against the item, because the item is what a widening wraps -- and
-                    // wrapping a sequence widens it element by element.
-                    let contributions: Vec<_> = elements
-                        .iter()
-                        .map(|e| {
-                            self.infer_expr(*e);
-                            self.item_contribution_of(*e)
-                        })
-                        .collect();
-                    let item_types: Vec<_> =
-                        contributions.iter().map(|(ty, _)| ty.clone()).collect();
-                    let item_ty = self.common_sequence_item_type(&item_types, *span);
-                    let occ = Self::summed_occurrence(contributions.iter().map(|(_, occ)| *occ));
-                    let members = elements.iter().copied().zip(item_types).collect::<Vec<_>>();
-                    self.record_join_widenings(&members, &item_ty);
-                    Type::seq(item_ty, occ)
+                    for element in elements {
+                        self.infer_for_site(*element);
+                    }
+                    if self.any_pending(elements) {
+                        Type::PendingUnits
+                    } else {
+                        self.type_array(elements, *span)
+                    }
                 }
             }
 
@@ -1177,30 +1187,13 @@ impl<'a> InferenceContext<'a> {
                 Type::boolean()
             }
 
-            // `x ?? y`: `x` when it holds an item, `y` otherwise. The result admits what `x` admits
-            // with zero removed, joined with what `y` admits.
             ast::Expr::Coalesce { left, right, span } => {
-                let left_ty = self.infer_expr(*left);
-                let right_ty = self.infer_expr(*right);
-                if left_ty.is_error() || right_ty.is_error() {
-                    Type::Error
+                self.infer_for_site(*left);
+                self.infer_for_site(*right);
+                if self.any_pending(&[*left, *right]) {
+                    Type::PendingUnits
                 } else {
-                    if !left_ty.admits_zero() {
-                        self.warn(
-                            "fallback-never-taken",
-                            format!(
-                                "A value of type {} is always present, so the `??` fallback is never taken",
-                                left_ty
-                            ),
-                            *span,
-                        );
-                    }
-                    let present = left_ty.with_occurrence(left_ty.occurrence().without_zero());
-                    let joined = self.common_supertype(&present, &right_ty);
-                    let members = [(*left, present), (*right, right_ty)];
-                    self.record_join_lifts(&members, &joined);
-                    self.record_join_widenings(&members, &joined);
-                    joined
+                    self.type_coalesce(*left, *right, *span)
                 }
             }
 
@@ -1232,7 +1225,7 @@ impl<'a> InferenceContext<'a> {
             ast::Expr::Block { stmts: _, expr, .. } => {
                 // TODO: Process statements
                 if let Some(expr_id) = expr {
-                    self.infer_expr(*expr_id)
+                    self.infer_for_site(*expr_id)
                 } else {
                     // Unreachable from source: lowering builds no `Block`, so a block with no
                     // trailing expression exists only in hand-written HIR. The bottom type is the
@@ -1262,9 +1255,9 @@ impl<'a> InferenceContext<'a> {
                     other => match self.prelude_range_argument(&other) {
                         // A range of an integer type counts; the item is an integer of that type
                         // and the index, as for a sequence, an `int`.
-                        Some(Type::Primitive(primitive)) if primitive.is_integer() => {
+                        Some(bound) if Self::is_integral(&bound) => {
                             self.range_for_expressions.insert(expr_id);
-                            (Type::Primitive(primitive), Occurrence::ZERO_OR_MORE)
+                            (bound, Occurrence::ZERO_OR_MORE)
                         }
                         // Any other range is rejected rather than given a guessed step.
                         Some(_) => {
@@ -1311,13 +1304,7 @@ impl<'a> InferenceContext<'a> {
                         index_uses: Vec::new(),
                     });
                 }
-                // A `for` concatenates what its body yields, so the result's item type is what
-                // one iteration contributes, and its occurrence is the product of the iterated
-                // occurrence and the body's: at least one only when both are, bounded by one only
-                // when both are. Over `int+` a body of `int` yields `int+`, a body that may
-                // yield nothing yields `int*`, and over an optional a body of `string` yields
-                // `string?`.
-                let (body_item, body_occ) = self.item_contribution(*body);
+                self.infer_for_site(*body);
                 // The key is typed with the item and index in scope, after the body, and does
                 // not change the loop's type.
                 let loop_key = match key {
@@ -1333,7 +1320,11 @@ impl<'a> InferenceContext<'a> {
                 }
                 self.env.pop_scope();
 
-                Type::seq(body_item, iterated_occ.product(body_occ))
+                if self.any_pending(&[*body]) {
+                    Type::PendingUnits
+                } else {
+                    self.type_for(iterated_occ, *body)
+                }
             }
 
             // Let expressions (used for match lowering)
@@ -1350,7 +1341,7 @@ impl<'a> InferenceContext<'a> {
                 self.env.bind(name.clone(), value_ty);
 
                 // Infer the body with the binding in scope
-                let body_ty = self.infer_expr(*body);
+                let body_ty = self.infer_for_site(*body);
 
                 // Pop the scope to remove the binding
                 self.env.pop_scope();
@@ -1365,6 +1356,91 @@ impl<'a> InferenceContext<'a> {
         // Record the inferred type
         self.env.set_expr_type(expr_id, ty.clone());
         ty
+    }
+
+    /// The type of an `if` from the types of its branches.
+    fn type_if(&mut self, then_branch: ExprId, else_branch: Option<ExprId>) -> Type {
+        // A missing `else` is an `else { }`. Joining with the empty value is the whole of the
+        // rule: the join takes the least upper bound of the occurrences, so a branch producing `T`
+        // gives `T?` and one producing `T+` gives `T*` -- including a branch that is itself a
+        // conditional with no `else`, which is why nesting needs nothing of its own. Only branches
+        // that exist can be widened.
+        let then_ty = self.recorded_type(then_branch);
+        let mut members = vec![(then_branch, then_ty.clone())];
+        let else_ty = match else_branch {
+            Some(else_branch) => {
+                let else_ty = self.recorded_type(else_branch);
+                members.push((else_branch, else_ty.clone()));
+                else_ty
+            }
+            None => Type::empty(),
+        };
+        let joined = self.common_supertype(&then_ty, &else_ty);
+        self.record_join_lifts(&members, &joined);
+        self.record_join_widenings(&members, &joined);
+        joined
+    }
+
+    /// The type of a braced list from the types of its items.
+    ///
+    /// <para>Items splice: each contributes its item type and its occurrence, and the occurrences
+    /// add -- two items that may each be present may be two, and the collection is at least one
+    /// when any item is. The join is over item types, and so is the widening that follows it: what
+    /// `{ns 1.5}` has to widen to `float64` is the `int` inside `ns`, not `ns` itself. The
+    /// widening is still recorded against the item, because the item is what a widening wraps --
+    /// and wrapping a sequence widens it element by element.</para>
+    fn type_array(&mut self, elements: &[ExprId], span: TextSpan) -> Type {
+        if let [only] = elements {
+            return self.recorded_type(*only);
+        }
+        let contributions: Vec<_> = elements
+            .iter()
+            .map(|element| self.item_contribution_of(*element))
+            .collect();
+        let item_types: Vec<_> = contributions.iter().map(|(ty, _)| ty.clone()).collect();
+        let item_ty = self.common_sequence_item_type(&item_types, span);
+        let occ = Self::summed_occurrence(contributions.iter().map(|(_, occ)| *occ));
+        let members = elements.iter().copied().zip(item_types).collect::<Vec<_>>();
+        self.record_join_widenings(&members, &item_ty);
+        Type::seq(item_ty, occ)
+    }
+
+    /// The type of `x ?? y`, which is `x` when it holds an item and `y` otherwise: what `x` admits
+    /// with zero removed, joined with what `y` admits.
+    fn type_coalesce(&mut self, left: ExprId, right: ExprId, span: TextSpan) -> Type {
+        let left_ty = self.recorded_type(left);
+        let right_ty = self.recorded_type(right);
+        if left_ty.is_error() || right_ty.is_error() {
+            return Type::Error;
+        }
+        if !left_ty.admits_zero() {
+            self.warn(
+                "fallback-never-taken",
+                format!(
+                    "A value of type {} is always present, so the `??` fallback is never taken",
+                    left_ty
+                ),
+                span,
+            );
+        }
+        let present = left_ty.with_occurrence(left_ty.occurrence().without_zero());
+        let joined = self.common_supertype(&present, &right_ty);
+        let members = [(left, present), (right, right_ty)];
+        self.record_join_lifts(&members, &joined);
+        self.record_join_widenings(&members, &joined);
+        joined
+    }
+
+    /// The type of a `for` from its body's.
+    ///
+    /// <para>A `for` concatenates what its body yields, so the result's item type is what one
+    /// iteration contributes, and its occurrence is the product of the iterated occurrence and the
+    /// body's: at least one only when both are, bounded by one only when both are. Over `int+` a
+    /// body of `int` yields `int+`, a body that may yield nothing yields `int*`, and over an
+    /// optional a body of `string` yields `string?`.</para>
+    fn type_for(&self, iterated: Occurrence, body: ExprId) -> Type {
+        let (item, occ) = self.item_contribution_of(body);
+        Type::seq(item, iterated.product(occ))
     }
 
     /// Infers all types within a function, binding parameters while visiting the body.
@@ -1382,7 +1458,7 @@ impl<'a> InferenceContext<'a> {
             // A default is checked before its own parameter is bound, so it sees the parameters
             // declared before it and nothing later.
             if let Some(default) = param.default {
-                let actual = self.infer_expr(default);
+                let actual = self.infer_for_site(default);
                 self.check_typed_binding_for(
                     Some(default),
                     &actual,
@@ -1423,7 +1499,10 @@ impl<'a> InferenceContext<'a> {
             });
         }
 
-        let body_ty = self.infer_expr(func.body);
+        let body_ty = match func.return_type {
+            Some(_) => self.infer_for_site(func.body),
+            None => self.infer_expr(func.body),
+        };
         self.env.pop_scope();
 
         let return_ty = if let Some(ty) = func.return_type.as_ref() {
@@ -2124,12 +2203,15 @@ impl<'a> InferenceContext<'a> {
 
     /// A number literal written as a hint, signed or not.
     fn hint_number(&self, expr: ExprId) -> Option<f64> {
-        match self.module.raw_module().expr(expr) {
-            ast::Expr::Literal(ast::Literal::Int(value)) => Some(*value as f64),
-            ast::Expr::Literal(ast::Literal::Int32(value)) => Some(f64::from(*value)),
-            ast::Expr::Literal(ast::Literal::Float(value) | ast::Literal::Float32(value)) => {
-                Some(value.0)
+        match self.numeric_literal(expr) {
+            Some(ast::Literal::Int(value)) => return Some(value as f64),
+            Some(ast::Literal::Int32(value)) => return Some(f64::from(value)),
+            Some(ast::Literal::Float(value) | ast::Literal::Float32(value)) => {
+                return Some(value.0)
             }
+            _ => {}
+        }
+        match self.module.raw_module().expr(expr) {
             ast::Expr::UnaryOp {
                 op: ast::UnOp::Neg,
                 expr,
@@ -2495,7 +2577,7 @@ impl<'a> InferenceContext<'a> {
             return;
         };
 
-        let actual = self.infer_expr(default);
+        let actual = self.infer_for_site(default);
         self.check_typed_binding_for(
             Some(default),
             &actual,
@@ -2521,6 +2603,7 @@ impl<'a> InferenceContext<'a> {
 
     fn infer_match_expr(
         &mut self,
+        expr_id: ExprId,
         scrutinee: ExprId,
         arms: &[ast::MatchArm],
         else_branch: Option<ExprId>,
@@ -2536,8 +2619,7 @@ impl<'a> InferenceContext<'a> {
 
         let mut covered_cases = FxHashSet::default();
         let mut covered_empty = false;
-        let mut result_tys = Vec::new();
-        let mut result_members = Vec::new();
+        let mut bodies = Vec::new();
 
         for arm in arms {
             // The arms after a `{}` arm can only be reached by a value that holds an item, so a
@@ -2587,10 +2669,8 @@ impl<'a> InferenceContext<'a> {
                     narrowings.push((path.clone(), pattern_ty.clone()));
                 }
             }
-            let body_ty = self.infer_under_narrowings(narrowings, arm.body);
-
-            result_members.push((arm.body, body_ty.clone()));
-            result_tys.push(body_ty);
+            self.infer_under_narrowings(narrowings, arm.body);
+            bodies.push(arm.body);
         }
 
         let is_exhaustive = union_ty.as_ref().is_some_and(|union_ty| {
@@ -2610,9 +2690,8 @@ impl<'a> InferenceContext<'a> {
                 &scrutinee_ty,
                 covered_empty,
             );
-            let else_ty = self.infer_under_narrowings(narrowings, else_id);
-            result_members.push((else_id, else_ty.clone()));
-            result_tys.push(else_ty);
+            self.infer_under_narrowings(narrowings, else_id);
+            bodies.push(else_id);
         } else if let Some(union_ty) = union_ty.as_ref() {
             if !is_exhaustive {
                 let mut missing = union_ty
@@ -2640,14 +2719,31 @@ impl<'a> InferenceContext<'a> {
             uncovered = true;
         }
 
+        if self.any_pending(&bodies) {
+            if uncovered {
+                self.uncovered_matches.insert(expr_id);
+            }
+            return Type::PendingUnits;
+        }
+        self.type_match(&bodies, uncovered)
+    }
+
+    /// The type of a match from the types of its arms' bodies, the `else` arm's last. `uncovered`
+    /// is whether no arm covers some path.
+    fn type_match(&mut self, bodies: &[ExprId], uncovered: bool) -> Type {
+        let members: Vec<_> = bodies
+            .iter()
+            .map(|body| (*body, self.recorded_type(*body)))
+            .collect();
+        let mut result_tys: Vec<_> = members.iter().map(|(_, ty)| ty.clone()).collect();
         // A path no arm covers is this match's missing `else`, and is read as an `else { }` --
         // the same rule an `if` without one follows, joined over arms rather than over a branch.
         if uncovered && !result_tys.is_empty() {
             result_tys.push(Type::empty());
         }
         let joined = self.common_result_type(&result_tys);
-        self.record_join_lifts(&result_members, &joined);
-        self.record_join_widenings(&result_members, &joined);
+        self.record_join_lifts(&members, &joined);
+        self.record_join_widenings(&members, &joined);
         joined
     }
 
@@ -2871,8 +2967,10 @@ impl<'a> InferenceContext<'a> {
             return;
         }
 
-        if !self.type_satisfies_expected(scrutinee_ty, pattern_ty)
-            && !self.type_satisfies_expected(pattern_ty, scrutinee_ty)
+        // A constraint limits which patterns match, not which can be compared.
+        let compared = scrutinee_ty.unconstrained();
+        if !self.type_satisfies_expected(&compared, pattern_ty)
+            && !self.type_satisfies_expected(pattern_ty, &compared)
         {
             self.error(
                 "type-mismatch",
@@ -2953,7 +3051,7 @@ impl<'a> InferenceContext<'a> {
         current
     }
 
-    /// Infers the result type of a binary operation, typing its operands first.
+    /// The type of a binary operation from the types of its operands.
     ///
     /// <para>Two numeric operands are typed at the narrowest type both widen to, for arithmetic
     /// and comparison alike; a pair with no such type is rejected naming both. A literal operand
@@ -2971,8 +3069,8 @@ impl<'a> InferenceContext<'a> {
     /// numeric type here; a site that expects a `<Range T=X/>` binds the operands to `X` instead,
     /// which the literal conversion of a binding site does.</para>
     fn infer_range(&mut self, start: ExprId, end: ExprId, inclusive: bool, span: TextSpan) -> Type {
-        let origin = match self.prelude_range_name() {
-            PreludeRangeName::Prelude(origin) => origin,
+        match self.prelude_range_name() {
+            PreludeRangeName::Prelude(_) => {}
             PreludeRangeName::Hidden { by } => {
                 self.report_range_hidden(&by, span);
                 // The operands are still typed, so a fault inside one is reported too.
@@ -2994,10 +3092,23 @@ impl<'a> InferenceContext<'a> {
                 self.infer_expr(end);
                 return Type::Error;
             }
-        };
+        }
 
-        let start_ty = self.infer_expr(start).unconstrained();
-        let end_ty = self.infer_expr(end).unconstrained();
+        self.infer_for_site(start);
+        self.infer_for_site(end);
+        if self.any_pending(&[start, end]) {
+            return Type::PendingUnits;
+        }
+        self.type_range(start, end, inclusive, span)
+    }
+
+    /// The type of a range from the types of its bounds.
+    fn type_range(&mut self, start: ExprId, end: ExprId, inclusive: bool, span: TextSpan) -> Type {
+        let PreludeRangeName::Prelude(origin) = self.prelude_range_name() else {
+            return Type::Error;
+        };
+        let start_ty = self.recorded_type(start).unconstrained();
+        let end_ty = self.recorded_type(end).unconstrained();
         if start_ty.is_error() || end_ty.is_error() {
             return Type::Error;
         }
@@ -3168,20 +3279,20 @@ impl<'a> InferenceContext<'a> {
             .map(|(_, argument)| argument.clone())
     }
 
-    fn infer_binop(
+    fn type_binop(
         &mut self,
         expr_id: ExprId,
         op: ast::BinOp,
-        lhs: ExprId,
-        rhs: ExprId,
+        (lhs, lhs_ty): (ExprId, Type),
+        (rhs, rhs_ty): (ExprId, Type),
         span: nx_diagnostics::TextSpan,
     ) -> Type {
         use ast::BinOp::*;
 
         // An operator computes at its operands' base types: a constrained value is a value of its
         // base, and the result carries no constraint.
-        let mut lhs_ty = self.infer_expr(lhs).unconstrained();
-        let mut rhs_ty = self.infer_expr(rhs).unconstrained();
+        let mut lhs_ty = lhs_ty.unconstrained();
+        let mut rhs_ty = rhs_ty.unconstrained();
 
         // Skip error checking if either operand is error
         if lhs_ty.is_error() || rhs_ty.is_error() {
@@ -3440,7 +3551,7 @@ impl<'a> InferenceContext<'a> {
 
     /// The HIR name of `ty` when it is a primitive with a canonical text form.
     fn stringifiable_primitive(ty: &Type) -> Option<ast::PrimitiveType> {
-        match ty {
+        match ty.unconstrained() {
             Type::Primitive(primitive) if primitive.is_stringifiable() => primitive.hir_type(),
             _ => None,
         }
@@ -3833,24 +3944,36 @@ impl<'a> InferenceContext<'a> {
     ) -> Option<Type> {
         let entry = self.union_entry_for(union_name, union_origin)?;
         let base_name = entry.def.base.clone()?;
-        let base_origin = entry
+        let declaring_module = entry
             .origin
             .as_ref()
-            .and_then(|origin| self.record_origin_in(origin.module_identity(), &base_name));
+            .map(|origin| origin.module_identity().to_string());
+        let fields = self.union_base_fields(declaring_module.as_deref(), &base_name);
 
-        let shape = match base_origin.as_ref() {
-            Some(origin) => nx_hir::effective_record_shape_at(self.module, origin),
-            None => effective_record_shape_for_name(self.module, &base_name),
-        }
-        .ok()
-        .flatten()?;
-
-        let field = shape.fields.iter().find(|field| field.name == *member)?;
+        let field = fields.iter().find(|field| field.name == *member)?;
         let field_module = field.module_identity.clone();
         let field_ty = field.ty.clone();
         let optional = field.optional;
         let declared = self.type_from_type_ref_in_quietly(Some(&field_module), &field_ty);
         Some(read_type(&declared, optional))
+    }
+
+    /// The fields a union's cases inherit from `base`, the abstract record that the module
+    /// `declaring_module` named as the union's base.
+    fn union_base_fields(
+        &self,
+        declaring_module: Option<&str>,
+        base: &Name,
+    ) -> Vec<nx_hir::EffectiveField> {
+        let origin = declaring_module.and_then(|module| self.record_origin_in(module, base));
+        match origin.as_ref() {
+            Some(origin) => nx_hir::effective_record_shape_at(self.module, origin),
+            None => effective_record_shape_for_name(self.module, base),
+        }
+        .ok()
+        .flatten()
+        .map(|shape| shape.fields)
+        .unwrap_or_default()
     }
 
     fn union_has_case_field(
@@ -3966,7 +4089,7 @@ impl<'a> InferenceContext<'a> {
                                 optional,
                             )
                         });
-                        let actual = self.infer_expr(property.value);
+                        let actual = self.infer_for_site(property.value);
                         // A field typed by a parameter the construction left unbound is skipped:
                         // the missing argument is the one real problem and is already reported.
                         if expected.find_parameter(&is_unspecified).is_some() {
@@ -4085,7 +4208,7 @@ impl<'a> InferenceContext<'a> {
             self.report_function_reference_call(Some(&element.tag), &ty, span);
             // Nothing states what the arguments bind to, so they are inferred on their own terms,
             // as they are for a tag that resolves to nothing.
-            self.property_paths_for_entries(element.property_entries());
+            self.infer_unbound_properties(element);
             for content in &element.content {
                 self.infer_expr(*content);
             }
@@ -4263,7 +4386,7 @@ impl<'a> InferenceContext<'a> {
         // checking bindings. Infer these on their own terms so that the absent tag is the only
         // thing left unchecked, and so that the recorded types reach callers reading the type
         // environment.
-        let property_paths = self.property_paths_for_entries(element.property_entries());
+        let property_paths = self.infer_unbound_properties(element);
         // Supplying one property twice is a defect in the element, not in its contract, so it is
         // reported here as it is on every resolved path: the absent tag is the only thing left
         // unchecked.
@@ -5401,24 +5524,16 @@ impl<'a> InferenceContext<'a> {
         let mut properties = FxHashMap::<Name, ElementPropertySpec>::default();
 
         if let Some(base_name) = union_def.base.as_ref() {
-            let base_origin = declaring_module
-                .and_then(|module_identity| self.record_origin_in(module_identity, base_name));
-            let shape = match base_origin.as_ref() {
-                Some(origin) => nx_hir::effective_record_shape_at(self.module, origin),
-                None => effective_record_shape_for_name(self.module, base_name),
-            };
-            if let Ok(Some(shape)) = shape {
-                for field in shape.fields {
-                    let ty =
-                        self.type_from_type_ref_in_quietly(Some(&field.module_identity), &field.ty);
-                    if field.is_content {
-                        content_property = Some(field.name.clone());
-                    }
-                    properties.insert(
-                        field.name,
-                        ElementPropertySpec::new(read_type(&ty, field.optional), field.is_required),
-                    );
+            for field in self.union_base_fields(declaring_module, base_name) {
+                let ty =
+                    self.type_from_type_ref_in_quietly(Some(&field.module_identity), &field.ty);
+                if field.is_content {
+                    content_property = Some(field.name.clone());
                 }
+                properties.insert(
+                    field.name,
+                    ElementPropertySpec::new(read_type(&ty, field.optional), field.is_required),
+                );
             }
         }
 
@@ -5582,7 +5697,7 @@ impl<'a> InferenceContext<'a> {
                 let ty =
                     self.type_from_type_ref_in_quietly(Some(origin.module_identity()), &target);
                 self.foreign_alias_stack.remove(&origin);
-                Some(ty)
+                Some(Self::with_declared_units(ty, alias.units.as_ref()))
             }
             _ => None,
         }
@@ -5707,9 +5822,18 @@ impl<'a> InferenceContext<'a> {
             ast::TypeRef::AnyFunction { return_type } => Type::any_function(
                 self.type_from_type_ref_walk(declaring_module, return_type, seen, scoped),
             ),
-            ast::TypeRef::Constrained { base, pattern } => {
+            ast::TypeRef::Constrained {
+                base,
+                pattern,
+                units,
+            } => {
                 let base_ty = self.type_from_type_ref_walk(declaring_module, base, seen, scoped);
-                self.constrained_type(base, base_ty, pattern)
+                let ty = self.constrained_type(base, base_ty, pattern);
+                if units.is_empty() {
+                    ty
+                } else {
+                    ty.with_units(Units::from_defs(units))
+                }
             }
         }
     }
@@ -6326,6 +6450,15 @@ impl<'a> InferenceContext<'a> {
         );
     }
 
+    /// Infers the properties of an element that declares no types for them.
+    fn infer_unbound_properties(&mut self, element: &nx_hir::Element) -> Vec<PropertyPath> {
+        let paths = self.property_paths_for_entries(element.property_entries());
+        for property in paths.iter().flat_map(|path| &path.properties) {
+            self.resolve_units(property.value, &UnitSite::Untyped);
+        }
+        paths
+    }
+
     fn property_paths_for_entries(&mut self, entries: &[PropertyEntry]) -> Vec<PropertyPath> {
         let mut paths = vec![PropertyPath {
             properties: Vec::new(),
@@ -6352,7 +6485,7 @@ impl<'a> InferenceContext<'a> {
             PropertyEntry::Value(property) => vec![PropertyPath {
                 properties: vec![PropertyPathBinding {
                     key: property.key.clone(),
-                    ty: self.infer_expr(property.value),
+                    ty: self.infer_for_site(property.value),
                     span: property.span,
                     value: property.value,
                 }],
@@ -6655,15 +6788,11 @@ impl<'a> InferenceContext<'a> {
         }
     }
 
-    /// The type of several content expressions collected into one sequence: the join of their
-    /// item types under the sum of their occurrences.
-    fn normalized_sequence_type(&mut self, exprs: &[ExprId], span: TextSpan) -> Type {
+    /// The type of several content expressions, already inferred, collected into one sequence: the
+    /// join of their item types under the sum of their occurrences.
+    fn normalized_sequence_type(&self, exprs: &[ExprId], span: TextSpan) -> Type {
         if exprs.is_empty() {
             return Type::empty();
-        }
-
-        if exprs.len() == 1 {
-            return self.infer_expr(exprs[0]);
         }
 
         // Content is spliced, so what an item contributes is its item type and its occurrence.
@@ -6671,7 +6800,7 @@ impl<'a> InferenceContext<'a> {
         // and `?`, which adds nothing to the sum.
         let contributions: Vec<_> = exprs
             .iter()
-            .map(|expr_id| self.item_contribution(*expr_id))
+            .map(|expr_id| self.item_contribution_of(*expr_id))
             .collect();
         let item_types: Vec<_> = contributions.iter().map(|(ty, _)| ty.clone()).collect();
         let occ = Self::summed_occurrence(contributions.iter().map(|(_, occ)| *occ));
@@ -6687,17 +6816,11 @@ impl<'a> InferenceContext<'a> {
         occurrences.fold(first, Occurrence::sum)
     }
 
-    /// What an item contributes to the sequence it sits in, typing the item first.
+    /// What an item whose type has already been inferred contributes to the sequence it sits in.
     ///
     /// <para>Every item contributes its item type and its occurrence: a sequence-typed item its
     /// items, an optional one zero or one, anything else exactly one. An `object` item contributes
     /// `object`: it may hold a sequence, but it is one item to the type system.</para>
-    fn item_contribution(&mut self, expr_id: ExprId) -> (Type, Occurrence) {
-        self.infer_expr(expr_id);
-        self.item_contribution_of(expr_id)
-    }
-
-    /// The contribution of an item whose type has already been inferred.
     fn item_contribution_of(&self, expr_id: ExprId) -> (Type, Occurrence) {
         let ty = self
             .env
@@ -6971,7 +7094,8 @@ impl<'a> InferenceContext<'a> {
         context: String,
     ) -> bool {
         if content.len() == 1 {
-            let actual = self.infer_expr(content[0]);
+            let actual = self.infer_for_site(content[0]);
+            let actual = self.settled_at(content[0], actual, expected);
             // A lone braced number or boolean at a `string` property is a join of one piece, and so
             // is a lone text run, whose layout the join removes.
             let lone_text_run = self.module.raw_module().element(element_id).text_runs == [0];
@@ -6999,6 +7123,10 @@ impl<'a> InferenceContext<'a> {
             return self.check_string_content_join(element_id, content, span, &context);
         }
 
+        for item in content {
+            let ty = self.infer_for_site(*item);
+            self.settled_at(*item, ty, expected);
+        }
         let actual = self.normalized_sequence_type(content, span);
 
         if expected.admits_many() {
@@ -7046,7 +7174,8 @@ impl<'a> InferenceContext<'a> {
     ) -> bool {
         let mut accepted = true;
         for piece in content {
-            let ty = self.infer_expr(*piece);
+            let ty = self.infer_for_site(*piece);
+            let ty = self.settled_at(*piece, ty, &Type::string());
             accepted &= self.check_string_content_piece(*piece, &ty, span, context);
         }
         if accepted {
@@ -7119,6 +7248,11 @@ impl<'a> InferenceContext<'a> {
         context: String,
         site: &str,
     ) -> bool {
+        // Numbers with units get their values here, and the binding is then checked as if those
+        // had been written.
+        let settled = expr.map(|expr| self.settled_at(expr, actual.clone(), expected));
+        let actual = settled.as_ref().unwrap_or(actual);
+
         // A pending contextual name resolves here, where the expected type is finally known.
         if let Type::ContextualName(name) = actual {
             let name = name.clone();
@@ -7235,7 +7369,8 @@ impl<'a> InferenceContext<'a> {
             if let Err(reason) = self.function_satisfies_expected(actual, expected.item()) {
                 hint = format!("{hint}; {reason}");
             }
-            let lossy = match (actual, expected.item()) {
+            let without_units = |ty: &Type| ty.with_units(Units::default());
+            let lossy = match (&without_units(actual), &without_units(expected.item())) {
                 (Type::Primitive(found), Type::Primitive(wanted))
                     if found.is_numeric() && wanted.is_numeric() =>
                 {
@@ -7284,10 +7419,10 @@ impl<'a> InferenceContext<'a> {
         span: TextSpan,
         context: &str,
     ) -> Option<bool> {
+        if let Some(literal) = self.numeric_literal(expr) {
+            return self.convert_numeric_literal(expr, &literal, expected, span, context);
+        }
         match self.module.raw_module().expr(expr).clone() {
-            ast::Expr::Literal(literal) => {
-                self.convert_numeric_literal(expr, &literal, expected, span, context)
-            }
             ast::Expr::BinaryOp { .. } | ast::Expr::UnaryOp { .. } => {
                 // Nothing to fold unless the site would give the value another type: an `int`
                 // expression at an `int` or `int64` site, or a `float64` one anywhere but a
@@ -7443,6 +7578,7 @@ impl<'a> InferenceContext<'a> {
                 if numeric_literal_target(expected)? != Primitive::Float32 {
                     return None;
                 }
+                self.narrow_unit_literal(expr);
                 self.env.set_expr_type(expr, Type::float32());
                 self.converted_literals.insert(expr, Primitive::Float32);
                 Some(true)
@@ -7460,10 +7596,10 @@ impl<'a> InferenceContext<'a> {
     fn fold_constant(&self, expr: ExprId) -> Option<Result<ast::Literal, ConstantProblem>> {
         use ast::{BinOp, Literal};
 
+        if let Some(literal @ (Literal::Int(_) | Literal::Float(_))) = self.numeric_literal(expr) {
+            return Some(Ok(literal));
+        }
         match self.module.raw_module().expr(expr) {
-            ast::Expr::Literal(literal @ (Literal::Int(_) | Literal::Float(_))) => {
-                Some(Ok(literal.clone()))
-            }
             ast::Expr::UnaryOp {
                 op: ast::UnOp::Neg,
                 expr: operand,
@@ -7905,7 +8041,7 @@ impl<'a> InferenceContext<'a> {
     /// Checks one override, or with `in_bundle` one `env.Update` entry, which may also give a
     /// record-typed value or field that record's update record to patch it with.
     fn check_environment_entry(&mut self, provided: &nx_hir::ast::EnvOverride, in_bundle: bool) {
-        let actual = self.infer_expr(provided.value);
+        let actual = self.infer_for_site(provided.value);
         let Some((binding, ty)) = self.resolve_environment_value(&provided.name, provided.span)
         else {
             return;
@@ -8010,6 +8146,11 @@ impl<'a> InferenceContext<'a> {
         &self.resolved_type_arguments
     }
 
+    /// Returns what each number with a unit resolved to.
+    pub fn unit_literals(&self) -> &FxHashMap<ExprId, UnitLiteral> {
+        &self.unit_literals
+    }
+
     /// Returns the numeric literals that took a numeric type from their site, and the type each
     /// took.
     pub fn converted_literals(&self) -> &FxHashMap<ExprId, Primitive> {
@@ -8082,6 +8223,7 @@ impl<'a> InferenceContext<'a> {
                         binding.visible_name.clone(),
                         TypeAliasInfo {
                             target: alias.ty.clone(),
+                            units: alias.units.clone(),
                             origin: origin.clone(),
                             // A workspace peer's alias arrives raw, just as a local one does.
                             foreign: origin.module_identity() != self.module.module_identity(),
@@ -8094,6 +8236,7 @@ impl<'a> InferenceContext<'a> {
                             binding.visible_name.clone(),
                             TypeAliasInfo {
                                 target: alias.ty,
+                                units: alias.units,
                                 origin: origin.clone(),
                                 foreign: true,
                             },
@@ -8241,7 +8384,7 @@ impl<'a> InferenceContext<'a> {
                 for prop in &record_def.properties {
                     let expected = self.property_slot_type(prop.span, &prop.name, &prop.ty);
                     if let Some(default_expr) = prop.default {
-                        let actual = self.infer_expr(default_expr);
+                        let actual = self.infer_for_site(default_expr);
                         self.check_typed_binding_for(
                             Some(default_expr),
                             &actual,
@@ -8299,6 +8442,7 @@ impl<'a> InferenceContext<'a> {
                 // use of the alias reads. Resolving the target here and again at the first use
                 // would report whatever is wrong with it twice, once at each span.
                 let ty = self.resolve_local_alias_target(&alias.name, alias.span, &alias.ty);
+                let ty = Self::with_declared_units(ty, alias.units.as_ref());
                 self.resolved_type_aliases.insert(alias.name.clone(), ty);
             }
         }
@@ -8374,7 +8518,7 @@ impl<'a> InferenceContext<'a> {
                         // where it was written.
                         let expected = self.property_slot_type(field.span, &field.name, &field.ty);
                         if let Some(default_expr) = field.default {
-                            let actual = self.infer_expr(default_expr);
+                            let actual = self.infer_for_site(default_expr);
                             self.check_typed_binding_for(
                                 Some(default_expr),
                                 &actual,
@@ -8492,12 +8636,29 @@ impl<'a> InferenceContext<'a> {
             .bindings(PreparedNamespace::Value)
             .cloned()
             .collect::<Vec<_>>();
-        // A local value's initializer may read a value declared before it, so local values are
-        // inferred in declaration order; everything reached from elsewhere carries its own type.
+        // A local value's initializer may read an imported value or a value declared before it. So
+        // everything reached from elsewhere, which carries its own type, is bound first, and local
+        // values are inferred in declaration order.
         bindings.sort_by_key(|binding| match &binding.target {
-            nx_hir::PreparedBindingTarget::Local { definition_id } => (0, definition_id.index()),
-            _ => (1, 0),
+            nx_hir::PreparedBindingTarget::Local { definition_id } => (1, definition_id.index()),
+            _ => (0, 0),
         });
+
+        // An initializer may also read a value declared after it, whose annotation gives its type
+        // before its own turn comes to be inferred and reported.
+        for binding in &bindings {
+            if let Some(ResolvedPreparedItem::Raw {
+                module_identity,
+                item: Item::Value(value),
+                ..
+            }) = self.module.resolve_prepared_item(binding)
+            {
+                if let Some(ty_ref) = value.ty.as_ref() {
+                    let ty = self.type_from_type_ref_in_quietly(Some(&module_identity), ty_ref);
+                    self.env.bind(binding.visible_name.clone(), ty);
+                }
+            }
+        }
 
         for binding in bindings {
             let Some(resolved) = self.module.resolve_prepared_item(&binding) else {
@@ -8517,7 +8678,10 @@ impl<'a> InferenceContext<'a> {
                 } => {
                     let binding_ty = if module_identity == self.module.module_identity() {
                         self.reject_reserved_intrinsic_name(&value.name, "value", value.span);
-                        let actual = self.infer_expr(value.value);
+                        let actual = match value.ty {
+                            Some(_) => self.infer_for_site(value.value),
+                            None => self.infer_expr(value.value),
+                        };
                         if let Some(ty_ref) = value.ty.as_ref() {
                             let annotation_span = self.annotation_span(value.span);
                             let expected = self.type_from_type_ref_at(annotation_span, ty_ref);
@@ -8870,6 +9034,7 @@ impl<'a> InferenceContext<'a> {
             // alias's for the length of the walk, and the caller's is put back afterwards.
             let target = alias.target.clone();
             let foreign = alias.foreign;
+            let units = alias.units.clone();
             let origin = alias.origin.clone();
             let declaring_module = origin.module_identity().to_string();
             let enclosing_span = self
@@ -8891,6 +9056,7 @@ impl<'a> InferenceContext<'a> {
             if inserted {
                 self.foreign_alias_stack.remove(&origin);
             }
+            let ty = Self::with_declared_units(ty, units.as_ref());
             let ty = if foreign {
                 match ty {
                     Type::Named(mut named) => {
@@ -9271,7 +9437,7 @@ impl<'a> InferenceContext<'a> {
                 if !lhs_name.args().is_empty() || !rhs_name.args().is_empty() =>
             {
                 if lhs_name == rhs_name {
-                    lhs.clone()
+                    lhs.with_shared_units(rhs)
                 } else {
                     common_item_supertype(lhs, rhs)
                 }
@@ -9428,7 +9594,9 @@ pub(crate) fn widened_type(ty: &Type, target: nx_hir::ast::PrimitiveType) -> Typ
         match ty {
             Type::Primitive(primitive) if primitive.is_numeric() => Type::Primitive(target),
             // A widened value keeps its interval: widening is exact.
-            Type::Constrained { interval, .. } => Type::constrained(target, *interval),
+            Type::Constrained {
+                interval, units, ..
+            } => Type::constrained(target, *interval).with_units(units.clone()),
             Type::Seq { item, occ } => Type::seq(widen(item, target), *occ),
             other => other.clone(),
         }
@@ -9837,12 +10005,14 @@ mod tests {
                 UnionCaseDef {
                     name: Name::new("north"),
                     fields: Vec::new(),
+                    units: None,
                     doc: None,
                     span,
                 },
                 UnionCaseDef {
                     name: Name::new("south"),
                     fields: Vec::new(),
+                    units: None,
                     doc: None,
                     span,
                 },
@@ -9888,6 +10058,7 @@ mod tests {
             cases: vec![UnionCaseDef {
                 name: Name::new("active"),
                 fields: Vec::new(),
+                units: None,
                 doc: None,
                 span,
             }],
@@ -9923,6 +10094,7 @@ mod tests {
             cases: vec![UnionCaseDef {
                 name: Name::new("active"),
                 fields: Vec::new(),
+                units: None,
                 doc: None,
                 span,
             }],
@@ -9935,6 +10107,7 @@ mod tests {
             name: Name::new("State"),
             visibility: nx_hir::Visibility::Export,
             ty: ast::TypeRef::name("Status"),
+            units: None,
             doc: None,
             span,
         };
@@ -9969,6 +10142,7 @@ mod tests {
             cases: vec![UnionCaseDef {
                 name: Name::new("north"),
                 fields: Vec::new(),
+                units: None,
                 doc: None,
                 span,
             }],

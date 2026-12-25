@@ -58,6 +58,8 @@ module.exports = grammar({
     [$.text_content],
     [$.embed_text_run],
     [$.identifier_expression, $.qualified_markup_name],
+    // `type A = B units { … }` is an alias unless a `|` follows, which makes `B` a union case.
+    [$._union_case_name_and_body, $.qualified_name],
     [$.identifier_expression, $.qualified_name],
     [$.value_definition, $.function_definition],
     [$.property_definition],
@@ -202,6 +204,32 @@ module.exports = grammar({
       field('name', $.identifier),
       '=',
       field('type', $.type),
+      optional(field('units', $.units_clause)),
+    ),
+
+    // `units { ms  s=1000 }`: the suffixes a numeric alias or a union case takes, each with the
+    // factor that turns one of it into the stored number. `units` is a keyword only here, so it
+    // stays usable as a name. An empty clause, any name, and any numeric factor parse, so that
+    // validation can say what is wrong with them.
+    units_clause: $ => seq(
+      'units',
+      '{',
+      repeat($.unit_definition),
+      '}',
+    ),
+
+    unit_definition: $ => seq(
+      field('name', choice($.identifier, '%')),
+      optional(seq(
+        '=',
+        field('factor', choice(
+          $.int_literal,
+          $.real_literal,
+          $.hex_literal,
+          $.suffixed_literal,
+          $.signed_numeric_literal,
+        )),
+      )),
     ),
 
     union_definition: $ => seq(
@@ -242,6 +270,7 @@ module.exports = grammar({
         repeat($._record_body_entry),
         '}',
       )),
+      optional(field('units', $.units_clause)),
     ),
 
     // ===== Value Definitions =====
@@ -677,7 +706,7 @@ module.exports = grammar({
     // subtraction keeps its meaning in every expression context.
     signed_numeric_literal: $ => seq(
       '-',
-      choice($.int_literal, $.real_literal, $.hex_literal),
+      choice($.int_literal, $.real_literal, $.hex_literal, $.suffixed_literal),
     ),
 
     // An occurrence suffix may follow the name with no space, so `T=int?` at a construction site
@@ -854,6 +883,7 @@ module.exports = grammar({
       $.int_literal,
       $.real_literal,
       $.hex_literal,
+      $.suffixed_literal,
       $.bool_literal,
     ),
 
@@ -870,6 +900,11 @@ module.exports = grammar({
     real_literal: $ => /[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?/,
     color_literal: $ => token(/#[a-zA-Z0-9_]+/),
     hex_literal: $ => /0[xX][0-9a-fA-F]+/,
+    // A number and its unit, `50%` or `1.5s`, as one token with no space inside. It comes after
+    // the literals above, which win a match of the same length: `1.5e3` stays a real literal and
+    // `0x1F` a hexadecimal one. The suffix takes digits and `_` so that validation sees all of
+    // `1e3` and `0x1Fpx`; only `%` or letters are a suffix.
+    suffixed_literal: $ => /[0-9]+(\.[0-9]+([eE][+-]?[0-9]+)?)?(%|[a-zA-Z_][a-zA-Z0-9_]*)/,
     bool_literal: $ => choice('true', 'false'),
 
     // ===== Value If Expressions =====
@@ -1321,6 +1356,7 @@ module.exports = grammar({
       $.int_literal,
       $.real_literal,
       $.hex_literal,
+      $.suffixed_literal,
       $.signed_numeric_literal,
     ),
 

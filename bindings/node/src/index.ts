@@ -7,6 +7,7 @@ import type {
   SourceEdit,
   SourceEditAnswer,
   SourceTree,
+  SourceUnit,
   SourceTreeVisualizersOption,
   TextPosition
 } from "@nx-lang/language-protocol";

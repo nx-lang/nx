@@ -655,9 +655,65 @@ pub fn apply_contextual_name_resolutions<T>(
             case: rewrite.case,
             module_identity: rewrite.module_identity,
             definition_id: rewrite.definition_id,
+            properties: Vec::new(),
             span,
         };
     }
+}
+
+/// What a number with a unit became at its site.
+pub enum UnitRewrite {
+    /// A plain number, at the type a literal has on its own.
+    Number(ast::Literal),
+    /// The union case that lists the unit, with the number in its one field.
+    Case {
+        case: ContextualRewrite,
+        field: Name,
+        value: ast::Literal,
+    },
+}
+
+/// Rewrites every resolved [`ast::Expr::SuffixedLiteral`] into the number or the case it means.
+///
+/// <para>Run it before [`apply_constant_folds`] and [`apply_literal_conversions`], which then treat
+/// the number as one the author wrote. Returns the literal allocated for each case's field, so the
+/// caller can record a type for it.</para>
+pub fn apply_unit_literals(
+    module: &mut PreparedModule,
+    rewrites: impl IntoIterator<Item = (ExprId, UnitRewrite)>,
+) -> Vec<(ExprId, ast::Literal)> {
+    let mut created = Vec::new();
+    let raw_module = module.raw_module_mut();
+    for (expr_id, rewrite) in rewrites {
+        let ast::Expr::SuffixedLiteral { span, .. } = raw_module.expr(expr_id) else {
+            continue;
+        };
+        let span = *span;
+        *raw_module.expr_mut(expr_id) = match rewrite {
+            UnitRewrite::Number(literal) => ast::Expr::Literal(literal),
+            UnitRewrite::Case { case, field, value } => {
+                let number = raw_module.alloc_expr(ast::Expr::Literal(value.clone()));
+                // The number is not written on its own. Sharing the literal's span would make it
+                // the expression that editors and the source tree find there.
+                raw_module.set_expr_span(number, TextSpan::empty(span.start()));
+                created.push((number, value));
+                ast::Expr::ResolvedUnionCase {
+                    union: case.union,
+                    case: case.case,
+                    module_identity: case.module_identity,
+                    definition_id: case.definition_id,
+                    properties: vec![ast::RecordLiteralProperty {
+                        name: field,
+                        value: number,
+                        span,
+                    }],
+                    span,
+                }
+            }
+        };
+        raw_module.set_expr_span(expr_id, span);
+    }
+    created
 }
 
 /// Replaces each constant expression that took a type from its site with the literal it folded to.
@@ -1375,9 +1431,14 @@ pub fn erase_type_parameters(ty: &ast::TypeRef, params: &[Name]) -> ast::TypeRef
         ast::TypeRef::AnyFunction { return_type } => {
             ast::TypeRef::any_function(erase_type_parameters(return_type, params))
         }
-        ast::TypeRef::Constrained { base, pattern } => ast::TypeRef::Constrained {
+        ast::TypeRef::Constrained {
+            base,
+            pattern,
+            units,
+        } => ast::TypeRef::Constrained {
             base: Box::new(erase_type_parameters(base, params)),
             pattern: pattern.clone(),
+            units: units.clone(),
         },
     }
 }
@@ -1536,7 +1597,9 @@ fn collect_handler_rewrites_in_expr(
         }
         ast::Expr::Literal(_)
         | ast::Expr::Ident(_)
+        | ast::Expr::SuffixedLiteral { .. }
         | ast::Expr::ContextualName { .. }
+        // A case's properties hold only the number of a literal with a unit.
         | ast::Expr::ResolvedUnionCase { .. }
         | ast::Expr::NumericPattern { .. }
         | ast::Expr::Error(_) => {}

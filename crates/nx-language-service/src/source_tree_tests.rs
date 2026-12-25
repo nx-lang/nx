@@ -215,6 +215,7 @@ fn punctuation(role: SourceRole) -> &'static [&'static str] {
         // `as` renames an imported name.
         SourceRole::Reference => &["as"],
         SourceRole::TypeReference
+        | SourceRole::Units
         | SourceRole::Text
         | SourceRole::Binding
         | SourceRole::Comment
@@ -251,6 +252,7 @@ fn carries(node: &SourceNode, token: &str) -> bool {
         node.role,
         SourceRole::Literal
             | SourceRole::TypeReference
+            | SourceRole::Units
             | SourceRole::Text
             | SourceRole::Comment
             | SourceRole::DocComment
@@ -1352,6 +1354,82 @@ fn a_standard_library_declaration_is_described() {
     assert_eq!(
         property(tool, "name").flags,
         [SourceFlag::Optional, SourceFlag::Inherited]
+    );
+}
+
+/// Spec: "Suffixed literals and units are described".
+#[test]
+fn numbers_with_units() {
+    let tree = tree_for(
+        "import { Duration, Opacity } from \"@nx/design\"\n\
+         import \"@nx/color\" as c\n\
+         type Length = | auto | px { value: float64 where >= 0.0 } units { px  in=96 }\n\
+         type Brief = Duration where <= 500.0\n\
+         type Fade = { time: Duration  steps?: Brief+  opacity: Opacity = 25%  width: Length }\n\
+         let fade = <Fade time=1.5s steps={0.1s 20ms} width=2in />\n\
+         let bright: c.Color = {c.oklch(70%, 50%, 0.5turn)}\n\
+         let broken: Duration = 5px\n",
+    );
+    let unit = |name: &str, factor: f64| SourceUnit {
+        name: name.to_string(),
+        factor: SourceNumber(factor),
+    };
+    let literal = |value: &str| valued(&tree, SourceRole::Literal, value);
+
+    let time = literal("1.5s");
+    assert_eq!(time.suffix.as_deref(), Some("s"));
+    assert_eq!(time.factor, Some(SourceNumber(1000.0)));
+    assert_eq!(time.ty.as_deref(), Some("float64 where finite && >= 0.0"));
+    assert_eq!((&time.name, time.declaration), (&None, None));
+    assert_eq!(literal("20ms").factor, Some(SourceNumber(1.0)));
+    assert_eq!(literal("25%").factor, Some(SourceNumber(0.01)));
+    assert_eq!(literal("50%").factor, Some(SourceNumber(0.004)));
+
+    let width = literal("2in");
+    assert_eq!(width.name.as_deref(), Some("px"));
+    assert_eq!(width.factor, Some(SourceNumber(96.0)));
+    let length = declaration(&tree, width);
+    assert_eq!(length.name, "Length");
+    assert_eq!(length.cases[1].units, [unit("px", 1.0), unit("in", 96.0)]);
+
+    // A suffix that means nothing at its site is still read.
+    let broken = literal("5px");
+    assert_eq!(
+        (broken.suffix.as_deref(), broken.factor),
+        (Some("px"), None)
+    );
+
+    let time = [unit("ms", 1.0), unit("s", 1000.0)];
+    let fade = entry(&tree, "Fade");
+    for (name, units) in [
+        ("time", &time[..]),
+        ("steps", &time),
+        ("opacity", &[]),
+        ("width", &[]),
+    ] {
+        let property = fade.properties.iter().find(|field| field.name == name);
+        assert_eq!(property.expect(name).units, units, "{name}");
+    }
+    assert_eq!(entry(&tree, "Brief").units, time);
+    assert_eq!(entry(&tree, "broken").units, time);
+
+    assert_eq!(
+        keyed(&tree, "Length.px.$units").value.as_deref(),
+        Some("units { px  in=96 }")
+    );
+    assert_eq!(
+        nodes(&tree, SourceRole::Call)[0].color.as_deref(),
+        Some(nx_value::color::swatch(
+            nx_value::color::read(
+                &nx_value::color::make_in(
+                    nx_value::color::Space::from_case("oklch").expect("space"),
+                    [0.7, 0.2, 180.0, 1.0]
+                )
+                .expect("color")
+            )
+            .expect("color")
+        ))
+        .as_deref()
     );
 }
 

@@ -14,9 +14,10 @@ use crate::{
     Function, FunctionForm, Import, ImportKind, Item, KeyClause, KeyField, LoweredModule,
     LoweringDiagnostic, Name, Param, Property, PropertyConditionArm, PropertyEntry,
     PropertyMatchArm, ProvideDecl, RecordDef, RecordField, RecordKind, SelectiveImport, SourceId,
-    TypeAlias, TypeParameter, UnionCaseDef, UnionCaseField, UnionDef, ValueDef, Visibility,
-    VisualizerDecl, WhitespaceRun, ENVIRONMENT_ITEM_PREFIX, ENVIRONMENT_UPDATE_TYPE,
-    PROPERTY_UNION_SUFFIX, PROPS_RECORD_SUFFIX, STATE_RECORD_SUFFIX, UPDATE_RECORD_SUFFIX,
+    TypeAlias, TypeParameter, UnionCaseDef, UnionCaseField, UnionDef, UnitDef, UnitsClause,
+    ValueDef, Visibility, VisualizerDecl, WhitespaceRun, ENVIRONMENT_ITEM_PREFIX,
+    ENVIRONMENT_UPDATE_TYPE, PROPERTY_UNION_SUFFIX, PROPS_RECORD_SUFFIX, STATE_RECORD_SUFFIX,
+    UPDATE_RECORD_SUFFIX,
 };
 use nx_diagnostics::{TextSize, TextSpan};
 use nx_syntax::{property_definition_is_type_parameter, SyntaxKind, SyntaxNode};
@@ -329,7 +330,12 @@ impl LoweringContext {
             }
             self.lower_qualified_name_expr(pattern_node)
         } else {
-            self.lower_expr(pattern_node)
+            let lowered = self.lower_expr(pattern_node);
+            // Validation has reported a number with a unit in a pattern.
+            if matches!(self.module.expr(lowered), Expr::SuffixedLiteral { .. }) {
+                return self.error_expr(pattern_node.span());
+            }
+            lowered
         }
     }
 
@@ -377,6 +383,16 @@ impl LoweringContext {
         let folded = match self.module.expr(operand) {
             Expr::Literal(Literal::Int(value)) => Literal::Int(value.wrapping_neg()),
             Expr::Literal(Literal::Float(value)) => Literal::Float(OrderedFloat(-value.0)),
+            Expr::SuffixedLiteral { number, unit, .. } => {
+                let number = match number.strip_prefix('-') {
+                    Some(positive) => SmolStr::new(positive),
+                    None => SmolStr::new(format!("-{number}")),
+                };
+                let unit = unit.clone();
+                *self.module.expr_mut(operand) = Expr::SuffixedLiteral { number, unit, span };
+                self.module.set_expr_span(operand, span);
+                return Some(operand);
+            }
             _ => return None,
         };
         *self.module.expr_mut(operand) = Expr::Literal(folded);
@@ -894,6 +910,7 @@ impl LoweringContext {
                 .map(|field| UnionCaseDef {
                     name: field.name.clone(),
                     fields: Vec::new(),
+                    units: None,
                     doc: field.doc.clone(),
                     span: field.span,
                 })
@@ -1662,6 +1679,23 @@ impl LoweringContext {
                 }
             }
 
+            // Only the binding site's type says what the number means, so it keeps its text.
+            SyntaxKind::SUFFIXED_LITERAL => {
+                match nx_syntax::split_suffixed_literal(node.text()) {
+                    Some((number, unit)) if nx_syntax::is_unit_name(unit) => {
+                        let expr = self.alloc_expr(Expr::SuffixedLiteral {
+                            number: SmolStr::new(number),
+                            unit: Name::new(unit),
+                            span: node.span(),
+                        });
+                        self.module.set_expr_span(expr, node.span());
+                        expr
+                    }
+                    // Validation has reported the suffix.
+                    _ => self.error_expr(node.span()),
+                }
+            }
+
             SyntaxKind::NUMBER_LITERAL
             | SyntaxKind::NUMBER_EXPRESSION
             | SyntaxKind::REAL_LITERAL => {
@@ -2344,6 +2378,7 @@ impl LoweringContext {
                     ty = TypeRef::Constrained {
                         base: Box::new(ty),
                         pattern: lower_numeric_pattern(pattern),
+                        units: Vec::new(),
                     };
                 }
 
@@ -2468,6 +2503,7 @@ impl LoweringContext {
             name,
             visibility: Self::lower_visibility(node),
             ty,
+            units: lower_units(node),
             doc: self.doc_for(node),
             span: node.span(),
         }
@@ -2692,6 +2728,7 @@ impl LoweringContext {
                             | SyntaxKind::INT_LITERAL
                             | SyntaxKind::REAL_LITERAL
                             | SyntaxKind::HEX_LITERAL
+                            | SyntaxKind::SUFFIXED_LITERAL
                     )
                 });
                 if !written_out {
@@ -2865,6 +2902,7 @@ impl LoweringContext {
         UnionCaseDef {
             name,
             fields,
+            units: lower_units(node),
             doc: self.doc_for(node),
             span: node.span(),
         }
@@ -8359,6 +8397,44 @@ fn unsupported_term(node: SyntaxNode) -> PatternTerm {
     }
 }
 
+/// Reads the `units` clause of a type alias or a union case.
+///
+/// <para>Validation has reported a name that cannot be a unit, a repeated one and a factor that is
+/// not a positive number; those are left out.</para>
+fn lower_units(node: SyntaxNode) -> Option<UnitsClause> {
+    let clause = node.child_by_field("units")?;
+    let mut units: Vec<UnitDef> = Vec::new();
+    for unit in clause.children() {
+        let Some(name) = unit.child_by_field("name").map(|name| name.text()) else {
+            continue;
+        };
+        let factor = match unit.child_by_field("factor") {
+            None => Some(SmolStr::new("1")),
+            Some(factor) => match factor.kind() {
+                SyntaxKind::HEX_LITERAL => i64::from_str_radix(&factor.text()[2..], 16)
+                    .ok()
+                    .map(|value| SmolStr::new(value.to_string())),
+                SyntaxKind::INT_LITERAL | SyntaxKind::REAL_LITERAL => {
+                    Some(SmolStr::new(factor.text()))
+                }
+                _ => None,
+            },
+        };
+        let repeated = units.iter().any(|earlier| earlier.name.as_str() == name);
+        if let (Some(factor), true, false) = (factor, nx_syntax::is_unit_name(name), repeated) {
+            units.push(UnitDef {
+                name: Name::new(name),
+                factor,
+                span: unit.span(),
+            });
+        }
+    }
+    Some(UnitsClause {
+        units,
+        span: clause.span(),
+    })
+}
+
 /// Reads a bound: an integer, real or hex literal, possibly preceded by `-`.
 fn lower_pattern_bound(node: SyntaxNode) -> PatternBound {
     let (negative, literal) = if node.kind() == SyntaxKind::SIGNED_NUMERIC_LITERAL {
@@ -8371,7 +8447,9 @@ fn lower_pattern_bound(node: SyntaxNode) -> PatternBound {
     } else {
         (false, node)
     };
-    let text = literal.text();
+    // Validation has reported a bound with a unit, so its number is enough.
+    let text = nx_syntax::split_suffixed_literal(literal.text())
+        .map_or(literal.text(), |(number, _)| number);
     let value = match literal.kind() {
         SyntaxKind::HEX_LITERAL => {
             let digits = text.trim_start_matches("0x").trim_start_matches("0X");

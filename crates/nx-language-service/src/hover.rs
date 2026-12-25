@@ -12,9 +12,9 @@
 
 use nx_hir::{
     ast::{Expr, TypeRef},
-    Component, Doc, Function, Item, RecordDef, RecordField, UnionDef,
+    Component, Doc, Function, Item, RecordDef, RecordField, TypeAlias, UnionDef, UnitsClause,
 };
-use nx_types::{ResolvedDocLink, Type};
+use nx_types::{ResolvedDocLink, Type, UnitLiteral, UnitMeaning};
 
 use crate::{type_ref_display, DocumentSymbolKind};
 
@@ -27,6 +27,32 @@ use crate::{type_ref_display, DocumentSymbolKind};
 /// qualified `Role.admin` are cases, and an identifier bound to one is a use of it.</para>
 pub(crate) fn expression_fragment(expr: &Expr, ty: &Type) -> String {
     union_case_expression(expr, ty).unwrap_or_else(|| ty.to_string())
+}
+
+/// What a number written with a unit means at its site: `(number) 1500: float64 where …` for
+/// `1.5s`, or `<Length.px value=12 />` for `12px`.
+pub(crate) fn unit_literal(literal: &UnitLiteral) -> String {
+    match &literal.meaning {
+        UnitMeaning::Number(_) => prefixed("number", format!("{}: {}", literal.value, literal.ty)),
+        UnitMeaning::Case { case, field, .. } => format!(
+            "<{}.{} {field}={} />",
+            case.type_name, case.member, literal.value
+        ),
+    }
+}
+
+/// A `units` clause with the space before it, or nothing.
+fn units_suffix(units: Option<&UnitsClause>) -> String {
+    units.map_or_else(String::new, |units| format!(" {}", units.spelling()))
+}
+
+/// An alias's target as the alias writes it, with its units: `float64 units { ms  s=1000 }`.
+pub(crate) fn alias_target(alias: &TypeAlias) -> String {
+    format!(
+        "{}{}",
+        type_ref_display(&alias.ty),
+        units_suffix(alias.units.as_ref())
+    )
 }
 
 /// `(case) Role.admin` where the expression is a union case written as one.
@@ -105,11 +131,7 @@ pub(crate) fn item_signature(
         Item::Record(record) => record_signature(record),
         Item::Union(union_def) => union_signature(union_def),
         Item::TypeAlias(alias) => {
-            format!(
-                "type {} = {}",
-                alias.name.as_str(),
-                type_ref_display(&alias.ty)
-            )
+            format!("type {} = {}", alias.name.as_str(), alias_target(alias))
         }
         // A value's written annotation is what the author chose; only an unannotated one falls
         // back to what analysis inferred — design D5.
@@ -323,7 +345,12 @@ fn union_signature(union_def: &UnionDef) -> String {
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
-            format!("{} {{ {} }}", case.name.as_str(), fields)
+            format!(
+                "{} {{ {} }}{}",
+                case.name.as_str(),
+                fields,
+                units_suffix(case.units.as_ref())
+            )
         })
         .collect::<Vec<_>>();
 

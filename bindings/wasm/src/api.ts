@@ -90,6 +90,7 @@ export type {
   SourceProperty,
   SourceRole,
   SourceTree,
+  SourceUnit,
   TextEdit,
   TextPosition,
   WorkspaceDiagnostic,

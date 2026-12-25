@@ -443,6 +443,7 @@ fn element_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<PositionCo
             matches!(
                 node.kind(),
                 SyntaxKind::LITERAL
+                    | SyntaxKind::SIGNED_NUMERIC_LITERAL
                     | SyntaxKind::STRING_LITERAL
                     | SyntaxKind::VALUES_BRACED_EXPRESSION
                     | SyntaxKind::ELEMENTS_BRACED_EXPRESSION
@@ -1032,6 +1033,7 @@ fn is_literal(kind: SyntaxKind) -> bool {
             | SyntaxKind::HEX_LITERAL
             | SyntaxKind::BOOL_LITERAL
             | SyntaxKind::SIGNED_NUMERIC_LITERAL
+            | SyntaxKind::SUFFIXED_LITERAL
     )
 }
 

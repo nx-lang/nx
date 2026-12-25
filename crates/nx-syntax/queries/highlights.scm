@@ -137,7 +137,6 @@
   "-"
   "*"
   "/"
-  "%"
   "=="
   "!="
   "<"
@@ -155,6 +154,8 @@
   "=>"
   ":"
 ] @operator
+;; A `%` in a `units` clause is a name.
+(binary_expression "%" @operator)
 
 ;; Punctuation
 [
@@ -181,6 +182,8 @@
 (int_literal) @number
 (real_literal) @number
 (hex_literal) @number
+;; `50%` is one token, so its number and its unit take one scope.
+(suffixed_literal) @number
 (color_literal) @constant
 (bool_literal) @constant.builtin
 
@@ -207,6 +210,11 @@
   fields: (markup_identifier) @property)
 (value_for_expression "key" @keyword)
 (elements_for_expression "key" @keyword)
+
+;; Units: `units` is a keyword only where it starts an alias's or a union case's clause.
+(units_clause "units" @keyword)
+(unit_definition
+  name: [(identifier) "%"] @attribute)
 
 ;; Element tags
 (element

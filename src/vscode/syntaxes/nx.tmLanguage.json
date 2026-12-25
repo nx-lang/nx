@@ -293,6 +293,29 @@
           "match": "(?:0x|0X)[0-9A-Fa-f](?:_?[0-9A-Fa-f])*"
         },
         {
+          "comment": "A number with a unit, `1.5s` or `50%`, one token as the lexer reads it. A `%` with space before it is a remainder, and one with an operand glued after it is not a unit.",
+          "match": "(?<![A-Za-z0-9_.])([0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?)(%|[A-Za-z]+)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": {
+              "name": "constant.numeric.float.nx"
+            },
+            "2": {
+              "name": "keyword.other.unit.nx"
+            }
+          }
+        },
+        {
+          "match": "(?<![A-Za-z0-9_])(?<![0-9]\\.)([0-9]+)(%|[A-Za-z]+)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": {
+              "name": "constant.numeric.integer.nx"
+            },
+            "2": {
+              "name": "keyword.other.unit.nx"
+            }
+          }
+        },
+        {
           "comment": "The fraction's dot must not be the first dot of a range operator: `1..5` is two integers around `..`, as the lexer reads it.",
           "name": "constant.numeric.float.nx",
           "match": "(?:[0-9](?:_?[0-9])*)(?:\\.(?!\\.)(?:[0-9](?:_?[0-9])*)?)(?:[eE][+-]?(?:[0-9](?:_?[0-9])*))?"
@@ -665,6 +688,9 @@
           "end": "(?=^\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|let|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b(?!\\s*[:=]))",
           "patterns": [
             {
+              "include": "#units-clause"
+            },
+            {
               "begin": "\\{",
               "beginCaptures": {
                 "0": {
@@ -836,6 +862,9 @@
               "include": "#comments"
             },
             {
+              "include": "#units-clause"
+            },
+            {
               "include": "#numeric-constraint"
             },
             {
@@ -877,6 +906,9 @@
           },
           "end": "(?=\\||^\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|let|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b(?!\\s*[:=]))",
           "patterns": [
+            {
+              "include": "#units-clause"
+            },
             {
               "begin": "\\{",
               "beginCaptures": {
@@ -2877,7 +2909,7 @@
       ]
     },
     "hover-annotation": {
-      "comment": "One line of editor hover content, such as `(property) ShapeCommon.shadows?: Shadow+`. NX has no such form: the parenthesized kind is what hover writes for a position that has no NX spelling of its own — a parameter, a field, a case. Without these patterns the rest of the line falls out of every declaration context the grammar scopes inside, so the names go unhighlighted and the optional mark and a type's `?` are scoped as a presence test. A line-based grammar cannot tell hover content from element text that happens to read the same way, so the cost is bounded rather than avoided: a line of prose beginning with one of the five kind words these patterns recognize — `property`, `parameter`, `case`, `primitive type`, `built-in type` — in the shape the pattern for that kind matches, is scoped as a hover annotation. That is the trade for highlighting every fragment hover emits.",
+      "comment": "One line of editor hover content, such as `(property) ShapeCommon.shadows?: Shadow+`. NX has no such form: the parenthesized kind is what hover writes for a position that has no NX spelling of its own — a parameter, a field, a case. Without these patterns the rest of the line falls out of every declaration context the grammar scopes inside, so the names go unhighlighted and the optional mark and a type's `?` are scoped as a presence test. A line-based grammar cannot tell hover content from element text that happens to read the same way, so the cost is bounded rather than avoided: a line of prose beginning with one of the six kind words these patterns recognize — `property`, `parameter`, `number`, `case`, `primitive type`, `built-in type` — in the shape the pattern for that kind matches, is scoped as a hover annotation. That is the trade for highlighting every fragment hover emits.",
       "patterns": [
         {
           "comment": "`(property) Owner.name[?]: Type` — the owner is a qualifier, the last name is the thing hovered, a `?` before the colon is the optional mark, and what follows the colon is a type.",
@@ -2902,6 +2934,31 @@
           },
           "end": "$",
           "patterns": [
+            {
+              "include": "#type-annotation"
+            }
+          ]
+        },
+        {
+          "comment": "`(number) 1500: float64 where …`: what a number with a unit stands for, and the type it is written at.",
+          "name": "meta.annotation.hover.nx",
+          "begin": "^\\((number)\\)\\s+(-?[0-9]+(?:\\.[0-9]+)?(?:e-?[0-9]+)?)(:)",
+          "beginCaptures": {
+            "1": {
+              "name": "meta.annotation.hover.kind.nx"
+            },
+            "2": {
+              "name": "constant.numeric.nx"
+            },
+            "3": {
+              "name": "punctuation.separator.type.annotation.nx"
+            }
+          },
+          "end": "$",
+          "patterns": [
+            {
+              "include": "#numeric-constraint"
+            },
             {
               "include": "#type-annotation"
             }
@@ -3007,6 +3064,42 @@
         },
         {
           "include": "#operators"
+        }
+      ]
+    },
+    "units-clause": {
+      "comment": "The units a numeric alias or a union case takes: `units { ms  s=1000 }`. `units` is a keyword only here; anywhere else it is an ordinary name.",
+      "name": "meta.type.units.nx",
+      "begin": "\\b(units)\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.units.nx"
+        },
+        "2": {
+          "name": "punctuation.section.block.begin.nx"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.nx"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "comment": "A name, ahead of the numbers so that a factor's digits are never read as part of one.",
+          "name": "keyword.other.unit.nx",
+          "match": "%|(?<![A-Za-z0-9_])[A-Za-z]+(?![A-Za-z0-9_])"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "name": "keyword.operator.assignment.nx",
+          "match": "="
         }
       ]
     },

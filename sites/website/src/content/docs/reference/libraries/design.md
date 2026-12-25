@@ -25,25 +25,27 @@ whether HTML, drawn UI or a native toolkit.
 
 Each type maps to one [DTCG 2025.10](https://www.designtokens.org/) type, so tools can export
 tokens directly. The aliases are transparent: `padding=12` is valid where a `Spacing` is expected,
-and only tools see the difference.
+and only tools see the difference. Those that measure something take a
+[unit](/reference/syntax/types#units): `padding=12px`, `duration=1.5s`. An `Opacity` takes a percentage,
+`opacity=50%`.
 
 | Type | Values | DTCG type |
 | --- | --- | --- |
 | `Color` | `@nx/color`'s `Color`, in any space | `color` |
-| `Spacing`, `Radius`, `BorderWidth` | finite, at least 0, in layout units | `dimension` |
-| `FontSize` | finite, above 0, in layout units | `dimension` |
+| `Spacing`, `Radius`, `BorderWidth` | finite, at least 0, in layout units; takes `px` | `dimension` |
+| `FontSize` | finite, above 0, in layout units; takes `px` | `dimension` |
 | `LineHeight` | finite, above 0, a multiple of the font size | `number` |
 | `Opacity` | 0 to 1 | `number` |
 | `FontWeight` | `int` from 1 to 1000; 400 is regular, 700 bold | `fontWeight` |
 | `FontFamily` | a family name, or `"sans-serif"`, `"serif"`, `"monospace"` | `fontFamily` |
-| `Duration` | finite, at least 0, in milliseconds | `duration` |
+| `Duration` | finite, at least 0, in milliseconds; takes `ms` and `s` | `duration` |
 | `Easing` | a cubic Bézier curve, `x1 y1 x2 y2`, as in CSS `cubic-bezier()` | `cubicBezier` |
 | `Shadow` | `offsetX offsetY blur spread color`, as in CSS `box-shadow` | `shadow` |
 | `TextStyle` | `family size weight lineHeight` | `typography` |
 
 A layout unit is a CSS pixel on the web, a dp on Android, a point on Apple platforms and a
 device-independent pixel on Windows: about 1/96 inch at standard density. The renderer scales it to
-the screen.
+the screen. `px` names that unit, as in CSS, not a physical pixel.
 
 ```nx invalid
 import "@nx/design"

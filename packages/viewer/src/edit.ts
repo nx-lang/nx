@@ -14,6 +14,7 @@ import type {
   SourceEditorHints,
   SourceEditValue,
   SourceProperty,
+  SourceUnit,
   SourceValueFormat
 } from "@nx-lang/language-protocol";
 
@@ -54,6 +55,11 @@ export interface EditTarget {
    */
   readonly hints?: EditorHints;
   /**
+   * The units a number may be written in here, by suffix; nothing where it takes none. The number's
+   * own suffix is part of `value`.
+   */
+  readonly units?: NumberUnits;
+  /**
    * The element and the property the value is set on, for a whole value of an attribute or of a
    * property the element does not write.
    */
@@ -89,6 +95,93 @@ export interface EditorHints extends SourceEditorHints {
   readonly float32?: boolean;
   /** Whether the number is a whole number, which never steps by less than one. */
   readonly integer?: boolean;
+}
+
+/** What a suffix means where a number is written. */
+export interface NumberUnit {
+  /** What one of it is worth in the site's type, or in the field of the case it selects. */
+  readonly factor: number;
+  /** The case of the site's union the suffix selects. */
+  readonly case?: string;
+  /** The hints a number written in the unit edits with, their range and step in that unit. */
+  readonly hints: EditorHints | undefined;
+}
+
+/** The units a place takes, by suffix, in the order its type declares them. */
+export type NumberUnits = ReadonlyMap<string, NumberUnit>;
+
+/** The hints a number of the type `base` edits with when it is written in a unit worth `factor`. */
+function hintsInUnit(
+  hints: SourceEditorHints | undefined,
+  bounds: SourceBounds | undefined,
+  base: string | undefined,
+  factor: number
+): EditorHints | undefined {
+  // Dividing by a factor such as 0.01 leaves noise in the last digits, which no one wrote. An end at
+  // the largest number there is bounds nothing in any unit.
+  const scaled = (value: number): number =>
+    Math.abs(value) >= LARGEST_FLOAT32 ? value : Number((value / factor).toPrecision(12));
+  const bound = (value: number): number => scaled(base === "float32" ? shortestFloat32(value) : value);
+  const converted = boundedHints(
+    hints === undefined
+      ? undefined
+      : {
+          ...hints,
+          ...(hints.min === undefined ? {} : { min: scaled(hints.min) }),
+          ...(hints.max === undefined ? {} : { max: scaled(hints.max) }),
+          ...(hints.step === undefined ? {} : { step: scaled(hints.step) })
+        },
+    bounds === undefined
+      ? undefined
+      : {
+          ...bounds,
+          ...(bounds.min === undefined ? {} : { min: bound(bounds.min) }),
+          ...(bounds.max === undefined ? {} : { max: bound(bounds.max) })
+        },
+    base
+  );
+  // A tenth of a second is a whole number of milliseconds.
+  if (converted?.integer === true && factor % 10 === 0) {
+    const { integer: _integer, ...rest } = converted;
+    return rest;
+  }
+  return converted;
+}
+
+/**
+ * The units a number takes at a place whose type ends at `base` and declares `units`, with the
+ * place's `hints` and `bounds`: those its type declares, or, for a floating-point type with none,
+ * `%` as hundredths; at a union, those of its cases, whose number field gives the bounds. `union` is
+ * the place's union where it is known.
+ */
+function numberUnits(
+  index: TreeIndex,
+  base: string | undefined,
+  units: readonly SourceUnit[] | undefined,
+  hints: SourceEditorHints | undefined,
+  bounds: SourceBounds | undefined,
+  union?: SourceDeclaration
+): NumberUnits | undefined {
+  const accepted = new Map<string, NumberUnit>();
+  if (base !== undefined && NUMBER_TYPES.has(base)) {
+    const declared = units ?? [];
+    const taken = declared.length > 0 ? declared : FLOAT_TYPES.has(base) ? [{ name: "%", factor: 0.01 }] : [];
+    for (const { name, factor } of taken) {
+      accepted.set(name, { factor, hints: hintsInUnit(hints, bounds, base, factor) });
+    }
+  } else {
+    const cases = (union ?? (base === undefined ? undefined : declarationNamed(index, base, "union")))?.cases ?? [];
+    // A range or a step hinted for the property is in no one case's unit, so only the choices stay.
+    const choices = hints?.choices === undefined ? undefined : { choices: hints.choices };
+    for (const { name: selected, units: listed, properties } of cases) {
+      const field = properties?.[0];
+      for (const { name, factor } of listed ?? []) {
+        const type = resolveType(index, field?.type).base;
+        accepted.set(name, { factor, case: selected, hints: hintsInUnit(choices, field?.bounds, type, factor) });
+      }
+    }
+  }
+  return accepted.size === 0 ? undefined : accepted;
 }
 
 /**
@@ -186,6 +279,24 @@ function shortestFloat32(value: number): number {
 /** Whether `text` is an NX numeric literal: an integer, a real or a hex literal, with a leading minus. */
 export function isNumericLiteral(text: string): boolean {
   return /^-?(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?|\d+\.\d+[eE][+-]?\d+)$/.test(text);
+}
+
+/** A numeric literal as written: its number, and its suffix, empty when it has none. */
+export interface WrittenNumber {
+  readonly number: string;
+  readonly suffix: string;
+}
+
+/**
+ * `text` as a numeric literal, with a suffix or without, or nothing when it is none. An `e` reads as
+ * an exponent only after decimals and before digits, as the parser reads it, and hex takes no suffix.
+ */
+export function writtenNumber(text: string): WrittenNumber | undefined {
+  if (isNumericLiteral(text)) {
+    return { number: text, suffix: "" };
+  }
+  const parts = /^(?!-?0[xX])(-?\d+(?:\.\d+(?:[eE][+-]?\d+)?)?)(%|[a-zA-Z]+)$/.exec(text);
+  return parts === null ? undefined : { number: parts[1]!, suffix: parts[2]! };
 }
 
 /**
@@ -331,6 +442,7 @@ function targetOf(
     return cases.length > 0 && node.name !== undefined ? { at, key, kind: "case", value: node.name, cases, caseDescriptions, ...extra } : undefined;
   }
   const written = node.value ?? "";
+  const place = placeOf(index, at);
   if (isHexColor(written)) return { at, key, kind: "color", value: written, colorLiteral: true, ...extra };
   if (written.startsWith('"') && written.endsWith('"') && written.length >= 2) {
     const format = formats.get(at) ?? declared.format;
@@ -340,11 +452,32 @@ function targetOf(
   if (written === "true" || written === "false") {
     return { at, key, kind: "boolean", value: written, ...extra };
   }
-  if (isNumericLiteral(written) && (declared.base === undefined || NUMBER_TYPES.has(declared.base))) {
+  // The number refers to the union its suffix selects a case of, however the place names it.
+  const referred = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
+  const union = referred?.kind === "union" ? referred : undefined;
+  // Where no type is declared, as at `let half = 50%`, the number says what its own suffix means.
+  const own: NumberUnits | undefined =
+    declared.base === undefined && node.suffix !== undefined && node.factor !== undefined
+      ? new Map([[node.suffix, { factor: node.factor, hints: undefined }]])
+      : undefined;
+  const units = numberUnits(index, declared.base, place?.units, hints, place?.bounds, union) ?? own;
+  const number = writtenNumber(written);
+  // At a union, only a number with a suffix can be a value, one of the case the suffix selects.
+  const numeric = declared.base === undefined || NUMBER_TYPES.has(declared.base) || (number?.suffix !== "" && units !== undefined);
+  if (number !== undefined && numeric) {
     const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
     const signed = (owner?.role === "attribute" || owner?.role === "declaration") && node.flags?.includes("braced") !== true;
-    const bounded = boundedHints(hints, boundsOf(index, at), declared.base);
-    return { at, key, kind: "number", value: written, signed, ...extra, ...(bounded === undefined ? {} : { hints: bounded }) };
+    const bounded = boundedHints(hints, place?.bounds, declared.base);
+    return {
+      at,
+      key,
+      kind: "number",
+      value: written,
+      signed,
+      ...extra,
+      ...(bounded === undefined ? {} : { hints: bounded }),
+      ...(units === undefined ? {} : { units })
+    };
   }
   // A literal of any other kind, or a number where something else is declared, reads as it is.
   return undefined;
@@ -400,10 +533,10 @@ function declaredType(index: TreeIndex, at: number): string | undefined {
 }
 
 /**
- * The bounds the constraint of the type the place of the whole value at `at` declares puts on it:
- * its property's, its `let`'s, or for an item, its list's.
+ * What the place of the whole value at `at` declares: its property, its `let`, or for an item, its
+ * list's. It gives the bounds its type's constraint puts on the value and the units the type takes.
  */
-function boundsOf(index: TreeIndex, at: number): SourceBounds | undefined {
+function placeOf(index: TreeIndex, at: number): SourceProperty | SourceDeclaration | undefined {
   const { tree } = index;
   const node = tree.nodes[at]!;
   const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
@@ -412,21 +545,21 @@ function boundsOf(index: TreeIndex, at: number): SourceBounds | undefined {
       const elementAt = attributeElement(tree, node.parent!);
       const element = elementAt === undefined ? undefined : tree.nodes[elementAt];
       return element?.role === "element"
-        ? elementProperties(tree, element)?.find((property) => property.name === owner.name)?.bounds
+        ? elementProperties(tree, element)?.find((property) => property.name === owner.name)
         : undefined;
     }
     case "declaration":
-      return owner.declaration === undefined ? undefined : tree.declarations[owner.declaration]?.bounds;
+      return owner.declaration === undefined ? undefined : tree.declarations[owner.declaration];
     case "sequence":
-      return boundsOf(index, node.parent!);
+      return placeOf(index, node.parent!);
     default:
       return undefined;
   }
 }
 
-/** `spelled` without its constraint: `float32 where in 0.0..=1.0` is `float32`. */
+/** `spelled` without its constraint and units: `float32 where in 0.0..=1.0 units { ms }` is `float32`. */
 function withoutConstraint(spelled: string): string {
-  return spelled.replace(/\s+where\s[\s\S]*$/, "");
+  return spelled.replace(/\s+(?:where|units)\s[\s\S]*$/, "");
 }
 
 /**
@@ -550,6 +683,8 @@ export interface UnwrittenProperty {
   /** How its value edits, or nothing when no editor takes its type, as a record's or a list's. */
   readonly editor: TypeEditor | undefined;
   readonly hints: EditorHints | undefined;
+  /** The units its number may be written in. */
+  readonly units: NumberUnits | undefined;
   readonly format: SourceValueFormat | undefined;
 }
 
@@ -626,6 +761,7 @@ export function unwrittenProperties(index: TreeIndex, at: number): UnwrittenProp
         property,
         editor,
         hints: editor?.kind === "number" ? boundedHints(hints, property.bounds, declared.base) : hints,
+        units: editor?.kind === "number" ? numberUnits(index, declared.base, property.units, hints, property.bounds) : undefined,
         format
       };
     });
