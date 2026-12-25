@@ -24,6 +24,7 @@ export let turned: Hidden = {angle()}
 export type Box = { width: Length  delay: Duration = 0  opacity: float32 where in 0.0..=1.0 = 1 }
 export type Grid = { columns: Track+ }
 export let wait(d: Duration = 1s): float64 = { d }
+export let derived = {delay}
 export let shown: Box = <Box width=1px delay=2s />
 "#;
 
@@ -189,6 +190,31 @@ fn an_imported_value_has_its_types_units_in_a_values_initializer() {
         matches!(&wrong[..], [message] if message.contains("string")),
         "{wrong:?}"
     );
+}
+
+#[test]
+fn a_value_declared_later_has_its_annotations_units() {
+    let program = |later: &str, long: &str| {
+        format!(
+            "import {{ Duration }} from \"./lib/ui.nx\"\nlet long: boolean = {{later > {long}}}\n\
+             let more: Duration = {{later + {long}}}\nlet later: Duration = {later}\n\
+             let root() = {{ more }}\n"
+        )
+    };
+    assert_same_program(&program("2s", "1s"), &program("2000.0", "1000.0"));
+}
+
+#[test]
+fn a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation() {
+    for value in ["boolean = {derived > 1s}", "float64 = {derived + 1s}"] {
+        let found = errors(&format!(
+            "import {{ derived }} from \"./lib/ui.nx\"\nlet r(): {value}\n"
+        ));
+        assert!(
+            matches!(&found[..], [message] if message.contains("add a type annotation")),
+            "{value}: {found:?}"
+        );
+    }
 }
 
 #[test]

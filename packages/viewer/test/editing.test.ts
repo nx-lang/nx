@@ -2250,6 +2250,18 @@ describe("numbers with a unit", () => {
     assert.equal(reads(element), "3|");
   });
 
+  it("edits a percentage where no type is declared", async () => {
+    const element = show(await fixture("units"));
+    const { edits } = events(element);
+    rendered(element, "half.value").click();
+    assert.equal(reads(element), "50|%");
+    press(field(element)!, "ArrowUp");
+    assert.equal(field(element)!.textContent, "51");
+    enter(element, "60");
+    assert.equal(written(edits).at(-1), "60%");
+    assert.match(rendered(element, "half.value").textContent ?? "", /60%/);
+  });
+
   it("changes nothing when the number is left as it was", async () => {
     const element = show(await fixture("units"));
     const { edits } = events(element);

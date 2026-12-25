@@ -120,6 +120,28 @@ fn a_remainder_glued_to_its_operands_suggests_spaces() {
 }
 
 #[test]
+fn a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant() {
+    for (source, remainder, difference) in [
+        ("let r = {10%-n}", "10 % -n", "10% - n"),
+        ("let r = {10%-3 + 1}", "10 % -3", "10% - 3"),
+        ("let r = {10%-(n)}", "10 % -(n)", "10% - (n)"),
+    ] {
+        let (code, message) = error(source);
+        assert_eq!(code, "invalid-number-suffix", "{source}");
+        for suggestion in [remainder, difference] {
+            assert!(
+                message.contains(&format!("`{suggestion}`")),
+                "{source}: {message}"
+            );
+        }
+    }
+    // A number with a unit was never a remainder's operand.
+    assert_eq!(suffixed("let r = {50%-10%}"), ["50%", "10%"]);
+    assert_eq!(suffixed("let r = {100%-2px}"), ["100%", "2px"]);
+    assert_eq!(suffixed("let r = {10% - n}"), ["10%"]);
+}
+
+#[test]
 fn an_exponent_without_a_fraction_suggests_one() {
     for (source, suggestion) in [
         ("let r = 1e3", "1.0e3"),

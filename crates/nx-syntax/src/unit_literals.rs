@@ -96,6 +96,17 @@ fn validate_suffix(
     let rest = &source[end..];
 
     if suffix == "%" {
+        if let Some(operand) = negated_operand(rest) {
+            report(
+                end + "-".len() + operand.len(),
+                format!(
+                    "`{text}-{operand}` can be read two ways; write `{number} % -{operand}` for a \
+                     remainder, or `{text} - {operand}` to subtract from a percentage"
+                ),
+                "needs spaces to say which",
+            );
+            return;
+        }
         if let Some(operand) = glued_operand(rest) {
             report(
                 end + operand.len(),
@@ -162,6 +173,17 @@ fn validate_suffix(
         );
         return;
     }
+}
+
+/// The operand of a minus sign written straight after `%`, as the `n` of `10%-n`, or `None` when it
+/// can only be subtracted, as `10%` in `50%-10%`.
+fn negated_operand(rest: &str) -> Option<&str> {
+    let after = rest.strip_prefix('-')?;
+    let operand = glued_operand(after)?;
+    let has_unit = operand.starts_with(|c: char| c.is_ascii_digit())
+        && (operand.contains(|c: char| c.is_ascii_alphabetic())
+            || after[operand.len()..].starts_with('%'));
+    (!has_unit).then_some(operand)
 }
 
 /// The operand written straight after `%`, as `3`, `n` or `(n)`, or `None` when nothing that could

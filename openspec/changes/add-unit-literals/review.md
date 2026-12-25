@@ -257,7 +257,7 @@ Not covered for lack of time: the viewer's number editor (`packages/viewer/src/{
 beyond its service calls, the TextMate grammar, the color picker edit, generated JS, and a
 line-by-line read of `crates/nx-types/src/infer/units.rs`.
 
-### 🟡 Fixed - RF15: A value imported from another module loses its units
+### ✅ Verified - RF15: A value imported from another module loses its units
 - Severity: High. Confidence: High (reproduced; root cause not traced).
 - Claim: unit-literals/spec.md, "A numeric alias declares units": "Reading a declared name, field,
   environment value or call result SHALL keep its type's units".
@@ -293,8 +293,16 @@ line-by-line read of `crates/nx-types/src/infer/units.rs`.
   `let text: string = {d0}`). `register_value_bindings` now binds imports first. Test:
   `an_imported_value_has_its_types_units_in_a_values_initializer` (nx-api, IR, generated code and
   values).
+- **Verification:** Fixed. In a two-document snapshot `{d0 + 1s}`, `{d0 > 1s}`, `{tok.fast + 1s}` and
+  `{e0 + 1s}` in a `let` initializer are clean, as is `{ui.d0 + 1s}` through `import "./ui.nx" as ui`,
+  and `let text: string = {d0}` is now reported (the 0.14.0 release accepts it). The new order is
+  safe: every binding that is not local takes its type from an annotation or an interface and infers
+  nothing, a stable sort keeps their order, and local values are still inferred in declaration order,
+  so their diagnostics keep theirs. A local value that reads an import now sees its type where it saw
+  an error type; that can only add true reports. Not covered by the fix, and filed as RF17: an
+  imported value whose `export let` has no annotation still has no type in the importing module.
 
-### 🟡 Fixed - RF16: `units` on an inline type is a bare "Syntax error"
+### ✅ Verified - RF16: `units` on an inline type is a bare "Syntax error"
 - Severity: Low. Confidence: High.
 - Claim: design decision 3 puts the clause on an alias only; task 1.2 lists "malformed `units`
   clauses" among the dedicated diagnostics.
@@ -306,6 +314,129 @@ line-by-line read of `crates/nx-types/src/infer/units.rs`.
 - Fix applied: `inline_units_clause` in `crates/nx-syntax/src/validation.rs` reports `invalid-units`
   on the clause, once, for a `let`, a field, a parameter and a component property. Test:
   `units_on_a_type_written_in_place_ask_for_an_alias`.
+- **Verification:** Fixed. A `let`, a record field, a parameter and a function result each report
+  `invalid-units` once, at the clause, with no bare syntax error; a field, a `let` and a function
+  named `units` still parse. Two limits of the text match, neither worth reopening: inside
+  parentheses, `xs: (float64 units { s })*`, the error stays generic, and prose shaped like an
+  annotation in a region that has another syntax error takes the message
+  (`<p>a: 5 units {1} <b></p>` reports `invalid-units` where it reported `syntax-error`, beside the
+  `tag-mismatch` that names the real mistake).
+
+## New Findings Discovered During 2026-12-25 02:30 Verification
+
+Second pass at 0faacbaf. Read: `crates/nx-types/src/infer/units.rs` whole, the two fix commits, the
+diffs of `packages/viewer/src/{edit,editors,index,styles}.ts`, of the language service, of
+`grammar.js`, `highlights.scm`, `nx-syntax/src/unit_literals.rs`, the TextMate grammar, `nx-codegen`,
+the `.nx` sources of `@nx/color` and `@nx/design`, and the website pages. Probed through the wasm
+build of this commit (about 150 programs on the TypeScript IR runtime, language snapshots of one
+and two documents), the viewer's built `edit.js` and `editors.js` on real source trees, the
+TextMate grammar through `vscode-textmate`, and `nxlang run`, `codegen` and `typegen`.
+
+Commit 0faacbaf (a constrained number matches plain literals) is sound: the comparison uses the
+scrutinee without its constraint, optional scrutinees included, a `float32` or `int32` one behaves
+as its unconstrained type does, a string or boolean pattern is still `Cannot compare`, and the
+message still names the constrained type.
+
+Checked and found sound, beyond the findings:
+
+- Units alone change nothing else. Thirty programs over `float64`, `float32` and `int` aliases
+  (arithmetic, widening, `??`, `if`, lists, indexes, loops, matches, `with`, `object`, string
+  concatenation, records, union fields) give the same values and diagnostics with their `units`
+  clauses and without.
+- Generated JavaScript and TypeScript (`nxlang codegen`) for a program with units on aliases, union
+  cases, defaults, component props and state, operators and `@nx/color` calls are byte for byte those
+  of the same program spelled with plain numbers and cases; `typegen` for TypeScript and C# likewise.
+- The color picker edits `c.rgb(100%, 50%, 0%)`, `<c.Color.srgb r=100% … />` and a `50%` alpha in
+  `rgba` in percentages that keep the picked bytes (`#fe8001` writes `99.6%` and `0.4%`), and both
+  forms show their swatch. The color page's examples evaluate to what CSS gives.
+- The TextMate grammar scopes every case tried as the spec asks. In element text it now scopes `px`
+  after a number as a unit, where main already scoped the number and `%`.
+- Lexing: element text (`3rd place, 100px wide, 50%off, 1e3`), `w=50%/>`, `50%..100%`, `0x1F`,
+  `1.5e3`, `units` as a field, value and function name, unit names that are keywords.
+
+### 🟡 Fixed - RF17: A unit beside a value the checker has no type for yet ends in "Internal error"
+- Severity: Medium. Confidence: High (reproduced).
+- Claim: design decision 8 ("A pending type that reaches no site is a fraction for `%` and an error
+  otherwise") and unit-literals/spec.md, "Reading a declared name … SHALL keep its type's units, as
+  SHALL … a `let` without an annotation".
+- Evidence:
+  - A value declared later in the same module. `{later > 1500}` type-checks and evaluates to `true`;
+    with a unit it does not:
+    ```nx
+    type Duration = float64 units { ms  s=1000 }
+    let c: boolean = {later > 1s}
+    let later: Duration = 2s
+    ```
+    reports only ``unit-literal-unresolved: Internal error: `1s` was checked without being given a
+    value``. `{later == 10px}` against a union does the same.
+  - An imported value whose declaration has no annotation, two documents:
+    ```nx
+    // other.nx
+    export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
+    export let d0: Duration = 5
+    export let u0 = {d0}
+    export let u1 = 5
+    // main.nx
+    import { u0, u1 } from "./other.nx"
+    let a(): boolean = { u1 > 1bogus }
+    let b(): boolean = { u0 > 1s }
+    let c(): float64 = { u0 + 1s }
+    ```
+    The language snapshot reports nothing for `a` and `b`, and `nxlang codegen` then fails with the
+    same internal error for both. `c` reports `` `1s` takes the units of the value beside it, and
+    `float64` declares no units``, though hover on `u0` shows `float64 where finite && >= 0.0` and
+    `{u0 + 1s}` written in `other.nx` is accepted.
+  - Path: both names are bound as `Type::Error` with no diagnostic: a local value is bound only when
+    its turn comes, and an unannotated value of another workspace module is
+    `.unwrap_or(Type::Error)` (`crates/nx-types/src/infer.rs:8733`). `operand_site` hands a literal
+    beside an error type `UnitSite::Type(Error)` (`infer/units.rs:283`), which `read_suffix` drops in
+    silence as "Reported where the type was written" (`infer/units.rs:450`). Nothing was reported, so
+    the only message is the guard in `crates/nx-types/src/check.rs:345`.
+  - Both error types exist on main. What is new is that a number beside them can no longer be typed
+    without them.
+- Fix: bind every annotated local value's declared type before any initializer is inferred, as
+  imports now are, and bind an unannotated value of another module with the type its own module
+  inferred, as the interface branch a few lines below does. Whatever is left with an error type and no
+  diagnostic should get a real message at the literal (the units of `later` are not known here; add
+  an annotation, or declare it first), never the internal one. Tests for both programs above.
+- Fix applied: every annotated local value's type is bound before any initializer is inferred, so
+  `{later > 1s}` resolves. An unannotated value of another module has no type here on main either, so
+  a literal beside one is now reported as `unit-literal-without-type`, asking for an annotation
+  where that value is declared, in a comparison and in a sum alike; the internal error is gone.
+  Tests: `a_value_declared_later_has_its_annotations_units`,
+  `a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation`.
+
+### 🟡 Fixed - RF18: `10%-n` changes from a remainder to a subtraction with no diagnostic
+- Severity: Low. Confidence: High (reproduced against `@nx-lang/sdk-wasm` 0.14.0).
+- Claim: unit-literals/spec.md, "A remainder glued to its operands is reported … none SHALL be read
+  as a list"; RF12 extended the report from a digit to an identifier and `(`.
+- Evidence: `let f(n: float64): float64 = { 10%-n }` and `let f(n: int) = { 10%-n }` are clean on
+  the release, where they are `10 % (-n)`, and clean here, where they are `0.1 - n` (`f(1)` is
+  `-0.9`). Only an `int` result site happens to catch it, as a `return-type-mismatch`.
+  `glued_operand` (`crates/nx-syntax/src/unit_literals.rs:169`) accepts a letter, a digit, `_` or
+  `(` after the `%`, and not `-`.
+- Fix: report `%` followed directly by `-` and an operand too, suggesting both `10 % -n` and
+  `10% - n`, since a percentage minus a value is also plausible. Add it to the parser test and to the
+  scenario.
+- Fix applied: `negated_operand` reports it with both spellings; `50%-10%` and `100%-2px`, which were
+  never a remainder, stay subtractions. Test: `a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant`.
+
+### 🟡 Fixed - RF19: The Visual number editor rejects a percentage where no type is declared
+- Severity: Low. Confidence: High (reproduced on the built viewer modules).
+- Claim: viewer/spec.md (delta): a number written with a suffix is edited with its suffix kept;
+  unit-literals/spec.md: `let half = 50%` is the `float64` 0.5.
+- Evidence: for `let half = 50%` and `let quarter = {25%}`, `editTargets` gives a number target with
+  no `units`, so `numberProblem(target, "50%")` is `"Not a number"` and `stepTarget` returns nothing.
+  The field opens on `50` with `%` beside it, every entry is completed to `N%`
+  (`#draftOf`, `packages/viewer/src/index.ts:2703`) and refused, so the value cannot be changed in
+  Visual; `sourceEdit` itself accepts `60%` there. `numberUnits`
+  (`packages/viewer/src/edit.ts:157-183`) offers `%` only when the declared base is a floating-point
+  type, and `targetOf` (`edit.ts:461`) makes a number editor for an undeclared base all the same. The
+  literal's node already carries `suffix: "%"` and `factor: 0.01`.
+- Fix: where the place declares no type, take `%` at 0.01 (or build the one unit from the node's own
+  `suffix` and `factor`). Add `let half = 50%` to the `units` fixture.
+- Fix applied: `targetOf` takes the unit from the literal's own `suffix` and `factor` where no type is
+  declared. Test: "edits a percentage where no type is declared".
 
 ## Questions
 
@@ -318,12 +449,27 @@ These hold as the spec is written; they are listed because each surprised in a p
   common thing to write.
 - proposal.md and design.md write `env.space.m` and `env.duration.fast`; the library's names are
   `env.space.md` and `env.motion.duration.fast`. The website pages don't repeat the mistake.
+- Second pass: at a `float32` or `int32` site, a literal in a branch, after `??` or in a `for` body
+  is resolved at that type and then typed `float64` or `int`, so
+  `opacity={if on { 100% } else { 33.3% }}` at `float32 where in 0.0..=1.0` is a type mismatch. The
+  plain spelling `{if on { 1.0 } else { 0.333 }}` fails the same way on main, so this follows the
+  requirement's last sentence, but every channel of `Color` is a `float32`. Lists and ranges do work.
+- Second pass: the bounds of a `for` range have no site and are not operands of each other, so
+  `for x in 0B..n` with `n: FileSize` reports `0B`. As with `??`, `(d ?? 2s) + 1s` at a `float64`
+  site reports both literals, because the first operand of the chain is itself pending.
 
 ## Summary
 
 - RF1–RF14 are verified. The implementation matched the spec in every single-module probe: about
   120 cases over lexing, diagnostics, site propagation, operators, decimal conversion, aliases,
   defaults, components, state, `with`, hover, the source tree and `setValue`.
-- One High finding: units are lost on values imported from another module (RF15). One Low (RF16).
+- First pass: one High finding, units lost on values imported from another module (RF15), and one
+  Low (RF16). Both are fixed and verified.
+- Second pass: three new findings, all open: RF17 (Medium), RF18 and RF19 (Low).
+- Not checked in the second pass: the viewer in a browser (the number editor was driven through its
+  modules, not the DOM), the Node and FFI bindings, the tree-sitter highlight queries beyond reading
+  them, C# and Skia consumers, a published library's interface (only workspace modules and the
+  built-in libraries were imported), and the full test suites (the run that finished at 0faacbaf
+  reported no failure in the `nx-*` crates).
 - Seen and not part of this change: `if d is { 1000 => … }` with `d` of a constrained float type
   reports "Cannot compare types … and int" at line 1, column 1, with or without units.

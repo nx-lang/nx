@@ -134,7 +134,8 @@ prototype of the grammar generated with no new conflicts and left `10 % 3`, `i%2
 and `50%` in element text as they are. Two cases get a dedicated error, since both would otherwise
 be read as a two-item list:
 
-- `10%3`, `10%n` and `10%(n)`: "write `10 % 3` for a remainder".
+- `10%3`, `10%n` and `10%(n)`: "write `10 % 3` for a remainder". `10%-n` can also mean a subtraction, so
+  its error offers both.
 - `1e3`: "write `1.0e3`"; NX real literals need a fraction.
 
 Hex literals take no suffix.

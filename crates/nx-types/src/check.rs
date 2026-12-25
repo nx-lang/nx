@@ -322,8 +322,9 @@ pub fn analyze_prepared_module(
         );
     }
 
-    // The checker gives every number with a unit a value or reports it. One it did neither for has
-    // no meaning below here, so it is reported rather than left to fail there.
+    // A number with a unit beside a value of unknown type is not reported where it is read, since
+    // the unknown type may be an error already reported. When there is no error, it is the type of
+    // a value that nothing annotates, such as another module's.
     let has_errors = diagnostics
         .iter()
         .any(|diagnostic| diagnostic.severity() == Severity::Error);
@@ -340,9 +341,11 @@ pub fn analyze_prepared_module(
                 continue;
             }
             diagnostics.push(
-                Diagnostic::error("unit-literal-unresolved")
+                Diagnostic::error("unit-literal-without-type")
                     .with_message(format!(
-                        "Internal error: `{number}{unit}` was checked without being given a value"
+                        "Nothing here says what `{unit}` means in `{number}{unit}`: the value it \
+                         is used with has no known type; add a type annotation where that value is \
+                         declared"
                     ))
                     .with_label(Label::primary(file_name, *span))
                     .build(),

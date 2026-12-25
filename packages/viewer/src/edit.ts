@@ -455,7 +455,12 @@ function targetOf(
   // The number refers to the union its suffix selects a case of, however the place names it.
   const referred = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
   const union = referred?.kind === "union" ? referred : undefined;
-  const units = numberUnits(index, declared.base, place?.units, hints, place?.bounds, union);
+  // Where no type is declared, as at `let half = 50%`, the number says what its own suffix means.
+  const own: NumberUnits | undefined =
+    declared.base === undefined && node.suffix !== undefined && node.factor !== undefined
+      ? new Map([[node.suffix, { factor: node.factor, hints: undefined }]])
+      : undefined;
+  const units = numberUnits(index, declared.base, place?.units, hints, place?.bounds, union) ?? own;
   const number = writtenNumber(written);
   // At a union, only a number with a suffix can be a value, one of the case the suffix selects.
   const numeric = declared.base === undefined || NUMBER_TYPES.has(declared.base) || (number?.suffix !== "" && units !== undefined);

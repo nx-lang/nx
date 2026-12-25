@@ -21,6 +21,7 @@ say so.
 #### Scenario: A remainder glued to its operands is reported
 - **WHEN** a file contains `{10%3}`, `{10%n}` or `{10%(n)}`
 - **THEN** each SHALL be an error that suggests spaces around `%`, and none SHALL be read as a list
+- **AND** `{10%-n}` SHALL be an error that suggests `10 % -n` and `10% - n`
 
 #### Scenario: An exponent without a fraction is reported
 - **WHEN** a file contains `1e3`

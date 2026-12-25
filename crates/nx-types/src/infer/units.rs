@@ -320,6 +320,8 @@ impl InferenceContext<'_> {
     fn chain_site(&self, expr: ExprId, site: &UnitSite) -> UnitSite {
         match site {
             UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
+            // An operand of unknown type may declare units, so its chain is not said to have none.
+            _ if self.first_operand(expr, &Type::is_error).is_some() => UnitSite::Type(Type::Error),
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
             UnitSite::Beside(_) => site.clone(),
             _ => self
@@ -446,7 +448,7 @@ impl InferenceContext<'_> {
         };
 
         match ty {
-            // Reported where the type was written.
+            // Reported where the type was written, or by the check for literals left without a value.
             Type::Error => return None,
             Type::Union(union_ty) => {
                 let union_ty = union_ty.clone();

@@ -8644,6 +8644,22 @@ impl<'a> InferenceContext<'a> {
             _ => (0, 0),
         });
 
+        // An initializer may also read a value declared after it, whose annotation gives its type
+        // before its own turn comes to be inferred and reported.
+        for binding in &bindings {
+            if let Some(ResolvedPreparedItem::Raw {
+                module_identity,
+                item: Item::Value(value),
+                ..
+            }) = self.module.resolve_prepared_item(binding)
+            {
+                if let Some(ty_ref) = value.ty.as_ref() {
+                    let ty = self.type_from_type_ref_in_quietly(Some(&module_identity), ty_ref);
+                    self.env.bind(binding.visible_name.clone(), ty);
+                }
+            }
+        }
+
         for binding in bindings {
             let Some(resolved) = self.module.resolve_prepared_item(&binding) else {
                 continue;
