@@ -86,9 +86,12 @@ are then worked out again on the way up.
 A leaf that holds several values is converted one by one, as widening is: `{xs}` with `xs: float64+` at
 `Length+` is `{for x in xs { <Length.px value={x} /> }}`, and an optional number at an optional site
 stays empty when it is empty. The checker can write exactly that `for`, which already keeps the
-occurrence, so nothing is evaluated twice and no runtime support is needed. It has to give the loop what
-checking gives a written one: a key, when the item type has a `key` clause, and a name for its variable
-that can't be written in source, so that it neither hides nor captures another.
+occurrence, so nothing is evaluated twice and no runtime support is needed. Three details:
+
+- The loop has no key, even when the item type has a `key` clause. With one, a list that repeats an item
+  would fail with a duplicate key in a loop the author never wrote.
+- Its variable has a name that can't be written in source, so it neither hides nor captures another.
+- The field's runtime check is made on that variable.
 
 ### 6. One step, not a chain
 
@@ -97,14 +100,15 @@ If `Insets` has `implicit all { value: Length }`, `padding=<Length.percent value
 once are hard to see in the source, and an error would have to explain both. Allowing it later breaks
 nothing.
 
-Bare names also stay with the union that is expected: `padding=auto` doesn't look inside `Length`, and
-neither does `padding=20px`.
+Bare names also stay with the union that is expected: `padding=auto` doesn't look inside `Length`.
+`padding=20px` does work: `px` says which `Length` it is, so only one step is implicit.
 
 ### 7. Suffixes
 
 A suffix is first looked up in the union's cases, as now. If none lists it, it may be a unit of the
 implicit case's own field, so that with `| implicit after { delay: Duration } | never`,
-`hide=1.5s` works because `hide=1500` does. The field's type has to declare the unit. The rule that `%`
+`hide=1.5s` works because `hide=1500` does. The field's type has to have the unit: a numeric type that
+declares it, or a union with a case that lists it. The rule that `%`
 is a fraction at any float doesn't apply, or `50%` at a `Length` without a percentage case would be
 half a pixel.
 
@@ -116,9 +120,13 @@ an implicit case that would be worse: whether to convert depends on the type, so
 the union unconverted. The checker therefore asks for an annotation, as it does for `{size > 1s}`.
 
 This is only at unions that mark a case. A `Paint` or another marked union passed by an unannotated export
-gets the error too, although it works today; the fix is to annotate the export. A default that reads a
-sibling field is the other place where the type is unknown, and there the declaration has it, so this
-change gives the checker that type.
+gets the error too, although it works today; the fix is to annotate the export. No library in this
+repository has one.
+
+The type is unknown in two other places. A top-level value or environment default that reads an
+unannotated value declared later in the same file gets the same error. A default that reads a sibling field gets the field's declared type, since
+the declaration has it. That also reports a sibling default of the wrong type, such as
+`{ n: string = "a"  flag: boolean = {n} }`, which is accepted by mistake today.
 
 ### 9. The checker rewrites, and nothing below it knows
 
@@ -151,7 +159,6 @@ value became, as it does for `50%`.
   the union and says what the implicit case takes: "expects Length, or a float64 for `Length.px`".
 - **Library changes.** Adding a second required field to an implicit case is an error at the
   declaration, so it can't silently change what a plain value means.
-
 - **An unannotated export of a marked union is an error.** See decision 8.
 
 ## Next

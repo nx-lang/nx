@@ -32,9 +32,14 @@ with one everyday case: a paint is almost always one color, and has to be writte
   `fill=#f00` the color picker.
 
 No program that is accepted today changes its meaning, because every use this adds is a type error
-now. One kind of program becomes an error: a value of a union with an implicit case, `Paint` included,
-that another module exports without a type annotation. The checker can't tell whether to convert it, so
-it asks for the annotation. Nothing after the type checker sees the difference: `width=120` and
+now. Two kinds of program become errors:
+
+- A value of a union with an implicit case, `Paint` included, whose declaration has no type annotation
+  and is in another module or later in the file. The checker doesn't know its type there, so it can't
+  tell whether to convert it, and asks for the annotation.
+- A default that reads a sibling field of the wrong type, which goes unnoticed today.
+
+Nothing after the type checker sees the difference: `width=120` and
 `<Length.px value=120 />` give the same IR, runtime value, JSON and generated code.
 
 ## Non-goals

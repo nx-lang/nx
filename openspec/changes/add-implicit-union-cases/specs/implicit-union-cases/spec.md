@@ -106,13 +106,14 @@ field's own union would accept SHALL be an error.
 ### Requirement: Each branch and each item is read on its own
 The site SHALL reach a plain value through the forms by which it reaches a suffixed literal:
 parentheses, list items, the branches of `if` and match, the body of `for`, `let … in` or `provide`,
-both sides of `??`, a block's result and a function's declared result. Each value reached SHALL be kept or read as the
-implicit case on its own, whatever the others are, and the type of the whole SHALL be what it would be
-had the cases been written out.
+both sides of `??`, a block's result and a function's declared result. Each value reached SHALL be kept
+or read as the implicit case on its own, whatever the others are, and the type of the whole SHALL be
+what it would be had the cases been written out.
 
-An expression that can hold no value or several SHALL be read item by item. `{xs}` SHALL be equal to
-`{for x in xs { <Case field={x} /> }}`, whose key is the item type's own, if any: the number of items
-SHALL be unchanged, and the expression SHALL be evaluated once.
+An expression that can hold no value or several SHALL be read item by item. `{xs}` SHALL have the value
+of `{for x in xs { <Case field={x} /> }}`, the field's own check included, and SHALL match its items by
+position, whatever `key` clause their type has. The number of items SHALL be unchanged, and the
+expression SHALL be evaluated once.
 
 #### Scenario: Branches of different kinds
 - **WHEN** a file writes `width={if a { n } else { if b { other } else { 50% } }}` with `n: float64` and `other: Length`
@@ -129,6 +130,10 @@ SHALL be unchanged, and the expression SHALL be evaluated once.
 #### Scenario: A sequence of plain values
 - **WHEN** a file writes `columns={sizes}` with `sizes: float64+` holding 80 and 120
 - **THEN** the result SHALL be two `Track.fixed` values, 80 and 120
+
+#### Scenario: A repeated item with a key
+- **WHEN** the implicit case's field has a record type with `key id`, and a sequence at the site holds one record twice
+- **THEN** it SHALL be accepted, as it is at a site typed with the record
 
 #### Scenario: An optional value
 - **WHEN** a file writes `width={n}` with `n: float64?`, at a site typed `Length?`
@@ -150,6 +155,11 @@ case SHALL know that field's declared type.
 - **WHEN** a record declares `size: float64 = 3  width: Length = {size}`
 - **THEN** `width` SHALL default to `Length.px` with `size`
 
+#### Scenario: A value declared later in the file
+- **WHEN** a file has `let card = <Card width={size} />` and, below it, `let size = 12`
+- **THEN** `width={size}` SHALL be an error that asks for an annotation on `size`
+- **AND** with `let size: int = 12` it SHALL be `Length.px` with 12
+
 ### Requirement: Operators and patterns don't read a plain value as a case
 An operand SHALL NOT be read as an implicit case because of the operand beside it, and neither SHALL a
 match pattern. Where a comparison of a union with a plain value is rejected and the implicit case
@@ -163,8 +173,8 @@ would take the value, the diagnostic SHALL name the case.
 ### Requirement: A mismatch names the implicit case
 When a value satisfies neither a union nor its implicit case's field, the diagnostic SHALL name the
 union, the implicit case and the type of its field. It SHALL suggest only what would be accepted: the
-bare names of cases for a string, unless the implicit case takes a string. When the value fits the field's type but fails the
-field's own check, that check's diagnostic SHALL be the only one.
+bare names of cases for a string, unless the implicit case takes a string. When the value fits the
+field's type but fails the field's own check, that check's diagnostic SHALL be the only one.
 
 #### Scenario: A string at a length
 - **WHEN** a file writes `width="wide"`
@@ -176,7 +186,8 @@ field's own check, that check's diagnostic SHALL be the only one.
 
 ### Requirement: An implicit case leaves no trace
 A program SHALL have the same IR, runtime values, canonical output and generated code whether a value
-is written plainly or as the case. Neither the IR format nor a runtime SHALL have a notion of an
+is written plainly or as the case, except that a loop written out by hand over items whose type has a
+`key` clause has that key. Neither the IR format nor a runtime SHALL have a notion of an
 implicit case.
 
 #### Scenario: The same IR
@@ -184,7 +195,7 @@ implicit case.
 - **THEN** their IR SHALL differ at most in source positions
 
 #### Scenario: The same IR for a sequence
-- **WHEN** one program writes `items={rows}` and another `items={for r in rows { <Item.one row={r} /> }}`, where the field's type has a `key` clause or a constraint
+- **WHEN** one program writes `columns={sizes}` and another `columns={for s in sizes { <Track.fixed value={s} /> }}`, with and without a constraint on the field
 - **THEN** their IR SHALL differ at most in source positions and in the loop's name
 
 ### Requirement: Hover shows the case
