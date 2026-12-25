@@ -1,0 +1,33 @@
+## 1. Syntax
+
+- [ ] 1.1 Add the `implicit` modifier to a union case in `crates/nx-syntax/grammar.js`; regenerate; parser tests for a case named `implicit`, for one-line and multi-line case lists, and for a clause after the case.
+- [ ] 1.2 Lower it to the HIR union case, and carry it in interface metadata for imported unions.
+
+## 2. Type checker
+
+- [ ] 2.1 Check the declaration: one implicit case for each union, its one required field (inherited fields included), and a field type that no value of the union satisfies.
+- [ ] 2.2 At a site whose item type is such a union, extend the walk from the site to every form the spec lists; keep, convert or report each leaf; types of the joined forms.
+- [ ] 2.3 Leaves with an occurrence, item by item.
+- [ ] 2.4 Suffixes that only the implicit case's field declares.
+- [ ] 2.5 Rewrite to the resolved union case after every other rewrite, moving what checking recorded for the expression (design decision 8).
+- [ ] 2.6 Diagnostics: the mismatch message, and a hint beside operators.
+- [ ] 2.7 Tests for each scenario in `implicit-union-cases`, and IR and generated-code equality with the long form for every kind of leaf; an `ir-conformance` program run on both runtimes.
+
+## 3. Standard library
+
+- [ ] 3.1 Mark `Paint.color` implicit; shorten the examples and docs that write it out; regenerate the fixtures that hold library offsets, the graphics preview manifests included.
+
+## 4. Editors
+
+- [ ] 4.1 Hover, source tree and protocol types (Rust, wasm, Node, TypeScript).
+- [ ] 4.2 Viewer: number, color and text editors at such a site; a playground "Visual test cases" entry checked in a browser.
+- [ ] 4.3 Tree-sitter queries and the TextMate grammar.
+
+## 5. Documentation
+
+- [ ] 5.1 Website: types, graphics and style guide pages; `nx-grammar.md` and `nx-grammar-spec.md`. The changelog is written with each release.
+- [ ] 5.2 Replace the first item under "Numbers With Units" in `specs/future.md` with the design's "Next" list.
+
+## 6. Review
+
+- [ ] 6.1 Run the review loop until high-confidence findings are fixed and verified.

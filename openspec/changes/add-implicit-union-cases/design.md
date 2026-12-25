@@ -1,0 +1,140 @@
+## Context
+
+`add-unit-literals` left this for a change of its own (`specs/future.md`, "Numbers With Units").
+Before it, NXE2 in `docs/drawn-ui-proposal-nx-enhancements.md` split the wish into two: a union that
+has a bare number as an alternative, which is expensive and narrow, and a short way to write a union
+that is already right, which is cheap and general. This is the second one.
+
+Today, `<Box width=120 />` and `<Box width={n} />` report "expects Length, found int" (or `float64`).
+When only one branch of an `if` is a number, the message says "found object".
+
+## How others do it
+
+| Language | Form | What converts |
+| --- | --- | --- |
+| Swift | `ExpressibleByFloatLiteral` | Literals only; `size * 2` needs `.px(size * 2)`. |
+| C#, Scala | `implicit operator Length(double)`, `given Conversion` | Any value; user code runs, so scope and ambiguity rules are needed. |
+| Haxe | `abstract Length(Float) from Float` | Any value; declared on the type, no code. |
+| Rust | `impl From<f32> for Length` | Any value, where the callee writes `impl Into<Length>`. |
+| TypeScript | `number \| "auto"` | Nothing converts; the union is untagged. |
+
+NX can do what Haxe does: the type says so once, no code runs, and the declaration is all a reader or
+an editor has to look at.
+
+## Decisions
+
+### 1. The case is marked `implicit`
+
+```nx
+export type Length =
+  | auto
+  | implicit px { value: float64 } units { px  in=96 }
+  | percent { value: float64 } units { % }
+```
+
+It is explicit for the reason units are: without the word, adding a second numeric case to a union
+would silently stop `width=120`, and nothing in the declaration would show that a plain value was
+meant.
+
+The word goes before the name, where NX puts `abstract`, `external` and `content`. Alternatives
+considered:
+
+- `default px`. It suggests the value used when none is given, which in NX is written `= auto` on a
+  property.
+- `plain px`. It reads well for `120`, less so for `{theme.accent}`, and no other language uses it.
+- `| px { value: float64 } units { px  in=96  _ }`, one more entry in `units`. It covers numbers only.
+- On the union, `type Length from px = …`. It separates the fact from the case it is about.
+
+`implicit` is what C# and Scala call the same thing, and what NX's own specs call a conversion nobody
+writes. It is a keyword only before a case's name, so a case may still be called `implicit`. A trial
+of the grammar generated with no new conflicts.
+
+### 2. The value is read as if written at the case's field
+
+`width=120` means `<Length.px value=120 />`, and everything follows from that one sentence. The
+literal takes the field's type, the field's constraint applies, other fields take their defaults, and
+an `int` widens to `float64`. No rule is needed for each kind of value, so colors, strings, records
+and functions work as numbers do.
+
+The case needs exactly one field without a default or `?`, since that is the field a single value can
+fill. The field's type can't have an occurrence, and no value may fit both the union and the field:
+`object`, the union itself, or a record the union extends would leave no obvious reading.
+
+### 3. A value of the union is never converted
+
+If the value already is a `Length`, it stays as it is, and only otherwise is it tried at the field. So
+marking a case can't change a program that compiles today.
+
+### 4. It applies to expressions, at every typed site
+
+Literals alone would leave `width={size * 2}` out, which is what people write next. It applies where
+numeric widening does: properties, defaults, record fields, annotated `let`s, results, arguments, list
+items and content.
+
+It doesn't apply beside operators. At a site one side is fixed and the other adapts; beside `==`
+either could, and `{width + 10}` has no meaning for `auto`. `{width == 10px}` already works.
+
+### 5. The site reaches into an expression's branches
+
+`{if wide {n} else {50%}}` joins a number with a pending unit, and `{if wide {n} else {other}}` joins a
+number with a `Length`, which today gives `object`. Converting the joined value can't work, because
+which case it is differs by branch. So the walk that `add-unit-literals` added, down from the site
+through `if`, match, lists, `for`, `??`, blocks and parentheses, now also runs when the site is a
+union with an implicit case. Each leaf is kept, converted or reported on its own, and the joined types
+are then worked out again on the way up.
+
+A leaf that holds several values is converted one by one, as widening is: `{xs}` with `xs: float64+` at
+`Length+` is `{for x in xs { <Length.px value={x} /> }}`, and an optional number at an optional site
+stays empty when it is empty. The checker can write exactly that `for`, which already keeps the
+occurrence, so nothing is evaluated twice and no runtime support is needed.
+
+### 6. One step, not a chain
+
+If `Insets` has `implicit all { value: Length }`, `padding=<Length.percent value=5 />` works and
+`padding=20` doesn't, though `20` would be a `Length`. Each step would be clear on its own, but two at
+once are hard to see in the source, and an error would have to explain both. Allowing it later breaks
+nothing.
+
+Bare names also stay with the union that is expected: `padding=auto` doesn't look inside `Length`.
+
+### 7. Suffixes
+
+A suffix is first looked up in the union's cases, as now. If none lists it, it may be a unit of the
+implicit case's own field, so that with `| implicit after { delay: Duration } | never`,
+`hide=1.5s` works because `hide=1500` does. The field's type has to declare the unit. The rule that `%`
+is a fraction at any float doesn't apply, or `50%` at a `Length` without a percentage case would be
+half a pixel.
+
+### 8. The checker rewrites, and nothing below it knows
+
+`Expr::ResolvedUnionCase` already has properties, added for suffixed literals. The checker's rewrite
+moves the written expression to a new node and puts the case in its place, with the expression as the
+field's value. The IR builder then emits the record it emits for the long form.
+
+Several results of checking are kept by expression: its type, constraint checks, literal widths and
+resolved names. They have to move with the expression, so this rewrite has to run after the others
+have been applied. That order is the main risk, and a test compares the IR with the long form's for
+every kind of leaf.
+
+### 9. Editors show what was written
+
+`width=120` is a number in the source, so Visual edits it as one, with the bounds of the case's field.
+Typing `50%` there gives the percentage case, which works already. The source tree says which case the
+value became, as it does for `50%`.
+
+## Risks
+
+- **An expected error disappears.** Passing a number of milliseconds to a `Length` is accepted, as it
+  is at `float64`. That is what marking the case asks for.
+- **A misleading message.** With an implicit case there are two ways to be wrong. The message names
+  the union and says what the implicit case takes: "expects Length, or a float64 for `Length.px`".
+- **Library changes.** Adding a second required field to an implicit case is an error at the
+  declaration, so it can't silently change what a plain value means.
+
+## Next
+
+- **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`.
+  Text has its own rules for joining runs and braces, so it needs its own look.
+- **Two steps**, such as `padding=20` through `Insets` and `Length`, if a real library needs it.
+- **Several implicit cases** whose field types can't overlap, such as a string and a list.
+- **Plain values in host data**, with the textual JSON forms of NXE18.
