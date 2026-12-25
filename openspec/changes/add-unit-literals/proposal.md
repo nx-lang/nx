@@ -1,0 +1,63 @@
+## Why
+
+A percentage or a unit has no literal in NX. `<Length.percent value=50 />` is a long way to write
+`50%`, a duration of `1500` does not say what it counts, and `alpha=0.5` is written where CSS takes
+`50%`. Percentage literals were agreed in principle with the wide-gamut color work, which left one
+question open (`specs/env-future.md`): `50%` is 0.5 for an opacity and 50 for `Length.percent`, so
+its meaning has to be settled by the type it is written at.
+
+## What Changes
+
+- Add suffixed number literals: a number with `%` or letters glued to it, such as `50%`, `1.5s`,
+  `-90deg` and `2fr`. They need no braces and no import.
+- **The site's type decides what a suffix means**, as it already decides what a bare name means:
+  - At a union, the suffix names a case, the way `width=auto` does. `width=12px` is
+    `<Length.px value=12 />` and `width=50%` is `<Length.percent value=50 />`; `%` names the case
+    `percent`. Any case with exactly one field, a number, can be written this way.
+  - At a numeric type that declares units, the suffix scales the number. `type Duration = float64
+    where finite && >= 0.0 units { ms = 1 s = 1000 }` makes `duration=1.5s` the number 1500.
+  - At any other floating-point type, `50%` is 0.5, and other suffixes are errors.
+- Add the `units { … }` clause on a type alias of a numeric type.
+- In arithmetic `50%` is always 0.5, so `{env.space.m * 50%}` halves a spacing. Another suffix
+  beside `+`, `-` or a comparison takes the units of the other operand's type.
+- Give the standard library units: `Duration` takes `ms` and `s`; `Spacing`, `Radius`,
+  `BorderWidth` and `FontSize` take `px`; `Hue` takes `deg` and `turn`. Color channels, `alpha` and
+  `Opacity` take percentages with no change.
+- Editors: highlighting, hover showing the value, and Visual number editing that keeps the suffix.
+- **BREAKING**: `10%3`, with nothing between, is an error that asks for `10 % 3`. `{10px}` was a
+  list of `10` and the variable `px`; it is now one literal.
+
+Nothing after the type checker sees a suffix. `1.5s` and `1500` give the same IR, runtime value,
+JSON and generated code, so no runtime changes.
+
+## Non-goals
+
+- A plain number at a union (`width=120` for `Length.px`). It is wanted for the same types, but it
+  also covers `fill=#f00` and `padding=20`, so it is a change of its own. See design, "Next".
+- Checking dimensions. `Spacing` and `Duration` stay interchangeable numbers.
+- `calc()`-style sums of a percentage and a length.
+- Writing `"50%"` in JSON. A case is still `{"$type": "Length.percent", "value": 50}`.
+
+## Capabilities
+
+### New Capabilities
+
+- `unit-literals`: suffixed literals, how a site's type gives them meaning, the `units` clause,
+  arithmetic, and diagnostics.
+
+### Modified Capabilities
+
+- `unbraced-literal-forms`: a sign may precede a suffixed literal.
+- `design-tokens`: the token types declare units.
+- `color-library`: `Hue` declares units, and channels take percentages.
+- `source-tree`: a suffixed literal and an alias's units are described.
+- `source-edits`: a number is set with a suffix.
+- `viewer`: the number editor keeps the suffix.
+- `editor-syntax-highlighting`: suffixes and the `units` clause are scoped.
+
+## Impact
+
+Grammar and validation (`crates/nx-syntax`), HIR (`nx-hir`), type checker (`nx-types`), interface
+metadata for imported aliases (`nx-program`), `std/design/types.nx` and `std/color/color.nx`, the
+language service and protocol, the viewer, the TextMate grammar, and the website's types,
+expressions, design and color pages. The IR format and both runtimes are untouched.
