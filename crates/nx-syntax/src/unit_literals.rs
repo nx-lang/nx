@@ -180,10 +180,15 @@ fn validate_suffix(
 fn negated_operand(rest: &str) -> Option<&str> {
     let after = rest.strip_prefix('-')?;
     let operand = glued_operand(after)?;
-    let has_unit = operand.starts_with(|c: char| c.is_ascii_digit())
-        && (operand.contains(|c: char| c.is_ascii_alphabetic())
-            || after[operand.len()..].starts_with('%'));
-    (!has_unit).then_some(operand)
+    let suffix = operand.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if suffix.len() == operand.len() || operand.starts_with("0x") || operand.starts_with("0X") {
+        return Some(operand);
+    }
+    let following = &after[operand.len()..];
+    if let Some(length) = exponent_length(suffix, following) {
+        return Some(&after[..operand.len() - suffix.len() + length]);
+    }
+    (suffix.is_empty() && !following.starts_with('%')).then_some(operand)
 }
 
 /// The operand written straight after `%`, as `3`, `n` or `(n)`, or `None` when nothing that could

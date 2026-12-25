@@ -206,7 +206,11 @@ fn a_value_declared_later_has_its_annotations_units() {
 
 #[test]
 fn a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation() {
-    for value in ["boolean = {derived > 1s}", "float64 = {derived + 1s}"] {
+    for value in [
+        "boolean = {derived > 1s}",
+        "float64 = {derived + 1s}",
+        "float64 = {derived + 50%}",
+    ] {
         let found = errors(&format!(
             "import {{ derived }} from \"./lib/ui.nx\"\nlet r(): {value}\n"
         ));

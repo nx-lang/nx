@@ -354,7 +354,7 @@ Checked and found sound, beyond the findings:
 - Lexing: element text (`3rd place, 100px wide, 50%off, 1e3`), `w=50%/>`, `50%..100%`, `0x1F`,
   `1.5e3`, `units` as a field, value and function name, unit names that are keywords.
 
-### 🟡 Fixed - RF17: A unit beside a value the checker has no type for yet ends in "Internal error"
+### ✅ Verified - RF17: A unit beside a value the checker has no type for yet ends in "Internal error"
 - Severity: Medium. Confidence: High (reproduced).
 - Claim: design decision 8 ("A pending type that reaches no site is a fraction for `%` and an error
   otherwise") and unit-literals/spec.md, "Reading a declared name … SHALL keep its type's units, as
@@ -405,8 +405,23 @@ Checked and found sound, beyond the findings:
   where that value is declared, in a comparison and in a sum alike; the internal error is gone.
   Tests: `a_value_declared_later_has_its_annotations_units`,
   `a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation`.
+- **Verification:** Verified at 57318874. `{later > 1s}`, `{later == 10px}` and an unannotated value
+  that reads a later annotated one all resolve and evaluate; both tests pass. Both programs of the
+  finding now give one `unit-literal-without-type` per literal, in the snapshot and from the build,
+  and no internal error. Binding annotated values first changes plain programs too, each time to
+  what the other declaration order already gave: against 0.14.0, `let a: string = {later}` before
+  `let later: int = 1` is now a `value-type-mismatch` (it failed at run time), `{"n=" + later}`
+  works (it failed at run time), `if later is { light => … }` builds (it was a codegen error),
+  `{later / 2}` over an `int` is 1 and not 1.5, and a pattern that names a later value reports
+  `contextual-name-displaces-binding`. No annotation error is reported twice, bare names
+  (`let m: Mode = dark` before `let dark: Mode = light`) still mean the case, self and mutual
+  references check as before, and the 71 example programs of the repository have the diagnostics
+  they have on the release. The error in place of the inferred type is acceptable here: such a
+  value has no type across modules on main, plain arithmetic with it is unchanged, and the message
+  says what to do. What it leaves is RF21. With any other error in the module the message waits
+  until that error is fixed, as the internal one did.
 
-### 🟡 Fixed - RF18: `10%-n` changes from a remainder to a subtraction with no diagnostic
+### ✅ Verified - RF18: `10%-n` changes from a remainder to a subtraction with no diagnostic
 - Severity: Low. Confidence: High (reproduced against `@nx-lang/sdk-wasm` 0.14.0).
 - Claim: unit-literals/spec.md, "A remainder glued to its operands is reported … none SHALL be read
   as a list"; RF12 extended the report from a digit to an identifier and `(`.
@@ -420,8 +435,11 @@ Checked and found sound, beyond the findings:
   scenario.
 - Fix applied: `negated_operand` reports it with both spellings; `50%-10%` and `100%-2px`, which were
   never a remainder, stay subtractions. Test: `a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant`.
+- **Verification:** Verified at 57318874. `10%-n`, `10%-3`, `10%-2.5`, `10%-n.x` and `10%-(n + 1) * 2`
+  are reported with both spellings, `50%-2.5%` is 0.475, element text is untouched, and the test
+  passes. A hexadecimal operand or one with an exponent is still missed: RF20.
 
-### 🟡 Fixed - RF19: The Visual number editor rejects a percentage where no type is declared
+### ✅ Verified - RF19: The Visual number editor rejects a percentage where no type is declared
 - Severity: Low. Confidence: High (reproduced on the built viewer modules).
 - Claim: viewer/spec.md (delta): a number written with a suffix is edited with its suffix kept;
   unit-literals/spec.md: `let half = 50%` is the `float64` 0.5.
@@ -437,6 +455,58 @@ Checked and found sound, beyond the findings:
   `suffix` and `factor`). Add `let half = 50%` to the `units` fixture.
 - Fix applied: `targetOf` takes the unit from the literal's own `suffix` and `factor` where no type is
   declared. Test: "edits a percentage where no type is declared".
+- **Verification:** Verified at 57318874 on the built modules. `let half = 50%`, `{25%}`, `-5%`,
+  `0.5%`, `250%` and the items of `{50% 25%}` get a number target with `%` at 0.01: the written
+  value is accepted, steps are `51%`, `49%` and `50.1%`, `60%` and `60` are accepted and `60px` is
+  refused with "Takes %". A typed value, a plain `let n = 3` and an unresolved `12zz` are as
+  before. The fifteen tests of "numbers with a unit" pass.
+
+## New Findings Discovered During 2026-12-25 02:38 Verification
+
+Third pass at 57318874, through the wasm build and the viewer modules of that commit, with
+`@nx-lang/sdk-wasm` 0.14.0 beside them for what main does. About 100 programs: values read before
+their declaration (annotated or not, plain and with units), unannotated values of a second
+document, sums and comparisons beside twenty kinds of operand, and spellings of `%-`. Ran
+`a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant`, the six `unit_literal_tests::a_*`
+tests of `nx-api` and the viewer's "numbers with a unit" suite; all pass.
+
+### 🟡 Fixed - RF20: `10%-0x1F` and `10%-1.0e1` are still a silent change from remainder to subtraction
+- Severity: Low. Confidence: High (reproduced against `@nx-lang/sdk-wasm` 0.14.0).
+- Claim: unit-literals/spec.md, "A remainder glued to its operands is reported", with the line RF18
+  added for `{10%-n}`.
+- Evidence: `let t() = { 10%-0x1F }` is 10 on the release (`10 % -31`) and -30.9 here;
+  `{ 10%-1.0e1 }` is 0 on the release and -9.9 here; neither has a diagnostic. `negated_operand`
+  (`crates/nx-syntax/src/unit_literals.rs:180-187`) takes any operand that starts with a digit and
+  holds a letter to be a number with a unit, which the `x` and hexadecimal digits of `0x1F` and the
+  `e` of `1.0e1` make true.
+- Fix: decide "has a unit" from the number's own shape: skip a `0x` literal and a fraction's
+  exponent before looking for a suffix (or reuse `split_suffixed_literal` on the operand). Add both
+  spellings to the test.
+- Fix applied: `negated_operand` tells a hex literal and an exponent from a unit, and quotes the whole
+  number, `1.0e-1` included. Cases added to the same test.
+
+### 🟡 Fixed - RF21: The artifacts do not say that an unannotated value read from elsewhere has no units
+- Severity: Low. Confidence: High.
+- Claim: unit-literals/spec.md, "A numeric alias declares units": "Reading a declared name … SHALL
+  keep its type's units, as SHALL … a `let` without an annotation"; design decision 8: "A pending
+  type that reaches no site is a fraction for `%` and an error otherwise".
+- Evidence: RF17's fix makes three cases an error that neither sentence allows for, and no artifact
+  or website page mentions them (`unit-literal-without-type` with "add a type annotation where that
+  value is declared" appears only in `check.rs:344`):
+  - `export let u0 = {d0}` with `d0: Duration`, imported: `{u0 > 1s}` and `{u0 + 1s}` are errors,
+    while the same expressions in the declaring module are accepted.
+  - A local value without an annotation read before its declaration:
+    `let c: boolean = {later > 1s}` before `let later = 2000`.
+  - `%` beside either: `let later = {early + 50%}` before `let early = 1.0`, and `{u1 + 50%}` at a
+    `float64` site with `u1` imported from `export let u1 = 5`, are errors, not the fraction.
+  The behavior is a fair limit for this change. The requirement as written says otherwise.
+- Fix: one sentence in the requirement and in decision 8 (a value whose type is not known where it
+  is read, as an unannotated value of another module or one declared later, gives a literal beside
+  it no units, and the literal is an error asking for an annotation), a scenario for it, and a line
+  on the units page of the website. If imported unannotated values are to get their inferred type
+  later, note that in `specs/future.md`.
+- Fix applied: stated in unit-literals/spec.md with a scenario, in design decision 8 and on the
+  website's units page. The test covers `%` too.
 
 ## Questions
 
@@ -465,7 +535,14 @@ These hold as the spec is written; they are listed because each surprised in a p
   defaults, components, state, `with`, hover, the source tree and `setValue`.
 - First pass: one High finding, units lost on values imported from another module (RF15), and one
   Low (RF16). Both are fixed and verified.
-- Second pass: three new findings, all open: RF17 (Medium), RF18 and RF19 (Low).
+- Second pass: three new findings: RF17 (Medium), RF18 and RF19 (Low). All three are fixed and
+  verified.
+- Third pass: two new findings, both Low and open: RF20 (a hexadecimal or exponent operand after
+  `%-`) and RF21 (the artifacts do not state the limit RF17's fix chose).
+- Not checked in the third pass: the viewer in a browser, the Node, FFI and C# bindings, a
+  published library's interface, the full test suites, and why
+  `crates/nx-graphics-skia/fixtures/revisions/5/manifest.json` changed in 57318874 (only its
+  program and scene revisions did; Skia tests do not run here).
 - Not checked in the second pass: the viewer in a browser (the number editor was driven through its
   modules, not the DOM), the Node and FFI bindings, the tree-sitter highlight queries beyond reading
   them, C# and Skia consumers, a published library's interface (only workspace modules and the

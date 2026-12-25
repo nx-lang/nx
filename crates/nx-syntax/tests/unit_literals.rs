@@ -125,6 +125,10 @@ fn a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant() {
         ("let r = {10%-n}", "10 % -n", "10% - n"),
         ("let r = {10%-3 + 1}", "10 % -3", "10% - 3"),
         ("let r = {10%-(n)}", "10 % -(n)", "10% - (n)"),
+        ("let r = {10%-2.5}", "10 % -2.5", "10% - 2.5"),
+        ("let r = {10%-0x1F}", "10 % -0x1F", "10% - 0x1F"),
+        ("let r = {10%-1.0e1}", "10 % -1.0e1", "10% - 1.0e1"),
+        ("let r = {10%-1.0e-1}", "10 % -1.0e-1", "10% - 1.0e-1"),
     ] {
         let (code, message) = error(source);
         assert_eq!(code, "invalid-number-suffix", "{source}");
@@ -137,6 +141,7 @@ fn a_minus_glued_to_a_percent_sign_asks_which_operator_is_meant() {
     }
     // A number with a unit was never a remainder's operand.
     assert_eq!(suffixed("let r = {50%-10%}"), ["50%", "10%"]);
+    assert_eq!(suffixed("let r = {50%-2.5%}"), ["50%", "2.5%"]);
     assert_eq!(suffixed("let r = {100%-2px}"), ["100%", "2px"]);
     assert_eq!(suffixed("let r = {10% - n}"), ["10%"]);
 }

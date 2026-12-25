@@ -137,6 +137,17 @@ argument, a `let` without an annotation and a widened width. Where `if`, `??` or
 the result SHALL keep units only when every side has the same ones. An operator's result has no
 units.
 
+A value declared without an annotation SHALL have a known type only after its declaration in its own
+module. Where it is read elsewhere, a suffixed literal beside it, `%` included, SHALL be an error that
+asks for an annotation on that value.
+
+#### Scenario: A value without an annotation, read from another module
+- **WHEN** one module declares `export let u = {d}`, with `d` a `Duration`, and another reads
+  `{u > 1s}` or `{u + 50%}`
+- **THEN** each literal SHALL be an error that asks for an annotation where `u` is declared
+- **AND** neither SHALL be an error once `u` is declared as `export let u: Duration = {d}` and
+  `Duration` lists both units
+
 #### Scenario: Scaling
 - **WHEN** `type Duration = float64 where finite && >= 0.0 units { ms s=1000 }` types a site
 - **THEN** `1.5s`, `1500ms` and `1500` SHALL be the same value

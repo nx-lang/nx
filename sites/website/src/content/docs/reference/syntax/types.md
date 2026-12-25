@@ -551,8 +551,11 @@ let half(d: Duration): Duration = { d * 50% }            // d * 0.5
 let long(d: Duration): boolean = { d > 1.5s }            // d > 1500
 ```
 
-`%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`. After a name
-nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.
+The other operand's type has to be known. A `let` without a type annotation has none in the modules
+that import it, so annotate values you export: `export let delay: Duration = 200`.
+
+`%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`, `10 % -n`. After a
+name nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.
 
 ## Record Types
 Record types use `type Name = { ... }` declarations. Record inheritance is limited to single-base
