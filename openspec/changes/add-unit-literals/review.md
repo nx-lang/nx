@@ -569,7 +569,7 @@ spellings after `%-` through `parse_str`, and 33 two-module programs through
   `10%-1.0e1-2`, `10%-n`, `10%-(n)`, and `50%-10%-3` for its second `%`. The eleven tests of
   `unit_literals` pass.
 
-### 🟡 Fixed - RF23: A unit beside a call of an unannotated function declared later names `T0`
+### ✅ Verified - RF23: A unit beside a call of an unannotated function declared later names `T0`
 - Severity: Low. Confidence: High (reproduced; not checked whether it predates 3e88b704).
 - Claim: the sentence RF21 added, and the message of `unit-literal-without-type`
   (`crates/nx-types/src/check.rs:344-349`).
@@ -603,6 +603,22 @@ spellings after `%-` through `parse_str`, and 33 two-module programs through
     initializer".
 - Fix applied (second): `chain_site` uses `is_undecided` too, so both sums ask for the annotation; they
   are in the test. The spec names a value's initializer as well.
+- **Verification (second):** Verified at 3597c4b4 with a scratch test of 64 programs (removed
+  again). With `let f() = {delay}` declared below, `{f() + 1s}`, `{1s + f()}`, `{f() - 1s}`,
+  `{f() + 50%}`, `{50% + f()}`, `{2 + 1s + f()}` and `{(f() + 1s) * 2}` at a `float64` site, and
+  `{f() + 1s}` at an `int`, a `string` and an unannotated site, each report only the "add a type
+  annotation" message; so does `let c: float64 = {f() + 1s}` (and `+ 50%`) below `let f() = {delay}`,
+  as the spec sentence now says. None is reported once `f` has a declared result, and
+  `let r(): float64 = {f() + 1s}` below `f` is accepted. Sums without an uninferred call are as
+  before: `delay + 1s + 50ms`, `1s + delay`, `d + 1s` (a `Duration` parameter), `n + 50%` and
+  `1 + 50%` at `float64`, `1s + 2s` at `Duration`, `(d ?? delay) + 1s` and a `Length` site are
+  accepted; `n + 1s` with `n: float64` or `int` and `wait(1s) + 1s` say the type "declares no
+  units"; `delay + 50%` and `delay + 1px` list `ms` and `s`; a literal joined to a string, on
+  either side or after `s + "x"`, gets the "not text" message. What still names `T0`
+  (`{f() + 1s}` at a `Duration` site, `{f() * 50%}`, `{f() + 2 + 1s}`, `{delay + f() + 1s}`) does
+  so with plain numbers too (`{f() + 1000.0}`, `{f() * 0.5}`, `{f() + 2}`, `{delay + f()}`): the
+  operator on an uninferred call is refused whatever is beside it, which is the spec's "read as
+  beside any other value" and not part of this change.
 
 ## Questions
 
@@ -644,6 +660,12 @@ These hold as the spec is written; they are listed because each surprised in a p
   site) does not, and the spec's "read before the function" leaves out a value's initializer that
   calls a function declared above it. No new finding. Open now: RF23 (Low); everything else is
   verified.
+- Sixth pass, at 3597c4b4: RF23 is verified, for sums as well as comparisons, and the spec sentence
+  now names a value's initializer. No new finding. Nothing is open: RF1–RF23 are all verified.
+- Not checked in the sixth pass: anything through the wasm build, the viewer or a browser; the
+  website page; the full test suites; `nx-syntax`'s tests (the commit does not touch that crate);
+  design.md's decision 8 against the reworded spec sentence. Run:
+  `cargo test -p nx-api --test codegen_parity unit_literal` (8 tests), all pass.
 - Not checked in the fifth pass: anything through the wasm build, the viewer or a browser; the
   website page; the full test suites; whether the two messages left in RF23 were the same before
   36b87bea; the scenario's "once `u` is declared with `Duration`" clause again (checked at
