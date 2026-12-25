@@ -45,7 +45,7 @@ Nothing after the type checker sees the difference: `width=120` and
 ## Non-goals
 
 - Untagged unions, such as `type Length = float64 | auto`. A value still knows its case.
-- Several implicit cases in one union, or going through two unions in one step.
+- Several implicit cases in one union, or going through two implicit cases in one step.
 - Conversions beside operators. `{width == 120}` stays an error, and `{width == 120px}` works.
 - Plain numbers in host data. JSON for a `Length` is still `{"$type": "Length.px", "value": 120}`.
 - Token suggestions for a plain value in Visual. See design, "Next".
@@ -61,7 +61,7 @@ Nothing after the type checker sees the difference: `width=120` and
 ### Modified Capabilities
 
 - `discriminated-unions`: the declaration syntax takes `implicit`.
-- `unit-literals`: a suffix no case lists can be a unit of the implicit case's own field.
+- `unit-literals`: a suffix no case lists can be one that the implicit case's own field accepts.
 - `graphics-library`: `Paint.color` is implicit.
 - `source-tree`: a value read as the implicit case, and which case is implicit, are described.
 - `viewer`: such a value is edited as what was written.

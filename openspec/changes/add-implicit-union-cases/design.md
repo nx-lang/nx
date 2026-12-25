@@ -107,8 +107,8 @@ Bare names also stay with the union that is expected: `padding=auto` doesn't loo
 
 A suffix is first looked up in the union's cases, as now. If none lists it, it may be a unit of the
 implicit case's own field, so that with `| implicit after { delay: Duration } | never`,
-`hide=1.5s` works because `hide=1500` does. The field's type has to have the unit: a numeric type that
-declares it, or a union with a case that lists it. The rule that `%`
+`hide=1.5s` works because `hide=1500` does. The field's type has to have the unit: a numeric type with
+that unit, or a union with a case that lists it. The rule that `%`
 is a fraction at any float doesn't apply, or `50%` at a `Length` without a percentage case would be
 half a pixel.
 
