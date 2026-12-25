@@ -40,7 +40,8 @@ requirement says below, and SHALL spell the value by its kind:
 
 - a string as a double-quoted string literal, its quotes and backslashes escaped and every other
   character, a line break included, written as it is;
-- a number as the text the request gives, when that text is an NX numeric literal, signed or not;
+- a number as the text the request gives, when that text is an NX numeric literal, signed or not, with or without a
+  suffix;
 - a boolean as `true` or `false`;
 - a case as its bare name, when the name is an identifier other than `true` and `false`; a case
   written qualified, as `{ Size.small }`, SHALL keep its qualifier.
@@ -162,6 +163,14 @@ checker as a hand edit would be.
 #### Scenario: An expression is still refused
 - **WHEN** a client sets the value of `count={total + 1}` to the name `limit`
 - **THEN** the answer SHALL hold no edits and the refusal `notEditable`
+
+#### Scenario: A number with a suffix
+- **WHEN** a client sets the number value of `opacity=50%` to the text `60%`, and that of `width=12px` to `20`
+- **THEN** they SHALL read `opacity=60%` and `width=20`, and the type checker SHALL report the second if `width` takes no plain number
+
+#### Scenario: A negative suffixed item
+- **WHEN** a client sets an item of `{ 0deg 90deg }` to `-90deg`
+- **THEN** the answer SHALL hold no edits and the refusal `invalidValue`
 
 ### Requirement: A line of text content is set as written
 For `setText`, the target SHALL be a `text` node written on one line, outside a typed or raw text
