@@ -263,8 +263,13 @@ module.exports = grammar({
 
     _bare_union_case: $ => $._union_case_name_and_body,
 
+    // `| implicit px { … }`: the case a plain value written at the union becomes. `implicit` is a
+    // keyword only before a case's name, so a case may still be called `implicit`.
+    implicit_modifier: $ => 'implicit',
+
     _union_case_name_and_body: $ => seq(
-      field('name', $.identifier),
+      optional(field('implicit', $.implicit_modifier)),
+      field('name', choice($.identifier, alias('implicit', $.identifier))),
       optional(seq(
         '{',
         repeat($._record_body_entry),
@@ -1362,7 +1367,7 @@ module.exports = grammar({
 
     // ===== Names =====
     qualified_name: $ => seq(
-      $.identifier,
+      choice($.identifier, alias('implicit', $.identifier)),
       repeat(seq('.', $.identifier)),
     ),
 

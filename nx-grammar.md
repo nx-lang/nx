@@ -83,11 +83,15 @@ UnionCaseList ::=
     UnionCase+
     | BareUnionCase UnionCase+
 
+(* "implicit" marks the case that a plain value written at the union becomes, `width=120` for
+   `| implicit px { value: float64 }`. It is a keyword only before a case's name, so a case may be
+   called `implicit`. Analysis accepts it on one case of a union, with exactly one required field,
+   whose type no value of the union has (`invalid-implicit-case`). *)
 BareUnionCase ::=
-    Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
+    ["implicit"] Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
 
 UnionCase ::=
-    "|" Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
+    "|" ["implicit"] Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
 
 RecordDefinition ::=
     [VisibilityModifier] ["abstract"] "type" Identifier ["extends" QualifiedName] "=" "{"

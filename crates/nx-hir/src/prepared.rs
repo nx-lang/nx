@@ -100,6 +100,7 @@ pub struct InterfaceField {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterfaceUnionCase {
     pub name: Name,
+    pub implicit: Option<TextSpan>,
     pub fields: Vec<InterfaceField>,
     pub units: Option<crate::UnitsClause>,
     pub doc: Option<Doc>,
@@ -947,6 +948,7 @@ pub fn interface_union(item: &InterfaceItem) -> Option<UnionDef> {
                 .iter()
                 .map(|case| UnionCaseDef {
                     name: case.name.clone(),
+                    implicit: case.implicit,
                     fields: case
                         .fields
                         .iter()

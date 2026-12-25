@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "main.nx::chosen#large": 15,
+    "main.nx::chosen#narrow": 11,
+    "main.nx::chosen#small": 18,
+    "main.nx::computed#of10": 30,
+    "main.nx::defaults": 21,
+    "main.nx::fallback#empty": 13,
+    "main.nx::fallback#given": 11,
+    "main.nx::listed#of12": 31,
+    "main.nx::mixed#two": 45,
+    "main.nx::optional#empty": 2,
+    "main.nx::optional#given": 10,
+    "main.nx::provided": 27,
+    "main.nx::read": 10,
+    "main.nx::repeated#three": 51,
+    "main.nx::root": 8,
+    "main.nx::several#three": 45,
+    "main.nx::sized": 34,
+    "main.nx::staffed": 38,
+    "main.nx::twice#one": 52,
+    "main.nx::written": 24
+  }
+}

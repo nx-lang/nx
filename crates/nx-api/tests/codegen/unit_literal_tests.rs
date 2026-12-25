@@ -1,13 +1,9 @@
 //! A number with a unit leaves no trace: a program that writes `1.5s` or `12px` has the IR, the
 //! generated code and the values of the program that writes the number or the case it means.
 
+use crate::same_program::{self, images};
 use crate::support::{eval_program_artifact, EvalResult};
-use nx_api::{
-    build_workspace_program_artifact, NxWorkspace, NxWorkspaceModule, ProgramArtifact,
-    ProgramBuildContext,
-};
-use nx_codegen::{emit_nx_ir, emit_program, CodegenOptions, NxIrEmitOptions};
-use std::collections::BTreeMap;
+use nx_api::ProgramArtifact;
 
 const LIBRARY: &str = r#"
 export type Length =
@@ -29,106 +25,17 @@ export let shown: Box = <Box width=1px delay=2s />
 "#;
 
 fn build(main: &str) -> ProgramArtifact {
-    let modules = [("lib/ui.nx", LIBRARY), ("main.nx", main)]
-        .into_iter()
-        .map(|(identity, source)| {
-            NxWorkspaceModule::from_source(identity, source).expect("workspace module")
-        })
-        .collect::<Vec<_>>();
-    let workspace = NxWorkspace::new(modules).expect("workspace");
-    let artifact =
-        build_workspace_program_artifact(&workspace, "main.nx", &ProgramBuildContext::empty())
-            .unwrap_or_else(|diagnostics| panic!("`{main}`: {diagnostics:#?}"));
-    assert!(
-        artifact.diagnostics.is_empty(),
-        "`{main}`: {:#?}",
-        artifact.diagnostics
-    );
-    artifact
+    same_program::build(LIBRARY, main)
 }
 
 /// The messages of the errors a main module is reported for.
 fn errors(main: &str) -> Vec<String> {
-    let modules = [("lib/ui.nx", LIBRARY), ("main.nx", main)]
-        .into_iter()
-        .map(|(identity, source)| {
-            NxWorkspaceModule::from_source(identity, source).expect("workspace module")
-        })
-        .collect::<Vec<_>>();
-    let workspace = NxWorkspace::new(modules).expect("workspace");
-    let program =
-        build_workspace_program_artifact(&workspace, "main.nx", &ProgramBuildContext::empty());
-    match program {
-        Ok(artifact) => (artifact.diagnostics.iter())
-            .map(|diagnostic| diagnostic.message().to_string())
-            .collect(),
-        Err(diagnostics) => diagnostics
-            .into_iter()
-            .map(|diagnostic| diagnostic.message)
-            .collect(),
-    }
-}
-
-/// Every module's image without its debug section, with the fingerprint, a hash of the source
-/// text, blanked.
-fn images(artifact: &ProgramArtifact) -> BTreeMap<String, Vec<u8>> {
-    let options = NxIrEmitOptions {
-        modules: Some(Vec::new()),
-        debug: false,
-    };
-    emit_nx_ir(artifact, &options)
-        .expect("nx ir")
-        .into_iter()
-        .map(|image| {
-            let fingerprint = image.metadata.fingerprint.to_le_bytes();
-            let mut bytes = image.bytes;
-            let at = bytes
-                .windows(fingerprint.len())
-                .position(|window| window == fingerprint)
-                .expect("the image holds its fingerprint");
-            bytes[at..at + fingerprint.len()].fill(0);
-            (image.identity, bytes)
-        })
-        .collect()
-}
-
-fn generated(artifact: &ProgramArtifact, options: &CodegenOptions) -> BTreeMap<String, String> {
-    emit_program(artifact, options)
-        .expect("generated code")
-        .files
-        .into_iter()
-        .map(|file| {
-            // Each file names the program's fingerprint, a hash of the source text.
-            let code = file
-                .content
-                .lines()
-                .filter(|line| !line.starts_with("// nx-fingerprint:"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            (file.relative_path.to_string_lossy().into_owned(), code)
-        })
-        .collect()
+    same_program::errors(LIBRARY, main)
 }
 
 #[track_caller]
 fn assert_same_program(suffixed: &str, plain: &str) {
-    let (with_units, without) = (build(suffixed), build(plain));
-    assert!(
-        images(&with_units) == images(&without),
-        "`{suffixed}` and `{plain}` have different IR"
-    );
-    for options in [CodegenOptions::javascript(), CodegenOptions::typescript()] {
-        assert_eq!(
-            generated(&with_units, &options),
-            generated(&without, &options),
-            "`{suffixed}`"
-        );
-    }
-    let evaluate = |artifact: &ProgramArtifact| match eval_program_artifact(artifact) {
-        EvalResult::Ok(value) => value,
-        EvalResult::Err(diagnostics) => panic!("`{suffixed}`: {diagnostics:?}"),
-    };
-    assert_eq!(evaluate(&with_units), evaluate(&without), "`{suffixed}`");
+    same_program::assert_same_program(LIBRARY, suffixed, plain);
 }
 
 #[test]

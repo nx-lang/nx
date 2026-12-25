@@ -1,0 +1,8 @@
+{
+  "main.nx::listed#negative": {
+    "code": "nx-ir-constraint"
+  },
+  "main.nx::several#negative": {
+    "code": "nx-ir-constraint"
+  }
+}

@@ -3536,6 +3536,7 @@ fn parse_failure_artifact(
         range_for_expressions: Default::default(),
         loop_keys: Default::default(),
         unit_literals: Default::default(),
+        implicit_cases: Default::default(),
         prepared_module: None,
         doc_links: Vec::new(),
     }
@@ -4480,6 +4481,7 @@ fn build_interface_item(
                 .iter()
                 .map(|case| nx_hir::InterfaceUnionCase {
                     name: case.name.clone(),
+                    implicit: case.implicit,
                     fields: case
                         .fields
                         .iter()

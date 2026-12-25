@@ -3,6 +3,8 @@
 mod color_transport_tests;
 #[path = "codegen/graphics_tests.rs"]
 mod graphics_tests;
+#[path = "codegen/implicit_case_tests.rs"]
+mod implicit_case_tests;
 #[path = "codegen/ir_corpus_tests.rs"]
 mod ir_corpus_tests;
 #[path = "codegen/ir_image_tests.rs"]
@@ -18,6 +20,8 @@ mod ir_session_tests;
 mod ir_session_update_tests;
 #[path = "codegen/math_tests.rs"]
 mod math_tests;
+#[path = "codegen/same_program.rs"]
+mod same_program;
 mod support;
 #[path = "codegen/tests.rs"]
 mod tests;

@@ -1,0 +1,508 @@
+{
+  "main.nx::chosen#large": {
+    "source": "implicit-cases/main.nx::chosen#large",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4069000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::chosen#narrow": {
+    "source": "implicit-cases/main.nx::chosen#narrow",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4049000000000000"
+          }
+        },
+        "record": "Length.percent"
+      }
+    ]
+  },
+  "main.nx::chosen#small": {
+    "source": "implicit-cases/main.nx::chosen#small",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4084000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::computed#of10": {
+    "source": "implicit-cases/main.nx::computed#of10",
+    "values": [
+      {
+        "fields": {
+          "padding": {
+            "fields": {
+              "value": {
+                "fields": {
+                  "value": {
+                    "float": "4010000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Insets.all"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "402e000000000000"
+              }
+            },
+            "record": "Length.px"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::defaults": {
+    "source": "implicit-cases/main.nx::defaults",
+    "values": [
+      {
+        "fields": {
+          "padding": {
+            "fields": {
+              "value": {
+                "fields": {
+                  "value": {
+                    "float": "4010000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Insets.all"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "4054000000000000"
+              }
+            },
+            "record": "Length.px"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::fallback#empty": {
+    "source": "implicit-cases/main.nx::fallback#empty",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4084000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::fallback#given": {
+    "source": "implicit-cases/main.nx::fallback#given",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4014000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::listed#of12": {
+    "source": "implicit-cases/main.nx::listed#of12",
+    "values": [
+      {
+        "fields": {
+          "columns": {
+            "list": [
+              {
+                "fields": {
+                  "value": {
+                    "float": "4054000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "4028000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              }
+            ]
+          }
+        },
+        "record": "Grid"
+      }
+    ]
+  },
+  "main.nx::mixed#two": {
+    "source": "implicit-cases/main.nx::mixed#two",
+    "values": [
+      {
+        "fields": {
+          "columns": {
+            "list": [
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "4000000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fr"
+              }
+            ]
+          }
+        },
+        "record": "Grid"
+      }
+    ]
+  },
+  "main.nx::optional#empty": {
+    "source": "implicit-cases/main.nx::optional#empty",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::optional#given": {
+    "source": "implicit-cases/main.nx::optional#given",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4014000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::provided": {
+    "source": "implicit-cases/main.nx::provided",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "value": {
+                "float": "4028000000000000"
+              }
+            },
+            "record": "Length.px"
+          },
+          {
+            "fields": {
+              "value": {
+                "float": "4034000000000000"
+              }
+            },
+            "record": "Length.px"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::read": {
+    "source": "implicit-cases/main.nx::read",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4028000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::repeated#three": {
+    "source": "implicit-cases/main.nx::repeated#three",
+    "values": [
+      {
+        "fields": {
+          "columns": {
+            "list": [
+              {
+                "fields": {
+                  "value": {
+                    "float": "4024000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "4034000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "403e000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              }
+            ]
+          }
+        },
+        "record": "Grid"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "implicit-cases/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4084000000000000"
+          }
+        },
+        "record": "Length.px"
+      }
+    ]
+  },
+  "main.nx::several#three": {
+    "source": "implicit-cases/main.nx::several#three",
+    "values": [
+      {
+        "fields": {
+          "columns": {
+            "list": [
+              {
+                "fields": {
+                  "value": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "4000000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              },
+              {
+                "fields": {
+                  "value": {
+                    "float": "4008000000000000"
+                  }
+                },
+                "record": "Track.fixed"
+              }
+            ]
+          }
+        },
+        "record": "Grid"
+      }
+    ]
+  },
+  "main.nx::sized": {
+    "source": "implicit-cases/main.nx::sized",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "size": {
+                "case": "auto",
+                "union": "Length"
+              },
+              "width": {
+                "fields": {
+                  "value": {
+                    "float": "4014000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Sized"
+          },
+          {
+            "fields": {
+              "size": {
+                "fields": {
+                  "value": {
+                    "float": "4068000000000000"
+                  }
+                },
+                "record": "Length.px"
+              },
+              "width": {
+                "fields": {
+                  "value": {
+                    "float": "4014000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Sized"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::staffed": {
+    "source": "implicit-cases/main.nx::staffed",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "by": {
+                "string": "a"
+              },
+              "note": {
+                "string": "top"
+              }
+            },
+            "record": "Role.held"
+          },
+          {
+            "fields": {
+              "by": {
+                "string": "b"
+              },
+              "note": {
+                "string": "top"
+              }
+            },
+            "record": "Role.held"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::twice#one": {
+    "source": "implicit-cases/main.nx::twice#one",
+    "values": [
+      {
+        "fields": {
+          "assignees": {
+            "list": [
+              {
+                "fields": {
+                  "role": {
+                    "string": "owner"
+                  },
+                  "who": {
+                    "fields": {
+                      "id": {
+                        "string": "a"
+                      }
+                    },
+                    "record": "Person"
+                  }
+                },
+                "record": "Assignee.person"
+              },
+              {
+                "fields": {
+                  "role": {
+                    "string": "owner"
+                  },
+                  "who": {
+                    "fields": {
+                      "id": {
+                        "string": "a"
+                      }
+                    },
+                    "record": "Person"
+                  }
+                },
+                "record": "Assignee.person"
+              }
+            ]
+          }
+        },
+        "record": "Task"
+      }
+    ]
+  },
+  "main.nx::written": {
+    "source": "implicit-cases/main.nx::written",
+    "values": [
+      {
+        "fields": {
+          "padding": {
+            "fields": {
+              "value": {
+                "fields": {
+                  "value": {
+                    "float": "4084000000000000"
+                  }
+                },
+                "record": "Length.px"
+              }
+            },
+            "record": "Insets.all"
+          },
+          "width": {
+            "fields": {
+              "value": {
+                "float": "405e000000000000"
+              }
+            },
+            "record": "Length.px"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  }
+}

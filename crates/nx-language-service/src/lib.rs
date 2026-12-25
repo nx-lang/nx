@@ -533,9 +533,12 @@ impl WorkspaceSnapshot {
             Some(answer) => Some(answer),
             None => answer,
         };
-        let Some((contents, span)) = answer else {
+        let Some((mut contents, span)) = answer else {
             return Ok(None);
         };
+        if let Some(note) = self.implicit_case_note(uri, resolved.offset, span) {
+            contents.push_str(&format!("\n\n{note}"));
+        }
 
         Ok(Some(Hover {
             uri: resolved.document.uri.clone(),
@@ -544,6 +547,20 @@ impl WorkspaceSnapshot {
             range: resolved.index.range_from_bytes(span),
             contents,
         }))
+    }
+
+    /// What to add about the value at `offset` that is read as a union's implicit case.
+    fn implicit_case_note(
+        &self,
+        uri: &DocumentUri,
+        offset: usize,
+        within: ByteTextRange,
+    ) -> Option<String> {
+        let analysis = self.module_analysis(uri)?;
+        let id = analysis
+            .lowered_module()
+            .innermost_expr_at(within, (offset as u32).into())?;
+        analysis.implicit_case(id).map(hover::implicit_case_note)
     }
 
     /// Turns a position query into the construct it names, once, for every query that asks.
@@ -2367,6 +2384,11 @@ impl ModuleAnalysis {
         self.artifact().unit_literals.get(&id)
     }
 
+    /// The implicit case the value lowered as `id` is read as.
+    fn implicit_case(&self, id: nx_hir::ExprId) -> Option<&nx_types::ImplicitCase> {
+        self.artifact().implicit_cases.get(&id)
+    }
+
     fn artifact(&self) -> &ModuleArtifact {
         self.workspace
             .artifact(&self.identity)
@@ -3737,6 +3759,55 @@ mod tests {
             let hover = hover_at(&format!("{TYPES}{source}\n")).expect(source);
             assert!(
                 hover.contents.contains(expected),
+                "`{source}`: {}",
+                hover.contents
+            );
+        }
+    }
+
+    /// Hover says what the value is, as it does anywhere, and then which case it becomes.
+    #[test]
+    fn hover_names_the_implicit_case_a_value_is_read_as() {
+        const TYPES: &str = "type Length = | auto | implicit px { value: float64 } units { px }\n\
+                             type Insets = | implicit all { size: Length } | none\n\
+                             type Card = { width?: Length  gaps?: Length+  padding?: Insets }\n\
+                             let size = 12\nlet sizes = {1 2}\n";
+        const PX: &str = "Read as `Length.px`, the implicit case of `Length`.";
+        const EACH: &str = "Each item is read as `Length.px`, the implicit case of `Length`.";
+        for (source, expected) in [
+            ("let c = <Card width=1⟨cursor⟩20 />", vec![PX]),
+            ("let c = <Card width={si⟨cursor⟩ze} />", vec!["int", PX]),
+            ("let c = <Card gaps={1 2⟨cursor⟩0} />", vec![PX]),
+            ("let c = <Card gaps={si⟨cursor⟩zes} />", vec!["int+", EACH]),
+            (
+                "let c = <Card padding=2⟨cursor⟩0px />",
+                vec![
+                    "<Length.px value=20 />",
+                    "Read as `Insets.all`, the implicit case of `Insets`.",
+                ],
+            ),
+            (
+                "let c: Len⟨cursor⟩gth = auto",
+                vec!["  | implicit px { value:float64 } units { px }"],
+            ),
+        ] {
+            let hover = hover_at(&format!("{TYPES}{source}\n")).expect(source);
+            for part in expected {
+                assert!(
+                    hover.contents.contains(part),
+                    "`{source}`: {}",
+                    hover.contents
+                );
+            }
+        }
+        // A case's own literal, and an operand of a value read as a case, say nothing of it.
+        for source in [
+            "let c = <Card width=2⟨cursor⟩0px />",
+            "let c = <Card width={si⟨cursor⟩ze * 2} />",
+        ] {
+            let hover = hover_at(&format!("{TYPES}{source}\n")).expect(source);
+            assert!(
+                !hover.contents.contains("implicit"),
                 "`{source}`: {}",
                 hover.contents
             );

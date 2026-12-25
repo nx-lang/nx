@@ -194,7 +194,7 @@ fn punctuation(role: SourceRole) -> &'static [&'static str] {
         SourceRole::Parameter | SourceRole::StateField | SourceRole::Field => {
             &["content", "?", ":", "=", "{", "}", "(", ")"]
         }
-        SourceRole::UnionCase => &["|", "{", "}"],
+        SourceRole::UnionCase => &["|", "implicit", "{", "}"],
         SourceRole::Emit => &["extends", "{", "}"],
         SourceRole::KeyClause => &["key", "{", "}"],
         SourceRole::Element => &["<", ">", "/", ":", "raw", "{", "}", "(", ")"],
@@ -1431,6 +1431,85 @@ fn numbers_with_units() {
         ))
         .as_deref()
     );
+}
+
+/// Spec: "Implicit cases are described".
+#[test]
+fn values_read_as_an_implicit_case() {
+    let tree = tree_for(
+        "import { Duration } from \"@nx/design\"\n\
+         type Length =\n  | auto\n  | implicit px { value: float64 where >= 0.0 } units { px  in=96 }\n  \
+         | percent { value: float64 } units { % }\n\
+         type Insets = | implicit all { size: Length } | sides { x: Length  y: Length }\n\
+         type Timed = { after: Duration }\n\
+         type Hide extends Timed = | never | implicit later\n\
+         type Card = { width: Length  padding: Insets  gaps: Length+  hide: Hide = never }\n\
+         let size = 12\n\
+         let card = <Card width=120 padding=20px gaps={1 50%} hide=1.5s />\n\
+         let other = <Card width={size * 2} padding={<Length.px value=7 />} gaps={size} />\n",
+    );
+    let literal = |value: &str| valued(&tree, SourceRole::Literal, value);
+    let read = |node: &SourceNode| {
+        let case = node.implicit_case.as_ref()?;
+        let union = &tree.declarations[case.declaration.expect("the union is listed") as usize];
+        Some(format!("{}.{}", union.name, case.name))
+    };
+
+    let width = literal("120");
+    assert_eq!(read(width).as_deref(), Some("Length.px"));
+    assert_eq!((&width.name, width.declaration), (&None, None));
+    assert_eq!(read(literal("1")).as_deref(), Some("Length.px"));
+    // One that a suffix selects a case for is that case, and not the implicit one.
+    assert_eq!(literal("50%").name.as_deref(), Some("percent"));
+    assert_eq!(read(literal("50%")), None);
+
+    // Its suffix keeps what it means at the field of the implicit case.
+    let padding = literal("20px");
+    assert_eq!(read(padding).as_deref(), Some("Insets.all"));
+    assert_eq!(padding.name.as_deref(), Some("px"));
+    assert_eq!(declaration(&tree, padding).name, "Length");
+    let hide = literal("1.5s");
+    assert_eq!(read(hide).as_deref(), Some("Hide.later"));
+    assert_eq!(hide.factor, Some(SourceNumber(1000.0)));
+
+    let cases = nodes(&tree, SourceRole::UnionCase).into_iter();
+    let flagged = cases.filter(|case| case.flags == [SourceFlag::Implicit]);
+    assert_eq!(
+        flagged.map(|case| case.key.as_str()).collect::<Vec<_>>(),
+        ["Length.px", "Insets.all", "Hide.later"]
+    );
+
+    // Each union says which case is implicit, with the field, and what types it.
+    let implicit = |union: &str| {
+        let cases = &entry(&tree, union).cases;
+        let mut fields = cases.iter().filter_map(|case| case.implicit.as_ref());
+        let field = fields.next().expect("an implicit case").clone();
+        assert!(fields.next().is_none(), "{union} has one implicit case");
+        field
+    };
+    assert_eq!(implicit("Length").name, "value");
+    assert_eq!(
+        implicit("Length").bounds.expect("bounds").min,
+        Some(SourceNumber(0.0))
+    );
+    assert_eq!(implicit("Insets").ty, "Length");
+    let after = implicit("Hide");
+    assert_eq!(
+        (after.name.as_str(), after.ty.as_str()),
+        ("after", "Duration")
+    );
+    assert_eq!(after.units.len(), 2);
+
+    // Nothing but what is written has a node.
+    let names = |role| {
+        nodes(&tree, role)
+            .into_iter()
+            .filter_map(|node| node.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(SourceRole::Element), ["Card", "Card", "Length.px"]);
+    assert_eq!(names(SourceRole::Case), ["never"]);
+    assert_eq!(nodes(&tree, SourceRole::Loop).len(), 0);
 }
 
 // ---------------------------------------------------------------------------------------------

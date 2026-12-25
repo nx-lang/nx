@@ -88,6 +88,22 @@ describe('NX TextMate grammar', function () {
     expect(scopesForSubstring(line, tokens, '|')).to.include('punctuation.separator.union-case.nx');
   });
 
+  for (const line of ['type Length = | implicit px { value: float64 }', 'type Length = implicit px { value: float64 } | auto']) {
+    it(`highlights the modifier in \`${line}\``, function () {
+      const { tokens } = grammar.tokenizeLine(line, null);
+      expect(scopesForSubstring(line, tokens, 'implicit')).to.include('storage.modifier.implicit.nx');
+      expect(scopesForSubstring(line, tokens, 'px')).to.include('entity.name.type.union.case.nx');
+      expect(scopesForSubstring(line, tokens, 'value')).to.not.include('entity.name.type.union.case.nx');
+    });
+  }
+
+  it('highlights a case named `implicit` as a case', function () {
+    for (const line of ['type Kind = implicit | explicit', 'type Kind = | explicit | implicit', 'type Kind = | implicit { a: int }']) {
+      const { tokens } = grammar.tokenizeLine(line, null);
+      expect(scopesForSubstring(line, tokens, 'implicit')).to.include('entity.name.type.union.case.nx');
+    }
+  });
+
   it('still highlights a type alias as an alias, not a union', function () {
     const line = 'type Alias = Other';
     const { tokens } = grammar.tokenizeLine(line, null);

@@ -1,0 +1,43 @@
+import { Box, Grid, Length, Person, Task, wide } from "./ui.nx"
+
+environment gap: Length = 12
+
+/// Defaults, one of them a suffix of the union that the implicit case holds.
+let defaults() = { <Box /> }
+
+/// A literal, a computed value and one of the union's own.
+let written() = { <Box width=120 padding={wide} /> }
+let computed(size: int): Box = { <Box width={size * 1.5} /> }
+
+/// Each branch is read on its own, and only what is not a `Length` becomes one.
+let chosen(size: float64, narrow: boolean): Length = { if narrow { 50% } else { if size > 100.0 { size } else { wide } } }
+
+/// Items of a union this module cannot name, from a list, a sequence and a loop.
+let listed(size: float64) = { <Grid columns={80 1fr size} /> }
+let several(sizes: float64+): Grid = { <Grid columns={sizes} /> }
+let mixed(sizes: float64+): Grid = { <Grid columns={sizes 1fr} /> }
+let repeated(items: int+): Grid = { <Grid columns={for item in items { item * 10 }} /> }
+
+/// Nothing stays nothing, and a fallback may be of either kind.
+let optional(size?: float64): Length? = { size }
+let fallback(size?: float64): Length = { size ?? wide }
+
+/// Items keep their positions, so one with a key may repeat.
+let twice(person: Person): Task = { <Task assignees={for n in 0..2 { person }} /> }
+
+/// A default of the case reads this module's `value`, not the item that is being read.
+let value: string = "top"
+type Role = | implicit held { by: string  note: string = {value} } | open
+let roles(names: string+): Role+ = { names }
+let staffed() = { roles({"a" "b"}) }
+
+/// A default reads the module's value where the field of that name is declared after it.
+let size: float64 = 5
+type Sized = { width: Length = {size}  size: Length = auto }
+let sized() = { <Sized /> <Sized size=2in /> }
+
+/// Read where they are declared and overridden.
+let read(): Length = { env.gap }
+let provided() = { read() (provide env.gap=20 { read() }) }
+
+let root() = { wide }

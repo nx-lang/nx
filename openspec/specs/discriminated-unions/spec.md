@@ -214,7 +214,8 @@ case list. A case list SHALL be one or more cases separated by `|`. A leading `|
 case SHALL be optional when the list holds two or more cases, and SHALL be required when the list
 holds exactly one case, because `type A = B` without it is a type alias. Each case SHALL be scoped
 to the owning union, SHALL use an identifier case name, and MAY declare record-like fields using the
-existing `PropertyDefinition` shape.
+existing `PropertyDefinition` shape. The modifier `implicit` MAY precede one case's name, as
+`implicit-union-cases` defines.
 
 There SHALL be no separate declaration form for a closed set of constants. A union whose cases all
 declare no fields, and which declares no base, is the form that scalar choices use.
@@ -245,6 +246,10 @@ declare no fields, and which declares no base, is the form that scalar choices u
 - **WHEN** a file contains `type LoadState = idle | idle`
 - **THEN** parsing, lowering, or semantic validation SHALL reject `LoadState` because case `idle`
   is declared more than once
+
+#### Scenario: An implicit case parses
+- **WHEN** a file contains `type Length = auto | implicit px { value:float64 }`
+- **THEN** the union SHALL contain cases `auto` and `px`, and `px` SHALL be marked implicit
 
 ### Requirement: A constant case is a union case with no fields in a union with no base
 A union case SHALL be a **constant case** when it declares no fields and its owning union declares
@@ -360,3 +365,4 @@ is present. Absence of a `?`-typed union SHALL be matched with the `{}` pattern,
 - **WHEN** source contains `type FlowCompletion = | continue | end { message:string } let label(c?:FlowCompletion): string = { if c is { {} => "pending" continue => "continue" end => c.message } }`
 - **THEN** type checking SHALL accept the match as exhaustive
 - **AND** `label({})` SHALL evaluate to `"pending"`
+

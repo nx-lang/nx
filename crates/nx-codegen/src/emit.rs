@@ -6256,6 +6256,12 @@ fn union_case_type_name(union_name: &str, case_name: &str) -> String {
 }
 
 fn safe_identifier(name: &str) -> String {
+    // A name the compiler made, such as `$value`. It keeps its `$`, which JavaScript allows and no
+    // author's name can hold, so the two never meet.
+    if let Some(made) = name.strip_prefix('$') {
+        return format!("${}", safe_identifier(made));
+    }
+
     let mut identifier = String::new();
     for (index, ch) in name.chars().enumerate() {
         if (index == 0 && (ch.is_ascii_alphabetic() || ch == '_'))

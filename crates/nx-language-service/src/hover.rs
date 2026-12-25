@@ -14,7 +14,7 @@ use nx_hir::{
     ast::{Expr, TypeRef},
     Component, Doc, Function, Item, RecordDef, RecordField, TypeAlias, UnionDef, UnitsClause,
 };
-use nx_types::{ResolvedDocLink, Type, UnitLiteral, UnitMeaning};
+use nx_types::{ImplicitCase, ResolvedDocLink, Type, UnitLiteral, UnitMeaning};
 
 use crate::{type_ref_display, DocumentSymbolKind};
 
@@ -39,6 +39,20 @@ pub(crate) fn unit_literal(literal: &UnitLiteral) -> String {
             case.type_name, case.member, literal.value
         ),
     }
+}
+
+/// The case a plain value is read as, in a sentence that follows what the value is on its own.
+pub(crate) fn implicit_case_note(read: &ImplicitCase) -> String {
+    let union = read.case.type_name.as_str();
+    format!(
+        "{} as `{union}.{}`, the implicit case of `{union}`.",
+        if read.each {
+            "Each item is read"
+        } else {
+            "Read"
+        },
+        read.case.member
+    )
 }
 
 /// A `units` clause with the space before it, or nothing.
@@ -329,8 +343,12 @@ fn union_signature(union_def: &UnionDef) -> String {
         .cases
         .iter()
         .map(|case| {
+            let implicit = match case.implicit {
+                Some(_) => "implicit ",
+                None => "",
+            };
             if case.fields.is_empty() {
-                return case.name.as_str().to_string();
+                return format!("{implicit}{}", case.name.as_str());
             }
             let fields = case
                 .fields
@@ -346,7 +364,7 @@ fn union_signature(union_def: &UnionDef) -> String {
                 .collect::<Vec<_>>()
                 .join(" ");
             format!(
-                "{} {{ {} }}{}",
+                "{implicit}{} {{ {} }}{}",
                 case.name.as_str(),
                 fields,
                 units_suffix(case.units.as_ref())

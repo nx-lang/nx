@@ -1,0 +1,209 @@
+{
+  "main.nx::chosen#large": {
+    "$type": "Length.px",
+    "value": 200.0
+  },
+  "main.nx::chosen#narrow": {
+    "$type": "Length.percent",
+    "value": 50.0
+  },
+  "main.nx::chosen#small": {
+    "$type": "Length.px",
+    "value": 640.0
+  },
+  "main.nx::computed#of10": {
+    "$type": "Box",
+    "padding": {
+      "$type": "Insets.all",
+      "value": {
+        "$type": "Length.px",
+        "value": 4.0
+      }
+    },
+    "width": {
+      "$type": "Length.px",
+      "value": 15.0
+    }
+  },
+  "main.nx::defaults": {
+    "$type": "Box",
+    "padding": {
+      "$type": "Insets.all",
+      "value": {
+        "$type": "Length.px",
+        "value": 4.0
+      }
+    },
+    "width": {
+      "$type": "Length.px",
+      "value": 80.0
+    }
+  },
+  "main.nx::fallback#empty": {
+    "$type": "Length.px",
+    "value": 640.0
+  },
+  "main.nx::fallback#given": {
+    "$type": "Length.px",
+    "value": 5.0
+  },
+  "main.nx::listed#of12": {
+    "$type": "Grid",
+    "columns": [
+      {
+        "$type": "Track.fixed",
+        "value": 80.0
+      },
+      {
+        "$type": "Track.fr",
+        "value": 1.0
+      },
+      {
+        "$type": "Track.fixed",
+        "value": 12.0
+      }
+    ]
+  },
+  "main.nx::mixed#two": {
+    "$type": "Grid",
+    "columns": [
+      {
+        "$type": "Track.fixed",
+        "value": 1.0
+      },
+      {
+        "$type": "Track.fixed",
+        "value": 2.0
+      },
+      {
+        "$type": "Track.fr",
+        "value": 1.0
+      }
+    ]
+  },
+  "main.nx::optional#empty": null,
+  "main.nx::optional#given": {
+    "$type": "Length.px",
+    "value": 5.0
+  },
+  "main.nx::provided": [
+    {
+      "$type": "Length.px",
+      "value": 12.0
+    },
+    {
+      "$type": "Length.px",
+      "value": 20.0
+    }
+  ],
+  "main.nx::read": {
+    "$type": "Length.px",
+    "value": 12.0
+  },
+  "main.nx::repeated#three": {
+    "$type": "Grid",
+    "columns": [
+      {
+        "$type": "Track.fixed",
+        "value": 10.0
+      },
+      {
+        "$type": "Track.fixed",
+        "value": 20.0
+      },
+      {
+        "$type": "Track.fixed",
+        "value": 30.0
+      }
+    ]
+  },
+  "main.nx::root": {
+    "$type": "Length.px",
+    "value": 640.0
+  },
+  "main.nx::several#three": {
+    "$type": "Grid",
+    "columns": [
+      {
+        "$type": "Track.fixed",
+        "value": 1.0
+      },
+      {
+        "$type": "Track.fixed",
+        "value": 2.0
+      },
+      {
+        "$type": "Track.fixed",
+        "value": 3.0
+      }
+    ]
+  },
+  "main.nx::sized": [
+    {
+      "$type": "Sized",
+      "size": "auto",
+      "width": {
+        "$type": "Length.px",
+        "value": 5.0
+      }
+    },
+    {
+      "$type": "Sized",
+      "size": {
+        "$type": "Length.px",
+        "value": 192.0
+      },
+      "width": {
+        "$type": "Length.px",
+        "value": 5.0
+      }
+    }
+  ],
+  "main.nx::staffed": [
+    {
+      "$type": "Role.held",
+      "by": "a",
+      "note": "top"
+    },
+    {
+      "$type": "Role.held",
+      "by": "b",
+      "note": "top"
+    }
+  ],
+  "main.nx::twice#one": {
+    "$type": "Task",
+    "assignees": [
+      {
+        "$type": "Assignee.person",
+        "role": "owner",
+        "who": {
+          "$type": "Person",
+          "id": "a"
+        }
+      },
+      {
+        "$type": "Assignee.person",
+        "role": "owner",
+        "who": {
+          "$type": "Person",
+          "id": "a"
+        }
+      }
+    ]
+  },
+  "main.nx::written": {
+    "$type": "Box",
+    "padding": {
+      "$type": "Insets.all",
+      "value": {
+        "$type": "Length.px",
+        "value": 640.0
+      }
+    },
+    "width": {
+      "$type": "Length.px",
+      "value": 120.0
+    }
+  }
+}

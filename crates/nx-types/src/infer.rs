@@ -23,11 +23,14 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use units::UnitSite;
 
 mod constraints;
+mod implicit;
 mod keys;
 mod units;
 mod with;
 
 pub use constraints::{pattern_interval_at, ConstraintCheckSite};
+use implicit::BindingReport;
+pub use implicit::ImplicitCase;
 pub use keys::LoopKey;
 pub use units::{UnitLiteral, UnitMeaning};
 pub use with::{WithKind, WithPathStep, WithSite};
@@ -480,9 +483,13 @@ pub struct InferenceContext<'a> {
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
-    /// The matches awaiting their site's type that leave a value unmatched without an `else`, so
-    /// that they also give the empty value.
+    /// The matches that leave a value unmatched without an `else`, so that they also give the empty
+    /// value. A site that gives an arm its type types the match again.
     uncovered_matches: FxHashSet<ExprId>,
+    /// The values that were read as the implicit case of the union expected of them.
+    implicit_cases: FxHashMap<ExprId, ImplicitCase>,
+    /// The values of unknown type at a union with an implicit case, and that union's name.
+    unknown_implicit_values: FxHashMap<ExprId, String>,
     /// The `for` loops with an index whose body is being checked, innermost last.
     ///
     /// Read when a type error is reported, to say which name is the item and which the index
@@ -574,6 +581,8 @@ impl<'a> InferenceContext<'a> {
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
             uncovered_matches: FxHashSet::default(),
+            implicit_cases: FxHashMap::default(),
+            unknown_implicit_values: FxHashMap::default(),
             indexed_loops: Vec::new(),
             narrowings: Vec::new(),
         };
@@ -588,6 +597,7 @@ impl<'a> InferenceContext<'a> {
         ctx.validate_local_union_defaults();
         ctx.validate_local_record_keys();
         ctx.validate_units_clauses();
+        ctx.validate_implicit_cases();
         ctx
     }
 
@@ -1422,6 +1432,16 @@ impl<'a> InferenceContext<'a> {
                 ),
                 span,
             );
+        }
+        self.join_coalesce(left, right)
+    }
+
+    /// The type of `x ?? y` from the types of its sides, reporting nothing.
+    fn join_coalesce(&mut self, left: ExprId, right: ExprId) -> Type {
+        let left_ty = self.recorded_type(left);
+        let right_ty = self.recorded_type(right);
+        if left_ty.is_error() || right_ty.is_error() {
+            return Type::Error;
         }
         let present = left_ty.with_occurrence(left_ty.occurrence().without_zero());
         let joined = self.common_supertype(&present, &right_ty);
@@ -2719,10 +2739,12 @@ impl<'a> InferenceContext<'a> {
             uncovered = true;
         }
 
+        if uncovered {
+            self.uncovered_matches.insert(expr_id);
+        } else {
+            self.uncovered_matches.remove(&expr_id);
+        }
         if self.any_pending(&bodies) {
-            if uncovered {
-                self.uncovered_matches.insert(expr_id);
-            }
             return Type::PendingUnits;
         }
         self.type_match(&bodies, uncovered)
@@ -3428,9 +3450,18 @@ impl<'a> InferenceContext<'a> {
                 {
                     Type::boolean()
                 } else {
+                    // Two union values compare for equality only, so writing the case out would
+                    // not make an ordering work.
+                    let hint = if matches!(op, Eq | Ne) {
+                        self.implicit_comparison_hint(&lhs_ty, &rhs_ty)
+                            .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
+                            .unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
                     self.error(
                         "type-mismatch",
-                        format!("Cannot compare types {} and {}", lhs_ty, rhs_ty),
+                        format!("Cannot compare types {} and {}{hint}", lhs_ty, rhs_ty),
                         span,
                     );
                     Type::Error
@@ -7093,6 +7124,15 @@ impl<'a> InferenceContext<'a> {
         span: TextSpan,
         context: String,
     ) -> bool {
+        if let Some(site) = self.implicit_site(expected) {
+            let report = BindingReport {
+                span,
+                code: "content-type-mismatch",
+                context: &context,
+            };
+            return self.bind_content_at_union(element_id, content, expected, &site, report);
+        }
+
         if content.len() == 1 {
             let actual = self.infer_for_site(content[0]);
             let actual = self.settled_at(content[0], actual, expected);
@@ -7248,6 +7288,19 @@ impl<'a> InferenceContext<'a> {
         context: String,
         site: &str,
     ) -> bool {
+        // A value that is not one of the union's is read as its implicit case. A bare name is
+        // always one of the union's.
+        if let Some(expr) = expr.filter(|_| !matches!(actual, Type::ContextualName(_))) {
+            if let Some(implicit) = self.implicit_site(expected) {
+                let report = BindingReport {
+                    span,
+                    code,
+                    context: &context,
+                };
+                return self.bind_at_union(expr, expected, &implicit, report);
+            }
+        }
+
         // Numbers with units get their values here, and the binding is then checked as if those
         // had been written.
         let settled = expr.map(|expr| self.settled_at(expr, actual.clone(), expected));
@@ -7288,65 +7341,14 @@ impl<'a> InferenceContext<'a> {
             };
         }
 
-        // A numeric literal takes the numeric type its site declares. Tried before ordinary
-        // satisfaction so that `1` at an `int64` site is recorded at `int64`, not left an `int`
-        // that merely widens; `numeric_literal_target` declines `object` and an undecided type
-        // variable, so a site that accepts any value keeps the literal's default type.
-        // A constant bound to a constrained site is checked here, against the interval: a value
-        // outside it is `constraint-violation`, and one inside needs no runtime check.
-        let constrained = expected.constraint();
-        let mut proven = false;
-        if let (Some(expr), Some((base, interval))) = (expr, constrained) {
-            match self.check_constant_constraint(expr, base, &interval, expected, span, site) {
-                Some(false) => return false,
-                Some(true) => proven = true,
-                None => {}
-            }
-        }
-
-        if let Some(expr) = expr {
-            if let Some(converted) = self.convert_literals(expr, expected, span, &context) {
-                return converted;
-            }
-        }
-
-        if self.type_satisfies_expected(actual, expected) {
-            // A value whose type is not known here satisfies any site vacuously, so it cannot prove
-            // a constraint either: a record or union-case default read from a sibling field is
-            // inferred before that field is in scope. It is checked when it runs.
-            if actual.is_error() && !proven {
-                if let (Some((base, interval)), Some(expr)) = (constrained, expr) {
-                    self.constraint_checks.insert(
-                        expr,
-                        ConstraintCheckSite {
-                            base,
-                            interval,
-                            site: Name::new(site),
-                        },
-                    );
-                }
-            }
-            return true;
-        }
-
-        // A value whose own type does not prove the constraint binds with a runtime check when it
-        // would bind to the base: the check yields the value, or fails naming the site.
-        if let Some((base, interval)) = constrained {
-            if self.type_satisfies_expected(&actual.unconstrained(), &expected.unconstrained()) {
-                if !proven {
-                    if let Some(expr) = expr {
-                        self.constraint_checks.insert(
-                            expr,
-                            ConstraintCheckSite {
-                                base,
-                                interval,
-                                site: Name::new(site),
-                            },
-                        );
-                    }
-                }
-                return true;
-            }
+        let bound = match expr {
+            Some(expr) => self.bind_value(expr, actual, expected, span, &context, site),
+            None => self
+                .type_satisfies_expected(&actual.unconstrained(), &expected.unconstrained())
+                .then_some(true),
+        };
+        if let Some(accepted) = bound {
+            return accepted;
         }
 
         // Two same-named types are told apart by their declaring modules; one nominal type in
@@ -7388,6 +7390,79 @@ impl<'a> InferenceContext<'a> {
         };
         self.error(code, message, span);
         false
+    }
+
+    /// Binds a value of type `actual` where `expected` is, converting the literals `expr` is made
+    /// of and recording the check it needs when it runs.
+    ///
+    /// <para>`None` when the value's type does not fit, for the caller to report. `Some(false)`
+    /// when the type fits but the value does not, which is reported here.</para>
+    fn bind_value(
+        &mut self,
+        expr: ExprId,
+        actual: &Type,
+        expected: &Type,
+        span: TextSpan,
+        context: &str,
+        site: &str,
+    ) -> Option<bool> {
+        // A numeric literal takes the numeric type its site declares. Tried before ordinary
+        // satisfaction so that `1` at an `int64` site is recorded at `int64`, not left an `int`
+        // that merely widens; `numeric_literal_target` declines `object` and an undecided type
+        // variable, so a site that accepts any value keeps the literal's default type.
+        // A constant bound to a constrained site is checked here, against the interval: a value
+        // outside it is `constraint-violation`, and one inside needs no runtime check.
+        let constrained = expected.constraint();
+        let mut proven = false;
+        if let Some((base, interval)) = constrained {
+            match self.check_constant_constraint(expr, base, &interval, expected, span, site) {
+                Some(false) => return Some(false),
+                Some(true) => proven = true,
+                None => {}
+            }
+        }
+
+        if let Some(converted) = self.convert_literals(expr, expected, span, context) {
+            return Some(converted);
+        }
+
+        if self.type_satisfies_expected(actual, expected) {
+            // A value whose type is not known here satisfies any site vacuously, so it cannot prove
+            // a constraint either. It is checked when it runs.
+            if let Some((base, interval)) = constrained.filter(|_| actual.is_error() && !proven) {
+                self.require_constraint_check(expr, base, interval, site);
+            }
+            return Some(true);
+        }
+
+        // A value whose own type does not prove the constraint binds with a runtime check when it
+        // would bind to the base: the check yields the value, or fails naming the site.
+        if let Some((base, interval)) = constrained {
+            if self.type_satisfies_expected(&actual.unconstrained(), &expected.unconstrained()) {
+                if !proven {
+                    self.require_constraint_check(expr, base, interval, site);
+                }
+                return Some(true);
+            }
+        }
+        None
+    }
+
+    fn require_constraint_check(
+        &mut self,
+        expr: ExprId,
+        base: Primitive,
+        interval: ast::Interval,
+        site: &str,
+    ) {
+        self.constraint_checks.insert(
+            expr,
+            ConstraintCheckSite {
+                base,
+                interval,
+                site: Name::new(site),
+            },
+        );
     }
 
     /// Types the numeric literals `expr` is made of by the numeric type expected of them.
@@ -8151,6 +8226,19 @@ impl<'a> InferenceContext<'a> {
         &self.unit_literals
     }
 
+    /// Returns the values that were read as the implicit case of the union expected of them.
+    pub fn implicit_cases(&self) -> &FxHashMap<ExprId, ImplicitCase> {
+        &self.implicit_cases
+    }
+
+    /// Returns the values of unknown type at a union with an implicit case, and the union's name.
+    ///
+    /// <para>Each is an error unless one has been reported already: such a value cannot be told
+    /// from one of the union's.</para>
+    pub fn unknown_implicit_values(&self) -> &FxHashMap<ExprId, String> {
+        &self.unknown_implicit_values
+    }
+
     /// Returns the numeric literals that took a numeric type from their site, and the type each
     /// took.
     pub fn converted_literals(&self) -> &FxHashMap<ExprId, Primitive> {
@@ -8365,22 +8453,23 @@ impl<'a> InferenceContext<'a> {
                     }
                 }
                 let previous_scope = std::mem::replace(&mut self.type_parameter_scope, scope);
-                // A default reads the record's own fields, inherited ones included, not a
-                // top-level value that shares a name with one. Their types are not known here, so
-                // each is bound as unknown: a default read from one is typed as unknown and, at a
-                // constrained field, checked when it runs.
-                let mut field_names: Vec<Name> = record_def
-                    .properties
-                    .iter()
-                    .map(|prop| prop.name.clone())
-                    .collect();
-                if let Ok(Some(shape)) = self.effective_record_shape(&record_def.name) {
-                    field_names.extend(shape.fields.iter().map(|field| field.name.clone()));
-                }
+                // A record's fields are built in order, the inherited ones first, so a default
+                // reads the ones before it. Any other name, its own included, is the module's.
+                let mut inherited = match self.effective_record_shape(&record_def.name) {
+                    Ok(Some(shape)) => shape.fields,
+                    _ => Vec::new(),
+                };
+                inherited.retain(|field| {
+                    record_def
+                        .properties
+                        .iter()
+                        .all(|prop| prop.name != field.name)
+                });
                 self.env.push_scope();
-                for name in field_names {
-                    self.env.bind(name, Type::Error);
-                }
+                self.bind_sibling_fields(inherited.iter().map(|field| {
+                    let module = Some(field.module_identity.as_str());
+                    (&field.name, module, &field.ty, field.optional)
+                }));
                 for prop in &record_def.properties {
                     let expected = self.property_slot_type(prop.span, &prop.name, &prop.ty);
                     if let Some(default_expr) = prop.default {
@@ -8395,6 +8484,7 @@ impl<'a> InferenceContext<'a> {
                             prop.name.as_str(),
                         );
                     }
+                    self.bind_sibling_fields([(&prop.name, None, &prop.ty, prop.optional)]);
                 }
                 self.env.pop_scope();
                 self.type_parameter_scope = previous_scope;
@@ -8493,25 +8583,18 @@ impl<'a> InferenceContext<'a> {
         let local_items = self.module.raw_module().items().to_vec();
         for item in local_items {
             if let Item::Union(union_def) = item {
-                // As for a record: a default reads the case's own fields and those of the union's
-                // abstract base, each bound as unknown.
-                let base_field_names: Vec<Name> = match union_def.base.as_ref() {
-                    Some(base) => match self.effective_record_shape(base) {
-                        Ok(Some(shape)) => {
-                            shape.fields.into_iter().map(|field| field.name).collect()
-                        }
-                        _ => Vec::new(),
-                    },
+                // As for a record: a default reads the fields of the union's abstract base, and the
+                // case's own fields before it.
+                let inherited = match union_def.base.as_ref() {
+                    Some(base) => self.union_base_fields(None, base),
                     None => Vec::new(),
                 };
                 for case in &union_def.cases {
                     self.env.push_scope();
-                    for name in base_field_names
-                        .iter()
-                        .chain(case.fields.iter().map(|field| &field.name))
-                    {
-                        self.env.bind(name.clone(), Type::Error);
-                    }
+                    self.bind_sibling_fields(inherited.iter().map(|field| {
+                        let module = Some(field.module_identity.as_str());
+                        (&field.name, module, &field.ty, field.optional)
+                    }));
                     for field in &case.fields {
                         // Resolved whether or not it has a default, so a type reference that names
                         // nothing usable — a generic record with no arguments, say — is reported
@@ -8532,6 +8615,7 @@ impl<'a> InferenceContext<'a> {
                                 field.name.as_str(),
                             );
                         }
+                        self.bind_sibling_fields([(&field.name, None, &field.ty, field.optional)]);
                     }
                     self.env.pop_scope();
                 }
@@ -10004,6 +10088,7 @@ mod tests {
             cases: vec![
                 UnionCaseDef {
                     name: Name::new("north"),
+                    implicit: None,
                     fields: Vec::new(),
                     units: None,
                     doc: None,
@@ -10011,6 +10096,7 @@ mod tests {
                 },
                 UnionCaseDef {
                     name: Name::new("south"),
+                    implicit: None,
                     fields: Vec::new(),
                     units: None,
                     doc: None,
@@ -10057,6 +10143,7 @@ mod tests {
             base: None,
             cases: vec![UnionCaseDef {
                 name: Name::new("active"),
+                implicit: None,
                 fields: Vec::new(),
                 units: None,
                 doc: None,
@@ -10093,6 +10180,7 @@ mod tests {
             base: None,
             cases: vec![UnionCaseDef {
                 name: Name::new("active"),
+                implicit: None,
                 fields: Vec::new(),
                 units: None,
                 doc: None,
@@ -10141,6 +10229,7 @@ mod tests {
             base: None,
             cases: vec![UnionCaseDef {
                 name: Name::new("north"),
+                implicit: None,
                 fields: Vec::new(),
                 units: None,
                 doc: None,

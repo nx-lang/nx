@@ -417,6 +417,7 @@ export type SourceFlag =
   | "raw"
   | "abstract"
   | "external"
+  | "implicit"
   | "export"
   | "private"
   | "visualizer";
@@ -450,6 +451,11 @@ export interface SourceNode {
    * the suffix means nothing there.
    */
   factor?: number;
+  /**
+   * The implicit case a literal is read as, `Length.px` for `120` where a `Length` is expected. Its
+   * suffix is read at the case's field, so `declaration` may name another union, that of the field.
+   */
+  implicitCase?: SourceImplicitCase;
   /** A statically known canonical color, formatted for a host swatch. */
   color?: string;
   /** Validation failure for a statically recognized color constructor. */
@@ -533,6 +539,19 @@ export interface SourceCase {
   properties?: SourceProperty[];
   /** The units whose numbers select the case, each worth its factor in the case's number field. */
   units?: SourceUnit[];
+  /**
+   * For the union's implicit case, the field a plain value fills, which may be inherited. The
+   * suffixes its type takes are read at the union too, unless one of the cases lists them.
+   */
+  implicit?: SourceProperty;
+}
+
+/** The implicit case a plain value is read as. */
+export interface SourceImplicitCase {
+  /** The case's name. */
+  name: string;
+  /** The index in `declarations` of the case's union. */
+  declaration?: number;
 }
 
 /** One declaration a source node refers to, from this module or any other. */

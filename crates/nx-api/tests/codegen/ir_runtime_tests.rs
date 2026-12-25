@@ -874,14 +874,16 @@ type Order = { items:Item+ }
 type Request = { order:Order }
 type Req = { n:int share:int = { 100 / n } }
 type Calling = { n:int share:int = { hundredth(n) } }
-type Unfit = { n:int label:string = { n } }
+type Unfit = { n:int label:string = { untyped } }
 type Endless = { n:int share:int = { spin(n) } }
-type Stepper = { step: <function n:int />: int value:int = { step(1) } }
+type Stepper = { step: <function n:int />: int value:int = { <step n={1} /> } }
 
 let hundredth(n:int): int = { 100 / n }
 let spin(n:int): int = { spin(n) }
 let needsTwo(n:int, m:int): int = { n + m }
 let named(n:int): string = { "one" }
+let untyped = {five}
+let five = 5
 
 let findPlans(teamSize:int, note?:string): string = { "plans" }
 let total(request:Request): int = { 1 }
@@ -1074,7 +1076,7 @@ fn a_failure_a_default_raises_names_no_argument() {
         ),
         division
     );
-    // The checker accepts this default because it reads another field (`specs/future.md`).
+    // The checker does not know the type of an unannotated value declared further down.
     assert_eq!(
         by_name(
             &program,

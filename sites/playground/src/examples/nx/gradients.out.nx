@@ -84,7 +84,13 @@
       lineCap=butt
       lineJoin=miter
       miterLimit=4.0
-      paint=<Paint.color color=#38bdf8 />
+      paint=<Paint.linearGradient
+        stops={<GradientStop color=#38bdf8 offset=0.0 /> <GradientStop color=#a78bfa offset=1.0 />}
+        x1=20.0
+        x2=300.0
+        y1=0.0
+        y2=0.0
+      />
       width=2.0
     />
   />}

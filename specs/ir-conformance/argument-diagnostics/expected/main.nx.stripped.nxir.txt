@@ -1,4 +1,4 @@
-module main.nx fingerprint 11501405258501207636
+module main.nx fingerprint 12796269648243866887
 requires function-values-v1
 entrypoints functions [findPlans total through share ratio needsTwo stepperValue stepped count] components []
 
@@ -13,7 +13,7 @@ record Request
 
 record Req
   n: int required
-  share: int = (100 div n)
+  share: int = (100 idiv n)
 
 function findPlans(teamSize: int, note?: string): string =
   "plans"
@@ -35,7 +35,7 @@ function needsTwo(n: int, m: int): int =
 
 record Stepper
   step: <function n:int />: int required
-  value: int = step(1)
+  value: int = <step n=1 />
 
 function stepperValue(s: Stepper): int =
   s.value

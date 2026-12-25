@@ -107,7 +107,7 @@ impl WorkspaceSnapshot {
         let lowered = analysis.lowered_module();
         let ty = lowered
             .exprs()
-            .filter(|(id, _)| lowered.expr_span(*id).end() == end)
+            .filter(|(id, _)| lowered.expr_span(*id).end() == end && !lowered.is_implied(*id))
             .filter_map(|(id, _)| {
                 Some((
                     lowered.expr_span(id).len(),
@@ -125,7 +125,7 @@ impl WorkspaceSnapshot {
         let lowered = analysis.lowered_module();
         let ty = lowered
             .exprs()
-            .filter(|(id, _)| lowered.expr_span(*id) == span)
+            .filter(|(id, _)| lowered.expr_span(*id) == span && !lowered.is_implied(*id))
             .find_map(|(id, _)| analysis.type_env().get_expr_type(id).cloned());
         ty
     }

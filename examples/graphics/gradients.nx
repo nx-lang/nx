@@ -29,7 +29,7 @@ let chartFade(): Paint =
 export let root() =
   <Drawing
     viewBox=<Rect x=0 y=0 width=320 height=260 />
-    background=<Paint.color color=#0f172a />
+    background=#0f172a
   >
     <Rectangle width=320 height=150 fill={sunset()} />
     <Circle
@@ -53,14 +53,14 @@ export let root() =
       innerRadius=17
       pointCount=5
       fill={sunset()}
-      stroke=<Stroke paint=<Paint.color color=#ffffff /> width=2 />
+      stroke=<Stroke paint=#ffffff width=2 />
     />
     <Text
       x=15
       y=140
       fontFamily="Fixture"
       fontSize=18
-      fill=<Paint.color color=#ffffff />
+      fill=#ffffff
     >Gradient paints</Text>
     <Path
       data="M20 225 L70 200 L120 210 L170 170 L220 185 L300 160 L300 240 L20 240 Z"
@@ -69,6 +69,18 @@ export let root() =
     <Path
       data="M20 225 L70 200 L120 210 L170 170 L220 185 L300 160"
       fill=none
-      stroke=<Stroke paint=<Paint.color color=#38bdf8 /> width=2 />
+      stroke=<Stroke
+        paint=<Paint.linearGradient
+          x1=20
+          y1=0
+          x2=300
+          y2=0
+          stops={
+            <GradientStop offset=0 color=#38bdf8 />
+            <GradientStop offset=1 color=#a78bfa />
+          }
+        />
+        width=2
+      />
     />
   </Drawing>

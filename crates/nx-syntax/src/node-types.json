@@ -1172,6 +1172,11 @@
     }
   },
   {
+    "type": "implicit_modifier",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "import_statement",
     "named": true,
     "fields": {
@@ -2538,6 +2543,16 @@
     "type": "union_case",
     "named": true,
     "fields": {
+      "implicit": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "implicit_modifier",
+            "named": true
+          }
+        ]
+      },
       "key": {
         "multiple": true,
         "required": false,
@@ -3500,6 +3515,10 @@
   },
   {
     "type": "if",
+    "named": false
+  },
+  {
+    "type": "implicit",
     "named": false
   },
   {

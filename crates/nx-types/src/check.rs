@@ -1,8 +1,8 @@
 //! High-level type checking and source-analysis API.
 
 use crate::{
-    resolve_doc_links, InferenceContext, ResolvedDocLink, Type, TypeEnvironment, UnitLiteral,
-    UnitMeaning,
+    resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
+    ResolvedDocLink, Type, TypeEnvironment, UnitLiteral, UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
@@ -66,6 +66,11 @@ pub struct ModuleArtifact {
     /// <para>After checking, such a literal is the number or the union case it means, so this is
     /// what tells an editor its unit and the type that gave it a meaning.</para>
     pub unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    /// The case each value that was read as a union's implicit case became, by the value.
+    ///
+    /// <para>After checking, the case is what stands at the site, with the value in its field. This
+    /// is what tells an editor that the author wrote the value alone.</para>
+    pub implicit_cases: FxHashMap<ExprId, ImplicitCase>,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -275,17 +280,10 @@ pub fn analyze_prepared_module(
     let constraint_checks: FxHashMap<_, _> = ctx
         .constraint_checks()
         .iter()
-        .filter_map(|(expr, check)| {
-            Some((
-                *expr,
-                nx_hir::ConstraintCheckRewrite {
-                    base: check.base.hir_type()?,
-                    interval: check.interval,
-                    site: check.site.clone(),
-                },
-            ))
-        })
+        .filter_map(|(expr, check)| Some((*expr, constraint_rewrite(check)?)))
         .collect();
+    let implicit_cases = ctx.implicit_cases().clone();
+    let unknown_implicit_values = ctx.unknown_implicit_values().clone();
     let consumed_type_arguments = ctx.consumed_type_arguments().clone();
     let range_for_expressions = ctx.range_for_expressions().clone();
     let loop_keys = ctx.loop_keys().clone();
@@ -294,7 +292,7 @@ pub fn analyze_prepared_module(
     let environment_bindings = ctx.environment_bindings().clone();
     let override_bindings = ctx.override_bindings().clone();
     let with_sites = ctx.with_sites().clone();
-    let unit_literals = ctx.unit_literals().clone();
+    let mut unit_literals = ctx.unit_literals().clone();
     let (mut type_env, type_diagnostics) = ctx.finish();
     diagnostics.extend(normalize_diagnostics_file_name(type_diagnostics, file_name));
 
@@ -348,6 +346,29 @@ pub fn analyze_prepared_module(
                          declared"
                     ))
                     .with_label(Label::primary(file_name, *span))
+                    .build(),
+            );
+        }
+        // The same goes for a value of unknown type at a union with an implicit case: whether it
+        // is one of the union's, or a plain value to read as that case, is not known.
+        for (id, _) in prepared_module.raw_module().exprs() {
+            let Some(union) = unknown_implicit_values.get(&id) else {
+                continue;
+            };
+            let fix = match prepared_module.raw_module().expr(id) {
+                ast::Expr::Call { .. } => "add a result type to the function",
+                _ => "add a type annotation where it is declared",
+            };
+            diagnostics.push(
+                Diagnostic::error("implicit-case-without-type")
+                    .with_message(format!(
+                        "Nothing says whether this is a `{union}` or a plain value: its type is \
+                         not known here; {fix}"
+                    ))
+                    .with_label(Label::primary(
+                        file_name,
+                        prepared_module.raw_module().expr_span(id),
+                    ))
                     .build(),
             );
         }
@@ -427,17 +448,7 @@ pub fn analyze_prepared_module(
     nx_hir::apply_contextual_name_resolutions(
         &mut prepared_module,
         &contextual_resolutions,
-        |resolution| {
-            resolution
-                .origin
-                .as_ref()
-                .map(|origin| nx_hir::ContextualRewrite {
-                    union: resolution.type_name.clone(),
-                    case: resolution.member.clone(),
-                    module_identity: origin.module_identity().to_string(),
-                    definition_id: origin.definition_id(),
-                })
-        },
+        case_rewrite,
     );
 
     // A type argument is a spelling only the checker understands, removed on the same terms as
@@ -452,13 +463,21 @@ pub fn analyze_prepared_module(
         type_env.set_expr_type(created, Type::boolean());
     }
 
+    // A value read as a union's implicit case is typed as the case so far, which is what the joins
+    // above needed. Its check, and the case around it, are given the value itself.
+    for (expr, implicit) in &implicit_cases {
+        type_env.set_expr_type(*expr, implicit.value_ty.clone());
+    }
+
     // A value that binds to a constrained site its own type does not prove is wrapped in a
     // runtime check, last, so the check holds the value every other rewrite produced. The check
     // takes the value's id and the value moves; what is keyed by the id moves with it.
     let mut range_for_expressions = range_for_expressions;
     let mut loop_keys = loop_keys;
+    let mut checked_values = FxHashMap::default();
     for (check, moved) in nx_hir::apply_constraint_checks(&mut prepared_module, &constraint_checks)
     {
+        checked_values.insert(check, moved);
         let value_ty = type_env
             .get_expr_type(check)
             .cloned()
@@ -478,6 +497,39 @@ pub fn analyze_prepared_module(
         }
     }
 
+    // The case is wrapped around the value last of all, so that it holds what every other rewrite
+    // produced. The value moves, as above, and is found by its new id from here on.
+    let rewrites: Vec<_> = implicit_cases
+        .iter()
+        .filter_map(|(expr, implicit)| Some((*expr, implicit_rewrite(implicit)?)))
+        .collect();
+    let mut written_cases = FxHashMap::default();
+    for created in nx_hir::apply_implicit_cases(&mut prepared_module, rewrites) {
+        let implicit = &implicit_cases[&created.site];
+        let held_ty = type_env
+            .get_expr_type(created.site)
+            .cloned()
+            .unwrap_or(Type::Error);
+        let (item_ty, occurrence) = held_ty.split();
+        if let Some(each) = created.each {
+            type_env.set_expr_type(each.item, item_ty.clone());
+            if let (Some(check), Some(site)) = (each.check, &implicit.item_check) {
+                type_env.set_expr_type(check, Type::constrained(site.base, site.interval));
+            }
+            type_env.set_expr_type(each.case, implicit.case_ty.clone());
+        }
+        type_env.set_expr_type(
+            created.site,
+            Type::seq(implicit.case_ty.clone(), occurrence),
+        );
+        type_env.set_expr_type(created.value, held_ty);
+        if let Some(literal) = unit_literals.remove(&created.site) {
+            unit_literals.insert(created.value, literal);
+        }
+        let written = checked_values.get(&created.site).copied();
+        written_cases.insert(written.unwrap_or(created.value), implicit.clone());
+    }
+
     let prepared_bindings = collect_prepared_bindings(&prepared_module);
     let preserved_module = prepared_module.raw_module().clone();
     let source_id = prepared_module.source_id();
@@ -495,6 +547,7 @@ pub fn analyze_prepared_module(
         element_type_arguments,
         function_value_calls,
         unit_literals,
+        implicit_cases: written_cases,
         range_for_expressions,
         loop_keys,
         prepared_module: Some(Arc::new(prepared_module)),
@@ -507,19 +560,40 @@ pub fn analyze_prepared_module(
 fn unit_rewrite(literal: &UnitLiteral) -> Option<UnitRewrite> {
     Some(match &literal.meaning {
         UnitMeaning::Number(literal) => UnitRewrite::Number(literal.clone()),
-        UnitMeaning::Case { case, field, value } => {
-            let origin = case.origin.as_ref()?;
-            UnitRewrite::Case {
-                case: nx_hir::ContextualRewrite {
-                    union: case.type_name.clone(),
-                    case: case.member.clone(),
-                    module_identity: origin.module_identity().to_string(),
-                    definition_id: origin.definition_id(),
-                },
-                field: field.clone(),
-                value: value.clone(),
-            }
-        }
+        UnitMeaning::Case { case, field, value } => UnitRewrite::Case {
+            case: case_rewrite(case)?,
+            field: field.clone(),
+            value: value.clone(),
+        },
+    })
+}
+
+/// The rewrite that makes a value the implicit case it was read as, or `None` for a case of a union
+/// with no known declaration.
+fn implicit_rewrite(implicit: &ImplicitCase) -> Option<nx_hir::ImplicitCaseRewrite> {
+    Some(nx_hir::ImplicitCaseRewrite {
+        case: case_rewrite(&implicit.case)?,
+        field: implicit.field.clone(),
+        each: implicit.each,
+        item_check: implicit.item_check.as_ref().and_then(constraint_rewrite),
+    })
+}
+
+fn case_rewrite(case: &ContextualResolution) -> Option<nx_hir::ContextualRewrite> {
+    let origin = case.origin.as_ref()?;
+    Some(nx_hir::ContextualRewrite {
+        union: case.type_name.clone(),
+        case: case.member.clone(),
+        module_identity: origin.module_identity().to_string(),
+        definition_id: origin.definition_id(),
+    })
+}
+
+fn constraint_rewrite(check: &ConstraintCheckSite) -> Option<nx_hir::ConstraintCheckRewrite> {
+    Some(nx_hir::ConstraintCheckRewrite {
+        base: check.base.hir_type()?,
+        interval: check.interval,
+        site: check.site.clone(),
     })
 }
 
@@ -635,6 +709,7 @@ fn module_artifact(
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
+        implicit_cases: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
         loop_keys: FxHashMap::default(),
         prepared_module: None,

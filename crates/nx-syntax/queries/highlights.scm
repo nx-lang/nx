@@ -211,6 +211,9 @@
 (value_for_expression "key" @keyword)
 (elements_for_expression "key" @keyword)
 
+;; `implicit` is a keyword only before a union case's name.
+(implicit_modifier) @keyword
+
 ;; Units: `units` is a keyword only where it starts an alias's or a union case's clause.
 (units_clause "units" @keyword)
 (unit_definition

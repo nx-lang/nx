@@ -5,7 +5,6 @@ Value constraints narrow a numeric type to an interval with a `where` clause, su
 `float32 where in 0.0..=1.0`: how they are written, typed, checked at compile time and when a
 program runs, and matched in `is` arms.
 ## Requirements
-
 ### Requirement: A type may be followed by a `where` clause holding a value pattern
 A type reference SHALL accept an optional clause `where` followed by a value pattern, after the base
 type and any occurrence suffix, wherever a type is written: a record, action or union-case field, a
@@ -200,12 +199,12 @@ nothing for the check. The sites SHALL be the ones the constant check covers, pl
 `for` result or sequence bound to a constrained item type, a value bound to an optional constrained
 property, and a field of an update record derived from a record or component state with a
 constrained field. For a sequence or a value that may be empty, the check SHALL apply to each item,
-and the empty value SHALL pass. `NaN` SHALL fail every constraint. A record or union-case default
-is typed with each of its record's or case's fields as a value of unknown type, so a default whose
-type depends on a field's type (such as `{width - 1}` or `{a}`) SHALL be checked when it runs,
-whatever that field's declared type, and a top-level value sharing the field's name SHALL NOT type
-it. Any other default SHALL be checked only when its type does not satisfy the field, as any other
-value is; a call whose return type satisfies the field needs no check.
+and the empty value SHALL pass. `NaN` SHALL fail every constraint. In a record or union-case
+default, each field declared before it, the inherited ones first, SHALL have its declared type, also where a
+top-level value shares the field's name. A default SHALL be checked only when its type does not satisfy the
+field, as any other value is: `{a}` needs no check where `a` has the same constraint, `{width - 1}`
+does, and a call whose return type satisfies the field needs none. A default of a type that the field
+does not accept SHALL be an error where it is declared.
 
 #### Scenario: A computed argument
 - **WHEN** a file contains `let fade(amount: float64 where in 0.0..=1.0) = { amount }` and `let twice(x: float64) = { fade(x * 2.0) }`, and `twice(0.75)` runs
@@ -220,6 +219,11 @@ value is; a call whose return type satisfies the field needs no check.
 - **WHEN** a file contains `type Stroke = { width: int  inset: int where >= 0 = {width - 1} }` and `<Stroke width=0 />` runs
 - **THEN** evaluation SHALL fail with `nx-ir-constraint`
 - **AND** with `let abs0(x: int): int where >= 0 = { if x < 0 { 0 - x } else { x } }`, a default `{abs0(width)}` for `inset` SHALL get no check
+- **AND** with `width: int where >= 0`, a default `{width}` for `inset` SHALL get no check
+
+#### Scenario: A default of the wrong type that reads a sibling field
+- **WHEN** a file contains `type Req = { n: int  label: string = {n} }`
+- **THEN** the default SHALL be an error that names `string` and `int`
 
 #### Scenario: Each item of a computed sequence
 - **WHEN** a file contains `type Score = int where >= 0` and `let scores(xs: int+): Score+ = { for x in xs { x - 1 } }`, and `scores({ 1 0 })` runs
@@ -340,3 +344,4 @@ permitted. Arithmetic SHALL continue to return unconstrained base types.
 - **WHEN** two finite values are multiplied and their product is bound to a finite constrained result
 - **THEN** ordinary constraint rules SHALL require checking the unconstrained arithmetic result
 - **AND** an infinite product SHALL fail that result binding
+
