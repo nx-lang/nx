@@ -597,19 +597,21 @@ function withoutConstraint(spelled: string): string {
 /**
  * A spelled type followed through the aliases the tree declares: the type it ends at, without its
  * `?`, `+` or `*`; the format and the editor hints the first alias with a visualizer gives its
- * values; and whether it is a list anywhere along the way.
+ * values; and whether it is a list anywhere along the way. `from` is the module that spells it, when it
+ * is not the document.
  */
 function resolveType(
   index: TreeIndex,
-  spelled: string | undefined
-): { base: string | undefined; format: SourceValueFormat | undefined; editor: SourceEditorHints | undefined; list: boolean } {
+  spelled: string | undefined,
+  from?: string
+): { from: string | undefined; base: string | undefined; format: SourceValueFormat | undefined; editor: SourceEditorHints | undefined; list: boolean } {
   const unconstrained = spelled === undefined ? undefined : withoutConstraint(spelled);
   let name = unconstrained?.replace(/[?+*]+$/, "").trim();
   let list = unconstrained !== undefined && /[+*]/.test(unconstrained.trim().slice(-2));
   let format: SourceValueFormat | undefined;
   let editor: SourceEditorHints | undefined;
   for (let depth = 0; name !== undefined && name !== "" && depth < 8; depth++) {
-    const alias = declarationNamed(index, name, "alias");
+    const alias = declarationNamed(index, name, "alias", from);
     if (alias === undefined || alias.type === undefined) {
       break;
     }
@@ -618,16 +620,25 @@ function resolveType(
     const target = withoutConstraint(alias.type);
     list ||= /[+*]/.test(target.trim().slice(-2));
     name = target.replace(/[?+*]+$/, "").trim();
+    from = alias.module;
   }
-  return { base: name === "" ? undefined : name, format, editor, list };
+  return { from, base: name === "" ? undefined : name, format, editor, list };
 }
 
 /**
  * The declaration of the kind `kind` a type spelled `name` names: the one of that name, or, for a
  * name through an import's alias, as `design.Radius`, the one another module declares named by its last part.
+ * Where the module `from` spells it, its own comes first, then another module's, then the document's.
  */
-function declarationNamed(index: TreeIndex, name: string, kind: "alias" | "union"): SourceDeclaration | undefined {
+function declarationNamed(index: TreeIndex, name: string, kind: "alias" | "union", from?: string): SourceDeclaration | undefined {
   const declarations = index.tree.declarations;
+  if (from !== undefined) {
+    const named = declarations.filter((entry) => entry.kind !== "value" && entry.name === name);
+    const nearest = named.find((entry) => entry.module === from) ?? named.find((entry) => entry.range === undefined);
+    if (nearest !== undefined) {
+      return nearest.kind === kind ? nearest : undefined;
+    }
+  }
   const exact = declarations.find((entry) => entry.kind === kind && entry.name === name);
   const dot = name.lastIndexOf(".");
   return exact ?? (dot < 0 ? undefined : declarations.find((entry) => entry.kind === kind && entry.name === name.slice(dot + 1) && entry.range === undefined));
@@ -636,6 +647,17 @@ function declarationNamed(index: TreeIndex, name: string, kind: "alias" | "union
 /** The union a type that ends at `base` names, or nothing when it names none the tree lists. */
 function unionNamed(index: TreeIndex, base: string | undefined): SourceDeclaration | undefined {
   return base === undefined ? undefined : declarationNamed(index, base, "union");
+}
+
+/**
+ * The type of the field a plain value fills where the type `spelled` is a union with an implicit case,
+ * and the module that spells it. `from` is the module that spells `spelled`, when it is not the document.
+ */
+export function implicitType(index: TreeIndex, spelled: string | undefined, from?: string): { readonly type: string; readonly from: string } | undefined {
+  const declared = resolveType(index, spelled, from);
+  const union = declared.list || declared.base === undefined ? undefined : declarationNamed(index, declared.base, "union", declared.from);
+  const type = union?.cases?.find((candidate) => candidate.implicit !== undefined)?.implicit?.type;
+  return union === undefined || type === undefined ? undefined : { type, from: union.module };
 }
 
 /** The editor a value of the type `spelled` opens, and what it needs: nothing for a type no editor takes. */

@@ -228,9 +228,11 @@ writes them (`d.standardPalette.blue600` through `import "@nx/design" as d`), ea
 record's fields up to four deep. Each carries its `group` (`environment`, `declaration`, `document`,
 `peer` or `import`, with a label such as `Environment` or `@nx/design`), its `type` and doc, the
 index of the `declaration` it starts from, `self` (the declarations inside which it would read
-itself), and, when its value at the defaults is found without running the program, a `preview`:
+itself, or its type is not known), and, when its value at the defaults is found without running the program, a `preview`:
 `{ kind: "number", value: "12" }`, a string, boolean or case, or a color with its swatch text, an
-`outsideSrgb` mark, and the `hex` that writes it when it is inside sRGB.
+`outsideSrgb` mark, and the `hex` that writes it when it is inside sRGB. A union with an implicit case
+also lists the values that fit that case's field, as colors for `Paint`, marked `implicit: true`: leave
+those out as the value of a `let` without a written type, whose type they would change.
 
 ```ts
 const tree = await service.sourceTree({ documents, uri, suggestions: true });

@@ -429,7 +429,8 @@ right after it while it is selected; Delete removes it as it removes a row.
 When the tree carries suggestions (ask for it with `sourceTree(uri, { visualizers: {}, suggestions:
 true })`), a property whose type has a `suggestionKey` offers the named values of that type: the
 environment's tokens first, then the enclosing component's own properties, this document's values
-and those of what it imports. A quiet hexagon just past the value (before the `⋯` of a property on a line) shows under the
+and those of what it imports. A union with an implicit case also offers the values that fit that
+case, so a plain `fill=#2563eb` offers the color tokens. A quiet hexagon just past the value (before the `⋯` of a property on a line) shows under the
 pointer, while the property is selected and while its field is open, on written and unset
 properties and after a typed `let`'s value; it is not a Tab stop. A click on it, Ctrl+Space, or
 Alt+Escape (Option+Esc on a Mac) opens the named-values popover: a search field over the values by

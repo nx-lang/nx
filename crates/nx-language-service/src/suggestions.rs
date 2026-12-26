@@ -4,14 +4,16 @@
 //! <para>A property's suggestion key comes from its declared type: an alias of a primitive is its
 //! own key, so spacing and radius differ although both are numbers, and a record, union or action
 //! type is the key of every alias that names it. A named value matches a key by the same rule,
-//! read from its declared type or, without one, from its inferred type.</para>
+//! read from its declared type or, without one, from its inferred type. A union with an implicit
+//! case is also matched by the values that fit that case's field, so a color is offered where a
+//! paint is expected.</para>
 //!
 //! <para>The candidates are the values the module's top-level scope resolves without a
 //! diagnostic, grouped by where they come from, each followed into its record fields. A preview
 //! is the value at the defaults, found by following names, defaults and constructions without
 //! running anything.</para>
 
-use super::{base_chain, item_at, swatch, TreeBuilder};
+use super::{base_chain, implicit_field, item_at, swatch, TreeBuilder};
 use crate::environment::{binding_origin, qualified_name};
 use crate::{type_ref_display, DeclarationOrigin, DocumentScope, WorkspaceDeclarations};
 use nx_hir::{
@@ -37,6 +39,9 @@ pub struct SourceSuggestion {
     pub name: String,
     /// The suggestion key of the properties it fits.
     pub key: String,
+    /// Whether it fits as a plain value: `key` is a union's, which reads it as its implicit case.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub implicit: bool,
     /// Where it comes from.
     pub group: SourceSuggestionGroup,
     /// For a parameter or state field, the table index of the top-level declaration whose body
@@ -285,12 +290,94 @@ fn candidate_keys(workspace: &WorkspaceDeclarations, ty: &CandidateType) -> Vec<
     keys
 }
 
+/// The key of the field a plain value fills at the union `origin`, when one of its cases is implicit
+/// and the field's type has a key.
+fn implicit_key(
+    workspace: &WorkspaceDeclarations,
+    origin: &DeclarationOrigin,
+) -> Option<DeclarationOrigin> {
+    let Some(Item::Union(union_def)) = item_at(workspace, origin) else {
+        return None;
+    };
+    let mut cases = union_def.cases.iter();
+    let (module, field) = cases.find_map(|case| implicit_field(workspace, origin, case))?;
+    property_key(workspace, &module, field.ty)
+}
+
+/// Whether one of the cases of the union at `origin` is implicit.
+fn has_implicit_case(workspace: &WorkspaceDeclarations, origin: &DeclarationOrigin) -> bool {
+    matches!(item_at(workspace, origin), Some(Item::Union(union_def))
+        if union_def.cases.iter().any(|case| case.implicit.is_some()))
+}
+
+/// The keys the answer carries, which a value has to match to be suggested.
+struct UsedKeys {
+    keys: FxHashSet<DeclarationOrigin>,
+    /// The used unions with an implicit case, by the key of the field a plain value fills there.
+    implicit: FxHashMap<DeclarationOrigin, Vec<DeclarationOrigin>>,
+}
+
+impl UsedKeys {
+    fn new(workspace: &WorkspaceDeclarations, keys: FxHashSet<DeclarationOrigin>) -> Self {
+        let mut implicit: FxHashMap<_, Vec<DeclarationOrigin>> = FxHashMap::default();
+        for union in &keys {
+            if let Some(field) = implicit_key(workspace, union) {
+                implicit.entry(field).or_default().push(union.clone());
+            }
+        }
+        for unions in implicit.values_mut() {
+            unions.sort_by(|lhs, rhs| (&lhs.0, lhs.1.as_u32()).cmp(&(&rhs.0, rhs.1.as_u32())));
+        }
+        Self { keys, implicit }
+    }
+
+    /// The used keys a value of the type `ty` matches: those of its type, then the unions that read
+    /// it as their implicit case, each with whether they do.
+    fn matched(
+        &self,
+        workspace: &WorkspaceDeclarations,
+        ty: &CandidateType,
+    ) -> Vec<(DeclarationOrigin, bool)> {
+        let own = candidate_keys(workspace, ty);
+        let mut matched: Vec<_> = (own.iter())
+            .filter(|key| self.keys.contains(*key))
+            .map(|key| (key.clone(), false))
+            .collect();
+        for union in own
+            .iter()
+            .filter_map(|key| self.implicit.get(key))
+            .flatten()
+        {
+            if !matched.iter().any(|(key, _)| key == union) {
+                matched.push((union.clone(), true));
+            }
+        }
+        matched
+    }
+}
+
 /// A key as the answer spells it.
 fn key_text(workspace: &WorkspaceDeclarations, key: &DeclarationOrigin) -> String {
     let name = item_at(workspace, key)
         .map(|item| item.name().as_str().to_string())
         .unwrap_or_default();
     format!("{}#{name}", key.0)
+}
+
+/// The values and environment values of the module `identity` declared above the value at `origin`.
+fn values_above(
+    lowered: &nx_hir::LoweredModule,
+    identity: &str,
+    origin: &DeclarationOrigin,
+) -> Vec<DeclarationOrigin> {
+    (lowered.items().iter().enumerate())
+        .take(origin.1.as_u32() as usize)
+        .filter(|(_, item)| matches!(item, Item::Value(_)))
+        .map(|(index, _)| {
+            let id = nx_hir::LocalDefinitionId::new(index as u32);
+            (identity.to_string(), id)
+        })
+        .collect()
 }
 
 /// One field of a record: its name, declaring module, type, whether it is optional, and doc.
@@ -1015,6 +1102,15 @@ impl TreeBuilder<'_> {
             return Vec::new();
         }
 
+        // Where a union has an implicit case, the checker has to know a value's type to tell whether
+        // the value is one of the union's. It doesn't know that of a value without an annotation in
+        // another module, nor, in this one, above the value.
+        let annotated_only: FxHashSet<String> = (used.iter())
+            .filter(|key| has_implicit_case(&workspace, key))
+            .map(|key| key_text(&workspace, key))
+            .collect();
+        let used = UsedKeys::new(&workspace, used);
+
         let roots = self.roots(&workspace, artifact, &lowered);
 
         // Parameters and state shadow top-level names inside their declaration.
@@ -1068,6 +1164,10 @@ impl TreeBuilder<'_> {
                 root.doc.clone(),
                 &mut found,
             );
+            let inferred = matches!(root.ty, CandidateType::Inferred(_));
+            if inferred && root.start.0 != self.identity {
+                found.retain(|suggestion| !annotated_only.contains(&suggestion.key));
+            }
             if found.is_empty() {
                 continue;
             }
@@ -1095,19 +1195,33 @@ impl TreeBuilder<'_> {
                     }
                 }
             }
-            let mut self_ = self_origins
-                .iter()
-                .filter_map(|origin| self.entry(origin))
-                .collect::<Vec<_>>();
-            self_.sort_unstable();
+            let self_ = self.sorted_entries(&self_origins);
             for mut suggestion in found {
                 suggestion.declaration = declaration;
                 suggestion.scope = scope;
-                suggestion.self_ = self_.clone();
+                suggestion.self_ = if inferred && annotated_only.contains(&suggestion.key) {
+                    let above = values_above(&lowered, self.identity, &root.start);
+                    self.sorted_entries(self_origins.iter().chain(&above))
+                } else {
+                    self_.clone()
+                };
                 suggestions.push(suggestion);
             }
         }
         suggestions
+    }
+
+    /// The entries of `origins` in the declaration table, in order, each once.
+    fn sorted_entries<'o>(
+        &mut self,
+        origins: impl IntoIterator<Item = &'o DeclarationOrigin>,
+    ) -> Vec<u32> {
+        let mut entries: Vec<u32> = (origins.into_iter())
+            .filter_map(|origin| self.entry(origin))
+            .collect();
+        entries.sort_unstable();
+        entries.dedup();
+        entries
     }
 
     /// Adds the suggestions for one value and, through records, its fields.
@@ -1116,16 +1230,14 @@ impl TreeBuilder<'_> {
         &mut self,
         workspace: &WorkspaceDeclarations,
         context: &Context,
-        used: &FxHashSet<DeclarationOrigin>,
+        used: &UsedKeys,
         name: String,
         path: &[String],
         ty: &CandidateType,
         doc: Option<String>,
         out: &mut Vec<SourceSuggestion>,
     ) {
-        let keys = candidate_keys(workspace, ty);
-        let matched: Vec<&DeclarationOrigin> =
-            keys.iter().filter(|key| used.contains(*key)).collect();
+        let matched = used.matched(workspace, ty);
         if !matched.is_empty() {
             let preview = context.value.clone().and_then(|start| {
                 Previewer {
@@ -1138,10 +1250,11 @@ impl TreeBuilder<'_> {
                 CandidateType::Declared(_, ty) => type_ref_display(ty),
                 CandidateType::Inferred(ty) => ty.to_string(),
             };
-            for key in matched {
+            for (key, implicit) in matched {
                 out.push(SourceSuggestion {
                     name: name.clone(),
-                    key: key_text(workspace, key),
+                    key: key_text(workspace, &key),
+                    implicit,
                     group: context.group.clone(),
                     scope: context.scope,
                     ty: spelled.clone(),

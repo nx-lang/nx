@@ -18,6 +18,7 @@ import {
   isHexColor,
   isRemovable,
   editorOfType,
+  implicitType,
   removalOf,
   runProblem,
   unsetProperties,
@@ -5874,6 +5875,14 @@ export class NxViewerElement extends ElementBase {
       detach: true,
       ...(place.property === undefined ? {} : { property: place.property })
     };
+    // At a union with an implicit case, a plain value can only fill that case's field, so the preview
+    // says which editor it takes. None can where the field's own type is such a union, and a case of the
+    // field's type can't either: its bare name would be a case of the union.
+    const field = implicitType(index, place.type, place.from);
+    if (preview.kind !== "case" && field !== undefined && implicitType(index, field.type, field.from) !== undefined) {
+      return undefined;
+    }
+    const fillsField = namedValues(index.tree, place).some((value) => value.name === place.current && value.implicit === true);
     if (preview.kind === "color") {
       const hex = preview.hex;
       return hex !== undefined && preview.outsideSrgb !== true
@@ -5883,13 +5892,13 @@ export class NxViewerElement extends ElementBase {
     const editor = editorOfType(index, place.type, undefined);
     switch (preview.kind) {
       case "number":
-        return editor?.kind === "number" ? { target: { ...base, kind: "number", value: preview.value }, value: preview.value } : undefined;
+        return field !== undefined || editor?.kind === "number" ? { target: { ...base, kind: "number", value: preview.value }, value: preview.value } : undefined;
       case "string":
-        return editor?.kind === "text" ? { target: { ...base, kind: "text", value: preview.value }, value: JSON.stringify(preview.value) } : undefined;
+        return field !== undefined || editor?.kind === "text" ? { target: { ...base, kind: "text", value: preview.value }, value: JSON.stringify(preview.value) } : undefined;
       case "boolean":
-        return editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
+        return field !== undefined || editor?.kind === "boolean" ? { target: { ...base, kind: "boolean", value: preview.value }, value: preview.value } : undefined;
       case "case":
-        return editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
+        return !fillsField && editor?.kind === "case" && editor.cases?.some((candidate) => candidate.name === preview.value) === true
           ? { target: { ...base, kind: "case", value: preview.value, cases: editor.cases, caseDescriptions: editor.caseDescriptions ?? [] }, value: preview.value }
           : undefined;
       default:

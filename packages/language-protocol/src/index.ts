@@ -724,6 +724,11 @@ export interface SourceSuggestion {
   name: string;
   /** The suggestion key of the properties it fits. */
   key: string;
+  /**
+   * Present, and `true`, when it fits as a plain value: `key` is a union's, which reads it as its
+   * implicit case.
+   */
+  implicit?: boolean;
   /** Where it comes from. */
   group: SourceSuggestionGroup;
   /**

@@ -735,3 +735,231 @@ fn a_value_with_no_matching_suggestion_adds_no_declaration() {
         );
     }
 }
+
+/// Whether `name` under `key` is offered inside the declaration named `within`.
+fn offered_in(tree: &SourceTree, key: &str, name: &str, within: &str) -> bool {
+    let at = tree
+        .declarations
+        .iter()
+        .position(|entry| entry.name == within)
+        .unwrap_or_else(|| panic!("{within} is listed")) as u32;
+    !suggestion(tree, key, name).self_.contains(&at)
+}
+
+const PAINT: &str = "@nx/graphics/graphics.nx#Paint";
+
+#[test]
+fn a_union_takes_the_values_of_its_implicit_case() {
+    let tree = tree(
+        r#"import "@nx/graphics"
+import "@nx/design"
+let brand: Color = #e11d48
+let sunset: Paint = #f59e0b
+let gap: Spacing = 4
+component <Badge tint: Color line: Paint maybe?: Color /> = {
+  <Circle cx=1 cy=1 r=1 fill={tint} />
+}
+let root() = <Circle cx=1 cy=1 r=1 fill=<Paint.color color=#f00 /> />
+"#,
+    );
+    assert_eq!(key_of(&tree, "Circle", "fill").as_deref(), Some(PAINT));
+    let paints = names(&tree, PAINT);
+    let colors = names(&tree, COLOR);
+    for name in [
+        "env.color.accent",
+        "env.color.text.muted",
+        "tint",
+        "brand",
+        "standardPalette.blue600",
+    ] {
+        assert!(paints.contains(&name.to_string()), "{name} in {paints:?}");
+        let (paint, color) = (
+            suggestion(&tree, PAINT, name),
+            suggestion(&tree, COLOR, name),
+        );
+        assert_eq!(paint.preview, color.preview, "{name}");
+        assert_eq!(paint.self_, color.self_, "{name}");
+        assert!(paint.implicit && !color.implicit, "{name}");
+    }
+    for name in ["sunset", "line"] {
+        assert!(paints.contains(&name.to_string()), "{name} in {paints:?}");
+        assert!(!colors.contains(&name.to_string()), "{name} in {colors:?}");
+        assert!(!suggestion(&tree, PAINT, name).implicit, "{name}");
+    }
+    for name in ["gap", "maybe", "env.space.md"] {
+        assert!(!paints.contains(&name.to_string()), "{name} in {paints:?}");
+    }
+    // One list, in the order every list has, with each name once.
+    let (brand, sunset) = (
+        paints.iter().position(|name| name == "brand"),
+        paints.iter().position(|name| name == "sunset"),
+    );
+    assert!(brand < sunset, "{paints:?}");
+    let mut unique = paints.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), paints.len(), "{paints:?}");
+}
+
+/// Only an alias gives a number a key, so a bare number in the implicit case adds nothing, and a
+/// value reaches the union through its own implicit case only.
+#[test]
+fn an_implicit_case_adds_the_values_of_its_fields_key_only() {
+    let tree = tree(
+        r#"import "@nx/design"
+type Length = | auto | implicit px { value: float64 }
+type Gap = | none | implicit step { value: Spacing }
+type Insets = | none | implicit all { size: Gap }
+let wide: Length = 12
+let size: float64 = 12
+let step: Spacing = 4
+let gap: Gap = 4
+component <Box width: Length gap: Gap padding: Insets /> = { <div /> }
+let root() = <Box width=1 gap=1 padding={gap} />
+"#,
+    );
+    let offered = |property: &str| {
+        let key = key_of(&tree, "Box", property).expect("a key");
+        let mut names = names(&tree, &key);
+        names.retain(|name| !name.starts_with("env."));
+        names
+    };
+    assert_eq!(offered("width"), ["width", "wide"]);
+    assert_eq!(offered("gap"), ["gap", "step", "gap"]);
+    assert_eq!(offered("padding"), ["gap", "padding", "gap"]);
+    let gaps = names(&tree, &key_of(&tree, "Box", "gap").expect("a key"));
+    assert!(gaps.contains(&"env.space.md".to_string()), "{gaps:?}");
+    let insets = names(&tree, &key_of(&tree, "Box", "padding").expect("a key"));
+    assert!(!insets.contains(&"env.space.md".to_string()), "{insets:?}");
+}
+
+/// The checker asks for an annotation where it can't tell whether a value is one of the union's, so
+/// such a value is not offered there.
+#[test]
+fn a_union_with_an_implicit_case_takes_values_of_known_type_only() {
+    let documents = [
+        (
+            "file:///app/main.nx",
+            r#"import "@nx/graphics"
+import "./brand.nx"
+type Brand = { accent: Color }
+environment line: Paint = none
+let above = <Circle cx=1 cy=1 r=1 fill=none />
+let red = #f00
+let brand = <Brand accent=#f00 />
+let paint = <Paint.color color=#f00 />
+let typed: Color = #f00
+let below = <Circle cx=1 cy=1 r=1 fill=none />
+component <Dot tone: Color = #000 /> = { <Circle cx=1 cy=1 r=1 fill=none /> }
+"#,
+        ),
+        (
+            "file:///app/brand.nx",
+            "import \"@nx/graphics\"\nexport let theirs = #0f0\nexport let ours: Color = #0f0\n",
+        ),
+    ];
+    let tree = suggestions_in(&documents, "file:///app/main.nx");
+    for name in ["red", "brand.accent", "paint"] {
+        assert!(!offered_in(&tree, PAINT, name, "above"), "{name}");
+        assert!(!offered_in(&tree, PAINT, name, "env.line"), "{name}");
+        assert!(offered_in(&tree, PAINT, name, "below"), "{name}");
+        assert!(offered_in(&tree, PAINT, name, "Dot"), "{name}");
+    }
+    assert!(offered_in(&tree, COLOR, "red", "above"));
+    assert!(offered_in(&tree, PAINT, "typed", "above"));
+    assert!(names(&tree, COLOR).contains(&"theirs".to_string()));
+    let paints = names(&tree, PAINT);
+    assert!(paints.contains(&"ours".to_string()), "{paints:?}");
+    assert!(!paints.contains(&"theirs".to_string()), "{paints:?}");
+}
+
+/// What a paint offers in each place is what the checker accepts there: every name offered can be
+/// written, and one left out for want of a type is reported.
+#[test]
+fn a_paint_offers_what_the_checker_accepts() {
+    const BRAND: &str = "import \"@nx/graphics\"\nexport let theirs = #0f0\n\
+                         export let ours: Color = #0f0\n";
+    let places = ["env.line", "above", "early", "below", "typed", "Dot"];
+    // The document, with `name` written at `place`.
+    let source = |place: &str, name: &str| {
+        let at = |here: &str| match here == place {
+            true => format!("{{{name}}}"),
+            false => "none".to_string(),
+        };
+        format!(
+            r#"import "@nx/graphics"
+import "@nx/design"
+import "./brand.nx"
+type Brand = {{ accent: Color }}
+environment line: Paint = {}
+let above = <Circle cx=1 cy=1 r=1 fill={} />
+let early() = <Circle cx=1 cy=1 r=1 fill={} />
+let red = #f00
+let brand = <Brand accent=#f00 />
+let sunset: Paint = #f59e0b
+let below = <Circle cx=1 cy=1 r=1 stroke=<Stroke paint={} /> />
+let typed: Paint = {}
+component <Dot tone: Color = #000 /> = {{ <Circle cx=1 cy=1 r=1 fill={} /> }}
+"#,
+            at("env.line"),
+            at("above"),
+            at("early"),
+            at("below"),
+            at("typed"),
+            at("Dot"),
+        )
+    };
+    let main = "file:///app/main.nx";
+    let documents = |source: &str| {
+        snapshot_of(&[(main, source), ("file:///app/brand.nx", BRAND)])
+            .diagnostics()
+            .expect("diagnostics")
+            .into_iter()
+            .flat_map(|document| document.diagnostics)
+            .map(|diagnostic| diagnostic.message)
+            .collect::<Vec<_>>()
+    };
+    let start = source("", "");
+    assert!(documents(&start).is_empty(), "{:?}", documents(&start));
+    let tree = suggestions_in(&[(main, &start), ("file:///app/brand.nx", BRAND)], main);
+    let paints = names(&tree, PAINT);
+    let own = ["red", "brand.accent", "sunset", "ours", "env.color.accent"];
+    for place in places {
+        for name in own {
+            assert!(paints.contains(&name.to_string()), "{name}");
+            let messages = documents(&source(place, name));
+            assert_eq!(
+                messages.is_empty(),
+                offered_in(&tree, PAINT, name, place),
+                "{name} in {place}: {messages:?}"
+            );
+        }
+        assert!(!documents(&source(place, "theirs")).is_empty(), "{place}");
+    }
+    assert!(!paints.contains(&"theirs".to_string()));
+
+    // The rest of what a paint offers, all at once in the last declaration.
+    let dot = tree
+        .declarations
+        .iter()
+        .position(|entry| entry.name == "Dot");
+    let offered: Vec<&str> = (tree.suggestions.iter())
+        .filter(|entry| entry.key == PAINT)
+        .filter(|entry| entry.scope.is_none() || entry.scope.map(|at| at as usize) == dot)
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert!(
+        offered.len() > 50 && offered.contains(&"tone"),
+        "{offered:?}"
+    );
+    let circles: String = (offered.iter())
+        .map(|name| format!("<Circle cx=1 cy=1 r=1 fill={{{name}}} />"))
+        .collect();
+    let all = start.replace(
+        "{ <Circle cx=1 cy=1 r=1 fill=none /> }",
+        &format!("{{ <Group>{circles}</Group> }}"),
+    );
+    assert_ne!(all, start);
+    let messages = documents(&all);
+    assert!(messages.is_empty(), "{messages:?}");
+}
