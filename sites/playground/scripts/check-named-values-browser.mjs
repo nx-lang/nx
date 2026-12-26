@@ -112,6 +112,29 @@ try {
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => !document.querySelector("nx-viewer").text.includes("env.radius.lg"));
 
+  // A plain color at a union with an implicit case binds to a token too, and back.
+  const paint = row("panel.value.paint");
+  const paintText = async () => (await paint.textContent()).replace(/[\s\u22ef]+/g, "");
+  if (await paint.count() === 0) {
+    await row("panel.value").locator(":scope > .row-head .fold").click();
+  }
+  await paint.scrollIntoViewIfNeeded();
+  await paint.hover();
+  await paint.locator(".named-values").click();
+  await popover.waitFor();
+  assert.equal(await popover.locator('.named-row[data-name="env.color.accent"] .swatch').count(), 1);
+  if (process.env.NX_NAMED_SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.NX_NAMED_SCREENSHOTS}/named-values-paint.png` });
+  }
+  await popover.locator('.named-row[data-name="env.color.accent"]').click();
+  await page.waitForFunction(() => document.querySelector("nx-viewer").text.includes("paint={env.color.accent} label"));
+  await paint.locator(".reference-token").waitFor();
+  assert.match(await paintText(), /\{env\.color\.accent\}/);
+  assert.equal(await paint.locator(".swatch").count(), 1, "the token shows its color");
+  await viewer.locator(".body").focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(() => document.querySelector("nx-viewer").text.includes("paint=#2563eb label"));
+
   // In dark, a color's popover shows its swatches.
   await page.emulateMedia({ colorScheme: "dark" });
   const fill = row(`${tile}.fill`);
@@ -186,7 +209,7 @@ try {
   await viewer.evaluate((element) => element.shadowRoot.getElementById("narrow-named").remove());
 
   assert.deepEqual(errors, []);
-  console.log("PASS: named values: popover, filter, choose, undo, literal binding, unset property, swatches.");
+  console.log("PASS: named values: popover, filter, choose, undo, literal binding, a plain paint, unset property, swatches.");
 } finally {
   await browser?.close();
   try { process.kill(-server.pid, "SIGTERM"); } catch {}

@@ -358,12 +358,15 @@ declaration entry's `properties` and `state` lists and of each of its cases' `pr
 value declaration entry for a parameterless top-level `let` that this document declares. A
 declaration listed only because a suggestion starts from it SHALL NOT bring keys of its own, nor
 the types of its properties. A suggestion key SHALL be an opaque string, and two keys SHALL be equal
-exactly when they identify the same declaration. The list SHALL hold only entries whose key some
+exactly when they identify the same declaration. A named value that matches several keys SHALL have an
+entry for each. The list SHALL hold only entries whose key some
 `suggestionKey` of the answer carries. Each entry SHALL carry:
 
 - `name`: the value as the document would write it, such as `env.space.md`, `brandRed` or
   `d.standardPalette.blue600`;
 - `key`: its suggestion key;
+- `implicit`: `true` when the key is a union's that reads the value as its implicit case; absent
+  otherwise;
 - `group`: which group it belongs to and the group's label, as the value-suggestions capability
   says;
 - `scope`: for a parameter or state field, the declaration-table index of the top-level component or
