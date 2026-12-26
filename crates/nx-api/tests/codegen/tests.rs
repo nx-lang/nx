@@ -4341,6 +4341,6 @@ fn a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_i
             execute_generated_js_program_module_script(&artifact, "console.log(m.root());"),
             "3"
         );
-        assert_generated_typescript_artifact_type_checks(&artifact);
     }
+    assert_generated_typescript_artifact_type_checks(&artifact_from_source(never_calls));
 }
