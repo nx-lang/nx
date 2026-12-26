@@ -547,7 +547,7 @@ fn format_function_type(
     render: &dyn Fn(&Type) -> String,
 ) -> String {
     let types: Vec<String> = params.iter().map(|param| render(&param.ty)).collect();
-    nx_hir::ast::spell_function_type(
+    let spelled = nx_hir::ast::spell_function_type(
         params
             .iter()
             .zip(&types)
@@ -558,7 +558,12 @@ fn format_function_type(
                 ty,
             }),
         &render(ret),
-    )
+    );
+    // A result that an error hides, and that is reported there, is left out.
+    match spelled.strip_suffix(&format!(": {}", Type::Error)) {
+        Some(signature) if ret.is_error() => signature.to_string(),
+        _ => spelled,
+    }
 }
 
 impl Type {
@@ -1055,6 +1060,21 @@ impl Type {
     /// Returns true if this is an error type.
     pub fn is_error(&self) -> bool {
         matches!(self, Type::Error)
+    }
+
+    /// Whether the error type is this type or anywhere in it, as in a list of functions whose
+    /// result has an error.
+    pub(crate) fn contains_error(&self) -> bool {
+        match self {
+            Type::Error => true,
+            Type::Named(named) => named.args().iter().any(|(_, arg)| arg.contains_error()),
+            Type::Seq { item, .. } => item.contains_error(),
+            Type::Function { params, ret } => {
+                params.iter().any(|param| param.ty.contains_error()) || ret.contains_error()
+            }
+            Type::AnyFunction { ret } => ret.contains_error(),
+            _ => false,
+        }
     }
 
     /// Returns true if this is an unknown type.

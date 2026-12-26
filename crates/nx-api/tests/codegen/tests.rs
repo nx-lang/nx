@@ -4238,3 +4238,85 @@ fn generated_typescript_imports_an_inferred_type_from_where_it_is_declared() {
     );
     assert_generated_typescript_artifact_type_checks(&artifact);
 }
+
+/// A generated `const` can't be read above its line, so what a value reads comes before it.
+#[test]
+fn a_generated_value_can_read_what_is_declared_below_it() {
+    let source = "let card = <Card width={size} title={heading()} />\n\
+                  let mode = {Mode.dark}\n\
+                  let theme = <env.Update shade={mode} />\n\
+                  let dot = <Dot r={size} />\n\
+                  let size = 12\n\
+                  let heading() = { \"Size \" + unit }\n\
+                  let unit = { twice(size) }\n\
+                  let twice(n: int): int = { n * 2 }\n\
+                  external component <Dot r: int />\n\
+                  environment shade: Mode = light\n\
+                  type Card = { width: int title: string }\n\
+                  type Mode = light | dark\n\
+                  let shaded() = { provide env with theme { env.shade } }\n\
+                  type Read = { card: Card mode: Mode shaded: Mode dot: Dot }\n\
+                  let root() = <Read card={card} mode={mode} shaded={shaded()} dot={dot} />\n";
+    let artifact = artifact_from_source(source);
+    let expected = concat!(
+        r#"{"$type":"Read","card":{"$type":"Card","width":12,"title":"Size 24"},"#,
+        r#""mode":"dark","shaded":"dark","dot":{"$type":"Dot","r":12}}"#
+    );
+    assert_eq!(execute_generated_javascript_root(source), expected);
+    assert_eq!(
+        execute_generated_js_program_module_script(
+            &artifact,
+            "console.log(JSON.stringify(m.root()));"
+        ),
+        expected
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+
+    // Declarations that need no move stay in source order.
+    let source =
+        "let size = 12\nlet width = { size }\ntype Mode = light | dark\nlet root() = { width }\n";
+    let module = generated_file(
+        &artifact_from_source(source),
+        CodegenTarget::JavaScript,
+        "m0_main.js",
+    );
+    let order: Vec<_> = ["const size", "const width", "const Mode", "function root"]
+        .iter()
+        .map(|declaration| module.find(declaration).expect("the declaration"))
+        .collect();
+    assert!(order.is_sorted(), "{module}");
+}
+
+/// Which of two files that import each other loads first depends on who imports them, so a value
+/// that reads the other file is computed when it is read.
+#[test]
+fn generated_files_that_import_each_other_load_in_either_order() {
+    let main = "import \"./b.nx\"\n\
+                export let a = { b + 1 }\n\
+                export let c = 1\n\
+                let above = { a + c }\n\
+                export let root() = <Read a={a} above={above} bright={bright} />\n\
+                export type Read = { a: int above: int bright: Mode }\n";
+    let b = "import \"./main.nx\"\n\
+             export type Mode = light | dark\n\
+             export let b = { next() }\n\
+             export let bright = { Mode.light }\n\
+             let next() = { c + 1 }\n";
+    let artifact = artifact_from_workspace(&[("main.nx", main), ("b.nx", b)], "main.nx");
+    let expected = r#"{"$type":"Read","a":3,"above":4,"bright":"light"}"#;
+    let script = "console.log(JSON.stringify(m.root()));";
+    for first in ["m0_main.js", "m1_b.js"] {
+        let result = execute_generated_javascript_with_transform(&artifact, script, |source| {
+            match source.contains("export { root }") {
+                true => format!("import \"./{first}\";\n{source}"),
+                false => source.to_string(),
+            }
+        });
+        assert_eq!(result, expected, "{first} loads first");
+    }
+    assert_eq!(
+        execute_generated_js_program_module_script(&artifact, script),
+        expected
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+}

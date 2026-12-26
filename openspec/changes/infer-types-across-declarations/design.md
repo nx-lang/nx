@@ -44,6 +44,11 @@ the top-level `red`. A name behind an import alias (`q.red`, `<q.Title/>`) and a
 function-typed value (`<h x=1 />`) are uses like any other. It follows neither a component, record, or
 environment value, whose types are written, nor a bare name such as `fill=none`, which can only be a case.
 
+Whether a tag reads a value can depend on the value's type: `<footer/>` calls a value `footer` that is a function,
+and is the plain element where it isn't. A tag that names a value therefore counts as a read for the order, but
+not for a cycle. A circle that only such tags close is inferred as if they were elements; if one of the values
+turns out to be a function, the cycle is reported then.
+
 Alternatives:
 
 - **On demand**, inferring `red` when something reads it. The order comes for free, but the checker would
@@ -117,6 +122,12 @@ A signature in generated TypeScript spells an inferred type by its name, looked 
 types crossing files, `let get() = { palette }` can have a type that the file doesn't import, or one whose
 name it uses for something else. The emitter will find the type by its declaring origin and import it, under
 an alias, as it does for other references. The type arguments of a generic record are spelled too.
+
+Values need an order there as well. A generated `const` can't be read before its line has run, so `let card =
+<Card width={size} />` above `let size = 12` fails when the module loads, as it already does with the types
+written out. A module will emit what a value reads before the value. Files that import each other have no order
+that suits both; there, a value that reads the other file becomes a function that is called at each read, as
+values that read the environment are today.
 
 ### 7. The IR stays without the type
 

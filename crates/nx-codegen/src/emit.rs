@@ -1,5 +1,7 @@
 use crate::builder::build_codegen_program;
+use crate::formulas::{declaration_reads, environment_reading_values, Key, Reads};
 use crate::ir::{module_identity, visit_declaration_expressions, visit_expression};
+use crate::load_order::{load_order, values_across_import_cycles};
 use crate::model::{
     CodegenComponent, CodegenComponentDescriptor, CodegenComponentField,
     CodegenComponentTargetKind, CodegenDeclaration, CodegenDeclarationKind, CodegenElement,
@@ -526,10 +528,13 @@ struct EmitContext {
     /// The records and unions that extend an abstract base. TypeScript declares each as an
     /// interface extending its base, and pins each literal of one to its own type.
     extending: FxHashSet<ReferenceKey>,
-    /// The top-level values that read the environment: each is emitted as a function of no
-    /// arguments and every reference to it as a call, so it is computed at each read, in the
-    /// environment of that read, as the IR runtimes compute it.
-    environment_reading_values: FxHashSet<ReferenceKey>,
+    /// What each declaration reads, which orders the values of a generated module.
+    reads: FxHashMap<Key, Reads>,
+    /// The top-level values computed at each read: those that read the environment, which are
+    /// computed in the environment of the read as the IR runtimes do, and those that can't be
+    /// computed when their module loads, since they read a file that imports theirs back. Each is
+    /// emitted as a function of no arguments and every reference to it as a call.
+    values_computed_at_read: FxHashSet<ReferenceKey>,
     /// What the program declares, for telling markup types from data, when the program holds a
     /// markup formula; `None` otherwise, so a program without one is emitted as it was before.
     markup_types: Option<crate::formulas::Declared>,
@@ -652,6 +657,16 @@ impl EmitContext {
             }
         }
 
+        let reads = declaration_reads(&program.modules);
+        let values_computed_at_read = environment_reading_values(&program.modules, &reads)
+            .into_iter()
+            .chain(values_across_import_cycles(&program.modules, &reads))
+            .map(|(module_id, definition_index)| ReferenceKey {
+                module_id,
+                definition_index,
+            })
+            .collect();
+
         Self {
             mode,
             target,
@@ -663,15 +678,8 @@ impl EmitContext {
             schema_declarations,
             import_aliases,
             extending,
-            environment_reading_values: crate::formulas::environment_reading_values(
-                &program.modules,
-            )
-            .into_iter()
-            .map(|(module_id, definition_index)| ReferenceKey {
-                module_id,
-                definition_index,
-            })
-            .collect(),
+            reads,
+            values_computed_at_read,
             markup_types: crate::formulas::has_markup_formulas(&program.modules)
                 .then(|| crate::formulas::Declared::new(&program.modules)),
         }
@@ -710,10 +718,10 @@ impl EmitContext {
     }
 
     /// Whether `reference` names a top-level value generated as a function computed at each read.
-    fn reads_environment_value(&self, reference: &CodegenReference) -> bool {
+    fn is_computed_at_read(&self, reference: &CodegenReference) -> bool {
         reference.kind == ResolvedItemKind::Value
             && self
-                .environment_reading_values
+                .values_computed_at_read
                 .contains(&ReferenceKey::new(reference))
     }
 
@@ -1146,7 +1154,7 @@ fn emit_module(
     }
     out.push('\n');
 
-    for declaration in &module.declarations {
+    for declaration in load_order(module, &context.reads) {
         emit_declaration(
             module,
             declaration,
@@ -1316,7 +1324,7 @@ fn emit_js_program_module_source(
 
     for module in js_program_module_ordered_modules(program) {
         out.push_str(&format!("// nx-source: {}\n", module_source_label(module)));
-        for declaration in &module.declarations {
+        for declaration in load_order(module, &context.reads) {
             emit_declaration(
                 module,
                 declaration,
@@ -1612,10 +1620,9 @@ fn emit_declaration(
             declared_ty,
         } => {
             let value = emit_declared_result(module.id, value, declared_ty.as_ref(), context);
-            // A value that reads the environment is computed at each read, in the environment of
-            // that read, so it is a function of no arguments and its references call it. The
-            // helpers reuse its result within a call while what it read is unchanged.
-            let lazy = context.reads_environment_value(&declaration.reference);
+            // A value computed at each read is a function of no arguments and its references call
+            // it. The helpers reuse its result within a call while what it read is unchanged.
+            let lazy = context.is_computed_at_read(&declaration.reference);
             if target.is_typescript() {
                 let ty = ty
                     .as_ref()
@@ -3776,7 +3783,7 @@ fn emit_expression(
             .as_ref()
             .map(|reference| {
                 let name = context.reference_name(current_module_id, reference);
-                if context.reads_environment_value(reference) {
+                if context.is_computed_at_read(reference) {
                     format!("{name}()")
                 } else {
                     name
@@ -4138,7 +4145,7 @@ fn emit_expression(
             .as_ref()
             .map(|reference| {
                 let name = context.reference_name(current_module_id, reference);
-                if context.reads_environment_value(reference) {
+                if context.is_computed_at_read(reference) {
                     format!("{name}()")
                 } else {
                     name
@@ -5696,12 +5703,12 @@ fn collect_expression_value_references(
     }
 }
 
-/// Whether a module declares a top-level value that reads the environment, which is generated as a
+/// Whether a module declares a top-level value computed at each read, which is generated as a
 /// thunk the helpers reuse within a call.
 fn module_has_value_thunks(module: &CodegenModule, context: &EmitContext) -> bool {
     module.declarations.iter().any(|declaration| {
         matches!(declaration.kind, CodegenDeclarationKind::Value { .. })
-            && context.reads_environment_value(&declaration.reference)
+            && context.is_computed_at_read(&declaration.reference)
     })
 }
 

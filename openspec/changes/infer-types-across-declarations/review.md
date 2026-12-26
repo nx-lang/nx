@@ -139,7 +139,7 @@ about what the proposal leaves out.
 
 ## New Findings Discovered During 2026-12-26 06:33 Verification
 
-### 🟡 Fixed - RF8 A module analyzed alone would report a peer's untyped value as an internal error
+### ✅ Verified - RF8 A module analyzed alone would report a peer's untyped value as an internal error
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The `source-analysis-pipeline` delta (added for RF6) says that in an analysis of one prepared
@@ -157,6 +157,14 @@ about what the proposal leaves out.
   keeps an author-facing message when the unknown value comes from a peer that wasn't analyzed. The first is
   enough; then add a test in task 3.1 that fixes it.
 - **Fix applied:** The two diagnostics stay as they are for that path, instead of becoming an internal error: design decision 5 and task 3.4.
+- **Verification:** Design decision 5, task 3.4, the `source-analysis-pipeline` delta and the code agree. `check.rs:543-595`
+  keeps both diagnostics with their author-facing text and runs them when no module of the analysis has an error;
+  `analyze_prepared_module` (`check.rs:195`) is an analysis of one module with an empty table, so a peer's untyped
+  declaration is `Type::Error` there. Run with a scratch program that analyzes `main.nx` alone against a peer with
+  `export let size = 12`, `export let d = 3` and `export let f() = { 1 }`: `width={size}` and `width={f()}` at a union with
+  an implicit case each give one `implicit-case-without-type` ("add a type annotation where it is declared", "add a
+  result type to the function"), `{d > 1s}` gives one `unit-literal-without-type`, a peer's annotated value gives
+  nothing, and `let s: string = {size}` is silent. No test in the repository runs this path; that is RF12.
 
 ## Where it could be simpler
 - **Order of diagnostics.** Design's Risks promises to put diagnostics "back in today's order within a file".
@@ -187,3 +195,140 @@ about what the proposal leaves out.
 - RF1–RF7 verified against the text of the change, the main specs and the code at `HEAD`, with probes on
   the base build (no implementation exists yet). One new Low finding, RF8.
 - `openspec validate infer-types-across-declarations --strict` passes.
+
+## Implementation Review 2026-12-26
+
+**Reviewed code:** `git diff 88cd1319..HEAD`: `crates/nx-types/src/{order,inferred,check,infer,ty}.rs`,
+`crates/nx-hir/src/{scope,prepared}.rs`, `crates/nx-program/src/{artifacts,schema}.rs`,
+`crates/nx-codegen/src/emit.rs`, `crates/nx-language-service/src/suggestions.rs`, the new tests, the two doc
+pages and `specs/future.md`  
+**How:** about 60 probe programs under `/tmp/review`, each run on the build before the change and on this one:
+single files with `nxlang run`, workspaces and libraries through the API (diagnostics, generated TypeScript, IR text
+and the value of `root()`), with generated TypeScript type-checked by `tsc --strict` and generated JavaScript run in
+Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api --test codegen_parity inferred_types`
+(21 pass) were run; the whole suite was not.
+
+### 🟡 Fixed - RF9 Generated JavaScript and TypeScript fail when a value reads a value declared below it, which the change now documents as working
+- **Severity:** Medium
+- **Confidence:** High
+- **Kind:** A gap in the new behavior. The emitter did this before for annotated values; the change makes reading
+  a later value the documented way to write NX, and its own doc example is such a program.
+- **Evidence:** The example added to `sites/website/src/content/docs/reference/syntax/types.md:34`:
+  ```nx
+  type Card = { width: int  title: string }
+  let card = <Card width={size} title={heading()} />
+  let size = 12
+  let heading() = { "Size " + size }
+  let root() = { card.title }
+  ```
+  `nxlang run` gives `Size 12`. `nxlang codegen --target javascript` emits `export const card = ({ $type: "Card",
+  width: size, title: heading() });` above `export const size = 12;`, and importing the module throws
+  `ReferenceError: Cannot access 'size' before initialization`. The TypeScript target fails `tsc` with TS2448
+  ("Block-scoped variable 'size' used before its declaration"). Across files it is the same: `main.nx` with
+  `export let a = { b + 1 }` and `export let c = 1`, `b.nx` with `export let b = { c + 1 }`, each importing the other:
+  the IR runtime gives 3, the generated `m0_b.js` throws at `export const b = (m1_c + 1);`. On the base build the
+  first program is rejected (`found T1`), and with `size: int` and `heading(): string` written it emits the same
+  failing JavaScript, so the emitter is unchanged; what changed is that such programs are now accepted without
+  annotations and shown in the docs. No test catches it: the `inferred-types` corpus program is skipped by
+  `generated_javascript_agrees_with_the_recorded_results` because it uses a match on a literal and a call of a
+  function value, which the source emitter doesn't support.
+- **Recommendation:** Emit top-level values so that order doesn't matter, as was done for values that read the
+  environment (`const tv = () => (…)`, or values sorted by what they read within a module plus lazy reads across
+  modules that import each other). Add a corpus program that the JavaScript test can emit, with a value read above
+  its declaration and across two files that import each other. If this is left for later, say so in
+  `specs/future.md` and on the types page, and don't show a forward read of a value in the example.
+- **Fix applied:** A generated module emits what a value reads before the value (`crates/nx-codegen/src/load_order.rs`), and in files that import each other a value that reads the other file is generated as the existing value thunk. Two requirements, design decision 6 and task 4.5 say it; `a_generated_value_can_read_what_is_declared_below_it` and `generated_files_that_import_each_other_load_in_either_order` run the JavaScript, as files and as one module, and type-check the TypeScript.
+
+### 🟡 Fixed - RF10 A value named like the raw element another value wraps is reported as a cycle
+- **Severity:** Medium
+- **Confidence:** High
+- **Kind:** Regression: the programs ran before.
+- **Evidence:**
+  ```nx
+  let footer = { siteFooter }
+  let siteFooter = <footer><p>x</p></footer>
+  let root() = { footer }
+  ```
+  Base: prints the element. New: "`footer` reads itself through `siteFooter`, so it has no value to take a type
+  from". Nothing reads itself: `<footer>` is the raw element, since the value `footer` is no function. The same with
+  `let footer = { if true { siteFooter } else { <div /> } }`. The cause is `may_produce_function`
+  (`crates/nx-types/src/order.rs:247-300`): an identifier, a member read or a call falls to `_ => true`, so the tag
+  `footer` in `siteFooter` counts as a call of the value `footer`, and the edge closes a cycle. `let footer =
+  <footer />` is handled (the unit test has it); one step of indirection is not. `let section = { layout.part }`
+  with `let layout = <Layout part=<section /> />` goes the same way (run: base prints `<section />`).
+- **Recommendation:** Cheap: where the source is a name that reaches an untyped value, judge that value
+  (`may_be_function(node, visiting)`) instead of answering `true`; `visiting` already ends the walk. Complete: keep
+  tag-to-value reads apart from the others, and when a group is a cycle only through them, infer it in the order of
+  the other reads and report the cycle only if the tag's value turns out to be a function. Add the two programs
+  above to the `order.rs` tests.
+- **Fix applied:** The complete fix, which replaces the heuristic (`may_be_function` and what it called are gone): a tag that names a value counts for the order but not for a cycle; if a value on such a circle turns out to be a function, the cycle is reported after its component is inferred, and the component's types are withdrawn. Design decision 1; `a_tag_that_names_a_value_closes_a_cycle_when_it_is_called`.
+
+### 🟡 Fixed - RF11 A function value whose result has an error shows `<error>` in a message
+- **Severity:** Low
+- **Confidence:** High
+- **Kind:** A gap against "A diagnostic SHALL NOT show a placeholder in place of a type". Base showed `T0` here.
+- **Evidence:** `a.nx`: `export let f() = { nope2 }`; `main.nx`: `let fv: string = { f }` gives, besides the undefined
+  name, "Initializer for value 'fv' expects string, found <function />: <error>". With `let inc(x: int) = { inc2(x) }`
+  and `inc2` calling `inc`, `export let h = { inc }` and `export let hs = { inc inc2 }`, another file's
+  `let s: string = { h }` gives "found <function x:int />: <error>" and `{ hs }` gives "(<function x:int />:
+  <error>)+". `check.rs:353` keeps a type out of the table only when the whole type is the error, so `h` is published
+  with an error inside it, and `Type::Error` prints as `<error>` (`ty.rs:1307`).
+- **Recommendation:** Treat a type that contains the error type as unknown where it is recorded (`check.rs:353`) and
+  where a function without a result is bound (`bind_inferred_name`), so that readers are silent, as they are for
+  `<h x=1 />`. A helper such as `Type::contains_error` next to `mentions_never` would do.
+- **Fix applied:** A type with the error type anywhere in it is not published (`Type::contains_error`), so readers of `h` and `hs` are silent. A function read directly keeps its signature, so its arguments are still checked, and a message shows it without the result.
+
+### 🟡 Fixed - RF12 Nothing tests a module analyzed alone beside a peer with untyped declarations
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** RF8 settled what this path reports, and the code does it (see RF8's verification), but the only
+  callers of `analyze_prepared_module` are `analyze_str` and `check_str`, which have no peers. A later change to the
+  gate on `has_errors` (`check.rs:543`) or to how a missing table entry is bound could turn these two diagnostics
+  off, or on for every file, without a failing test.
+- **Recommendation:** One test in `crates/nx-types`, built like `order.rs`'s `order` helper: a module with a peer
+  bound by name, analyzed with `analyze_prepared_module`, asserting `implicit-case-without-type` for `width={size}`,
+  `unit-literal-without-type` for `{d > 1s}`, and nothing for an annotated peer value.
+- **Fix applied:** `a_module_analyzed_alone_asks_for_the_types_its_peers_leave_out` in `crates/nx-types/src/check.rs`.
+
+### Probed and found right
+- **Order and files.** A chain through values and functions declared in reverse; every expression kind as the
+  reader of a value declared below it (`for … key`, `provide`, `with`, ranges, unary, concat, `if`, literal match,
+  call, element call, content, `??`, sequences): all typed, none silent. Three libraries in a chain and a workspace
+  file between them. Files that import each other, with a type declared in the reading file and inferred in the other.
+- **Types the reading file can't name, with a type of the same name declared there.** Field reads, `?.`, `??`,
+  matches with narrowing and exhaustiveness, wrong case names, `with` (bare case names, plain values at an implicit
+  case, suffixed numbers), `for` with the item type's key, ranges, generic records and their arguments (also a
+  record that refers to itself), `T.Property`, `T.Update`, `Counter.State`, an emitted action, a union with an
+  abstract base, function values called as tags and bound to function-typed properties, element functions with
+  content, units and implicit cases through a library alias, a standard-library `Color` in a file that doesn't
+  import `@nx/color`. Values evaluated on the IR runtime were right in each.
+- **Libraries.** Two libraries and the workspace each with a `Color`; a private and an internal value (not
+  visible); a function value passed through two libraries; `{u + 50%}` rejected as for an annotated `Duration`.
+- **Cycles.** Self-read, two and three members, through a parameter default, through a function value, across
+  files (one error, in the file that sorts first), two groups in one file, a reader of a cycle (silent), an
+  undefined name on a cycle (both reported), `let a: int = …` breaking a cycle. A function named like the tag in its
+  body (`let button(label: string) = <button>…`) is reported as calling itself; the base build also reads that
+  tag as a call, so it is right.
+- **Generated TypeScript.** Types from files that aren't imported come in under an alias (`m1_Opt`,
+  `m1_Pair<string, number>`, `m1_Tree<number>`, `Extract<m1_Shape, …>` for a case, `m1_Row_Update`,
+  `m1_Counter_State`) and `tsc --strict` passes apart from RF9 and the older problems below.
+- **Other tools.** `nxlang typegen` on a library directory with untyped exports; the schema code reads inferred
+  results by origin (`schema.rs:897-930`).
+- **Documentation.** The examples on the types and functions pages check and run on the IR runtime (but see RF9);
+  no page still asks for annotations on exports.
+
+### Seen, and there before the change
+- Generated TypeScript names a raw element's type by its tag (`root(): r`, `span`), types a function value as
+  `(args: {…}) => …` and assigns the plain function to it, and gives `readonly never[]` for an omitted optional
+  field of the record's own type. Each fails `tsc` on the base build too, with every type written.
+- Messages spell some types with their module (`Record 'types.nx:Opt.Update' has no field`, `found main.nx:T` for a
+  type of the file itself), and `unknown-unit` says `float64` where the alias is `Duration`.
+- Two workspace files that export the same name: the first import wins, with no ambiguity error.
+- After `let e = {}` is reported, `let s: string = { e }` is reported too ("found {}").
+
+### Summary
+- The checker side holds up: no wrong type, lost type, panic or order dependence was found in about 60 probes, and
+  the lookups by origin held in every construct tried, also beside same-named types.
+- Four findings: RF9 (Medium; generated JavaScript and TypeScript break on the forward reads the change
+  documents), RF10 (Medium; a false cycle from the tag heuristic, a regression), RF11 and RF12 (Low).
+- RF8 is verified. Task 8.1 stays open until RF9 and RF10 are fixed or deferred on purpose.

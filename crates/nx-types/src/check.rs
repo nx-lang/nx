@@ -1,7 +1,7 @@
 //! High-level type checking and source-analysis API.
 
 use crate::{
-    order::{cycle_diagnostic, untyped_declarations, OrderedModule},
+    order::{cycle_diagnostic, Order, OrderedModule, Untyped},
     resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
     InferredTypes, ModuleInferredTypes, ResolvedDocLink, Type, TypeEnvironment, UnitLiteral,
     UnitMeaning,
@@ -341,28 +341,48 @@ fn check_modules(
         .collect();
     let mut cycles = Vec::new();
 
-    for group in untyped_declarations(&ordered) {
-        for untyped in &group.members {
-            let ctx = &mut contexts[untyped.module];
-            // Reads of the group itself are unknown, since `inferred` has no type for them yet.
-            let uses = ordered[untyped.module].uses.get(&untyped.definition);
-            for used in uses.into_iter().flatten() {
-                ctx.bind_inferred_name(&used.name, &inferred);
-            }
-            let ty = ctx.infer_declaration(untyped.definition);
-            if group.cycle.is_empty() && !ty.is_error() {
-                let module = ordered[untyped.module].module.module_identity();
-                inferred.insert(DeclaringOrigin::new(module, untyped.definition), ty);
+    let order = Order::new(&ordered);
+    let origin = |untyped: &Untyped| {
+        let module = ordered[untyped.module].module.module_identity();
+        DeclaringOrigin::new(module, untyped.definition)
+    };
+    for component in order.components() {
+        for group in &component.groups {
+            for untyped in &group.members {
+                let ctx = &mut contexts[untyped.module];
+                // Reads of the group itself are unknown, since `inferred` has no type for them yet.
+                let uses = ordered[untyped.module].uses.get(&untyped.definition);
+                for used in uses.into_iter().flatten() {
+                    ctx.bind_inferred_name(&used.name, &inferred);
+                }
+                let ty = ctx.infer_declaration(untyped.definition);
+                if group.cycle.is_empty() && !ty.contains_error() {
+                    inferred.insert(origin(untyped), ty);
+                }
             }
         }
-        if let Some(first) = group.cycle.first() {
-            let file_name = modules[first.module].file_name.as_str();
-            let diagnostic = cycle_diagnostic(&ordered, file_name, &group.cycle);
-            cycles.push((first.module, diagnostic));
+        let found = component.groups.iter().map(|group| &group.cycle);
+        let found: Vec<_> = found.filter(|cycle| !cycle.is_empty()).cloned().collect();
+        if !found.is_empty() {
+            cycles.extend(found);
+            continue;
+        }
+        let cycle = order.tag_cycle(&component, |value| {
+            let ty = inferred.get(&origin(value));
+            ty.is_some_and(|ty| ty.is_function_like() || ty.item().is_any_function())
+        });
+        if !cycle.is_empty() {
+            // The tags on it were taken for elements, so none of these types can be trusted.
+            for untyped in component.groups.iter().flat_map(|group| &group.members) {
+                inferred.remove(&origin(untyped));
+            }
+            cycles.push(cycle);
         }
     }
 
-    for (module, diagnostic) in cycles {
+    for cycle in cycles {
+        let module = cycle[0].module;
+        let diagnostic = cycle_diagnostic(&ordered, modules[module].file_name.as_str(), &cycle);
         contexts[module].report(diagnostic);
     }
     for ctx in &mut contexts {
@@ -1084,6 +1104,45 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// Only the types that a peer writes are known to a module analyzed without it, so the two
+    /// places that need a type ask for one.
+    #[test]
+    fn a_module_analyzed_alone_asks_for_the_types_its_peers_leave_out() {
+        let types = "type Length = | auto | implicit px { value: float64 }\n\
+                     type Duration = float64 units { ms s=1000 }\n";
+        let codes = |reads: &str| {
+            let main = format!("{types}external component <Box width?: Length />\n{reads}");
+            let peer = format!(
+                "{types}let size = 12\nlet wide() = {{ size }}\nlet known: int = 12\n\
+                 let delay = {{ later() }}\nlet later(): Duration = {{ 2s }}\n"
+            );
+            let modules = crate::order::tests::prepared_modules(&[
+                ("main.nx", main.as_str()),
+                ("peer.nx", peer.as_str()),
+            ]);
+            let main = modules.into_iter().next().expect("the module");
+            analyze_prepared_module("main.nx", main, Vec::new())
+                .diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.code().unwrap_or("").to_string())
+                .collect::<Vec<_>>()
+        };
+        let value = "implicit-case-without-type";
+        assert_eq!(codes("let box = <Box width={size} />\n"), [value]);
+        assert_eq!(codes("let box = <Box width={wide()} />\n"), [value]);
+        assert_eq!(
+            codes("let long = { delay > 1s }\n"),
+            ["unit-literal-without-type"]
+        );
+        assert_eq!(codes("let box = <Box width={known} />\n"), [""; 0]);
+        assert_eq!(codes("let text: string = { size }\n"), [""; 0]);
+        // An error of its own can be what hides the type.
+        assert_eq!(
+            codes("let box = <Box width={size} />\nlet other = { nope }\n"),
+            ["undefined-identifier"]
+        );
     }
 
     fn assert_accepted(label: &str, source: &str) {

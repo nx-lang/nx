@@ -7,7 +7,7 @@
 
 use nx_diagnostics::{Diagnostic, Label};
 use nx_hir::{
-    ast, ExprId, Item, LocalDefinitionId, PreparedBinding, PreparedBindingTarget, PreparedModule,
+    Item, LocalDefinitionId, PreparedBinding, PreparedBindingTarget, PreparedModule,
     PreparedNamespace, TopLevelUse,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -37,20 +37,71 @@ pub(crate) struct Group {
     pub cycle: Vec<Untyped>,
 }
 
-/// The declarations without a type in `modules`, in the order to infer them.
-pub(crate) fn untyped_declarations(modules: &[OrderedModule<'_>]) -> Vec<Group> {
-    let graph = Graph::new(modules);
-    graph
-        .components()
-        .into_iter()
-        .map(|members| {
-            let cycle = graph.cycle_through(members[0], &members);
-            Group {
-                members: members.iter().map(|node| graph.nodes[*node]).collect(),
-                cycle: cycle.iter().map(|node| graph.nodes[*node]).collect(),
-            }
-        })
-        .collect()
+/// Declarations that all reach each other, counting every tag that names a value as a read of it.
+///
+/// <para>Whether such a tag reads the value is only known with its type: `<footer/>` calls a value
+/// `footer` that is a function, and is the element where it isn't. A circle that only such tags
+/// close is therefore inferred as if there were none, and [`Order::tag_cycle`] tells afterwards
+/// whether there is one.</para>
+#[derive(Debug)]
+pub(crate) struct Component {
+    /// The declarations in the order to infer them.
+    pub groups: Vec<Group>,
+    nodes: Vec<usize>,
+}
+
+/// The declarations without a type of an analysis, in the order to infer them.
+pub(crate) struct Order<'a> {
+    graph: Graph<'a>,
+}
+
+impl<'a> Order<'a> {
+    pub fn new(modules: &'a [OrderedModule<'a>]) -> Self {
+        Self {
+            graph: Graph::new(modules),
+        }
+    }
+
+    pub fn components(&self) -> Vec<Component> {
+        let graph = &self.graph;
+        let all: Vec<usize> = (0..graph.nodes.len()).collect();
+        graph
+            .components(&all, |_| true)
+            .into_iter()
+            .map(|nodes| {
+                let sure = |read: &Read| !read.if_function;
+                let groups = graph
+                    .components(&nodes, |read| {
+                        sure(read) && nodes.binary_search(&read.node).is_ok()
+                    })
+                    .into_iter()
+                    .map(|members| Group {
+                        cycle: graph.untyped(&graph.cycle_through(members[0], &members, sure)),
+                        members: graph.untyped(&members),
+                    })
+                    .collect();
+                Component { groups, nodes }
+            })
+            .collect()
+    }
+
+    /// A shortest cycle through the first declaration of `component` that is on one, now that
+    /// `is_function` tells which values the tags that name them call. Empty when there is none.
+    pub fn tag_cycle(
+        &self,
+        component: &Component,
+        is_function: impl Fn(&Untyped) -> bool,
+    ) -> Vec<Untyped> {
+        let graph = &self.graph;
+        let follow = |read: &Read| !read.if_function || is_function(&graph.nodes[read.node]);
+        component
+            .nodes
+            .iter()
+            .map(|node| graph.cycle_through(*node, &component.nodes, follow))
+            .find(|cycle| !cycle.is_empty())
+            .map(|cycle| graph.untyped(&cycle))
+            .unwrap_or_default()
+    }
 }
 
 /// The error for a group whose declarations read themselves, at the first of them.
@@ -122,9 +173,13 @@ fn untyped_item(module: &PreparedModule, definition: LocalDefinitionId) -> &Item
         .expect("an untyped declaration is an item of its module")
 }
 
-/// How many declarations to look through for whether a tag calls a function, so that a long chain
-/// of them stays within the thread's stack. Past it, the tag is taken to call one.
-const MAX_JUDGED: usize = 64;
+/// A read of one node by another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Read {
+    node: usize,
+    /// Whether it is by a tag that names a value, which reads the value only if it is a function.
+    if_function: bool,
+}
 
 struct Graph<'a> {
     modules: &'a [OrderedModule<'a>],
@@ -132,8 +187,8 @@ struct Graph<'a> {
     /// By file, and then by position, so that nothing depends on the order files are given in.
     nodes: Vec<Untyped>,
     indices: FxHashMap<(usize, LocalDefinitionId), usize>,
-    /// The nodes that each node reads, in source order.
-    reads: Vec<Vec<usize>>,
+    /// What each node reads, in source order.
+    reads: Vec<Vec<Read>>,
 }
 
 impl<'a> Graph<'a> {
@@ -180,7 +235,11 @@ impl<'a> Graph<'a> {
         graph
     }
 
-    fn reads_of(&self, node: usize) -> Vec<usize> {
+    fn untyped(&self, nodes: &[usize]) -> Vec<Untyped> {
+        nodes.iter().map(|node| self.nodes[*node]).collect()
+    }
+
+    fn reads_of(&self, node: usize) -> Vec<Read> {
         let Untyped { module, definition } = self.nodes[node];
         let Some(uses) = self.modules[module].uses.get(&definition) else {
             return Vec::new();
@@ -192,24 +251,29 @@ impl<'a> Graph<'a> {
             .collect()
     }
 
-    /// The node that a name used in a module reads, if it reaches one.
-    fn read(&self, module: usize, found: &TopLevelUse) -> Option<usize> {
+    /// What a name used in a module reads, if it reaches a node.
+    fn read(&self, module: usize, found: &TopLevelUse) -> Option<Read> {
         let prepared = self.modules[module].module;
-        if let Some(node) = prepared
-            .resolve_binding(PreparedNamespace::Value, &found.name)
-            .and_then(|binding| self.node_of(module, binding))
-        {
-            // A tag calls a value only when the value is a function: in `let div = <div />` it
-            // is the element, and the value reads nothing.
-            if !found.is_tag || self.may_be_function(node, &mut FxHashSet::default()) {
-                return Some(node);
-            }
+        let node = |namespace| {
+            let binding = prepared.resolve_binding(namespace, &found.name)?;
+            self.node_of(module, binding)
+        };
+        if let Some(node) = node(PreparedNamespace::Value) {
+            let Untyped { module, definition } = self.nodes[node];
+            let item = untyped_item(self.modules[module].module, definition);
+            return Some(Read {
+                node,
+                if_function: found.is_tag && matches!(item, Item::Value(_)),
+            });
         }
-        found
+        let node = found
             .is_tag
-            .then(|| prepared.resolve_binding(PreparedNamespace::Element, &found.name))
-            .flatten()
-            .and_then(|binding| self.node_of(module, binding))
+            .then(|| node(PreparedNamespace::Element))
+            .flatten()?;
+        Some(Read {
+            node,
+            if_function: false,
+        })
     }
 
     fn node_of(&self, module: usize, binding: &PreparedBinding) -> Option<usize> {
@@ -227,109 +291,12 @@ impl<'a> Graph<'a> {
         self.indices.get(&(module, definition)).copied()
     }
 
-    /// Whether the value of a node may be a function, judged by its source: false only when the
-    /// source can't produce one. `visiting` holds the nodes being judged, which a source that
-    /// goes in a circle reaches again and says nothing by.
-    fn may_be_function(&self, node: usize, visiting: &mut FxHashSet<usize>) -> bool {
-        if visiting.len() > MAX_JUDGED {
-            return true;
-        }
-        if !visiting.insert(node) {
-            return false;
-        }
-        let Untyped { module, definition } = self.nodes[node];
-        match untyped_item(self.modules[module].module, definition) {
-            Item::Value(value) => self.may_produce_function(module, value.value, visiting),
-            _ => true,
-        }
-    }
-
-    fn may_produce_function(
-        &self,
-        module: usize,
-        expr: ExprId,
-        visiting: &mut FxHashSet<usize>,
-    ) -> bool {
-        let raw = self.modules[module].module.raw_module();
-        match raw.expr(expr) {
-            ast::Expr::Array { elements, .. } => {
-                matches!(elements[..], [only] if self.may_produce_function(module, only, visiting))
-            }
-            ast::Expr::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                self.may_produce_function(module, *then_branch, visiting)
-                    || else_branch
-                        .is_some_and(|branch| self.may_produce_function(module, branch, visiting))
-            }
-            ast::Expr::Match {
-                arms, else_branch, ..
-            } => {
-                arms.iter()
-                    .any(|arm| self.may_produce_function(module, arm.body, visiting))
-                    || else_branch
-                        .is_some_and(|branch| self.may_produce_function(module, branch, visiting))
-            }
-            ast::Expr::Element { element, .. } => {
-                let tag = &raw.element(*element).tag;
-                let prepared = self.modules[module].module;
-                [PreparedNamespace::Value, PreparedNamespace::Element]
-                    .into_iter()
-                    .filter_map(|namespace| prepared.resolve_binding(namespace, tag))
-                    .any(|binding| self.element_may_be_function(module, binding, visiting))
-            }
-            ast::Expr::Literal(_)
-            | ast::Expr::SuffixedLiteral { .. }
-            | ast::Expr::StandardColor { .. }
-            | ast::Expr::StandardMath { .. }
-            | ast::Expr::BinaryOp { .. }
-            | ast::Expr::UnaryOp { .. }
-            | ast::Expr::Concat { .. }
-            | ast::Expr::ToText { .. }
-            | ast::Expr::Range { .. }
-            | ast::Expr::Exists { .. }
-            | ast::Expr::For { .. }
-            | ast::Expr::RecordLiteral { .. }
-            | ast::Expr::With { .. }
-            | ast::Expr::EnvUpdate { .. }
-            | ast::Expr::ResolvedUnionCase { .. } => false,
-            _ => true,
-        }
-    }
-
-    /// Whether an element whose tag reaches `binding` may be a function: only when the tag calls
-    /// one that may return a function.
-    fn element_may_be_function(
-        &self,
-        module: usize,
-        binding: &PreparedBinding,
-        visiting: &mut FxHashSet<usize>,
-    ) -> bool {
-        match binding.kind {
-            nx_hir::PreparedItemKind::Function | nx_hir::PreparedItemKind::Value => {}
-            _ => return false,
-        }
-        let Some(node) = self.node_of(module, binding) else {
-            // Its type is written, or a library's.
-            return true;
-        };
-        let Untyped { module, definition } = self.nodes[node];
-        match untyped_item(self.modules[module].module, definition) {
-            Item::Function(function) => {
-                let body = function.body;
-                visiting.insert(node) && self.may_produce_function(module, body, visiting)
-            }
-            _ => self.may_be_function(node, visiting),
-        }
-    }
-
-    /// The groups of nodes that all reach each other, each after the groups it reads.
+    /// The groups of `nodes` that all reach each other by the reads that `follow` accepts, each
+    /// after the groups it reads.
     ///
     /// <para>Tarjan's algorithm, with its own stack: a long chain of declarations must not
     /// overflow the thread's.</para>
-    fn components(&self) -> Vec<Vec<usize>> {
+    fn components(&self, nodes: &[usize], follow: impl Fn(&Read) -> bool) -> Vec<Vec<usize>> {
         const UNSEEN: usize = usize::MAX;
         let mut index = vec![UNSEEN; self.nodes.len()];
         let mut low = vec![0; self.nodes.len()];
@@ -337,7 +304,7 @@ impl<'a> Graph<'a> {
         let mut stack = Vec::new();
         let mut next = 0;
         let mut components = Vec::new();
-        for root in 0..self.nodes.len() {
+        for root in nodes.iter().copied() {
             if index[root] != UNSEEN {
                 continue;
             }
@@ -352,8 +319,12 @@ impl<'a> Graph<'a> {
                     stack.push(node);
                     on_stack[node] = true;
                 }
-                if let Some(read) = self.reads[node].get(*followed).copied() {
+                if let Some(read) = self.reads[node].get(*followed) {
                     *followed += 1;
+                    if !follow(read) {
+                        continue;
+                    }
+                    let read = read.node;
                     if index[read] == UNSEEN {
                         walk.push((read, 0));
                     } else if on_stack[read] {
@@ -382,14 +353,20 @@ impl<'a> Graph<'a> {
         components
     }
 
-    /// A shortest cycle from `start` through its group back to it, or nothing when `start` is not
-    /// on one.
-    fn cycle_through(&self, start: usize, group: &[usize]) -> Vec<usize> {
+    /// A shortest cycle from `start` through its group back to it, by the reads that `follow`
+    /// accepts, or nothing when `start` is not on one.
+    fn cycle_through(
+        &self,
+        start: usize,
+        group: &[usize],
+        follow: impl Fn(&Read) -> bool,
+    ) -> Vec<usize> {
         let mut reached_from = FxHashMap::default();
         let mut queue = VecDeque::from([start]);
         while let Some(node) = queue.pop_front() {
-            for read in &self.reads[node] {
-                if *read == start {
+            for read in self.reads[node].iter().filter(|read| follow(read)) {
+                let read = read.node;
+                if read == start {
                     let mut cycle = vec![node];
                     while let Some(from) = reached_from.get(cycle.last().expect("never empty")) {
                         cycle.push(*from);
@@ -397,9 +374,9 @@ impl<'a> Graph<'a> {
                     cycle.reverse();
                     return cycle;
                 }
-                if group.binary_search(read).is_ok() && !reached_from.contains_key(read) {
-                    reached_from.insert(*read, node);
-                    queue.push_back(*read);
+                if group.binary_search(&read).is_ok() && !reached_from.contains_key(&read) {
+                    reached_from.insert(read, node);
+                    queue.push_back(read);
                 }
             }
         }
@@ -417,14 +394,13 @@ pub(crate) fn is_untyped(item: &Item) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use nx_hir::{Name, SourceId};
 
-    /// The groups of `files`, each file seeing the declarations of the others by name, and by
+    /// The modules of `files`, each file seeing the declarations of the others by name, and by
     /// name behind the file's own name as an alias: `red` of `ui.nx` is `red` and `ui.red`.
-    /// A cycle is written `a -> b -> a`, and other members of its group follow in brackets.
-    fn order(files: &[(&str, &str)]) -> Vec<String> {
+    pub(crate) fn prepared_modules(files: &[(&str, &str)]) -> Vec<PreparedModule> {
         let mut modules = files
             .iter()
             .map(|(identity, source)| {
@@ -482,6 +458,13 @@ mod tests {
         for (module, binding) in bindings {
             modules[module].insert_binding(binding);
         }
+        modules
+    }
+
+    /// The groups of `files`. A cycle is written `a -> b -> a`, and other members of its group
+    /// follow in brackets.
+    fn order(files: &[(&str, &str)]) -> Vec<String> {
+        let modules = prepared_modules(files);
         let uses = modules
             .iter()
             .map(|module| {
@@ -499,8 +482,10 @@ mod tests {
                 .name()
                 .to_string()
         };
-        untyped_declarations(&ordered)
+        Order::new(&ordered)
+            .components()
             .iter()
+            .flat_map(|component| &component.groups)
             .map(|group| {
                 if group.cycle.is_empty() {
                     assert_eq!(group.members.len(), 1);
@@ -570,13 +555,47 @@ mod tests {
             ["Title", "page"]
         );
         assert_eq!(order_of("let <Tree/> = <b><Tree/></b>\n"), ["Tree -> Tree"]);
-        // A tag calls a value only where that may be a function.
+        // A tag that names a value may call it, so the value comes first where it can.
         assert_eq!(
             order_of("let show = <pick/>\nlet pick = {count}\nlet count() = { 2 }\n"),
             ["count", "pick", "show"]
         );
         assert_eq!(order_of("let div = <div/>\n"), ["div"]);
         assert_eq!(order_of("let a = <b/>\nlet b = <a/>\n"), ["a", "b"]);
+        // One that only closes a circle is taken for an element until the types are known.
+        assert_eq!(
+            order_of("let footer = {site}\nlet site = <footer/>\n"),
+            ["site", "footer"]
+        );
+    }
+
+    /// A tag closes a cycle only when the value it names is a function.
+    #[test]
+    fn a_tag_that_names_a_value_closes_a_cycle_when_it_is_called() {
+        let analyze = |source: &str| {
+            let result = crate::check_str(source, "main.nx");
+            let codes = result.diagnostics.iter();
+            codes
+                .map(|diagnostic| diagnostic.message().to_string())
+                .collect::<Vec<_>>()
+        };
+        for source in [
+            "let footer = {site}\nlet site = <footer><p/></footer>\n",
+            "let footer = {if true {site} else {<div/>}}\nlet site = <footer/>\n",
+            "type Layout = { part: object }\nlet section = {layout.part}\n\
+             let layout = <Layout part=<section/> />\n",
+            "let nav = {wrap(menu)}\nlet menu = <nav/>\n\
+             let wrap(content: object): object = {content}\n",
+        ] {
+            assert_eq!(analyze(source), Vec::<String>::new(), "{source}");
+        }
+        assert_eq!(
+            analyze("let s: string = {div}\nlet div = {mk}\nlet mk(x: int) = <div x={x}/>\n"),
+            [
+                "`div` reads itself through `mk`, so its type can't be inferred; write a result \
+                 type for `mk`"
+            ]
+        );
     }
 
     #[test]
