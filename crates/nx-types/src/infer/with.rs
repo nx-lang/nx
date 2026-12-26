@@ -139,11 +139,9 @@ impl InferenceContext<'_> {
                 if record.update_target().is_some() {
                     return Some((WithKind::Update, named.clone(), named.clone()));
                 }
-                if !Self::is_derived_record_name(named) {
-                    let update = self.derived_type_of(named, nx_hir::update_record_name);
-                    if let Type::Named(update) = Self::carry_type_arguments(named, update) {
-                        return Some((WithKind::Record, named.clone(), update));
-                    }
+                let update = self.derived_type_of(named, nx_hir::update_record_name);
+                if let Type::Named(update) = Self::carry_type_arguments(named, update) {
+                    return Some((WithKind::Record, named.clone(), update));
                 }
             }
         }
@@ -297,8 +295,7 @@ impl InferenceContext<'_> {
                     if field_ty.occurrence() == Occurrence::ONE
                         && self
                             .record_definition_for(named)
-                            .is_some_and(|def| def.update_target().is_none())
-                        && !Self::is_derived_record_name(named) =>
+                            .is_some_and(|def| def.update_target().is_none()) =>
                 {
                     Some(named.clone())
                 }

@@ -22,6 +22,8 @@ mod ir_session_update_tests;
 mod math_tests;
 #[path = "codegen/same_program.rs"]
 mod same_program;
+#[path = "codegen/spread_tests.rs"]
+mod spread_tests;
 mod support;
 #[path = "codegen/tests.rs"]
 mod tests;

@@ -137,6 +137,7 @@ pub mod doc_links;
 pub mod env;
 pub mod infer;
 pub mod semantics;
+mod spread_rewrite;
 pub mod ty;
 mod units;
 mod with_rewrite;

@@ -1915,6 +1915,9 @@ fn collect_handler_rewrites_in_property_entries(
 
                 collect_handler_rewrites_in_expr(module, property.value, owner, rewrites);
             }
+            PropertyEntry::Spread { operand, .. } => {
+                collect_handler_rewrites_in_expr(module, *operand, owner, rewrites);
+            }
             PropertyEntry::If {
                 condition,
                 then_entries,
@@ -2055,7 +2058,7 @@ fn rewrite_property_entry_handler(
                 property.value = handler;
                 return true;
             }
-            PropertyEntry::Value(_) => {}
+            PropertyEntry::Value(_) | PropertyEntry::Spread { .. } => {}
             PropertyEntry::If {
                 then_entries,
                 else_entries,

@@ -19,6 +19,7 @@ use nx_hir::{is_update_record_name, UpdateIntrinsic};
 use nx_program::{ProgramArtifact, ResolvedItemKind, RuntimeModuleId};
 use nx_types::{Primitive, Type};
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const JS_PROGRAM_MODULE_MANIFEST_EXPORT_NAME: &str = "nxProgramModuleManifest";
@@ -1547,6 +1548,7 @@ fn emit_declaration(
                     export_prefix, name, params
                 ));
             }
+            emit_hidden_prop_aliases([body], out);
             // The body's value takes the declared result's occurrence, as the interpreter
             // coerces it there.
             out.push_str(&format!(
@@ -2458,6 +2460,11 @@ fn emit_component_initial_state(
             member_access(&prop.name)
         ));
     }
+    let defaults = component
+        .state
+        .iter()
+        .filter_map(|field| field.default.as_ref());
+    emit_hidden_prop_aliases(defaults, out);
     emit_initial_state_field_initializers(
         module.id,
         runtime_name,
@@ -2468,6 +2475,35 @@ fn emit_component_initial_state(
     );
     emit_state_object_return(&component.state, out);
     out.push_str("}\n");
+}
+
+/// Declares a second name for each prop that the expressions read where a loop variable or a state
+/// field has its own.
+fn emit_hidden_prop_aliases<'a>(
+    expressions: impl IntoIterator<Item = &'a CodegenExpression>,
+    out: &mut String,
+) {
+    let mut hidden = BTreeSet::new();
+    for expression in expressions {
+        visit_expression(expression, &mut |expression| {
+            if let CodegenExpressionKind::Identifier {
+                name,
+                reference: None,
+            } = &expression.kind
+            {
+                if let Some(prop) = name.strip_prefix(nx_hir::PROP_READ_PREFIX) {
+                    hidden.insert((name.clone(), prop.to_string()));
+                }
+            }
+        });
+    }
+    for (name, prop) in hidden {
+        out.push_str(&format!(
+            "  const {} = {};\n",
+            safe_identifier(&name),
+            safe_identifier(&prop)
+        ));
+    }
 }
 
 fn emit_normal_component_render_function(
@@ -2531,6 +2567,7 @@ fn emit_normal_component_render_function(
             member_access(&prop.name)
         ));
     }
+    emit_hidden_prop_aliases(component.body.as_ref(), out);
     for field in &component.state {
         let local_name = safe_identifier(&field.name);
         // State stores no key for an empty optional field, so its read is the empty value where

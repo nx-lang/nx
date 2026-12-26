@@ -897,6 +897,7 @@ pub fn interface_component(item: &InterfaceItem) -> Option<Component> {
             is_abstract: *is_abstract,
             is_external: *is_external,
             base: base.clone(),
+            base_span: None,
             type_params: type_params.clone(),
             props: props
                 .iter()

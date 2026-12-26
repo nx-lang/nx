@@ -1315,6 +1315,14 @@
         "required": true,
         "types": [
           {
+            "type": "identifier_expression",
+            "named": true
+          },
+          {
+            "type": "member_access_expression",
+            "named": true
+          },
+          {
             "type": "value_expression",
             "named": true
           }
@@ -1647,6 +1655,10 @@
           "named": true
         },
         {
+          "type": "property_spread",
+          "named": true
+        },
+        {
           "type": "property_value",
           "named": true
         }
@@ -1813,6 +1825,30 @@
         "types": [
           {
             "type": "property_list",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "property_spread",
+    "named": true,
+    "fields": {
+      "operand": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier_expression",
+            "named": true
+          },
+          {
+            "type": "member_access_expression",
+            "named": true
+          },
+          {
+            "type": "values_braced_expression",
             "named": true
           }
         ]

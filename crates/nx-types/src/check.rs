@@ -293,7 +293,14 @@ pub fn analyze_prepared_module(
     let override_bindings = ctx.override_bindings().clone();
     let with_sites = ctx.with_sites().clone();
     let mut unit_literals = ctx.unit_literals().clone();
+    let props_reads = ctx.props_reads().clone();
+    let props_values = ctx.props_values().clone();
+    let spread_reads = ctx.spread_reads().clone();
+    let spread_sites = ctx.spread_sites().clone();
     let (mut type_env, type_diagnostics) = ctx.finish();
+    // Checking gave these ids, right after those the module had, so they come before anything else
+    // that is made.
+    crate::spread_rewrite::make_spread_reads(&mut prepared_module, &spread_reads, &spread_sites);
     diagnostics.extend(normalize_diagnostics_file_name(type_diagnostics, file_name));
 
     let (doc_links, doc_link_diagnostics) = resolve_doc_links(&prepared_module, file_name);
@@ -392,9 +399,24 @@ pub fn analyze_prepared_module(
     // `24.0` and nothing else. The passes are independent — a contextual name is not a numeric
     // literal — so their order does not matter. A constant expression that took a type is first
     // replaced by the literal it folded to, which the conversion then gives the site's width.
+    // `props` becomes the props themselves, before a `with` that has it on its left is rewritten.
+    crate::spread_rewrite::apply_props_values(
+        &mut prepared_module,
+        &props_reads,
+        &props_values,
+        &mut type_env,
+    );
     // A `with` becomes the `apply`, `merge` or bundle it means, first, so the bundles it makes
     // get their bindings below like the ones source wrote.
     crate::with_rewrite::apply_with_rewrites(&mut prepared_module, &with_sites, &mut type_env);
+    // A spread becomes the properties it sets. The values it reads are the ones checking recorded
+    // conversions for, which the passes below apply.
+    crate::spread_rewrite::apply_spreads(
+        &mut prepared_module,
+        &spread_sites,
+        &implicit_cases,
+        &mut type_env,
+    );
     nx_hir::apply_environment_bindings(
         &mut prepared_module,
         &environment_bindings,

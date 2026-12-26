@@ -5,6 +5,7 @@
 
 use crate::{
     ast, ExprId, Item, Name, PreparedItemKind, PreparedModule, PreparedNamespace, PropertyEntry,
+    PROPS_VALUE_NAME,
 };
 use la_arena::{Arena, Idx};
 use nx_diagnostics::{Diagnostic, Label, TextSpan};
@@ -334,6 +335,11 @@ struct UndefinedIdentifierChecker<'a> {
     diagnostics: Vec<Diagnostic>,
     /// The identifier expressions that resolved to a binding below the module scope.
     local_references: FxHashSet<ExprId>,
+    /// Whether the declaration being checked has `props`, the value of its props, so that nothing
+    /// in it can take the name.
+    has_props: bool,
+    /// Whether a prop's default of such a declaration is being checked: `props` is not whole yet.
+    in_prop_default: bool,
 }
 
 impl<'a> UndefinedIdentifierChecker<'a> {
@@ -343,6 +349,8 @@ impl<'a> UndefinedIdentifierChecker<'a> {
             scope_manager: scope_manager.clone(),
             diagnostics: Vec::new(),
             local_references: FxHashSet::default(),
+            has_props: false,
+            in_prop_default: false,
         }
     }
 
@@ -366,8 +374,11 @@ impl<'a> UndefinedIdentifierChecker<'a> {
             match item {
                 Item::Function(function) => {
                     let scope = self.scope_manager.create_child(self.scope_manager.root());
+                    self.has_props = function.form == crate::FunctionForm::Element;
                     self.define_params(scope, &function.params);
+                    self.define_props_value(scope, function.span);
                     self.check_expr(function.body, scope);
+                    self.has_props = false;
                 }
                 Item::Value(value) => {
                     self.check_expr(value.value, self.scope_manager.root());
@@ -397,17 +408,25 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     // order, then the state. So a default sees the fields before it and nothing
                     // else — naming a later one has no value to read at the moment it runs, which
                     // is why the name is reported here rather than left to fail at run time.
+                    self.has_props = component.body.is_some();
                     for (name, span) in props {
-                        if let Some(default) = component
-                            .props
-                            .iter()
-                            .find(|field| field.name == name)
-                            .and_then(|field| field.default)
-                        {
+                        let own = component.props.iter().find(|field| field.name == name);
+                        // An inherited prop was written elsewhere; this declaration's own mistake
+                        // is to extend a base that has it.
+                        let span = match own {
+                            None if name.as_str() == PROPS_VALUE_NAME => {
+                                component.base_span.unwrap_or(span)
+                            }
+                            _ => span,
+                        };
+                        if let Some(default) = own.and_then(|field| field.default) {
+                            self.in_prop_default = self.has_props;
                             self.check_expr(default, scope);
+                            self.in_prop_default = false;
                         }
                         self.scope_manager_define(scope, name, SymbolKind::Parameter, span);
                     }
+                    self.define_props_value(scope, component.span);
                     for field in &component.state {
                         if let Some(default) = field.default {
                             self.check_expr(default, scope);
@@ -423,6 +442,7 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     if let Some(body) = component.body {
                         self.check_expr(body, scope);
                     }
+                    self.has_props = false;
                 }
                 // As for a component: a default sees the inherited fields and the ones declared
                 // before it.
@@ -498,9 +518,23 @@ impl<'a> UndefinedIdentifierChecker<'a> {
     fn define_params(&mut self, scope: ScopeId, params: &[crate::Param]) {
         for param in params {
             if let Some(default) = param.default {
+                self.in_prop_default = self.has_props;
                 self.check_expr(default, scope);
+                self.in_prop_default = false;
             }
             self.scope_manager_define(scope, param.name.clone(), SymbolKind::Parameter, param.span);
+        }
+    }
+
+    /// Defines `props` in a declaration that has it: a component with a body, or an element
+    /// function.
+    fn define_props_value(&mut self, scope: ScopeId, span: TextSpan) {
+        if self.has_props {
+            // Defined directly: the name is reserved for exactly this.
+            self.scope_manager.define(
+                scope,
+                Symbol::new(Name::new(PROPS_VALUE_NAME), SymbolKind::Parameter, span),
+            );
         }
     }
 
@@ -520,6 +554,9 @@ impl<'a> UndefinedIdentifierChecker<'a> {
         if name.as_str() == "with" {
             self.report_reserved_with(span);
         }
+        if self.has_props && name.as_str() == PROPS_VALUE_NAME {
+            self.report_reserved_props(span);
+        }
         self.scope_manager
             .define(scope, Symbol::new(name, kind, span));
     }
@@ -534,6 +571,39 @@ impl<'a> UndefinedIdentifierChecker<'a> {
         self.diagnostics.push(
             Diagnostic::error("reserved-name")
                 .with_message(message)
+                .with_label(Label::primary(
+                    self.module.module_identity().to_string(),
+                    span,
+                ))
+                .build(),
+        );
+    }
+
+    /// Reports `props` used as a name where it is the value of the declaration's props.
+    fn report_reserved_props(&mut self, span: TextSpan) {
+        self.diagnostics.push(
+            Diagnostic::error("reserved-name")
+                .with_message(
+                    "'props' is reserved here: it holds all of the declaration's props, so a prop, state field or loop variable can't have that name"
+                        .to_string(),
+                )
+                .with_label(Label::primary(
+                    self.module.module_identity().to_string(),
+                    span,
+                ))
+                .build(),
+        );
+    }
+
+    /// Reports a prop's default that reads `props`, which holds every prop's value and so exists
+    /// only once the defaults do.
+    fn report_props_in_default(&mut self, span: TextSpan) {
+        self.diagnostics.push(
+            Diagnostic::error("undefined-identifier")
+                .with_message(
+                    "A prop's default can't read `props`, which needs every default first; read an earlier prop by its name"
+                        .to_string(),
+                )
                 .with_label(Label::primary(
                     self.module.module_identity().to_string(),
                     span,
@@ -678,6 +748,10 @@ impl<'a> UndefinedIdentifierChecker<'a> {
             }
             ast::Expr::Ident(name) => {
                 if self.scope_manager.resolve(name, scope).is_none() {
+                    if self.in_prop_default && name.as_str() == PROPS_VALUE_NAME {
+                        self.report_props_in_default(self.module.raw_module().expr_span(expr_id));
+                        return;
+                    }
                     self.report_undefined(name, self.module.raw_module().expr_span(expr_id));
                 } else if self.scope_manager.resolves_below_root(name, scope) {
                     self.local_references.insert(expr_id);
@@ -876,6 +950,7 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                 PropertyEntry::Value(property) => {
                     self.check_expr(property.value, scope);
                 }
+                PropertyEntry::Spread { operand, .. } => self.check_expr(*operand, scope),
                 PropertyEntry::If {
                     condition,
                     then_entries,
@@ -1099,6 +1174,7 @@ mod tests {
             is_abstract: false,
             is_external: false,
             base: None,
+            base_span: None,
             type_params: Vec::new(),
             props: Vec::new(),
             emits: Vec::new(),
