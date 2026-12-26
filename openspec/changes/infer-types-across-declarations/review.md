@@ -353,7 +353,7 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
 
 ## New Findings Discovered During 2026-12-26 08:01 Verification
 
-### 🟡 Fixed - RF13 The new load order moves a value above one it only names, so generated modules that loaded before now throw
+### ✅ Verified - RF13 The new load order moves a value above one it only names, so generated modules that loaded before now throw
 - **Severity:** Medium
 - **Confidence:** High
 - **Kind:** Regression from the RF9 fix. Every type is written, so the base build accepts the program too.
@@ -380,8 +380,9 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   `a_generated_value_can_read_what_is_declared_below_it`, and say in the "Generated values are ready when they are
   read" requirement what happens there.
 - **Fix applied:** Values on a circle of reads are generated as value thunks (`values_without_load_order` in `crates/nx-codegen/src/load_order.rs`). Both programs are in `a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_is_read`, run as files and as one module and type-checked; the requirement and design decision 6 say it.
+- **Verification:** Both programs give 3 as files (each module loaded first) and as one program module, like the IR runtime; `total` and `menu` are `nxValueThunk`s and `after` a constant placed below them. Also right against the IR runtime: a constant declared above the circle that calls into it at load, a circle that reads constants declared below it, a circle in an imported file read by alias and at load from the importer, a circle across two files that import each other with a third importing both, a three-file import cycle, a circle value read by a component default, an `environment` default and a main-module `provide`, a circle value that reads the environment, a value that reads itself in a branch not taken, and a doubling chain of 40 values on a circle (no blow-up: the thunk keeps its result). A constant can't meet an unset thunk: whatever it reaches that is still on the walk reaches it back, so it is on the circle and a thunk itself. A 300-value circle costs 0.3 µs a call of `root` against 0.05 µs before. The three `codegen_parity` load-order tests pass.
 
-### 🟡 Fixed - RF14 A tag that calls a function value is typed, and run, as an element when its circle is closed by another tag
+### ✅ Verified - RF14 A tag that calls a function value is typed, and run, as an element when its circle is closed by another tag
 - **Severity:** Low
 - **Confidence:** High
 - **Kind:** A gap in the RF10 fix. The base build decides by position too, so nothing that worked is broken, but the
@@ -407,8 +408,9 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   (they can't close a cycle, `tag_cycle` has just said so), until none is left; each round fixes at least one tag.
   Add the program to `a_tag_that_names_a_value_closes_a_cycle_when_it_is_called` in both orders.
 - **Fix applied:** When a tag was inferred before a value that turned out to be a function, all types are inferred again from the start with that value known to be one, until none is found (`Order::missed_functions`, the loop in `check_modules`). A real cycle then comes out as any other, which replaces `tag_cycle` and the withdrawn types. The program is in the `order.rs` test in both orders.
+- **Verification:** The program reports "found int" in all 720 orders of its six declarations (the base build gives four different results), and the same split over two files in either file-name order and behind an import alias. Without `s` all 120 orders give 43 for `a + 1`. A program that needs three rounds (`footer = { twice(<a n=1 />) }` beside the first circle) gives 5 in all 120 orders, and with two unrelated errors added reports exactly those two in every order, so nothing of a discarded round is left. A circle that a called tag really closes (`a = <f />`, `f = { h }`, `h() = { a }`) is reported once in all 24 orders, from its first declaration. The loop ends: a value is only missed when it has a type, so it is on no cycle, and once it is in `functions` the tag's read is sure and puts it before the reader; each round therefore adds a value. The 12 `order::`, `graph::` and analyzed-alone tests pass.
 
-### 🟡 Fixed - RF15 Finding the order allocates three tables of every declaration's size for each component
+### ✅ Verified - RF15 Finding the order allocates three tables of every declaration's size for each component
 - **Severity:** Low
 - **Confidence:** Medium
 - **Kind:** Cost that grows with the square of the number of declarations without a type; from the RF10 fix.
@@ -421,6 +423,7 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
 - **Recommendation:** Give the inner call tables of the component's own size (index the members locally), or reuse
   one set of tables across calls and reset only the entries of the component.
 - **Fix applied:** The groups within a component are found in a graph of the component alone, by a shared `connected_groups` (`crates/nx-types/src/graph.rs`), and `tag_cycle` is gone.
+- **Verification:** `validate_workspace`, release builds, median of 3, base against this build, run twice: 20,000 independent values 0.73–0.79 s against 0.64–0.70 s; 40,000: 1.21–1.40 s against 1.27–1.29 s; the 8,000-value circle closed by a tag 0.11–0.12 s against 0.13–0.15 s (was 0.95 s). The 20,000 values with a three-round circle added: 0.54–0.61 s against 0.61–0.63 s, so the extra rounds cost little.
 
 ## Verification 2026-12-26 08:01
 - RF9–RF12 verified at `d56be66` with the CLI and API builds of that commit against the build before the change:
@@ -434,3 +437,16 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   overflows the JavaScript stack when read, since each thunk calls the next (1,000 work; the IR runtime has no such
   limit). Only the first cycle of a component is reported, the next after it is fixed. Generated TypeScript for a
   component with a prop default fails `tsc` (TS2322), on the base build as well.
+
+## Verification 2026-12-26 08:13
+- RF13–RF15 verified at `4a9f3ff` (`git diff d56be66..HEAD`) with the CLI and API builds of that commit against the
+  build before the change. About 25 new programs under `/tmp/rv3` and the programs of the last round again:
+  generated JavaScript run in Node with each module loaded first and as one program module, results compared with
+  the IR runtime; declaration orders permuted for the inference loop. No generated program was found that the IR
+  runtime evaluates and that throws or gives another result because of load order. Tests run from the built test
+  binaries: 12 in `nx-types` (`order::`, `graph::`, analyzed alone) and 3 in `codegen_parity`; the whole suite was
+  not run, and `openspec validate` was not (no `openspec` in this container).
+- No new findings. Task 8.1 no longer waits on a finding.
+- Seen and not filed: generated JavaScript refuses a tag that calls a function-typed value ("not supported by
+  executable source codegen yet"), on the base build as well, so the RF14 programs run on the IR runtime only.
+  Generated TypeScript for a record field of a function type fails `tsc` (TS2322), on the base build as well.

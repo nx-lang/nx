@@ -43,4 +43,4 @@
 
 ## 8. Review
 
-- [ ] 8.1 Run the review loop until high-confidence findings are fixed and verified.
+- [x] 8.1 Run the review loop until high-confidence findings are fixed and verified.
