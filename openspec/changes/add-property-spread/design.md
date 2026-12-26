@@ -44,10 +44,13 @@ with a `label` that holds `<Button ...props>` gives the button its label. That i
 `enabled`. Where it isn't, a property written after the spread overrides it, a prop of another type is an
 error, and hover lists what is passed.
 
-`props` is reserved for props, state fields and loop variables, as `env` is everywhere, so `...props` always
-means one thing. A loop variable can still hide a prop's plain name: inside `for opacity in …`, `opacity` is
-the loop's and `props.opacity` the component's. The same goes for a state field that has a prop's name, which
-NX accepts today.
+`props` holds only props, the component's own and the inherited ones. State fields and loop variables aren't in
+it, as in React, so state reaches a child only where the body writes it: `<Button ...props pressed={pressed}>`.
+
+A prop, a state field or a loop variable can't be named `props`, as nothing can be named `env`, so `...props`
+always means one thing. They can still hide a prop's plain name: inside `for opacity in …`, `opacity` is the
+loop's and `props.opacity` the component's. The same goes for a state field that has a prop's name, which NX
+accepts today.
 
 Only the bare operand skips what doesn't fit. `...{props}` would look the same and be stricter, so it is an
 error that shows `...props`; `...{props with { … }}` is a spread of a record like any other.
