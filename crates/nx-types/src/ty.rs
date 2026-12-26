@@ -11,9 +11,6 @@ use std::hash::{Hash, Hasher};
 
 pub use nx_hir::DeclaringOrigin;
 
-/// Arena index for types (for future interning/arena allocation).
-pub type TypeId = u32;
-
 /// Primitive type kinds.
 ///
 /// Each primitive has exactly one spelling; there are no aliases or synonyms.
@@ -281,11 +278,6 @@ pub enum Type {
     /// on two components are two types. Never reaches a value: a use site replaces it with the
     /// argument it bound, or with the bottom type when it bound none.
     Parameter(TypeParameterRef),
-
-    /// Type variable for inference (e.g., T0, T1, T2)
-    ///
-    /// Used during type inference before the concrete type is known.
-    Variable(TypeId),
 
     /// A bare name awaiting resolution against the expected type of its binding site.
     ///
@@ -680,6 +672,53 @@ impl Type {
         }
     }
 
+    /// The same type with each declaration it names shown as `name` says, given the name it has
+    /// and where it is declared. A name with no declaration is kept.
+    pub fn map_declarations(&self, name: &mut impl FnMut(&Name, &DeclaringOrigin) -> Name) -> Type {
+        let mut renamed = |old: &Name, origin: Option<&DeclaringOrigin>| match origin {
+            Some(origin) => name(old, origin),
+            None => old.clone(),
+        };
+        match self {
+            Type::Named(named) => {
+                let shown = renamed(&named.name, named.origin());
+                let args = named
+                    .args()
+                    .iter()
+                    .map(|(param, ty)| (param.clone(), ty.map_declarations(name)))
+                    .collect();
+                Type::Named(NamedType::new(shown, named.origin().cloned()).with_args(args))
+            }
+            Type::Union(union) => {
+                let shown = renamed(&union.name, union.origin());
+                Type::Union(UnionType {
+                    name: shown,
+                    ..union.clone()
+                })
+            }
+            Type::UnionCase(case) => {
+                let shown = renamed(&case.union, case.origin());
+                Type::UnionCase(UnionCaseType {
+                    union: shown,
+                    ..case.clone()
+                })
+            }
+            Type::Seq { item, occ } => Type::seq(item.map_declarations(name), *occ),
+            Type::Function { params, ret } => Type::function(
+                params
+                    .iter()
+                    .map(|param| FunctionParam {
+                        ty: param.ty.map_declarations(name),
+                        ..param.clone()
+                    })
+                    .collect(),
+                ret.map_declarations(name),
+            ),
+            Type::AnyFunction { ret } => Type::any_function(ret.map_declarations(name)),
+            _ => self.clone(),
+        }
+    }
+
     /// Replaces each type parameter `substitute` answers for, telling it whether the parameter
     /// stands in a covariant position (a value of the type is produced there) or a contravariant
     /// one (a value is consumed there: a function type's parameter). Nesting a function type's
@@ -1013,11 +1052,6 @@ impl Type {
         Type::UnionCase(UnionCaseType::new(union.into(), case.into(), origin))
     }
 
-    /// Creates a type variable.
-    pub fn var(id: TypeId) -> Self {
-        Type::Variable(id)
-    }
-
     /// Returns true if this is an error type.
     pub fn is_error(&self) -> bool {
         matches!(self, Type::Error)
@@ -1026,11 +1060,6 @@ impl Type {
     /// Returns true if this is an unknown type.
     pub fn is_unknown(&self) -> bool {
         matches!(self, Type::Unknown)
-    }
-
-    /// Returns true if this is a type variable.
-    pub fn is_variable(&self) -> bool {
-        matches!(self, Type::Variable(_))
     }
 
     /// True when the type admits no value: `?` or `*`.
@@ -1183,7 +1212,6 @@ impl PartialEq for Type {
             (Type::Union(a), Type::Union(b)) => a == b,
             (Type::UnionCase(a), Type::UnionCase(b)) => a == b,
             (Type::Parameter(a), Type::Parameter(b)) => a == b,
-            (Type::Variable(a), Type::Variable(b)) => a == b,
             (Type::ContextualName(a), Type::ContextualName(b)) => a == b,
             (
                 Type::Constrained {
@@ -1228,11 +1256,10 @@ impl Hash for Type {
             Type::Union(union_ty) => (6u8, union_ty).hash(state),
             Type::UnionCase(case_ty) => (7u8, case_ty).hash(state),
             Type::Parameter(param) => (8u8, param).hash(state),
-            Type::Variable(id) => (9u8, id).hash(state),
-            Type::ContextualName(name) => (10u8, name).hash(state),
-            Type::PendingUnits => 11u8.hash(state),
-            Type::Unknown => 12u8.hash(state),
-            Type::Error => 13u8.hash(state),
+            Type::ContextualName(name) => (9u8, name).hash(state),
+            Type::PendingUnits => 10u8.hash(state),
+            Type::Unknown => 11u8.hash(state),
+            Type::Error => 12u8.hash(state),
         }
     }
 }
@@ -1265,7 +1292,6 @@ impl fmt::Display for Type {
                 write!(f, "{}.{}", public_type_name(&case_ty.union), case_ty.case)
             }
             Type::Parameter(param) => write!(f, "{}", param.name),
-            Type::Variable(id) => write!(f, "T{}", id),
             Type::ContextualName(name) => write!(f, "{}", name),
             Type::PendingUnits => f.write_str("a number with a unit"),
             Type::Constrained { base, interval, .. } if interval.is_all() => write!(f, "{base}"),

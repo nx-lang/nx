@@ -15,7 +15,7 @@ use crate::options::{
 use crate::runtime::runtime_helper_source;
 use nx_diagnostics::{Diagnostic, Label};
 use nx_hir::ast::{BinOp, Literal, Occurrence, TypeRef, UnOp};
-use nx_hir::{is_update_record_name, UpdateIntrinsic};
+use nx_hir::{is_update_record_name, DeclaringOrigin, UpdateIntrinsic};
 use nx_program::{ProgramArtifact, ResolvedItemKind, RuntimeModuleId};
 use nx_types::{Primitive, Type};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -516,6 +516,9 @@ struct EmitContext {
     target: CodegenTarget,
     module_files: FxHashMap<RuntimeModuleId, String>,
     modules: FxHashMap<RuntimeModuleId, CodegenModule>,
+    /// The program's type declarations by where they are declared, which is how a checked type
+    /// names one.
+    declared_types: DeclaredTypes,
     declaration_names: FxHashMap<ReferenceKey, String>,
     component_names: FxHashMap<ReferenceKey, ComponentGeneratedNames>,
     schema_declarations: FxHashMap<ReferenceKey, SchemaDeclaration>,
@@ -530,6 +533,28 @@ struct EmitContext {
     /// What the program declares, for telling markup types from data, when the program holds a
     /// markup formula; `None` otherwise, so a program without one is emitted as it was before.
     markup_types: Option<crate::formulas::Declared>,
+}
+
+/// Each type declaration of a program, by where it is declared.
+type DeclaredTypes = FxHashMap<DeclaringOrigin, CodegenReference>;
+
+fn declared_types(program: &CodegenProgram) -> DeclaredTypes {
+    program
+        .modules
+        .iter()
+        .flat_map(|module| {
+            module
+                .declarations
+                .iter()
+                .map(|declaration| &declaration.reference)
+                .filter(|reference| is_type_reference_kind(reference.kind))
+                .map(|reference| {
+                    let origin =
+                        DeclaringOrigin::new(&module.prepared_identity, reference.definition_id);
+                    (origin, reference.clone())
+                })
+        })
+        .collect()
 }
 
 impl EmitContext {
@@ -607,10 +632,12 @@ impl EmitContext {
             .map(|declaration| ReferenceKey::new(&declaration.reference))
             .collect::<FxHashSet<_>>();
 
+        let declared_types = declared_types(program);
         let mut import_aliases = FxHashMap::default();
         if mode == EmitMode::Files {
             for module in &program.modules {
-                let references = collect_module_import_references(module, target, &extending);
+                let references =
+                    collect_module_import_references(module, target, &extending, &declared_types);
                 for reference in references {
                     import_aliases
                         .entry(ReferenceKey::new(&reference))
@@ -630,6 +657,7 @@ impl EmitContext {
             target,
             module_files,
             modules,
+            declared_types,
             declaration_names,
             component_names,
             schema_declarations,
@@ -716,8 +744,7 @@ impl EmitContext {
     /// <para>TypeScript checks a fresh object literal for properties the site's type does not
     /// declare, so a literal passed straight to a base-typed parameter would be refused for the
     /// fields the base lacks. `literal satisfies T as T` checks the literal against its own type
-    /// and then hands on a value that is not fresh. A case of another module's union is named
-    /// through the union, which is what that module's import brings in.</para>
+    /// and then hands on a value that is not fresh.</para>
     fn literal_pin(
         &self,
         current_module_id: RuntimeModuleId,
@@ -727,17 +754,9 @@ impl EmitContext {
         if !self.target.is_typescript() || !self.extending.contains(&ReferenceKey::new(reference)) {
             return None;
         }
-        let name = self.reference_name(current_module_id, reference);
         Some(match case {
-            None => name,
-            Some(case) if reference.module_id == current_module_id => {
-                union_case_type_name(&name, case)
-            }
-            Some(case) => format!(
-                "Extract<{}, {{ readonly $type: {} }}>",
-                name,
-                js_string(&format!("{}.{}", reference.name, case))
-            ),
+            None => self.reference_name(current_module_id, reference),
+            Some(case) => self.union_case_type(current_module_id, reference, case),
         })
     }
 
@@ -803,6 +822,39 @@ impl EmitContext {
                     })
                     .map(|declaration| declaration.reference.clone())
             })
+    }
+
+    /// The declaration a checked type names: the one at its origin, or without one, whatever its
+    /// name reaches in the current module.
+    fn declared_type(
+        &self,
+        current_module_id: RuntimeModuleId,
+        name: &str,
+        origin: Option<&DeclaringOrigin>,
+    ) -> Option<CodegenReference> {
+        origin
+            .and_then(|origin| self.declared_types.get(origin))
+            .cloned()
+            .or_else(|| self.type_reference(current_module_id, name))
+    }
+
+    /// The type of one case of a union that has a record type. A case of another module's union
+    /// is named through the union, which is what that module's import brings in.
+    fn union_case_type(
+        &self,
+        current_module_id: RuntimeModuleId,
+        reference: &CodegenReference,
+        case: &str,
+    ) -> String {
+        let name = self.reference_name(current_module_id, reference);
+        if reference.module_id == current_module_id {
+            return union_case_type_name(&name, case);
+        }
+        format!(
+            "Extract<{}, {{ readonly $type: {} }}>",
+            name,
+            js_string(&format!("{}.{}", reference.name, case))
+        )
     }
 
     /// The `$type` entry of an object literal NX constructs. TypeScript keeps it the literal type
@@ -1053,7 +1105,9 @@ fn emit_module(
             .iter()
             .map(ReferenceKey::new)
             .collect::<FxHashSet<_>>();
-        for reference in collect_module_type_references(module, &context.extending) {
+        for reference in
+            collect_module_type_references(module, &context.extending, &context.declared_types)
+        {
             if reference.kind == ResolvedItemKind::Component {
                 let Some(component) = context.component(&reference) else {
                     continue;
@@ -1843,10 +1897,25 @@ fn emit_applied_type(
     context: &EmitContext,
     emit_argument: &dyn Fn(&TypeRef) -> String,
 ) -> String {
-    let base = emit_named_type(module.id, name, module, context);
-    let order = context
-        .type_reference(module.id, name)
-        .map(|reference| context.record_type_params(&reference))
+    emit_instantiation(
+        emit_named_type(module.id, name, module, context),
+        context.type_reference(module.id, name).as_ref(),
+        args,
+        context,
+        emit_argument,
+    )
+}
+
+/// `base` with the arguments of the record `reference` declares, in the record's declaration order.
+fn emit_instantiation<T>(
+    base: String,
+    reference: Option<&CodegenReference>,
+    args: &[(nx_hir::Name, T)],
+    context: &EmitContext,
+    emit_argument: &dyn Fn(&T) -> String,
+) -> String {
+    let order = reference
+        .map(|reference| context.record_type_params(reference))
         .unwrap_or_default();
     let rendered: Vec<String> = order
         .iter()
@@ -3222,19 +3291,15 @@ fn emit_named_type_schema(
     schema
 }
 
-/// Whether a named union's case declares no fields in a union that declares no base.
+/// Whether a union's case declares no fields in a union that declares no base.
 fn union_case_is_constant(
-    current_module_id: RuntimeModuleId,
-    union_name: &str,
+    reference: &CodegenReference,
     case_name: &str,
     context: &EmitContext,
 ) -> bool {
-    let Some(reference) = resolve_schema_reference(current_module_id, union_name, context) else {
-        return false;
-    };
     let Some(declaration) = context
         .schema_declarations
-        .get(&ReferenceKey::new(&reference))
+        .get(&ReferenceKey::new(reference))
     else {
         return false;
     };
@@ -3244,26 +3309,6 @@ fn union_case_is_constant(
     cases
         .iter()
         .any(|case| case.name == case_name && case.is_constant)
-}
-
-fn resolve_schema_reference(
-    schema_module_id: RuntimeModuleId,
-    name: &str,
-    context: &EmitContext,
-) -> Option<CodegenReference> {
-    let module = context.module(schema_module_id)?;
-    module
-        .imports
-        .iter()
-        .find(|reference| reference.name == name && is_type_reference_kind(reference.kind))
-        .cloned()
-        .or_else(|| {
-            module
-                .declarations
-                .iter()
-                .find(|declaration| declaration.reference.name == name)
-                .map(|declaration| declaration.reference.clone())
-        })
 }
 
 /// The schema for a set of constant cases.
@@ -3602,35 +3647,43 @@ fn emit_type(
         Type::AnyFunction { .. } => emit_any_function_type(),
         Type::Constrained { base, .. } => emit_primitive_type(*base),
         Type::Named(named) => {
-            emit_named_type(current_module_id, named.name.as_str(), module, context)
+            let reference =
+                context.declared_type(current_module_id, named.name.as_str(), named.origin());
+            let base = match reference.as_ref() {
+                Some(reference) => emit_declared_type(current_module_id, reference, context),
+                None => emit_named_type(current_module_id, named.name.as_str(), module, context),
+            };
+            emit_instantiation(base, reference.as_ref(), named.args(), context, &|arg| {
+                emit_type(current_module_id, arg, module, context)
+            })
         }
         Type::Union(union_ty) => {
-            emit_named_type(current_module_id, union_ty.name.as_str(), module, context)
+            let name = union_ty.name.as_str();
+            match context.declared_type(current_module_id, name, union_ty.origin()) {
+                Some(reference) => emit_declared_type(current_module_id, &reference, context),
+                None => safe_identifier(name),
+            }
         }
         Type::UnionCase(case_ty) => {
-            let union_name =
-                emit_named_type(current_module_id, case_ty.union.as_str(), module, context);
+            let name = case_ty.union.as_str();
+            let Some(reference) = context.declared_type(current_module_id, name, case_ty.origin())
+            else {
+                return union_case_type_name(name, case_ty.case.as_str());
+            };
             // A constant case has no record type of its own, so it is named by its union — which
             // is also what the enum spelling produced for a member.
-            if union_case_is_constant(
-                current_module_id,
-                case_ty.union.as_str(),
-                case_ty.case.as_str(),
-                context,
-            ) {
-                return union_name;
+            if union_case_is_constant(&reference, case_ty.case.as_str(), context) {
+                return emit_declared_type(current_module_id, &reference, context);
             }
-            union_case_type_name(&union_name, case_ty.case.as_str())
+            context.union_case_type(current_module_id, &reference, case_ty.case.as_str())
         }
         // A component type parameter is a type only inside the declaring component. Emitted
         // code receives the component's values dynamically and has nothing to bind it to, so
         // it is erased to the host's top type.
         Type::Parameter(_) => "unknown".to_string(),
-        Type::ContextualName(_)
-        | Type::PendingUnits
-        | Type::Variable(_)
-        | Type::Unknown
-        | Type::Error => "unknown".to_string(),
+        Type::ContextualName(_) | Type::PendingUnits | Type::Unknown | Type::Error => {
+            "unknown".to_string()
+        }
     }
 }
 
@@ -3664,24 +3717,31 @@ fn emit_named_type(
         // here is a user declaration and falls through to the reference lookup.
         _ => context
             .type_reference(current_module_id, name)
-            .map(|reference| {
-                if reference.kind == ResolvedItemKind::Component {
-                    match context.component(&reference) {
-                        Some(component) if !component.is_abstract => context
-                            .generated_component_name(
-                                current_module_id,
-                                &reference,
-                                ComponentNameRole::Element,
-                            ),
-                        Some(_) => "unknown".to_string(),
-                        None => context.reference_name(current_module_id, &reference),
-                    }
-                } else {
-                    context.reference_name(current_module_id, &reference)
-                }
-            })
+            .map(|reference| emit_declared_type(current_module_id, &reference, context))
             .unwrap_or_else(|| safe_identifier(name)),
     }
+}
+
+/// The type `reference` declares, as the current module names it.
+fn emit_declared_type(
+    current_module_id: RuntimeModuleId,
+    reference: &CodegenReference,
+    context: &EmitContext,
+) -> String {
+    if reference.kind == ResolvedItemKind::Component {
+        match context.component(reference) {
+            Some(component) if !component.is_abstract => {
+                return context.generated_component_name(
+                    current_module_id,
+                    reference,
+                    ComponentNameRole::Element,
+                )
+            }
+            Some(_) => return "unknown".to_string(),
+            None => {}
+        }
+    }
+    context.reference_name(current_module_id, reference)
 }
 
 fn emit_primitive_type(primitive: Primitive) -> String {
@@ -4983,11 +5043,16 @@ fn collect_module_import_references(
     module: &CodegenModule,
     target: CodegenTarget,
     extending: &FxHashSet<ReferenceKey>,
+    declared_types: &DeclaredTypes,
 ) -> Vec<CodegenReference> {
     let mut references = Vec::new();
     references.extend(collect_module_value_references(module));
     if target.is_typescript() {
-        references.extend(collect_module_type_references(module, extending));
+        references.extend(collect_module_type_references(
+            module,
+            extending,
+            declared_types,
+        ));
     }
     sort_and_dedup_references(&mut references);
     references
@@ -5013,10 +5078,11 @@ fn collect_module_value_references(module: &CodegenModule) -> Vec<CodegenReferen
 fn collect_module_type_references(
     module: &CodegenModule,
     extending: &FxHashSet<ReferenceKey>,
+    declared_types: &DeclaredTypes,
 ) -> Vec<CodegenReference> {
     let mut references = Vec::new();
     for declaration in &module.declarations {
-        collect_declaration_type_references(module, declaration, &mut references);
+        collect_declaration_type_references(module, declaration, declared_types, &mut references);
         // A declaration names its base in its `extends` clause.
         if let Some(base) = nearest_base(declaration) {
             if base.module_id != module.id {
@@ -5101,6 +5167,7 @@ fn collect_declaration_value_references(
 fn collect_declaration_type_references(
     module: &CodegenModule,
     declaration: &CodegenDeclaration,
+    declared_types: &DeclaredTypes,
     output: &mut Vec<CodegenReference>,
 ) {
     match &declaration.kind {
@@ -5113,12 +5180,12 @@ fn collect_declaration_type_references(
                 collect_type_ref_references(module, &param.ty, output);
             }
             if let Some(return_type) = return_type {
-                collect_type_references(module, return_type, output);
+                collect_type_references(module, return_type, declared_types, output);
             }
         }
         CodegenDeclarationKind::Value { ty, .. } => {
             if let Some(ty) = ty {
-                collect_type_references(module, ty, output);
+                collect_type_references(module, ty, declared_types, output);
             }
         }
         CodegenDeclarationKind::Record { fields, .. } => {
@@ -5142,7 +5209,7 @@ fn collect_declaration_type_references(
             }
             if let Some(body) = component.body.as_ref() {
                 if let Some(ty) = body.ty.as_ref() {
-                    collect_type_references(module, ty, output);
+                    collect_type_references(module, ty, declared_types, output);
                 }
                 collect_expression_render_type_references(module.id, body, output);
             }
@@ -5280,31 +5347,54 @@ fn emit_any_function_type() -> String {
     "(...args: never[]) => unknown".to_string()
 }
 
-fn collect_type_references(module: &CodegenModule, ty: &Type, output: &mut Vec<CodegenReference>) {
+fn collect_type_references(
+    module: &CodegenModule,
+    ty: &Type,
+    declared_types: &DeclaredTypes,
+    output: &mut Vec<CodegenReference>,
+) {
     match ty {
         Type::Seq { item, .. } => {
-            collect_type_references(module, item, output);
+            collect_type_references(module, item, declared_types, output);
         }
         Type::Function { params, ret } => {
             for param in params {
-                collect_type_references(module, &param.ty, output);
+                collect_type_references(module, &param.ty, declared_types, output);
             }
-            collect_type_references(module, ret, output);
+            collect_type_references(module, ret, declared_types, output);
         }
-        Type::AnyFunction { ret } => collect_type_references(module, ret, output),
-        Type::Named(named) => collect_named_type_reference(module, named.name.as_str(), output),
-        Type::Union(union_ty) => {
-            collect_named_type_reference(module, union_ty.name.as_str(), output)
+        Type::AnyFunction { ret } => collect_type_references(module, ret, declared_types, output),
+        Type::Named(named) => {
+            collect_declared_type_reference(
+                module,
+                named.name.as_str(),
+                named.origin(),
+                declared_types,
+                output,
+            );
+            for (_, arg) in named.args() {
+                collect_type_references(module, arg, declared_types, output);
+            }
         }
-        Type::UnionCase(case_ty) => {
-            collect_named_type_reference(module, case_ty.union.as_str(), output);
-        }
+        Type::Union(union_ty) => collect_declared_type_reference(
+            module,
+            union_ty.name.as_str(),
+            union_ty.origin(),
+            declared_types,
+            output,
+        ),
+        Type::UnionCase(case_ty) => collect_declared_type_reference(
+            module,
+            case_ty.union.as_str(),
+            case_ty.origin(),
+            declared_types,
+            output,
+        ),
         Type::Primitive(_)
         | Type::Constrained { .. }
         | Type::Parameter(_)
         | Type::ContextualName(_)
         | Type::PendingUnits
-        | Type::Variable(_)
         | Type::Unknown
         | Type::Error => {}
     }
@@ -5349,6 +5439,23 @@ fn collect_expression_render_type_references(
             collect_expression_render_type_references(current_module_id, expression, output);
         }
         _ => {}
+    }
+}
+
+/// The declaration a checked type names, where another module declares it. An inferred type can
+/// name one that this module doesn't import, or whose name means something else here, so its
+/// origin decides, and its name only where it has none.
+fn collect_declared_type_reference(
+    module: &CodegenModule,
+    name: &str,
+    origin: Option<&DeclaringOrigin>,
+    declared_types: &DeclaredTypes,
+    output: &mut Vec<CodegenReference>,
+) {
+    match origin.and_then(|origin| declared_types.get(origin)) {
+        Some(reference) if reference.module_id == module.id => {}
+        Some(reference) => output.push(reference.clone()),
+        None => collect_named_type_reference(module, name, output),
     }
 }
 

@@ -79,8 +79,8 @@ pub use records::{
     RecordAncestor, RecordResolutionError,
 };
 pub use scope::{
-    build_scopes, check_undefined_identifiers, local_references, Scope, ScopeId, ScopeManager,
-    Symbol, SymbolKind,
+    build_scopes, check_names, check_undefined_identifiers, local_references, NameCheck, Scope,
+    ScopeId, ScopeManager, Symbol, SymbolKind, TopLevelUse,
 };
 pub use unions::{
     complete_property_unions, resolve_union_definition, validate_union_definitions,

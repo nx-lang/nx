@@ -147,7 +147,7 @@ impl InferenceContext<'_> {
     /// What a site expecting `expected` says to a suffixed literal written there.
     pub(super) fn unit_site(expected: &Type) -> UnitSite {
         match expected.item() {
-            Type::Variable(_) | Type::Unknown => UnitSite::Untyped,
+            Type::Unknown => UnitSite::Untyped,
             item if is_object_type(item) => UnitSite::Untyped,
             item => UnitSite::Type(item.clone()),
         }
@@ -280,12 +280,6 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// Whether nothing says yet what `ty` is, as at a value of another module with no annotation, or
-    /// at a call of a function whose result is inferred later.
-    pub(super) fn is_undecided(ty: &Type) -> bool {
-        ty.is_error() || matches!(ty, Type::Variable(_))
-    }
-
     /// What the operand of `op` beside one of type `other` reads its suffix by.
     fn operand_site(op: BinOp, other: &Type) -> UnitSite {
         let item = other.item();
@@ -293,7 +287,7 @@ impl InferenceContext<'_> {
             BinOp::Mul | BinOp::Div => UnitSite::Scaling(op),
             _ if *other == Type::PendingUnits => UnitSite::Untyped,
             BinOp::And | BinOp::Or => UnitSite::Untyped,
-            _ if Self::is_undecided(item) => UnitSite::Type(Type::Error),
+            _ if item.is_error() => UnitSite::Type(Type::Error),
             _ if !item.units().is_empty() => UnitSite::Type(item.clone()),
             BinOp::Eq | BinOp::Ne if item.numeric_item().is_none() => Self::unit_site(item),
             _ => UnitSite::Beside(item.clone()),
@@ -335,9 +329,7 @@ impl InferenceContext<'_> {
         match site {
             UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
             // An operand of unknown type may declare units, so its chain is not said to have none.
-            _ if self.first_operand(expr, &Self::is_undecided).is_some() => {
-                UnitSite::Type(Type::Error)
-            }
+            _ if self.first_operand(expr, &Type::is_error).is_some() => UnitSite::Type(Type::Error),
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
             UnitSite::Beside(_) | UnitSite::Summand { .. } => site.clone(),
             _ => self

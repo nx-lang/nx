@@ -311,7 +311,7 @@ impl InferenceContext<'_> {
         expected: &Type,
         report: BindingReport<'_>,
     ) -> bool {
-        if Self::is_undecided(ty.item()) || self.type_satisfies_expected(ty, expected) {
+        if ty.item().is_error() || self.type_satisfies_expected(ty, expected) {
             return true;
         }
         let shown = if *written == Type::PendingUnits {
@@ -404,7 +404,7 @@ impl InferenceContext<'_> {
     /// Whether a value of type `ty` holds nothing but the union's own values.
     fn is_union_value(&self, ty: &Type, site: &ImplicitSite) -> bool {
         *ty != Type::PendingUnits
-            && !Self::is_undecided(ty.item())
+            && !ty.item().is_error()
             && self.type_satisfies_expected(ty.item(), &site.union)
     }
 
@@ -425,7 +425,7 @@ impl InferenceContext<'_> {
         }
         // Either reported already, or a value whose type nothing states. Which one is known once
         // the module is checked: `unknown_implicit_values`.
-        if Self::is_undecided(written.item()) {
+        if written.item().is_error() {
             self.unknown_implicit_values
                 .insert(expr, site.union_name.clone());
             return true;

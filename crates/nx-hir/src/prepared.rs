@@ -120,11 +120,14 @@ pub enum InterfaceItemKind {
     Function {
         form: FunctionForm,
         params: Vec<InterfaceParam>,
-        return_type: ast::TypeRef,
+        /// The declared result type. `None` when the result type is inferred: it is then the one
+        /// the declaring module's own analysis found.
+        return_type: Option<ast::TypeRef>,
         span: TextSpan,
     },
     Value {
-        ty: ast::TypeRef,
+        /// The declared type, or `None` when it is inferred, as for a function's result.
+        ty: Option<ast::TypeRef>,
         span: TextSpan,
     },
     Component {
@@ -665,7 +668,11 @@ impl PreparedModule {
     /// <para>A peer's namespace can name a declaration back in *this* module — a peer that imports
     /// something this module exports — so the local raw module is a candidate address like any
     /// peer, not just the starting point.</para>
-    fn item_at(&self, module_identity: &str, definition_id: LocalDefinitionId) -> Option<&Item> {
+    pub fn item_at(
+        &self,
+        module_identity: &str,
+        definition_id: LocalDefinitionId,
+    ) -> Option<&Item> {
         if module_identity == self.module_identity {
             return self.raw_module.item_by_definition(definition_id);
         }
@@ -973,7 +980,7 @@ pub fn interface_function_signature(
     Visibility,
     FunctionForm,
     Vec<InterfaceParam>,
-    ast::TypeRef,
+    Option<ast::TypeRef>,
     TextSpan,
 )> {
     match &item.item {

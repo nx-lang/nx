@@ -1,14 +1,17 @@
 //! High-level type checking and source-analysis API.
 
 use crate::{
+    order::{cycle_diagnostic, untyped_declarations, OrderedModule},
     resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
-    ResolvedDocLink, Type, TypeEnvironment, UnitLiteral, UnitMeaning,
+    InferredTypes, ModuleInferredTypes, ResolvedDocLink, Type, TypeEnvironment, UnitLiteral,
+    UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
     ast::{self, Literal},
-    lower, ElementId, ExprId, Import, LoweredModule, LoweringDiagnostic, Name, PreparedBinding,
-    PreparedModule, PreparedNamespace, SourceId, UnitRewrite,
+    lower, DeclaringOrigin, ElementId, ExprId, Import, LocalDefinitionId, LoweredModule,
+    LoweringDiagnostic, Name, PreparedBinding, PreparedModule, PreparedNamespace, SourceId,
+    TopLevelUse, UnitRewrite,
 };
 use nx_syntax::{parse_file as syntax_parse_file, parse_str as syntax_parse_str};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -71,6 +74,9 @@ pub struct ModuleArtifact {
     /// <para>After checking, the case is what stands at the site, with the value in its field. This
     /// is what tells an editor that the author wrote the value alone.</para>
     pub implicit_cases: FxHashMap<ExprId, ImplicitCase>,
+    /// The type inferred for each value that writes none, and the result type inferred for each
+    /// function that writes none. A module that imports this one's library reads them here.
+    pub inferred_types: ModuleInferredTypes,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -171,12 +177,81 @@ pub fn check_file(path: impl AsRef<Path>) -> io::Result<TypeCheckResult> {
     Ok(analyze_parse_result(parse_result, &file_name))
 }
 
+/// One module to analyze, its visible bindings already constructed.
+#[derive(Debug, Clone)]
+pub struct ModuleInput {
+    /// Source file name used for diagnostics.
+    pub file_name: String,
+    /// The module and what it can see of others.
+    pub module: PreparedModule,
+    /// What parsing and preparing the module reported.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
 /// Analyzes a caller-prepared module where visible bindings have already been constructed.
+///
+/// <para>A declaration of another module that writes no type is unknown here. Modules that read
+/// each other are analyzed together, with [`analyze_prepared_modules`].</para>
 pub fn analyze_prepared_module(
     file_name: &str,
-    mut prepared_module: PreparedModule,
-    mut diagnostics: Vec<Diagnostic>,
+    prepared_module: PreparedModule,
+    diagnostics: Vec<Diagnostic>,
 ) -> ModuleArtifact {
+    let input = ModuleInput {
+        file_name: file_name.to_string(),
+        module: prepared_module,
+        diagnostics,
+    };
+    analyze_prepared_modules(vec![input], InferredTypes::default(), false)
+        .pop()
+        .expect("each module has an artifact")
+}
+
+/// Analyzes the modules of a program or a library together, so that each knows the types the
+/// others leave out.
+///
+/// <para>The types of the declarations without one are inferred first, each after the ones it
+/// reads, wherever they are; then every module is checked. `libraries` has the types inferred in
+/// the libraries the modules import. `has_errors` says that a module left out of `modules` has an
+/// error, as one that doesn't parse.</para>
+///
+/// <para>The artifacts are in the order of `modules`, and don't depend on it.</para>
+pub fn analyze_prepared_modules(
+    modules: Vec<ModuleInput>,
+    libraries: InferredTypes<'_>,
+    has_errors: bool,
+) -> Vec<ModuleArtifact> {
+    let mut started: Vec<StartedModule> = modules.into_iter().map(start_module).collect();
+    let checked = check_modules(&mut started, libraries);
+    let has_errors = has_errors
+        || started
+            .iter()
+            .flat_map(|module| &module.diagnostics)
+            .any(|diagnostic| diagnostic.severity() == Severity::Error);
+    started
+        .into_iter()
+        .zip(checked)
+        .map(|(module, checked)| finish_module(module, checked, has_errors))
+        .collect()
+}
+
+/// A module whose declarations and names are checked, but no types.
+struct StartedModule {
+    file_name: String,
+    module: PreparedModule,
+    diagnostics: Vec<Diagnostic>,
+    /// The top-level names each function and value uses.
+    uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
+}
+
+fn start_module(input: ModuleInput) -> StartedModule {
+    let ModuleInput {
+        file_name,
+        module: mut prepared_module,
+        mut diagnostics,
+    } = input;
+    let file_name = file_name.as_str();
+
     // A property union's inherited cases can only be filled in once the module can reach its
     // target's base chain, which may cross into another module. Everything below reads the
     // complete case list from the declaration.
@@ -234,67 +309,209 @@ pub fn analyze_prepared_module(
         scope_diagnostics,
         file_name,
     ));
+    let names = nx_hir::check_names(&prepared_module, &scope_manager);
     diagnostics.extend(normalize_diagnostics_file_name(
-        nx_hir::check_undefined_identifiers(&prepared_module, &scope_manager),
+        names.diagnostics,
         file_name,
     ));
 
-    let mut ctx = InferenceContext::with_file_name(&prepared_module, file_name);
+    StartedModule {
+        file_name: file_name.to_string(),
+        module: prepared_module,
+        diagnostics,
+        uses: names.uses,
+    }
+}
 
-    for item in prepared_module.raw_module().items() {
-        match item {
-            nx_hir::Item::Function(func) => {
-                ctx.infer_function(func);
+/// Infers the types that the modules leave out, then checks every module.
+fn check_modules(
+    modules: &mut [StartedModule],
+    mut inferred: InferredTypes<'_>,
+) -> Vec<CheckedModule> {
+    let ordered: Vec<OrderedModule<'_>> = modules
+        .iter()
+        .map(|module| OrderedModule {
+            module: &module.module,
+            uses: &module.uses,
+        })
+        .collect();
+    let mut contexts: Vec<InferenceContext<'_>> = modules
+        .iter()
+        .map(|module| InferenceContext::with_file_name(&module.module, module.file_name.as_str()))
+        .collect();
+    let mut cycles = Vec::new();
+
+    for group in untyped_declarations(&ordered) {
+        for untyped in &group.members {
+            let ctx = &mut contexts[untyped.module];
+            // Reads of the group itself are unknown, since `inferred` has no type for them yet.
+            let uses = ordered[untyped.module].uses.get(&untyped.definition);
+            for used in uses.into_iter().flatten() {
+                ctx.bind_inferred_name(&used.name, &inferred);
             }
-            nx_hir::Item::Value(_) => {}
-            nx_hir::Item::Component(component) => {
-                ctx.infer_component(component);
+            let ty = ctx.infer_declaration(untyped.definition);
+            if group.cycle.is_empty() && !ty.is_error() {
+                let module = ordered[untyped.module].module.module_identity();
+                inferred.insert(DeclaringOrigin::new(module, untyped.definition), ty);
             }
-            nx_hir::Item::TypeAlias(_) => {}
-            nx_hir::Item::Record(_) => {}
-            nx_hir::Item::Union(_) => {}
+        }
+        if let Some(first) = group.cycle.first() {
+            let file_name = modules[first.module].file_name.as_str();
+            let diagnostic = cycle_diagnostic(&ordered, file_name, &group.cycle);
+            cycles.push((first.module, diagnostic));
         }
     }
-    for visualizer in prepared_module.raw_module().visualizers() {
-        ctx.infer_visualizer(visualizer);
-    }
-    let provides = prepared_module.raw_module().provides().to_vec();
-    ctx.infer_module_provides(&provides);
 
-    // Apply contextual name resolutions before the module is snapshotted, so every consumer after
-    // type checking sees the qualified member access rather than the bare source spelling.
-    let contextual_resolutions = ctx.resolved_contextual_names().clone();
-    let converted_literals: FxHashMap<_, _> = ctx
-        .converted_literals()
+    for (module, diagnostic) in cycles {
+        contexts[module].report(diagnostic);
+    }
+    for ctx in &mut contexts {
+        ctx.bind_inferred(&inferred);
+        ctx.check();
+    }
+    let inferred_types = ordered
         .iter()
-        .filter_map(|(expr, primitive)| Some((*expr, primitive.hir_type()?)))
-        .collect();
-    let folded_constants = ctx.folded_constants().clone();
-    let string_conversions = ctx.string_conversions().clone();
-    let lifted_joins = ctx.lifted_joins().clone();
-    let widened_joins: FxHashMap<_, _> = ctx
-        .widened_joins()
-        .iter()
-        .filter_map(|(expr, primitive)| Some((*expr, primitive.hir_type()?)))
-        .collect();
-    let constraint_checks: FxHashMap<_, _> = ctx
-        .constraint_checks()
-        .iter()
-        .filter_map(|(expr, check)| Some((*expr, constraint_rewrite(check)?)))
-        .collect();
-    let implicit_cases = ctx.implicit_cases().clone();
-    let unknown_implicit_values = ctx.unknown_implicit_values().clone();
-    let consumed_type_arguments = ctx.consumed_type_arguments().clone();
-    let range_for_expressions = ctx.range_for_expressions().clone();
-    let loop_keys = ctx.loop_keys().clone();
-    let element_type_arguments = ctx.resolved_type_arguments().clone();
-    let function_value_calls = ctx.function_value_calls().clone();
-    let environment_bindings = ctx.environment_bindings().clone();
-    let override_bindings = ctx.override_bindings().clone();
-    let with_sites = ctx.with_sites().clone();
-    let mut unit_literals = ctx.unit_literals().clone();
-    let (mut type_env, type_diagnostics) = ctx.finish();
-    diagnostics.extend(normalize_diagnostics_file_name(type_diagnostics, file_name));
+        .map(|module| inferred.of_module(module.module))
+        .collect::<Vec<_>>();
+    let (checked, diagnostics): (Vec<_>, Vec<_>) = contexts
+        .into_iter()
+        .zip(inferred_types)
+        .map(|(ctx, inferred)| CheckedModule::new(ctx, inferred))
+        .unzip();
+    for (module, diagnostics) in modules.iter_mut().zip(diagnostics) {
+        module.diagnostics.extend(normalize_diagnostics_file_name(
+            diagnostics,
+            &module.file_name,
+        ));
+    }
+    checked
+}
+
+/// What checking a module's types found, for the rewrites that follow and the artifact.
+struct CheckedModule {
+    type_env: TypeEnvironment,
+    inferred_types: ModuleInferredTypes,
+    contextual_resolutions: FxHashMap<ExprId, ContextualResolution>,
+    converted_literals: FxHashMap<ExprId, ast::PrimitiveType>,
+    folded_constants: FxHashMap<ExprId, Literal>,
+    string_conversions: nx_hir::StringConversions,
+    lifted_joins: FxHashSet<ExprId>,
+    widened_joins: FxHashMap<ExprId, ast::PrimitiveType>,
+    constraint_checks: FxHashMap<ExprId, nx_hir::ConstraintCheckRewrite>,
+    implicit_cases: FxHashMap<ExprId, ImplicitCase>,
+    unknown_implicit_values: FxHashMap<ExprId, String>,
+    consumed_type_arguments: FxHashSet<ExprId>,
+    range_for_expressions: FxHashSet<ExprId>,
+    loop_keys: FxHashMap<ExprId, crate::LoopKey>,
+    element_type_arguments: FxHashMap<ElementId, Vec<(Name, Type)>>,
+    function_value_calls: FxHashMap<ElementId, Option<Name>>,
+    environment_bindings: FxHashMap<ExprId, Name>,
+    override_bindings: FxHashMap<ExprId, Name>,
+    with_sites: FxHashMap<ExprId, crate::infer::WithSite>,
+    unit_literals: FxHashMap<ExprId, UnitLiteral>,
+}
+
+impl CheckedModule {
+    /// What `ctx` found, and its diagnostics.
+    fn new(
+        ctx: InferenceContext<'_>,
+        inferred_types: ModuleInferredTypes,
+    ) -> (Self, Vec<Diagnostic>) {
+        // Apply contextual name resolutions before the module is snapshotted, so every consumer after
+        // type checking sees the qualified member access rather than the bare source spelling.
+        let contextual_resolutions = ctx.resolved_contextual_names().clone();
+        let converted_literals: FxHashMap<_, _> = ctx
+            .converted_literals()
+            .iter()
+            .filter_map(|(expr, primitive)| Some((*expr, primitive.hir_type()?)))
+            .collect();
+        let folded_constants = ctx.folded_constants().clone();
+        let string_conversions = ctx.string_conversions().clone();
+        let lifted_joins = ctx.lifted_joins().clone();
+        let widened_joins: FxHashMap<_, _> = ctx
+            .widened_joins()
+            .iter()
+            .filter_map(|(expr, primitive)| Some((*expr, primitive.hir_type()?)))
+            .collect();
+        let constraint_checks: FxHashMap<_, _> = ctx
+            .constraint_checks()
+            .iter()
+            .filter_map(|(expr, check)| Some((*expr, constraint_rewrite(check)?)))
+            .collect();
+        let implicit_cases = ctx.implicit_cases().clone();
+        let unknown_implicit_values = ctx.unknown_implicit_values().clone();
+        let consumed_type_arguments = ctx.consumed_type_arguments().clone();
+        let range_for_expressions = ctx.range_for_expressions().clone();
+        let loop_keys = ctx.loop_keys().clone();
+        let element_type_arguments = ctx.resolved_type_arguments().clone();
+        let function_value_calls = ctx.function_value_calls().clone();
+        let environment_bindings = ctx.environment_bindings().clone();
+        let override_bindings = ctx.override_bindings().clone();
+        let with_sites = ctx.with_sites().clone();
+        let unit_literals = ctx.unit_literals().clone();
+        let (type_env, diagnostics) = ctx.finish();
+        let checked = Self {
+            type_env,
+            inferred_types,
+            contextual_resolutions,
+            converted_literals,
+            folded_constants,
+            string_conversions,
+            lifted_joins,
+            widened_joins,
+            constraint_checks,
+            implicit_cases,
+            unknown_implicit_values,
+            consumed_type_arguments,
+            range_for_expressions,
+            loop_keys,
+            element_type_arguments,
+            function_value_calls,
+            environment_bindings,
+            override_bindings,
+            with_sites,
+            unit_literals,
+        };
+        (checked, diagnostics)
+    }
+}
+
+/// Applies what checking a module found to its source, and builds its artifact. `has_errors` says
+/// whether any module analyzed with it has an error.
+fn finish_module(
+    module: StartedModule,
+    checked: CheckedModule,
+    has_errors: bool,
+) -> ModuleArtifact {
+    let StartedModule {
+        file_name,
+        module: mut prepared_module,
+        mut diagnostics,
+        ..
+    } = module;
+    let file_name = file_name.as_str();
+    let CheckedModule {
+        mut type_env,
+        inferred_types,
+        contextual_resolutions,
+        converted_literals,
+        folded_constants,
+        string_conversions,
+        lifted_joins,
+        widened_joins,
+        constraint_checks,
+        implicit_cases,
+        unknown_implicit_values,
+        consumed_type_arguments,
+        mut range_for_expressions,
+        mut loop_keys,
+        element_type_arguments,
+        function_value_calls,
+        environment_bindings,
+        override_bindings,
+        with_sites,
+        mut unit_literals,
+    } = checked;
 
     let (doc_links, doc_link_diagnostics) = resolve_doc_links(&prepared_module, file_name);
     diagnostics.extend(doc_link_diagnostics);
@@ -321,11 +538,12 @@ pub fn analyze_prepared_module(
     }
 
     // A number with a unit beside a value of unknown type is not reported where it is read, since
-    // the unknown type may be an error already reported. When there is no error, it is the type of
-    // a value that nothing annotates, such as another module's.
-    let has_errors = diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.severity() == Severity::Error);
+    // the unknown type may be an error already reported, here or in a module analyzed with this
+    // one. When there is no error, the value is one of a module that wasn't analyzed with it.
+    let has_errors = has_errors
+        || diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity() == Severity::Error);
     let unit_rewrites: FxHashMap<_, _> = unit_literals
         .iter()
         .filter_map(|(expr, literal)| Some((*expr, unit_rewrite(literal)?)))
@@ -472,8 +690,6 @@ pub fn analyze_prepared_module(
     // A value that binds to a constrained site its own type does not prove is wrapped in a
     // runtime check, last, so the check holds the value every other rewrite produced. The check
     // takes the value's id and the value moves; what is keyed by the id moves with it.
-    let mut range_for_expressions = range_for_expressions;
-    let mut loop_keys = loop_keys;
     let mut checked_values = FxHashMap::default();
     for (check, moved) in nx_hir::apply_constraint_checks(&mut prepared_module, &constraint_checks)
     {
@@ -550,6 +766,7 @@ pub fn analyze_prepared_module(
         implicit_cases: written_cases,
         range_for_expressions,
         loop_keys,
+        inferred_types,
         prepared_module: Some(Arc::new(prepared_module)),
         doc_links,
     }
@@ -712,6 +929,7 @@ fn module_artifact(
         implicit_cases: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
         loop_keys: FxHashMap::default(),
+        inferred_types: ModuleInferredTypes::default(),
         prepared_module: None,
         doc_links: Vec::new(),
     }

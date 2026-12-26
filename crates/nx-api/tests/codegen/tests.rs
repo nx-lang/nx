@@ -902,6 +902,7 @@ fn materialized_record_iife_uses_collision_free_field_temps() {
             provenance: CodegenModuleProvenance::SourceProvider {
                 identity: "main.nx".to_string(),
             },
+            prepared_identity: "main.nx".to_string(),
             imports: Vec::new(),
             provides: Vec::new(),
             declarations: vec![CodegenDeclaration {
@@ -4187,4 +4188,53 @@ fn generated_render_functions_place_markup_and_state_is_settled() {
 #[test]
 fn generated_rendered_markup_typescript_type_checks() {
     assert_generated_typescript_artifact_type_checks(&artifact_from_source(RENDERED_MARKUP_SOURCE));
+}
+
+/// A signature can have a type that the module doesn't import, now that values and functions have
+/// inferred types across files.
+#[test]
+fn generated_typescript_imports_an_inferred_type_from_where_it_is_declared() {
+    let a = "export type Palette = { red: int }\n\
+             export type Shape = | circle { r: int } | square { side: int } | none\n\
+             export type Pair = { T:type first: T second: T }\n\
+             export abstract component <Base />\n\
+             export external component <Leaf extends Base label: string />\n\
+             export let palette = <Palette red={1} />\n\
+             export let shape = <Shape.circle r={1} />\n\
+             export let nothing = {Shape.none}\n\
+             export let pair = <Pair T=Palette first={palette} second={palette} />\n\
+             export let leaf() = <Leaf label=\"a\" />\n";
+    let main = "import { palette, shape, nothing, pair, leaf } from \"./a.nx\"\n\
+                export let get() = { palette }\n\
+                export let round() = { shape }\n\
+                export let none() = { nothing }\n\
+                export let both() = { pair }\n\
+                export let many() = { palette palette }\n\
+                export let view() = { leaf() }\n\
+                export let half = { palette.red / 2 }\n";
+    let artifact = artifact_from_workspace(&[("a.nx", a), ("main.nx", main)], "main.nx");
+    let module = generated_file(&artifact, CodegenTarget::TypeScript, "m1_main.ts");
+    assert!(module.contains("import type { Palette as "), "{module}");
+    assert_generated_typescript_artifact_type_checks(&artifact);
+
+    // Every one of those names may mean something else in the module.
+    let taken = format!(
+        "{main}type Palette = {{ other: string }}\n\
+         type Shape = | circle {{ other: string }} | square {{ other: string }}\n\
+         type Pair = {{ other: string }}\n\
+         external component <Leaf other: string />\n\
+         export let mine(): Palette = <Palette other=\"x\" />\n"
+    );
+    let artifact = artifact_from_workspace(&[("a.nx", a), ("main.nx", &taken)], "main.nx");
+    assert_eq!(
+        generated_file(&artifact, CodegenTarget::TypeScript, "m1_main.ts")
+            .lines()
+            .filter(|line| line.starts_with("export function get"))
+            .collect::<Vec<_>>(),
+        module
+            .lines()
+            .filter(|line| line.starts_with("export function get"))
+            .collect::<Vec<_>>()
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
 }
