@@ -300,7 +300,7 @@ removed again, and their text is kept beside the probes.
 
 Probes are in `/tmp/review-probes3`; the temporary language-service test is removed and its text is kept there.
 
-### 🟡 Fixed - RF12 `specs/future.md` still lists the TypeScript gap that RF11's fix closed, and not the part that is left
+### ✅ Verified - RF12 `specs/future.md` still lists the TypeScript gap that RF11's fix closed, and not the part that is left
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** "Generated TypeScript: an omitted optional field beside a defaulted one fails `tsc`" in
@@ -313,6 +313,7 @@ Probes are in `/tmp/review-probes3`; the temporary language-service test is remo
 - **Recommendation:** rewrite the entry for the case that is left, or fix it by not binding a literal empty
   value. It need not hold this change.
 - **Fix applied:** The case that was left is fixed too: a field written `{}` is bound with a type, and `nxOptional` leaves the empty value out of the type it gives. The entry in `specs/future.md` is removed. `cleared` in `generated_schemas_keep_what_an_update_record_clears` covers it.
+- **Verification:** Verified 2026-12-26. `<Tool name={} />` is bound as `[] as readonly never[]` and passes `tsc --strict`; so do `{}` at an optional list, record and union field, on a union case, a record with a base and a component, and an empty value from a parameter. `nxlang run` still gives `<Tool label="x" />`. The entry is gone from `specs/future.md`.
 
 ### Verification summary (2026-12-26 22:51)
 - RF5 to RF11 are verified. One new finding, Low, on a notes file (RF12); nothing new in the code of the last
@@ -323,3 +324,30 @@ Probes are in `/tmp/review-probes3`; the temporary language-service test is remo
   give the right value.
 - Run: `nx-types` `property_spread` (25), the language service's spread tests (14), `codegen_parity` (410),
   the viewer's spread suite (7). Not run: the workspace suites.
+
+## New Findings Discovered During 2026-12-26 23:40 Verification
+
+Probes are in `/tmp/review-probes4`.
+
+### 🟡 Fixed - RF13 A lineage test now passes on the "value goes nowhere" warning alone
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `a_same_named_local_component_lineage_does_not_satisfy_a_foreign_one` in
+  `crates/nx-program/src/artifacts.rs` asserts only that there is some diagnostic. Its source still has
+  `component <Fancy extends Card /> = { <div /> }`, which now gets "'Fancy' accepts `label` from 'Card', but
+  the value goes nowhere" by itself. The last commit gave `...props` to `Plain` in the same workspace and not
+  to `Fancy`, so the test would pass even if "Property 's' on 'Draw' expects Card, found Fancy" were lost.
+  Today both are reported, and with `<div ...props />` only the lineage one is.
+- **Recommendation:** write `<div ...props />` in `Fancy`, or assert on the "expects Card, found Fancy" message.
+  It need not hold this change.
+- **Fix applied:** `Fancy` passes its props on, so the only diagnostic left is the one the test is for.
+
+### Verification summary (2026-12-26 23:40)
+- RF12 is verified. One new finding, Low, on a test (RF13). The change is ready to archive.
+- Also checked in the last commit: the expander's `replaced` set only keeps a static entry from being put back
+  over a later spread's value, and a plain property after the spread clears it; the corpus has every order of
+  static and spread (`property-spreads` lines 53 to 67), all compared with ordinary evaluation, and the
+  expander test passes. `nxOptional`'s `Exclude<T, NxEmpty>` and the typed `[]` pass `tsc --strict` on the
+  cases above. The loop index in completion hides an outer name of a known type and is not offered. The other
+  changed test sources keep their own assertions.
+- Run: the expander's corpus test (1). Not run: the workspace suites.

@@ -7600,7 +7600,7 @@ export let <Draw s: Card /> = <div />"#
         let messages = component_collision_workspace(
             r#"import { Draw } from "./widgets.nx"
 abstract component <Card label?:int />
-component <Fancy extends Card /> = { <div /> }
+component <Fancy extends Card /> = { <div ...props /> }
 let root() = { <Draw s={<Fancy />} /> }"#,
         );
 
