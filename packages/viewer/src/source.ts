@@ -1406,7 +1406,10 @@ export function renderSource(
     for (const attribute of attributes) {
       const field = marked(attribute, "span", "inline-prop prop-field");
       if (isSpread(attribute)) {
-        writeSpread(field, attribute);
+        const cell = document.createElement("span");
+        cell.className = "sheet-value inline-value";
+        writeSpread(cell, attribute);
+        field.append(cell);
         properties.append(field);
         continue;
       }

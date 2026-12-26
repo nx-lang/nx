@@ -127,7 +127,7 @@ describe("a spread in the Visual view", () => {
     assert.deepEqual(unset(element, tag(2)), [
       ["Radius", "8 or from ...some"],
       ["Padding", "4 or from ...some"],
-      ["Note", "string or from ...some"]
+      ["Note", "maybe from ...some"]
     ]);
   });
 

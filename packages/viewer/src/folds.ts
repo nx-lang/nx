@@ -95,7 +95,7 @@ export function foldPlan(index: TreeIndex): FoldPlan {
       const attributes = (index.children[at] ?? []).filter((child) => ["attribute", "spread"].includes(nodes[child]!.role));
       const holds = attributes.filter((child) => isContent(child) && (index.children[child] ?? []).some((item) => BLOCKS.has(nodes[item]!.role)));
       // The one value the row reads by: its title, the text it holds, or its id.
-      const named = attributes.find((child) => nodes[child]!.name === visualizer?.title)
+      const named = attributes.find((child) => nodes[child]!.role === "attribute" && nodes[child]!.name === visualizer?.title)
         ?? attributes.find((child) => isContent(child) && !holds.includes(child))
         ?? attributes.find((child) => nodes[child]!.name === visualizer?.id && isString(child));
       const hidden = attributes.some((child) => child !== named && !holds.includes(child));

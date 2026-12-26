@@ -2808,9 +2808,9 @@
       ]
     },
     "attribute-assignment": {
-      "comment": "A `name = value` attribute. Split out of `#attributes` so a property-list condition arm can reuse it without also inheriting the `#keywords-core` fallback. Its end includes `}` so an attribute inside a property-list condition arm releases the arm's closing brace; a braced or quoted value consumes its own `}` in a child context before this end is tried.",
+      "comment": "A `name = value` attribute. Split out of `#attributes` so a property-list condition arm can reuse it without also inheriting the `#keywords-core` fallback. Its end includes `}` so an attribute inside a property-list condition arm releases the arm's closing brace; a braced or quoted value consumes its own `}` in a child context before this end is tried. It ends before a spread too.",
       "begin": "(?=[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_-]*)*\\s*=(?!>))",
-      "end": "(?=\n|[/>}])",
+      "end": "(?=\n|[/>}]|\\.\\.\\.)",
       "patterns": [
         {
           "include": "#keywords-control"

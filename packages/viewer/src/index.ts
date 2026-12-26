@@ -4831,16 +4831,17 @@ export class NxViewerElement extends ElementBase {
       // Beside the name, what applies when it is left out, or else what it takes.
       const fallback = defaultShown(document, property.default, editor, entry.format);
       const from = entry.from === undefined ? undefined : `from ${entry.from}`;
-      const beside = from !== undefined ? part("unset-value", from) : fallback.length > 0 ? part("unset-value", ...fallback) : choices !== "" ? part("unset-value", choices) : part("unset-value unset-type", property.type.replace(/\?$/, ""));
-      if (entry.maybeFrom !== undefined) {
-        beside.append(` or from ${entry.maybeFrom.join(" or ")}`);
+      const maybe = entry.maybeFrom?.join(" or ");
+      const beside = from !== undefined ? part("unset-value", from) : maybe !== undefined && fallback.length === 0 ? part("unset-value", `maybe from ${maybe}`) : fallback.length > 0 ? part("unset-value", ...fallback) : choices !== "" ? part("unset-value", choices) : part("unset-value unset-type", property.type.replace(/\?$/, ""));
+      if (maybe !== undefined && (from !== undefined || fallback.length > 0)) {
+        beside.append(` or from ${maybe}`);
       }
       row.append(part("unset-name", label), beside);
       const doc = docSummary(property.doc);
       if (doc !== undefined) {
         row.append(part("unset-doc", doc));
       }
-      if (choices !== "" && (fallback.length > 0 || from !== undefined)) {
+      if (choices !== "" && (fallback.length > 0 || from !== undefined || maybe !== undefined)) {
         row.append(part("unset-doc", choices));
       }
       if (from === undefined && isRequired(property)) {

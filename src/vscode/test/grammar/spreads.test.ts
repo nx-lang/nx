@@ -15,6 +15,7 @@ describe('NX property spreads', function () {
       'let b = <Box padding={theme.card} />',
       'let c = <Box ...env.look gap=2 />',
       'let d = <Box ...{cardLook(12)} gap=2 />',
+      'let e = <Box title="A" ...wide tone=quiet ...{wide} />',
       'type View = <function ... />: object'
     ]);
 
@@ -29,6 +30,9 @@ describe('NX property spreads', function () {
     expectScopes(scopesAt(result, 'let d', 'gap'), 'gap')
       .toInclude('entity.other.attribute-name.nx')
       .toNotInclude('meta.attribute.spread.nx');
+    expectScopes(scopesAt(result, 'let e', '...'), '...').toInclude('keyword.operator.spread.nx');
+    expectScopes(scopesAt(result, 'let e', 'wide'), 'wide').toInclude('entity.name.qualifier.nx');
+    expectScopes(scopesAt(result, 'let e', '...', 2), '...').toInclude('keyword.operator.spread.nx');
     expectScopes(scopesAt(result, 'type View', '...'), '...')
       .toInclude('punctuation.definition.parameters.ellipsis.nx')
       .toNotInclude('keyword.operator.spread.nx');
