@@ -2596,3 +2596,9 @@ rule for it. Proposed (review RF80 of `add-lean-live-tree`, which has the probes
 run takes the running handler's owner, and a dispatch to a handler whose owner is gone is reported as stale (or
 fails) rather than emitting an update record; then fix Rust's rebuild model (`tests/common/model.rs`) so session
 scripts can pin the cases. The owner chose to do this as its own change (2026-12-13).
+
+## Names In A Top-Level `provide` Aren't Checked
+
+`provide env.slot = <Field value={nosuch} />` passes analysis and fails only when the IR is written,
+with "Name 'nosuch' reaches no binding and no declaration". The scope check walks a module's items,
+and `provide` declarations are not items. Its types are checked.

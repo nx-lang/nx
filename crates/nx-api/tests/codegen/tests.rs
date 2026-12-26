@@ -2299,6 +2299,33 @@ let root() = { <SearchBox onSearchSubmitted=<DoSearch query={action.query} /> />
                 .contains("action-handler codegen is not supported")));
 }
 
+#[test]
+fn action_handler_bindings_in_a_top_level_provide_fail_before_emission() {
+    for provide in [
+        "provide env.slot = <Field onChanged=<Edited text={action.value} /> />",
+        "provide env with { slot=<Field onChanged=<Edited text={action.value} /> /> }",
+    ] {
+        let artifact = artifact_from_source(&format!(
+            r#"
+external component <Field emits {{ Changed {{ value:string }} }} />
+action Edited = {{ text:string }}
+environment slot: Element = <Field />
+{provide}
+let root() = {{ env.slot }}
+"#
+        ));
+        for options in [CodegenOptions::javascript(), CodegenOptions::typescript()] {
+            let error = emit_program(&artifact, &options).expect_err("codegen error");
+            assert!(
+                error.diagnostics.iter().any(|diagnostic| diagnostic
+                    .message()
+                    .contains("action-handler codegen is not supported")),
+                "{provide}: {error:?}"
+            );
+        }
+    }
+}
+
 /// Generated JavaScript and TypeScript for a program whose only difference is how its closed set
 /// of constants is declared. The bodies carry the emitted schema; the NX IR half of this guard
 /// lives with the IR tests.
