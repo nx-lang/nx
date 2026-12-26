@@ -9,14 +9,14 @@ There is also no way to set several properties from one value. A look that sever
 settings for a part inside a component, has to be written out property by property, although `T.Props`
 and `T.Props.Update` already are such values.
 
-The options, and why a spread was chosen over passing props on automatically, are in
-https://claude.ai/artifact/3FRKhzJ9zuYkxrQS2PQiH7.
+The options that were compared are in https://claude.ai/artifact/3FRKhzJ9zuYkxrQS2PQiH7.
 
 ## What Changes
 
-- **A spread in a property list,** `...X`, sets the properties that `X` names:
-  - `<Pressable ...UIElement label={label}>`, where `UIElement` is a base the component extends, sets
-    each prop that came from the base to the component's value of it;
+- **`props`,** inside a component or an element function, is its props as a value: a `Button.Props` in
+  `Button`.
+- **A spread in a property list,** `...X`, sets the properties that `X` holds:
+  - `<Pressable ...props label={label}>` passes on each prop that `Pressable` has a property for;
   - `<Box ...cardLook padding=24>`, where `cardLook` is a record, sets the property named by each field.
 - **Braces only where needed.** A name or a dotted path is written bare, `...theme.card`. Any other
   expression takes braces, `...{cardLookFor(size)}`.
@@ -24,27 +24,29 @@ https://claude.ai/artifact/3FRKhzJ9zuYkxrQS2PQiH7.
   never count, so it is an error.
 - **Update records set only what they hold.** `<Box padding=8 ...changes>` keeps `8` unless `changes`
   has a `padding`. An optional record sets nothing when it is empty.
-- **Nothing is dropped silently.** A field with no property of its name is an error, and a component
-  that never uses a prop it inherits gets a warning that suggests the spread.
-- **Fix:** a `T.Props.Update` or `T.State.Update` value compiles in a module that uses the props or
-  state record nowhere else. Today it fails with `nx-ir-reference`.
+- **Nothing is dropped silently.** `...props` skips the props that the element doesn't have, and a component
+  gets a warning for an inherited prop that it neither uses nor passes on. In a spread of any other record, a
+  field with no property of its name is an error.
+- **Fix:** a `T.Props.Update` value compiles in a module that uses `T.Props` nowhere else. Today it fails
+  with `nx-ir-reference`.
 - **Editors:** highlighting, completion after `...`, hover, and the Visual view.
 
-No change to the IR, the runtimes or generated code: after checking, a spread becomes the properties
-and conditional fragments that NX has today.
+No change to the IR format or the runtimes: after checking, a spread becomes the properties and conditional
+fragments that NX has today, in the same place in the list.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `property-spread`: the spread entry, what it can name, which binding wins, its diagnostics, and the
-  warning for unused inherited props.
+- `property-spread`: the spread entry, what `...props` and records set, which binding wins, its diagnostics,
+  and the warning for unused inherited props.
 
 ### Modified Capabilities
 
-- `property-list-fragments`: a spread is an entry of a property list, and the duplicate rules leave
-  room for it.
-- `component-props-type`: the update record of a props record can be used on its own.
+- `component-props-type`: the value `props`; the update record of a props record can be used on its own.
+- `property-list-fragments`, `content-properties`, `executable-code-generation`: a spread is an entry of a
+  property list, and the duplicate rules leave room for it.
+- `visualizer-declarations`: a visualizer's value can't hold a spread.
 - `source-tree`, `source-edits`, `viewer`: a spread is a node, and edits and unset properties take it
   into account.
 - `editor-language-service`, `editor-syntax-highlighting`: completion, hover and color.
@@ -54,5 +56,6 @@ and conditional fragments that NX has today.
 - `crates/nx-syntax`, `crates/nx-hir`, `crates/nx-types`, `crates/nx-codegen` (the fix),
   `crates/nx-language-service`, `packages/language-protocol`, `packages/viewer`, `src/vscode`.
 - Docs: the elements and functions reference, the style guide, `nx-grammar.md`, `nx-grammar-spec.md`.
-- Existing sources keep their meaning. Some components get the new warning.
-- PortableUI's components can then replace their hand-written lists with `...UIElement`.
+- Existing sources keep their meaning, except that a component's prop, state field or loop variable can't be
+  named `props`. The repository has none. Some components get the new warning.
+- PortableUI's components can then replace their hand-written lists with `...props`.

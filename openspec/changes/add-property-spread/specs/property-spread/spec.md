@@ -2,14 +2,15 @@
 
 ### Requirement: A spread is an entry of a property list
 A property list SHALL accept a spread, `...` followed by an operand, wherever it accepts a property,
-inside conditional fragments included. The operand SHALL be a name or a dotted path, written bare, or any
-expression in braces. Any other bare operand SHALL be a syntax error whose message shows the operand in
-braces. A spread SHALL be accepted on an element of any kind that takes properties: a component, an
-element function, a record, an update record, a union case and an element with no declaration.
+inside conditional fragments included. The operand SHALL be a name or a dotted path, one that starts with
+`env` or `props` included, written bare, or any expression in braces. Any other bare operand SHALL be a
+syntax error whose message shows the operand in braces. A spread SHALL be accepted on an element of any kind
+that takes properties: a component, an element function, a record, an update record, a union case and an
+element with no declaration.
 
 #### Scenario: A bare name and a path
-- **WHEN** a file contains `<Box ...cardLook padding=24 />` and `<Box ...theme.card />`
-- **THEN** both SHALL parse, the first with a spread of `cardLook` followed by the property `padding`
+- **WHEN** a file contains `<Box ...cardLook padding=24 />`, `<Box ...theme.card />` and `<Box ...env.cardLook />`
+- **THEN** each SHALL parse, the first with a spread of `cardLook` followed by the property `padding`
 
 #### Scenario: A longer expression
 - **WHEN** a file contains `<Box ...{lookFor(size)} />`
@@ -24,39 +25,49 @@ element function, a record, an update record, a union case and an element with n
 - **WHEN** a file contains `type View = <function ... />: object`
 - **THEN** it SHALL still parse as a function type with unspecified parameters
 
-### Requirement: A spread of a base passes on the props that came from it
-A spread SHALL accept, as a bare operand, the name of an abstract component that the enclosing component
-extends, directly or through other bases. For each prop of that base, its own inherited ones included, it
-SHALL set the property of that name to the component's value of the prop. A qualified name, as in `...UI.UIElement`,
-SHALL work where `extends` accepts it. The spread SHALL be reported when the name is that of a component
-that the enclosing component does not extend, or when it stands outside a component. When a value in scope
-has the same name as the base, the spread SHALL be reported as ambiguous. Emitted actions and type
-parameters SHALL NOT be passed on.
+### Requirement: `...props` passes on the props that the element has
+The spread `...props`, in a component or an element function, SHALL set each property of the element that has
+the name of one of the enclosing declaration's props, inherited ones included, to the value of that prop.
+Props that the element has no property for SHALL NOT be passed and SHALL NOT be reported at the spread. A
+prop SHALL be passed even where a loop variable hides its name. A prop with the name
+of one of the element's handlers, emitted actions and type parameters SHALL NOT be passed. A spread that
+passes nothing because no name matches SHALL be reported. On an element with no declaration, every prop
+SHALL be passed. This applies only to the bare operand `props`: `...{props with { … }}` is a spread of a
+record.
 
-#### Scenario: Passing on a base
-- **WHEN** a file contains `abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />`, `external component <Box extends UIElement content child?: UIElement />`, `component <Tag extends UIElement label: string /> = { <Box ...UIElement><p>{label}</p></Box> }` and `<Tag label="New" grow=2 />`
-- **THEN** the `Box` that the tag draws SHALL have `grow=2` and `opacity=1`
+#### Scenario: Passing on inherited props
+- **WHEN** a file contains `abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />`, `external component <Text extends UIElement text: string />`, `external component <Box extends UIElement content child?: UIElement />`, `component <Tag extends UIElement label: string /> = { <Box ...props><Text text={label} /></Box> }` and `<Tag label="New" grow=2 />`
+- **THEN** the `Box` that the tag draws SHALL have `grow=2` and `opacity=1`, and no `label`
 - **AND** the result SHALL equal that of `<Box opacity={opacity} grow={grow}>`
 
-#### Scenario: Part of a chain
-- **WHEN** `Field extends LayoutElement`, `LayoutElement extends UIElement`, and `Field`'s body holds `<TextLine ...UIElement />`, whose element extends `UIElement` only
-- **THEN** the spread SHALL set `UIElement`'s props and none that `LayoutElement` adds
+#### Scenario: Own props with the same name
+- **WHEN** `component <Button extends UIElement label: string enabled: boolean = true />` holds `<Pressable ...props />`, and `Pressable` extends `UIElement` and declares `enabled: boolean = true`
+- **THEN** the pressable's `enabled` SHALL be the button's
 
-#### Scenario: Not a base
-- **WHEN** a component that does not extend `Container` holds `<Box ...Container />`
-- **THEN** checking SHALL report that the component does not extend `Container`
+#### Scenario: Changing what is passed
+- **WHEN** `Field` and `Button` both declare `label: string`, and `Field`'s body holds `<Button ...props label="Clear" />`
+- **THEN** the button's `label` SHALL be `Clear`
 
-#### Scenario: A value of the same name
-- **WHEN** a component extends `Look`, declares a prop named `Look`, and holds `<Box ...Look />`
-- **THEN** checking SHALL report that `Look` is both a base and a value
+#### Scenario: A prop of another type
+- **WHEN** `Card` declares `size: CardSize`, a union, and its body holds `<Text ...props text="Hi" />`, where `Text` declares `size: float64 = 14`
+- **THEN** checking SHALL report at the spread that `size` expects a `float64`
+- **AND** `<Text ...props text="Hi" size=20 />` SHALL be accepted
+
+#### Scenario: A loop variable with a prop's name
+- **WHEN** a component that inherits `opacity` holds `for opacity in levels { <Box ...props /> }`
+- **THEN** each box SHALL have the component's `opacity`, not the loop's
+
+#### Scenario: Nothing to pass
+- **WHEN** no prop of the component is a property of `Divider`, and its body holds `<Divider ...props />`
+- **THEN** checking SHALL report that `...props` passes nothing to `Divider`
 
 ### Requirement: A spread of a record sets the property of each field
-An operand whose type is a record, a derived props or state record included, SHALL set the property named
-by each field of that type to the field's value, an empty optional field included. A field SHALL be checked
-as the property written with its value would be. A field that the element's declaration has no property for
-SHALL be reported, in one diagnostic that names every such field. The operand SHALL be evaluated at most
-once, and only on the paths where the spread applies. An operand of any other type SHALL be reported with
-its type.
+An operand other than the bare `props` whose type is a record, a derived props or state record included, SHALL
+set the property named by each field of that type to the field's value, an empty optional field included. A
+field SHALL be checked, and its value converted, as a property written with a value of its type would be. A
+field that a later entry always sets SHALL NOT be checked against the property's type. A field that the
+element's declaration has no property for, or that has the name of one of its handlers, SHALL be reported, in
+one diagnostic that names every such field. An operand of any other type SHALL be reported with its type.
 
 #### Scenario: Data to an element
 - **WHEN** a file contains `type Person = { name: string age: int }`, `component <PersonRow name: string age: int selected: boolean = false /> = { <p>{name}</p> }` and `for person in people { <PersonRow ...person /> }`
@@ -74,16 +85,22 @@ its type.
 - **WHEN** `Person.age` is a `string` and `PersonRow.age` an `int`
 - **THEN** checking SHALL report the mismatch at the spread, naming `age`
 
+#### Scenario: A field that is converted
+- **WHEN** `look` is a record with `padding: int` 3, `opacity: int` 1 and `level: int` 0, and `<Box ...look />` is written where `Box` declares `padding: Length`, whose implicit case is `px { value: float64 }`, `opacity: float64` and `level: int where >= 1`
+- **THEN** `padding` SHALL be `<Length.px value=3.0 />` and `opacity` 1.0, as when each is written as a property
+- **AND** `level` SHALL fail its constraint, as when it is written as a property
+
 #### Scenario: Not a record
 - **WHEN** a file contains `<Box ...title />` where `title` is a `string`
 - **THEN** checking SHALL report that a spread needs a record and that `title` is a `string`
 
 ### Requirement: A spread of an update record sets only the fields it holds
 An operand whose type is an update record SHALL set the property of each field present in the value and
-leave the others as they are without it: to an earlier entry, or to the element's default. A present empty
-field SHALL clear the property, over an earlier entry too. An operand of an optional type, `T?`, SHALL set
-nothing when it is empty. An update record or optional operand SHALL NOT count as supplying a required
-property.
+leave the others as they are without it: to an earlier entry, or to the element's default. A field that the
+update record can clear SHALL be checked as a value that may be empty, and when it is present and empty it
+SHALL set the property to empty, over an earlier entry too, or be present and empty in a target that is an
+update record. An operand of an optional type, `T?`, SHALL set nothing when it is empty. An update record or
+optional operand SHALL NOT count as supplying a required property.
 
 #### Scenario: A shared look
 - **WHEN** a file contains `let cardLook = <Box.Props.Update padding=16 cornerRadius=8 />` and `<Box ...cardLook cornerRadius=0 />`
@@ -96,6 +113,14 @@ property.
 #### Scenario: Clearing an optional property
 - **WHEN** `Box` declares `note?: string` and a file contains `<Box note="a" ...changes />`
 - **THEN** `note` SHALL be empty when `changes` is `<Box.Props.Update note={} />`, and `"a"` when `changes` holds no `note`
+
+#### Scenario: Into another update record
+- **WHEN** `User` declares `email?: string` and a file contains `<User.Update ...changes name="Ann" />` with `changes` being `<User.Update email={} />`
+- **THEN** the result SHALL hold `name` and an empty `email`, as `merge` gives
+
+#### Scenario: A property that can't be empty
+- **WHEN** `A.Update` can clear `note`, `B` declares `note: string = "d"`, and a file contains `<B ...changes />` with `changes: A.Update`
+- **THEN** checking SHALL report that `note` may be empty
 
 #### Scenario: An optional operand
 - **WHEN** a component declares `look?: Box.Props.Update`, holds `<Box padding=8 ...look />`, and is used without `look`
@@ -111,53 +136,71 @@ Where a spread and another entry can set one property on the same path, the late
 other is a property, a fragment's property or another spread. Two written properties SHALL still be
 rejected as duplicates. A written property followed on every path that reaches it by spreads that always
 set it SHALL be rejected, with a message that names the spread and suggests writing the property after
-it. An element's body SHALL count as the last entry for its content property.
+it. An element's body SHALL win over a spread that sets its content property.
 
 #### Scenario: A property after a spread
-- **WHEN** a component's body holds `<Pressable ...UIElement opacity={opacity * 0.5} />` and the caller writes `opacity=0.8`
+- **WHEN** a component's body holds `<Pressable ...props opacity={opacity * 0.5} />` and the caller writes `opacity=0.8`
 - **THEN** the pressable's `opacity` SHALL be 0.4
 
 #### Scenario: A property that can never count
-- **WHEN** a component's body holds `<Pressable opacity=0.5 ...UIElement />`
-- **THEN** checking SHALL reject `opacity=0.5`, saying that `...UIElement` always sets it
+- **WHEN** a component that inherits `opacity` holds `<Pressable opacity=0.5 ...props />`
+- **THEN** checking SHALL reject `opacity=0.5`, saying that `...props` always sets it
 
 #### Scenario: A later fragment
 - **WHEN** a file contains `<Box ...look if wide { padding=24 } />` and `look` always sets `padding`
 - **THEN** `padding` SHALL be 24 when `wide` is true and `look`'s otherwise
 
+#### Scenario: A spread in a fragment after a property
+- **WHEN** a file contains `<Box padding=8 if wide { ...look } />` and `look` always sets `padding`
+- **THEN** checking SHALL accept it, and `padding` SHALL be `look`'s when `wide` is true and 8 otherwise
+
 #### Scenario: Two spreads
 - **WHEN** a file contains `<Box ...base ...changes />`, a props record and an update record
 - **THEN** each property SHALL be that of `changes` where it holds one, and that of `base` otherwise
 
-#### Scenario: Body content
-- **WHEN** a file contains `<Card ...saved>New</Card>` and `saved: Card.Props` has a content field
-- **THEN** the card's content SHALL be `New`
+### Requirement: A spread's operand is evaluated once
+An operand in braces, or a path that starts with `env`, SHALL be evaluated once for each time the element is
+made, before the element's properties, and only when the spread applies. It SHALL see the `env.` attributes
+of its element, as a property's value does.
+
+#### Scenario: On its path only
+- **WHEN** a file contains `<Box if raised { ...{lookFor(10 / n)} } />`, `raised` is false and `n` is 0
+- **THEN** the box SHALL be made with no error
+
+#### Scenario: Beside an environment override
+- **WHEN** a file contains `<Box env.size=5 ...{lookFor(env.size)} />`
+- **THEN** `lookFor` SHALL be called with 5
 
 ### Requirement: An inherited prop that a component never uses is a warning
 A component with a body that inherits props SHALL get the warning `unused-inherited-prop` when some of them
-are read nowhere in its declaration, by name or through a spread. There SHALL be one warning for a
-component, at its `extends` clause, that names those props and suggests a spread of the closest base that has
-all of them. An abstract component, an external component and a component's own props SHALL NOT be warned
-about.
+go nowhere. A prop is used when its value is read in the component's declaration, by name or through `props`,
+or when a `...props` passes it to an element where no later entry always sets it; a name that a loop variable
+hides is not a read. There SHALL be one warning for a component, at its `extends` clause, that names those
+props and suggests `...props`. An abstract component, an external component and a component's own props SHALL
+NOT be warned about.
 
 #### Scenario: Props that go nowhere
 - **WHEN** a component extends `UIElement`, whose props are `opacity`, `grow` and `key`, and its body reads only `grow`
-- **THEN** checking SHALL succeed with one warning that names `opacity` and `key` and suggests `...UIElement`
+- **THEN** checking SHALL succeed with one warning that names `opacity` and `key` and suggests `...props`
 
 #### Scenario: Passed on
-- **WHEN** the body holds `...UIElement` on any element
+- **WHEN** the body holds `...props` on an element that extends `UIElement`
 - **THEN** there SHALL be no such warning
 
+#### Scenario: Skipped by the spread
+- **WHEN** a component extends `LayoutElement`, which adds `columnSpan` to `UIElement`, and its body's only use of its inherited props is `...props` on an element that extends `UIElement` only
+- **THEN** the warning SHALL name `columnSpan`
+
 ### Requirement: A spread means the same in every engine
-A program written with spreads SHALL give the same results, in both IR runtimes, in a session and in
-generated code, as the program with each spread written out as properties and conditional fragments. It SHALL
-need no IR feature that the written-out program does not need. In a session, a change to one field of a
-spread record SHALL update the property it sets.
+A program with spreads SHALL give the same results in both IR runtimes, in a session and in generated code.
+It SHALL need no IR feature that a program with conditional fragments does not need. In a session, a change
+to one field of a spread record SHALL update only the property it sets, and SHALL NOT make again an element
+or a component that another entry of the list holds.
 
 #### Scenario: The same image
-- **WHEN** a component's `...UIElement` is replaced with `opacity={opacity} grow={grow}`, in the base's order
+- **WHEN** a component's `...props` is replaced with `opacity={opacity} grow={grow}`, the two props that the element has, in the order the component's props are declared
 - **THEN** the two programs SHALL have the same IR apart from source positions
 
 #### Scenario: A change in a session
-- **WHEN** a session shows `<Tag ...UIElement />` in a component whose caller changes `grow` from 1 to 2
+- **WHEN** a session shows `<Tag ...props />` in a component whose caller changes `grow` from 1 to 2
 - **THEN** the batch SHALL set `grow` on the element that the tag draws, and nothing else on it

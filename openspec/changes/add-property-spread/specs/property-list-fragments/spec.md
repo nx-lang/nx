@@ -43,8 +43,8 @@ apply instead. The same property MAY appear in mutually exclusive branches.
 ### Requirement: Property-list fragments evaluate to active invocation properties
 Runtime evaluation SHALL evaluate property-list fragments into the ordered active property bindings
 for the selected execution path before invoking the target component, function, record, or union
-case constructor. Runtime evaluation MUST NOT apply last-wins duplicate behavior: which binding a spread
-gives way to SHALL be settled when the program is compiled.
+case constructor. Two written bindings for one property SHALL never reach runtime evaluation. Where a
+spread takes part, evaluation SHALL apply the bindings in their written order, so that the later one wins.
 
 #### Scenario: Simple conditional selects then properties
 - **WHEN** a component call contains `<Button if enabled { label="Save" } else { label="Disabled" } />`
