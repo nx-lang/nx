@@ -5,6 +5,8 @@ mod color_transport_tests;
 mod graphics_tests;
 #[path = "codegen/implicit_case_tests.rs"]
 mod implicit_case_tests;
+#[path = "codegen/inferred_types_tests.rs"]
+mod inferred_types_tests;
 #[path = "codegen/ir_corpus_tests.rs"]
 mod ir_corpus_tests;
 #[path = "codegen/ir_image_tests.rs"]

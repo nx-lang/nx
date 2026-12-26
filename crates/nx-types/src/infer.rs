@@ -725,6 +725,7 @@ impl<'a> InferenceContext<'a> {
             else {
                 return name.clone();
             };
+            let name = &Name::new(crate::ty::public_type_name(name));
             match self.foreign_nominal_type(name, &item, origin.clone()) {
                 Some(Type::Union(union)) => union.name.clone(),
                 Some(Type::Named(named)) => named.name.clone(),

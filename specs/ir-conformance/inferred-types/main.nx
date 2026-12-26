@@ -1,0 +1,18 @@
+// Reads above, below and across files that import each other. No declaration here has a type
+// where one can be inferred, except the recursive function.
+import "./theme.nx" as theme
+
+type Sized = { x: float64  n: int = { count() } }
+
+export let scale = 5
+let mode = { if count() is { 2 => "two" else => "other" } }
+let count() = { 2 }
+let ratio = <Sized x={theme.channels / 2} />
+let pick = {count}
+let ladder(n: int): int* = { if n > 0 { n ladder(n - 1) } else {} }
+
+export let root() = { mode + ": " + theme.labelled() }
+export let palettes() = { theme.palette  <theme.Swatch/>  <theme.Swatch amount={ratio.x} /> }
+export let sizes() = { ratio.x  ratio.n  <pick/> }
+export let steps() = { for step in ladder(count() + 1) { step * scale / 2 } }
+export let same() = { theme.palette == theme.palette with { red=7 } }

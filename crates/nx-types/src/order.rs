@@ -122,6 +122,10 @@ fn untyped_item(module: &PreparedModule, definition: LocalDefinitionId) -> &Item
         .expect("an untyped declaration is an item of its module")
 }
 
+/// How many declarations to look through for whether a tag calls a function, so that a long chain
+/// of them stays within the thread's stack. Past it, the tag is taken to call one.
+const MAX_JUDGED: usize = 64;
+
 struct Graph<'a> {
     modules: &'a [OrderedModule<'a>],
     module_indices: FxHashMap<&'a str, usize>,
@@ -227,6 +231,9 @@ impl<'a> Graph<'a> {
     /// source can't produce one. `visiting` holds the nodes being judged, which a source that
     /// goes in a circle reaches again and says nothing by.
     fn may_be_function(&self, node: usize, visiting: &mut FxHashSet<usize>) -> bool {
+        if visiting.len() > MAX_JUDGED {
+            return true;
+        }
         if !visiting.insert(node) {
             return false;
         }
@@ -406,5 +413,219 @@ pub(crate) fn is_untyped(item: &Item) -> bool {
         Item::Value(value) => value.ty.is_none(),
         Item::Function(function) => function.return_type.is_none(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nx_hir::{Name, SourceId};
+
+    /// The groups of `files`, each file seeing the declarations of the others by name, and by
+    /// name behind the file's own name as an alias: `red` of `ui.nx` is `red` and `ui.red`.
+    /// A cycle is written `a -> b -> a`, and other members of its group follow in brackets.
+    fn order(files: &[(&str, &str)]) -> Vec<String> {
+        let mut modules = files
+            .iter()
+            .map(|(identity, source)| {
+                let parsed = nx_syntax::parse_str(source, identity);
+                assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+                let tree = parsed.tree.expect("a tree");
+                let lowered = nx_hir::lower(tree.root(), SourceId::new(0));
+                PreparedModule::standalone(*identity, lowered)
+            })
+            .collect::<Vec<_>>();
+        let mut bindings = Vec::new();
+        for (module, peer) in (0..files.len()).flat_map(|a| (0..files.len()).map(move |b| (a, b))) {
+            if module == peer {
+                continue;
+            }
+            let identity = modules[peer].module_identity().to_string();
+            let alias = identity.trim_end_matches(".nx");
+            for (index, item) in modules[peer].raw_module().items().iter().enumerate() {
+                let kind = nx_hir::prepared_item_kind(item);
+                for namespace in kind.namespaces() {
+                    for visible in [item.name().to_string(), format!("{alias}.{}", item.name())] {
+                        bindings.push((
+                            module,
+                            PreparedBinding {
+                                visible_name: Name::new(&visible),
+                                namespace: *namespace,
+                                kind,
+                                origin: nx_hir::PreparedBindingOrigin::Peer {
+                                    module_identity: identity.clone(),
+                                },
+                                target: PreparedBindingTarget::Peer {
+                                    module_identity: identity.clone(),
+                                    definition_id: nx_hir::local_definition_id(index),
+                                },
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        let raw = modules
+            .iter()
+            .map(|module| {
+                (
+                    module.module_identity().to_string(),
+                    std::sync::Arc::new(module.raw_module().clone()),
+                )
+            })
+            .collect::<Vec<_>>();
+        for module in &mut modules {
+            for (identity, peer) in &raw {
+                module.add_peer_module(identity.clone(), peer.clone());
+            }
+        }
+        for (module, binding) in bindings {
+            modules[module].insert_binding(binding);
+        }
+        let uses = modules
+            .iter()
+            .map(|module| {
+                let (scopes, _) = nx_hir::build_scopes(module);
+                nx_hir::check_names(module, &scopes).uses
+            })
+            .collect::<Vec<_>>();
+        let ordered = modules
+            .iter()
+            .zip(&uses)
+            .map(|(module, uses)| OrderedModule { module, uses })
+            .collect::<Vec<_>>();
+        let name = |untyped: &Untyped| {
+            untyped_item(&modules[untyped.module], untyped.definition)
+                .name()
+                .to_string()
+        };
+        untyped_declarations(&ordered)
+            .iter()
+            .map(|group| {
+                if group.cycle.is_empty() {
+                    assert_eq!(group.members.len(), 1);
+                    return name(&group.members[0]);
+                }
+                let cycle = group.cycle.iter().map(name).collect::<Vec<_>>();
+                let others = group
+                    .members
+                    .iter()
+                    .filter(|member| !group.cycle.contains(member))
+                    .map(|member| format!(" [{}]", name(member)))
+                    .collect::<String>();
+                format!("{} -> {}{others}", cycle.join(" -> "), cycle[0])
+            })
+            .collect()
+    }
+
+    fn order_of(source: &str) -> Vec<String> {
+        order(&[("main.nx", source)])
+    }
+
+    #[test]
+    fn what_a_declaration_reads_comes_first() {
+        assert_eq!(
+            order_of("let a = {b + c}\nlet b = {d()}\nlet c = 1\nlet d() = { 2 }\n"),
+            ["d", "b", "c", "a"]
+        );
+        // A written type ends it: `b` reads `a`, whose type is known.
+        assert_eq!(order_of("let a: int = {b}\nlet b = {a}\n"), ["b"]);
+    }
+
+    #[test]
+    fn a_shadowed_name_reads_nothing() {
+        assert_eq!(
+            order_of(
+                "let f(f: int, xs: int*) = { for g in xs { f + g } }\nlet g() = { f(1, 2) }\n"
+            ),
+            ["f", "g"]
+        );
+        // The default is evaluated outside the function's own name, in its parameters.
+        assert_eq!(
+            order_of("let f(a: int, b: int = {a}) = { b }\nlet a = { f(1) }\n"),
+            ["f", "a"]
+        );
+    }
+
+    #[test]
+    fn a_default_reads() {
+        assert_eq!(
+            order_of("let f(a: int = {b}) = { a }\nlet b = { f() }\n"),
+            ["f -> b -> f"]
+        );
+    }
+
+    #[test]
+    fn a_bare_name_that_is_a_case_reads_nothing() {
+        assert_eq!(
+            order_of("let mode: Mode = dark\ntype Mode = light | dark\n"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_tag_reads_the_function_it_calls() {
+        assert_eq!(
+            order_of("let page = <Title/>\nlet <Title/> = <b/>\n"),
+            ["Title", "page"]
+        );
+        assert_eq!(order_of("let <Tree/> = <b><Tree/></b>\n"), ["Tree -> Tree"]);
+        // A tag calls a value only where that may be a function.
+        assert_eq!(
+            order_of("let show = <pick/>\nlet pick = {count}\nlet count() = { 2 }\n"),
+            ["count", "pick", "show"]
+        );
+        assert_eq!(order_of("let div = <div/>\n"), ["div"]);
+        assert_eq!(order_of("let a = <b/>\nlet b = <a/>\n"), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_component_is_not_read() {
+        assert_eq!(
+            order_of("let dot = <Dot/>\ncomponent <Dot/> = { <b>{size}</b> }\nlet size = {dot}\n"),
+            ["dot", "size"]
+        );
+    }
+
+    #[test]
+    fn a_cycle_starts_at_its_first_declaration_and_is_the_shortest() {
+        assert_eq!(
+            order_of("let z = {a}\nlet a = {b + c}\nlet b = {c}\nlet c = {a}\n"),
+            ["a -> c -> a [b]", "z"]
+        );
+        assert_eq!(order_of("let f(n: int) = { f(n - 1) }\n"), ["f -> f"]);
+    }
+
+    #[test]
+    fn files_that_import_each_other_are_ordered_together() {
+        let a = ("a.nx", "let x = {y}\nlet w = 1\n");
+        let b = ("b.nx", "let y = {a.w + z}\nlet z = 3\n");
+        let expected = ["w", "z", "y", "x"];
+        assert_eq!(order(&[a, b]), expected);
+        assert_eq!(order(&[b, a]), expected, "whatever order the files are in");
+
+        let a = ("a.nx", "let x = {b.y}\n");
+        let b = ("b.nx", "let y = {a.x}\n");
+        assert_eq!(
+            order(&[b, a]),
+            ["x -> y -> x"],
+            "the first file's is the first"
+        );
+    }
+
+    #[test]
+    fn a_long_chain_stays_within_the_stack() {
+        let chain = |tag: bool| {
+            (0..4_000)
+                .map(|n| match tag {
+                    true => format!("let v{n} = <v{}/>\n", n + 1),
+                    false => format!("let v{n} = {{v{}}}\n", n + 1),
+                })
+                .collect::<String>()
+                + "let v4000 = 1\n"
+        };
+        for tag in [false, true] {
+            assert_eq!(order_of(&chain(tag)).len(), 4_001);
+        }
     }
 }

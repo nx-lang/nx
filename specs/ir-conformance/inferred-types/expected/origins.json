@@ -1,0 +1,15 @@
+{
+  "main.nx::palettes": [
+    {"path": "/0", "module": "theme.nx", "start": 246, "end": 278},
+    {"path": "/0/shade", "module": "theme.nx", "start": 314, "end": 318},
+    {"path": "/1", "module": "theme.nx", "start": 481, "end": 522},
+    {"path": "/1/shade", "module": "theme.nx", "start": 512, "end": 518},
+    {"path": "/2", "module": "theme.nx", "start": 481, "end": 522},
+    {"path": "/2/shade", "module": "theme.nx", "start": 512, "end": 518}
+  ],
+  "main.nx::root": [],
+  "main.nx::same": [],
+  "main.nx::sizes": [],
+  "main.nx::steps": [],
+  "theme.nx::labelled": []
+}

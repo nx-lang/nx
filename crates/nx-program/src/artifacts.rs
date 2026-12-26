@@ -3712,7 +3712,19 @@ fn apply_build_context_imports(
         }
 
         let normalized_key = normalized_root.to_string_lossy().to_string();
-        if let Some(first_import_span) = seen_import_roots.insert(normalized_key, import.span) {
+        // An import a hex literal synthesized carries an empty span. It repeats nothing the author
+        // wrote, before or after it, and brings in its own hidden alias.
+        let is_synthesized = |span: TextSpan| span.start() == span.end();
+        let first_import_span = seen_import_roots
+            .get(&normalized_key)
+            .copied()
+            .filter(|_| !is_synthesized(import.span));
+        if !is_synthesized(import.span) {
+            seen_import_roots
+                .entry(normalized_key)
+                .or_insert(import.span);
+        }
+        if let Some(first_import_span) = first_import_span {
             let first_import_location = line_col_for_span(source, first_import_span)
                 .map(|(line, column)| {
                     format!("; first imported at line {}, column {}", line, column)
