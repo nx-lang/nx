@@ -2164,6 +2164,9 @@
           "name": "meta.text.child-element.self-closing.nx",
           "patterns": [
             {
+              "include": "#attribute-spread"
+            },
+            {
               "name": "entity.other.attribute-name.nx",
               "match": "[A-Za-z_][A-Za-z0-9_-]*(?=\\s*=)"
             },
@@ -2214,6 +2217,9 @@
                 }
               },
               "patterns": [
+                {
+                  "include": "#attribute-spread"
+                },
                 {
                   "name": "entity.other.attribute-name.nx",
                   "match": "[A-Za-z_][A-Za-z0-9_-]*(?=\\s*=)"
@@ -2773,9 +2779,33 @@
       ]
     },
     "attribute-spread": {
-      "comment": "A spread attribute: `...rest`.",
-      "name": "meta.attribute.nx",
-      "match": "\\.\\.\\.[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_-]*)*"
+      "comment": "A spread, `...rest`, `...theme.card` or `...{look(1)}`. The operand is an expression, so a bare one is scoped as it is in braces.",
+      "patterns": [
+        {
+          "name": "meta.attribute.spread.nx",
+          "begin": "(\\.\\.\\.)\\s*(?=\\{)",
+          "beginCaptures": {
+            "1": { "name": "keyword.operator.spread.nx" }
+          },
+          "end": "(?<=\\})|(?=^(?:\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b|\\s*(?:private|export|abstract|external)\\s+(?:(?:abstract|external)\\s+)*let\\b|let\\b)(?!\\s*[:=]))",
+          "patterns": [
+            { "include": "#values-braced-expression" }
+          ]
+        },
+        {
+          "name": "meta.attribute.spread.nx",
+          "match": "(\\.\\.\\.)([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_-]*)*)",
+          "captures": {
+            "1": { "name": "keyword.operator.spread.nx" },
+            "2": {
+              "patterns": [
+                { "include": "#env-namespace" },
+                { "include": "#qualifiers" }
+              ]
+            }
+          }
+        }
+      ]
     },
     "attribute-assignment": {
       "comment": "A `name = value` attribute. Split out of `#attributes` so a property-list condition arm can reuse it without also inheriting the `#keywords-core` fallback. Its end includes `}` so an attribute inside a property-list condition arm releases the arm's closing brace; a braced or quoted value consumes its own `}` in a child context before this end is tried.",

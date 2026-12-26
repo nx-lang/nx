@@ -248,3 +248,19 @@ fn highlights_capture_units() {
     }
     assert_eq!(count("operator", "%"), 1, "{captures:?}");
 }
+
+/// Spec: "Spreads are highlighted".
+#[test]
+fn highlights_capture_a_spread_apart_from_a_function_types_dots() {
+    let captures = highlight_captures(
+        "let box = <Box ...theme.card padding=24 />\ntype View = <function ... />: object",
+    );
+    let dots = (captures.iter())
+        .filter(|(_, text)| text == "...")
+        .map(|(name, _)| name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(dots, ["operator", "punctuation.special"], "{captures:?}");
+    let has = |name: &str, text: &str| captures.iter().any(|(n, t)| n == name && t == text);
+    assert!(has("variable", "theme"), "{captures:?}");
+    assert!(has("property", "padding"), "{captures:?}");
+}

@@ -203,6 +203,9 @@
   (property_definition
     name: (markup_identifier) @property))
 
+;; Spreads: `...look`. The operand is an expression, so a bare one reads as it does in braces.
+(property_spread "..." @operator)
+
 ;; Keys: `key` is a keyword only where it starts a record's key clause and after a loop's
 ;; iterable; a field, member or binding named `key` is a name.
 (key_clause "key" @keyword)
