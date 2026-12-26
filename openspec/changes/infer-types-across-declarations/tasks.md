@@ -2,10 +2,10 @@
 
 - [x] 1.1 Merge `main` with PR 123 in it, and check the `value-suggestions` delta against its final text.
 
-## 2. Order and circles
+## 2. Order and cycles
 
 - [ ] 2.1 List what each unannotated top-level value and function reads, after scoping; group and order them across files. Unit tests for shadowed names, bare names, element calls, parameter defaults and files that import each other.
-- [ ] 2.2 Report `inferred-type-cycle` once for each group, with its circle, and the two messages (a function on the circle, values only).
+- [ ] 2.2 Report `inferred-type-cycle` once for each group, with its cycle, and the two messages (a function on the cycle, values only).
 
 ## 3. Checker
 
@@ -36,8 +36,8 @@
 
 ## 7. Documentation
 
-- [ ] 7.1 Types page: replace the three notes that ask for annotations on exports with a short section on inference and circles. Functions page: result types and recursion. Design tokens tutorial: remove the sentence on declaring a color's type.
-- [ ] 7.2 `specs/future.md`: remove "Types of declarations further down" and the note on inherited property types that PR 123 added; add recursive result types from the other branches, and an error for a circle of annotated values.
+- [ ] 7.1 Types page: replace the three notes that ask for annotations on exports with a short section on inference and cycles. Functions page: result types and recursion. Design tokens tutorial: remove the sentence on declaring a color's type.
+- [ ] 7.2 `specs/future.md`: remove "Types of declarations further down" and the note on inherited property types that PR 123 added; add recursive result types from the other branches, and an error for a cycle of annotated values.
 
 ## 8. Review
 

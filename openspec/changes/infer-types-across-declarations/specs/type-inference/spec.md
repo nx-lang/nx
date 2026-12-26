@@ -59,15 +59,15 @@ required today.
 - **WHEN** a file has `let gap = 12px`, or `let mode = dark`
 - **THEN** each SHALL still be an error that asks for a type
 
-### Requirement: A circle needs a written type
+### Requirement: A cycle needs a written type
 The system SHALL report `inferred-type-cycle` where a declaration without a type reads itself, directly
 or through other declarations without a type. Any use by name in a declaration's own source SHALL count as
 reading, parameter defaults included, except of a name that a parameter or local binding shadows. Reading a
-declaration with a written type SHALL NOT continue the circle, and neither SHALL using a component, a
+declaration with a written type SHALL NOT continue the cycle, and neither SHALL using a component, a
 record or an environment value.
 
 Declarations that all reach each other SHALL be reported once, at the first of them in file and source
-order, naming the declarations of one circle through it. When a function is on that circle the message SHALL
+order, naming the declarations of one cycle through it. When a function is on that cycle the message SHALL
 suggest a type annotation; when only values are, it SHALL say that the value reads itself.
 
 #### Scenario: A recursive function
@@ -85,10 +85,10 @@ suggest a type annotation; when only values are, it SHALL say that the value rea
 - **THEN** there SHALL be one error, saying that `a` reads itself through `b`
 
 #### Scenario: Across files
-- **WHEN** the two values of a circle are in two files that import each other
+- **WHEN** the two values of a cycle are in two files that import each other
 - **THEN** there SHALL be one error, in one of the files, that names both
 
-#### Scenario: Not a circle
+#### Scenario: Not a cycle
 - **WHEN** a file has `let dot = <Dot/>` and `component <Dot/> = { <b>{size}</b> }`, whose body reads `size`, and `let size = { width(dot) }` with `let width(d: Dot): int = { 1 }`
 - **THEN** no `inferred-type-cycle` SHALL be reported
 
@@ -101,9 +101,9 @@ another file or through further declarations. A diagnostic SHALL NOT show a plac
 - **WHEN** `a.nx` has `export let x = {nope}`, with no `nope`, and another file writes `width={x}` at a union with an implicit case and `{x > 1s}`
 - **THEN** the only error SHALL be the undefined name in `a.nx`
 
-#### Scenario: What reads a circle
+#### Scenario: What reads a cycle
 - **WHEN** a file has `let a = {b}`, `let b = {a}` and `let c: int = {a}`
-- **THEN** the only error SHALL be the circle
+- **THEN** the only error SHALL be the cycle
 
 ### Requirement: A type from a library is the type the library means
 The type of a library's declaration, written or inferred, SHALL be the one it has in the library. It

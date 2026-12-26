@@ -45,8 +45,8 @@ a `Pad` of its own, a right value is rejected.
 - **A `let` without a type has the type of its value everywhere**: above it, below it, in other files,
   and in programs that import the library it is in. The same goes for the result of a function
   without a result type, called as `f()` or as `<Title/>`.
-- **A type has to be written only on a circle.** A function that calls itself, and declarations that
-  read each other in a loop, need a type on one of them. The error names the declarations on the circle:
+- **A type has to be written only on a cycle**, which is a function that calls itself, or declarations
+  that read each other in a loop. One of them needs a type. The error names the declarations on the cycle:
 
   ```nx
   let fact(n: int) = { if n == 0 { 1 } else { n * fact(n - 1) } }
@@ -71,7 +71,7 @@ already does when `n` is above it or has a type. Write `{n / 2.0}` for the old r
 
 - Working out the type of a recursive function from its other branches. See design, decision 3.
 - Inferring the types of parameters, properties, fields, state or environment values. They stay required.
-- A circle of values that all have types, `let a: int = {b}` with `let b: int = {a}`. Nothing is
+- A cycle of values that all have types, `let a: int = {b}` with `let b: int = {a}`. Nothing is
   missing for the checker there; it fails when it runs, as it does today.
 - Inferring a type from how a value is used. `let gap = 12` is an `int`, not a `Spacing`, and
   `let gap = 12px` still needs a type.
@@ -83,7 +83,7 @@ already does when `n` is above it or has a type. Write `{n / 2.0}` for the old r
 ### New Capabilities
 
 - `type-inference`: where a declaration without a type has one, the order types are worked out in,
-  circles, and what an error in one declaration does to the ones that read it.
+  cycles, and what an error in one declaration does to the ones that read it.
 
 ### Modified Capabilities
 

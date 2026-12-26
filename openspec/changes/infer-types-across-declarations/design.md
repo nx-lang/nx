@@ -18,9 +18,9 @@ why values are let through and calls are rejected.
 
 ## How others do it
 
-| Language | Order and files | Circles |
+| Language | Order and files | Cycles |
 | --- | --- | --- |
-| TypeScript | On demand, across files | An error that asks for a type (7022, 7023) |
+| TypeScript | On demand, across files | An error that asks for a type (7022, 7023), where the type really depends on itself |
 | Kotlin, Scala | On demand, across files | An error that asks for a type |
 | Swift | Values on demand, across files; functions must state their result | An error, for values |
 | F# | Top to bottom, files in a listed order | Allowed within a `rec` group, by unification |
@@ -50,7 +50,7 @@ Alternatives:
 - **Ask for a type on every export.** TypeScript has this as an option (`isolatedDeclarations`), so that files can
   be checked in parallel. It is simple, but `export let red = #f00` is the case that prompted this,
   and it leaves order within a file unsolved.
-- **Order files, not declarations.** Two files may import each other without any circle between
+- **Order files, not declarations.** Two files may import each other without any cycle between
   their values.
 
 ### 2. Files are checked together
@@ -63,11 +63,12 @@ is inferred twice, and each diagnostic comes up once. Analyzing a single source 
 The editor already analyzes the whole workspace after an edit, so there is no cache by file to
 invalidate.
 
-### 3. A circle asks for a type
+### 3. A cycle asks for a type
 
 `fact` could get `int` from its first branch, then be checked with that. It would take a second,
 discarded pass over the group, repeated until the types settle, and a rule for when they don't. A result type on a recursive function is
-short, documents it, and is what TypeScript, Kotlin and Scala ask for. Allowing more later breaks nothing.
+short, documents it, and is what Kotlin and Scala ask for. TypeScript is a little looser: it accepts
+`n * fact(n - 1)`, since a product is a number whatever `fact` returns. Allowing more later breaks nothing.
 
 The rule is about reading, not about whether the type really needs it. In
 `let tree(n: int) = { … <div>{tree(n - 1)}</div> … }` the result is a `div` whatever `tree` returns, but "a function
@@ -75,8 +76,8 @@ that calls itself needs a result type" is easier to know than "unless the call i
 cost is that such functions work today and will need a type. Three are in this repository, all in tests
 or conformance programs.
 
-One error is reported for each group, at the declaration that comes first, with one circle through it
-spelled out. The other declarations of the group, and what reads them, are silent. When a circle has only
+One error is reported for each group, at the declaration that comes first, with one cycle through it
+spelled out. The other declarations of the group, and what reads them, are silent. When a cycle has only
 values, a type wouldn't make it finish, so the message says that `a` reads itself and doesn't
 suggest one.
 
@@ -112,7 +113,7 @@ been reported. So:
 - **A division changes silently.** `{n / 2}` with a lost `int` is a float division today. The checker can't
   warn, since it doesn't know what the author saw. The changelog says so, and the run below compares
   evaluated output as well as errors.
-- **Existing programs get new errors.** Each is a value that was wrong, a recursive function, or a circle.
+- **Existing programs get new errors.** Each is a value that was wrong, a recursive function, or a cycle.
   The change runs on all NX in the repository and on ReachMe's flows before it merges, and the changelog
   lists the kinds.
 - **A type in a file that can't name it.** A file may now hold a record or union that none of its imports
