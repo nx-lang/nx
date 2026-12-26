@@ -139,7 +139,6 @@ let wide = <Banner.Update padding=48 />
 let special = <Banner ...house title="This week" align=center />
 let echo = <Banner ...house />
 let roomy = <Banner title="Roomy" ...wide />
-let nested = <Panel ...panel label="With a spread" height=1in />
 
 // Values: an untyped int and float; a string with escapes, which opens without them; and one with \n,
 // which Enter or a double-click opens in Source
@@ -189,6 +188,7 @@ type Caption = none | implicit text { text: uitext }
 type Panel = { width: Extent  height: Extent  hide: Hide  paint: Fill  label: Caption }
 visualizer Time = <ValueVisualizer step=50 />
 let panel = <Panel width=120 height=auto hide=1.5s paint=#2563eb label="Details" />
+let nested = <Panel ...panel label="With a spread" height=1in />
 let painted = <Panel width=50% height=2in hide=never paint=<Fill.color color={env.color.accent} /> label=none />
 
 // Text content: each run edits as one line, and the space before {total} stays. Typing a < b is
