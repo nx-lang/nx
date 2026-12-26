@@ -914,9 +914,7 @@ fn spreads_after(element: SyntaxNode<'_>, offset: usize) -> Vec<TextRange> {
         .children()
         .filter(|child| child.kind() == SyntaxKind::PROPERTY_LIST)
         .flat_map(|list| list.children())
-        .filter(|entry| {
-            entry.kind() == SyntaxKind::PROPERTY_SPREAD && entry.start_byte() >= offset
-        })
+        .filter(|entry| entry.kind() == SyntaxKind::PROPERTY_SPREAD && entry.start_byte() >= offset)
         .map(|entry| entry.span())
         .collect()
 }

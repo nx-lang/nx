@@ -2063,8 +2063,16 @@ fn a_property_added_to_an_element_with_a_spread_goes_last() {
         )
     };
     for (key, before, after) in [
-        ("plain.value", "color=\"red\" />", "color=\"red\" radius=0 />"),
-        ("last.value", "\"red\" ...look />", "\"red\" ...look radius=0 />"),
+        (
+            "plain.value",
+            "color=\"red\" />",
+            "color=\"red\" radius=0 />",
+        ),
+        (
+            "last.value",
+            "\"red\" ...look />",
+            "\"red\" ...look radius=0 />",
+        ),
         ("only.value", "<Box ...look />", "<Box ...look radius=0 />"),
         (
             "within.value",

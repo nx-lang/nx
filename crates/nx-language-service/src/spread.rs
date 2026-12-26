@@ -43,7 +43,11 @@ impl WorkspaceSnapshot {
             .filter(|(_, site)| site.span.contains_inclusive(offset))
             .min_by_key(|(_, site)| site.span.len())?;
         let written = &resolved.document.source()[site.span];
-        if written.trim_start_matches("...").trim_start().starts_with('{') {
+        if written
+            .trim_start_matches("...")
+            .trim_start()
+            .starts_with('{')
+        {
             let inside = analysis.lowered_module().expr_span(*operand);
             if inside.contains_inclusive(offset) {
                 return None;
@@ -172,8 +176,12 @@ impl WorkspaceSnapshot {
             diagnostic.code() == Some("unused-inherited-prop")
                 && (diagnostic.labels().iter()).any(|label| label.range == base)
         });
-        let (owner, props) =
-            enclosing_props(analysis.lowered_module(), &resolved.scope, source, resolved.offset)?;
+        let (owner, props) = enclosing_props(
+            analysis.lowered_module(),
+            &resolved.scope,
+            source,
+            resolved.offset,
+        )?;
         let taken = element_properties(&resolved.scope, tag);
         let passes = taken.is_none_or(|taken| props.iter().any(|prop| taken.contains(prop)));
         (goes_nowhere && passes).then(|| CompletionItem {
@@ -312,8 +320,11 @@ fn candidates(
             Expr::For { item, iterable, .. } if !module.is_implied(id) => {
                 let span = module.expr_span(id);
                 let iterable_ends = module.expr_span(*iterable).end();
-                (span.contains_inclusive(at) && iterable_ends < at)
-                    .then_some((span.len(), item, iterable))
+                (span.contains_inclusive(at) && iterable_ends < at).then_some((
+                    span.len(),
+                    item,
+                    iterable,
+                ))
             }
             _ => None,
         })

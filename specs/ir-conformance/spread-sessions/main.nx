@@ -35,6 +35,10 @@ type Look = { padding: float64  note?: string }
 
 type Pad = { padding: float64 = 1  note?: string  icon?: object }
 
+type LookOf = { look: Look }
+
+let lookOf(at: int): LookOf = { <LookOf look=<Look padding={at + 0.25} note="made" /> /> }
+
 /// Spreads a look and a record of changes that its state holds. Each button sets other changes, and the
 /// counters beside and under them keep their state.
 component <Page start: int = 0 /> = {
@@ -52,6 +56,7 @@ component <Page start: int = 0 /> = {
       onPressed=<Page.State.Update changes=<Pad.Update icon=<Icon name="new" /> /> /> />
     <Pressable label="look" onPressed=<Page.State.Update look=<Look padding={action.at + 0.5} /> /> />
     <Pressable label="rows" onPressed=<Page.State.Update rows={3 2 1} /> />
+    <Pressable label="made" onPressed=<Page.State.Update ...{lookOf(action.at)} /> />
     <Box ...look note="own" ...changes><Counter label="kept" /></Box>
     <Counter label="own" icon=<Counter label="icon" /> ...changes />
     <Card head=<Box padding=1 note="own" ...changes /> />

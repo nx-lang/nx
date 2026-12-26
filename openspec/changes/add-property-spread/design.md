@@ -141,9 +141,10 @@ The rewrite follows these rules:
   entries it makes.
 - **An operand in braces, or read from `env`, is bound once,** with the internal `let` that `with` paths use.
   In the IR that `let` is a loop over the value, so an empty value would drop the element and a list repeat it.
-  The rewrite therefore binds a holder, a record it makes that is always one value, and reads the operand from
-  its field. This was tried too: with an operand that is empty, in a fragment that is off, or an update record
-  with no, one or several changed keys, the element was made once, and it kept its state as they changed.
+  The rewrite therefore binds a holder that is always one value, and reads the operand from its field. The
+  holder is an element with no declaration, `$spread`, so the module needs no type for it. With an operand
+  that is empty, in a fragment that is off, or an update record with no, one or several changed keys, the
+  element is made once, and it keeps its state as they change.
   A fragment can't hold a `let`, so it goes around the element, inside the element's `env.` overrides, which the
   operand sees. For a spread in a fragment, it is evaluated under the same tests, as an `if` or `match` of that
   shape, and is empty otherwise. Those tests then run twice. They have no effects, so that costs time only.
@@ -167,21 +168,34 @@ is lost when a test flips, and tests repeat.
 value set in the Visual view wins. A property that comes only from a spread isn't written on the element,
 so it can still be added, and it is listed with the unset ones, marked with the spread it comes from.
 
+The source tree gives each spread the properties it always sets, those it may set, and those it would set had
+a later entry not. The last list tells the Visual view that removing a written property leaves the spread's
+value, so its menu says "Reset to ...props" there, and that the property isn't required.
+
 ## Risks / Trade-offs
 
 - **Matching by name.** A prop added later to the inner element starts to receive the outer prop of that name.
   A type mismatch is an error; otherwise only hover shows it. This is the price of `...props` in every
   framework that has it.
 - **More properties on each element.** With PortableUI's bases, `...props` gives the outermost element of a
-  component at least twelve property reads, most of them defaults. Measure a list of 1,000 components with
-  and without it, in both runtimes, before merging. If it costs too much, a prop that no caller in the
-  program writes could be left out by the compiler.
+  component at least twelve property reads, most of them defaults. A list of 1,000 components, each of which
+  extends a base with twelve numbers and is given one of them, starts in (median ms in TypeScript, mean in
+  Rust, on the same cloud machine):
+
+  | the component passes on | TypeScript session | Rust session |
+  | --- | --- | --- |
+  | nothing | 13 | 11 |
+  | three props, by hand | 18 | 17 to 26 |
+  | all twelve, by hand | 36 | 37 to 39 |
+  | `...props` | 37 | 37 to 40 |
+
+  So a spread costs what the same properties cost by hand, about 2 µs for each when the session starts.
+  A prop that no caller in the program writes could be left out by the compiler; `specs/future.md` has it.
 - **An update record becomes a fragment for each field that is not known.** A twenty-field record gives
   twenty, and each field that can be cleared adds a loop over the changed keys. When the record is a
   construction in the same module, its fields could be read off it; that is left until it shows in a profile.
 - **A holder for some spreads.** An element whose spread has an operand in braces or from `env`, or a field that
-  can be cleared, makes one small record each time. Its type is one the compiler adds to the module, or an
-  element with no declaration if that costs less; task 4.7 settles it.
+  can be cleared, makes one small record each time.
 - **New warnings in existing code.** The repository's own sources are fixed in this change. ReachMe's
   are reported with the change.
 - **`...` reads as "left out" in prose.** Docs use a spread only in examples that show its operand.

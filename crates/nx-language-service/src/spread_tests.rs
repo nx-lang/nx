@@ -93,7 +93,10 @@ fn hover_inside_a_braced_operand_is_the_expressions() {
         "{maybe}let button(on: boolean) = <Pressable ..⟨cursor⟩.{{look(on)}} />"
     ));
     assert!(on_dots.starts_with("```nx\n(spread) ...{look(on)}: UIElement.Props\n"));
-    assert!(on_dots.contains("Sets nothing when the value is empty."), "{on_dots}");
+    assert!(
+        on_dots.contains("Sets nothing when the value is empty."),
+        "{on_dots}"
+    );
 }
 
 #[test]

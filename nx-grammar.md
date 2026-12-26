@@ -624,7 +624,11 @@ TextElement ::=
 
 (* list of properties, with if allowed *)
 PropertyList ::=
-    {PropertyValue | PropertyListIf}
+    {PropertyValue | PropertyListIf | PropertySpread}
+
+(* Sets a property for each field of a record; an operand longer than a path takes braces *)
+PropertySpread ::=
+    "..." (Identifier {"." Identifier} | ValuesBracedExpression)
 
 PropertyListIf ::=
     PropertyListIfSimple

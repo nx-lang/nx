@@ -207,6 +207,21 @@ fn a_prop_read_from_props_is_the_prop() {
             "titled(<Tag.Props opacity={opacity} grow={grow} label={label} tone={tone} />)",
         ),
     );
+    // A handler captures the prop that it reads, and no other. Generated code has no handlers, so
+    // only the images are compared.
+    let press = |label: &str| {
+        let main = format!(
+            "{NAMES}\
+             external component <Press extends UIElement emits {{ Pressed {{ at: int }} }} />\n\
+             component <Tag extends UIElement label: string /> = {{\n\
+               state {{ title: string = \"\" }}\n\
+               <Press ...props onPressed=<Tag.State.Update title={{{label}}} /> />\n\
+             }}\n\
+             let root() = <Tag label=\"New\" />"
+        );
+        same_program::images(&build(LIBRARY, &main))
+    };
+    assert!(press("props.label") == press("label"));
 }
 
 #[test]

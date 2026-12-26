@@ -73,6 +73,17 @@
               "opacity": 0.5
             },
             {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "made",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h2-7"
+              },
+              "opacity": 0.5
+            },
+            {
               "$type": "Box",
               "child": [
                 {
@@ -227,6 +238,17 @@
               "opacity": 0.5
             },
             {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "made",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h3-7"
+              },
+              "opacity": 0.5
+            },
+            {
               "$type": "Box",
               "child": [
                 {
@@ -376,6 +398,17 @@
               "opacity": 0.5
             },
             {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "made",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h4-7"
+              },
+              "opacity": 0.5
+            },
+            {
               "$type": "Box",
               "child": [
                 {
@@ -521,6 +554,17 @@
                 "$type": "ActionHandler",
                 "action": "Pressable.Pressed",
                 "token": "h5-6"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "made",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h5-7"
               },
               "opacity": 0.5
             },
@@ -696,6 +740,17 @@
               "opacity": 0.5
             },
             {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "made",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h6-7"
+              },
+              "opacity": 0.5
+            },
+            {
               "$type": "Box",
               "child": [
                 {
@@ -716,6 +771,168 @@
               "padding": {
                 "$type": "Length.px",
                 "value": 5.5
+              }
+            },
+            {
+              "$type": "Counter",
+              "grow": 0.25,
+              "icon": {
+                "$type": "Counter",
+                "grow": 0.25,
+                "label": "icon",
+                "opacity": 0.5,
+                "padding": {
+                  "$type": "Length.px",
+                  "value": 1.0
+                }
+              },
+              "label": "own",
+              "opacity": 0.5,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Card",
+              "head": {
+                "$type": "Box",
+                "grow": 0.25,
+                "level": 1,
+                "note": "own",
+                "opacity": 0.5,
+                "padding": {
+                  "$type": "Length.px",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "$type": "Counter",
+              "grow": 0.25,
+              "label": "row 1",
+              "opacity": 0.5,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Counter",
+              "grow": 0.25,
+              "label": "row 2",
+              "opacity": 0.5,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "page",
+          "content": [
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "none",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-1"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "note",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-2"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "clear",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-3"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "icon",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-4"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "look",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-5"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "rows",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-6"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Pressable",
+              "grow": 0.25,
+              "label": "made",
+              "onPressed": {
+                "$type": "ActionHandler",
+                "action": "Pressable.Pressed",
+                "token": "h7-7"
+              },
+              "opacity": 0.5
+            },
+            {
+              "$type": "Box",
+              "child": [
+                {
+                  "$type": "Counter",
+                  "grow": 0.25,
+                  "label": "kept",
+                  "opacity": 0.5,
+                  "padding": {
+                    "$type": "Length.px",
+                    "value": 1.0
+                  }
+                }
+              ],
+              "grow": 0.25,
+              "level": 1,
+              "note": "own",
+              "opacity": 0.5,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.25
               }
             },
             {
@@ -842,6 +1059,17 @@
             "$type": "ActionHandler",
             "action": "Pressable.Pressed",
             "token": "h1-6"
+          },
+          "opacity": 0.5
+        },
+        {
+          "$type": "Pressable",
+          "grow": 0.25,
+          "label": "made",
+          "onPressed": {
+            "$type": "ActionHandler",
+            "action": "Pressable.Pressed",
+            "token": "h1-7"
           },
           "opacity": 0.5
         },

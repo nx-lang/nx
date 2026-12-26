@@ -730,7 +730,8 @@ against the language service with `type Contact = { name:string email?:string }`
 
 ## Editor Navigation: Go-To-Definition And Rename
 
-Go-to-definition is proposed in the OpenSpec change `add-go-to-definition`; rename is not.
+Go-to-definition is proposed in the OpenSpec change `add-go-to-definition`; rename is not. On a spread's
+`props` it would lead to the declaration around it.
 
 `resolve-editor-positions` built a position resolver that answers "what construct is the cursor on?"
 for hover and completion. Go-to-definition and rename need the same question answered and one thing
@@ -2602,3 +2603,16 @@ scripts can pin the cases. The owner chose to do this as its own change (2026-12
 `provide env.slot = <Field value={nosuch} />` passes analysis and fails only when the IR is written,
 with "Name 'nosuch' reaches no binding and no declaration". The scope check walks a module's items,
 and `provide` declarations are not items. Its types are checked.
+
+## Property Spreads: What `add-property-spread` Left For Later
+
+- **Emitted actions.** `...props` passes no handlers on, so a component that wraps another repeats
+  `onPressed=<Pressed at={action.at} />` for each action of its base.
+- **A spread in `with { … }`,** `card with { ...changes }`. `apply(card, changes)` does it for an update
+  record.
+- **Fields read off a construction.** `...{<Look padding=8 />}`, and a top-level `let` of an update record in
+  the same module, are read field by field when the program runs, though the compiler could see which fields
+  are there.
+- **Props that no caller writes.** `...props` reads each of a base's props for each element, most of them at
+  their defaults. The risks in the change's design have what that costs.
+- **`T.Props` in host types.** `typegen` emits none, so a host can't build a shared look in its own language.

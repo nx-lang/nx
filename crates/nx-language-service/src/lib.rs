@@ -13,12 +13,12 @@ mod source_edit_tests;
 mod source_tree;
 #[cfg(test)]
 mod source_tree_tests;
-#[cfg(test)]
-mod suggestions_tests;
-mod visualizers;
 mod spread;
 #[cfg(test)]
 mod spread_tests;
+#[cfg(test)]
+mod suggestions_tests;
+mod visualizers;
 mod with;
 
 pub use source_edit::{SourceEdit, SourceEditAnswer, SourceEditRefusal, SourceEditValue, TextEdit};

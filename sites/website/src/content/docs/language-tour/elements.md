@@ -63,6 +63,27 @@ Every required attribute must be present on every branch. Mutually exclusive bra
 the same attribute name, but a direct attribute and an active branch attribute cannot both provide
 the same name.
 
+## Attributes can come from a record
+
+`...` sets an attribute for each field of a record, and `...props` passes a component's props on to the
+element it wraps. Later attributes win, as in React.
+
+```nx
+abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />
+external component <Text extends UIElement text: string size: int = 14 />
+
+let quiet = <Text.Props.Update size=12 opacity=0.6 />
+
+component <Caption extends UIElement label: string /> = {
+  <Text ...props ...quiet text={label} />
+}
+
+let root() = <Caption label="Hello" />
+```
+
+Only the props that the element has are passed on: `Text` never gets `label`. See
+[property spreads](/reference/syntax/elements#property-spreads).
+
 ### Content-marked body parameters
 
 ```nx

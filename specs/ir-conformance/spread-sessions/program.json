@@ -21,6 +21,9 @@
         ],
         [
           { "$type": "ActionHandlerInvocation", "token": "h5-1", "action": { "$type": "Pressable.Pressed", "at": 5 } }
+        ],
+        [
+          { "$type": "ActionHandlerInvocation", "token": "h6-7", "action": { "$type": "Pressable.Pressed", "at": 5 } }
         ]
       ]
     }

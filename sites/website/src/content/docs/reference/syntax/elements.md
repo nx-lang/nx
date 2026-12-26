@@ -94,6 +94,80 @@ branch property. The same property name is allowed in mutually exclusive branche
 Content properties follow the same rules. Body content conflicts with a named content property on
 any reachable branch, while mutually exclusive named content-property branches are accepted.
 
+## Property Spreads
+
+`...X` sets one property for each field of the record `X`:
+
+```nx
+type Look = { padding: int radius: int }
+external component <Box padding: int = 0 radius: int = 0 note?: string />
+
+let cardLook = <Look padding=8 radius=4 />
+
+let root() = <Box ...cardLook padding=24 />
+```
+
+```nx output
+<Box padding=24 radius=4 />
+```
+
+It works on every element: components, functions, records, union cases and elements with no declaration.
+A name or a dotted path needs no braces, `...theme.card`; anything longer does, `...{cardLook(12)}`.
+
+**`...props`** passes a component's own props on, as `{...props}` does in React, but sets only the
+properties that the element has. So one that is meant for the outer component never leaks into the inner
+one:
+
+```nx
+abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />
+external component <Pressable extends UIElement enabled: boolean = true content child?: UIElement />
+external component <Text extends UIElement text: string />
+
+component <Tag extends UIElement label: string /> = {
+  <Pressable ...props opacity={opacity * 0.5}><Text text={label} /></Pressable>
+}
+
+let root() = <Tag label="New" grow=1 />
+```
+
+A component with a body gets a warning when an inherited prop is neither read nor passed on.
+[`props`](/reference/syntax/functions#props) is described with components.
+
+**Later wins**, as in React and in a JavaScript object. A property that can never count, because a spread
+after it always sets it, is an error:
+
+| Written | `padding` is |
+| --- | --- |
+| `...cardLook padding=24` | 24 |
+| `padding=24 ...cardLook` | an error: `cardLook` always sets it |
+| `padding=24 ...changes`, where `changes` is an update record | the value in `changes`, if it holds one, else 24 |
+| `...a ...b` | `b`'s value where it sets one, else `a`'s |
+
+**An update record sets what it holds**, so a `T.Props.Update` is a shared look that may leave anything
+out. A field that it clears empties the property. It never counts as supplying a required property, since
+it may not hold it.
+
+```nx
+external component <Label text: string size: int = 14 color?: string />
+
+let quiet = <Label.Props.Update size=12 color="#666666" />
+
+let root() = { <Label text="One" ...quiet /> <Label text="Two" ...quiet size=20 /> }
+```
+
+```nx output
+<Label color="#666666" size=12 text="One" />
+<Label color="#666666" size=20 text="Two" />
+```
+
+- Each field is checked as if its value were written there. A field that the element has no property for
+  is an error, except from `...props`. An element with no declaration takes every field.
+- A field can't set a handler.
+- An optional record, `T?`, sets nothing when it is empty.
+- A spread can stand in a [conditional fragment](#conditional-property-fragments), and an expression in
+  braces is evaluated only when its fragment applies.
+- Body content wins over a spread of its property.
+
 ## Namespaces
 
 ```nx

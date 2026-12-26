@@ -6,8 +6,7 @@ property for one of the props, and the values in scope whose type is a record or
 that the element lacks. Where an entry can start, completion SHALL offer `...props` while the component has
 inherited props that it does not use. Hover on a spread SHALL show the properties that it sets, with their
 types, and which of them later entries override; for `...props` it SHALL also name the props that the element
-has no property for. Go to definition on the operand SHALL lead to its declaration, and on `props` to the
-enclosing declaration. Completion of property names SHALL still offer a property that only an earlier spread
+has no property for. Completion of property names SHALL still offer a property that only an earlier spread
 sets, and SHALL NOT offer one that a later spread always sets.
 
 #### Scenario: Completion after the dots

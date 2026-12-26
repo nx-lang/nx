@@ -448,6 +448,7 @@
         "session-audit",
         "session-updates",
         "snippet",
+        "spread-sessions",
         "templates",
         "trailing-element",
         "two-module",
@@ -914,6 +915,7 @@
         "rows-function",
         "session-audit",
         "session-updates",
+        "spread-sessions",
         "templates",
         "two-module",
         "with-expressions"
@@ -1407,6 +1409,7 @@
         "session-audit",
         "session-updates",
         "snippet",
+        "spread-sessions",
         "templates",
         "two-module",
         "unit-literals",
