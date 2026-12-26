@@ -5,7 +5,7 @@
 ## 2. `props`
 
 - [ ] 2.1 Bind `props` in component bodies, state defaults, handlers and element functions, with type `T.Props` or `F.Props`; `reserved-name` for a prop, state field or loop variable of that name; the error in a prop's default; generic components.
-- [ ] 2.2 Lower `props.f` to the prop itself, and `props` elsewhere to a `T.Props`; tests under a loop variable with a prop's name, in IR and in generated JavaScript and TypeScript, and that a handler captures only the props it reads.
+- [ ] 2.2 Lower `props.f` to the prop itself, and `props` elsewhere to a `T.Props`; tests under a loop variable and a state field with a prop's name, in IR and in generated JavaScript and TypeScript, and that a handler captures only the props it reads.
 
 ## 3. Syntax
 
@@ -15,13 +15,13 @@
 
 ## 4. Type checker
 
-- [ ] 4.1 `...props`: match by name, skip what the element lacks, report a type mismatch and a spread that passes nothing.
+- [ ] 4.1 `...props`: match by name, skip what the element lacks, report a type mismatch, a spread that passes nothing, and `...{props}`.
 - [ ] 4.2 Other operands: check each field as the property it sets, for every kind of target; unknown fields and handler names; a field that can be cleared; operands that are not records.
 - [ ] 4.3 Required and overwritten properties and body content, on every path, with a spread kept as one entry. Two written properties stay an error.
 - [ ] 4.4 Record the conversion that each field needs (widening, implicit case, string conversion, constraint check).
 - [ ] 4.5 Rewrite spreads after checking, beside the `with` rewrite, by the rules of design decision 6; the passes that follow it (suffix rewriting runs earlier) must see the new entries.
 - [ ] 4.6 The unused inherited props warning; fix the repository's own sources and tests that get it.
-- [ ] 4.7 Bind operands and `changed(X)` through the holder. Test, on both runtimes and in generated code, a braced operand in a fragment that is off; an empty optional one, braced and from `env`; an update record with 0, 1 and 2 changed keys; each on an element that is content, a property's value, a handler's update record and in a keyed loop.
+- [ ] 4.7 Bind operands and `changed(X)` through the holder. Settle the holder's type. Test, on both runtimes, in both sessions and in generated code, a braced operand in a fragment that is off; an empty optional one, braced and from `env`; an update record with 0, 1 and 2 changed keys; each on an element that is content, a property's value, a handler's update record and in a keyed loop.
 - [ ] 4.8 Tests for each scenario in `property-spread`. IR equality with the long form.
 
 ## 5. Engines

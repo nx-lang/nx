@@ -10,7 +10,8 @@ nothing else, and SHALL give the prop where a loop variable or a state field hid
 
 In a component with a body and in an element function, a prop, a state field and a loop variable SHALL NOT be
 named `props`; each SHALL fail with `reserved-name`, an inherited prop at the `extends` clause. An external
-component, which has no body, and an abstract one SHALL NOT have the value or the restriction. In a body, `props` SHALL mean the component's props and hide
+component, whose state has no body to go with it, and an abstract one SHALL NOT have the value or the
+restriction. In a body, `props` SHALL mean the component's props and hide
 a module's declaration of that name.
 
 #### Scenario: Reading a prop

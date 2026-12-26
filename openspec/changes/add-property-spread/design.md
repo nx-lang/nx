@@ -10,7 +10,7 @@ props, and `T.Props.Update` a patch of it that holds only the fields that were w
 ## Goals / Non-Goals
 
 **Goals:** pass on a base's props with one entry; set properties from a record; report what would be
-lost; add nothing at run time.
+lost; add nothing to the IR format or the runtimes.
 
 **Non-Goals:** passing on emitted actions; spreads in `with { … }`, `provide` blocks, calls or
 sequences; records whose fields are not known when compiling; removing fields from a spread.
@@ -146,8 +146,8 @@ The rewrite follows these rules:
   shape, and is empty otherwise. Those tests then run twice. They have no effects, so that costs time only.
 - **`changed(X)` is bound once for each spread** that has a field that can be cleared, in the same holder. NX
   has no test for "holds this key", so the rewrite writes it as a loop over the keys.
-- **A prop is read as the prop,** also where a loop variable has its name. Generated JavaScript
-  reads props by their plain names today, so its emitter needs a name that the loop can't hide.
+- **A prop is read as the prop,** also where a loop variable or a state field has its name. Generated JavaScript
+  reads props by their plain names today, so its emitter needs a name that neither can hide.
 - **`props` as a value** becomes `props.f` → the prop `f`, and elsewhere a `T.Props` made of all of them.
 
 *Alternative: a spread of any record in the IR.* The `$spread` entry looks made for it, but templates
@@ -176,6 +176,9 @@ so it can still be added, and it is listed with the unset ones, marked with the 
 - **An update record becomes a fragment for each field that is not known.** A twenty-field record gives
   twenty, and each field that can be cleared adds a loop over the changed keys. When the record is a
   construction in the same module, its fields could be read off it; that is left until it shows in a profile.
+- **A holder for some spreads.** An element whose spread has an operand in braces or from `env`, or a field that
+  can be cleared, makes one small record each time. Its type is one the compiler adds to the module, or an
+  element with no declaration if that costs less; task 4.7 settles it.
 - **New warnings in existing code.** The repository's own sources are fixed in this change. ReachMe's
   are reported with the change.
 - **`...` reads as "left out" in prose.** Docs use a spread only in examples that show its operand.
