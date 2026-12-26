@@ -11,7 +11,8 @@ use crate::{
 };
 use nx_hir::{
     ast::{Expr, TypeRef},
-    FunctionForm, Item, LoweredModule, PROPS_VALUE_NAME,
+    FunctionForm, Item, LoweredModule, PRELUDE_MODULE_IDENTITY, PRELUDE_RANGE_NAME,
+    PROPS_VALUE_NAME,
 };
 use nx_syntax::parse_str;
 use nx_types::{FieldPresence, SpreadSite, Type};
@@ -41,7 +42,8 @@ impl WorkspaceSnapshot {
             .spreads
             .iter()
             .filter(|(_, site)| site.span.contains_inclusive(offset))
-            .min_by_key(|(_, site)| site.span.len())?;
+            .min_by_key(|(_, site)| site.span.len())
+            .filter(|(_, site)| !is_unresolved_type(&site.ty))?;
         let written = &resolved.document.source()[site.span];
         if written
             .trim_start_matches("...")
@@ -81,6 +83,9 @@ impl WorkspaceSnapshot {
             return None;
         }
         let tree = parse_str(source, resolved.document.identity.as_str()).tree?;
+        if positions::in_prose(&tree, head.len() + 1) {
+            return None;
+        }
         let tag = positions::ancestor_chain(tree.root(), head.len())
             .iter()
             .rev()
@@ -116,7 +121,10 @@ impl WorkspaceSnapshot {
         }
         let mut seen = FxHashSet::default();
         for candidate in candidates(&analysis, scope, identity, source, resolved.offset) {
-            if !seen.insert(candidate.name.clone()) {
+            // A name hides the outer ones of that name whether or not it can be spread, and a
+            // spread takes one record or none, not a list.
+            if !seen.insert(candidate.name.clone()) || candidate.display_type.ends_with(['+', '*'])
+            {
                 continue;
             }
             let fields = record_fields(scope, &candidate.module, &candidate.base_type);
@@ -195,12 +203,12 @@ impl WorkspaceSnapshot {
 
 /// A spread, the properties it sets and a sentence for each thing the list does not say.
 fn spread_content(written: &str, site: &SpreadSite) -> String {
-    let mut lines = vec![format!("(spread) {written}: {}", site.ty)];
+    let mut lines = vec![format!("(spread) {written}: {}", type_as_written(&site.ty))];
     lines.extend(
         site.fields
             .iter()
             .filter(|field| !is_unresolved_type(&field.ty))
-            .map(|field| format!("  {}: {}", field.name, field.ty)),
+            .map(|field| format!("  {}: {}", field.name, type_as_written(&field.ty))),
     );
     let mut content = hover::fenced(lines.join("\n"));
     let mut say = |sentence: String| content.push_str(&format!("\n\n{sentence}"));
@@ -229,6 +237,18 @@ fn spread_content(written: &str, site: &SpreadSite) -> String {
         ));
     }
     content
+}
+
+/// A type without the module that a derived record of an imported declaration is named with.
+fn type_as_written(ty: &Type) -> String {
+    let written = ty.to_string();
+    let Type::Named(named) = ty.item() else {
+        return written;
+    };
+    let qualified = named.name.as_str();
+    (qualified.rsplit_once(':')).map_or(written.clone(), |(_, name)| {
+        written.replacen(qualified, name, 1)
+    })
 }
 
 /// The tag of the element whose opening tag `head` ends in, read from the text.
@@ -332,7 +352,19 @@ fn candidates(
     loops.sort_by_key(|(len, ..)| *len);
     for (_, item, iterable) in loops {
         let ty = analysis.type_env().get_expr_type(*iterable);
-        found.extend(ty.and_then(|ty| typed(item.as_str(), ty.item())));
+        // A loop over a range is over its numbers.
+        let candidate = ty
+            .and_then(|ty| typed(item.as_str(), ty.item()))
+            .filter(|candidate| {
+                candidate.module != PRELUDE_MODULE_IDENTITY
+                    || candidate.base_type != PRELUDE_RANGE_NAME
+            });
+        found.push(candidate.unwrap_or_else(|| Candidate {
+            name: item.to_string(),
+            module: identity.to_string(),
+            base_type: String::new(),
+            display_type: String::new(),
+        }));
     }
 
     match enclosing_item(module, source, offset) {
@@ -356,6 +388,10 @@ fn candidates(
         _ => {}
     }
 
+    let value_start = match enclosing_item(module, source, offset) {
+        Some(Item::Value(value)) => Some(value.span.start()),
+        _ => None,
+    };
     for declaration in scope.visible_declarations() {
         let Some(Item::Value(value)) = scope.item(declaration) else {
             continue;
@@ -368,13 +404,18 @@ fn candidates(
                 module: declaration.origin.0.clone(),
                 ..declared(&declaration.name, ty)
             }),
+            // Checking knows the type of an unannotated value only in its own module, and at a
+            // top-level value only of one before it.
+            None if declaration.origin.0 != identity
+                || value_start.is_some_and(|start| start <= value.span.start()) =>
+            {
+                None
+            }
             None => (scope.artifact(declaration))
                 .and_then(|artifact| artifact.type_env.get_expr_type(value.value))
                 .and_then(|ty| typed(&declaration.name, ty)),
         });
     }
-    // A spread takes one record or none, not a list.
-    found.retain(|candidate| !candidate.display_type.ends_with(['+', '*']));
     found
 }
 

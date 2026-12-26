@@ -100,6 +100,7 @@ export type NxFieldSchema = {
 
 export type NxRecordSchema = {
   readonly record?: string;
+  readonly isUpdate?: boolean;
   readonly fields: readonly NxFieldSchema[];
 };
 
@@ -281,8 +282,13 @@ export function nxUnionSchema(cases: readonly NxSchema[]): NxSchema {
   return { union: cases };
 }
 
-export function nxNamedRecordSchema(record: string, fields: readonly NxFieldSchema[]): NxRecordSchema {
-  return { record, fields };
+/** `isUpdate` is for an update record, which keeps the key of a field that it clears. */
+export function nxNamedRecordSchema(
+  record: string,
+  fields: readonly NxFieldSchema[],
+  isUpdate = false,
+): NxRecordSchema {
+  return { record, fields, isUpdate };
 }
 
 export function nxField(
@@ -601,7 +607,7 @@ function nxNormalizeRecordInput(
       (field.optional === true || !isSequenceSchema(field.schema))
     ) {
       // In an update record the key says that the field is cleared, so it stays.
-      if (schema.record?.endsWith(".Update")) {
+      if (schema.isUpdate === true) {
         output[field.name] = null;
       } else {
         delete output[field.name];
@@ -950,8 +956,9 @@ export function nxUnionSchema(cases) {
   return { union: cases };
 }
 
-export function nxNamedRecordSchema(record, fields) {
-  return { record, fields };
+/** `isUpdate` is for an update record, which keeps the key of a field that it clears. */
+export function nxNamedRecordSchema(record, fields, isUpdate = false) {
+  return { record, fields, isUpdate };
 }
 
 export function nxField(schema, options = {}) {
@@ -1235,7 +1242,7 @@ function nxNormalizeRecordInput(input, schema, path) {
       (field.optional === true || !isSequenceSchema(field.schema))
     ) {
       // In an update record the key says that the field is cleared, so it stays.
-      if (schema.record?.endsWith(".Update")) {
+      if (schema.isUpdate === true) {
         output[field.name] = null;
       } else {
         delete output[field.name];

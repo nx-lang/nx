@@ -411,14 +411,29 @@ fn an_operand_of_unknown_type_is_reported() {
 
 #[test]
 fn a_type_is_not_an_operand() {
-    for (body, name) in [
-        ("let root() = <Box ...Look />", "Look"),
-        ("let root() = <Text ...Email />", "Email"),
+    for (body, operand, named) in [
+        ("let root() = <Box ...Look />", "Look", "Look"),
+        ("let root() = <Text ...Email />", "Email", "Email"),
+        (
+            "let root() = <Text ...Email.Update />",
+            "Email.Update",
+            "Email.Update",
+        ),
+        (
+            "let root() = <Text ...Text.Props />",
+            "Text.Props",
+            "Text.Props",
+        ),
+        (
+            "component <Tag /> = { state { look: Look = <Look padding=1 /> } <Box ...State.look /> }",
+            "State.look",
+            "Tag.State",
+        ),
     ] {
-        let message = only_error(body, "spread-without-type", name);
+        let message = only_error(body, "spread-without-type", operand);
         assert_eq!(
             message,
-            format!("A spread needs a value, and `{name}` is a type")
+            format!("A spread needs a value, and `{named}` is a type")
         );
     }
 }

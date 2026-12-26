@@ -282,6 +282,27 @@ pub(crate) fn resolve(tree: &SyntaxTree, offset: usize) -> PositionContext {
     PositionContext::Unresolved
 }
 
+/// Whether `offset` is in a comment, a string or markup text, rather than in an element or an
+/// expression inside one.
+pub(crate) fn in_prose(tree: &SyntaxTree, offset: usize) -> bool {
+    ancestor_chain(tree.root(), offset)
+        .iter()
+        .rev()
+        .find_map(|node| match node.kind() {
+            SyntaxKind::DOC_COMMENT
+            | SyntaxKind::LINE_COMMENT
+            | SyntaxKind::BLOCK_COMMENT
+            | SyntaxKind::HTML_BLOCK_COMMENT
+            | SyntaxKind::STRING_LITERAL
+            | SyntaxKind::TEXT_RUN
+            | SyntaxKind::EMBED_TEXT_RUN
+            | SyntaxKind::RAW_TEXT_RUN => Some(true),
+            SyntaxKind::PROPERTY_LIST => Some(false),
+            kind => is_element(kind).then_some(false),
+        })
+        .unwrap_or(false)
+}
+
 /// Whether `offset` is in markup text or a string, where nothing is code, rather than in an
 /// expression embedded in one.
 pub(crate) fn in_text(tree: &SyntaxTree, offset: usize) -> bool {

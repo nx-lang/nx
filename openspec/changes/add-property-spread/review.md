@@ -17,7 +17,7 @@ test suites were not run. The Rust session was only started on a probe, not comp
 
 ## Findings
 
-### 🟡 Fixed - RF1 A spread whose operand's type is not known sets nothing, with no diagnostic
+### ✅ Verified - RF1 A spread whose operand's type is not known sets nothing, with no diagnostic
 - **Severity:** High
 - **Confidence:** High (reproduced in the Rust and TypeScript IR runtimes and in generated JavaScript)
 - **Evidence:** `crates/nx-types/src/infer/spread.rs:423` gives no fields for an operand of type `Error`, and
@@ -60,8 +60,9 @@ test suites were not run. The Rust session was only started on a probe, not comp
   three cases. The proposal `infer-types-across-declarations` (PR 124) would make cases 1 and 2 type, but the
   spread must not depend on it to be safe.
 - **Fix applied:** A spread whose operand's type isn't known when the module is checked is the error `spread-without-type`, at the operand and unless another error is reported, as `implicit-case-without-type` is. It asks for a type annotation (a result type for a call), and says so when the operand is a type's name. An operand of a type still being inferred gets it too, where it was called "not a record". Tests: `an_operand_of_unknown_type_is_reported` and `a_type_is_not_an_operand` in property_spread.rs, `an_untyped_value_of_another_module_is_reported` in spread_tests.rs; scenario "An operand whose type is not known" in the spec.
+- **Verification:** Verified 2026-12-26. The three cases of the finding now stop at checking with `spread-without-type` (an untyped `export let` spread bare, in braces, through an alias and in a component body; a top-level `let` that spreads a later one, for an element and a record; `<Box ...Look />`, `<Card ...Look />`, a component's and an abstract component's name). Also reported: `...{made()}` of a function with no result type in another module, `...outer.look` off an untyped import, and `??` / `if` operands that mix an untyped import with a typed value. No false error on about 20 spreads that are right: narrowed optional fields (`if h.look? { <Box ...h.look /> }`), `??` and `if` operands, fields of a generic record, generic components with `...props`, function-typed parameters, loop variables, state fields (plain, optional, update record), a later `let` or function read inside a function or component body, a function with no result type declared before its use, recursion with and without a result type, and parameters named as a type (`Look: Look`). `property_spread` (25) and the `spread` tests of `codegen_parity` (12) pass. The wording for a qualified type name is RF8.
 
-### 🟡 Fixed - RF2 Generated TypeScript does not type-check for a spread of an optional dotted path
+### ✅ Verified - RF2 Generated TypeScript does not type-check for a spread of an optional dotted path
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `crates/nx-types/src/spread_rewrite.rs:327` treats any dotted path as free to read again, so an
@@ -87,8 +88,9 @@ test suites were not run. The Rust session was only started on a probe, not comp
   (`Look?` and `T.Update?` as a field) to the corpus program that `generated_typescript_of_spreads_type_checks`
   compiles.
 - **Fix applied:** The emitter tests a member with `nxExists(h["look"])`, without the `?? nxEmpty` that kept TypeScript from narrowing the reads under it, so the written form type-checks too. `held` in the `property-spreads` program spreads a `Look?` and a `Pad.Update?` that are fields.
+- **Verification:** Verified 2026-12-26. The finding's program, and one with `...h.look`, `...h.u`, `...h.must.look`, the written `if h.look? { padding={h.look.padding} note={h.look.note} }`, two levels (`if h.inner? { if h.inner.look? { … } }`), and presence tests of optional `int`, `string` and `int+` members used as values, type-checks under `tsc --strict` with the repository's flags; Rust IR, TypeScript IR and generated JavaScript agree on it with every optional member absent and present. The emitted test is `nxExists(h["look"])`.
 
-### 🟡 Fixed - RF3 Generated TypeScript does not type-check when `props` as a value, or `T.Props.Update`, is used for a component that extends a base
+### ✅ Verified - RF3 Generated TypeScript does not type-check when `props` as a value, or `T.Props.Update`, is used for a component that extends a base
 - **Severity:** Medium
 - **Confidence:** High for the failure; medium that it should be fixed in this change (the root cause is older)
 - **Evidence:** the emitter writes a derived component's props record as `interface Text_Props extends
@@ -111,8 +113,9 @@ test suites were not run. The Rust session was only started on a probe, not comp
   inherited field), or omit `$type` from the base interface it extends. Add a component with a base that uses
   `props` as a value, and a `T.Props.Update` of such a component, to the program the TypeScript check compiles.
 - **Fix applied:** A record that another extends, such as the props of an abstract component, is emitted with `$type: string`, as an abstract record already was, so a derived one narrows it and stays assignable to it. `quiet` and `Named` in the `property-spreads` program cover both cases.
+- **Verification:** Verified 2026-12-26. `let quiet = <Text.Props.Update size=3 />`, `props == props` in a component with a base, and a three-level chain (`UIElement` ← abstract `Mid` ← `Leaf`) with `Leaf.Props`, `Mid.Props` and `UIElement.Props` as parameter types, `apply`, `changed` and `==` on them type-check, and the three engines agree. `UIElement_Props` and `Mid_Props` are emitted with `$type: string`, the derived ones with their own literal. Only an abstract component can be extended and a match on a record type is not emitted (`match expressions on patterns other than union cases are not supported`), so nothing narrows on the widened `$type`.
 
-### 🟡 Fixed - RF4 Generated JavaScript loses a cleared field of an update record that is read from the environment, so `...env.x` disagrees with the IR runtimes
+### ✅ Verified - RF4 Generated JavaScript loses a cleared field of an update record that is read from the environment, so `...env.x` disagrees with the IR runtimes
 - **Severity:** Low (older than this change, and reached without a spread), listed because the spec names
   `env` operands and "the same in every engine"
 - **Confidence:** High
@@ -134,6 +137,7 @@ test suites were not run. The Rust session was only started on a probe, not comp
   and add an update record with a cleared field as an `env` operand to `property-spreads` once it is fixed
   (task 4.7 tests an empty optional `env` operand, not one that clears).
 - **Fix applied:** The generated runtime dropped an empty optional field when it normalized a record; for an update record it now keeps the key as cleared. That covers `env` values and records from the host. `patched` in the `property-spreads` program compares `env.patch` with a parameter in every engine.
+- **Verification:** Verified 2026-12-26. The finding's program now agrees in all three engines, also for an optional environment value that clears a `string+` field, a `Outer.Update` that clears a record and holds a list of records, and `apply` with them. Host input through `evaluateJson` matches the TypeScript IR runtime for `note: null`, `tags: null`, `tags: []` and no keys, and both refuse `null` for a field the target does not declare optional. The rule is in both runtime texts. It goes by the name's ending, which a union case can have too: RF5.
 
 ## Questions
 - RF3 and RF4 have older root causes. Should they be fixed here (in line with fixing small known gaps in the
@@ -165,3 +169,122 @@ Answers: RF3 and RF4 are fixed here. A union case is meant to be left out; `spec
   operand, nested elements each way), `remove` of a spread (alone on a line, with a comment, braced over lines,
   inside `if` and condition-list fragments), and the tree's `sets` / `maySet` / `overridden` and keys were all
   right. Hover, completion, the viewer and the VS Code grammar were read, not run.
+
+## New Findings Discovered During 2026-12-26 22:30 Verification
+
+Probes are in `/tmp/review-probes2`. Hover and completion were run through a temporary test in
+`crates/nx-language-service` (23 hovers, 29 completions, two modules), and the viewer through a temporary test
+in `packages/viewer/test` (12 elements: lines, menus, the `+N` list and the tree's spread nodes); both are
+removed again, and their text is kept beside the probes.
+
+### 🟡 Fixed - RF5 Generated JavaScript takes a union case named `Update` for an update record
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** RF4's fix asks `schema.record?.endsWith(".Update")` in `nxNormalizeRecordInput`
+  (`crates/nx-codegen/src/runtime.rs:604` and `:1238`). A union case may be named `Update` (an action may not),
+  and its schema's name is `Change.Update`:
+  ```nx
+  type Change = | Update { note?: string  n: int = 1 } | other
+  component <Comp c: Change  d: Change /> = { <r a={c} same={c == d} /> }
+  ```
+  `CompSchema.evaluateJson({ c: { $type: "Change.Update", note: null, n: 3 }, d: { $type: "Change.Update", n: 3 } })`
+  gives `a` with `"note": null` and `same: false`. The TypeScript IR runtime gives `a` without `note` and
+  `same: true`, and so does generated JavaScript when the case is named `Edit`.
+- **Recommendation:** mark an update record's schema when it is emitted (a flag on the record schema) and test
+  that, not the name.
+- **Fix applied:** The emitter marks an update record's schema, `nxNamedRecordSchema(name, fields, true)`, and the runtime tests that. Test: `generated_schemas_keep_what_an_update_record_clears`.
+
+### 🟡 Fixed - RF6 Completion after `...` offers values whose spread is the new error
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `candidates` in `crates/nx-language-service/src/spread.rs` reads the type of a `let` without an
+  annotation from the artifact of the module that declares it, so `<Box ...⟨cursor⟩ />` offers `cardLook`
+  (`export let cardLook = <Box.Props.Update … />` in another module), and in `let top = <Box ...⟨cursor⟩ />`
+  it offers `later`, declared below. Since RF1's fix each is `spread-without-type` once chosen. Also, in
+  `let f(l: Look) = <Box>{for l in 1..=3 { <Box ...⟨cursor⟩ /> }}</Box>` it offers `l`, which there is the loop's
+  `int`.
+- **Recommendation:** offer only what checking accepts at that place: leave out a value of another module, or
+  a later one at a top-level `let`, that has no annotation, and a name that a loop variable hides. A test
+  beside `completion_after_the_dots_offers_what_the_element_can_take`.
+- **Fix applied:** Completion leaves out an unannotated value of another module, or one at or after the top-level `let` being written, and a loop's variable hides the outer name whatever it holds; so does a list. A loop over a range is over numbers. Test: `completion_offers_only_values_of_a_known_type`.
+
+### 🟡 Fixed - RF7 Hover on a spread shows `<error>` and a module's identity
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** hover on `...cardLook` (untyped, from another module), on `...later` in a top-level `let`, and
+  on `...Look` reads `(spread) ...cardLook: <error>`, with no fields. Hover on a spread of
+  `export let typedLook: Box.Props.Update` from `ui.nx` reads `(spread) ...typedLook: tenant/ui.nx:Box.Props.Update`,
+  where an imported `Look` reads `Look`. `spread_content` prints `site.ty` as it is.
+- **Recommendation:** for an operand of unknown type say what the diagnostic says, or show no spread hover;
+  print the type's name as the source spells it.
+- **Fix applied:** A spread of unknown type has no hover of its own, so the name's answers. The types are shown without the module that a derived record's name carries. Test: `a_spread_of_another_modules_value_is_shown_as_written`.
+
+### 🟡 Fixed - RF8 `spread-without-type`: wording for a qualified type, and the spec and docs around it
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `note_unknown_spread` calls an operand a type only when it is one bare name. `<Box ...ui.Look />`,
+  `...ui.Look.Update`, `...ui.Box.Props`, and `...State.look` in a component give "the type of its value is not
+  known here; add a type annotation where it is declared", which sends the author to a declaration that is a
+  type. The spec states the rule only as a scenario: the requirement's text still has "An operand of any other
+  type SHALL be …" and nothing on an unknown type or on "unless another error is reported". `elements.md` says
+  "A shared look that another file spreads needs a type annotation", and the same holds in one file for a
+  top-level `let` that spreads a later one. The line added to `specs/ir-conformance/README.md` runs past the
+  file's wrap.
+- **Recommendation:** treat a path that resolves to a type as a type; add a sentence to the requirement; widen
+  the docs line by a clause; rewrap the README.
+- **Fix applied:** A path that names a type, or starts with one, is reported as that type (`type_named_by`). The requirement states the rule, the elements page names both cases, and the README is wrapped.
+
+### 🟡 Fixed - RF9 Spread completion answers `...` in a comment, a string and text, and nothing after `...env.`
+- **Severity:** Low
+- **Confidence:** High for what is returned; medium that it matters, since completion elsewhere is coarse too
+- **Evidence:** `spread_completions` goes by the text before the cursor ending in `...`. With the cursor after
+  `// todo...` on a line that follows an element, completion returns the spread's candidates (`cardLook`, `plain`,
+  `typedLook`), where after `// todo.` it returns nothing. In `note="wait..."` and in `<box>Loading...</box>` it
+  returns the candidates in place of the usual list. `<Box ...env.⟨cursor⟩ />` and `...env.lo⟨cursor⟩` return
+  an empty list, where `note={env.⟨cursor⟩}` returns `look`, though the spec names `env` operands.
+- **Recommendation:** answer only where the syntax node at the cursor is a property list, and let the
+  environment's completion answer after `...env.`.
+- **Fix applied:** Completion answers `...` only outside comments, strings and text (`in_prose`), and the environment's completion reads the path after a spread's dots. Test: `completion_leaves_prose_alone_and_reads_the_environment`.
+
+### 🟡 Fixed - RF10 The viewer's spread tests draw a program that has two errors
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `TAGS` in `packages/viewer/test/spreads.test.ts`, compiled with `nxlang run`, gives
+  `Property 'children' has type object*, which admits zero…` and `Property 'radius' on 'Box' never counts,
+  since ...look comes later and always sets it` (`<Box radius=1 ...look color="red" padding=24>`). The first test
+  asserts the line `Radius 1` of that element, so the suite pins how a rejected property list reads and not a
+  valid one.
+- **Recommendation:** make the fixture valid (`content children?: object+`, and `look` without `radius`, or
+  `radius` after the spread), and keep one case with the error only if that reading is meant.
+- **Fix applied:** The fixture's `Look` has a `color` in place of `radius`, and `children` is `object+` and optional. Both errors are gone.
+
+### 🟡 Fixed - RF11 Generated JavaScript and TypeScript miss two imports for a union case that leaves out an optional field
+- **Severity:** Low for this change (no spread is needed, and it was not compared with main), though the
+  program can't run
+- **Confidence:** High for the failure; medium that it is older than this change
+- **Evidence:**
+  ```nx
+  type Change = | edit { note?: string  n: int = 1 } | other
+  let root(): object = { <r a=<Change.edit /> /> }
+  ```
+  Generated JavaScript: `ReferenceError: nxEmpty is not defined` (and `nxOptional`); generated TypeScript:
+  `TS2304: Cannot find name 'nxEmpty'`, `'nxOptional'`. Both IR runtimes give `<Change.edit n=1 />`. The module
+  uses the two helpers and its import list lacks them (`collect_expression_runtime_helpers` in
+  `crates/nx-codegen/src/emit.rs`). It was met while probing RF5.
+- **Recommendation:** collect the helpers for a union case as for a record; fix here if small, or list it in
+  `specs/future.md`.
+- **Fix applied:** The helpers are collected for a union case as for a record. A field that is left out and has no default is no longer written at all, since TypeScript rejected its empty value. The test for RF5 builds such a case.
+
+### Verification summary (2026-12-26)
+- RF1 to RF4 are verified. Seven new findings, all Low: RF5 comes from RF4's fix, RF6 from RF1's fix meeting
+  completion, RF7 to RF10 from running what the first review only read, and RF11 is beside the change.
+- Hover held for dotted, optional, update-record, `env`, braced, `props`, fragment and record-target spreads,
+  with the right "Sets nothing when the value is empty", "Sets only the ones that the update record holds",
+  "Overridden later" and "Not passed" lines; hover inside a braced operand is the expression's. Completion held
+  for parameters (optional ones too, lists left out), state fields, props, loop items, a parameter that hides a
+  top-level value, record and update-record targets, undeclared elements and fragments.
+- Viewer held: a spread's line in its place for bare, `env`, dotted, braced and `props` operands; `from`, `or
+  from` and `maybe from` in the `+N` list with one, two and three spreads; `Reset to ...{pick(1)}` after a
+  spread and not before one; `Remove` withheld only where a required property would be left without a value
+  (kept when a second spread still sets it); record and undeclared targets.
+- Not run: the VS Code grammar, the Rust session step by step, and the workspace test suites.

@@ -481,11 +481,7 @@ impl<'a> InferenceContext<'a> {
     /// Keeps what to report for a spread whose operand has no known type, unless something else is
     /// reported: which properties it sets is not known, so the rewrite can't write them.
     fn note_unknown_spread(&mut self, operand: ExprId, label: &str) {
-        let type_name = match self.expr(operand) {
-            ast::Expr::Ident(name) if self.visible_type_names().contains(name) => Some(name),
-            _ => None,
-        };
-        let message = if let Some(name) = type_name {
+        let message = if let Some(name) = self.type_named_by(operand) {
             format!("A spread needs a value, and `{name}` is a type")
         } else {
             let fix = match self.expr(operand) {
@@ -498,6 +494,22 @@ impl<'a> InferenceContext<'a> {
             )
         };
         self.unknown_spreads.insert(operand, message);
+    }
+
+    /// The type that a path names or starts with: `Look`, `ui.Look`, `Look.Update`, and the state type for
+    /// `State.look`.
+    fn type_named_by(&self, path: ExprId) -> Option<Name> {
+        let name = self.flattened_expr_name(path)?;
+        let declared = name.as_str();
+        let declared = declared.strip_suffix(".Update").unwrap_or(declared);
+        let declared = declared.strip_suffix(".Props").unwrap_or(declared);
+        if self.visible_type_names().contains(&Name::new(declared)) {
+            return Some(name);
+        }
+        match self.expr(path) {
+            ast::Expr::Member { base, .. } => self.type_named_by(*base),
+            _ => None,
+        }
     }
 
     /// The type a presence test narrowed a field of a spread's operand to: `note` inside

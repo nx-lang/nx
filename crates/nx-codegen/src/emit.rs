@@ -3238,6 +3238,7 @@ fn emit_named_type_schema(
             SchemaDeclarationKind::Record { fields } => emit_record_schema(
                 current_module_id,
                 &declaration.reference.name,
+                is_update_record_name(&declaration.reference.name),
                 fields,
                 context,
                 seen,
@@ -3366,6 +3367,7 @@ fn emit_constant_case_schema(cases: &[String]) -> String {
 fn emit_record_schema(
     current_module_id: RuntimeModuleId,
     runtime_name: &str,
+    is_update: bool,
     fields: &[CodegenRecordField],
     context: &EmitContext,
     seen: &mut FxHashSet<ReferenceKey>,
@@ -3392,8 +3394,9 @@ fn emit_record_schema(
         })
         .collect::<Vec<_>>()
         .join(", ");
+    let update = if is_update { ", true" } else { "" };
     format!(
-        "nxNamedRecordSchema({}, [{}])",
+        "nxNamedRecordSchema({}, [{}]{update})",
         js_string(runtime_name),
         fields
     )
@@ -3426,6 +3429,7 @@ fn emit_union_schema(
             emit_record_schema(
                 current_module_id,
                 &format!("{}.{}", runtime_name, case.name),
+                false,
                 &case.fields,
                 context,
                 seen,
@@ -4750,6 +4754,9 @@ fn emit_materialized_record_iife(
     let mut field_temps = Vec::new();
     for field in fields {
         let field_temp_name = format!("__nx_field_{}", field_temps.len());
+        let is_absent = field.optional
+            && field.default.is_none()
+            && !property_temps.contains_key(&field.name);
         let value = property_temps
             .get(&field.name)
             .cloned()
@@ -4765,14 +4772,17 @@ fn emit_materialized_record_iife(
             // An optional field that was not written is empty; a later default may read it.
             .unwrap_or_else(|| empty_value_at(&field.resolved_ty).to_string());
         out.push_str(&format!("const {} = {}; ", field_temp_name, value));
-        field_temps.push((field.name.clone(), field_temp_name, field));
+        field_temps.push((field.name.clone(), field_temp_name, field, is_absent));
         emitted.insert(field.name.clone());
     }
 
     let mut entries = Vec::new();
     entries.push(context.type_tag_entry(type_name));
-    for (field_name, field_temp_name, field) in &field_temps {
+    for (field_name, field_temp_name, field, is_absent) in &field_temps {
         // An empty optional field is an omitted key.
+        if *is_absent {
+            continue;
+        }
         if field.optional {
             entries.push(format!(
                 "...nxOptional({}, {}{})",
@@ -6197,6 +6207,10 @@ fn collect_expression_runtime_helpers(
             content,
             ..
         } => {
+            if fields.iter().any(|field| field.optional) {
+                output.insert("nxOptional");
+                output.insert("nxEmpty");
+            }
             for field in fields {
                 if let Some(default) = field.default.as_ref() {
                     collect_expression_runtime_helpers(default, output);

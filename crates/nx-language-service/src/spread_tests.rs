@@ -184,3 +184,76 @@ fn property_completion_knows_what_a_spread_sets() {
     let maybe = completions("let button() = <Pressable ⟨cursor⟩ ...pressLook />");
     assert!(maybe.contains(&"enabled".to_string()), "{maybe:?}");
 }
+
+/// What checking knows no type of there is left out, since its spread would be an error.
+#[test]
+fn completion_offers_only_values_of_a_known_type() {
+    let later = "let later = <Pressable.Props.Update enabled=true />";
+    let value = completions(&format!("let button = <Pressable ...⟨cursor⟩ />\n{later}"));
+    assert_eq!(value, ["pressLook"]);
+    let function = completions(&format!(
+        "let button() = <Pressable ...⟨cursor⟩ />\n{later}"
+    ));
+    assert_eq!(function, ["later", "pressLook"]);
+    // The loop's number hides the parameter.
+    let hidden = completions(
+        "let f(row: Row): object = <list>{for row in 1..=3 { <line ...⟨cursor⟩ /> }}</list>",
+    );
+    assert_eq!(hidden, ["pressLook"]);
+}
+
+#[test]
+fn completion_leaves_prose_alone_and_reads_the_environment() {
+    for prose in [
+        "let button() = <Pressable /> // todo...⟨cursor⟩",
+        "let button() = <Text text=\"wait...⟨cursor⟩\" />",
+        "let button() = <box>Loading...⟨cursor⟩</box>",
+    ] {
+        let items = completions(prose);
+        assert_ne!(items, ["pressLook"], "{prose}");
+    }
+    let nested = completions("let button() = <box>Loading <Pressable ...⟨cursor⟩ /></box>");
+    assert_eq!(nested, ["pressLook"]);
+    let environment = "environment look: Pressable.Props.Update = <Pressable.Props.Update />\n";
+    for entries in ["...env.⟨cursor⟩", "...env.lo⟨cursor⟩"] {
+        let source = format!("{environment}let button() = <Pressable {entries} />");
+        assert_eq!(completions(&source), ["look"], "{entries}");
+    }
+}
+
+#[test]
+fn a_spread_of_another_modules_value_is_shown_as_written() {
+    let library = "export external component <Box note?: string />\n\
+                   export let typed: Box.Props.Update = <Box.Props.Update note=\"a\" />\n\
+                   export let untyped = <Box.Props.Update note=\"a\" />";
+    let at = |entries: &str| {
+        let main = format!("import \"./ui.nx\"\nlet box(): object = <Box {entries} />");
+        let (source, position) = position_for(&main);
+        let snapshot = WorkspaceSnapshot::from_documents(
+            Option::<PathBuf>::None,
+            vec![
+                DocumentInput::new(APP_URI, source).with_version(1),
+                DocumentInput::new("nx://tenant/ui.nx", library).with_version(1),
+            ],
+        )
+        .expect("snapshot");
+        (snapshot, position)
+    };
+    let uri = DocumentUri::from(APP_URI);
+    let hover = |entries: &str| {
+        let (snapshot, position) = at(entries);
+        let hover = snapshot.hover(&uri, position).expect("hover");
+        hover.map(|hover| hover.contents).unwrap_or_default()
+    };
+    let typed = hover("...ty⟨cursor⟩ped");
+    assert!(
+        typed.starts_with("```nx\n(spread) ...typed: Box.Props.Update\n"),
+        "{typed}"
+    );
+    let untyped = hover("...unty⟨cursor⟩ped");
+    assert!(!untyped.contains("<error>"), "{untyped}");
+    let (snapshot, position) = at("...⟨cursor⟩");
+    let items = snapshot.completions(&uri, position).expect("completions");
+    let labels = items.items.iter().map(|item| item.label.as_str());
+    assert_eq!(labels.collect::<Vec<_>>(), ["typed"]);
+}

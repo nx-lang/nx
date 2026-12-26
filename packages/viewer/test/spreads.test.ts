@@ -20,14 +20,14 @@ after(async () => (await nxHost()).dispose());
 
 const TAGS = [
   'import "@nx/visualizer"',
-  "type Look = { padding: int  radius: int }",
+  "type Look = { padding: int  color: string }",
   "external component <Tag label: string radius: int = 8 padding: int = 4 note?: string />",
-  "external component <Box radius: int = 8 padding: int = 4 color?: string head?: object content children: object* />",
+  "external component <Box radius: int = 8 padding: int = 4 color?: string head?: object content children?: object+ />",
   "visualizer Box = <ElementVisualizer>",
   "  <PropertyVisualizer property=color />",
   "  <PropertyVisualizer property=radius />",
   "</ElementVisualizer>",
-  'let look = <Look padding=1 radius=2 />',
+  'let look = <Look padding=1 color="blue" />',
   'let saved = <Tag.Props label="Saved" radius=8 padding=4 />',
   "let some = <Tag.Props.Update radius=3 />",
   "let root() = <Box radius=1 ...look color=\"red\" padding=24>",

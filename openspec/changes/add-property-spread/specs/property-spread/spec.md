@@ -69,6 +69,8 @@ field SHALL be checked, and its value converted, as a property written with a va
 field that a later entry always sets SHALL NOT be checked against the property's type. A field that the
 element's declaration has no property for, or that has the name of one of its handlers, SHALL be reported, in
 one diagnostic that names every such field. An operand of any other type SHALL be reported with its type.
+An operand whose type is not known when the module has been checked, unless another error is reported,
+SHALL be reported as one, with what would give it a type; one that names a type SHALL be reported as a type.
 
 #### Scenario: Data to an element
 - **WHEN** a file contains `type Person = { name: string age: int }`, `component <PersonRow name: string age: int selected: boolean = false /> = { <p>{name}</p> }` and `for person in people { <PersonRow ...person /> }`
