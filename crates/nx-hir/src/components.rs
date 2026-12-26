@@ -3,7 +3,7 @@ use crate::{
     DeclarationKey, DeclaringOrigin, EffectiveEmit, EffectiveField, EffectiveTypeParameter,
     Element, ElementId, ExprId, InterfaceField, InterfaceItem, InterfaceItemKind, Item,
     LocalDefinitionId, Name, PreparedModule, PreparedNamespace, Property, PropertyEntry,
-    ResolvedPreparedItem,
+    ProvideDecl, ResolvedPreparedItem,
 };
 use nx_diagnostics::TextSpan;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -1632,6 +1632,15 @@ fn collect_component_handler_rewrites(module: &PreparedModule) -> Vec<PendingHan
     let mut rewrites = Vec::new();
     for item in module.raw_module().items() {
         collect_handler_rewrites_in_item(module, item, &mut rewrites);
+    }
+    // The main module's `provide` declarations are no items, and their handlers belong to no
+    // component.
+    for provided in module.raw_module().provides() {
+        let value = match provided {
+            ProvideDecl::Override(provided) => provided.value,
+            ProvideDecl::Bundle { value, .. } => *value,
+        };
+        collect_handler_rewrites_in_expr(module, value, None, &mut rewrites);
     }
     rewrites
 }
