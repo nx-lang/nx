@@ -46,7 +46,11 @@ error, and hover lists what is passed.
 
 `props` is reserved for props, state fields and loop variables, as `env` is everywhere, so `...props` always
 means one thing. A loop variable can still hide a prop's plain name: inside `for opacity in …`, `opacity` is
-the loop's and `props.opacity` the component's.
+the loop's and `props.opacity` the component's. The same goes for a state field that has a prop's name, which
+NX accepts today.
+
+Only the bare operand skips what doesn't fit. `...{props}` would look the same and be stricter, so it is an
+error that shows `...props`; `...{props with { … }}` is a spread of a record like any other.
 
 *Alternative: the name of a base,* `...UIElement`, for the props that came from it. It passes on exactly one
 base's props and never matches by accident. But we know of no UI language in which a
@@ -133,13 +137,17 @@ The rewrite follows these rules:
   then. So it records, for each spread and field, what the property needs, and the rewrite applies it to the
   entries it makes.
 - **An operand in braces, or read from `env`, is bound once,** with the internal `let` that `with` paths use.
+  In the IR that `let` is a loop over the value, so an empty value would drop the element and a list repeat it.
+  The rewrite therefore binds a holder, a record it makes that is always one value, and reads the operand from
+  its field. This was tried too: with an operand that is empty, in a fragment that is off, or an update record
+  with no, one or several changed keys, the element was made once, and it kept its state as they changed.
   A fragment can't hold a `let`, so it goes around the element, inside the element's `env.` overrides, which the
   operand sees. For a spread in a fragment, it is evaluated under the same tests, as an `if` or `match` of that
   shape, and is empty otherwise. Those tests then run twice. They have no effects, so that costs time only.
-- **`changed(X)` is bound once for each spread** that has a field that can be cleared, the same way. NX has no
-  test for "holds this key", so the rewrite writes it as a loop over the keys.
-- **A prop is read as the prop,** also where a loop variable has its name. A prop of an element function and of
-  a component each has one binding to refer to; generated code must not resolve it by its name.
+- **`changed(X)` is bound once for each spread** that has a field that can be cleared, in the same holder. NX
+  has no test for "holds this key", so the rewrite writes it as a loop over the keys.
+- **A prop is read as the prop,** also where a loop variable has its name. Generated JavaScript
+  reads props by their plain names today, so its emitter needs a name that the loop can't hide.
 - **`props` as a value** becomes `props.f` → the prop `f`, and elsewhere a `T.Props` made of all of them.
 
 *Alternative: a spread of any record in the IR.* The `$spread` entry looks made for it, but templates

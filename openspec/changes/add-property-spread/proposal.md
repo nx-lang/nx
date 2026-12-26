@@ -31,7 +31,7 @@ The options that were compared are in https://claude.ai/artifact/3FRKhzJ9zuYkxrQ
   with `nx-ir-reference`.
 - **Editors:** highlighting, completion after `...`, hover, and the Visual view.
 
-No change to the IR format or the runtimes: after checking, a spread becomes the properties and conditional
+No change to the IR format or the IR runtimes: after checking, a spread becomes the properties and conditional
 fragments that NX has today, in the same place in the list.
 
 ## Capabilities
@@ -53,9 +53,11 @@ fragments that NX has today, in the same place in the list.
 
 ## Impact
 
-- `crates/nx-syntax`, `crates/nx-hir`, `crates/nx-types`, `crates/nx-codegen` (the fix),
-  `crates/nx-language-service`, `packages/language-protocol`, `packages/viewer`, `src/vscode`.
+- `crates/nx-syntax`, `crates/nx-hir`, `crates/nx-types`, `crates/nx-codegen` (the fix,
+  and the JavaScript and TypeScript emitters, for a prop read under a loop variable of its name and for a
+  property set twice), `crates/nx-language-service`, `packages/language-protocol`, `packages/viewer`, `src/vscode`.
 - Docs: the elements and functions reference, the style guide, `nx-grammar.md`, `nx-grammar-spec.md`.
 - Existing sources keep their meaning, except that a component's prop, state field or loop variable can't be
-  named `props`. The repository has none. Some components get the new warning.
+  named `props`, and a module's own `props` is hidden in the bodies of components and element functions.
+  Neither this repository nor ReachMe has one. Some components get the new warning.
 - PortableUI's components can then replace their hand-written lists with `...props`.

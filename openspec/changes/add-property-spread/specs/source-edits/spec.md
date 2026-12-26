@@ -42,12 +42,26 @@ does not have, and a content property. A property that only a spread sets is not
 - **WHEN** a client adds `padding` with the number `24` to `<Box gap=4 if raised { ...cardLook } />`
 - **THEN** the document SHALL read `<Box gap=4 if raised { ...cardLook } padding=24 />`
 
-## ADDED Requirements
+### Requirement: A property is removed with its separating space
+For `remove`, the target SHALL be an attribute, a spread, or an item as "An item is removed with its lines"
+says. The service SHALL remove the attribute or spread and the whitespace that separates it from the attribute
+or tag before it, and a `//` comment that follows it on its line; when it stands alone on
+its line, the service SHALL remove that whole line. A comment on the line above SHALL stay. The
+service SHALL NOT check that the property, or the ones that a spread sets, may be left out.
 
-### Requirement: A spread can be removed
-`remove` SHALL take a spread node as it takes an attribute, with its separating space. It SHALL NOT check
-whether the element still has its required properties.
+#### Scenario: On one line
+- **WHEN** a client removes `size=large` from `<Drink code="CBR" size=large iced={true} />`
+- **THEN** the element SHALL read `<Drink code="CBR" iced={true} />`
 
-#### Scenario: Removing a spread
+#### Scenario: On its own line
+- **WHEN** a client removes an attribute that stands alone on its line in an element written one
+  attribute per line
+- **THEN** that line SHALL be gone and every other line SHALL be unchanged
+
+#### Scenario: With a comment after it
+- **WHEN** a client removes `a=1` from a line that reads `  a=1 // note`
+- **THEN** the whole line, comment included, SHALL be gone
+
+#### Scenario: A spread
 - **WHEN** a client removes the spread in `<Box ...cardLook padding=24 />`
 - **THEN** the document SHALL read `<Box padding=24 />`

@@ -5,8 +5,8 @@ A property list SHALL accept a spread, `...` followed by an operand, wherever it
 inside conditional fragments included. The operand SHALL be a name or a dotted path, one that starts with
 `env` or `props` included, written bare, or any expression in braces. Any other bare operand SHALL be a
 syntax error whose message shows the operand in braces. A spread SHALL be accepted on an element of any kind
-that takes properties: a component, an element function, a record, an update record, a union case and an
-element with no declaration.
+that takes properties: a component, a function, a record, an update record, a union case and an element with
+no declaration.
 
 #### Scenario: A bare name and a path
 - **WHEN** a file contains `<Box ...cardLook padding=24 />`, `<Box ...theme.card />` and `<Box ...env.cardLook />`
@@ -29,11 +29,12 @@ element with no declaration.
 The spread `...props`, in a component or an element function, SHALL set each property of the element that has
 the name of one of the enclosing declaration's props, inherited ones included, to the value of that prop.
 Props that the element has no property for SHALL NOT be passed and SHALL NOT be reported at the spread. A
-prop SHALL be passed even where a loop variable hides its name. A prop with the name
+prop SHALL be passed even where a loop variable or a state field hides its name. It SHALL be checked and
+converted as a record's field is, and not checked when a later entry always sets the property. A prop with the name
 of one of the element's handlers, emitted actions and type parameters SHALL NOT be passed. A spread that
-passes nothing because no name matches SHALL be reported. On an element with no declaration, every prop
+passes nothing because no name matches SHALL be an error. On an element with no declaration, every prop
 SHALL be passed. This applies only to the bare operand `props`: `...{props with { … }}` is a spread of a
-record.
+record, and `...{props}` SHALL be an error whose message shows `...props`.
 
 #### Scenario: Passing on inherited props
 - **WHEN** a file contains `abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />`, `external component <Text extends UIElement text: string />`, `external component <Box extends UIElement content child?: UIElement />`, `component <Tag extends UIElement label: string /> = { <Box ...props><Text text={label} /></Box> }` and `<Tag label="New" grow=2 />`
@@ -89,6 +90,10 @@ one diagnostic that names every such field. An operand of any other type SHALL b
 - **WHEN** `look` is a record with `padding: int` 3, `opacity: int` 1 and `level: int` 0, and `<Box ...look />` is written where `Box` declares `padding: Length`, whose implicit case is `px { value: float64 }`, `opacity: float64` and `level: int where >= 1`
 - **THEN** `padding` SHALL be `<Length.px value=3.0 />` and `opacity` 1.0, as when each is written as a property
 - **AND** `level` SHALL fail its constraint, as when it is written as a property
+
+#### Scenario: A field with a handler's name
+- **WHEN** `Editor` emits `Saved`, `Look` has a field `onSaved`, and a file contains `<Editor ...look />` with `look: Look`
+- **THEN** checking SHALL report `onSaved` as a field that a spread can't set
 
 #### Scenario: Not a record
 - **WHEN** a file contains `<Box ...title />` where `title` is a `string`
@@ -165,7 +170,11 @@ of its element, as a property's value does.
 
 #### Scenario: On its path only
 - **WHEN** a file contains `<Box if raised { ...{lookFor(10 / n)} } />`, `raised` is false and `n` is 0
-- **THEN** the box SHALL be made with no error
+- **THEN** the box SHALL be made once, with no error
+
+#### Scenario: An empty operand
+- **WHEN** a file contains `<Box padding=8 ...{maybeLook()} />` and `maybeLook()` is empty
+- **THEN** there SHALL be one box, with `padding` 8
 
 #### Scenario: Beside an environment override
 - **WHEN** a file contains `<Box env.size=5 ...{lookFor(env.size)} />`
@@ -173,9 +182,9 @@ of its element, as a property's value does.
 
 ### Requirement: An inherited prop that a component never uses is a warning
 A component with a body that inherits props SHALL get the warning `unused-inherited-prop` when some of them
-go nowhere. A prop is used when its value is read in the component's declaration, by name or through `props`,
-or when a `...props` passes it to an element where no later entry always sets it; a name that a loop variable
-hides is not a read. There SHALL be one warning for a component, at its `extends` clause, that names those
+go nowhere. A prop is used when the component's declaration reads it by name or as `props.name`, when it uses
+`props` as a whole value, which uses every prop, or when a `...props` passes it to an element where no later
+entry always sets it. Reading a loop variable or a state field of the same name is not a use. There SHALL be one warning for a component, at its `extends` clause, that names those
 props and suggests `...props`. An abstract component, an external component and a component's own props SHALL
 NOT be warned about.
 

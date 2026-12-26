@@ -37,7 +37,7 @@ spread takes part.
 
 #### Scenario: Properties preserve authored evaluation order
 - **WHEN** direct properties and multiple conditional fragments are mixed in one invocation
-- **THEN** guards and selected value expressions SHALL be evaluated once in their source-defined order
+- **THEN** guards and selected value expressions SHALL be evaluated once in their source-defined order, except that a spread's braced or `env` operand SHALL be evaluated before the element's properties, with the guards around it, which are then evaluated again in their place
 - **AND** inactive expressions that would fail SHALL not be evaluated
 
 #### Scenario: Multiple independent fragments compile compactly

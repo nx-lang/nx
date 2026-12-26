@@ -21,11 +21,12 @@
 - [ ] 4.4 Record the conversion that each field needs (widening, implicit case, string conversion, constraint check).
 - [ ] 4.5 Rewrite spreads after checking, beside the `with` rewrite, by the rules of design decision 6; the passes that follow it (suffix rewriting runs earlier) must see the new entries.
 - [ ] 4.6 The unused inherited props warning; fix the repository's own sources and tests that get it.
-- [ ] 4.7 Tests for each scenario in `property-spread`. IR equality with the long form.
+- [ ] 4.7 Bind operands and `changed(X)` through the holder. Test, on both runtimes and in generated code, a braced operand in a fragment that is off; an empty optional one, braced and from `env`; an update record with 0, 1 and 2 changed keys; each on an element that is content, a property's value, a handler's update record and in a keyed loop.
+- [ ] 4.8 Tests for each scenario in `property-spread`. IR equality with the long form.
 
 ## 5. Engines
 
-- [ ] 5.1 An `ir-conformance` program with properties and spreads that set the same ones in every order, run on both runtimes, generated JavaScript and type-checked TypeScript. TypeScript may reject an object literal that sets a key twice.
+- [ ] 5.1 An `ir-conformance` program with properties and spreads that set the same ones in every order, run on both runtimes, generated JavaScript and type-checked TypeScript. TypeScript rejects an object literal that sets a key twice (TS2783) and deleting a key that isn't optional (TS2790), which the emitted code would do today.
 - [ ] 5.2 Session scripts for both runtimes: a spread's field changes, an update record gains and loses a field, an element-valued property is overridden and comes back, and a stateful component beside it keeps its state.
 
 ## 6. Editors
