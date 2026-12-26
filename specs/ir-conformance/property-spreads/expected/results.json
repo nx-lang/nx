@@ -1,0 +1,1568 @@
+{
+  "main.nx::Hidden": {
+    "batches": [],
+    "initial": {
+      "$type": "panel",
+      "content": [
+        {
+          "$type": "mark",
+          "own": 8,
+          "size": 7
+        },
+        {
+          "$type": "mark",
+          "also": 7,
+          "own": 1,
+          "size": 7
+        },
+        {
+          "$type": "mark",
+          "also": 7,
+          "own": 2,
+          "size": 7
+        }
+      ]
+    }
+  },
+  "main.nx::environmentLooks": {
+    "$type": "list",
+    "content": [
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "env",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 3.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 6.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "own",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 0.5
+        }
+      }
+    ]
+  },
+  "main.nx::fragments#else": {
+    "$type": "list",
+    "content": [
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "picked",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 6.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "picked",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 3.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "picked",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 3.0
+        }
+      },
+      {
+        "$type": "Text",
+        "grow": 0.0,
+        "opacity": 1.0,
+        "size": 20.0,
+        "text": "own"
+      }
+    ]
+  },
+  "main.nx::fragments#empty": {
+    "$type": "list",
+    "content": [
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 2.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 2.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "own",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 0.0
+        }
+      },
+      {
+        "$type": "Text",
+        "grow": 0.0,
+        "opacity": 1.0,
+        "size": 10.0,
+        "text": "own"
+      }
+    ]
+  },
+  "main.nx::fragments#off": {
+    "$type": "list",
+    "content": [
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 2.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "env",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 3.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "own",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 0.0
+        }
+      },
+      {
+        "$type": "Text",
+        "grow": 0.0,
+        "opacity": 1.0,
+        "size": 10.0,
+        "text": "own"
+      }
+    ]
+  },
+  "main.nx::fragments#one": {
+    "$type": "list",
+    "content": [
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "picked",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 12.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "picked",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 12.0
+        }
+      },
+      {
+        "$type": "Box",
+        "grow": 0.0,
+        "level": 1,
+        "note": "picked",
+        "opacity": 1.0,
+        "padding": {
+          "$type": "Length.px",
+          "value": 3.0
+        }
+      },
+      {
+        "$type": "Text",
+        "grow": 0.0,
+        "opacity": 1.0,
+        "size": 20.0,
+        "text": "own"
+      }
+    ]
+  },
+  "main.nx::leveled#two": {
+    "$type": "Box",
+    "grow": 0.0,
+    "level": 2,
+    "opacity": 1.0,
+    "padding": {
+      "$type": "Length.px",
+      "value": 0.0
+    }
+  },
+  "main.nx::ordersOf": [
+    {
+      "$type": "both",
+      "content": [
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Pad",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "note": "own",
+              "padding": 8
+            },
+            {
+              "$type": "Pad.Update",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Pad.Update",
+              "padding": 8.0
+            }
+          ]
+        },
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Pad",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Pad.Update",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Pad.Update",
+              "padding": 8.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "$type": "both",
+      "content": [
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "note": "own",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad",
+              "note": "own",
+              "padding": 5.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "note": "own",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "note": "own",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "padding": 8.0
+            }
+          ]
+        },
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "note": "look",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "note": "look",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "note": "look",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "padding": 8.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "$type": "both",
+      "content": [
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "padding": 8.0
+            },
+            {
+              "$type": "Pad",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "icon": [],
+              "note": [],
+              "padding": 8
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": null,
+              "note": null,
+              "padding": 8.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": null,
+              "note": null,
+              "padding": 8.0
+            }
+          ]
+        },
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 1.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "padding": 3.0
+            },
+            {
+              "$type": "Pad",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "icon": [],
+              "note": [],
+              "padding": 3.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": null,
+              "note": null,
+              "padding": 3.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": null,
+              "note": null,
+              "padding": 8.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "$type": "both",
+      "content": [
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "own",
+              "padding": 5.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 8.0
+            }
+          ]
+        },
+        {
+          "$type": "list",
+          "content": [
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "look",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 3.0
+              }
+            },
+            {
+              "$type": "Box",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "level": 1,
+              "note": "own",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 8.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Badge",
+              "grow": 0.0,
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "own",
+                "opacity": 1.0
+              },
+              "label": "own",
+              "note": "new",
+              "opacity": 1.0,
+              "padding": {
+                "$type": "Length.px",
+                "value": 5.0
+              }
+            },
+            {
+              "$type": "Pad",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "look",
+              "padding": 3.0
+            },
+            {
+              "$type": "Shape.round",
+              "note": "own",
+              "padding": 8.0
+            },
+            {
+              "$type": "box",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 5.0
+            },
+            {
+              "$type": "Pad.Update",
+              "icon": {
+                "$type": "Icon",
+                "grow": 0.0,
+                "name": "new",
+                "opacity": 1.0
+              },
+              "note": "new",
+              "padding": 8.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "main.nx::root": {
+    "$type": "list",
+    "content": [
+      {
+        "$type": "Tag",
+        "grow": 2.0,
+        "label": "New",
+        "opacity": 1.0,
+        "tone": "plain"
+      },
+      {
+        "$type": "Hidden",
+        "size": 7
+      },
+      {
+        "$type": "mark",
+        "note": "none!",
+        "size": 3
+      },
+      {
+        "$type": "whole",
+        "again": {
+          "$type": "Whole.Props",
+          "note": "all",
+          "size": 4
+        },
+        "brighter": {
+          "$type": "Whole.Props",
+          "note": "all",
+          "size": 9
+        },
+        "total": 4
+      },
+      {
+        "$type": "list",
+        "content": [
+          {
+            "$type": "Box",
+            "grow": 0.0,
+            "level": 1,
+            "note": "env",
+            "opacity": 1.0,
+            "padding": {
+              "$type": "Length.px",
+              "value": 3.0
+            }
+          },
+          {
+            "$type": "Box",
+            "grow": 0.0,
+            "level": 1,
+            "opacity": 1.0,
+            "padding": {
+              "$type": "Length.px",
+              "value": 6.0
+            }
+          },
+          {
+            "$type": "Box",
+            "grow": 0.0,
+            "level": 1,
+            "note": "own",
+            "opacity": 1.0,
+            "padding": {
+              "$type": "Length.px",
+              "value": 0.5
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

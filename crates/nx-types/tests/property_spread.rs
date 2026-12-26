@@ -374,3 +374,13 @@ fn only_a_component_with_a_body_gets_the_warning() {
         assert_eq!(warnings(&format!("{base}{rest}")), [], "{rest}");
     }
 }
+
+#[test]
+fn a_state_fields_default_is_checked_though_a_prop_has_its_name() {
+    let message = only_error(
+        "component <Tag size: int = 1 /> = { state { size: int = \"no\" } <p>{size}</p> }",
+        "component-default-type-mismatch",
+        "size: int = \"no\"",
+    );
+    assert!(message.contains("'Tag.size'"), "{message}");
+}

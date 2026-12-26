@@ -55,6 +55,8 @@ pub(crate) enum PositionContext {
         tag: String,
         property: Option<String>,
         supplied: FxHashSet<String>,
+        /// The spreads after the position that stand under no condition.
+        later_spreads: Vec<TextRange>,
         span: TextRange,
     },
     /// The value slot of `name=` inside an opening tag, where a bare name is accepted.
@@ -317,7 +319,7 @@ pub(crate) fn in_text(tree: &SyntaxTree, offset: usize) -> bool {
 /// asks: `&lt;Panel\n  mode=|\n/&gt;` puts the cursor at the end of `property_list` and inside a
 /// zero-width `rhs_expression`, and `node_at` answers `element` for it. Reaching the cursor's own
 /// node means descending with the boundaries included.</para>
-fn ancestor_chain(root: SyntaxNode<'_>, offset: usize) -> Vec<SyntaxNode<'_>> {
+pub(crate) fn ancestor_chain(root: SyntaxNode<'_>, offset: usize) -> Vec<SyntaxNode<'_>> {
     let mut chain = vec![root];
     let mut node = root;
 
@@ -435,6 +437,7 @@ fn element_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<PositionCo
                 tag,
                 property,
                 supplied,
+                later_spreads: spreads_after(*element, offset),
                 span: property_value.span(),
             });
         }
@@ -496,6 +499,7 @@ fn element_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<PositionCo
             tag,
             property: None,
             supplied: supplied_properties(*element),
+            later_spreads: spreads_after(*element, offset),
             span: TextRange::new((offset as u32).into(), (offset as u32).into()),
         })
     }
@@ -904,6 +908,19 @@ fn supplied_properties(element: SyntaxNode<'_>) -> FxHashSet<String> {
     supplied
 }
 
+/// The spreads of an opening tag that start at `offset` or after it, outside its fragments.
+fn spreads_after(element: SyntaxNode<'_>, offset: usize) -> Vec<TextRange> {
+    element
+        .children()
+        .filter(|child| child.kind() == SyntaxKind::PROPERTY_LIST)
+        .flat_map(|list| list.children())
+        .filter(|entry| {
+            entry.kind() == SyntaxKind::PROPERTY_SPREAD && entry.start_byte() >= offset
+        })
+        .map(|entry| entry.span())
+        .collect()
+}
+
 fn collect_supplied(node: SyntaxNode<'_>, supplied: &mut FxHashSet<String>) {
     for child in node.children() {
         match child.kind() {
@@ -921,7 +938,7 @@ fn collect_supplied(node: SyntaxNode<'_>, supplied: &mut FxHashSet<String>) {
     }
 }
 
-fn element_name_node(element: SyntaxNode<'_>) -> Option<SyntaxNode<'_>> {
+pub(crate) fn element_name_node(element: SyntaxNode<'_>) -> Option<SyntaxNode<'_>> {
     element
         .child_by_field("name")
         .or_else(|| {
@@ -1037,7 +1054,7 @@ fn is_literal(kind: SyntaxKind) -> bool {
     )
 }
 
-fn is_element(kind: SyntaxKind) -> bool {
+pub(crate) fn is_element(kind: SyntaxKind) -> bool {
     matches!(kind, SyntaxKind::ELEMENT | SyntaxKind::SELF_CLOSING_ELEMENT)
 }
 

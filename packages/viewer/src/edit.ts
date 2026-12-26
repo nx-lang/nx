@@ -19,7 +19,7 @@ import type {
 } from "@nx-lang/language-protocol";
 
 import { decodeString, formattedNodes } from "./source.js";
-import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
+import { attributeElement, elementProperties, isWholeValue, spreadLabel, spreadsSetting, spreadUnder, type TreeIndex } from "./tree.js";
 
 /**
  * The editor a value opens: a text field (strings, UI text and ids), a number field, a toggle, a
@@ -404,12 +404,17 @@ export function isRemovable(index: TreeIndex, at: number): boolean {
 }
 
 /**
- * How the attribute at `at` is left out: `reset` to the default its property has, `remove` for an
- * optional property, or nothing for one that may not be left out.
+ * How the attribute at `at` is left out: `spread` where its property then takes the value of a spread
+ * before it, `reset` to the default its property has, `remove` for an optional property, or nothing
+ * for one that may not be left out. A spread is left out, `remove`, unless a property that has to be
+ * set would then not be.
  */
-export function removalOf(index: TreeIndex, at: number): "reset" | "remove" | undefined {
+export function removalOf(index: TreeIndex, at: number): "reset" | "remove" | "spread" | undefined {
   const { tree } = index;
   const attribute = tree.nodes[at];
+  if (attribute?.role === "spread") {
+    return spreadIsNeeded(index, at) ? undefined : "remove";
+  }
   if (attribute?.role !== "attribute" || attribute.flags?.includes("content") === true || attribute.parent === undefined) {
     return undefined;
   }
@@ -417,11 +422,32 @@ export function removalOf(index: TreeIndex, at: number): "reset" | "remove" | un
   if (element.role !== "element") {
     return undefined;
   }
+  if (spreadUnder(index, at) !== undefined) {
+    return "spread";
+  }
   const property = elementProperties(tree, element)?.find((candidate) => candidate.name === attribute.name);
   if (property?.default !== undefined) {
     return "reset";
   }
   return property?.flags?.includes("optional") === true ? "remove" : undefined;
+}
+
+/** Whether a property has to be set: it has no default and is not optional. */
+export function isRequired(property: SourceProperty): boolean {
+  return property.default === undefined && property.flags?.includes("optional") !== true && !/[?*]$/.test(property.type);
+}
+
+/** Whether only the spread at `at` sets a property that its element has to set. */
+function spreadIsNeeded(index: TreeIndex, at: number): boolean {
+  const { nodes } = index.tree;
+  const elementAt = attributeElement(index.tree, at);
+  const properties = elementAt === undefined ? undefined : elementProperties(index.tree, nodes[elementAt]!);
+  return (nodes[at]!.sets ?? []).some((name) => {
+    const property = properties?.find((candidate) => candidate.name === name);
+    // Another spread before it would then set the property.
+    const covered = (index.children[elementAt!] ?? []).some((child) => child < at && nodes[child]!.overridden?.includes(name) === true);
+    return property !== undefined && isRequired(property) && !covered;
+  });
 }
 
 function targetOf(
@@ -745,6 +771,10 @@ export interface UnwrittenProperty {
   /** The units its number may be written in. */
   readonly units: NumberUnits | undefined;
   readonly format: SourceValueFormat | undefined;
+  /** The spread it has its value from, `...cardLook`. */
+  readonly from?: string;
+  /** The spreads it has its value from when they hold one. */
+  readonly maybeFrom?: readonly string[];
 }
 
 /** The title property of the element at `at`, which its inspector always has a field for. */
@@ -816,8 +846,11 @@ export function unwrittenProperties(index: TreeIndex, at: number): UnwrittenProp
       const format = visualizer?.format ?? declared.format;
       const editor = editorOfType(index, property.type, format);
       const hints = visualizer?.editor ?? declared.editor;
+      const { always, maybe } = spreadsSetting(index, at, property.name);
       return {
         property,
+        ...(always === undefined ? {} : { from: spreadLabel(index, always) }),
+        ...(maybe.length === 0 ? {} : { maybeFrom: maybe.map((spread) => spreadLabel(index, spread)) }),
         editor,
         hints: editor?.kind === "number" ? boundedHints(hints, property.bounds, declared.base) : hints,
         units: editor?.kind === "number" ? numberUnits(index, declared.base, property.units, hints, property.bounds) : undefined,

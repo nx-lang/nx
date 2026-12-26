@@ -1,0 +1,417 @@
+module main.nx fingerprint 1670278898233153755
+requires conditional-properties-v1 update-records-v1 property-unions-v1 update-intrinsics-v1 action-handlers-v1 keys-v1 occurrence-v1 constraints-v1
+entrypoints functions [] components [UIElement Text Icon Pressable Box Counter Card Page]
+
+union Length @1:1-3:35
+  case auto constant
+  case px
+    value: float64 required
+
+component UIElement abstract external @5:1-5:86
+  props
+    opacity: float64 = 0.5
+    grow: float64 = 0.25
+
+component Text external @7:1-7:78
+  props
+    opacity: float64 = 0.5
+    grow: float64 = 0.25
+    text: string required
+    size: float64 = 14.0
+
+component Icon external @9:1-9:59
+  props
+    opacity: float64 = 0.5
+    grow: float64 = 0.25
+    name: string required
+
+component Pressable external @11:1-14:3
+  props
+    opacity: float64 = 0.5
+    grow: float64 = 0.25
+    label: string?
+  emits
+    Pressed = Pressable.Pressed
+
+record Pressable.Pressed @13:11-13:30
+  at: int required
+
+component Box external @16:1-22:3
+  props
+    opacity: float64 = 0.5
+    grow: float64 = 0.25
+    padding: Length = <Length.px value=0.0 />
+    level: int where >= 1 = 1
+    note: string?
+    icon: object?
+    content child: object*
+
+component Counter state Counter.State @25:1-30:2
+  props
+    opacity: float64 = 0.5
+    grow: float64 = 0.25
+    label: string required
+    padding: Length = <Length.px value=1.0 />
+    note: string?
+    icon: object?
+  state
+    count: int = 0
+  body =
+    <Box opacity=opacity grow=grow padding=padding icon=icon note=((((label concat " ") concat text<int>(count)) concat " ") concat (note ?? "none")) level=(check level: (count add 1) as int where >= 1)>
+      <Pressable label=label
+        onPressed=handler Pressable.Pressed action@7:Pressable.Pressed owner Counter =>
+          <Counter.State.Update count=(count add action.at) />
+      >
+      </Pressable>
+    </Box>
+
+component Card external @32:1-32:41
+  props
+    head: object required
+
+record Look @34:1-34:48
+  padding: float64 required
+  note: string?
+
+record Pad @36:1-36:66
+  padding: float64 = 1.0
+  note: string?
+  icon: object?
+
+component Page state Page.State @40:1-60:2
+  props
+    start: int = 0
+  state
+    changes: Pad.Update = <Pad.Update />
+    look: Look = <Look padding=(start add 0.5) />
+    rows: int+ = [1, 2]
+  body =
+    <page>
+      <Pressable label="none"
+        onPressed=handler Pressable.Pressed action@4:Pressable.Pressed owner Page =>
+          <Page.State.Update changes=<Pad.Update /> />
+      >
+      </Pressable>
+      <Pressable label="note"
+        onPressed=handler Pressable.Pressed action@5:Pressable.Pressed owner Page =>
+          <Page.State.Update changes=<Pad.Update note="new" /> />
+      >
+      </Pressable>
+      <Pressable label="clear"
+        onPressed=handler Pressable.Pressed action@6:Pressable.Pressed owner Page =>
+          <Page.State.Update changes=<Pad.Update note={} padding=(action.at add 0.5) /> />
+      >
+      </Pressable>
+      <Pressable label="icon"
+        onPressed=handler Pressable.Pressed action@7:Pressable.Pressed owner Page =>
+          <Page.State.Update changes=<Pad.Update icon=<Icon name="new" /> /> />
+      >
+      </Pressable>
+      <Pressable label="look"
+        onPressed=handler Pressable.Pressed action@8:Pressable.Pressed owner Page =>
+          <Page.State.Update look=<Look padding=(action.at add 0.5) /> />
+      >
+      </Pressable>
+      <Pressable label="rows"
+        onPressed=handler Pressable.Pressed action@9:Pressable.Pressed owner Page =>
+          <Page.State.Update rows=[3, 2, 1] />
+      >
+      </Pressable>
+      for $spread0 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        <Box note="own"
+          ...=if true then
+            <$bindings padding=<Length.px value=look.padding /> />
+          else
+            <$bindings />
+          ...=if changes.padding? then
+            <$bindings padding=<Length.px value=changes.padding /> />
+          else
+            <$bindings />
+          ...=if for $key in $spread0.value0 yield
+            if ($key eq Pad.Property.note) then
+              true? then
+            <$bindings note=changes.note />
+          else
+            <$bindings />
+          ...=if for $key in $spread0.value0 yield
+            if ($key eq Pad.Property.icon) then
+              true? then
+            <$bindings icon=changes.icon />
+          else
+            <$bindings />
+        >
+          <Counter label="kept" />
+        </Box>
+      for $spread1 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        <Counter label="own"
+          ...=if true then
+            <$bindings icon=<Counter label="icon" /> />
+          else
+            <$bindings />
+          ...=if changes.padding? then
+            <$bindings padding=<Length.px value=changes.padding /> />
+          else
+            <$bindings />
+          ...=if for $key in $spread1.value0 yield
+            if ($key eq Pad.Property.note) then
+              true? then
+            <$bindings note=changes.note />
+          else
+            <$bindings />
+          ...=if for $key in $spread1.value0 yield
+            if ($key eq Pad.Property.icon) then
+              true? then
+            <$bindings icon=changes.icon />
+          else
+            <$bindings />
+        >
+        </Counter>
+      <Card
+        head=for $spread2 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+          <Box note="own"
+            ...=if true then
+              <$bindings padding=<Length.px value=1.0 /> />
+            else
+              <$bindings />
+            ...=if changes.padding? then
+              <$bindings padding=<Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread2.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread2.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </Box>
+      >
+      </Card>
+      for row in rows key row yield
+        for $spread3 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+          <Counter label=("row " concat text<int>(row))
+            ...=if changes.padding? then
+              <$bindings padding=<Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread3.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread3.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </Counter>
+    </page>
+
+record Counter.State @25:1-30:2
+  count: int required
+
+record Counter.State.Update update of Counter.State @25:1-30:2
+  count: int
+
+record Pad.Update update of Pad @36:1-36:66
+  padding: float64
+  note: string?
+  icon: object?
+
+record Page.State @40:1-60:2
+  changes: Pad.Update required
+  look: Look required
+  rows: int+ required
+
+record Page.State.Update update of Page.State @40:1-60:2
+  changes: Pad.Update
+  look: Look
+  rows: int+
+
+union Pad.Property property of Pad @36:1-36:66
+  case padding constant
+  case note constant
+  case icon constant
+
+templates
+  template @12 in Box
+    <Length.px> @12
+      value=0.0
+  template @17 in Counter
+    <Length.px> @17
+      value=1.0
+  template @44 in Counter handler @45
+    <Counter.State.Update> @44
+      count={hole 0: value @43}
+  template @47 in Counter
+    <Box> @47
+      opacity={hole 0: value @19}
+      grow={hole 1: value @20}
+      padding={hole 2: value @21}
+      icon={hole 3: value @22}
+      note={hole 4: value @34}
+      level={hole 5: value @38}
+      child[0]=<Pressable> @46
+        label={hole 6: value @39}
+        onPressed={hole 7: value @45}
+        opacity=0.5
+        grow=0.25
+  template @50 in Page
+    <Pad.Update> @50
+  template @54 in Page
+    <Look> @54
+      padding={hole 0: value @53}
+  template @60 in Page handler @61
+    <Page.State.Update> @60
+      changes=<Pad.Update> @59
+  template @66 in Page handler @67
+    <Page.State.Update> @66
+      changes=<Pad.Update> @65
+        note={hole 0: value @64}
+  template @76 in Page handler @77
+    <Page.State.Update> @76
+      changes=<Pad.Update> @75
+        note={hole 0: value @70}
+        padding={hole 1: value @74}
+  template @83 in Page handler @84
+    <Page.State.Update> @83
+      changes=<Pad.Update> @82
+        icon=<Icon> @81
+          name="new"
+          opacity=0.5
+          grow=0.25
+  template @92 in Page handler @93
+    <Page.State.Update> @92
+      look=<Look> @91
+        padding={hole 0: value @90}
+  template @100 in Page handler @101
+    <Page.State.Update> @100
+      rows={hole 0: value @99}
+  template @105 in Page
+    <$spread> @105
+      value0={hole 0: value @104}
+  template @109 in Page
+    <Length.px> @109
+      value={hole 0: value @108}
+  template @119 in Page
+    <Length.px> @119
+      value={hole 0: value @118}
+  template @153 in Page
+    <Box> @153
+      ...={hole 0: spread @112} sets padding
+      note="own"
+      ...={hole 1: spread @122} sets padding
+      ...={hole 2: spread @136} sets note
+      ...={hole 3: spread @150} sets icon
+      child[0]=<Counter> @152
+        label="kept"
+        opacity=0.5
+        grow=0.25
+        padding={hole 5: default @17}
+      opacity=0.5
+      grow=0.25
+      padding={hole 4: default @12 conditional}
+      level=1
+  template @157 in Page
+    <$spread> @157
+      value0={hole 0: value @156}
+  template @161 in Page
+    <Counter> @161
+      label="icon"
+      opacity=0.5
+      grow=0.25
+      padding={hole 0: default @17}
+  template @170 in Page
+    <Length.px> @170
+      value={hole 0: value @169}
+  template @202 in Page
+    <Counter> @202
+      label="own"
+      ...={hole 0: spread @164} sets icon
+      ...={hole 1: spread @173} sets padding
+      ...={hole 2: spread @187} sets note
+      ...={hole 3: spread @201} sets icon
+      opacity=0.5
+      grow=0.25
+      padding={hole 4: default @17 conditional}
+  template @206 in Page
+    <$spread> @206
+      value0={hole 0: value @205}
+  template @209 in Page
+    <Length.px> @209
+      value=1.0
+  template @219 in Page
+    <Length.px> @219
+      value={hole 0: value @218}
+  template @251 in Page
+    <Box> @251
+      ...={hole 0: spread @212} sets padding
+      note="own"
+      ...={hole 1: spread @222} sets padding
+      ...={hole 2: spread @236} sets note
+      ...={hole 3: spread @250} sets icon
+      opacity=0.5
+      grow=0.25
+      padding={hole 4: default @12 conditional}
+      level=1
+  template @257 in Page
+    <$spread> @257
+      value0={hole 0: value @256}
+  template @267 in Page
+    <Length.px> @267
+      value={hole 0: value @266}
+  template @299 in Page
+    <Counter> @299
+      label={hole 0: value @261}
+      ...={hole 1: spread @270} sets padding
+      ...={hole 2: spread @284} sets note
+      ...={hole 3: spread @298} sets icon
+      opacity=0.5
+      grow=0.25
+      padding={hole 4: default @17 conditional}
+  template @303 in Page
+    <page> @303
+      content[0]=<Pressable> @62
+        label="none"
+        onPressed={hole 3: value @61}
+        opacity=0.5
+        grow=0.25
+      content[1]=<Pressable> @68
+        label="note"
+        onPressed={hole 4: value @67}
+        opacity=0.5
+        grow=0.25
+      content[2]=<Pressable> @78
+        label="clear"
+        onPressed={hole 5: value @77}
+        opacity=0.5
+        grow=0.25
+      content[3]=<Pressable> @85
+        label="icon"
+        onPressed={hole 6: value @84}
+        opacity=0.5
+        grow=0.25
+      content[4]=<Pressable> @94
+        label="look"
+        onPressed={hole 7: value @93}
+        opacity=0.5
+        grow=0.25
+      content[5]=<Pressable> @102
+        label="rows"
+        onPressed={hole 8: value @101}
+        opacity=0.5
+        grow=0.25
+      content[6]={hole 0: items @154}
+      content[7]={hole 1: items @203}
+      content[8]=<Card> @253
+        head={hole 9: value @252}
+      content[9]={hole 2: items @302}

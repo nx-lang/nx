@@ -45,9 +45,11 @@ impl SpreadReads {
     }
 }
 
-/// What one spread sets, for the rewrite after checking.
+/// What one spread sets, for the rewrite after checking and for an editor.
 #[derive(Debug, Clone)]
 pub struct SpreadSite {
+    /// The whole spread, from its dots.
+    pub span: TextSpan,
     /// Whether the operand is the bare `props`, whose fields are read as the props themselves.
     pub is_props: bool,
     /// Whether the operand may be empty, and then sets nothing.
@@ -58,12 +60,18 @@ pub struct SpreadSite {
     pub property_union: Option<Type>,
     /// The fields that set a property, those that something later always replaces left out.
     pub fields: Vec<SpreadField>,
+    /// The fields left out of `fields`, since something later always sets their properties.
+    pub replaced: Vec<OperandField>,
+    /// The fields that no property of the element takes.
+    pub not_set: Vec<Name>,
 }
 
 /// One field that a spread sets a property from.
 #[derive(Debug, Clone)]
 pub struct SpreadField {
     pub name: Name,
+    /// The type of the field, which is not always the property's.
+    pub ty: Type,
     /// The value, one of [`SpreadReads`].
     pub value: ExprId,
     /// When the field counts.
@@ -95,11 +103,13 @@ pub(super) struct SpreadOperand {
     fields: Option<Vec<OperandField>>,
 }
 
-#[derive(Clone)]
-struct OperandField {
-    name: Name,
-    ty: Type,
-    presence: FieldPresence,
+/// A field of a spread's operand.
+#[derive(Debug, Clone)]
+pub struct OperandField {
+    pub name: Name,
+    pub ty: Type,
+    /// When it has a value to set.
+    pub presence: FieldPresence,
 }
 
 /// Which properties the spreads of an element set.
@@ -566,9 +576,17 @@ impl<'a> InferenceContext<'a> {
 
         for (operand, spread) in order {
             let fields = resolved.spreads[&operand].fields.clone();
+            let not_set = spread
+                .fields
+                .iter()
+                .flatten()
+                .filter(|field| !fields.iter().any(|set| set.name == field.name))
+                .map(|field| field.name.clone())
+                .collect();
             let mut set = Vec::new();
+            let mut replaced = Vec::new();
             for field in fields {
-                let replaced = paths.iter().all(|path| {
+                let is_replaced = paths.iter().all(|path| {
                     path.position_of_spread(operand).is_none_or(|index| {
                         !matches!(
                             resolved.replaced_after(path, index, &field.name),
@@ -576,7 +594,8 @@ impl<'a> InferenceContext<'a> {
                         )
                     })
                 });
-                if replaced || body == Some(&field.name) {
+                if is_replaced || body == Some(&field.name) {
+                    replaced.push(field);
                     continue;
                 }
                 if spread.is_props {
@@ -589,6 +608,7 @@ impl<'a> InferenceContext<'a> {
                 }
                 set.push(SpreadField {
                     name: field.name,
+                    ty: field.ty,
                     value,
                     presence: field.presence,
                 });
@@ -596,11 +616,14 @@ impl<'a> InferenceContext<'a> {
             self.spread_sites.insert(
                 operand,
                 SpreadSite {
+                    span: spread.span,
                     is_props: spread.is_props,
                     optional: spread.optional,
                     ty: spread.ty,
                     property_union: spread.property_union,
                     fields: set,
+                    replaced,
+                    not_set,
                 },
             );
         }

@@ -1,0 +1,114 @@
+import "./ui.nx"
+
+type Look = { padding: float64  note?: string }
+
+type Pad = { padding: float64 = 1  note?: string  icon?: object }
+
+type Shape =
+  | round { padding: float64 = 1  note?: string }
+  | flat
+
+environment look: Look = <Look padding=3 note="env" />
+
+let picked(by: int): Look = { <Look padding={12 / by} note="picked" /> }
+
+let maybe(yes: boolean): Look? = { if yes { picked(4) } }
+
+/// Passes on what `Box` takes, and reads one prop itself.
+component <Tag extends UIElement label: string tone: string = "plain" /> = {
+  <Box ...props note={tone}><Text text={props.label} /></Box>
+}
+
+/// Takes an element as a prop, which a spread can replace.
+component <Badge extends UIElement label: string padding: Length = 1 note?: string icon?: object /> = {
+  <Box ...props note={label + " " + (note ?? "none")} />
+}
+
+/// A state field and a loop variable that hide a prop of the same name.
+component <Hidden size: int = 7 /> = {
+  state { size: int = {props.size + 1} }
+  <panel>
+    <mark ...props own={size} />
+    for size in 1..=2 { <mark own={size} ...props also={props.size} /> }
+  </panel>
+}
+
+let <Mark size: int note: string = "none" /> = { <mark ...props note={props.note + "!"} /> }
+
+let sized(value: Mark.Props): int = { value.size }
+
+let <Whole size: int note: string = "none" /> = {
+  <whole total={sized(<Mark.Props ...props />)} again={props} brighter={props with { size=9 }} />
+}
+
+// Every order of a written property, an optional record and an update record that set the same ones.
+// The last entry that sets a property decides its value: the optional record sets both or neither, and
+// the update record sets what it holds, which may be an empty note.
+let orders(changes: Pad.Update, look?: Look): object = {
+  <list>
+    <Box padding=8 note="own" ...look ...changes />
+    <Box padding=8 note="own" ...changes ...look />
+    <Box ...look padding=8 note="own" ...changes />
+    <Box ...look ...changes padding=8 note="own" />
+    <Box ...changes padding=8 note="own" ...look />
+    <Box ...changes ...look padding=8 note="own" />
+    <Badge label="own" icon=<Icon name="own" /> ...changes />
+    <Badge label="own" ...changes icon=<Icon name="own" /> />
+    <Pad padding=8 note="own" ...look ...changes />
+    <Pad padding=8 ...changes note="own" ...look />
+    <Shape.round padding=8 note="own" ...look />
+    <Shape.round ...look padding=8 note="own" />
+    <box padding=8 note="own" ...look ...changes />
+    <Pad.Update padding=8 note="own" ...look ...changes />
+    <Pad.Update ...changes padding=8 />
+  </list>
+}
+
+let ordersOf(): object+ = {
+  ordersWith(<Pad.Update />)
+  ordersWith(<Pad.Update padding=5 />)
+  ordersWith(<Pad.Update note={} icon={} />)
+  ordersWith(<Pad.Update padding=5 note="new" icon=<Icon name="new" /> />)
+}
+
+let ordersWith(changes: Pad.Update): object = {
+  <both>{orders(changes)} {orders(changes, <Look padding=3 note="look" />)}</both>
+}
+
+// An operand in braces, or read from the environment, is evaluated once, and only where the fragment
+// that holds it applies: `picked(0)` would fail.
+let fragments(n: int, on: boolean): object = {
+  <list>
+    <Box if on { ...{picked(n)} } else { padding=2 } />
+    <Box padding=2 if { n == 0 => ...env.look n == 1 => ...{picked(1)} else => ...{maybe(on)} } />
+    <Box note="own" ...{maybe(on)} />
+    <Text ...{sizeOf(on)} text="own" />
+  </list>
+}
+
+type Sized = { size: float64 }
+
+let sizeOf(on: boolean): Sized = { <Sized size={if on { 20 } else { 10 }} /> }
+
+let environmentLooks(): object = {
+  <list>
+    <Box ...env.look />
+    <Box env.look=<Look padding=6 /> ...env.look />
+    <Box env.look=<Look padding=6 /> ...{env.look with { padding=0.5 }} note="own" />
+  </list>
+}
+
+// A field that breaks the constraint of what it sets.
+let leveled(level: int): object = { <Box ...{<Level level={level} />} /> }
+
+type Level = { level: int }
+
+let root(): object = {
+  <list>
+    <Tag label="New" grow=2 />
+    <Hidden />
+    <Mark size=3 />
+    <Whole size=4 note="all" />
+    {environmentLooks()}
+  </list>
+}

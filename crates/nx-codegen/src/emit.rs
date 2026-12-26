@@ -537,6 +537,15 @@ struct EmitContext {
 }
 
 impl EmitContext {
+    /// The type of an object that fragments put properties in, whose keys TypeScript can't know.
+    fn bag_annotation(&self) -> &'static str {
+        if self.target.is_typescript() {
+            ": Record<string, any>"
+        } else {
+            ""
+        }
+    }
+
     fn new(program: &CodegenProgram, target: CodegenTarget) -> Self {
         Self::with_mode(program, target, EmitMode::Files)
     }
@@ -2986,6 +2995,9 @@ fn emit_typed_field_initializers(
         // same as when it is absent.
         let present = if field.optional && field.default.is_none() {
             format!("({}{} ?? [])", input_name, member_access(&field.name))
+        } else if context.target.is_typescript() {
+            // The key is present, which TypeScript does not know of a prop that has a default.
+            format!("{}{}!", input_name, member_access(&field.name))
         } else {
             format!("{}{}", input_name, member_access(&field.name))
         };
@@ -3720,7 +3732,11 @@ fn emit_named_type(
                     context.reference_name(current_module_id, &reference)
                 }
             })
-            .unwrap_or_else(|| safe_identifier(name)),
+            .unwrap_or_else(|| match name {
+                "object" => name.to_string(),
+                // The type of an element with no declaration is its tag, which names nothing here.
+                _ => "Record<string, any>".to_string(),
+            }),
     }
 }
 
@@ -4253,7 +4269,10 @@ fn emit_update_record_object(
 ) -> String {
     if properties.iter().any(|property| property.spread) {
         let bag = emit_property_bag(current_module_id, properties, &[], context);
-        let mut code = format!("(() => {{ const __nx$patch = {bag}; ");
+        let mut code = format!(
+            "(() => {{ const __nx$patch{} = {bag}; ",
+            context.bag_annotation()
+        );
         for field in fields {
             let key = js_string(&field.name);
             let value = if admits_many(&field.resolved_ty) {
@@ -4361,7 +4380,10 @@ fn emit_component_descriptor(
             context,
         );
         let callee = context.reference_name(current_module_id, &descriptor.component);
-        let mut code = format!("(() => {{ const __nx$props = {bag}; ");
+        let mut code = format!(
+            "(() => {{ const __nx$props{} = {bag}; ",
+            context.bag_annotation()
+        );
         if let Some(component) = context.component(&descriptor.component) {
             for field in &component.props {
                 if admits_many(&field.resolved_ty) {
@@ -4470,8 +4492,10 @@ fn emit_materialized_record_object(
 ) -> String {
     if properties.iter().any(|property| property.spread) {
         let bag = emit_property_bag(current_module_id, properties, &extra_properties, context);
-        let mut code =
-            format!("(() => {{ const __nx$input = {bag}; const __nx$rest = {{ ...__nx$input }}; ");
+        let mut code = format!(
+            "(() => {{ const __nx$input{} = {bag}; const __nx$rest = {{ ...__nx$input }}; ",
+            context.bag_annotation()
+        );
         let mut entries = vec![context.type_tag_entry(type_name)];
         for (index, field) in fields.iter().enumerate() {
             let key = js_string(&field.name);
@@ -4919,12 +4943,18 @@ fn emit_element(
         .map(|expr| emit_expression(current_module_id, expr, context))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
+    let made = format!(
         "nxElement({}, {}, [{}])",
         js_string(&element.tag),
         properties,
         content
-    )
+    );
+    // What a spread is evaluated into once is read by the compiler alone, at the type it wrote.
+    if element.tag == "$spread" && context.target.is_typescript() {
+        format!("({made} as any)")
+    } else {
+        made
+    }
 }
 
 fn emit_index(program: &CodegenProgram, context: &EmitContext, target: CodegenTarget) -> String {

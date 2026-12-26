@@ -4,7 +4,7 @@
  */
 import type { SourceVisualizer } from "@nx-lang/language-protocol";
 import { compositionOwner, isComposition } from "./compact.js";
-import type { TreeIndex } from "./tree.js";
+import { spreadLabel, type TreeIndex } from "./tree.js";
 
 /** How a tree's elements fold until the reader or the host says otherwise. */
 export interface FoldPlan {
@@ -43,6 +43,9 @@ export function readsOnItsLine(index: TreeIndex, at: number): boolean {
     return false;
   }
   return attributes.every((attribute) => {
+    if (nodes[attribute]!.role === "spread") {
+      return spreadLabel(index, attribute).length <= 26;
+    }
     if (nodes[attribute]!.flags?.includes("content") === true) {
       return false;
     }
@@ -89,7 +92,7 @@ export function foldPlan(index: TreeIndex): FoldPlan {
     if (isComposition(index, at)) {
       // An item another row holds stays one line, as its list does, unless its visualizer opens it.
       const held = compositionOwner(index, parent?.key) !== undefined;
-      const attributes = (index.children[at] ?? []).filter((child) => nodes[child]!.role === "attribute");
+      const attributes = (index.children[at] ?? []).filter((child) => ["attribute", "spread"].includes(nodes[child]!.role));
       const holds = attributes.filter((child) => isContent(child) && (index.children[child] ?? []).some((item) => BLOCKS.has(nodes[item]!.role)));
       // The one value the row reads by: its title, the text it holds, or its id.
       const named = attributes.find((child) => nodes[child]!.name === visualizer?.title)
@@ -115,7 +118,7 @@ export function foldPlan(index: TreeIndex): FoldPlan {
       const holder = parent.parent;
       const alone = index.children[node.parent!]!.length === 1;
       const plain = (index.children[at] ?? []).every(
-        (child) => nodes[child]!.role === "attribute" && !isContent(child) && !(index.children[child] ?? []).some(isNote)
+        (child) => ["attribute", "spread"].includes(nodes[child]!.role) && !isContent(child) && !(index.children[child] ?? []).some(isNote)
       );
       if (alone && plain && (inspected.has(holder) || isComposition(index, holder))) {
         inspected.add(at);

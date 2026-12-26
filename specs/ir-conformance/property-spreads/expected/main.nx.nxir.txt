@@ -1,0 +1,992 @@
+module main.nx fingerprint 277674685098057586
+links ui.nx version "" fingerprint 13961866840425370216
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires conditional-properties-v1 update-records-v1 property-unions-v1 update-intrinsics-v1 ranges-v1 occurrence-v1 environment-v1 environment-v4 constraints-v1 template-marks-v1
+entrypoints functions [picked maybe Mark sized Whole orders ordersOf ordersWith fragments sizeOf environmentLooks leveled root] components [Tag Badge Hidden]
+
+record Look @3:1-3:48
+  padding: float64 required
+  note: string?
+
+record Pad @5:1-5:66
+  padding: float64 = 1.0
+  note: string?
+  icon: object?
+
+union Shape @7:1-9:9
+  case round
+    padding: float64 = 1.0
+    note: string?
+  case flat constant
+
+environment look: Look @11:1-11:55 =
+  <Look padding=3.0 note="env" />
+
+function picked(by: int): Look @13:1-13:73 =
+  <Look padding=(12 idiv by) note="picked" />
+
+function maybe(yes: boolean): Look? (optional result) @15:1-15:58 =
+  if yes then
+    picked(4)
+
+component Tag @18:1-20:2
+  props
+    opacity: float64 = 1.0
+    grow: float64 = 0.0
+    label: string required
+    tone: string = "plain"
+  body =
+    <ui.nx:Box opacity=opacity grow=grow note=tone>
+      <ui.nx:Text text=label />
+    </ui.nx:Box>
+
+component Badge @23:1-25:2
+  props
+    opacity: float64 = 1.0
+    grow: float64 = 0.0
+    label: string required
+    padding: ui.nx:Length = <ui.nx:Length.px value=1.0 />
+    note: string?
+    icon: object?
+  body =
+    <ui.nx:Box opacity=opacity grow=grow padding=padding icon=icon note=((label concat " ") concat (note ?? "none")) />
+
+component Hidden @28:1-34:2
+  props
+    size: int = 7
+  state
+    size: int = (size add 1)
+  body =
+    <panel>
+      <mark size=size own=size />
+      for size in <@nx/prelude.nx:Range start=1 end=2 endInclusive=true /> yield
+        <mark own=size size=size also=size />
+    </panel>
+
+function Mark(size: int, note: string = "none") @36:1-36:93 =
+  <mark size=size note=(note concat "!") />
+
+function sized(value: Mark.Props): int @38:1-38:51 =
+  value.size
+
+function Whole(size: int, note: string = "none") @40:1-42:2 =
+  <whole total=sized(<Mark.Props size=size note=note />) again=<Whole.Props size=size note=note /> brighter=apply(<Whole.Props size=size note=note />, <Whole.Props.Update size=9 />) />
+
+function orders(changes: Pad.Update, look?: Look): object @47:1-65:2 =
+  content {
+    <list>
+      for $spread0 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <ui.nx:Box note="own"
+            ...=if true then
+              <$bindings padding=<ui.nx:Length.px value=8.0 /> />
+            else
+              <$bindings />
+            ...=if look? then
+              <$bindings padding=<ui.nx:Length.px value=look.padding /> note=look.note />
+            else
+              <$bindings />
+            ...=if changes.padding? then
+              <$bindings padding=<ui.nx:Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread0.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread0.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </ui.nx:Box>
+        }
+      for $spread1 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <ui.nx:Box note="own"
+            ...=if true then
+              <$bindings padding=<ui.nx:Length.px value=8.0 /> />
+            else
+              <$bindings />
+            ...=if changes.padding? then
+              <$bindings padding=<ui.nx:Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread1.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread1.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+            ...=if look? then
+              <$bindings padding=<ui.nx:Length.px value=look.padding /> note=look.note />
+            else
+              <$bindings />
+          >
+          </ui.nx:Box>
+        }
+      for $spread2 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <ui.nx:Box note="own"
+            ...=if true then
+              <$bindings padding=<ui.nx:Length.px value=8.0 /> />
+            else
+              <$bindings />
+            ...=if changes.padding? then
+              <$bindings padding=<ui.nx:Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread2.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread2.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </ui.nx:Box>
+        }
+      for $spread3 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <ui.nx:Box padding=<ui.nx:Length.px value=8.0 /> note="own"
+            ...=if for $key in $spread3.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </ui.nx:Box>
+        }
+      for $spread4 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <ui.nx:Box note="own"
+            ...=if for $key in $spread4.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+            ...=if true then
+              <$bindings padding=<ui.nx:Length.px value=8.0 /> />
+            else
+              <$bindings />
+            ...=if look? then
+              <$bindings padding=<ui.nx:Length.px value=look.padding /> note=look.note />
+            else
+              <$bindings />
+          >
+          </ui.nx:Box>
+        }
+      for $spread5 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <ui.nx:Box padding=<ui.nx:Length.px value=8.0 /> note="own"
+            ...=if for $key in $spread5.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </ui.nx:Box>
+        }
+      for $spread6 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <Badge label="own"
+            ...=if true then
+              <$bindings icon=<ui.nx:Icon name="own" /> />
+            else
+              <$bindings />
+            ...=if changes.padding? then
+              <$bindings padding=<ui.nx:Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread6.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread6.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </Badge>
+        }
+      for $spread7 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <Badge label="own" icon=<ui.nx:Icon name="own" />
+            ...=if changes.padding? then
+              <$bindings padding=<ui.nx:Length.px value=changes.padding /> />
+            else
+              <$bindings />
+            ...=if for $key in $spread7.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+          >
+          </Badge>
+        }
+      for $spread8 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        <Pad padding=8.0 note="own"
+          ...=if look? then
+            <$bindings padding=look.padding note=look.note />
+          else
+            <$bindings />
+          ...=if changes.padding? then
+            <$bindings padding=changes.padding />
+          else
+            <$bindings />
+          ...=if for $key in $spread8.value0 yield
+            if ($key eq Pad.Property.note) then
+              true? then
+            <$bindings note=changes.note />
+          else
+            <$bindings />
+          ...=if for $key in $spread8.value0 yield
+            if ($key eq Pad.Property.icon) then
+              true? then
+            <$bindings icon=changes.icon />
+          else
+            <$bindings />
+        >
+        </Pad>
+      for $spread9 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        <Pad padding=8.0 note="own"
+          ...=if changes.padding? then
+            <$bindings padding=changes.padding />
+          else
+            <$bindings />
+          ...=if for $key in $spread9.value0 yield
+            if ($key eq Pad.Property.icon) then
+              true? then
+            <$bindings icon=changes.icon />
+          else
+            <$bindings />
+          ...=if look? then
+            <$bindings padding=look.padding note=look.note />
+          else
+            <$bindings />
+        >
+        </Pad>
+      <Shape.round padding=8.0 note="own"
+        ...=if look? then
+          <$bindings padding=look.padding note=look.note />
+        else
+          <$bindings />
+      >
+      </Shape.round>
+      <Shape.round padding=8.0 note="own" />
+      for $spread10 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        content {
+          <box padding=8 note="own"
+            ...=if look? then
+              <$bindings padding=look.padding note=look.note />
+            else
+              <$bindings />
+            ...=if changes.padding? then
+              <$bindings padding=changes.padding />
+            else
+              <$bindings />
+            ...=if for $key in $spread10.value0 yield
+              if ($key eq Pad.Property.note) then
+                true? then
+              <$bindings note=changes.note />
+            else
+              <$bindings />
+            ...=if for $key in $spread10.value0 yield
+              if ($key eq Pad.Property.icon) then
+                true? then
+              <$bindings icon=changes.icon />
+            else
+              <$bindings />
+          >
+          </box>
+        }
+      for $spread11 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        <Pad.Update padding=8.0 note="own"
+          ...=if look? then
+            <$bindings padding=look.padding note=look.note />
+          else
+            <$bindings />
+          ...=if changes.padding? then
+            <$bindings padding=changes.padding />
+          else
+            <$bindings />
+          ...=if for $key in $spread11.value0 yield
+            if ($key eq Pad.Property.note) then
+              true? then
+            <$bindings note=changes.note />
+          else
+            <$bindings />
+          ...=if for $key in $spread11.value0 yield
+            if ($key eq Pad.Property.icon) then
+              true? then
+            <$bindings icon=changes.icon />
+          else
+            <$bindings />
+        >
+        </Pad.Update>
+      for $spread12 in <$spread value0=changed(changes) ordering padding, note, icon /> yield
+        <Pad.Update padding=8.0
+          ...=if for $key in $spread12.value0 yield
+            if ($key eq Pad.Property.note) then
+              true? then
+            <$bindings note=changes.note />
+          else
+            <$bindings />
+          ...=if for $key in $spread12.value0 yield
+            if ($key eq Pad.Property.icon) then
+              true? then
+            <$bindings icon=changes.icon />
+          else
+            <$bindings />
+        >
+        </Pad.Update>
+    </list>
+  }
+
+function ordersOf(): object+ @67:1-72:2 =
+  [ordersWith(<Pad.Update />), ordersWith(<Pad.Update padding=5.0 />), ordersWith(<Pad.Update note={} icon={} />), ordersWith(<Pad.Update padding=5.0 note="new" icon=<ui.nx:Icon name="new" /> />)]
+
+function ordersWith(changes: Pad.Update): object @74:1-76:2 =
+  <both>
+    orders(changes)
+    orders(changes, <Look padding=3.0 note="look" />)
+  </both>
+
+function fragments(n: int, on: boolean): object @80:1-87:2 =
+  <list>
+    for $spread13 in <$spread
+      value0=if on then
+        picked(n)
+    >
+    </$spread> yield
+      content {
+        <ui.nx:Box
+          ...=if on then
+            <$bindings padding=<ui.nx:Length.px value=$spread13.value0.padding /> note=$spread13.value0.note />
+          else
+            <$bindings padding=<ui.nx:Length.px value=2.0 /> />
+        >
+        </ui.nx:Box>
+      }
+    for $spread14 in content {
+      <$spread
+        value0=if (n eq 0) then
+          env.look
+        value1=if (n eq 0) then
+          {}
+        else
+          if (n eq 1) then
+            picked(1)
+        value2=if (n eq 0) then
+          {}
+        else
+          if (n eq 1) then
+            {}
+          else
+            maybe(on)
+      >
+      </$spread>
+    } yield
+      content {
+        <ui.nx:Box
+          ...=if true then
+            <$bindings padding=<ui.nx:Length.px value=2.0 /> />
+          else
+            <$bindings />
+          ...=if (n eq 0) then
+            <$bindings padding=<ui.nx:Length.px value=$spread14.value0.padding /> note=$spread14.value0.note />
+          else
+            if (n eq 1) then
+              <$bindings padding=<ui.nx:Length.px value=$spread14.value1.padding /> note=$spread14.value1.note />
+            else
+              <$bindings
+                ...=if $spread14.value2? then
+                  <$bindings padding=<ui.nx:Length.px value=$spread14.value2.padding /> note=$spread14.value2.note />
+                else
+                  <$bindings />
+              >
+              </$bindings>
+        >
+        </ui.nx:Box>
+      }
+    for $spread15 in <$spread value0=maybe(on) /> yield
+      content {
+        <ui.nx:Box note="own"
+          ...=if $spread15.value0? then
+            <$bindings padding=<ui.nx:Length.px value=$spread15.value0.padding /> note=$spread15.value0.note />
+          else
+            <$bindings />
+        >
+        </ui.nx:Box>
+      }
+    for $spread16 in <$spread value0=sizeOf(on) /> yield
+      content {
+        <ui.nx:Text size=$spread16.value0.size text="own" />
+      }
+  </list>
+
+record Sized @89:1-89:31
+  size: float64 required
+
+function sizeOf(on: boolean): Sized @91:1-91:79 =
+  <Sized
+    size=if on then
+      20
+    else
+      10
+  >
+  </Sized>
+
+function environmentLooks(): object @93:1-99:2 =
+  <list>
+    for $spread17 in content {
+      <$spread value0=env.look />
+    } yield
+      content {
+        <ui.nx:Box padding=<ui.nx:Length.px value=$spread17.value0.padding /> note=$spread17.value0.note />
+      }
+    provide env.look=<Look padding=6.0 /> {
+      for $spread18 in content {
+        <$spread value0=env.look />
+      } yield
+        content {
+          <ui.nx:Box padding=<ui.nx:Length.px value=$spread18.value0.padding /> note=$spread18.value0.note />
+        }
+    }
+    provide env.look=<Look padding=6.0 /> {
+      for $spread19 in content {
+        <$spread value0=apply(env.look, <Look.Update padding=0.5 />) />
+      } yield
+        content {
+          <ui.nx:Box padding=<ui.nx:Length.px value=$spread19.value0.padding /> note="own" />
+        }
+    }
+  </list>
+
+function leveled(level: int): object @102:1-102:75 =
+  for $spread20 in <$spread value0=<Level level=level /> /> yield
+    content {
+      <ui.nx:Box level=(check level: $spread20.value0.level as int where >= 1) />
+    }
+
+record Level @104:1-104:28
+  level: int required
+
+function root(): object @106:1-114:2 =
+  <list>
+    <Tag label="New" grow=2.0 />
+    <Hidden />
+    Mark(3)
+    Whole(4, "all")
+    environmentLooks()
+  </list>
+
+record Look.Update update of Look @3:1-3:48
+  padding: float64
+  note: string?
+
+record Pad.Update update of Pad @5:1-5:66
+  padding: float64
+  note: string?
+  icon: object?
+
+union Pad.Property property of Pad @5:1-5:66
+  case padding constant
+  case note constant
+  case icon constant
+
+record Mark.Props @36:1-36:93
+  size: int required
+  note: string required
+
+record Whole.Props @40:1-42:2
+  size: int required
+  note: string required
+
+record Whole.Props.Update update of Whole.Props @40:1-42:2
+  size: int
+  note: string
+
+templates
+  template @4 in env.look
+    <Look> @4
+      padding=3.0
+      note="env"
+  template @9 in picked
+    <Look> @9
+      padding={hole 0: value @7}
+      note="picked"
+  template @23 in Tag
+    <ui.nx:Box> @23
+      #0={hole 0: value @18}
+      #1={hole 1: value @19}
+      #4={hole 2: value @20}
+      #6[0]=<ui.nx:Text> @22
+        #2={hole 5: value @21}
+        #0={hole 6: default linked}
+        #1={hole 7: default linked}
+        #3={hole 8: default linked}
+      #2={hole 3: default linked}
+      #3={hole 4: default linked}
+  template @27 in Badge
+    <ui.nx:Length.px> @27
+      #0=1.0
+  template @39 in Badge
+    <ui.nx:Box> @39
+      #0={hole 0: value @28}
+      #1={hole 1: value @29}
+      #2={hole 2: value @30}
+      #5={hole 3: value @31}
+      #4={hole 4: value @38}
+      #3={hole 5: default linked}
+  template @50 in Hidden
+    <@nx/prelude.nx:Range> @50
+      #0=1
+      #1=2
+      #2=true
+  template @54 in Hidden
+    <mark> @54
+      own={hole 0: value scalar @51}
+      size={hole 1: value scalar @52}
+      also={hole 2: value scalar @53}
+  template @56 in Hidden
+    <panel> @56
+      content[0]=<mark> @46
+        size={hole 1: value scalar @44}
+        own={hole 2: value scalar @45}
+      content[1]={hole 0: items @55}
+  template @62 in Mark
+    <mark> @62
+      size={hole 0: value scalar @58}
+      note={hole 1: value scalar @61}
+  template @69 in Whole
+    <Mark.Props> @69
+      size={hole 0: value @67}
+      note={hole 1: value @68}
+  template @76 in Whole
+    <Whole.Props> @76
+      size={hole 0: value @74}
+      note={hole 1: value @75}
+  template @78 in Whole
+    <Whole.Props.Update> @78
+      size={hole 0: value @77}
+  template @80 in Whole
+    <whole> @80
+      total={hole 0: value scalar @70}
+      again=<Whole.Props> @73
+        size={hole 2: value @71}
+        note={hole 3: value @72}
+      brighter={hole 1: value @79}
+  template @83 in orders
+    <$spread> @83
+      value0={hole 0: value @82}
+  template @86 in orders
+    <ui.nx:Length.px> @86
+      #0=8.0
+  template @95 in orders
+    <ui.nx:Length.px> @95
+      #0={hole 0: value @94}
+  template @106 in orders
+    <ui.nx:Length.px> @106
+      #0={hole 0: value @105}
+  template @138 in orders
+    <ui.nx:Box> @138
+      ...={hole 0: spread @89} sets #2
+      #4="own"
+      ...={hole 1: spread @100} sets #2, #4
+      ...={hole 2: spread @109} sets #2
+      ...={hole 3: spread @123} sets #4
+      ...={hole 4: spread @137} sets #5
+      #0={hole 5: default linked}
+      #1={hole 6: default linked}
+      #2={hole 7: default linked conditional}
+      #3={hole 8: default linked}
+  template @143 in orders
+    <$spread> @143
+      value0={hole 0: value @142}
+  template @146 in orders
+    <ui.nx:Length.px> @146
+      #0=8.0
+  template @156 in orders
+    <ui.nx:Length.px> @156
+      #0={hole 0: value @155}
+  template @192 in orders
+    <ui.nx:Length.px> @192
+      #0={hole 0: value @191}
+  template @198 in orders
+    <ui.nx:Box> @198
+      ...={hole 0: spread @149} sets #2
+      #4="own"
+      ...={hole 1: spread @159} sets #2
+      ...={hole 2: spread @173} sets #4
+      ...={hole 3: spread @187} sets #5
+      ...={hole 4: spread @197} sets #2, #4
+      #0={hole 5: default linked}
+      #1={hole 6: default linked}
+      #2={hole 7: default linked conditional}
+      #3={hole 8: default linked}
+  template @203 in orders
+    <$spread> @203
+      value0={hole 0: value @202}
+  template @206 in orders
+    <ui.nx:Length.px> @206
+      #0=8.0
+  template @216 in orders
+    <ui.nx:Length.px> @216
+      #0={hole 0: value @215}
+  template @248 in orders
+    <ui.nx:Box> @248
+      ...={hole 0: spread @209} sets #2
+      #4="own"
+      ...={hole 1: spread @219} sets #2
+      ...={hole 2: spread @233} sets #4
+      ...={hole 3: spread @247} sets #5
+      #0={hole 4: default linked}
+      #1={hole 5: default linked}
+      #2={hole 6: default linked conditional}
+      #3={hole 7: default linked}
+  template @253 in orders
+    <$spread> @253
+      value0={hole 0: value @252}
+  template @271 in orders
+    <ui.nx:Box> @271
+      ...={hole 0: spread @267} sets #5
+      #2=<ui.nx:Length.px> @269
+        #0=8.0
+      #4="own"
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #3={hole 3: default linked}
+  template @276 in orders
+    <$spread> @276
+      value0={hole 0: value @275}
+  template @293 in orders
+    <ui.nx:Length.px> @293
+      #0=8.0
+  template @302 in orders
+    <ui.nx:Length.px> @302
+      #0={hole 0: value @301}
+  template @308 in orders
+    <ui.nx:Box> @308
+      ...={hole 0: spread @290} sets #5
+      ...={hole 1: spread @296} sets #2
+      #4="own"
+      ...={hole 2: spread @307} sets #2, #4
+      #0={hole 3: default linked}
+      #1={hole 4: default linked}
+      #2={hole 5: default linked conditional}
+      #3={hole 6: default linked}
+  template @313 in orders
+    <$spread> @313
+      value0={hole 0: value @312}
+  template @331 in orders
+    <ui.nx:Box> @331
+      ...={hole 0: spread @327} sets #5
+      #2=<ui.nx:Length.px> @329
+        #0=8.0
+      #4="own"
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #3={hole 3: default linked}
+  template @336 in orders
+    <$spread> @336
+      value0={hole 0: value @335}
+  template @340 in orders
+    <ui.nx:Icon> @340
+      #2="own"
+      #0={hole 0: default linked}
+      #1={hole 1: default linked}
+  template @349 in orders
+    <ui.nx:Length.px> @349
+      #0={hole 0: value @348}
+  template @381 in orders
+    <Badge> @381
+      label="own"
+      ...={hole 0: spread @343} sets icon
+      ...={hole 1: spread @352} sets padding
+      ...={hole 2: spread @366} sets note
+      ...={hole 3: spread @380} sets icon
+      opacity=1.0
+      grow=0.0
+      padding={hole 4: default @27 conditional}
+  template @386 in orders
+    <$spread> @386
+      value0={hole 0: value @385}
+  template @393 in orders
+    <ui.nx:Length.px> @393
+      #0={hole 0: value @392}
+  template @413 in orders
+    <Badge> @413
+      label="own"
+      ...={hole 0: spread @396} sets padding
+      ...={hole 1: spread @410} sets note
+      icon=<ui.nx:Icon> @412
+        #2="own"
+        #0={hole 3: default linked}
+        #1={hole 4: default linked}
+      opacity=1.0
+      grow=0.0
+      padding={hole 2: default @27 conditional}
+  template @418 in orders
+    <$spread> @418
+      value0={hole 0: value @417}
+  template @466 in orders
+    <Pad> @466
+      padding=8.0
+      note="own"
+      ...={hole 0: spread @429} sets padding, note
+      ...={hole 1: spread @437} sets padding
+      ...={hole 2: spread @451} sets note
+      ...={hole 3: spread @465} sets icon
+  template @470 in orders
+    <$spread> @470
+      value0={hole 0: value @469}
+  template @504 in orders
+    <Pad> @504
+      padding=8.0
+      ...={hole 0: spread @479} sets padding
+      ...={hole 1: spread @493} sets icon
+      note="own"
+      ...={hole 2: spread @503} sets padding, note
+  template @523 in orders
+    <$spread> @523
+      value0={hole 0: value @522}
+  template @571 in orders
+    <box> @571
+      padding=8
+      note="own"
+      ...={hole 0: spread @534} sets padding, note
+      ...={hole 1: spread @542} sets padding
+      ...={hole 2: spread @556} sets note
+      ...={hole 3: spread @570} sets icon
+  template @576 in orders
+    <$spread> @576
+      value0={hole 0: value @575}
+  template @624 in orders
+    <Pad.Update> @624
+      padding={hole 0: value @577}
+      note={hole 1: value @578}
+      ...={hole 2: spread @587} sets padding, note
+      ...={hole 3: spread @595} sets padding
+      ...={hole 4: spread @609} sets note
+      ...={hole 5: spread @623} sets icon
+  template @628 in orders
+    <$spread> @628
+      value0={hole 0: value @627}
+  template @658 in orders
+    <Pad.Update> @658
+      ...={hole 0: spread @642} sets note
+      ...={hole 1: spread @656} sets icon
+      padding={hole 2: value @657}
+  template @660 in orders
+    <list> @660
+      content[0]={hole 0: items @140}
+      content[1]={hole 1: items @200}
+      content[2]={hole 2: items @250}
+      content[3]={hole 3: items @273}
+      content[4]={hole 4: items @310}
+      content[5]={hole 5: items @333}
+      content[6]={hole 6: items @383}
+      content[7]={hole 7: items @415}
+      content[8]={hole 8: items @467}
+      content[9]={hole 9: items @505}
+      content[10]=<Shape.round> @517
+        padding=8.0
+        note="own"
+        ...={hole 13: spread @516} sets padding, note
+      content[11]=<Shape.round> @520
+        padding=8.0
+        note="own"
+      content[12]={hole 10: items @573}
+      content[13]={hole 11: items @625}
+      content[14]={hole 12: items @659}
+  template @663 in ordersOf
+    <Pad.Update> @663
+  template @667 in ordersOf
+    <Pad.Update> @667
+      padding={hole 0: value @666}
+  template @672 in ordersOf
+    <Pad.Update> @672
+      note={hole 0: value @670}
+      icon={hole 1: value @671}
+  template @679 in ordersOf
+    <Pad.Update> @679
+      padding={hole 0: value @675}
+      note={hole 1: value @676}
+      icon=<ui.nx:Icon> @678
+        #2="new"
+        #0={hole 2: default linked}
+        #1={hole 3: default linked}
+  template @689 in ordersWith
+    <Look> @689
+      padding=3.0
+      note="look"
+  template @691 in ordersWith
+    <both> @691
+      content[0]={hole 0: items @684}
+      content[1]={hole 1: items @690}
+  template @697 in fragments
+    <$spread> @697
+      value0={hole 0: value @696}
+  template @702 in fragments
+    <ui.nx:Length.px> @702
+      #0={hole 0: value @701}
+  template @708 in fragments
+    <ui.nx:Length.px> @708
+      #0=2.0
+  template @711 in fragments
+    <ui.nx:Box> @711
+      ...={hole 0: spread @710} sets #2, #4
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #2={hole 3: default linked conditional}
+      #3={hole 4: default linked}
+  template @744 in fragments
+    <$spread> @744
+      value0={hole 0: value @718}
+      value1={hole 1: value @730}
+      value2={hole 2: value @743}
+  template @748 in fragments
+    <ui.nx:Length.px> @748
+      #0=2.0
+  template @758 in fragments
+    <ui.nx:Length.px> @758
+      #0={hole 0: value @757}
+  template @769 in fragments
+    <ui.nx:Length.px> @769
+      #0={hole 0: value @768}
+  template @780 in fragments
+    <ui.nx:Length.px> @780
+      #0={hole 0: value @779}
+  template @790 in fragments
+    <ui.nx:Box> @790
+      ...={hole 0: spread @751} sets #2
+      ...={hole 1: spread @789} sets #2, #4
+      #0={hole 2: default linked}
+      #1={hole 3: default linked}
+      #2={hole 4: default linked conditional}
+      #3={hole 5: default linked}
+  template @796 in fragments
+    <$spread> @796
+      value0={hole 0: value @795}
+  template @804 in fragments
+    <ui.nx:Length.px> @804
+      #0={hole 0: value @803}
+  template @811 in fragments
+    <ui.nx:Box> @811
+      #4="own"
+      ...={hole 0: spread @810} sets #2, #4
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #2={hole 3: default linked conditional}
+      #3={hole 4: default linked}
+  template @817 in fragments
+    <$spread> @817
+      value0={hole 0: value @816}
+  template @822 in fragments
+    <ui.nx:Text> @822
+      #3={hole 0: value @820}
+      #2="own"
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+  template @825 in fragments
+    <list> @825
+      content[0]={hole 0: items @713}
+      content[1]={hole 1: items @792}
+      content[2]={hole 2: items @813}
+      content[3]={hole 3: items @824}
+  template @830 in sizeOf
+    <Sized> @830
+      size={hole 0: value @829}
+  template @832 in environmentLooks
+    <$spread> @832
+      value0={hole 0: value @831}
+  template @841 in environmentLooks
+    <ui.nx:Box> @841
+      #2=<ui.nx:Length.px> @837
+        #0={hole 4: value @836}
+      #4={hole 0: value @840}
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #3={hole 3: default linked}
+  template @845 in environmentLooks
+    <Look> @845
+      padding=6.0
+  template @847 in environmentLooks
+    <$spread> @847
+      value0={hole 0: value @846}
+  template @856 in environmentLooks
+    <ui.nx:Box> @856
+      #2=<ui.nx:Length.px> @852
+        #0={hole 4: value @851}
+      #4={hole 0: value @855}
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #3={hole 3: default linked}
+  template @861 in environmentLooks
+    <Look> @861
+      padding=6.0
+  template @864 in environmentLooks
+    <Look.Update> @864
+      padding={hole 0: value @863}
+  template @866 in environmentLooks
+    <$spread> @866
+      value0={hole 0: value @865}
+  template @873 in environmentLooks
+    <ui.nx:Box> @873
+      #2=<ui.nx:Length.px> @871
+        #0={hole 3: value @870}
+      #4="own"
+      #0={hole 0: default linked}
+      #1={hole 1: default linked}
+      #3={hole 2: default linked}
+  template @877 in environmentLooks
+    <list> @877
+      content[0]={hole 0: items @843}
+      content[1]={hole 1: items @859}
+      content[2]={hole 2: items @876}
+  template @880 in leveled
+    <$spread> @880
+      value0=<Level> @879
+        level={hole 0: value @878}
+  template @885 in leveled
+    <ui.nx:Box> @885
+      #3={hole 0: value @884}
+      #0={hole 1: default linked}
+      #1={hole 2: default linked}
+      #2={hole 3: default linked}
+  template @901 in root
+    <list> @901
+      content[0]=<Tag> @890
+        label="New"
+        grow=2.0
+        opacity=1.0
+        tone="plain"
+      content[1]=<Hidden> @891
+        size=7
+      content[2]={hole 0: items @894}
+      content[3]={hole 1: items @898}
+      content[4]={hole 2: items @900}

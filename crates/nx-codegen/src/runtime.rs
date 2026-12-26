@@ -196,7 +196,7 @@ export function nxCheckConstraint<T>(
 }
 
 /** `x?`: true when the value holds at least one item. */
-export function nxExists(value: unknown): boolean {
+export function nxExists<T>(value: T): value is Exclude<T, NxEmpty | undefined> {
   return !nxIsEmpty(value);
 }
 
@@ -315,14 +315,14 @@ export class NxRuntimeError extends Error {
 
 export function nxElement(
   tag: string,
-  properties: Record<string, NxValue>,
-  content: readonly NxValue[] = [],
+  properties: object,
+  content: readonly unknown[] = [],
 ): Record<string, NxValue> {
-  const output: Record<string, NxValue> = { ...properties };
+  const output: Record<string, NxValue> = { ...(properties as Record<string, NxValue>) };
   if (content.length === 1) {
-    output.content = content[0];
+    output.content = content[0] as NxValue;
   } else if (content.length > 1) {
-    output.content = content;
+    output.content = content as readonly NxValue[];
   }
   return { $type: tag, ...output };
 }

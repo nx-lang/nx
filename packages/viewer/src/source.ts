@@ -646,10 +646,13 @@ export function renderSource(
    * the property's name, and a short one, as `<Thickness …/>`, stays on its row.
    */
   const isWrapped = (at: number): boolean => layout.wrapped?.has(tree.nodes[at]!.key) === true;
-  /** The properties an element shows by name or as its title: all but its id and what it holds. */
+  const isSpread = (at: number): boolean => tree.nodes[at]!.role === "spread";
+  /** Whether a node is an entry of an element's property list: an attribute, a spread or its content. */
+  const isEntry = (at: number): boolean => tree.nodes[at]!.role === "attribute" || isSpread(at);
+  /** The properties an element shows by name or as its title, and its spreads: all but its id and what it holds. */
   const shownOf = (at: number): number[] =>
     childrenOf(at).filter(
-      (child) => tree.nodes[child]!.role === "attribute" && !isContent(child) && child !== idPlans.get(at)?.attribute
+      (child) => isEntry(child) && !isContent(child) && child !== idPlans.get(at)?.attribute
     );
   /**
    * Marks an element whose line, or whose group's header, holds more than one property, for the
@@ -665,11 +668,10 @@ export function renderSource(
       row =
         isComposition(index, at) &&
         childrenOf(at).every((child) => {
-          const node = tree.nodes[child]!;
           if (isNote(child)) {
             return true;
           }
-          return node.role === "attribute" && (isContent(child) || !childrenOf(child).some(isNote));
+          return isEntry(child) && (isContent(child) || !childrenOf(child).some(isNote));
         });
       rows.set(at, row);
     }
@@ -732,7 +734,7 @@ export function renderSource(
   const lineable = (at: number): boolean => {
     for (const child of childrenOf(at)) {
       const candidate = tree.nodes[child]!;
-      if (candidate.role !== "attribute") {
+      if (!isEntry(child)) {
         return false;
       }
       if (isContent(child)) {
@@ -758,11 +760,10 @@ export function renderSource(
   const sheetable = (at: number): boolean => {
     const plan = idPlans.get(at);
     for (const child of childrenOf(at)) {
-      const childNode = tree.nodes[child]!;
       if (isNote(child) || child === plan?.attribute) {
         continue;
       }
-      if (childNode.role !== "attribute") {
+      if (!isEntry(child)) {
         return false;
       }
       if (isContent(child)) {
@@ -1152,8 +1153,8 @@ export function renderSource(
 
   /** The one attribute `at` writes, when it writes just one, on one line and not an element. */
   const soleSetting = (at: number): number | undefined => {
-    const written = childrenOf(at).filter((child) => tree.nodes[child]!.role === "attribute" && !isContent(child));
-    if (written.length !== 1) {
+    const written = childrenOf(at).filter((child) => isEntry(child) && !isContent(child));
+    if (written.length !== 1 || isSpread(written[0]!)) {
       return undefined;
     }
     const value = soleValue(written[0]!);
@@ -1233,14 +1234,28 @@ export function renderSource(
     return field;
   };
 
+  /** A spread as written, its dots and then its operand. */
+  const writeSpread = (parent: HTMLElement, at: number): void => {
+    writeNodes(parent, childrenOf(at), startOf(tree.nodes[at]!), endOf(tree.nodes[at]!));
+  };
+
+  /** An inspector's line for a spread. It has no label: the operand says where its values come from. */
+  const spreadField = (at: number): HTMLElement => {
+    const field = marked(at, "span", "sheet-row prop-field spread-field");
+    const cell = document.createElement("span");
+    cell.className = "sheet-value";
+    writeSpread(cell, at);
+    field.append(cell);
+    return field;
+  };
+
   /**
    * Whether an element value reads as a nested group of fields: its tag holds properties alone, with
    * no comment a field would lose and nothing it holds.
    */
   const nestable = (at: number): boolean =>
     childrenOf(at).every((child) => {
-      const node = tree.nodes[child]!;
-      return node.role === "attribute" && !isContent(child) && !childrenOf(child).some(isNote);
+      return isEntry(child) && !isContent(child) && !childrenOf(child).some(isNote);
     });
 
   /**
@@ -1372,9 +1387,17 @@ export function renderSource(
       const found = order.indexOf(tree.nodes[attribute]!.name ?? "");
       return found < 0 ? order.length : found;
     };
+    // As in the inspector, a property stays on its side of a spread.
+    let section = 0;
     const attributes = childrenOf(at)
-      .map((attribute, position) => ({ attribute, position }))
-      .sort((a, b) => rank(a.attribute) - rank(b.attribute) || a.position - b.position)
+      .map((attribute, position) => ({ attribute, position, section: isSpread(attribute) ? ++section : section }))
+      .sort(
+        (a, b) =>
+          a.section - b.section ||
+          Number(isSpread(b.attribute)) - Number(isSpread(a.attribute)) ||
+          rank(a.attribute) - rank(b.attribute) ||
+          a.position - b.position
+      )
       .map(({ attribute }) => attribute);
     const title = titleOf(at);
     const present = presentations(at);
@@ -1382,6 +1405,11 @@ export function renderSource(
     properties.className = "inline-props";
     for (const attribute of attributes) {
       const field = marked(attribute, "span", "inline-prop prop-field");
+      if (isSpread(attribute)) {
+        writeSpread(field, attribute);
+        properties.append(field);
+        continue;
+      }
       const presentation = present(tree.nodes[attribute]!.name ?? "");
       if (attributes.length > 1 && attribute !== title) {
         const lead = leadOf(presentation);
@@ -1610,6 +1638,13 @@ export function renderSource(
     // after the element's properties.
     const written = new Map<string, number>();
     const repeated: number[] = [];
+    // Which value wins depends on the side of a spread it is written on, so the properties between
+    // two spreads are ordered among themselves. One not written would go after the last spread.
+    const spreads = childrenOf(at).filter(isSpread);
+    const sectionOf = (name: string): number => {
+      const attribute = written.get(name);
+      return attribute === undefined ? spreads.length : spreads.filter((spread) => spread < attribute).length;
+    };
     for (const child of childrenOf(at)) {
       if (tree.nodes[child]!.role === "attribute" && !isContent(child)) {
         const name = tree.nodes[child]!.name ?? "";
@@ -1640,11 +1675,19 @@ export function renderSource(
     const fields = document.createElement("span");
     fields.className = "inspector-fields";
     const adding = layout.adding?.element === node.key ? layout.adding.name : undefined;
+    names.sort((a, b) => sectionOf(a) - sectionOf(b));
+    let passed = 0;
+    const passSpreads = (count: number): void => {
+      for (; passed < count; passed++) {
+        fields.append(spreadField(spreads[passed]!));
+      }
+    };
     for (const name of names) {
       const attribute = written.get(name);
       if (attribute === undefined && name !== title && name !== adding) {
         continue;
       }
+      passSpreads(sectionOf(name));
       const property = declared.find((candidate) => candidate.name === name);
       fields.append(
         attribute !== undefined
@@ -1652,6 +1695,7 @@ export function renderSource(
           : unwrittenField(node.key, present(name), isBooleanType(tree, property?.type))
       );
     }
+    passSpreads(spreads.length);
     for (const attribute of repeated) {
       fields.append(writtenField(attribute, present(tree.nodes[attribute]!.name ?? "")));
     }
@@ -1700,7 +1744,7 @@ export function renderSource(
       if (child === plan?.attribute) {
         continue;
       }
-      if (childNode.role === "attribute" && !isContent(child) && inHeader(at, child)) {
+      if (isEntry(child) && !isContent(child) && inHeader(at, child)) {
         // On the header, after the name, as a one-line element shows it.
         const gap = document.createElement("span");
         gap.className = "line-gap";
@@ -1711,7 +1755,7 @@ export function renderSource(
       if (folded) {
         if (childNode.role === "attribute" && isContent(child)) {
           hiddenChildren += childCount(childrenOf(child));
-        } else if (childNode.role === "attribute") {
+        } else if (isEntry(child)) {
           hiddenRows += 1;
           const values = childrenOf(child);
           const value = values.length === 1 ? tree.nodes[values[0]!]! : undefined;
@@ -1722,7 +1766,14 @@ export function renderSource(
         }
         continue;
       }
-      if (childNode.role === "attribute" && !isContent(child)) {
+      if (childNode.role === "spread") {
+        const row = marked(child, "span", "sheet-row spread-row");
+        const cell = document.createElement("span");
+        cell.className = "sheet-value";
+        writeSpread(cell, child);
+        row.append(cell);
+        sheet.append(row);
+      } else if (childNode.role === "attribute" && !isContent(child)) {
         const row = marked(child, "span", "sheet-row");
         const name = document.createElement("span");
         name.className = "sheet-name";
@@ -1863,6 +1914,10 @@ export function renderSource(
    */
   const namedPart = (attribute: number): HTMLElement => {
     const part = marked(attribute, "span", "line-property");
+    if (isSpread(attribute)) {
+      writeSpread(part, attribute);
+      return part;
+    }
     const name = document.createElement("span");
     name.className = "line-name";
     hoverable(name, attribute);

@@ -1,0 +1,132 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 15,
+    "liveItems": 13,
+    "liveNodes": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 144,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 2,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Hidden"
+        }
+      ]
+    },
+    "value": {
+      "element": "panel",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "element": "mark",
+              "fields": {
+                "own": {
+                  "int": "8"
+                },
+                "size": {
+                  "int": "7"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "mark",
+              "fields": {
+                "also": {
+                  "int": "7"
+                },
+                "own": {
+                  "int": "1"
+                },
+                "size": {
+                  "int": "7"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "mark",
+              "fields": {
+                "also": {
+                  "int": "7"
+                },
+                "own": {
+                  "int": "2"
+                },
+                "size": {
+                  "int": "7"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": []
+}

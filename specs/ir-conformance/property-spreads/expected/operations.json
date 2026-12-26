@@ -1,0 +1,16 @@
+{
+  "counts": {
+    "main.nx::Hidden": {
+      "batches": [],
+      "initial": 45
+    },
+    "main.nx::environmentLooks": 125,
+    "main.nx::fragments#else": 346,
+    "main.nx::fragments#empty": 178,
+    "main.nx::fragments#off": 192,
+    "main.nx::fragments#one": 276,
+    "main.nx::leveled#two": 31,
+    "main.nx::ordersOf": 6448,
+    "main.nx::root": 211
+  }
+}

@@ -33,7 +33,7 @@ pub use constraints::{pattern_interval_at, ConstraintCheckSite};
 use implicit::BindingReport;
 pub use implicit::ImplicitCase;
 pub use keys::LoopKey;
-pub use spread::{FieldPresence, SpreadRead, SpreadReads, SpreadSite};
+pub use spread::{FieldPresence, SpreadField, SpreadRead, SpreadReads, SpreadSite};
 use spread::{PropsScope, SpreadOperand};
 pub use units::{UnitLiteral, UnitMeaning};
 pub use with::{WithKind, WithPathStep, WithSite};
@@ -1728,7 +1728,12 @@ impl<'a> InferenceContext<'a> {
                     } else {
                         self.type_from_type_ref_in_quietly(Some(&field.module_identity), &field.ty)
                     };
-                    self.check_component_field_default(component, &field.name, &field_ty);
+                    self.check_component_field_default(
+                        &component.name,
+                        &component.props,
+                        &field.name,
+                        &field_ty,
+                    );
                     // The body reads an optional prop at a type that admits zero.
                     self.env
                         .bind(field.name.clone(), read_type(&field_ty, field.optional));
@@ -1739,7 +1744,12 @@ impl<'a> InferenceContext<'a> {
             None => {
                 for field in &component.props {
                     let field_ty = self.property_slot_type(field.span, &field.name, &field.ty);
-                    self.check_component_field_default(component, &field.name, &field_ty);
+                    self.check_component_field_default(
+                        &component.name,
+                        &component.props,
+                        &field.name,
+                        &field_ty,
+                    );
                     self.env
                         .bind(field.name.clone(), read_type(&field_ty, field.optional));
                 }
@@ -1763,7 +1773,12 @@ impl<'a> InferenceContext<'a> {
 
         for field in &component.state {
             let field_ty = self.property_slot_type(field.span, &field.name, &field.ty);
-            self.check_component_field_default(component, &field.name, &field_ty);
+            self.check_component_field_default(
+                &component.name,
+                &component.state,
+                &field.name,
+                &field_ty,
+            );
             // Optional state starts empty and reads at a type that admits zero.
             self.env
                 .bind(field.name.clone(), read_type(&field_ty, field.optional));
@@ -2676,16 +2691,12 @@ impl<'a> InferenceContext<'a> {
     /// what is checked here is only what this declaration wrote.
     fn check_component_field_default(
         &mut self,
-        component: &nx_hir::Component,
+        component: &Name,
+        fields: &[nx_hir::RecordField],
         name: &Name,
         field_ty: &Type,
     ) {
-        let declared = component
-            .props
-            .iter()
-            .chain(component.state.iter())
-            .find(|field| &field.name == name);
-        let Some(field) = declared else {
+        let Some(field) = fields.iter().find(|field| &field.name == name) else {
             return;
         };
         let Some(default) = field.default else {
@@ -2699,7 +2710,7 @@ impl<'a> InferenceContext<'a> {
             field_ty,
             field.span,
             "component-default-type-mismatch",
-            format!("Default value for '{}.{}'", component.name, field.name),
+            format!("Default value for '{component}.{}'", field.name),
             field.name.as_str(),
         );
     }

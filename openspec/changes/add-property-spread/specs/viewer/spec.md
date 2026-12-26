@@ -43,8 +43,8 @@ Clicking the mark, or pressing `+` with the selection in the element, SHALL open
 properties, in the resolved property order: each its label, its default beside it or else its choices
 or else its type, then its doc comment's first paragraph, its choices when a default took their place,
 and `Required` when it must be set. A property that a spread always sets SHALL read `from ...cardLook`, with
-the spread's operand, in place of its default and of `Required`; one that a spread may set SHALL read that
-after its default. Typing SHALL filter the list, with the filter in sight from the
+the spread's operand, in place of its default and of `Required`; one that a spread may set SHALL read
+`or from ...cardLook` after its default. Typing SHALL filter the list, with the filter in sight from the
 start only for a long one; Up and Down SHALL move through it, and Escape, Tab, a second click on the
 mark or a press elsewhere SHALL close it.
 

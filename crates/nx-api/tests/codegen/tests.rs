@@ -265,7 +265,7 @@ fn parse_node_version(reported: &str) -> Option<(u32, u32)> {
     Some((major, minor))
 }
 
-fn assert_generated_typescript_artifact_type_checks(artifact: &ProgramArtifact) {
+pub(crate) fn assert_generated_typescript_artifact_type_checks(artifact: &ProgramArtifact) {
     let output = emit_program(artifact, &CodegenOptions::typescript()).expect("ts output");
     let mut tsc = tsc_command();
 

@@ -19,6 +19,7 @@ Each node SHALL have exactly one of these roles, covering the source shown:
   property, with the property's name.
 - `spread`: a spread in a property list, with its operand as its child and the names of the properties
   that it always sets and of those that it may set, leaving out the ones that a later entry always sets.
+  Of those left out it SHALL list the ones it would otherwise always set.
   Its key segment SHALL be `$spread` with its position among the element's spreads, as `$spread[0]`, which
   no property can spell. The tree SHALL have no `attribute` nodes for the properties it sets.
 - `text`: a run of element text, with its text type when it has one (`markdown` in

@@ -1,0 +1,5850 @@
+{
+  "main.nx::environmentLooks": {
+    "fuel": 35,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 309,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 833
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 837
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 842
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 845
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 848
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 852
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 857
+        },
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 858
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 861
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 867
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 871
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 874
+        },
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 875
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.look"
+        }
+      ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "env"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4008000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4018000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "own"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "3fe0000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::fragments#else": {
+    "fuel": 48,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 390,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 712
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 745
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 791
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 812
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 823
+        },
+        {
+          "call": 6,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "maybe"
+        },
+        {
+          "call": 8,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "picked"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sizeOf"
+        }
+      ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "picked"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4018000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "picked"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4008000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "picked"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4008000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "size": {
+                  "float": "4034000000000000"
+                },
+                "text": {
+                  "string": "own"
+                }
+              },
+              "record": "Text"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::fragments#empty": {
+    "fuel": 37,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 387,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 712
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 745
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 791
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 812
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 823
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "maybe"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sizeOf"
+        }
+      ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "own"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "0000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "size": {
+                  "float": "4024000000000000"
+                },
+                "text": {
+                  "string": "own"
+                }
+              },
+              "record": "Text"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::fragments#off": {
+    "fuel": 37,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 389,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 712
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 745
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 791
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 812
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 823
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "maybe"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sizeOf"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.look"
+        }
+      ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "env"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4008000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "own"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "0000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "size": {
+                  "float": "4024000000000000"
+                },
+                "text": {
+                  "string": "own"
+                }
+              },
+              "record": "Text"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::fragments#one": {
+    "fuel": 44,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 390,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 62
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 68
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 71
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 73
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 74
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 712
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 745
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 791
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 812
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 823
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "maybe"
+        },
+        {
+          "call": 7,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "picked"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sizeOf"
+        }
+      ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "picked"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4028000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "picked"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4028000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "picked"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "4008000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "0000000000000000"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "size": {
+                  "float": "4034000000000000"
+                },
+                "text": {
+                  "string": "own"
+                }
+              },
+              "record": "Text"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::leveled#two": {
+    "fuel": 8,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 161,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 87
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 87
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 87
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 87
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 87
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 886
+        },
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 887
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "grow": {
+          "float": "0000000000000000"
+        },
+        "level": {
+          "int": "2"
+        },
+        "opacity": {
+          "float": "3ff0000000000000"
+        },
+        "padding": {
+          "fields": {
+            "value": {
+              "float": "0000000000000000"
+            }
+          },
+          "record": "Length.px"
+        }
+      },
+      "record": "Box"
+    }
+  },
+  "main.nx::leveled#zero": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::ordersOf": {
+    "fuel": 1073,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 2822,
+          "ops": 129
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 16,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 32
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "instantiation": 4,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 36
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 47
+        },
+        {
+          "instantiation": 8,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "instantiation": 4,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 58
+        },
+        {
+          "hole": 0,
+          "holeRun": 16,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 1,
+          "holeRun": 16,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 2,
+          "holeRun": 16,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 3,
+          "holeRun": 16,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 4,
+          "holeRun": 16,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 5,
+          "holeRun": 16,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 5,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 6,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 8,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 5,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 6,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 8,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 4,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 5,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 7,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 12,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "hole": 1,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "hole": 2,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "hole": 3,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "hole": 1,
+          "holeRun": 8,
+          "iteration": 12,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 32
+        },
+        {
+          "hole": 3,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 32
+        },
+        {
+          "hole": 4,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 32
+        },
+        {
+          "hole": 6,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 32
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 12,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 1,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 2,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 3,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 36
+        },
+        {
+          "hole": 1,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 36
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 38
+        },
+        {
+          "hole": 1,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 38
+        },
+        {
+          "hole": 2,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 38
+        },
+        {
+          "hole": 3,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 38
+        },
+        {
+          "hole": 4,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 38
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 41
+        },
+        {
+          "hole": 1,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 41
+        },
+        {
+          "hole": 2,
+          "holeRun": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 41
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 47
+        },
+        {
+          "hole": 0,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 1,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 2,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 3,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 4,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 5,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 6,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 7,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 8,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 9,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 10,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 11,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 12,
+          "holeRun": 8,
+          "iteration": 8,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 58
+        },
+        {
+          "hole": 1,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 58
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 139
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 199
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 249
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 272
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 309
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 332
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 382
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 414
+        },
+        {
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 466
+        },
+        {
+          "holeRun": 8,
+          "iteration": 12,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 504
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 517
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 572
+        },
+        {
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 624
+        },
+        {
+          "holeRun": 8,
+          "iteration": 24,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 658
+        },
+        {
+          "holeRun": 8,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 661
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 681
+        },
+        {
+          "component": 16,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Badge"
+        },
+        {
+          "call": 8,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "orders"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ordersWith"
+        },
+        {
+          "iteration": 36,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "Look"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "element": "both",
+          "fields": {
+            "content": {
+              "list": [
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "int": "8"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                },
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "int": "3"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "ns": 0
+        },
+        {
+          "element": "both",
+          "fields": {
+            "content": {
+              "list": [
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "int": "5"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                },
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "int": "5"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "ns": 0
+        },
+        {
+          "element": "both",
+          "fields": {
+            "content": {
+              "list": [
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "icon": {
+                              "empty": true
+                            },
+                            "note": {
+                              "empty": true
+                            },
+                            "padding": {
+                              "int": "8"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "null": true
+                            },
+                            "note": {
+                              "null": true
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "null": true
+                            },
+                            "note": {
+                              "null": true
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                },
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own none"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "icon": {
+                              "empty": true
+                            },
+                            "note": {
+                              "empty": true
+                            },
+                            "padding": {
+                              "int": "3"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "null": true
+                            },
+                            "note": {
+                              "null": true
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "null": true
+                            },
+                            "note": {
+                              "null": true
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "ns": 0
+        },
+        {
+          "element": "both",
+          "fields": {
+            "content": {
+              "list": [
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "int": "5"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                },
+                {
+                  "element": "list",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4008000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4020000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "0000000000000000"
+                            },
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "own"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "level": {
+                              "int": "1"
+                            },
+                            "note": {
+                              "string": "own new"
+                            },
+                            "opacity": {
+                              "float": "3ff0000000000000"
+                            },
+                            "padding": {
+                              "fields": {
+                                "value": {
+                                  "float": "4014000000000000"
+                                }
+                              },
+                              "record": "Length.px"
+                            }
+                          },
+                          "record": "Box"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Pad"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "look"
+                            },
+                            "padding": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "fields": {
+                            "note": {
+                              "string": "own"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Shape.round"
+                        },
+                        {
+                          "element": "box",
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "int": "5"
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "float": "4014000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        },
+                        {
+                          "fields": {
+                            "icon": {
+                              "fields": {
+                                "grow": {
+                                  "float": "0000000000000000"
+                                },
+                                "name": {
+                                  "string": "new"
+                                },
+                                "opacity": {
+                                  "float": "3ff0000000000000"
+                                }
+                              },
+                              "record": "Icon"
+                            },
+                            "note": {
+                              "string": "new"
+                            },
+                            "padding": {
+                              "float": "4020000000000000"
+                            }
+                          },
+                          "record": "Pad.Update"
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "ns": 0
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 76,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 713,
+          "ops": 12
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 88
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 2,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 7
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 77
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 80
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 84
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 85
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 88
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 88
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 88
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 73
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 833
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 837
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 842
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 845
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 848
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 852
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 857
+        },
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 858
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 861
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 867
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 871
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 874
+        },
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 875
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Hidden"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Tag"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "Mark"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "Whole"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "environmentLooks"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sized"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.look"
+        }
+      ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "child": {
+                  "list": [
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "0000000000000000"
+                        },
+                        "opacity": {
+                          "float": "3ff0000000000000"
+                        },
+                        "size": {
+                          "float": "402c000000000000"
+                        },
+                        "text": {
+                          "string": "New"
+                        }
+                      },
+                      "record": "Text"
+                    }
+                  ]
+                },
+                "grow": {
+                  "float": "4000000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "plain"
+                },
+                "opacity": {
+                  "float": "3ff0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "0000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "element": "panel",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "element": "mark",
+                      "fields": {
+                        "own": {
+                          "int": "8"
+                        },
+                        "size": {
+                          "int": "7"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "mark",
+                      "fields": {
+                        "also": {
+                          "int": "7"
+                        },
+                        "own": {
+                          "int": "1"
+                        },
+                        "size": {
+                          "int": "7"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "element": "mark",
+                      "fields": {
+                        "also": {
+                          "int": "7"
+                        },
+                        "own": {
+                          "int": "2"
+                        },
+                        "size": {
+                          "int": "7"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "mark",
+              "fields": {
+                "note": {
+                  "string": "none!"
+                },
+                "size": {
+                  "int": "3"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "whole",
+              "fields": {
+                "again": {
+                  "fields": {
+                    "note": {
+                      "string": "all"
+                    },
+                    "size": {
+                      "int": "4"
+                    }
+                  },
+                  "record": "Whole.Props"
+                },
+                "brighter": {
+                  "fields": {
+                    "note": {
+                      "string": "all"
+                    },
+                    "size": {
+                      "int": "9"
+                    }
+                  },
+                  "record": "Whole.Props"
+                },
+                "total": {
+                  "int": "4"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "list",
+              "fields": {
+                "content": {
+                  "list": [
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "0000000000000000"
+                        },
+                        "level": {
+                          "int": "1"
+                        },
+                        "note": {
+                          "string": "env"
+                        },
+                        "opacity": {
+                          "float": "3ff0000000000000"
+                        },
+                        "padding": {
+                          "fields": {
+                            "value": {
+                              "float": "4008000000000000"
+                            }
+                          },
+                          "record": "Length.px"
+                        }
+                      },
+                      "record": "Box"
+                    },
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "0000000000000000"
+                        },
+                        "level": {
+                          "int": "1"
+                        },
+                        "opacity": {
+                          "float": "3ff0000000000000"
+                        },
+                        "padding": {
+                          "fields": {
+                            "value": {
+                              "float": "4018000000000000"
+                            }
+                          },
+                          "record": "Length.px"
+                        }
+                      },
+                      "record": "Box"
+                    },
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "0000000000000000"
+                        },
+                        "level": {
+                          "int": "1"
+                        },
+                        "note": {
+                          "string": "own"
+                        },
+                        "opacity": {
+                          "float": "3ff0000000000000"
+                        },
+                        "padding": {
+                          "fields": {
+                            "value": {
+                              "float": "3fe0000000000000"
+                            }
+                          },
+                          "record": "Length.px"
+                        }
+                      },
+                      "record": "Box"
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  }
+}

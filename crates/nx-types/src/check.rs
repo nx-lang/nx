@@ -2,7 +2,7 @@
 
 use crate::{
     resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
-    ResolvedDocLink, Type, TypeEnvironment, UnitLiteral, UnitMeaning,
+    ResolvedDocLink, SpreadSite, Type, TypeEnvironment, UnitLiteral, UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
@@ -71,6 +71,11 @@ pub struct ModuleArtifact {
     /// <para>After checking, the case is what stands at the site, with the value in its field. This
     /// is what tells an editor that the author wrote the value alone.</para>
     pub implicit_cases: FxHashMap<ExprId, ImplicitCase>,
+    /// What each spread in a property list sets, by its operand.
+    ///
+    /// <para>After checking, a spread is the entries it stands for, so this is what tells an editor
+    /// what the author wrote.</para>
+    pub spreads: FxHashMap<ExprId, SpreadSite>,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -569,6 +574,7 @@ pub fn analyze_prepared_module(
         element_type_arguments,
         function_value_calls,
         unit_literals,
+        spreads: spread_sites,
         implicit_cases: written_cases,
         range_for_expressions,
         loop_keys,
@@ -731,6 +737,7 @@ fn module_artifact(
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
+        spreads: FxHashMap::default(),
         implicit_cases: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
         loop_keys: FxHashMap::default(),
