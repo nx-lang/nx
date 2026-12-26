@@ -16,7 +16,7 @@ import {
 } from "../src/execute.js";
 import { NxAgentError, NxAgentToolError, type NormalizedAgent, type NormalizedTool } from "../src/index.js";
 import { normalizeAgent, type NormalizeAgentOptions } from "../src/normalize.js";
-import { chatToolContext, compileProgram, disposeCompiled } from "./nx-support.js";
+import { chatToolContext, compileProgram, disposeCompiled, linkImages } from "./nx-support.js";
 
 after(disposeCompiled);
 
@@ -578,21 +578,26 @@ test("a wrong-typed argument beside a context that fits is the model's mistake",
 });
 
 test("a field default that does not fit its field is an evaluation failure, though its code is a boundary code", async () => {
-  // The checker does not know the type of an unannotated value declared further down. The
-  // runtime fills it in while it checks `req`, and the failure is not in what the model sent.
-  const defaulted = compileProgram(`
+  // The image of `defaults.nx` is from a later version than `main.nx` was compiled against, so its
+  // value does not fit. The runtime fills it in while it checks `req`, and the failure is not in
+  // what the model sent.
+  const source = `
+import "./defaults.nx"
+
 type Req = { n:int label:string = { later } }
 
 /// Reads the label of a request.
 let labelOf(req: Req): string = { req.label }
-let later = {five}
-let five = 5
 
 let root(): Agent = { <Agent name="support" tools={ <FunctionTool function={labelOf} /> }>Be brief.</Agent> }
-`);
+`;
+  const defaulted = compileProgram(source, { "defaults.nx": 'export let later = "none"' });
+  const changed = compileProgram('import "./defaults.nx"\nlet root() = { later }', { "defaults.nx": "export let later = 5" });
+  const newer = changed.images.find(({ identity }) => identity === "defaults.nx")!;
+  const program = linkImages(defaulted.images.map((image) => (image.identity === "defaults.nx" ? newer : image)));
   const normalizedDefaulted = normalizeAgent(defaulted.agent(), { schemas: defaulted.artifact });
   assert.equal(normalizedDefaulted.ok, true, JSON.stringify(normalizedDefaulted.diagnostics, null, 2));
-  const [labelOf] = createAgentTools((normalizedDefaulted as { definition: NormalizedAgent }).definition, defaulted.program);
+  const [labelOf] = createAgentTools((normalizedDefaulted as { definition: NormalizedAgent }).definition, program);
   const call = (req: unknown): Promise<ToolResult> => labelOf!.execute!({ req }, { callId: "t1:0:0" });
   // A `req` that fits: the default is what fails.
   const result = failed(await call({ n: 1 }));
