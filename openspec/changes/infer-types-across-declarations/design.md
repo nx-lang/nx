@@ -116,7 +116,7 @@ been reported. So:
 A signature in generated TypeScript spells an inferred type by its name, looked up in the current file. With
 types crossing files, `let get() = { palette }` can have a type that the file doesn't import, or one whose
 name it uses for something else. The emitter will find the type by its declaring origin and import it, under
-an alias where the name is taken, as it does for other references.
+an alias, as it does for other references. The type arguments of a generic record are spelled too.
 
 ### 7. The IR stays without the type
 
@@ -139,4 +139,6 @@ proved, and some inferred types, such as an element's, have no written form.
 - **Diagnostics come in another order.** Today's order is that of the checker's passes. The type checker's
   diagnostics of a file will be sorted by position, so that output doesn't depend on the graph.
 - **Checking time.** Listing what each declaration reads is one walk over its source. The time to check
-  the playground's largest example and `@nx/design` is measured before and after.
+  the playground's largest example and `@nx/design` is measured before and after. Result: no difference on
+  real programs (7 ms for the largest example, 4 ms for a theme over `@nx/design`), and about 10 to 25% more on 8,000
+  untyped declarations in a single chain through 40 files, 330 ms instead of 300.

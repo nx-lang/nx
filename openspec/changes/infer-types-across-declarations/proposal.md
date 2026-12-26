@@ -50,7 +50,7 @@ a `Pad` of its own, a right value is rejected.
 
   ```nx
   let fact(n: int) = { if n == 0 { 1 } else { n * fact(n - 1) } }
-  // The result type of 'fact' depends on itself; write it, as in `let fact(n: int): int = …`
+  // `fact` calls itself, so its result type can't be inferred; write one, as in `let fact(…): Type = …`
   ```
 
 - **A type from a library keeps its identity**, so it doesn't depend on what the importing file has
@@ -106,7 +106,10 @@ division, as it already does when `n` is above it or has a type. Write `{n / 2.0
 - The language service: suggestions lose the special cases that
   [PR 123](https://github.com/nx-lang/nx/pull/123) added.
 - Generated TypeScript (`crates/nx-codegen`): its signatures spell an inferred type by name, which reaches the
-  wrong type, or none, when the type comes from a file that isn't imported.
+  wrong type, or none, when the type comes from a file that isn't imported. They also leave out the type
+  arguments of an inferred generic record, `Range` for `Range<number>`, which TypeScript rejects.
+- A library file that imports `@nx/color` can hold a hex color, as a workspace file can. Today the import that the
+  literal adds is reported as a repeat.
 - The website's types page and design tokens tutorial, which tell authors to annotate exports.
 - The grammar, the IR format, both runtimes and the APIs don't change. The IR of a program can: an
   expression whose type was lost now gets the conversions its type calls for. A declaration without a type
