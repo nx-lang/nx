@@ -1,0 +1,121 @@
+## Context
+
+Each file is checked on its own, in one pass (`InferenceContext` in `crates/nx-types/src/infer.rs`):
+
+1. Functions get signatures. One without a result type gets a placeholder type, `T0`.
+2. Values are inferred from top to bottom, so a value reads the ones below it as unknown.
+3. Record and union defaults, then function and component bodies, are checked. By now values are known,
+   but functions further down are still `T0`.
+
+Another file in the workspace is visible as source, so it supplies written types only. A library supplies
+an interface built from its checked files, where an inferred type is turned back into the source form of
+a type. That form is a name, read later as if the library's file had written it, though that file may not
+import the type, or may see another one with that name. A type that can't be turned back, because it was
+unknown, takes its declaration out of the interface.
+
+An unknown value fits everywhere, so that one mistake isn't reported twice. `T0` fits nowhere. That is
+why values are let through and calls are rejected.
+
+## How others do it
+
+| Language | Order and files | Circles |
+| --- | --- | --- |
+| TypeScript | On demand, across files | An error that asks for a type (7022, 7023) |
+| Kotlin, Scala | On demand, across files | An error that asks for a type |
+| Swift | Values on demand, across files; functions must state their result | An error, for values |
+| F# | Top to bottom, files in a listed order | Allowed within a `rec` group, by unification |
+
+NX already lets declarations be used in any order and lets files import each other, so the first two rows
+fit.
+
+## Decisions
+
+### 1. Work out types in the order declarations read each other
+
+A step before checking looks at every top-level `let` without a type, values and functions, in all files
+of the workspace, or of the library being built. For each it lists the others that its source reads.
+Those with a written type are left out, since their type is known without looking inside. This gives a
+graph; its strongly connected groups, in dependency order, are the order to infer in. Everything else is
+checked afterwards, as now.
+
+"Reads" means any use by name in the declaration's own source, after scoping: a parameter named `red`
+isn't the top-level `red`. It follows neither a component, record, or environment value, whose types are
+written, nor a bare name such as `fill=none`, which can only be a case.
+
+Alternatives:
+
+- **On demand**, inferring `red` when something reads it. The order comes for free, but the checker would
+  have to stop in the middle of one declaration and start on another, and its scopes, narrowings and
+  current component are fields of the context. A list worked out first leaves inference as it is.
+- **Ask for a type on every export.** TypeScript has this as an option (`isolatedDeclarations`), so that files can
+  be checked in parallel. It is simple, but `export let red = #f00` is the case that prompted this,
+  and it leaves order within a file unsolved.
+- **Order files, not declarations.** Two files may import each other without any circle between
+  their values.
+
+### 2. Files are checked together
+
+The contexts of all files live until the end. Unannotated declarations are inferred in the graph's order,
+each in its own file's context, and the type goes into one table keyed by file and definition. Then each
+file is checked, reading types of its own and of other files' declarations from that table. So nothing
+is inferred twice, and each diagnostic comes up once. Analyzing a single source is the same with one file.
+
+The editor already analyzes the whole workspace after an edit, so there is no cache by file to
+invalidate.
+
+### 3. A circle asks for a type
+
+`fact` could get `int` from its first branch, then be checked with that. It would take a second,
+discarded pass over the group, repeated until the types settle, and a rule for when they don't. A result type on a recursive function is
+short, documents it, and is what TypeScript, Kotlin and Scala ask for. Allowing more later breaks nothing.
+
+The rule is about reading, not about whether the type really needs it. In
+`let tree(n: int) = { … <div>{tree(n - 1)}</div> … }` the result is a `div` whatever `tree` returns, but "a function
+that calls itself needs a result type" is easier to know than "unless the call is inside an element". The
+cost is that such functions work today and will need a type. Three are in this repository, all in tests
+or conformance programs.
+
+One error is reported for each group, at the declaration that comes first, with one circle through it
+spelled out. The other declarations of the group, and what reads them, are silent. When a circle has only
+values, a type wouldn't make it finish, so the message says that `a` reads itself and doesn't
+suggest one.
+
+### 4. A type crosses files as the type, not as its name
+
+The table holds the checker's own types, which carry where each record and union is declared. A library's
+interface item says that its type is inferred, and the importer takes it from the library's checked file,
+which the library already keeps. The code that turns a type back into source form (`type_to_type_ref` and
+its helpers) goes away, and with it the missing declarations and the mixed-up names. Written types still
+cross as source, read in the file that wrote them.
+
+Calling a library's function as an element reads its written result type in the calling file by mistake,
+where `f()` reads it in the library's. It gets the same fix.
+
+### 5. Unknown means that an error was reported
+
+After this, a value has no type only if something is wrong with it, or with what it reads, and that has
+been reported. So:
+
+- What reads such a value stays silent, also in another file.
+- `T0` and the type variable behind it are removed.
+- `implicit-case-without-type` and `unit-literal-without-type` no longer happen for a value beside or at the
+  site. `let gap = 12px` keeps the second. The check behind them stays as a safety net, so that an
+  unconverted value can't reach a union unnoticed, but it runs only when no file of the analysis has an
+  error.
+
+## Risks
+
+- **A division changes silently.** `{n / 2}` with a lost `int` is a float division today. The checker can't
+  warn, since it doesn't know what the author saw. The changelog says so, and the run below compares
+  evaluated output as well as errors.
+- **Existing programs get new errors.** Each is a value that was wrong, a recursive function, or a circle.
+  The change runs on all NX in the repository and on ReachMe's flows before it merges, and the changelog
+  lists the kinds.
+- **A type in a file that can't name it.** A file may now hold a record or union that none of its imports
+  reach. Lookups by name have to go through the declaration's origin, as `nominal-type-identity` asks. This is
+  the main risk in the code, so the tests cover field reads, matches, `with`, `for` keys and implicit cases on such a
+  type, through two files and through a library.
+- **Diagnostics come in another order.** They are put back in today's order within a file, so that
+  output doesn't depend on the graph.
+- **Checking time.** Listing what each declaration reads is one walk over its source. The time to check
+  the playground's largest example and `@nx/design` is measured before and after.
