@@ -81,7 +81,7 @@ order, naming the declarations of one cycle through it. When a function is on th
 suggest a type annotation; when only values are, it SHALL say that the value reads itself, and that a type
 annotation allows it.
 
-The declarations on a cycle SHALL still be checked, with the type of each unknown to the others.
+The declarations on a cycle SHALL still be checked, reading each other, and themselves, as unknown.
 
 #### Scenario: A recursive function
 - **WHEN** a file has `let fact(n: int) = { if n == 0 { 1 } else { n * fact(n - 1) } }`

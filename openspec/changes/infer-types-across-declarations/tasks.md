@@ -12,7 +12,7 @@
 - [ ] 3.1 Split `analyze_prepared_module` into preparing, inferring and finishing, with a table of inferred types shared by the files of one analysis; use it for a workspace, a library and a single source. `analyze_prepared_module` stays, as an analysis of one file.
 - [ ] 3.2 Infer unannotated declarations in the graph's order, then check the rest; sort the checker's diagnostics of a file by position.
 - [ ] 3.3 Read types of other files' declarations from the table; find records and unions by origin where the file can't name them.
-- [ ] 3.4 Remove the placeholder result types and `Type::Variable`. Turn the check behind `implicit-case-without-type` and `unit-literal-without-type` into an internal error, as design decision 5 says.
+- [ ] 3.4 Remove the placeholder result types and `Type::Variable`. Keep the check behind `implicit-case-without-type` and `unit-literal-without-type`, when no file of the analysis has an error (design decision 5).
 - [ ] 3.5 Stay silent about a value whose own declaration has an error, also in another file.
 
 ## 4. Libraries, inherited properties and generated code

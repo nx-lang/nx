@@ -106,9 +106,10 @@ been reported. So:
 
 - What reads such a value stays silent, also in another file.
 - `T0` and the type variable behind it are removed.
-- `implicit-case-without-type` goes away, and `unit-literal-without-type` stays only for a suffix that nothing
-  gives a meaning, as in `let gap = 12px`. The check behind them becomes an internal error, raised only
-  when no file of the analysis has an error, so that a gap in the checker can't pass unnoticed.
+- `implicit-case-without-type` and `unit-literal-without-type` no longer happen for an unannotated value or
+  call. `let gap = 12px` keeps the second. The check behind them stays, and runs when no file of the analysis
+  has an error. It catches a gap in the checker, and it is what a caller gets who analyzes one file alone
+  while a peer of it has untyped declarations: there, asking for a type is still the right answer.
 
 ### 6. Generated TypeScript follows the declaration
 

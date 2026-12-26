@@ -20,7 +20,7 @@ about what the proposal leaves out.
 
 ## Findings
 
-### 🟡 Fixed - RF1 Generated TypeScript spells an inferred type by its name in the current module, so the types this change starts to carry across files come out undeclared or wrong
+### ✅ Verified - RF1 Generated TypeScript spells an inferred type by its name in the current module, so the types this change starts to carry across files come out undeclared or wrong
 - **Severity:** High
 - **Confidence:** High on the mechanism (reproduced), medium on how often real programs hit it
 - **Evidence:** `crates/nx-codegen/src/emit.rs:3604-3609` emits `Type::Named`, `Type::Union` and `Type::UnionCase`
@@ -38,8 +38,9 @@ about what the proposal leaves out.
   `executable-code-generation` or under `type-inference`, and a test that type-checks the generated TypeScript
   for the "A type the file does not import" case and the same-name case.
 - **Fix applied:** Impact, design decision 6, task 4.4 and a delta to `executable-code-generation`, with both cases as scenarios.
+- **Verification:** Design decision 6, Impact, task 4.4 and the new `executable-code-generation` requirement cover both cases, and the tasks ask for the output to be type-checked. It can be built: on the base build `m0_a.ts` exports a type even when NX doesn't (`type Palette` without `export` comes out as `export type Palette`), and the emitter already imports under an alias (`import { palette as m0_palette }`). The delta is an added requirement beside "Generated TypeScript declares every type its signatures name" and doesn't contradict it.
 
-### 🟡 Fixed - RF2 Task 5.3 can't be met: the IR of an unannotated program is not the IR of the annotated one
+### ✅ Verified - RF2 Task 5.3 can't be met: the IR of an unannotated program is not the IR of the annotated one
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `nxlang ir explain` of `let n = 5  let f() = { n + 1 }` against `let n: int = 5  let f(): int = { n + 1 }`
@@ -55,8 +56,9 @@ about what the proposal leaves out.
   accepts and reports what it would …". The other choice is to emit the inferred type, which changes IR output
   and runtime checks for every existing unannotated declaration and belongs under BREAKING.
 - **Fix applied:** The IR keeps no declared type for an unannotated declaration: design decision 7, the first `type-inference` requirement, Impact and task 5.3.
+- **Verification:** Decision 7, the last sentence of the first `type-inference` requirement ("The IR SHALL NOT carry an inferred type as a declared one"), Impact and task 5.3 ("apart from declared types and source positions") now agree, and the requirement speaks of what the checker accepts and reports. Nothing else in the change asks for the inferred type in the IR.
 
-### 🟡 Fixed - RF3 A cycle of values that never evaluates in a loop runs today and becomes an error with no fix offered
+### ✅ Verified - RF3 A cycle of values that never evaluates in a loop runs today and becomes an error with no fix offered
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `let a = { if false { b } else { 1 } }  let b = {a}  let root() = { b }` prints `1` today. Under
@@ -71,8 +73,9 @@ about what the proposal leaves out.
   requirement's last sentence and the "Two values" scenario to match, and add "values that read each other" to
   the BREAKING list.
 - **Fix applied:** The values-only message also says that a type allows it; the requirement, the "Two values" scenario, design decision 3 and the BREAKING list follow.
+- **Verification:** The requirement, the "Two values" scenario, decision 3 and the BREAKING list say the same thing. Probed on the base build: `let a: int = { if false { b } else { 1 } }` with `let b = {a}` runs and gives 1, as the scenario's second half says.
 
-### 🟡 Fixed - RF4 The silent change of a division is wider than the proposal says
+### ✅ Verified - RF4 The silent change of a division is wider than the proposal says
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The proposal limits it to `x={n / 2}` "where `x` is a `float64`". It happens at every site:
@@ -84,8 +87,9 @@ about what the proposal leaves out.
   add the untyped site to the scenario, and name where the note goes (release notes, or the types page) in
   task 5.4 or 7.1.
 - **Fix applied:** The paragraph covers every site, with a scenario for an untyped `let`. Tasks 5.4 and 7.1 say where the note goes; "changelog" is now "release notes".
+- **Verification:** The BREAKING paragraph covers every site, and the scenario adds the untyped `let`. Reproduced on the base build: `let h: int = {n / 2}` and `let h2 = {n / 2}` above `let n = 5` both give 2.5, and 2 with `n` above. "Changelog" is gone from design; tasks 5.4 and 7.1 name the release notes and the two doc pages.
 
-### 🟡 Fixed - RF5 Whether the bodies on a cycle are still checked is not said
+### ✅ Verified - RF5 Whether the bodies on a cycle are still checked is not said
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** Decision 3 and "A cycle needs a written type" say the group is reported once and "the other
@@ -99,8 +103,9 @@ about what the proposal leaves out.
   group as unknown, so only errors that come from the missing type are withheld. Add a scenario: a cycle whose
   body also has an undefined name reports both.
 - **Fix applied:** Members are still checked, with each other read as unknown: requirement, scenario, design decision 3 and task 2.2.
+- **Verification:** The requirement, the scenario "Another mistake on the cycle", decision 3 and task 2.2 say that members are checked with each other read as unknown. That agrees with "A recursive function … one error" (`n * fact(n - 1)` is silent with `fact` unknown) and with "What reads a cycle". One loose end that doesn't block: the requirement says "unknown to the others", and a function that calls itself has no others; decision 3's wording ("the group's members read as unknown") is the one to follow, and readers outside the group should see the members as unknown too, which the scenario "What reads a cycle" implies.
 
-### 🟡 Fixed - RF6 Analyzing files together changes a contract that `source-analysis-pipeline` states, and no delta covers it
+### ✅ Verified - RF6 Analyzing files together changes a contract that `source-analysis-pipeline` states, and no delta covers it
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `source-analysis-pipeline`, "Core type analysis operates on caller-prepared lowered modules",
@@ -115,8 +120,9 @@ about what the proposal leaves out.
   workspace or library are type-checked together; a module analyzed alone treats what it can't see as its
   only input), and say in task 3.1 whether the one-module function stays public.
 - **Fix applied:** Added a requirement to `source-analysis-pipeline`; `analyze_prepared_module` stays as an analysis of one file (task 3.1).
+- **Verification:** The added requirement states that a workspace's or a library's files are checked as one unit and what a module analyzed alone sees, and task 3.1 keeps `analyze_prepared_module`. It doesn't contradict "Core type analysis operates on caller-prepared lowered modules", which stays as it is. The scenario "An error in one file" matches the base build, where a syntax error in one file leaves the type errors of the others reported. What the one-module case reports at a site that needs the type is RF8.
 
-### 🟡 Fixed - RF7 The proposal understates where a function's result is lost today, and the scenarios miss those places
+### ✅ Verified - RF7 The proposal understates where a function's result is lost today, and the scenarios miss those places
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The table and design's Context say a call is rejected "above" the function. A value's
@@ -129,6 +135,28 @@ about what the proposal leaves out.
 - **Recommendation:** Add the value-below-function and the default cases to the scenario (or to task 5.1), and
   alias-qualified names and function-value tags to decision 1's definition of "reads" and to task 2.1's tests.
 - **Fix applied:** The table and Context say it; scenarios "A value and a default below a function" and "Behind an import alias"; decision 1 and task 2.1 name aliases and function-value tags.
+- **Verification:** The table row, design's Context, the scenarios "A value and a default below a function" and "Behind an import alias", decision 1 and task 2.1 cover it. Reproduced on the base build: `let v = { f() + 1 }` and the default `{ f() }` below `let f() = { 2 }` are rejected with `T0`; `q.red`, `q.size()`, `<q.Title/>` and a function value used as a tag all parse and check in a workspace, so the scenarios can be written as given.
+
+## New Findings Discovered During 2026-12-26 06:33 Verification
+
+### 🟡 Fixed - RF8 A module analyzed alone would report a peer's untyped value as an internal error
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** The `source-analysis-pipeline` delta (added for RF6) says that in an analysis of one prepared
+  module, a peer's declaration without a type "SHALL have an unknown type there". Design decision 5 and task
+  3.4 turn the check behind `implicit-case-without-type` and `unit-literal-without-type` into an internal error,
+  raised when no file of the analysis has an error, on the ground that unknown then means "already reported".
+  In the one-module case that ground doesn't hold: `fill={red}` or `{u > 1s}`, with `red` or `u` untyped in a
+  peer, has an unknown type and no error anywhere, so the author-facing result is an internal error about a
+  gap in the checker. The `implicit-union-cases` delta still says such a value "SHALL be reported there",
+  without saying as what. After task 3.1 no caller in `nx-program` should take this path (`finalize_module_artifact`,
+  `artifacts.rs:3545`, is its only caller outside `nx-types` today), so it reaches only tests and outside users
+  of the public function.
+- **Recommendation:** Say in decision 5 (one sentence) what this case reports: either the internal error is
+  meant there too, because a module with workspace peers is never analyzed alone by the product, or the check
+  keeps an author-facing message when the unknown value comes from a peer that wasn't analyzed. The first is
+  enough; then add a test in task 3.1 that fixes it.
+- **Fix applied:** The two diagnostics stay as they are for that path, instead of becoming an internal error: design decision 5 and task 3.4.
 
 ## Where it could be simpler
 - **Order of diagnostics.** Design's Risks promises to put diagnostics "back in today's order within a file".
@@ -154,3 +182,8 @@ about what the proposal leaves out.
   checker as it is. Seven findings: one High (generated TypeScript names types by spelling, RF1), four Medium
   (IR equality in task 5.3, lazy value cycles, the wider division change, bodies on a cycle), two Low.
 - None reopens the rule that a function on a cycle needs a result type.
+
+## Verification 2026-12-26
+- RF1–RF7 verified against the text of the change, the main specs and the code at `HEAD`, with probes on
+  the base build (no implementation exists yet). One new Low finding, RF8.
+- `openspec validate infer-types-across-declarations --strict` passes.
