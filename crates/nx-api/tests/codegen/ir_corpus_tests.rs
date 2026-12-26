@@ -206,25 +206,7 @@ pub(crate) fn load_programs() -> Vec<CorpusProgram> {
             }
             let mut sources = BTreeMap::new();
             collect_sources(&dir, "", &mut sources);
-            let modules = sources
-                .iter()
-                .map(|(identity, source)| {
-                    let module = NxWorkspaceModule::from_source(identity.clone(), source.clone())
-                        .expect("workspace module");
-                    match manifest.versions.get(identity) {
-                        Some(version) => module.with_version(version.clone()),
-                        None => module,
-                    }
-                })
-                .collect::<Vec<_>>();
-            let workspace = NxWorkspace::new(modules).expect("workspace");
-            let build_context =
-                ProgramBuildContext::empty().with_implicit_imports(&manifest.implicit_imports);
-            let artifact =
-                build_workspace_program_artifact(&workspace, &manifest.entry, &build_context)
-                    .unwrap_or_else(|diagnostics| {
-                        panic!("corpus program '{name}' does not build: {diagnostics:#?}")
-                    });
+            let artifact = build(&name, &manifest, &sources);
             CorpusProgram {
                 name,
                 dir,
@@ -234,6 +216,32 @@ pub(crate) fn load_programs() -> Vec<CorpusProgram> {
             }
         })
         .collect()
+}
+
+fn build(
+    name: &str,
+    manifest: &ProgramManifest,
+    sources: &BTreeMap<String, String>,
+) -> ProgramArtifact {
+    let modules = sources
+        .iter()
+        .map(|(identity, source)| {
+            let module = NxWorkspaceModule::from_source(identity.clone(), source.clone())
+                .expect("workspace module");
+            match manifest.versions.get(identity) {
+                Some(version) => module.with_version(version.clone()),
+                None => module,
+            }
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let build_context =
+        ProgramBuildContext::empty().with_implicit_imports(&manifest.implicit_imports);
+    build_workspace_program_artifact(&workspace, &manifest.entry, &build_context).unwrap_or_else(
+        |diagnostics| {
+            panic!("corpus program '{name}' does not build: {diagnostics:#?}\n{sources:#?}")
+        },
+    )
 }
 
 pub(crate) fn emit(program: &CorpusProgram, debug: bool) -> Vec<NxIrArtifact> {
@@ -1473,4 +1481,124 @@ fn generated_javascript_agrees_with_the_recorded_results() {
         "generated JavaScript disagrees with the corpus:\n{}",
         failures.join("\n")
     );
+}
+
+/// The type of each top-level declaration of a module, as the checker shows it.
+fn declared_types(module: &nx_types::ModuleArtifact) -> BTreeMap<String, String> {
+    let lowered = module.lowered_module.as_ref().expect("lowered module");
+    lowered
+        .items()
+        .iter()
+        .filter_map(|item| {
+            let ty = module.type_env.lookup(item.name())?;
+            Some((item.name().to_string(), ty.to_string()))
+        })
+        .collect()
+}
+
+/// `source` with the lines of its last declaration first, and its imports where they were.
+fn with_declarations_reversed(source: &str, module: &nx_types::ModuleArtifact) -> String {
+    let lowered = module.lowered_module.as_ref().expect("lowered module");
+    let within = |inner: &nx_hir::Item, outer: &nx_hir::Item| {
+        outer.span() != inner.span() && outer.span().contains_range(inner.span())
+    };
+    let starts = lowered
+        .items()
+        .iter()
+        // A component's `emits` clause declares records inside it.
+        .filter(|item| !lowered.items().iter().any(|outer| within(item, outer)))
+        .map(|item| {
+            let line = |end: usize| source[..end].rfind('\n').map_or(0, |newline| newline + 1);
+            let mut start = line(usize::from(item.span().start()));
+            // The comment above a declaration goes with it.
+            while start > 0
+                && source[line(start - 1)..start]
+                    .trim_start()
+                    .starts_with("//")
+            {
+                start = line(start - 1);
+            }
+            start
+        })
+        .collect::<BTreeSet<_>>();
+    let mut end = source.len();
+    let mut declarations = String::new();
+    for start in starts.into_iter().rev() {
+        declarations.push_str(&source[start..end]);
+        declarations.push('\n');
+        end = start;
+    }
+    format!("{}\n{declarations}", &source[..end])
+}
+
+/// A value without the parts of a formula that say where in its module's source it is.
+fn without_addresses(mut value: Value) -> Value {
+    match &mut value {
+        Value::Object(fields) => {
+            fields.remove("fingerprint");
+            fields.remove("node");
+            for field in fields.values_mut() {
+                *field = without_addresses(field.take());
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                *item = without_addresses(item.take());
+            }
+        }
+        _ => {}
+    }
+    value
+}
+
+/// Where a declaration is in its file changes neither what the checker finds nor the program.
+#[test]
+fn the_order_of_corpus_declarations_changes_no_type() {
+    let mut untyped = 0;
+    for program in load_programs() {
+        let artifact = &program.artifact;
+        let sources = program
+            .sources
+            .iter()
+            .map(|(identity, source)| {
+                let module = (artifact.root_modules.iter())
+                    .find(|module| &module.file_name == identity)
+                    .unwrap_or_else(|| panic!("{}: no module '{identity}'", program.name));
+                (identity.clone(), with_declarations_reversed(source, module))
+            })
+            .collect();
+        let reversed = build(&program.name, &program.manifest, &sources);
+        for module in &artifact.root_modules {
+            untyped += module.inferred_types.len();
+            let other = (reversed.root_modules.iter())
+                .find(|other| other.file_name == module.file_name)
+                .expect("the same modules");
+            assert_eq!(
+                declared_types(module),
+                declared_types(other),
+                "{} '{}'",
+                program.name,
+                module.file_name
+            );
+        }
+        for entrypoint in &program.manifest.entrypoints {
+            if entrypoint.arguments.is_none() {
+                let evaluate = |artifact: &ProgramArtifact| {
+                    let (module, function) = (&entrypoint.module, &entrypoint.function);
+                    match eval_program_artifact_function(artifact, module, function) {
+                        EvalResult::Ok(value) => without_addresses(canonical_nx_value(&value)),
+                        EvalResult::Err(diagnostics) => panic!("{diagnostics:?}"),
+                    }
+                };
+                assert_eq!(
+                    evaluate(artifact),
+                    evaluate(&reversed),
+                    "{} {}",
+                    program.name,
+                    entrypoint.key()
+                );
+            }
+        }
+    }
+    assert!(untyped > 100, "{untyped}");
 }

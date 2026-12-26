@@ -2534,18 +2534,25 @@ are read as it. Left for later:
   module imports the type without an alias, and two other modules in the tree declare that name, it can
   take the wrong one and offer a Replace with value that the checker rejects. The source tree could give
   the declaration's index instead (RF9 of `suggest-plain-values-at-unions`).
-- **Inherited properties across modules, in the checker.** With `import "./base.nx" as q` and
-  `component <Panel extends q.Base />`, the type of a property of `Base` isn't always read in `base.nx`:
-  another module's `<Panel pad="x" />` can pass, and a type of the same name there can take its place.
 - **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
 - **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`. Text
   has its own rules for joining runs and braces, so it needs its own look.
-- **Types of declarations further down.** An unannotated value or function has no type above its own
-  declaration, so `width={size}` there asks for an annotation, and so does a suffix beside it. Inferring
-  declarations in the order they need each other would lift both.
 - **Two steps**, such as `padding=20` through `Insets` and `Length`, if a real library needs it.
 - **Several implicit cases** whose field types can't overlap, such as a string and a list.
 - **Plain values in host data**, with the textual JSON forms above.
+
+## Inferred Types
+
+`infer-types-across-declarations` gives a `let` or a function without a type the type of its source in
+every file. Left for later:
+
+- **Recursive functions without a result type.** `if n == 0 { 1 } else { n * fact(n - 1) }` could take its
+  type from the branch that doesn't recurse, as TypeScript does. Today it asks for one.
+- **An error for a cycle of values with types.** `let a: int = {b}` with `let b: int = {a}` is accepted, and
+  runs out of stack when it runs. A value that reads itself in a branch that isn't taken is fine, so this
+  needs a look at which reads always happen.
+- **Result types on hover.** Hover on a value shows its inferred type; on a function without a result type it
+  shows only what is written.
 
 ## Runtime Errors: A Log Hosts And Tools Can Show
 

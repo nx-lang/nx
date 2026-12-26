@@ -390,7 +390,7 @@ let boxed() = <Box><b>{env.mode}</b></Box>
   // default budget, 512 KiB, ends a root that renders itself before this engine's stack does,
   // with the nesting limits out of the way.
   it("ends a function that renders itself at the default maxStackBytes, not at a trap", () => {
-    using artifact = host.buildProgramArtifact("let Tree(n: int) = <div>{Tree(n + 1)}</div>", {
+    using artifact = host.buildProgramArtifact("let Tree(n: int): object = <div>{Tree(n + 1)}</div>", {
       fileName: "main.nx"
     });
     let failure: unknown;

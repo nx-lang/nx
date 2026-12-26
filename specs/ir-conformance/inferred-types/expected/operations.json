@@ -1,0 +1,10 @@
+{
+  "counts": {
+    "main.nx::palettes": 72,
+    "main.nx::root": 39,
+    "main.nx::same": 32,
+    "main.nx::sizes": 29,
+    "main.nx::steps": 85,
+    "theme.nx::labelled": 26
+  }
+}

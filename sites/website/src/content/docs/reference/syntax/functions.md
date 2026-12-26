@@ -519,6 +519,30 @@ everything else, and always for markup. Neither is enforced; they are what the t
   ones. To skip one in the middle, call the function as an element and name the ones you pass.
 - A parameter a call leaves out takes its default, or `{}` when it is optional.
 
+## Result types
+
+A function's result type can be left out, as in Kotlin: it is
+[inferred](/reference/syntax/types#inferred-types) from the body, for every caller, in any file.
+
+```nx
+let half(n:int) = { n / 2 }     // int: dividing two integers gives an integer
+```
+
+### Recursive functions
+
+A function that calls itself needs its result type written, also when it does so through another
+function. Among functions that call each other, one that breaks the cycle is enough.
+
+```nx
+let factorial(n:int): int = { if n <= 1 { 1 } else { n * factorial(n - 1) } }
+```
+
+For a function that returns markup, the type can be `object`:
+
+```nx
+let countdown(n:int): object = { if n > 0 { <div>{countdown(n - 1)}</div> } else { <hr/> } }
+```
+
 ## Defaults belong to the function
 
 A default is evaluated by the function each time a call leaves its parameter out; it is never

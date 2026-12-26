@@ -1,0 +1,41 @@
+{
+  "main.nx::palettes": [
+    {
+      "$type": "Palette",
+      "red": 7,
+      "shade": {
+        "$type": "Shade.mixed",
+        "amount": 0.5
+      }
+    },
+    {
+      "$type": "Palette",
+      "red": 15,
+      "shade": {
+        "$type": "Shade.mixed",
+        "amount": 0.5
+      }
+    },
+    {
+      "$type": "Palette",
+      "red": 15,
+      "shade": {
+        "$type": "Shade.mixed",
+        "amount": 7.0
+      }
+    }
+  ],
+  "main.nx::root": "two: red 7",
+  "main.nx::same": true,
+  "main.nx::sizes": [
+    7.0,
+    2,
+    2
+  ],
+  "main.nx::steps": [
+    7,
+    5,
+    2
+  ],
+  "theme.nx::labelled": "red 7"
+}

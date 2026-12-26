@@ -135,7 +135,10 @@
 pub mod check;
 pub mod doc_links;
 pub mod env;
+mod graph;
 pub mod infer;
+mod inferred;
+mod order;
 pub mod semantics;
 pub mod ty;
 mod units;
@@ -143,25 +146,27 @@ mod with_rewrite;
 
 // Re-export main types
 pub use check::{
-    analyze_prepared_module, analyze_str, check_file, check_str, ModuleArtifact,
-    SourceAnalysisResult, TypeCheckResult, TypeCheckSession,
+    analyze_prepared_module, analyze_prepared_modules, analyze_str, check_file, check_str,
+    ModuleArtifact, ModuleInput, SourceAnalysisResult, TypeCheckResult, TypeCheckSession,
 };
 pub use doc_links::{
     doc_link_candidates, resolve_doc_links, DocLinkCandidate, DocLinkMember, DocLinkTarget,
     ResolvedDocLink,
 };
 pub use env::{TypeBinding, TypeEnvironment};
+pub use graph::connected_groups;
 pub use infer::{
     pattern_interval_at, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
-    LoopKey, TypeInference, UnitLiteral, UnitMeaning,
+    LoopKey, UnitLiteral, UnitMeaning,
 };
+pub use inferred::{InferredTypes, ModuleInferredTypes};
 pub use semantics::{
     common_supertype, is_object_type, numeric_literal_target, resolve_type_ref_with,
     resolve_type_ref_with_seen, type_satisfies_expected,
 };
 pub use ty::{
     check_function_satisfies, check_function_types, display_type_pair, read_type, DeclaringOrigin,
-    FunctionMismatch, FunctionParam, Interval, IntervalEnd, Occurrence, Primitive, Type, TypeId,
+    FunctionMismatch, FunctionParam, Interval, IntervalEnd, Occurrence, Primitive, Type,
     UnionCaseType, UnionType,
 };
 pub use units::{Decimal, Unit, Units};

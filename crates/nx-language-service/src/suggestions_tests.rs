@@ -833,10 +833,10 @@ let root() = <Box width=1 gap=1 padding={gap} />
     assert!(!insets.contains(&"env.space.md".to_string()), "{insets:?}");
 }
 
-/// The checker asks for an annotation where it can't tell whether a value is one of the union's, so
-/// such a value is not offered there.
+/// The checker knows the type of a value without an annotation wherever it is declared, so a union
+/// with an implicit case takes it everywhere.
 #[test]
-fn a_union_with_an_implicit_case_takes_values_of_known_type_only() {
+fn a_union_with_an_implicit_case_takes_untyped_values_from_anywhere() {
     let documents = [
         (
             "file:///app/main.nx",
@@ -848,33 +848,26 @@ let above = <Circle cx=1 cy=1 r=1 fill=none />
 let red = #f00
 let brand = <Brand accent=#f00 />
 let paint = <Paint.color color=#f00 />
-let typed: Color = #f00
 let below = <Circle cx=1 cy=1 r=1 fill=none />
 component <Dot tone: Color = #000 /> = { <Circle cx=1 cy=1 r=1 fill=none /> }
 "#,
         ),
         (
             "file:///app/brand.nx",
-            "import \"@nx/graphics\"\nexport let theirs = #0f0\nexport let ours: Color = #0f0\n",
+            "import \"@nx/graphics\"\nexport let theirs = {ours}\nexport let ours = #0f0\n",
         ),
     ];
     let tree = suggestions_in(&documents, "file:///app/main.nx");
-    for name in ["red", "brand.accent", "paint"] {
-        assert!(!offered_in(&tree, PAINT, name, "above"), "{name}");
-        assert!(!offered_in(&tree, PAINT, name, "env.line"), "{name}");
-        assert!(offered_in(&tree, PAINT, name, "below"), "{name}");
-        assert!(offered_in(&tree, PAINT, name, "Dot"), "{name}");
+    for name in ["red", "brand.accent", "paint", "theirs", "ours"] {
+        for place in ["above", "env.line", "below", "Dot"] {
+            assert!(offered_in(&tree, PAINT, name, place), "{name} in {place}");
+        }
     }
-    assert!(offered_in(&tree, COLOR, "red", "above"));
-    assert!(offered_in(&tree, PAINT, "typed", "above"));
     assert!(names(&tree, COLOR).contains(&"theirs".to_string()));
-    let paints = names(&tree, PAINT);
-    assert!(paints.contains(&"ours".to_string()), "{paints:?}");
-    assert!(!paints.contains(&"theirs".to_string()), "{paints:?}");
 }
 
 /// What a paint offers in each place is what the checker accepts there: every name offered can be
-/// written, and one left out for want of a type is reported.
+/// written, and one left out would read itself.
 #[test]
 fn a_paint_offers_what_the_checker_accepts() {
     const BRAND: &str = "import \"@nx/graphics\"\nexport let theirs = #0f0\n\
@@ -923,7 +916,14 @@ component <Dot tone: Color = #000 /> = {{ <Circle cx=1 cy=1 r=1 fill={} /> }}
     assert!(documents(&start).is_empty(), "{:?}", documents(&start));
     let tree = suggestions_in(&[(main, &start), ("file:///app/brand.nx", BRAND)], main);
     let paints = names(&tree, PAINT);
-    let own = ["red", "brand.accent", "sunset", "ours", "env.color.accent"];
+    let own = [
+        "red",
+        "brand.accent",
+        "sunset",
+        "ours",
+        "theirs",
+        "env.color.accent",
+    ];
     for place in places {
         for name in own {
             assert!(paints.contains(&name.to_string()), "{name}");
@@ -934,9 +934,7 @@ component <Dot tone: Color = #000 /> = {{ <Circle cx=1 cy=1 r=1 fill={} /> }}
                 "{name} in {place}: {messages:?}"
             );
         }
-        assert!(!documents(&source(place, "theirs")).is_empty(), "{place}");
     }
-    assert!(!paints.contains(&"theirs".to_string()));
 
     // The rest of what a paint offers, all at once in the last declaration.
     let dot = tree

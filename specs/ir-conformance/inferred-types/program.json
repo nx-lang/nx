@@ -1,0 +1,12 @@
+{
+  "entry": "main.nx",
+  "emit": ["main.nx", "theme.nx"],
+  "entrypoints": [
+    { "module": "main.nx", "function": "root" },
+    { "module": "main.nx", "function": "palettes" },
+    { "module": "main.nx", "function": "sizes" },
+    { "module": "main.nx", "function": "steps" },
+    { "module": "main.nx", "function": "same" },
+    { "module": "theme.nx", "function": "labelled" }
+  ]
+}

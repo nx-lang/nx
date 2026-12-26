@@ -251,3 +251,58 @@ fn hover_on_with_shows_the_type_being_patched() {
     .expect("hover");
     assert!(hover.contains("User"), "{hover}");
 }
+
+/// A value without a type has the type of its source in every file, for hover and completions too.
+#[test]
+fn a_type_inferred_in_another_file_is_shown_and_completed() {
+    let theme = "import \"@nx/color\"\n\
+                 export type Palette = { red: Color dark: boolean = false }\n\
+                 export let red = #f00\n\
+                 export let palette = { base }\n\
+                 let base = <Palette red={red} />\n\
+                 export let count() = { 3 }\n";
+    let at = |app: &str| {
+        let app = format!("import {{ red, palette, count }} from \"./theme.nx\"\n{app}\n");
+        let (app, position) = position_for(&app);
+        (
+            snapshot(&[("nx://tenant/theme.nx", theme), (APP_URI, &app)]),
+            position,
+        )
+    };
+    let hover = |app: &str| {
+        let (snapshot, position) = at(app);
+        snapshot
+            .hover(&DocumentUri::from(APP_URI), position)
+            .expect("hover")
+            .map(|hover| hover.contents)
+    };
+    for (app, expected) in [
+        ("let r = {re⟨cursor⟩d}", "Color.srgb"),
+        ("let p = {palet⟨cursor⟩te}", "Palette"),
+        (
+            "let r = {palette.re⟨cursor⟩d}",
+            "(property) Palette.red: Color",
+        ),
+        ("let mi⟨cursor⟩ne = {palette.dark}", "let mine: boolean"),
+        ("let mi⟨cursor⟩ne = {count() + 1}", "let mine: int"),
+    ] {
+        assert_eq!(
+            hover(app).as_deref(),
+            Some(format!("```nx\n{expected}\n```").as_str()),
+            "{app}"
+        );
+    }
+
+    let (snapshot, position) = at("let night = { palette with { ⟨cursor⟩ } }");
+    let labels = snapshot
+        .completions(&DocumentUri::from(APP_URI), position)
+        .expect("completions")
+        .items
+        .into_iter()
+        .map(|item| item.label)
+        .collect::<Vec<_>>();
+    assert!(
+        labels.contains(&"dark".to_string()) && labels.contains(&"red".to_string()),
+        "{labels:?}"
+    );
+}

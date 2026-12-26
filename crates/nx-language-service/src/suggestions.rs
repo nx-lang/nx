@@ -304,12 +304,6 @@ fn implicit_key(
     property_key(workspace, &module, field.ty)
 }
 
-/// Whether one of the cases of the union at `origin` is implicit.
-fn has_implicit_case(workspace: &WorkspaceDeclarations, origin: &DeclarationOrigin) -> bool {
-    matches!(item_at(workspace, origin), Some(Item::Union(union_def))
-        if union_def.cases.iter().any(|case| case.implicit.is_some()))
-}
-
 /// The keys the answer carries, which a value has to match to be suggested.
 struct UsedKeys {
     keys: FxHashSet<DeclarationOrigin>,
@@ -362,22 +356,6 @@ fn key_text(workspace: &WorkspaceDeclarations, key: &DeclarationOrigin) -> Strin
         .map(|item| item.name().as_str().to_string())
         .unwrap_or_default();
     format!("{}#{name}", key.0)
-}
-
-/// The values and environment values of the module `identity` declared above the value at `origin`.
-fn values_above(
-    lowered: &nx_hir::LoweredModule,
-    identity: &str,
-    origin: &DeclarationOrigin,
-) -> Vec<DeclarationOrigin> {
-    (lowered.items().iter().enumerate())
-        .take(origin.1.as_u32() as usize)
-        .filter(|(_, item)| matches!(item, Item::Value(_)))
-        .map(|(index, _)| {
-            let id = nx_hir::LocalDefinitionId::new(index as u32);
-            (identity.to_string(), id)
-        })
-        .collect()
 }
 
 /// One field of a record: its name, declaring module, type, whether it is optional, and doc.
@@ -1102,13 +1080,6 @@ impl TreeBuilder<'_> {
             return Vec::new();
         }
 
-        // Where a union has an implicit case, the checker has to know a value's type to tell whether
-        // the value is one of the union's. It doesn't know that of a value without an annotation in
-        // another module, nor, in this one, above the value.
-        let annotated_only: FxHashSet<String> = (used.iter())
-            .filter(|key| has_implicit_case(&workspace, key))
-            .map(|key| key_text(&workspace, key))
-            .collect();
         let used = UsedKeys::new(&workspace, used);
 
         let roots = self.roots(&workspace, artifact, &lowered);
@@ -1164,10 +1135,6 @@ impl TreeBuilder<'_> {
                 root.doc.clone(),
                 &mut found,
             );
-            let inferred = matches!(root.ty, CandidateType::Inferred(_));
-            if inferred && root.start.0 != self.identity {
-                found.retain(|suggestion| !annotated_only.contains(&suggestion.key));
-            }
             if found.is_empty() {
                 continue;
             }
@@ -1195,33 +1162,19 @@ impl TreeBuilder<'_> {
                     }
                 }
             }
-            let self_ = self.sorted_entries(&self_origins);
+            let mut self_: Vec<u32> = (self_origins.iter())
+                .filter_map(|origin| self.entry(origin))
+                .collect();
+            self_.sort_unstable();
+            self_.dedup();
             for mut suggestion in found {
                 suggestion.declaration = declaration;
                 suggestion.scope = scope;
-                suggestion.self_ = if inferred && annotated_only.contains(&suggestion.key) {
-                    let above = values_above(&lowered, self.identity, &root.start);
-                    self.sorted_entries(self_origins.iter().chain(&above))
-                } else {
-                    self_.clone()
-                };
+                suggestion.self_ = self_.clone();
                 suggestions.push(suggestion);
             }
         }
         suggestions
-    }
-
-    /// The entries of `origins` in the declaration table, in order, each once.
-    fn sorted_entries<'o>(
-        &mut self,
-        origins: impl IntoIterator<Item = &'o DeclarationOrigin>,
-    ) -> Vec<u32> {
-        let mut entries: Vec<u32> = (origins.into_iter())
-            .filter_map(|origin| self.entry(origin))
-            .collect();
-        entries.sort_unstable();
-        entries.dedup();
-        entries
     }
 
     /// Adds the suggestions for one value and, through records, its fields.

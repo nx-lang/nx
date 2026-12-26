@@ -1,6 +1,7 @@
 //! Type inference for expressions.
 
 use crate::{
+    inferred::InferredTypes,
     numeric_literal_target,
     semantics::{common_item_supertype, PRIMITIVE_TYPE_NAMES},
     ty::{
@@ -15,9 +16,9 @@ use nx_diagnostics::{Diagnostic, Label, TextSpan};
 use nx_hir::{
     ast, effective_component_contract_for_name, effective_record_shape_for_name,
     interface_component, interface_function_signature, interface_type_alias, interface_union,
-    is_record_subtype, ElementId, ExprId, InterfaceItemKind, Item, Name, PreparedBindingOrigin,
-    PreparedItemKind, PreparedModule, PreparedNamespace, PropertyEntry, ResolvedPreparedItem,
-    StringConversions, UnionCaseDef, UnionDef, UpdateIntrinsic,
+    is_record_subtype, ElementId, ExprId, InterfaceItem, InterfaceItemKind, Item, Name,
+    PreparedBindingOrigin, PreparedItemKind, PreparedModule, PreparedNamespace, PropertyEntry,
+    ResolvedPreparedItem, StringConversions, UnionCaseDef, UnionDef, UpdateIntrinsic, ValueDef,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use units::UnitSite;
@@ -154,6 +155,18 @@ struct ElementBindingSpec {
     /// The target's type parameters. A binding under one of these names is a type argument, which
     /// is consumed (or reported) before the value bindings are checked, never a property.
     type_parameters: FxHashSet<Name>,
+}
+
+/// One property that an element's target declares or inherits.
+struct DeclaredProperty<'a> {
+    /// The module that wrote the property's type, which for an inherited property isn't always
+    /// the target's. `None` is the module being checked.
+    module: Option<&'a str>,
+    name: &'a Name,
+    ty: &'a ast::TypeRef,
+    is_content: bool,
+    is_required: bool,
+    optional: bool,
 }
 
 struct ElementPropertySpec {
@@ -313,10 +326,14 @@ pub struct InferenceContext<'a> {
     env: TypeEnvironment,
     /// Type errors collected during inference
     diagnostics: Vec<Diagnostic>,
-    /// Next type variable ID for inference
-    next_var_id: u32,
-    /// Placeholder return types for functions without explicit annotations
-    function_return_placeholders: FxHashMap<Name, Type>,
+    /// The visible names of values without a type and functions without a result type, here and in
+    /// other modules. Each is bound as unknown until its type is inferred.
+    untyped_names: FxHashMap<Name, UntypedName>,
+    /// The functions without a result type that a name reaches only as a tag, since the name is
+    /// another value's: `<Title />` beside a `let Title = 1`.
+    untyped_tags: FxHashMap<Name, DeclaringOrigin>,
+    /// What each visible function returns, for an element that calls it.
+    function_results: FxHashMap<DeclaringOrigin, Type>,
     /// Registered type aliases
     type_aliases: FxHashMap<Name, TypeAliasInfo>,
     /// Registered discriminated union definitions.
@@ -521,6 +538,14 @@ struct Narrowing {
     root_depth: Option<usize>,
 }
 
+/// The declaration without a type that a visible name reaches.
+#[derive(Clone)]
+struct UntypedName {
+    origin: DeclaringOrigin,
+    /// Whether it is a function, whose result type is the one inferred.
+    is_function: bool,
+}
+
 /// The names an indexed `for` binds, and where its body uses them.
 struct IndexedLoop {
     item: Name,
@@ -539,14 +564,19 @@ impl<'a> InferenceContext<'a> {
     }
 
     /// Creates a new inference context for a module with a diagnostic file name.
+    ///
+    /// <para>It knows every type that is written. The declarations without one are unknown until
+    /// [`Self::infer_declaration`] or [`Self::bind_inferred`] gives them theirs, and nothing is
+    /// checked before [`Self::check`].</para>
     pub fn with_file_name(module: &'a PreparedModule, file_name: impl Into<String>) -> Self {
         let mut ctx = Self {
             module,
             file_name: file_name.into(),
             env: TypeEnvironment::new(),
             diagnostics: Vec::new(),
-            next_var_id: 0,
-            function_return_placeholders: FxHashMap::default(),
+            untyped_names: FxHashMap::default(),
+            untyped_tags: FxHashMap::default(),
+            function_results: FxHashMap::default(),
             type_aliases: FxHashMap::default(),
             foreign_union_defs: FxHashMap::default(),
             foreign_alias_stack: FxHashSet::default(),
@@ -592,20 +622,116 @@ impl<'a> InferenceContext<'a> {
         // happens to reach it first.
         ctx.validate_local_type_aliases();
         ctx.register_function_signatures();
-        ctx.register_value_bindings();
-        ctx.validate_local_record_defaults();
-        ctx.validate_local_union_defaults();
-        ctx.validate_local_record_keys();
-        ctx.validate_units_clauses();
-        ctx.validate_implicit_cases();
+        ctx.register_values();
         ctx
     }
 
-    /// Generates a fresh type variable for inference.
-    fn fresh_var(&mut self) -> Type {
-        let id = self.next_var_id;
-        self.next_var_id += 1;
-        Type::var(id)
+    /// Checks everything in the module but the declarations without a type, whose types
+    /// [`Self::infer_declaration`] finds and [`Self::bind_inferred`] has bound.
+    pub fn check(&mut self) {
+        let module = self.module.raw_module();
+        for item in module.items() {
+            if let Item::Value(value) = item {
+                self.check_annotated_value(value);
+            }
+        }
+        self.validate_local_record_defaults();
+        self.validate_local_union_defaults();
+        self.validate_local_record_keys();
+        self.validate_units_clauses();
+        self.validate_implicit_cases();
+        for item in module.items() {
+            match item {
+                Item::Function(function) if function.return_type.is_some() => {
+                    self.infer_function(function);
+                }
+                Item::Component(component) => self.infer_component(component),
+                _ => {}
+            }
+        }
+        for visualizer in module.visualizers() {
+            self.infer_visualizer(visualizer);
+        }
+        self.infer_module_provides(module.provides());
+    }
+
+    /// Infers one declaration of this module that writes no type, and returns the type of the
+    /// value, or the function's result type. The ones it reads must be bound already.
+    pub(crate) fn infer_declaration(&mut self, definition: nx_hir::LocalDefinitionId) -> Type {
+        match self.module.raw_module().item_by_definition(definition) {
+            Some(Item::Value(value)) => self.infer_untyped_value(value),
+            Some(Item::Function(function)) => self.infer_function(function),
+            _ => unreachable!("only a value or a function has an inferred type"),
+        }
+    }
+
+    /// Binds each visible name of a declaration without a type to the type `inferred` has for it,
+    /// or as unknown where it has none.
+    pub(crate) fn bind_inferred(&mut self, inferred: &InferredTypes<'_>) {
+        let names: FxHashSet<Name> = self
+            .untyped_names
+            .keys()
+            .chain(self.untyped_tags.keys())
+            .cloned()
+            .collect();
+        for name in &names {
+            self.bind_inferred_name(name, inferred);
+        }
+    }
+
+    /// As [`Self::bind_inferred`], for one name. A name whose type is written is left alone.
+    pub(crate) fn bind_inferred_name(&mut self, name: &Name, inferred: &InferredTypes<'_>) {
+        if let Some(origin) = self.untyped_tags.get(name).cloned() {
+            let ty = self.inferred_type(&origin, inferred);
+            self.function_results.insert(origin, ty);
+        }
+        let Some(untyped) = self.untyped_names.get(name).cloned() else {
+            return;
+        };
+        let ty = self.inferred_type(&untyped.origin, inferred);
+        let ty = match self.env.lookup(name) {
+            Some(Type::Function { params, .. }) if untyped.is_function => {
+                let signature = Type::function(params.clone(), ty.clone());
+                self.function_results.insert(untyped.origin, ty);
+                signature
+            }
+            _ => ty,
+        };
+        self.env.bind(name.clone(), ty);
+    }
+
+    /// The type `inferred` has for the declaration at `origin`, as this module has it.
+    fn inferred_type(&mut self, origin: &DeclaringOrigin, inferred: &InferredTypes<'_>) -> Type {
+        match inferred.get(origin) {
+            Some(ty) if origin.module_identity() == self.module.module_identity() => ty.clone(),
+            Some(ty) => self.adopt_type(ty),
+            None => Type::Error,
+        }
+    }
+
+    /// Adds a diagnostic found outside inference.
+    pub(crate) fn report(&mut self, diagnostic: Diagnostic) {
+        self.diagnostics.push(diagnostic);
+    }
+
+    /// A type inferred in another module, as this one has it: every declaration it names can be
+    /// looked up here by its origin, and shows the name that a written reference to it would.
+    fn adopt_type(&mut self, ty: &Type) -> Type {
+        ty.map_declarations(&mut |name, origin| {
+            let Some(item) = self
+                .module
+                .item_at(origin.module_identity(), origin.definition_id())
+                .cloned()
+            else {
+                return name.clone();
+            };
+            let name = &Name::new(crate::ty::public_type_name(name));
+            match self.foreign_nominal_type(name, &item, origin.clone()) {
+                Some(Type::Union(union)) => union.name.clone(),
+                Some(Type::Named(named)) => named.name.clone(),
+                _ => name.clone(),
+            }
+        })
     }
 
     fn flattened_expr_name(&self, expr_id: ExprId) -> Option<Name> {
@@ -1464,7 +1590,9 @@ impl<'a> InferenceContext<'a> {
     }
 
     /// Infers all types within a function, binding parameters while visiting the body.
-    pub fn infer_function(&mut self, func: &nx_hir::Function) {
+    ///
+    /// <para>Returns the function's result type: the declared one, or the body's.</para>
+    pub fn infer_function(&mut self, func: &nx_hir::Function) -> Type {
         // Parameters get a scope of their own, so one that shares a name with a top-level binding
         // — a function-typed parameter `Row` beside a declared function `Row` — shadows it for
         // the body and leaves it in place afterwards.
@@ -1492,31 +1620,7 @@ impl<'a> InferenceContext<'a> {
             // The body reads an optional parameter at a type that admits zero.
             self.env
                 .bind(param.name.clone(), read_type(&param_ty, param.optional));
-            // A parameter rejected for a type that admits zero stays an error in the body, but the
-            // signature reads it as the fix-it writes it, `b?:T` for `b:T?`, so a call still checks
-            // the argument written for it, as an element's property does.
-            let (signature_ty, optional) = match param_ty {
-                Type::Error => {
-                    let declared = self.type_from_type_ref_in_quietly(None, &param.ty);
-                    if declared.admits_zero() {
-                        let marked = if declared.admits_many() {
-                            Occurrence::ONE_OR_MORE
-                        } else {
-                            Occurrence::ONE
-                        };
-                        (declared.with_occurrence(marked), true)
-                    } else {
-                        (Type::Error, param.optional)
-                    }
-                }
-                ty => (ty, param.optional),
-            };
-            param_types.push(FunctionParam {
-                name: param.name.clone(),
-                ty: signature_ty,
-                is_content: param.is_content,
-                optional,
-            });
+            param_types.push(self.signature_param(param, param_ty));
         }
 
         let body_ty = match func.return_type {
@@ -1562,8 +1666,36 @@ impl<'a> InferenceContext<'a> {
             func.name.clone(),
             Type::function(param_types, return_ty.clone()),
         );
-        if func.return_type.is_none() {
-            self.function_return_placeholders.remove(&func.name);
+        return_ty
+    }
+
+    /// How a function's signature has a parameter whose annotation resolved to `ty`.
+    ///
+    /// <para>A parameter rejected for a type that admits zero stays an error in the body, but the
+    /// signature reads it as the fix-it writes it, `b?:T` for `b:T?`, so a call still checks the
+    /// argument written for it, as an element's property does.</para>
+    fn signature_param(&mut self, param: &nx_hir::Param, ty: Type) -> FunctionParam {
+        let (ty, optional) = match ty {
+            Type::Error => {
+                let declared = self.type_from_type_ref_in_quietly(None, &param.ty);
+                if declared.admits_zero() {
+                    let marked = if declared.admits_many() {
+                        Occurrence::ONE_OR_MORE
+                    } else {
+                        Occurrence::ONE
+                    };
+                    (declared.with_occurrence(marked), true)
+                } else {
+                    (Type::Error, param.optional)
+                }
+            }
+            ty => (ty, param.optional),
+        };
+        FunctionParam {
+            name: param.name.clone(),
+            ty,
+            is_content: param.is_content,
+            optional,
         }
     }
 
@@ -4111,12 +4243,12 @@ impl<'a> InferenceContext<'a> {
                     effective_shape.as_ref(),
                     &property.name,
                 ) {
-                    Some((field_ty, optional)) => {
+                    Some((module, field_ty, optional)) => {
                         // A written value is checked against the field's read type, so an
                         // optional field accepts `{}` and a required one does not.
                         let expected = self.under_type_arguments(arguments.as_ref(), |this| {
                             read_type(
-                                &this.type_from_type_ref_in_quietly(None, &field_ty),
+                                &this.type_from_type_ref_in_quietly(module.as_deref(), &field_ty),
                                 optional,
                             )
                         });
@@ -4200,26 +4332,30 @@ impl<'a> InferenceContext<'a> {
         }
     }
 
-    /// A record field's declared type reference and whether it carries the `?` mark.
+    /// The module that declares a record field, where the shape tells it, the field's declared type
+    /// reference, and whether it carries the `?` mark.
     fn record_field_type_ref(
         &self,
         record_def: &nx_hir::RecordDef,
         effective_shape: Option<&nx_hir::EffectiveRecordShape>,
         name: &Name,
-    ) -> Option<(ast::TypeRef, bool)> {
+    ) -> Option<(Option<String>, ast::TypeRef, bool)> {
         if let Some(shape) = effective_shape {
             return shape
                 .fields
                 .iter()
                 .find(|field| field.name == *name)
-                .map(|field| (field.ty.clone(), field.optional));
+                .map(|field| {
+                    let module = Some(field.module_identity.clone());
+                    (module, field.ty.clone(), field.optional)
+                });
         }
 
         record_def
             .properties
             .iter()
             .find(|field| field.name == *name)
-            .map(|field| (field.ty.clone(), field.optional))
+            .map(|field| (None, field.ty.clone(), field.optional))
     }
 
     fn infer_element_expression(
@@ -4276,6 +4412,7 @@ impl<'a> InferenceContext<'a> {
 
         if let Some(function) = self.resolve_function_definition(&element.tag) {
             let declaring_module = function.module_identity().to_string();
+            let origin = function.declaring_origin();
             match function {
                 ResolvedPreparedItem::Raw {
                     item: Item::Function(function),
@@ -4288,34 +4425,24 @@ impl<'a> InferenceContext<'a> {
                         span,
                         Some(declaring_module.as_str()),
                     );
-                    if let Some(Type::Function { ret, .. }) = self.env.lookup(&element.tag) {
-                        return (**ret).clone();
-                    }
-                    return function
-                        .return_type
-                        .as_ref()
-                        .map(|ty| self.type_from_type_ref_in_quietly(None, ty))
-                        .unwrap_or_else(|| self.nominal_named_type(&element.tag));
+                    return self.function_result(&origin);
                 }
                 ResolvedPreparedItem::Imported { item, .. } => {
-                    if let Some((_name, _visibility, _form, params, return_type, _span)) =
-                        interface_function_signature(&item)
-                    {
+                    if let Some(function) = interface_function_signature(&item) {
                         let declaring_module = item.module_identity.clone();
-                        let spec = self.build_element_binding_spec_in(
-                            Some(declaring_module.as_str()),
-                            params.iter().map(|param| {
-                                (
-                                    &param.name,
-                                    &param.ty,
-                                    param.is_content,
-                                    !param.is_omissible(),
-                                    param.optional,
-                                )
-                            }),
-                        );
+                        let spec =
+                            self.build_element_binding_spec(function.params.iter().map(|param| {
+                                DeclaredProperty {
+                                    module: Some(declaring_module.as_str()),
+                                    name: &param.name,
+                                    ty: &param.ty,
+                                    is_content: param.is_content,
+                                    is_required: !param.is_omissible(),
+                                    optional: param.optional,
+                                }
+                            }));
                         self.check_element_bindings(element_id, element, span, &spec);
-                        return self.type_from_type_ref_in_quietly(None, &return_type);
+                        return self.function_result(&origin);
                     }
                 }
                 _ => {}
@@ -4947,18 +5074,15 @@ impl<'a> InferenceContext<'a> {
         span: TextSpan,
         declaring_module: Option<&str>,
     ) {
-        let spec = self.build_element_binding_spec_in(
-            declaring_module,
-            function.params.iter().map(|param| {
-                (
-                    &param.name,
-                    &param.ty,
-                    param.is_content,
-                    !param.is_omissible(),
-                    param.optional,
-                )
-            }),
-        );
+        let spec =
+            self.build_element_binding_spec(function.params.iter().map(|param| DeclaredProperty {
+                module: declaring_module,
+                name: &param.name,
+                ty: &param.ty,
+                is_content: param.is_content,
+                is_required: !param.is_omissible(),
+                optional: param.optional,
+            }));
         self.check_element_bindings(element_id, element, span, &spec);
     }
 
@@ -5005,31 +5129,27 @@ impl<'a> InferenceContext<'a> {
         });
         let mut spec = self.under_type_arguments(arguments.as_ref(), |this| {
             if let Some(contract) = effective_contract.as_ref() {
-                this.build_element_binding_spec_in(
-                    declaring_module,
-                    contract.props.iter().map(|field| {
-                        (
-                            &field.name,
-                            &field.ty,
-                            field.is_content,
-                            field.is_required,
-                            field.optional,
-                        )
-                    }),
-                )
+                this.build_element_binding_spec(contract.props.iter().map(|field| {
+                    DeclaredProperty {
+                        module: Some(&field.module_identity),
+                        name: &field.name,
+                        ty: &field.ty,
+                        is_content: field.is_content,
+                        is_required: field.is_required,
+                        optional: field.optional,
+                    }
+                }))
             } else {
-                this.build_element_binding_spec_in(
-                    declaring_module,
-                    component.props.iter().map(|field| {
-                        (
-                            &field.name,
-                            &field.ty,
-                            field.is_content,
-                            field.default.is_none() && !field.optional,
-                            field.optional,
-                        )
-                    }),
-                )
+                this.build_element_binding_spec(component.props.iter().map(|field| {
+                    DeclaredProperty {
+                        module: declaring_module,
+                        name: &field.name,
+                        ty: &field.ty,
+                        is_content: field.is_content,
+                        is_required: field.default.is_none() && !field.optional,
+                        optional: field.optional,
+                    }
+                }))
             }
         });
         if let Some(arguments) = arguments {
@@ -5432,31 +5552,25 @@ impl<'a> InferenceContext<'a> {
         });
         let mut spec = self.under_type_arguments(arguments.as_ref(), |this| {
             if let Some(shape) = effective_shape.as_ref() {
-                this.build_element_binding_spec_in(
-                    declaring_module,
-                    shape.fields.iter().map(|field| {
-                        (
-                            &field.name,
-                            &field.ty,
-                            field.is_content,
-                            field.is_required,
-                            field.optional,
-                        )
-                    }),
-                )
+                this.build_element_binding_spec(shape.fields.iter().map(|field| DeclaredProperty {
+                    module: Some(&field.module_identity),
+                    name: &field.name,
+                    ty: &field.ty,
+                    is_content: field.is_content,
+                    is_required: field.is_required,
+                    optional: field.optional,
+                }))
             } else {
-                this.build_element_binding_spec_in(
-                    declaring_module,
-                    record_def.properties.iter().map(|field| {
-                        (
-                            &field.name,
-                            &field.ty,
-                            field.is_content,
-                            field.default.is_none() && !field.optional,
-                            field.optional,
-                        )
-                    }),
-                )
+                this.build_element_binding_spec(record_def.properties.iter().map(|field| {
+                    DeclaredProperty {
+                        module: declaring_module,
+                        name: &field.name,
+                        ty: &field.ty,
+                        is_content: field.is_content,
+                        is_required: field.default.is_none() && !field.optional,
+                        optional: field.optional,
+                    }
+                }))
             }
         });
         let resolved = arguments.map(|arguments| {
@@ -6381,19 +6495,23 @@ impl<'a> InferenceContext<'a> {
     /// Builds the binding contract of a use site from `(name, declared type, is content, is
     /// required, is optional)` per property. A written value is checked against the property's
     /// read type, so an optional property accepts `{}` and a required or defaulted one does not.
-    fn build_element_binding_spec_in<'b, I>(
+    fn build_element_binding_spec<'b>(
         &mut self,
-        declaring_module: Option<&str>,
-        bindings: I,
-    ) -> ElementBindingSpec
-    where
-        I: IntoIterator<Item = (&'b Name, &'b ast::TypeRef, bool, bool, bool)>,
-    {
+        bindings: impl IntoIterator<Item = DeclaredProperty<'b>>,
+    ) -> ElementBindingSpec {
         let mut content_property = None;
         let mut properties = FxHashMap::default();
 
-        for (name, ty_ref, is_content, is_required, optional) in bindings {
-            let ty = self.type_from_type_ref_in_quietly(declaring_module, ty_ref);
+        for DeclaredProperty {
+            module,
+            name,
+            ty,
+            is_content,
+            is_required,
+            optional,
+        } in bindings
+        {
+            let ty = self.type_from_type_ref_in_quietly(module, ty);
             // A declared type that admits zero was rejected at the declaration, whose fix-it is to
             // mark the name. It is read as marked, so a use that leaves it out is not a second
             // report of the same mistake. A type argument is exactly one, so nothing else admits
@@ -8031,7 +8149,7 @@ impl<'a> InferenceContext<'a> {
                         ..
                     } => value.ty.clone(),
                     ResolvedPreparedItem::Imported { item, .. } => match &item.item {
-                        InterfaceItemKind::Value { ty, .. } => Some(ty.clone()),
+                        InterfaceItemKind::Value { ty, .. } => ty.clone(),
                         _ => None,
                     },
                     _ => None,
@@ -8283,8 +8401,19 @@ impl<'a> InferenceContext<'a> {
     }
 
     /// Consumes the context and returns the environment and diagnostics.
+    ///
+    /// <para>The diagnostics are in source order, whatever order the declarations were checked
+    /// in.</para>
     pub fn finish(self) -> (TypeEnvironment, Vec<Diagnostic>) {
-        (self.env, without_repeats(self.diagnostics))
+        let mut diagnostics = without_repeats(self.diagnostics);
+        diagnostics.sort_by_key(|diagnostic| {
+            diagnostic
+                .labels()
+                .iter()
+                .find(|label| label.primary)
+                .map(|label| label.range.start())
+        });
+        (self.env, diagnostics)
     }
 
     fn register_type_definitions(&mut self) {
@@ -8623,77 +8752,117 @@ impl<'a> InferenceContext<'a> {
         }
     }
 
+    /// Binds every visible function to its signature, its result unknown when it declares none.
     fn register_function_signatures(&mut self) {
-        let bindings = self
-            .module
-            .bindings(PreparedNamespace::Value)
-            .cloned()
-            .collect::<Vec<_>>();
-
-        for binding in bindings {
+        let functions = |module: &PreparedModule, namespace| {
+            module
+                .bindings(namespace)
+                .filter(|binding| binding.kind == PreparedItemKind::Function)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        for binding in functions(self.module, PreparedNamespace::Value) {
+            let name = binding.visible_name.clone();
             let Some(resolved) = self.module.resolve_prepared_item(&binding) else {
                 continue;
             };
-
-            // A function's parameter and return annotations are names the *declaring* module
-            // wrote, so they are resolved there. Resolving them here would let an unrelated local
-            // declaration sharing the spelling become an imported function's signature.
-            let declaring_module = resolved.module_identity().to_string();
-
-            match resolved {
-                ResolvedPreparedItem::Raw {
-                    item: Item::Function(func),
-                    origin,
-                    ..
-                } => {
-                    if matches!(origin, PreparedBindingOrigin::Local) {
-                        self.reject_reserved_intrinsic_name(&func.name, "function", func.span);
-                    }
-                    let return_type = if let Some(ty) = func.return_type.as_ref() {
-                        self.type_from_type_ref_in_quietly(Some(&declaring_module), ty)
-                    } else {
-                        let placeholder = self.fresh_var();
-                        if matches!(origin, PreparedBindingOrigin::Local) {
-                            self.function_return_placeholders
-                                .insert(binding.visible_name.clone(), placeholder.clone());
-                        }
-                        placeholder
-                    };
-
-                    self.bind_function_signature_from_parts(
-                        binding.visible_name.clone(),
-                        &func.params,
-                        return_type,
-                        Some(&declaring_module),
-                    );
+            let Some((params, result)) = self.declared_signature(&resolved) else {
+                continue;
+            };
+            let origin = resolved.declaring_origin();
+            if let Some(result) = &result {
+                self.function_results.insert(origin.clone(), result.clone());
+            }
+            let result = result.unwrap_or_else(|| self.untyped_name(&name, origin, true));
+            self.env.bind(name, Type::function(params, result));
+        }
+        // A name can be a value's and, as a tag, still a function's.
+        for binding in functions(self.module, PreparedNamespace::Element) {
+            let origin = DeclaringOrigin::new(
+                binding.module_identity(self.module.module_identity()),
+                binding.definition_id(),
+            );
+            let name = binding.visible_name.clone();
+            let is_bound = self
+                .untyped_names
+                .get(&name)
+                .is_some_and(|untyped| untyped.origin == origin);
+            if is_bound || self.function_results.contains_key(&origin) {
+                continue;
+            }
+            let resolved = self.module.resolve_prepared_item(&binding);
+            match resolved.and_then(|resolved| self.declared_signature(&resolved)) {
+                Some((_, Some(result))) => {
+                    self.function_results.insert(origin, result);
                 }
-                ResolvedPreparedItem::Imported { item, .. } => {
-                    if let Some((_name, _visibility, _form, params, return_type, _span)) =
-                        interface_function_signature(&item)
-                    {
-                        let param_types = params
-                            .iter()
-                            .map(|param| FunctionParam {
-                                name: param.name.clone(),
-                                ty: self.type_from_type_ref_in_quietly(
-                                    Some(&declaring_module),
-                                    &param.ty,
-                                ),
-                                is_content: param.is_content,
-                                optional: param.optional,
-                            })
-                            .collect::<Vec<_>>();
-                        let return_type = self
-                            .type_from_type_ref_in_quietly(Some(&declaring_module), &return_type);
-                        self.env.bind(
-                            binding.visible_name.clone(),
-                            Type::function(param_types, return_type),
-                        );
-                    }
+                Some((_, None)) => {
+                    self.untyped_tags.insert(name, origin);
                 }
-                _ => {}
+                None => {}
             }
         }
+    }
+
+    /// The parameters of a function and the result type it declares, or `None` for another item.
+    ///
+    /// <para>A function's parameter and return annotations are names the *declaring* module wrote,
+    /// so they are resolved there. Resolving them here would let an unrelated local declaration
+    /// sharing the spelling become an imported function's signature. A local signature is the one
+    /// its declaration is checked with, so a call has the same one above and below it, and what
+    /// resolving it reports is reported once.</para>
+    fn declared_signature(
+        &mut self,
+        resolved: &ResolvedPreparedItem,
+    ) -> Option<(Vec<FunctionParam>, Option<Type>)> {
+        let module = resolved.module_identity();
+        Some(match resolved {
+            ResolvedPreparedItem::Raw {
+                item: Item::Function(func),
+                origin: PreparedBindingOrigin::Local,
+                ..
+            } => {
+                self.reject_reserved_intrinsic_name(&func.name, "function", func.span);
+                let mut params = Vec::with_capacity(func.params.len());
+                for param in &func.params {
+                    let ty = self.property_slot_type(param.span, &param.name, &param.ty);
+                    params.push(self.signature_param(param, ty));
+                }
+                let result = func
+                    .return_type
+                    .as_ref()
+                    .map(|ty| self.type_from_type_ref_at(self.annotation_span(func.span), ty));
+                (params, result)
+            }
+            ResolvedPreparedItem::Raw {
+                item: Item::Function(func),
+                ..
+            } => (
+                self.foreign_signature_params(
+                    module,
+                    func.params
+                        .iter()
+                        .map(|param| (&param.name, &param.ty, param.is_content, param.optional)),
+                ),
+                func.return_type
+                    .as_ref()
+                    .map(|ty| self.type_from_type_ref_in_quietly(Some(module), ty)),
+            ),
+            ResolvedPreparedItem::Imported { item, .. } => {
+                let function = interface_function_signature(item)?;
+                (
+                    self.foreign_signature_params(
+                        module,
+                        function.params.iter().map(|param| {
+                            (&param.name, &param.ty, param.is_content, param.optional)
+                        }),
+                    ),
+                    function
+                        .return_type
+                        .map(|ty| self.type_from_type_ref_in_quietly(Some(module), ty)),
+                )
+            }
+            _ => return None,
+        })
     }
 
     /// Rejects a top-level declaration that would bind an intrinsic's name.
@@ -8714,138 +8883,111 @@ impl<'a> InferenceContext<'a> {
         }
     }
 
-    fn register_value_bindings(&mut self) {
-        let mut bindings = self
+    /// Binds every visible value to its declared type, or as unknown when it has none.
+    fn register_values(&mut self) {
+        let bindings = self
             .module
             .bindings(PreparedNamespace::Value)
             .cloned()
             .collect::<Vec<_>>();
-        // A local value's initializer may read an imported value or a value declared before it. So
-        // everything reached from elsewhere, which carries its own type, is bound first, and local
-        // values are inferred in declaration order.
-        bindings.sort_by_key(|binding| match &binding.target {
-            nx_hir::PreparedBindingTarget::Local { definition_id } => (1, definition_id.index()),
-            _ => (0, 0),
-        });
-
-        // An initializer may also read a value declared after it, whose annotation gives its type
-        // before its own turn comes to be inferred and reported.
-        for binding in &bindings {
-            if let Some(ResolvedPreparedItem::Raw {
-                module_identity,
-                item: Item::Value(value),
-                ..
-            }) = self.module.resolve_prepared_item(binding)
-            {
-                if let Some(ty_ref) = value.ty.as_ref() {
-                    let ty = self.type_from_type_ref_in_quietly(Some(&module_identity), ty_ref);
-                    self.env.bind(binding.visible_name.clone(), ty);
-                }
-            }
-        }
-
         for binding in bindings {
             let Some(resolved) = self.module.resolve_prepared_item(&binding) else {
                 continue;
             };
-
-            // An imported value's annotation is a name the *declaring* module wrote, so it is
-            // resolved there. Resolving it here would let an unrelated local declaration sharing
-            // the spelling become the imported value's type.
-            let declaring_module = resolved.module_identity().to_string();
-
-            match resolved {
+            let origin = resolved.declaring_origin();
+            let ty = match &resolved {
                 ResolvedPreparedItem::Raw {
-                    module_identity,
                     item: Item::Value(value),
+                    origin: PreparedBindingOrigin::Local,
                     ..
-                } => {
-                    let binding_ty = if module_identity == self.module.module_identity() {
-                        self.reject_reserved_intrinsic_name(&value.name, "value", value.span);
-                        let actual = match value.ty {
-                            Some(_) => self.infer_for_site(value.value),
-                            None => self.infer_expr(value.value),
-                        };
-                        if let Some(ty_ref) = value.ty.as_ref() {
-                            let annotation_span = self.annotation_span(value.span);
-                            let expected = self.type_from_type_ref_at(annotation_span, ty_ref);
-                            self.check_typed_binding_for(
-                                Some(value.value),
-                                &actual,
-                                &expected,
-                                value.span,
-                                "value-type-mismatch",
-                                format!("Initializer for value '{}'", value.name),
-                                value.name.as_str(),
-                            );
-                            expected
-                        } else if let Type::ContextualName(name) = &actual {
-                            // A bare name has no type of its own: it resolves only against a
-                            // declared type, which an unannotated binding does not supply.
-                            let message = if name.as_str() == "null" {
-                                "`null` is not a value; the absent value is written `{}`"
-                                    .to_string()
-                            } else {
-                                format!(
-                                    "'{}' is a bare name, which resolves only against a declared \
-                                     type; annotate '{}' with the type it should resolve against, \
-                                     or write the value in braces",
-                                    name, value.name
-                                )
-                            };
-                            self.error(
-                                "contextual-name-without-expected-type",
-                                message,
-                                value.span,
-                            );
-                            Type::Error
-                        } else if Self::mentions_never(&actual) {
-                            // `{}` has a real type and this binding could simply take it. It is
-                            // reported anyway, and only here, where the binding has a name to put
-                            // in the message: a binding whose type is fixed by the empty value says
-                            // nothing about what it holds, and the next reader has no way to find
-                            // out. The annotation is required for legibility, not because the
-                            // system cannot type it, so the binding keeps the type it has rather
-                            // than poisoning to `Error` — exactly as the function-return arm in
-                            // `infer_function` does. A legibility rule reports once and leaves the
-                            // program otherwise typed.
-                            self.error(
-                                "empty-value-type-unknown",
-                                format!(
-                                    "Cannot determine the item type of the empty value bound to \
-                                     '{}'; annotate the binding with the type you mean, as in \
-                                     'let {}: string* = {{}}'",
-                                    value.name, value.name
-                                ),
-                                value.span,
-                            );
-                            actual
-                        } else {
-                            actual
-                        }
-                    } else {
-                        value
-                            .ty
-                            .as_ref()
-                            .map(|ty_ref| {
-                                self.type_from_type_ref_in_quietly(Some(&declaring_module), ty_ref)
-                            })
-                            .unwrap_or(Type::Error)
-                    };
-
-                    self.env.bind(binding.visible_name.clone(), binding_ty);
+                } => value
+                    .ty
+                    .as_ref()
+                    .map(|ty| self.type_from_type_ref_at(self.annotation_span(value.span), ty)),
+                // An imported value's annotation is a name the *declaring* module wrote, so it is
+                // resolved there. Resolving it here would let an unrelated local declaration
+                // sharing the spelling become the imported value's type.
+                ResolvedPreparedItem::Raw {
+                    item: Item::Value(ValueDef { ty, .. }),
+                    ..
                 }
-                ResolvedPreparedItem::Imported { item, .. } => {
-                    if let InterfaceItemKind::Value { ty, .. } = &item.item {
-                        let ty = ty.clone();
-                        let binding_ty =
-                            self.type_from_type_ref_in_quietly(Some(&declaring_module), &ty);
-                        self.env.bind(binding.visible_name.clone(), binding_ty);
-                    }
-                }
-                _ => {}
-            }
+                | ResolvedPreparedItem::Imported {
+                    item:
+                        InterfaceItem {
+                            item: InterfaceItemKind::Value { ty, .. },
+                            ..
+                        },
+                    ..
+                } => ty.as_ref().map(|ty| {
+                    self.type_from_type_ref_in_quietly(Some(origin.module_identity()), ty)
+                }),
+                _ => continue,
+            };
+            let ty = match ty {
+                Some(ty) => ty,
+                None => self.untyped_name(&binding.visible_name, origin, false),
+            };
+            self.env.bind(binding.visible_name.clone(), ty);
         }
+    }
+
+    /// Checks the initializer of a value of this module against the type it declares, if any.
+    fn check_annotated_value(&mut self, value: &ValueDef) {
+        let Some(ty_ref) = value.ty.as_ref() else {
+            return;
+        };
+        self.reject_reserved_intrinsic_name(&value.name, "value", value.span);
+        let actual = self.infer_for_site(value.value);
+        let expected = self.type_from_type_ref_at(self.annotation_span(value.span), ty_ref);
+        self.check_typed_binding_for(
+            Some(value.value),
+            &actual,
+            &expected,
+            value.span,
+            "value-type-mismatch",
+            format!("Initializer for value '{}'", value.name),
+            value.name.as_str(),
+        );
+    }
+
+    /// The type of a value of this module that declares none.
+    fn infer_untyped_value(&mut self, value: &ValueDef) -> Type {
+        self.reject_reserved_intrinsic_name(&value.name, "value", value.span);
+        let actual = self.infer_expr(value.value);
+        if let Type::ContextualName(name) = &actual {
+            // A bare name has no type of its own: it resolves only against a declared type, which
+            // an unannotated binding does not supply.
+            let message = if name.as_str() == "null" {
+                "`null` is not a value; the absent value is written `{}`".to_string()
+            } else {
+                format!(
+                    "'{}' is a bare name, which resolves only against a declared type; annotate \
+                     '{}' with the type it should resolve against, or write the value in braces",
+                    name, value.name
+                )
+            };
+            self.error("contextual-name-without-expected-type", message, value.span);
+            return Type::Error;
+        }
+        if Self::mentions_never(&actual) {
+            // `{}` has a real type and this binding could simply take it. It is reported anyway,
+            // and only here, where the binding has a name to put in the message: a binding whose
+            // type is fixed by the empty value says nothing about what it holds, and the next
+            // reader has no way to find out. The annotation is required for legibility, not
+            // because the system cannot type it, so the binding keeps the type it has rather than
+            // poisoning to `Error` — exactly as `infer_function` does for a result. A legibility
+            // rule reports once and leaves the program otherwise typed.
+            self.error(
+                "empty-value-type-unknown",
+                format!(
+                    "Cannot determine the item type of the empty value bound to '{}'; annotate \
+                     the binding with the type you mean, as in 'let {}: string* = {{}}'",
+                    value.name, value.name
+                ),
+                value.span,
+            );
+        }
+        actual
     }
 
     fn resolve_function_definition(&self, name: &Name) -> Option<ResolvedPreparedItem> {
@@ -9181,26 +9323,38 @@ impl<'a> InferenceContext<'a> {
         Type::named_at(name.clone(), origin)
     }
 
-    /// Binds a function's type from its parts, resolving each parameter annotation in
-    /// `declaring_module` — the module that wrote the signature, or `None` for this one.
-    fn bind_function_signature_from_parts(
+    /// The parameters of a function that `declaring_module` declares, each type resolved there.
+    fn foreign_signature_params<'p>(
         &mut self,
-        name: Name,
-        params: &[nx_hir::Param],
-        return_type: Type,
-        declaring_module: Option<&str>,
-    ) {
-        let param_types = params
-            .iter()
-            .map(|param| FunctionParam {
-                name: param.name.clone(),
-                ty: self.type_from_type_ref_in_quietly(declaring_module, &param.ty),
-                is_content: param.is_content,
-                optional: param.optional,
+        declaring_module: &str,
+        params: impl Iterator<Item = (&'p Name, &'p ast::TypeRef, bool, bool)>,
+    ) -> Vec<FunctionParam> {
+        params
+            .map(|(name, ty, is_content, optional)| FunctionParam {
+                name: name.clone(),
+                ty: self.type_from_type_ref_in_quietly(Some(declaring_module), ty),
+                is_content,
+                optional,
             })
-            .collect::<Vec<_>>();
-        self.env
-            .bind(name, Type::function(param_types, return_type));
+            .collect()
+    }
+
+    /// Records that `name` reaches a declaration without a type, which is unknown for now.
+    fn untyped_name(&mut self, name: &Name, origin: DeclaringOrigin, is_function: bool) -> Type {
+        let untyped = UntypedName {
+            origin,
+            is_function,
+        };
+        self.untyped_names.insert(name.clone(), untyped);
+        Type::Error
+    }
+
+    /// What the declared function at `origin` returns.
+    fn function_result(&self, origin: &DeclaringOrigin) -> Type {
+        self.function_results
+            .get(origin)
+            .cloned()
+            .unwrap_or(Type::Error)
     }
 
     /// The function type a tag or callee `name` denotes as a *value*: a parameter, a prop, a local
@@ -9249,15 +9403,13 @@ impl<'a> InferenceContext<'a> {
                     .collect::<Vec<_>>(),
             ),
             ResolvedPreparedItem::Imported { item, .. } => {
-                let (_, _, form, params, _, _) = interface_function_signature(item)?;
+                let function = interface_function_signature(item)?;
                 (
-                    form,
-                    params
-                        .into_iter()
-                        .map(|param| {
-                            let omissible = param.is_omissible();
-                            (param.name, param.ty, omissible)
-                        })
+                    function.form,
+                    function
+                        .params
+                        .iter()
+                        .map(|param| (param.name.clone(), param.ty.clone(), param.is_omissible()))
                         .collect::<Vec<_>>(),
                 )
             }
@@ -9622,21 +9774,6 @@ impl<'a> InferenceContext<'a> {
             Some(origin) => nx_hir::effective_component_contract_at(self.module, origin),
             None => self.effective_component_contract(&named.name),
         }
-    }
-}
-
-/// High-level type inference entry point.
-pub struct TypeInference;
-
-impl TypeInference {
-    /// Infers types for all expressions in a module.
-    pub fn infer_module(module: &PreparedModule) -> (TypeEnvironment, Vec<Diagnostic>) {
-        let ctx = InferenceContext::new(module);
-
-        // TODO: Process all items and their expressions
-        // For now, just return empty results
-
-        ctx.finish()
     }
 }
 

@@ -120,11 +120,14 @@ pub enum InterfaceItemKind {
     Function {
         form: FunctionForm,
         params: Vec<InterfaceParam>,
-        return_type: ast::TypeRef,
+        /// The declared result type. `None` when the result type is inferred: it is then the one
+        /// the declaring module's own analysis found.
+        return_type: Option<ast::TypeRef>,
         span: TextSpan,
     },
     Value {
-        ty: ast::TypeRef,
+        /// The declared type, or `None` when it is inferred, as for a function's result.
+        ty: Option<ast::TypeRef>,
         span: TextSpan,
     },
     Component {
@@ -665,7 +668,11 @@ impl PreparedModule {
     /// <para>A peer's namespace can name a declaration back in *this* module — a peer that imports
     /// something this module exports — so the local raw module is a candidate address like any
     /// peer, not just the starting point.</para>
-    fn item_at(&self, module_identity: &str, definition_id: LocalDefinitionId) -> Option<&Item> {
+    pub fn item_at(
+        &self,
+        module_identity: &str,
+        definition_id: LocalDefinitionId,
+    ) -> Option<&Item> {
         if module_identity == self.module_identity {
             return self.raw_module.item_by_definition(definition_id);
         }
@@ -965,31 +972,28 @@ pub fn interface_union(item: &InterfaceItem) -> Option<UnionDef> {
     }
 }
 
-/// Converts imported interface metadata into function signature view when possible.
-pub fn interface_function_signature(
-    item: &InterfaceItem,
-) -> Option<(
-    Name,
-    Visibility,
-    FunctionForm,
-    Vec<InterfaceParam>,
-    ast::TypeRef,
-    TextSpan,
-)> {
+/// The signature of an imported function.
+#[derive(Debug, Clone, Copy)]
+pub struct InterfaceFunction<'a> {
+    pub form: FunctionForm,
+    pub params: &'a [InterfaceParam],
+    /// `None` when the function doesn't write one.
+    pub return_type: Option<&'a ast::TypeRef>,
+}
+
+/// Views imported interface metadata as a function signature when it is one.
+pub fn interface_function_signature(item: &InterfaceItem) -> Option<InterfaceFunction<'_>> {
     match &item.item {
         InterfaceItemKind::Function {
             form,
             params,
             return_type,
-            span,
-        } => Some((
-            Name::new(item.item_name.as_str()),
-            item.visibility,
-            *form,
-            params.clone(),
-            return_type.clone(),
-            *span,
-        )),
+            ..
+        } => Some(InterfaceFunction {
+            form: *form,
+            params,
+            return_type: return_type.as_ref(),
+        }),
         _ => None,
     }
 }

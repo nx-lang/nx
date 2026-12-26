@@ -252,30 +252,23 @@ fn a_bare_name_selects_a_case_of_the_expected_union_only() {
 }
 
 #[test]
-fn a_value_of_unknown_type_asks_for_an_annotation() {
+fn a_value_without_an_annotation_is_read_by_its_inferred_type() {
     for source in [
         "let x: Length = {later}\nlet later = 12",
         "let x: Length = {later * 2}\nlet later = 12",
         "let x: Length = {if yes { later } else { 5 }}\nlet later = 12",
         "let x(): Length = {later()}\nlet later() = { 12 }",
         "let x = <Row>{later}{5}</Row>\nlet later = 12",
+        "let x: Length = {later}\nlet later = <Length.percent value=50 />",
     ] {
-        let found = diagnostics(&format!("{TYPES}{source}"));
-        assert_eq!(found.len(), 1, "`{source}`: {found:#?}");
-        assert_eq!(found[0].0, "implicit-case-without-type", "`{source}`");
-        let fix = if source.contains("later()") {
-            "add a result type to the function"
-        } else {
-            "add a type annotation where it is declared"
-        };
-        assert!(found[0].1.contains(fix), "{found:?}");
-        assert!(found[0].2.contains("later"), "{found:?}");
-        accepted(
-            &source
-                .replace("let later =", "let later: int =")
-                .replace("later() =", "later(): int ="),
-        );
+        accepted(source);
     }
+    reported(
+        "let x: Length = {later}\nlet later = \"wide\"",
+        "value-type-mismatch",
+        "let x: Length = {later}",
+        &["found string"],
+    );
     // Not on top of the error that explains it.
     for source in [
         "let x: Length = {nope}",
@@ -284,8 +277,13 @@ fn a_value_of_unknown_type_asks_for_an_annotation() {
     ] {
         reported(source, "undefined-identifier", "nope", &[]);
     }
-    // A union without an implicit case is as it was.
-    accepted("type Plain = | a { v: int } | b\nlet x: Plain = {later}\nlet later = 12");
+    // A union without an implicit case takes no plain value.
+    reported(
+        "type Plain = | a { v: int } | b\nlet x: Plain = {later}\nlet later = 12",
+        "value-type-mismatch",
+        "let x: Plain = {later}",
+        &["found int"],
+    );
 }
 
 #[test]

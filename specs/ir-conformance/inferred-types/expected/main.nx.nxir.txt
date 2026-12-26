@@ -1,0 +1,58 @@
+module main.nx fingerprint 1673894545095699249
+links theme.nx version "" fingerprint 15309561885703525510
+requires update-intrinsics-v1 function-values-v1
+entrypoints functions [count ladder root palettes sizes steps same] components []
+
+record Sized @5:1-5:50
+  x: float64 required
+  n: int = count()
+
+value scale @7:1-7:21 =
+  5
+
+value mode @8:1-8:60 =
+  if count() is
+    2 =>
+      "two"
+    else =>
+      "other"
+
+function count() @9:1-9:20 =
+  2
+
+value ratio @10:1-10:45 =
+  <Sized x=(theme.nx:channels idiv 2) />
+
+value pick @11:1-11:19 =
+  count
+
+function ladder(n: int): int* @12:1-12:68 =
+  if (n gt 0) then
+    [n, ladder((n sub 1))]
+  else
+    {}
+
+function root() @14:1-14:55 =
+  ((mode concat ": ") concat theme.nx:labelled())
+
+function palettes() @15:1-15:94 =
+  [theme.nx:palette, theme.nx:Swatch(), theme.nx:Swatch(ratio.x)]
+
+function sizes() @16:1-16:51 =
+  [ratio.x, ratio.n, <pick />]
+
+function steps() @17:1-17:78 =
+  for step in ladder((count() add 1)) yield
+    ((step mul scale) idiv 2)
+
+function same() @18:1-18:70 =
+  (theme.nx:palette eq apply(theme.nx:palette, <theme.nx:Palette.Update red=7 />))
+
+templates
+  template @13 in ratio
+    <Sized> @13
+      x={hole 0: value @12}
+      n={hole 1: default @1}
+  template @63 in same
+    <theme.nx:Palette.Update> @63
+      #0={hole 0: value @62}

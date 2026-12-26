@@ -1,0 +1,119 @@
+{
+  "main.nx::palettes": {
+    "source": "inferred-types/main.nx::palettes",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "red": {
+                "int": "7"
+              },
+              "shade": {
+                "fields": {
+                  "amount": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Shade.mixed"
+              }
+            },
+            "record": "Palette"
+          },
+          {
+            "fields": {
+              "red": {
+                "int": "15"
+              },
+              "shade": {
+                "fields": {
+                  "amount": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Shade.mixed"
+              }
+            },
+            "record": "Palette"
+          },
+          {
+            "fields": {
+              "red": {
+                "int": "15"
+              },
+              "shade": {
+                "fields": {
+                  "amount": {
+                    "float": "401c000000000000"
+                  }
+                },
+                "record": "Shade.mixed"
+              }
+            },
+            "record": "Palette"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "inferred-types/main.nx::root",
+    "values": [
+      {
+        "string": "two: red 7"
+      }
+    ]
+  },
+  "main.nx::same": {
+    "source": "inferred-types/main.nx::same",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::sizes": {
+    "source": "inferred-types/main.nx::sizes",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "7"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::steps": {
+    "source": "inferred-types/main.nx::steps",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "7"
+          },
+          {
+            "int": "5"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "theme.nx::labelled": {
+    "source": "inferred-types/theme.nx::labelled",
+    "values": [
+      {
+        "string": "red 7"
+      }
+    ]
+  }
+}

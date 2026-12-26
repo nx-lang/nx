@@ -1,0 +1,14 @@
+// Values and functions without a type, which main.nx reads and which read main.nx.
+import "./main.nx"
+
+export type Palette = { red: int  shade: Shade }
+export type Shade =
+  | plain
+  | implicit mixed { amount: float64 }
+
+export let palette = { base with { red={channels / 2} } }
+let base = <Palette red=1 shade={half} />
+export let half = 0.5
+export let channels = { scale * 3 }
+export let labelled() = { "red " + palette.red }
+export let <Swatch amount: float64 = { half } /> = <Palette red={channels} shade={amount} />

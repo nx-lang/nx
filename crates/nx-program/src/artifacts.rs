@@ -12,14 +12,16 @@ use crate::{NxDiagnostic, NxWorkspace};
 use nx_diagnostics::{Diagnostic, Label, Severity, TextSize, TextSpan};
 use nx_hir::module_namespace_from_bindings;
 use nx_hir::{
-    ast::TypeRef, binding_specs_for_item, local_definition_id, lower, Import, ImportKind,
-    ImportedRawRef, InterfaceField, InterfaceItem, InterfaceItemKind, InterfaceParam, Item,
-    LocalDefinitionId, LoweredModule, LoweringDiagnostic, ModuleNamespace, Name, PreparedBinding,
+    binding_specs_for_item, local_definition_id, lower, Import, ImportKind, ImportedRawRef,
+    InterfaceField, InterfaceItem, InterfaceItemKind, InterfaceParam, Item, LocalDefinitionId,
+    LoweredModule, LoweringDiagnostic, ModuleNamespace, Name, PreparedBinding,
     PreparedBindingOrigin, PreparedBindingTarget, PreparedModule, PreparedNamespace, RecordField,
     SelectiveImport, SourceId, UnionCaseField, Visibility,
 };
 use nx_syntax::parse_str as syntax_parse_str;
-use nx_types::{analyze_prepared_module, ModuleArtifact, Type, TypeEnvironment};
+use nx_types::{
+    analyze_prepared_modules, InferredTypes, ModuleArtifact, ModuleInput, TypeEnvironment,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
@@ -1113,44 +1115,34 @@ fn build_library_artifact_from_sources(
         .collect::<FxHashMap<_, _>>();
     complete_graph_property_unions(&mut prepared_files);
 
-    for prepared in prepared_files {
-        let artifact = match prepared {
-            PreparedSourceFile::ParseFailed(artifact) => *artifact,
-            PreparedSourceFile::Prepared {
-                identity,
-                module,
-                diagnostics,
-                ..
-            } => finalize_module_artifact(&identity, *module, diagnostics),
-        };
+    for (artifact, _) in analyze_prepared_files(prepared_files) {
         diagnostics.extend(artifact.diagnostics.iter().cloned());
 
         if let Some(module) = artifact.lowered_module.as_ref() {
             for (item_index, item) in module.items().iter().enumerate() {
-                if let Some(interface_item) = build_interface_item(&artifact, item_index, item) {
-                    let interface_index = interface_items.len();
-                    if item.visibility() != Visibility::Private {
-                        visible_to_library_items
-                            .entry(item.name().as_str().to_string())
-                            .or_insert_with(Vec::new)
-                            .push(interface_index);
-                    }
-                    if item.visibility() == Visibility::Export {
-                        exported_items
-                            .entry(item.name().as_str().to_string())
-                            .or_insert_with(Vec::new)
-                            .push(interface_index);
-                        exports
-                            .entry(item.name().as_str().to_string())
-                            .or_insert_with(|| LibraryExport {
-                                module_file: artifact.file_name.clone(),
-                                item_name: interface_item.item_name.clone(),
-                                definition_id: interface_item.definition_id,
-                                kind: resolved_item_kind_from_interface(interface_item.item.kind()),
-                            });
-                    }
-                    interface_items.push(interface_item);
+                let interface_item = build_interface_item(&artifact, item_index, item);
+                let interface_index = interface_items.len();
+                if item.visibility() != Visibility::Private {
+                    visible_to_library_items
+                        .entry(item.name().as_str().to_string())
+                        .or_insert_with(Vec::new)
+                        .push(interface_index);
                 }
+                if item.visibility() == Visibility::Export {
+                    exported_items
+                        .entry(item.name().as_str().to_string())
+                        .or_insert_with(Vec::new)
+                        .push(interface_index);
+                    exports
+                        .entry(item.name().as_str().to_string())
+                        .or_insert_with(|| LibraryExport {
+                            module_file: artifact.file_name.clone(),
+                            item_name: interface_item.item_name.clone(),
+                            definition_id: interface_item.definition_id,
+                            kind: resolved_item_kind_from_interface(interface_item.item.kind()),
+                        });
+                }
+                interface_items.push(interface_item);
             }
         }
 
@@ -2217,26 +2209,13 @@ fn analyze_logical_module_graph(
     share_graph_namespaces(&mut prepared_files);
     complete_graph_property_unions(&mut prepared_files);
 
-    for prepared in prepared_files {
-        let artifact = match prepared {
-            PreparedSourceFile::ParseFailed(artifact) => *artifact,
-            PreparedSourceFile::Prepared {
-                identity,
-                module,
-                diagnostics,
-                libraries,
-                selection_diagnostics,
-            } => {
-                for library in libraries {
-                    libraries_by_root
-                        .entry(library.root_path.clone())
-                        .or_insert(library);
-                }
-                let mut artifact = finalize_module_artifact(&identity, *module, diagnostics);
-                artifact.diagnostics.extend(selection_diagnostics);
-                artifact
-            }
-        };
+    for library in graph_libraries(&prepared_files) {
+        libraries_by_root
+            .entry(library.root_path.clone())
+            .or_insert(library);
+    }
+    for (mut artifact, selection_diagnostics) in analyze_prepared_files(prepared_files) {
+        artifact.diagnostics.extend(selection_diagnostics);
         modules.push(artifact);
     }
 
@@ -3537,17 +3516,68 @@ fn parse_failure_artifact(
         loop_keys: Default::default(),
         unit_literals: Default::default(),
         implicit_cases: Default::default(),
+        inferred_types: Default::default(),
         prepared_module: None,
         doc_links: Vec::new(),
     }
 }
 
-fn finalize_module_artifact(
-    file_name: &str,
-    prepared_module: PreparedModule,
-    diagnostics: Vec<Diagnostic>,
-) -> ModuleArtifact {
-    analyze_prepared_module(file_name, prepared_module, diagnostics)
+/// Analyzes the prepared files of a program or a library together, and returns the artifact of
+/// each, in order, with what selecting its libraries reported.
+fn analyze_prepared_files(
+    prepared_files: Vec<PreparedSourceFile>,
+) -> Vec<(ModuleArtifact, Vec<Diagnostic>)> {
+    let libraries = graph_libraries(&prepared_files);
+    let mut inferred = InferredTypes::default();
+    for library in std::iter::once(PRELUDE_LIBRARY.get())
+        .flatten()
+        .chain(&libraries)
+    {
+        for module in &library.modules {
+            inferred.add_library_module(&module.file_name, &module.inferred_types);
+        }
+    }
+
+    let mut inputs = Vec::new();
+    let mut results = Vec::with_capacity(prepared_files.len());
+    for prepared in prepared_files {
+        results.push(match prepared {
+            PreparedSourceFile::ParseFailed(artifact) => Some((*artifact, Vec::new())),
+            PreparedSourceFile::Prepared {
+                identity,
+                module,
+                diagnostics,
+                selection_diagnostics,
+                ..
+            } => {
+                let input = ModuleInput {
+                    file_name: identity,
+                    module: *module,
+                    diagnostics,
+                };
+                inputs.push((input, selection_diagnostics));
+                None
+            }
+        });
+    }
+    let has_errors = results.iter().flatten().any(|(artifact, _)| {
+        artifact
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity() == Severity::Error)
+    });
+    let (inputs, selections): (Vec<_>, Vec<_>) = inputs.into_iter().unzip();
+    let mut analyzed = analyze_prepared_modules(inputs, inferred, has_errors)
+        .into_iter()
+        .zip(selections);
+    results
+        .into_iter()
+        .map(|failed| {
+            failed
+                .or_else(|| analyzed.next())
+                .expect("each prepared file is analyzed")
+        })
+        .collect()
 }
 
 fn apply_build_context_imports(
@@ -3682,7 +3712,19 @@ fn apply_build_context_imports(
         }
 
         let normalized_key = normalized_root.to_string_lossy().to_string();
-        if let Some(first_import_span) = seen_import_roots.insert(normalized_key, import.span) {
+        // An import a hex literal synthesized carries an empty span. It repeats nothing the author
+        // wrote, before or after it, and brings in its own hidden alias.
+        let is_synthesized = |span: TextSpan| span.start() == span.end();
+        let first_import_span = seen_import_roots
+            .get(&normalized_key)
+            .copied()
+            .filter(|_| !is_synthesized(import.span));
+        if !is_synthesized(import.span) {
+            seen_import_roots
+                .entry(normalized_key)
+                .or_insert(import.span);
+        }
+        if let Some(first_import_span) = first_import_span {
             let first_import_location = line_col_for_span(source, first_import_span)
                 .map(|(line, column)| {
                     format!("; first imported at line {}, column {}", line, column)
@@ -4405,51 +4447,33 @@ fn build_interface_item(
     artifact: &ModuleArtifact,
     item_index: usize,
     item: &Item,
-) -> Option<LibraryInterfaceItem> {
+) -> LibraryInterfaceItem {
     let item_name = item.name().as_str().to_string();
     let visibility = item.visibility();
     let doc = item.doc().cloned();
     let item = match item {
-        Item::Function(function) => {
-            let return_type = function.return_type.clone().or_else(|| {
-                artifact
-                    .type_env
-                    .lookup(&function.name)
-                    .and_then(type_from_function_binding)
-            })?;
-
-            LibraryInterfaceKind::Function {
-                form: function.form,
-                params: function
-                    .params
-                    .iter()
-                    .map(|param| LibraryInterfaceParam {
-                        name: param.name.clone(),
-                        ty: param.ty.clone(),
-                        is_content: param.is_content,
-                        optional: param.optional,
-                        has_default: param.default.is_some(),
-                        doc: param.doc.clone(),
-                        span: param.span,
-                    })
-                    .collect(),
-                return_type,
-                span: function.span,
-            }
-        }
-        Item::Value(value) => {
-            let ty = value.ty.clone().or_else(|| {
-                artifact
-                    .type_env
-                    .lookup(&value.name)
-                    .and_then(type_to_type_ref)
-            })?;
-
-            LibraryInterfaceKind::Value {
-                ty,
-                span: value.span,
-            }
-        }
+        Item::Function(function) => LibraryInterfaceKind::Function {
+            form: function.form,
+            params: function
+                .params
+                .iter()
+                .map(|param| LibraryInterfaceParam {
+                    name: param.name.clone(),
+                    ty: param.ty.clone(),
+                    is_content: param.is_content,
+                    optional: param.optional,
+                    has_default: param.default.is_some(),
+                    doc: param.doc.clone(),
+                    span: param.span,
+                })
+                .collect(),
+            return_type: function.return_type.clone(),
+            span: function.span,
+        },
+        Item::Value(value) => LibraryInterfaceKind::Value {
+            ty: value.ty.clone(),
+            span: value.span,
+        },
         Item::Component(component) => LibraryInterfaceKind::Component {
             is_abstract: component.is_abstract,
             is_external: component.is_external,
@@ -4509,14 +4533,14 @@ fn build_interface_item(
         },
     };
 
-    Some(LibraryInterfaceItem {
+    LibraryInterfaceItem {
         module_identity: artifact.file_name.clone(),
         item_name,
         definition_id: local_definition_id(item_index),
         visibility,
         item,
         doc,
-    })
+    }
 }
 
 fn record_field_to_interface_field(field: &RecordField) -> LibraryInterfaceField {
@@ -4540,127 +4564,6 @@ fn union_case_field_to_interface_field(field: &UnionCaseField) -> LibraryInterfa
         is_required: field.is_required(),
         doc: field.doc.clone(),
         span: field.span,
-    }
-}
-
-fn type_from_function_binding(ty: &Type) -> Option<TypeRef> {
-    match ty {
-        Type::Function { ret, .. } => type_to_type_ref(ret),
-        _ => None,
-    }
-}
-
-/// The pattern that spells `interval` on `base`: comparison terms for each end.
-fn interval_pattern(
-    base: nx_types::Primitive,
-    interval: &nx_types::Interval,
-) -> nx_hir::ast::NumericPattern {
-    use nx_hir::ast::{CompareOp, Literal, OrderedFloat, PatternBound, PatternTerm};
-    let bound = |value: f64| PatternBound {
-        value: Some(if base.is_integer() {
-            Literal::Int(value as i64)
-        } else {
-            Literal::Float(OrderedFloat(value))
-        }),
-        text: if base == nx_types::Primitive::Float32 {
-            nx_hir::ast::spell_float32_bound(value)
-        } else {
-            nx_hir::ast::spell_bound(value, base.is_float())
-        }
-        .into(),
-        span: nx_diagnostics::TextSpan::default(),
-    };
-    let mut terms = Vec::new();
-    if let Some(low) = interval.low {
-        terms.push(PatternTerm::Compare {
-            op: if low.exclusive {
-                CompareOp::Gt
-            } else {
-                CompareOp::Ge
-            },
-            bound: bound(low.value.0),
-        });
-    }
-    if let Some(high) = interval.high {
-        terms.push(PatternTerm::Compare {
-            op: if high.exclusive {
-                CompareOp::Lt
-            } else {
-                CompareOp::Le
-            },
-            bound: bound(high.value.0),
-        });
-    }
-    nx_hir::ast::NumericPattern {
-        terms,
-        span: nx_diagnostics::TextSpan::default(),
-    }
-}
-
-fn type_to_type_ref(ty: &Type) -> Option<TypeRef> {
-    match ty {
-        Type::Primitive(primitive) => Some(TypeRef::name(primitive.as_str())),
-        // A constrained type publishes as its base, the pattern its interval spells and its units,
-        // so an importing module resolves the same type.
-        Type::Constrained {
-            base,
-            interval,
-            units,
-        } => Some(TypeRef::Constrained {
-            base: Box::new(TypeRef::name(base.as_str())),
-            pattern: interval_pattern(*base, interval),
-            units: units
-                .iter()
-                .map(|unit| nx_hir::UnitDef {
-                    name: unit.name.clone(),
-                    factor: unit.factor.to_string().into(),
-                    span: nx_diagnostics::TextSpan::default(),
-                })
-                .collect(),
-        }),
-        Type::Seq { item, occ } => Some(TypeRef::seq(type_to_type_ref(item)?, *occ)),
-        Type::Function { params, ret } => Some(TypeRef::function(
-            params
-                .iter()
-                .map(|param| {
-                    Some(nx_hir::ast::FunctionParam {
-                        name: param.name.clone(),
-                        ty: type_to_type_ref(&param.ty)?,
-                        is_content: param.is_content,
-                        optional: param.optional,
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?,
-            type_to_type_ref(ret)?,
-        )),
-        Type::AnyFunction { ret } => Some(TypeRef::any_function(type_to_type_ref(ret)?)),
-        Type::Named(named) if named.args().is_empty() => Some(TypeRef::name(named.name.clone())),
-        // One instantiation of a generic record publishes as the applied type an importing module
-        // would write, so the consumer's checker resolves it to the same instantiation.
-        Type::Named(named) => Some(TypeRef::Applied {
-            name: named.name.clone(),
-            args: named
-                .args()
-                .iter()
-                .map(|(param, ty)| Some((param.clone(), type_to_type_ref(ty)?)))
-                .collect::<Option<Vec<_>>>()?,
-        }),
-        Type::Union(union_type) => Some(TypeRef::name(union_type.name.clone())),
-        Type::UnionCase(case_type) => {
-            let qualified_name = format!("{}.{}", case_type.union, case_type.case);
-            Some(TypeRef::name(qualified_name))
-        }
-        // A type parameter is a type only inside the declaration that declares it, and it is
-        // published under its own name: an importing module reads a generic record's field types
-        // in the declaring module's namespace, where the parameter is in scope again.
-        Type::Parameter(param) => Some(TypeRef::name(param.name.clone())),
-        // A pending contextual name is resolved (or reported) at its binding site, so it never
-        // reaches a published artifact type, and neither does a number with a unit.
-        Type::ContextualName(_)
-        | Type::PendingUnits
-        | Type::Variable(_)
-        | Type::Unknown
-        | Type::Error => None,
     }
 }
 
@@ -8557,7 +8460,7 @@ let root(): int = { answer() }"#
                 .expect("an endInclusive binding");
             assert_eq!(
                 type_env.get_expr_type(end_inclusive.value),
-                Some(&Type::boolean()),
+                Some(&nx_types::Type::boolean()),
                 "the allocated boolean literal carries a recorded type"
             );
         }

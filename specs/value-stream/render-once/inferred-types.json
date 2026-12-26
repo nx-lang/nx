@@ -1,0 +1,408 @@
+{
+  "main.nx::palettes": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 119,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 40
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "count"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "ratio"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "theme.nx",
+          "name": "Swatch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "base"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "channels"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "half"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "palette"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "red": {
+              "int": "7"
+            },
+            "shade": {
+              "fields": {
+                "amount": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Shade.mixed"
+            }
+          },
+          "record": "Palette"
+        },
+        {
+          "fields": {
+            "red": {
+              "int": "15"
+            },
+            "shade": {
+              "fields": {
+                "amount": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Shade.mixed"
+            }
+          },
+          "record": "Palette"
+        },
+        {
+          "fields": {
+            "red": {
+              "int": "15"
+            },
+            "shade": {
+              "fields": {
+                "amount": {
+                  "float": "401c000000000000"
+                }
+              },
+              "record": "Shade.mixed"
+            }
+          },
+          "record": "Palette"
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 9,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 32
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "count"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "mode"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "theme.nx",
+          "name": "labelled"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "base"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "channels"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "half"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "palette"
+        }
+      ]
+    },
+    "value": {
+      "string": "two: red 7"
+    }
+  },
+  "main.nx::same": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 65
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "base"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "channels"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "half"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "palette"
+        }
+      ]
+    },
+    "value": {
+      "bool": true
+    }
+  },
+  "main.nx::sizes": {
+    "fuel": 7,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 47
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "count"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "pick"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "ratio"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "channels"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "7"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "2"
+        }
+      ]
+    }
+  },
+  "main.nx::steps": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 59
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "count"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ladder"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "7"
+        },
+        {
+          "int": "5"
+        },
+        {
+          "int": "2"
+        }
+      ]
+    }
+  },
+  "theme.nx::labelled": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "theme.nx",
+          "node": 18
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "base"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "channels"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "half"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "palette"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        }
+      ]
+    },
+    "value": {
+      "string": "red 7"
+    }
+  }
+}

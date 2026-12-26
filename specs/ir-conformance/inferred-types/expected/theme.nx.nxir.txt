@@ -1,0 +1,50 @@
+module theme.nx fingerprint 15309561885703525510
+links main.nx version "" fingerprint 1673894545095699249
+requires update-records-v1 update-intrinsics-v1
+entrypoints functions [labelled Swatch] components []
+
+record Palette @4:1-4:49
+  red: int required
+  shade: Shade required
+
+union Shade @5:1-7:39
+  case plain constant
+  case mixed
+    amount: float64 required
+
+value palette @9:1-9:58 =
+  apply(base, <Palette.Update red=(channels idiv 2) />)
+
+value base @10:1-10:42 =
+  <Palette red=1 shade=<Shade.mixed amount=half /> />
+
+value half @11:1-11:22 =
+  0.5
+
+value channels @12:1-12:36 =
+  (main.nx:scale mul 3)
+
+function labelled() @13:1-13:49 =
+  ("red " concat text<int>(palette.red))
+
+function Swatch(amount: float64 = half) @14:1-14:93 =
+  <Palette red=channels shade=<Shade.mixed amount=amount /> />
+
+record Palette.Update update of Palette @4:1-4:49
+  red: int
+  shade: Shade
+
+templates
+  template @4 in palette
+    <Palette.Update> @4
+      red={hole 0: value @3}
+  template @9 in base
+    <Palette> @9
+      red=1
+      shade=<Shade.mixed> @8
+        amount={hole 0: value @7}
+  template @23 in Swatch
+    <Palette> @23
+      red={hole 0: value @20}
+      shade=<Shade.mixed> @22
+        amount={hole 1: value @21}

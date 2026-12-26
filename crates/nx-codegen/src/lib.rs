@@ -20,6 +20,7 @@ mod ir_bundle;
 mod ir_templates;
 #[cfg(test)]
 mod ir_templates_tests;
+mod load_order;
 mod model;
 mod options;
 mod runtime;
