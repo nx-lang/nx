@@ -2530,6 +2530,13 @@ are read as it. Left for later:
 
 - **A plain value in place of a case, in Visual.** Going from `auto` or `none` to a typed-in value is left
   to Source. A named value can take its place.
+- **Types by declaration in the viewer.** Visual finds a property's type by its name. Where a component's
+  module imports the type without an alias, and two other modules in the tree declare that name, it can
+  take the wrong one and offer a Replace with value that the checker rejects. The source tree could give
+  the declaration's index instead (RF9 of `suggest-plain-values-at-unions`).
+- **Inherited properties across modules, in the checker.** With `import "./base.nx" as q` and
+  `component <Panel extends q.Base />`, the type of a property of `Base` isn't always read in `base.nx`:
+  another module's `<Panel pad="x" />` can pass, and a type of the same name there can take its place.
 - **A bare name for the implicit case's field**, such as `place=center` when the field is an alignment.
 - **Element text.** `<Button>Save</Button>` with `| implicit text { value: string } | rich { … }`. Text
   has its own rules for joining runs and braces, so it needs its own look.
