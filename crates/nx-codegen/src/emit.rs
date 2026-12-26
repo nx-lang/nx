@@ -171,6 +171,9 @@ fn validate_source_codegen_program(program: &CodegenProgram) -> Result<(), Codeg
         for declaration in &module.declarations {
             collect_source_codegen_diagnostics(module, declaration, &mut diagnostics);
         }
+        for provide in &module.provides {
+            collect_expression_source_codegen_diagnostics(module, &provide.value, &mut diagnostics);
+        }
     }
 
     if diagnostics.is_empty() {
