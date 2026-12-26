@@ -298,7 +298,7 @@ rejected only when the duplicates can occur on the same execution path.
 
 ## Best Practices
 - Keep cases small and consider extracting functions or components for large branches.
-- Use explicit return types when inference becomes ambiguous, especially when mixing markup and scalar values.
+- Write a function's result type when its branches mix markup and scalar values, to say what callers get.
 - Prefer pattern matching over nested `if/else` chains when dispatching on known sets of values.
 
 ## See also

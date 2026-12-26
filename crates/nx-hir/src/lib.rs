@@ -47,8 +47,8 @@ pub use prepared::{
     binding_specs_for_item, interface_component, interface_function_signature, interface_record,
     interface_type_alias, interface_union, local_definition_id, module_namespace_from_bindings,
     prepared_item_kind, same_declaration, DeclarationKey, DeclaringOrigin, ImportedRawRef,
-    InterfaceField, InterfaceItem, InterfaceItemKind, InterfaceParam, InterfaceUnionCase,
-    LocalDefinitionId, ModuleNamespace, PreparedBinding, PreparedBindingOrigin,
+    InterfaceField, InterfaceFunction, InterfaceItem, InterfaceItemKind, InterfaceParam,
+    InterfaceUnionCase, LocalDefinitionId, ModuleNamespace, PreparedBinding, PreparedBindingOrigin,
     PreparedBindingTarget, PreparedItemKind, PreparedModule, PreparedNamespace,
     ResolvedPreparedItem,
 };

@@ -4428,20 +4428,19 @@ impl<'a> InferenceContext<'a> {
                     return self.function_result(&origin);
                 }
                 ResolvedPreparedItem::Imported { item, .. } => {
-                    if let Some((_name, _visibility, _form, params, _return_type, _span)) =
-                        interface_function_signature(&item)
-                    {
+                    if let Some(function) = interface_function_signature(&item) {
                         let declaring_module = item.module_identity.clone();
-                        let spec = self.build_element_binding_spec(params.iter().map(|param| {
-                            DeclaredProperty {
-                                module: Some(declaring_module.as_str()),
-                                name: &param.name,
-                                ty: &param.ty,
-                                is_content: param.is_content,
-                                is_required: !param.is_omissible(),
-                                optional: param.optional,
-                            }
-                        }));
+                        let spec =
+                            self.build_element_binding_spec(function.params.iter().map(|param| {
+                                DeclaredProperty {
+                                    module: Some(declaring_module.as_str()),
+                                    name: &param.name,
+                                    ty: &param.ty,
+                                    is_content: param.is_content,
+                                    is_required: !param.is_omissible(),
+                                    optional: param.optional,
+                                }
+                            }));
                         self.check_element_bindings(element_id, element, span, &spec);
                         return self.function_result(&origin);
                     }
@@ -8849,15 +8848,17 @@ impl<'a> InferenceContext<'a> {
                     .map(|ty| self.type_from_type_ref_in_quietly(Some(module), ty)),
             ),
             ResolvedPreparedItem::Imported { item, .. } => {
-                let (_, _, _, params, result, _) = interface_function_signature(item)?;
+                let function = interface_function_signature(item)?;
                 (
                     self.foreign_signature_params(
                         module,
-                        params.iter().map(|param| {
+                        function.params.iter().map(|param| {
                             (&param.name, &param.ty, param.is_content, param.optional)
                         }),
                     ),
-                    result.map(|ty| self.type_from_type_ref_in_quietly(Some(module), &ty)),
+                    function
+                        .return_type
+                        .map(|ty| self.type_from_type_ref_in_quietly(Some(module), ty)),
                 )
             }
             _ => return None,
@@ -9402,15 +9403,13 @@ impl<'a> InferenceContext<'a> {
                     .collect::<Vec<_>>(),
             ),
             ResolvedPreparedItem::Imported { item, .. } => {
-                let (_, _, form, params, _, _) = interface_function_signature(item)?;
+                let function = interface_function_signature(item)?;
                 (
-                    form,
-                    params
-                        .into_iter()
-                        .map(|param| {
-                            let omissible = param.is_omissible();
-                            (param.name, param.ty, omissible)
-                        })
+                    function.form,
+                    function
+                        .params
+                        .iter()
+                        .map(|param| (param.name.clone(), param.ty.clone(), param.is_omissible()))
                         .collect::<Vec<_>>(),
                 )
             }

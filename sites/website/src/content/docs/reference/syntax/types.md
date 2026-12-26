@@ -25,6 +25,33 @@ types, `let` annotations, aliases and function types. A name is resolved in the 
 it, so a type a library declares is checked when the library loads, and a library that names an
 unresolved type does not load. An unresolved `extends` base and type argument keep their own errors.
 
+## Inferred types
+A `let` and a function's result don't need a type. As in TypeScript and Kotlin, they have the type of
+the value or body, and it is the same everywhere: above the declaration, below it, in another file, and in
+a program that imports the library it is in.
+
+```nx
+let card = <Card width={size} title={heading()} />    // reads both, declared below
+
+type Card = { width: int  title: string }
+let size = 12                                         // int
+let heading() = { "Size " + size }                    // string
+```
+
+Parameters, fields, props and state always have a type written. So does something with no type of its
+own: `let gap = 12px` is an error that asks for one, since nothing says what `px` is.
+
+A type is also needed where a declaration would have to be read to find its own type, most often in a
+[recursive function](/reference/syntax/functions#recursive-functions):
+
+```nx invalid
+let a = { b }
+let b = { a }    // error: `a` reads itself through `b`
+```
+
+An inferred type decides what an operator does, as a written one does: with `let n = 5` in any file,
+`{n / 2}` divides two integers and is 2, also where a `float64` is expected. Write `{n / 2.0}` for 2.5.
+
 ## Type Aliases
 Use aliases to name primitive or composite types.
 
@@ -550,9 +577,6 @@ let half(d: Duration): Duration = { d * 50% }            // d * 0.5
 let long(d: Duration): boolean = { d > 1.5s }            // d > 1500
 ```
 
-The other operand's type has to be known. A `let` without a type annotation has none in the modules
-that import it, so annotate values you export: `export let delay: Duration = 200`.
-
 `%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`, `10 % -n`. After a
 name nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.
 
@@ -748,8 +772,6 @@ another never changes what a plain value means.
 - In a list, each item is read on its own: `columns={80 1fr size}`.
 - Only one step is taken. If `Insets` has `| implicit all { value: Length }`, then `padding=20px` works,
   because the suffix makes a `Length`, but `padding=20` is an error.
-- A value of unknown type is an error, so annotate values you export, and give a function a result type
-  if it is exported or used above its declaration: `export let size: float64 = 12`.
 - It works where a value is given to the union, not beside an operator: compare with a suffix, as in
   `width == 120px`.
 

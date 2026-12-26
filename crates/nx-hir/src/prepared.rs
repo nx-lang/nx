@@ -972,31 +972,28 @@ pub fn interface_union(item: &InterfaceItem) -> Option<UnionDef> {
     }
 }
 
-/// Converts imported interface metadata into function signature view when possible.
-pub fn interface_function_signature(
-    item: &InterfaceItem,
-) -> Option<(
-    Name,
-    Visibility,
-    FunctionForm,
-    Vec<InterfaceParam>,
-    Option<ast::TypeRef>,
-    TextSpan,
-)> {
+/// The signature of an imported function.
+#[derive(Debug, Clone, Copy)]
+pub struct InterfaceFunction<'a> {
+    pub form: FunctionForm,
+    pub params: &'a [InterfaceParam],
+    /// `None` when the function doesn't write one.
+    pub return_type: Option<&'a ast::TypeRef>,
+}
+
+/// Views imported interface metadata as a function signature when it is one.
+pub fn interface_function_signature(item: &InterfaceItem) -> Option<InterfaceFunction<'_>> {
     match &item.item {
         InterfaceItemKind::Function {
             form,
             params,
             return_type,
-            span,
-        } => Some((
-            Name::new(item.item_name.as_str()),
-            item.visibility,
-            *form,
-            params.clone(),
-            return_type.clone(),
-            *span,
-        )),
+            ..
+        } => Some(InterfaceFunction {
+            form: *form,
+            params,
+            return_type: return_type.as_ref(),
+        }),
         _ => None,
     }
 }
