@@ -22,7 +22,7 @@ value is, and functions are worse off than values. All of these were tried on `m
 | --- | --- |
 | `let w: int = {title}` above `let title = "hi"`, or with `title` in another file | Accepted. It is wrong, and fails when it runs, if at all. |
 | `{"v" + n}` above `let n = 5` | Accepted. It is right, and fails when it runs: "Operator 'add' requires numeric operands". |
-| `let a: int = { f() }` above `let f() = { 1 }`, or with `f` in another file | Rejected, though it is right: "expects int, found T0". |
+| `let a: int = { f() }` anywhere beside `let f() = { 1 }`, or `let g(): int = { f() }` above it | Rejected, though it is right: "expects int, found T0". |
 | `<Box kid=<Title/> />` above `let <Title/> = <Text t="x" />`, or with `Title` in another file | Rejected in the same way. |
 | `{if s is { on => 1 off => 2 }}` above a `let s` that is a `State` | "unresolved contextual name cannot be emitted" |
 | `n * fact(n - 1)` inside `let fact(n: int) = …` | "Mul cannot be applied to types int and T1" |
@@ -62,10 +62,14 @@ a `Pad` of its own, a right value is rejected.
 - A wrong value whose type was lost, as in the first row above. This is the point of the change.
 - A recursive function without a result type. Some work today, such as
   `let tree(n: int) = { if n > 0 { <div>{tree(n - 1)}</div> } else { <i /> } }`. The fix is a result type.
+- Values without types that read each other. Most never finish, but one that reads the other in a branch it
+  doesn't take, as in `let a = { if false { b } else { 1 } }` with `let b = {a}`, works today. The fix is a type.
+- A library export that is missing for importers today becomes visible, so its name can now be ambiguous with
+  another import's.
 
-One kind of program changes its result without an error: `x={n / 2}` with `n` an untyped 5 in another file,
-or further down, gives 2.5 today where `x` is a `float64`. It will give 2, an integer division, as it
-already does when `n` is above it or has a type. Write `{n / 2.0}` for the old result.
+One kind of program changes its result without an error: `{n / 2}`, with `n` an untyped 5 in another file or
+further down, gives 2.5 today, wherever it is written, even in a `let h: int`. It will give 2, an integer
+division, as it already does when `n` is above it or has a type. Write `{n / 2.0}` for the old result.
 
 ## Non-goals
 
@@ -91,6 +95,8 @@ already does when `n` is above it or has a type. Write `{n / 2.0}` for the old r
 - `unit-literals`: a suffix beside an unannotated value takes that value's units.
 - `value-suggestions`: values without a type are offered at a union with an implicit case like others.
 - `nominal-type-identity`: an inherited property's type is read where it was declared.
+- `source-analysis-pipeline`: the files of a workspace, or of a library, are type-checked together.
+- `executable-code-generation`: generated TypeScript names an inferred type by its declaration.
 - `artifact-model`: a library publishes every exported declaration, with the type it inferred.
 
 ## Impact
@@ -99,6 +105,9 @@ already does when `n` is above it or has a type. Write `{n / 2.0}` for the old r
   and the interface of a library's items (`crates/nx-hir`).
 - The language service: suggestions lose the special cases that
   [PR 123](https://github.com/nx-lang/nx/pull/123) added.
+- Generated TypeScript (`crates/nx-codegen`): its signatures spell an inferred type by name, which reaches the
+  wrong type, or none, when the type comes from a file that isn't imported.
 - The website's types page and design tokens tutorial, which tell authors to annotate exports.
 - The grammar, the IR format, both runtimes and the APIs don't change. The IR of a program can: an
-  expression whose type was lost now gets the conversions its type calls for.
+  expression whose type was lost now gets the conversions its type calls for. A declaration without a type
+  still has none in the IR, so the runtimes check no more than they do today.

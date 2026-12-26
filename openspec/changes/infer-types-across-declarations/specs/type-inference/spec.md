@@ -5,9 +5,10 @@ A top-level `let` without a type annotation SHALL have the type inferred from it
 without a result type SHALL have the result type inferred from its body, wherever it is read: above or
 below its declaration, in another file of the workspace or library, and in a file that imports its library.
 This SHALL hold for a value, for a function called as `f()` or as an element, and for a function read as a
-value. What is accepted, what is reported and the types found SHALL be what they would be had the
-inferred type been written, whether or not the reading file can name that type, and SHALL NOT depend on
-the order of declarations or files.
+value, also through an import alias. What the checker accepts, what it reports and the types it finds SHALL
+be what they would be had the inferred type been written, whether or not the reading file can name that
+type, and SHALL NOT depend on the order of declarations or files. The IR SHALL NOT carry an inferred type
+as a declared one.
 
 This SHALL NOT infer a type from how a declaration is used, and SHALL NOT make a type optional where one is
 required today.
@@ -28,12 +29,21 @@ required today.
 #### Scenario: A division
 - **WHEN** a record's `x: float64` is given `{n / 2}`, and `let n = 5` is below it or in another file
 - **THEN** `x` SHALL be 2, as it is when `n` is above it
+- **AND** `let h = {n / 2}` SHALL be 2 too
 
 #### Scenario: A function above its declaration
 - **WHEN** a file has `let a: int = { f() }`, then `let g(): int = { f() }`, then `let f() = { 1 }`
 - **THEN** it SHALL be accepted
 - **AND** with `let f() = { "x" }`, `a` and `g` SHALL each be reported as finding `string`
 - **AND** the same SHALL hold when `f` is in another file
+
+#### Scenario: A value and a default below a function
+- **WHEN** a file has `let f() = { 2 }`, and below it `let v = { f() + 1 }` and `type R = { a: int = { f() } }`
+- **THEN** it SHALL be accepted, and `v` SHALL be 3
+
+#### Scenario: Behind an import alias
+- **WHEN** a file has `import "./ui.nx" as q`, where `ui.nx` has `export let red = #f00` and `export let size() = { 3 }`
+- **THEN** `{q.red}` SHALL be a `Color` and `{q.size()}` an `int`
 
 #### Scenario: A function called as an element
 - **WHEN** `ui.nx` has `export let <Title/> = <Text t="x" />` with `Text` extending `UI`, and another file writes `<Box kid=<Title/> />` with `kid` typed `UI`
@@ -68,7 +78,10 @@ record or an environment value.
 
 Declarations that all reach each other SHALL be reported once, at the first of them in file and source
 order, naming the declarations of one cycle through it. When a function is on that cycle the message SHALL
-suggest a type annotation; when only values are, it SHALL say that the value reads itself.
+suggest a type annotation; when only values are, it SHALL say that the value reads itself, and that a type
+annotation allows it.
+
+The declarations on a cycle SHALL still be checked, with the type of each unknown to the others.
 
 #### Scenario: A recursive function
 - **WHEN** a file has `let fact(n: int) = { if n == 0 { 1 } else { n * fact(n - 1) } }`
@@ -83,10 +96,15 @@ suggest a type annotation; when only values are, it SHALL say that the value rea
 #### Scenario: Two values
 - **WHEN** a file has `let a = {b}` and `let b = {a}`
 - **THEN** there SHALL be one error, saying that `a` reads itself through `b`
+- **AND** with `let a: int = { if false { b } else { 1 } }` it SHALL be accepted, and `a` SHALL be 1
 
 #### Scenario: Across files
 - **WHEN** the two values of a cycle are in two files that import each other
 - **THEN** there SHALL be one error, in one of the files, that names both
+
+#### Scenario: Another mistake on the cycle
+- **WHEN** a recursive function without a result type also reads `nope`, which doesn't exist
+- **THEN** both SHALL be reported
 
 #### Scenario: Not a cycle
 - **WHEN** a file has `let dot = <Dot/>` and `component <Dot/> = { <b>{size}</b> }`, whose body reads `size`, and `let size = { width(dot) }` with `let width(d: Dot): int = { 1 }`
@@ -106,15 +124,9 @@ another file or through further declarations. A diagnostic SHALL NOT show a plac
 - **THEN** the only error SHALL be the cycle
 
 ### Requirement: A type from a library is the type the library means
-The type of a library's declaration, written or inferred, SHALL be the one it has in the library. It
-SHALL NOT depend on what the importing file imports or declares, nor on a type of the same name elsewhere
-in the library.
+The inferred type of a library's declaration SHALL be the one it has in the library. It SHALL NOT depend on
+what the importing file imports or declares, nor on a type of the same name elsewhere in the library.
 
 #### Scenario: Two types with one name
 - **WHEN** a library file has `export let red = {palette.red}`, whose type is another library's `Color`, and a sibling file declares its own `Color`
 - **THEN** an importer SHALL see `red` as the other library's `Color`
-
-#### Scenario: A result type the importer has not imported
-- **WHEN** a library has `export type Text = { t: string }` and `export let <Title/>: Text = <Text t="x" />`, and a file imports only `Title` and writes `let n: int = <Title/>`
-- **THEN** it SHALL be reported as finding `Text`
-- **AND** the same SHALL hold when the file declares a `Text` of its own

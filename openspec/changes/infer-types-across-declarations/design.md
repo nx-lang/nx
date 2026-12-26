@@ -14,7 +14,8 @@ import the type, or may see another one with that name. A type that can't be tur
 unknown, takes its declaration out of the interface.
 
 An unknown value fits everywhere, so that one mistake isn't reported twice. `T0` fits nowhere. That is
-why values are let through and calls are rejected.
+why values are let through and calls are rejected. Values and defaults are checked before any function
+body, so there a call of an untyped function is rejected even below it.
 
 ## How others do it
 
@@ -38,9 +39,10 @@ Those with a written type are left out, since their type is known without lookin
 graph; its strongly connected groups, in dependency order, are the order to infer in. Everything else is
 checked afterwards, as now.
 
-"Reads" means any use by name in the declaration's own source, after scoping: a parameter named `red`
-isn't the top-level `red`. It follows neither a component, record, or environment value, whose types are
-written, nor a bare name such as `fill=none`, which can only be a case.
+"Reads" means any use by name in the declaration's own source, after scoping: a parameter named `red` isn't
+the top-level `red`. A name behind an import alias (`q.red`, `<q.Title/>`) and a tag that names a
+function-typed value (`<h x=1 />`) are uses like any other. It follows neither a component, record, or
+environment value, whose types are written, nor a bare name such as `fill=none`, which can only be a case.
 
 Alternatives:
 
@@ -65,21 +67,22 @@ invalidate.
 
 ### 3. A cycle asks for a type
 
-`fact` could get `int` from its first branch, then be checked with that. It would take a second,
-discarded pass over the group, repeated until the types settle, and a rule for when they don't. A result type on a recursive function is
-short, documents it, and is what Kotlin and Scala ask for. TypeScript is a little looser: it accepts
-`n * fact(n - 1)`, since a product is a number whatever `fact` returns. Allowing more later breaks nothing.
+`fact` could get `int` from its first branch, then be checked with that. It would take a second, discarded
+pass over the group, repeated until the types settle, and a rule for when they don't. A result type on a
+recursive function is short, documents it, and is what Kotlin and Scala ask for. TypeScript is a little
+looser: it accepts `n * fact(n - 1)`, since a product is a number whatever `fact` returns. Allowing more later
+breaks nothing.
 
-The rule is about reading, not about whether the type really needs it. In
-`let tree(n: int) = { … <div>{tree(n - 1)}</div> … }` the result is a `div` whatever `tree` returns, but "a function
-that calls itself needs a result type" is easier to know than "unless the call is inside an element". The
-cost is that such functions work today and will need a type. Three are in this repository, all in tests
-or conformance programs.
+The rule is about reading, not about whether the type really needs it. In `let tree(n: int) = { … <div>{tree(n
+- 1)}</div> … }` the result is a `div` whatever `tree` returns, but "a function that calls itself needs a
+result type" is easier to know than "unless the call is inside an element". The cost is that such functions
+work today and will need a type. Three are in this repository, all in tests or conformance programs.
 
 One error is reported for each group, at the declaration that comes first, with one cycle through it
-spelled out. The other declarations of the group, and what reads them, are silent. When a cycle has only
-values, a type wouldn't make it finish, so the message says that `a` reads itself and doesn't
-suggest one.
+spelled out. Each declaration of the group is still checked, with the group's members read as unknown,
+so other mistakes in it are reported and hover works inside it. What reads the group is silent about it.
+When a cycle has only values, it usually never finishes, so the message says first that `a` reads itself,
+and then that a type lets it be used if that is meant.
 
 ### 4. A type crosses files as the type, not as its name
 
@@ -103,24 +106,36 @@ been reported. So:
 
 - What reads such a value stays silent, also in another file.
 - `T0` and the type variable behind it are removed.
-- `implicit-case-without-type` and `unit-literal-without-type` no longer happen for a value beside or at the
-  site. `let gap = 12px` keeps the second. The check behind them stays as a safety net, so that an
-  unconverted value can't reach a union unnoticed, but it runs only when no file of the analysis has an
-  error.
+- `implicit-case-without-type` goes away, and `unit-literal-without-type` stays only for a suffix that nothing
+  gives a meaning, as in `let gap = 12px`. The check behind them becomes an internal error, raised only
+  when no file of the analysis has an error, so that a gap in the checker can't pass unnoticed.
+
+### 6. Generated TypeScript follows the declaration
+
+A signature in generated TypeScript spells an inferred type by its name, looked up in the current file. With
+types crossing files, `let get() = { palette }` can have a type that the file doesn't import, or one whose
+name it uses for something else. The emitter will find the type by its declaring origin and import it, under
+an alias where the name is taken, as it does for other references.
+
+### 7. The IR stays without the type
+
+The IR keeps a declared type, and the runtimes check values against it. A declaration without a type goes
+on having none there. Adding the inferred one would grow the IR and add checks for something the checker has
+proved, and some inferred types, such as an element's, have no written form.
 
 ## Risks
 
 - **A division changes silently.** `{n / 2}` with a lost `int` is a float division today. The checker can't
-  warn, since it doesn't know what the author saw. The changelog says so, and the run below compares
+  warn, since it doesn't know what the author saw. The release notes say so, and the run below compares
   evaluated output as well as errors.
 - **Existing programs get new errors.** Each is a value that was wrong, a recursive function, or a cycle.
-  The change runs on all NX in the repository and on ReachMe's flows before it merges, and the changelog
-  lists the kinds.
+  The change runs on all NX in the repository and on ReachMe's flows before it merges, and the release
+  notes list the kinds.
 - **A type in a file that can't name it.** A file may now hold a record or union that none of its imports
   reach. Lookups by name have to go through the declaration's origin, as `nominal-type-identity` asks. This is
   the main risk in the code, so the tests cover field reads, matches, `with`, `for` keys and implicit cases on such a
   type, through two files and through a library.
-- **Diagnostics come in another order.** They are put back in today's order within a file, so that
-  output doesn't depend on the graph.
+- **Diagnostics come in another order.** Today's order is that of the checker's passes. The type checker's
+  diagnostics of a file will be sorted by position, so that output doesn't depend on the graph.
 - **Checking time.** Listing what each declaration reads is one walk over its source. The time to check
   the playground's largest example and `@nx/design` is measured before and after.
