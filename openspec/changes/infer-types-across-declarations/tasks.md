@@ -19,6 +19,7 @@
 
 - [ ] 4.1 Mark an interface item's type as inferred, take it from the library's checked file, and remove `type_to_type_ref` and its helpers.
 - [ ] 4.2 Read a library function's written result type in the library when it is called as an element.
+- [ ] 4.3 Read an inherited property's type in the file that declares it, for components and records.
 
 ## 5. Tests
 
@@ -36,7 +37,7 @@
 ## 7. Documentation
 
 - [ ] 7.1 Types page: replace the three notes that ask for annotations on exports with a short section on inference and circles. Functions page: result types and recursion. Design tokens tutorial: remove the sentence on declaring a color's type.
-- [ ] 7.2 `specs/future.md`: remove "Types of declarations further down"; add recursive result types from the other branches, and an error for a circle of annotated values.
+- [ ] 7.2 `specs/future.md`: remove "Types of declarations further down" and the note on inherited property types that PR 123 adds; add recursive result types from the other branches, and an error for a circle of annotated values.
 
 ## 8. Review
 

@@ -91,6 +91,10 @@ cross as source, read in the file that wrote them.
 Calling a library's function as an element reads its written result type in the calling file by mistake,
 where `f()` reads it in the library's. It gets the same fix.
 
+An inherited property's type is lost in a similar way: every property of a component is read in the file
+that declares the component, though each one already records the file that wrote it. The check of an
+element's properties will use that record, as the check of the component's own body does.
+
 ### 5. Unknown means that an error was reported
 
 After this, a value has no type only if something is wrong with it, or with what it reads, and that has

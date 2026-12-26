@@ -36,6 +36,10 @@ Libraries keep some of the types they infer, but by name only, and that goes wro
 | `export let red = {palette.red}`, where the library has another type with the same name as `red`'s | Importers get the wrong type. |
 | `let a: int = <Title/>`, with `let <Title/>: Text` in a library and `Text` not imported here | Accepted. |
 
+A written type can also get lost, when it is inherited. With `component <Panel extends q.Base />` in one
+file and `pad: Pad` on `Base` in another, `<Panel pad="x" />` in a third file is accepted. If that file has
+a `Pad` of its own, a right value is rejected.
+
 ## What Changes
 
 - **A `let` without a type has the type of its value everywhere**: above it, below it, in other files,
@@ -50,7 +54,7 @@ Libraries keep some of the types they infer, but by name only, and that goes wro
   ```
 
 - **A type from a library keeps its identity**, so it doesn't depend on what the importing file has
-  imported, or on another type with the same name.
+  imported, or on another type with the same name. So does the type of an inherited property.
 - Visual offers `red` at every `fill`, and hover shows its type in every file.
 
 **BREAKING.** Some programs that are accepted today become errors:
@@ -86,6 +90,7 @@ already does when `n` is above it or has a type. Write `{n / 2.0}` for the old r
 - `implicit-union-cases`: a plain value at a union no longer needs an annotation where it is declared.
 - `unit-literals`: a suffix beside an unannotated value takes that value's units.
 - `value-suggestions`: values without a type are offered at a union with an implicit case like others.
+- `nominal-type-identity`: an inherited property's type is read where it was declared.
 - `artifact-model`: a library publishes every exported declaration, with the type it inferred.
 
 ## Impact
