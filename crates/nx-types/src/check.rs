@@ -289,6 +289,7 @@ pub fn analyze_prepared_module(
         .collect();
     let implicit_cases = ctx.implicit_cases().clone();
     let unknown_implicit_values = ctx.unknown_implicit_values().clone();
+    let unknown_spreads = ctx.unknown_spreads().clone();
     let consumed_type_arguments = ctx.consumed_type_arguments().clone();
     let range_for_expressions = ctx.range_for_expressions().clone();
     let loop_keys = ctx.loop_keys().clone();
@@ -377,6 +378,21 @@ pub fn analyze_prepared_module(
                         "Nothing says whether this is a `{union}` or a plain value: its type is \
                          not known here; {fix}"
                     ))
+                    .with_label(Label::primary(
+                        file_name,
+                        prepared_module.raw_module().expr_span(id),
+                    ))
+                    .build(),
+            );
+        }
+        // And for a spread of one: which properties it sets is not known.
+        for (id, _) in prepared_module.raw_module().exprs() {
+            let Some(message) = unknown_spreads.get(&id) else {
+                continue;
+            };
+            diagnostics.push(
+                Diagnostic::error("spread-without-type")
+                    .with_message(message.clone())
                     .with_label(Label::primary(
                         file_name,
                         prepared_module.raw_module().expr_span(id),

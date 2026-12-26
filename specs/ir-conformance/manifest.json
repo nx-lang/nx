@@ -589,6 +589,7 @@
         "math-library",
         "occurrence-lifting",
         "parameter-defaults",
+        "property-spreads",
         "question-flow",
         "session-audit",
         "snippet",

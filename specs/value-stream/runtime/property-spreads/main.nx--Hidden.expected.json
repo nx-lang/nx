@@ -7,7 +7,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 144,
+          "cells": 158,
           "ops": 4
         }
       ],
@@ -16,34 +16,34 @@
           "instantiation": 2,
           "kind": "template",
           "module": "main.nx",
-          "template": 6
+          "template": 8
         },
         {
           "instantiation": 1,
           "kind": "template",
           "module": "main.nx",
-          "template": 7
+          "template": 9
         },
         {
           "hole": 0,
           "holeRun": 2,
           "kind": "hole",
           "module": "main.nx",
-          "template": 6
+          "template": 8
         },
         {
           "hole": 1,
           "holeRun": 2,
           "kind": "hole",
           "module": "main.nx",
-          "template": 6
+          "template": 8
         },
         {
           "hole": 2,
           "holeRun": 2,
           "kind": "hole",
           "module": "main.nx",
-          "template": 6
+          "template": 8
         },
         {
           "hole": 0,
@@ -51,21 +51,21 @@
           "iteration": 2,
           "kind": "hole",
           "module": "main.nx",
-          "template": 7
+          "template": 9
         },
         {
           "hole": 1,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 7
+          "template": 9
         },
         {
           "hole": 2,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 7
+          "template": 9
         },
         {
           "component": 1,

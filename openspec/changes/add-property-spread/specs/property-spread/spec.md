@@ -99,6 +99,11 @@ one diagnostic that names every such field. An operand of any other type SHALL b
 - **WHEN** a file contains `<Box ...title />` where `title` is a `string`
 - **THEN** checking SHALL report that a spread needs a record and that `title` is a `string`
 
+#### Scenario: An operand whose type is not known
+- **WHEN** another module has `export let cardLook = <Box.Props.Update padding=16 />`, whose type is not known where it is imported, and a file contains `<Box ...cardLook />`
+- **THEN** checking SHALL report that nothing says which properties the spread sets, and that a type annotation where `cardLook` is declared would
+- **AND** the same SHALL be reported for a `let` that a top-level `let` before it spreads, and a type's name, as in `<Box ...Look />`, SHALL be reported as a type
+
 ### Requirement: A spread of an update record sets only the fields it holds
 An operand whose type is an update record SHALL set the property of each field present in the value and
 leave the others as they are without it: to an earlier entry, or to the element's default. A field that the

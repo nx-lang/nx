@@ -2610,6 +2610,7 @@ and `provide` declarations are not items. Its types are checked.
   `onPressed=<Pressed at={action.at} />` for each action of its base.
 - **A spread in `with { … }`,** `card with { ...changes }`. `apply(card, changes)` does it for an update
   record.
+- **The value of a union case,** `...mode` where `mode` is known to be `Mode.wide`: a spread needs a record.
 - **Fields read off a construction.** `...{<Look padding=8 />}`, and a top-level `let` of an update record in
   the same module, are read field by field when the program runs, though the compiler could see which fields
   are there.

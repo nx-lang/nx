@@ -57,7 +57,7 @@ of one node made under equal and under different overrides.
 the same ones, in every order, on an external and an authored component, a record, a union case, an update
 record and an element with no declaration, for updates that hold nothing, one field, cleared fields and all of
 them. It also has operands in braces and from the environment in each kind of fragment, one of which would
-fail if it were evaluated where its fragment is off, and `props` under a state field and a loop variable that
+fail if it were evaluated where its fragment is off, optional records that are fields of another, and `props` under a state field and a loop variable that
 have a prop's name. `spread-sessions` changes the records that its elements spread, so that a session's
 scripts pin that a spread gives back what it no longer sets, an element among them, and that the counters
 beside it keep their state. It is a program of its own because generated code has no handlers.

@@ -527,6 +527,8 @@ pub struct InferenceContext<'a> {
     implicit_cases: FxHashMap<ExprId, ImplicitCase>,
     /// The values of unknown type at a union with an implicit case, and that union's name.
     unknown_implicit_values: FxHashMap<ExprId, String>,
+    /// The operands of spreads whose type is not known, and what to report for each.
+    unknown_spreads: FxHashMap<ExprId, String>,
     /// The component or element function being checked, while it has `props`.
     props_scope: Option<PropsScope>,
     /// Each `props.name`, and the prop it reads.
@@ -632,6 +634,7 @@ impl<'a> InferenceContext<'a> {
             uncovered_matches: FxHashSet::default(),
             implicit_cases: FxHashMap::default(),
             unknown_implicit_values: FxHashMap::default(),
+            unknown_spreads: FxHashMap::default(),
             props_scope: None,
             props_reads: FxHashMap::default(),
             props_values: FxHashMap::default(),
@@ -8340,6 +8343,12 @@ impl<'a> InferenceContext<'a> {
     /// from one of the union's.</para>
     pub fn unknown_implicit_values(&self) -> &FxHashMap<ExprId, String> {
         &self.unknown_implicit_values
+    }
+
+    /// Returns the operands of spreads whose type is not known, and what to report for each when no
+    /// error has been reported already.
+    pub fn unknown_spreads(&self) -> &FxHashMap<ExprId, String> {
+        &self.unknown_spreads
     }
 
     /// Returns the numeric literals that took a numeric type from their site, and the type each

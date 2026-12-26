@@ -384,3 +384,41 @@ fn a_state_fields_default_is_checked_though_a_prop_has_its_name() {
     );
     assert!(message.contains("'Tag.size'"), "{message}");
 }
+
+#[test]
+fn an_operand_of_unknown_type_is_reported() {
+    let later = only_error(
+        "let card = <Box ...later note=\"top\" />\nlet later = <Look padding=5 />",
+        "spread-without-type",
+        "later",
+    );
+    assert_eq!(
+        later,
+        "Nothing says which properties `...later` sets: the type of its value is not known here; \
+         add a type annotation where it is declared"
+    );
+    assert_clean("let card = <Box ...later note=\"top\" />\nlet later: Look = <Look padding=5 />");
+    let called = only_error(
+        "let card = <Box ...{made()} />\nlet made() = <Look padding=5 />",
+        "spread-without-type",
+        "made()",
+    );
+    assert!(
+        called.ends_with("add a result type to the function"),
+        "{called}"
+    );
+}
+
+#[test]
+fn a_type_is_not_an_operand() {
+    for (body, name) in [
+        ("let root() = <Box ...Look />", "Look"),
+        ("let root() = <Text ...Email />", "Email"),
+    ] {
+        let message = only_error(body, "spread-without-type", name);
+        assert_eq!(
+            message,
+            format!("A spread needs a value, and `{name}` is a type")
+        );
+    }
+}

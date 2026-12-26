@@ -1,5 +1,5 @@
 module ui.nx fingerprint 13961866840425370216
-requires constraints-v1
+requires update-records-v1 constraints-v1
 entrypoints functions [] components [UIElement Text Icon Box]
 
 union Length
@@ -34,6 +34,22 @@ component Box external
     note: string?
     icon: object?
     content child: object*
+
+record UIElement.Props
+  opacity: float64 required
+  grow: float64 required
+
+record Text.Props extends UIElement.Props
+  opacity: float64 required
+  grow: float64 required
+  text: string required
+  size: float64 required
+
+record Text.Props.Update update of Text.Props
+  opacity: float64
+  grow: float64
+  text: string
+  size: float64
 
 templates
   template @10 in Box

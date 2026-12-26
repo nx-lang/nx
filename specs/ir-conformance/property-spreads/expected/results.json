@@ -1562,6 +1562,103 @@
             }
           }
         ]
+      },
+      {
+        "$type": "panel",
+        "by": [
+          "padding",
+          "note"
+        ],
+        "content": [
+          {
+            "$type": "Box",
+            "grow": 0.0,
+            "level": 1,
+            "opacity": 1.0,
+            "padding": {
+              "$type": "Length.px",
+              "value": 2.0
+            }
+          },
+          {
+            "$type": "Box",
+            "grow": 0.0,
+            "level": 1,
+            "opacity": 1.0,
+            "padding": {
+              "$type": "Length.px",
+              "value": 2.0
+            }
+          }
+        ],
+        "held": [
+          "padding",
+          "note"
+        ]
+      },
+      {
+        "$type": "list",
+        "content": [
+          {
+            "$type": "panel",
+            "content": [
+              {
+                "$type": "Box",
+                "grow": 0.0,
+                "level": 1,
+                "note": "own",
+                "opacity": 1.0,
+                "padding": {
+                  "$type": "Length.px",
+                  "value": 0.0
+                }
+              },
+              {
+                "$type": "Badge",
+                "grow": 0.0,
+                "label": "own",
+                "note": "own",
+                "opacity": 1.0,
+                "padding": {
+                  "$type": "Length.px",
+                  "value": 1.0
+                }
+              }
+            ]
+          },
+          {
+            "$type": "panel",
+            "content": [
+              {
+                "$type": "Box",
+                "grow": 0.0,
+                "level": 1,
+                "opacity": 1.0,
+                "padding": {
+                  "$type": "Length.px",
+                  "value": 3.0
+                }
+              },
+              {
+                "$type": "Badge",
+                "grow": 0.0,
+                "label": "own",
+                "opacity": 1.0,
+                "padding": {
+                  "$type": "Length.px",
+                  "value": 1.0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "$type": "Named",
+        "grow": 2.0,
+        "label": "named",
+        "opacity": 1.0,
+        "tone": "plain"
       }
     ]
   }

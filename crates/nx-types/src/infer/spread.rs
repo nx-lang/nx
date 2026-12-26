@@ -409,6 +409,10 @@ impl<'a> InferenceContext<'a> {
             Some(path) => format!("`...{path}`"),
             None => "`...{…}`".to_string(),
         };
+        let unknown = Self::is_undecided(ty.item());
+        if unknown {
+            self.note_unknown_spread(operand, &label);
+        }
         let mut property_union = None;
         let fields = if is_props_value && braced {
             self.error(
@@ -420,7 +424,7 @@ impl<'a> InferenceContext<'a> {
             None
         } else {
             match ty.item() {
-                _ if ty.is_error() => None,
+                _ if unknown => None,
                 Type::Named(named) if !ty.admits_many() => {
                     let named = named.clone();
                     let fields = self.fields_of(&named);
@@ -432,7 +436,7 @@ impl<'a> InferenceContext<'a> {
                 _ => None,
             }
         };
-        if fields.is_none() && !ty.is_error() && !(is_props_value && braced) {
+        if fields.is_none() && !unknown && !(is_props_value && braced) {
             let found = if *ty.item() == Type::never() {
                 "is always empty".to_string()
             } else {
@@ -472,6 +476,28 @@ impl<'a> InferenceContext<'a> {
             },
         );
         PathEntry::Spread(operand)
+    }
+
+    /// Keeps what to report for a spread whose operand has no known type, unless something else is
+    /// reported: which properties it sets is not known, so the rewrite can't write them.
+    fn note_unknown_spread(&mut self, operand: ExprId, label: &str) {
+        let type_name = match self.expr(operand) {
+            ast::Expr::Ident(name) if self.visible_type_names().contains(name) => Some(name),
+            _ => None,
+        };
+        let message = if let Some(name) = type_name {
+            format!("A spread needs a value, and `{name}` is a type")
+        } else {
+            let fix = match self.expr(operand) {
+                ast::Expr::Call { .. } => "add a result type to the function",
+                _ => "add a type annotation where it is declared",
+            };
+            format!(
+                "Nothing says which properties {label} sets: the type of its value is not known \
+                 here; {fix}"
+            )
+        };
+        self.unknown_spreads.insert(operand, message);
     }
 
     /// The type a presence test narrowed a field of a spread's operand to: `note` inside

@@ -527,6 +527,8 @@ struct EmitContext {
     /// The records and unions that extend an abstract base. TypeScript declares each as an
     /// interface extending its base, and pins each literal of one to its own type.
     extending: FxHashSet<ReferenceKey>,
+    /// The records that others extend: abstract ones, and the props of an abstract component.
+    extended: FxHashSet<ReferenceKey>,
     /// The top-level values that read the environment: each is emitted as a function of no
     /// arguments and every reference to it as a call, so it is computed at each read, in the
     /// environment of that read, as the IR runtimes compute it.
@@ -619,6 +621,13 @@ impl EmitContext {
             .filter(|declaration| nearest_base(declaration).is_some())
             .map(|declaration| ReferenceKey::new(&declaration.reference))
             .collect::<FxHashSet<_>>();
+        let extended = program
+            .modules
+            .iter()
+            .flat_map(|module| &module.declarations)
+            .filter_map(nearest_base)
+            .map(ReferenceKey::new)
+            .collect();
 
         let mut import_aliases = FxHashMap::default();
         if mode == EmitMode::Files {
@@ -648,6 +657,7 @@ impl EmitContext {
             schema_declarations,
             import_aliases,
             extending,
+            extended,
             environment_reading_values: crate::formulas::environment_reading_values(
                 &program.modules,
             )
@@ -1614,7 +1624,10 @@ fn emit_declaration(
                         runtime_name: &declaration.reference.name,
                         type_params,
                         is_update: is_update_record_name(&declaration.reference.name),
-                        is_abstract: *is_abstract,
+                        is_open: *is_abstract
+                            || context
+                                .extended
+                                .contains(&ReferenceKey::new(&declaration.reference)),
                         base: nearest_base(declaration)
                             .map(|base| context.reference_name(module.id, base)),
                     },
@@ -1746,8 +1759,8 @@ struct RecordTypeHeader<'a> {
     type_params: &'a [String],
     /// Whether this is a `<Target>.Update` companion, whose clearable fields admit `null`.
     is_update: bool,
-    /// Whether the record is abstract, and so has no values stamped with its own name.
-    is_abstract: bool,
+    /// Whether a value of it can be stamped with another name: that of a record that extends it.
+    is_open: bool,
     /// The TypeScript name of the abstract base the record or case extends directly.
     base: Option<String>,
 }
@@ -1765,7 +1778,7 @@ fn emit_record_type(
         runtime_name,
         type_params,
         is_update,
-        is_abstract,
+        is_open,
         base,
     } = header;
     // A generic record is a real generic here, with no default: NX never leaves a record's type
@@ -1778,7 +1791,7 @@ fn emit_record_type(
     // A record in an inheritance hierarchy is an interface, so a record extending an abstract
     // base is assignable wherever the base is expected. The base's `$type` is any string, the
     // way a virtual member is; each record extending it narrows it to its own name.
-    let is_interface = is_abstract || base.is_some();
+    let is_interface = is_open || base.is_some();
     if is_interface {
         let extends = base
             .map(|base| format!(" extends {base}"))
@@ -1798,7 +1811,7 @@ fn emit_record_type(
             generics
         ));
     }
-    let type_tag = if is_abstract {
+    let type_tag = if is_open {
         "string".to_string()
     } else {
         js_string(runtime_name)
@@ -1909,7 +1922,7 @@ fn emit_union_type(
                 // A union case takes no type parameters.
                 type_params: &[],
                 is_update: false,
-                is_abstract: false,
+                is_open: false,
                 base: base.clone(),
             },
             &case.fields,
@@ -3274,6 +3287,24 @@ fn emit_named_type_schema(
     schema
 }
 
+/// Reads a member as it is, `undefined` where a record carries no key for it.
+fn emit_member_access(
+    current_module_id: RuntimeModuleId,
+    base: &CodegenExpression,
+    member: &str,
+    context: &EmitContext,
+) -> String {
+    // A member read of a markup formula reads the element its run gives; only the receiver runs,
+    // and the formulas the element holds stay as they are.
+    let receiver = emit_expression(current_module_id, base, context);
+    let receiver = if context.may_be_content(base.ty.as_ref()) {
+        format!("nxRunIfContent({receiver})")
+    } else {
+        receiver
+    };
+    format!("{receiver}[{}]", js_string(member))
+}
+
 /// Whether a named union's case declares no fields in a union that declares no base.
 fn union_case_is_constant(
     current_module_id: RuntimeModuleId,
@@ -4141,15 +4172,7 @@ fn emit_expression(
                 }
             })
             .unwrap_or_else(|| {
-                // A member read of a markup formula reads the element its run gives; only the
-                // receiver runs, and the formulas the element holds stay as they are.
-                let receiver = emit_expression(current_module_id, base, context);
-                let receiver = if context.may_be_content(base.ty.as_ref()) {
-                    format!("nxRunIfContent({receiver})")
-                } else {
-                    receiver
-                };
-                let access = format!("{receiver}[{}]", js_string(member));
+                let access = emit_member_access(current_module_id, base, member, context);
                 // A record carries no key for an empty optional field, so a read of a field
                 // that admits zero is the empty value where the key is absent.
                 if expression.ty.as_ref().is_some_and(Type::admits_zero) {
@@ -4167,10 +4190,19 @@ fn emit_expression(
             };
             format!("nxStep({receiver}, {})", js_string(member))
         }
-        CodegenExpressionKind::Exists { operand } => format!(
-            "nxExists({})",
-            emit_expression(current_module_id, operand, context)
-        ),
+        CodegenExpressionKind::Exists { operand } => {
+            // `nxExists` takes an absent key as empty, so a member needs no fallback for one, and
+            // without it TypeScript narrows the later reads of the same path.
+            let value = match &operand.kind {
+                CodegenExpressionKind::Member {
+                    base,
+                    member,
+                    reference: None,
+                } => emit_member_access(current_module_id, base, member, context),
+                _ => emit_expression(current_module_id, operand, context),
+            };
+            format!("nxExists({value})")
+        }
         // The fallback is a thunk, so it runs only when the left operand is empty. It is the
         // value itself, as in the interpreter; a `+` or `*` site it reaches lifts it there.
         CodegenExpressionKind::Coalesce { lhs, rhs } => format!(

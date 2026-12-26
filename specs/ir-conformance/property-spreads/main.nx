@@ -10,6 +10,10 @@ type Shape =
 
 environment look: Look = <Look padding=3 note="env" />
 
+environment patch: Pad.Update = <Pad.Update />
+
+let quiet = <Text.Props.Update size=12 opacity=0.6 />
+
 let picked(by: int): Look = { <Look padding={12 / by} note="picked" /> }
 
 let maybe(yes: boolean): Look? = { if yes { picked(4) } }
@@ -98,6 +102,35 @@ let environmentLooks(): object = {
   </list>
 }
 
+// An update record from the environment clears what one from a parameter does.
+let patched(patch: Pad.Update): object = {
+  <panel env.patch={patch} by={changed(patch)} held={changed(env.patch)}>
+    <Box note="own" ...patch />
+    <Box note="own" ...env.patch />
+  </panel>
+}
+
+type Held = { look?: Look  changes?: Pad.Update }
+
+// Optional records that are fields of another.
+let held(by: Held): object = {
+  <panel><Box note="own" ...by.look /><Badge label="own" note="own" ...by.changes /></panel>
+}
+
+let heldOf(): object = {
+  <list>
+    {held(<Held />)}
+    {held(<Held look=<Look padding=3 /> changes=<Pad.Update note={} /> />)}
+  </list>
+}
+
+let labeled(value: Named.Props): string = { value.label + " " + value.tone }
+
+/// Uses `props` as a value in a component with a base.
+component <Named extends UIElement label: string tone: string = "plain" /> = {
+  <Text text={labeled(props)} ...quiet ...props />
+}
+
 // A field that breaks the constraint of what it sets.
 let leveled(level: int): object = { <Box ...{<Level level={level} />} /> }
 
@@ -110,5 +143,8 @@ let root(): object = {
     <Mark size=3 />
     <Whole size=4 note="all" />
     {environmentLooks()}
+    {patched(<Pad.Update padding=2 note={} />)}
+    {heldOf()}
+    <Named label="named" grow=2 />
   </list>
 }

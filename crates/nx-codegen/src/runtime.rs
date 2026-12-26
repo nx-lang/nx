@@ -600,7 +600,12 @@ function nxNormalizeRecordInput(
       nxIsEmpty(output[field.name]) &&
       (field.optional === true || !isSequenceSchema(field.schema))
     ) {
-      delete output[field.name];
+      // In an update record the key says that the field is cleared, so it stays.
+      if (schema.record?.endsWith(".Update")) {
+        output[field.name] = null;
+      } else {
+        delete output[field.name];
+      }
     }
   }
   return output;
@@ -1229,7 +1234,12 @@ function nxNormalizeRecordInput(input, schema, path) {
       nxIsEmpty(output[field.name]) &&
       (field.optional === true || !isSequenceSchema(field.schema))
     ) {
-      delete output[field.name];
+      // In an update record the key says that the field is cleared, so it stays.
+      if (schema.record?.endsWith(".Update")) {
+        output[field.name] = null;
+      } else {
+        delete output[field.name];
+      }
     }
   }
   return output;

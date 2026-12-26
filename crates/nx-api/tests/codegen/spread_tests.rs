@@ -262,3 +262,22 @@ fn an_operand_sees_its_elements_environment() {
         "{ <Out name=\"n5\" padding=5 /> <Out name=\"e\" /> <Out name=\"o\" /> }",
     );
 }
+
+#[test]
+fn an_untyped_value_of_another_module_is_reported() {
+    let library = "export external component <Box padding: int = 0 note?: string />\n\
+                   export let look = <Box.Props.Update note=\"card\" />\n\
+                   export let typed: Box.Props.Update = <Box.Props.Update note=\"card\" />";
+    let root = |spread: &str| {
+        let main = format!("import \"./lib/ui.nx\"\nlet root(): object = {{ <Box {spread} /> }}");
+        same_program::errors(library, &main)
+    };
+    assert_eq!(
+        root("...look"),
+        [
+            "Nothing says which properties `...look` sets: the type of its value is not known here; \
+          add a type annotation where it is declared"
+        ]
+    );
+    assert!(root("...typed").is_empty());
+}

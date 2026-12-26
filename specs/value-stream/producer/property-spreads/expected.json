@@ -3495,6 +3495,221 @@
                   }
                 },
                 "ns": 0
+              },
+              {
+                "element": "panel",
+                "fields": {
+                  "by": {
+                    "list": [
+                      {
+                        "string": "padding"
+                      },
+                      {
+                        "string": "note"
+                      }
+                    ]
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "0000000000000000"
+                          },
+                          "level": {
+                            "int": "1"
+                          },
+                          "opacity": {
+                            "float": "3ff0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "4000000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      },
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "0000000000000000"
+                          },
+                          "level": {
+                            "int": "1"
+                          },
+                          "opacity": {
+                            "float": "3ff0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "4000000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "held": {
+                    "list": [
+                      {
+                        "string": "padding"
+                      },
+                      {
+                        "string": "note"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "list",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "panel",
+                        "fields": {
+                          "content": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "0000000000000000"
+                                  },
+                                  "level": {
+                                    "int": "1"
+                                  },
+                                  "note": {
+                                    "string": "own"
+                                  },
+                                  "opacity": {
+                                    "float": "3ff0000000000000"
+                                  },
+                                  "padding": {
+                                    "fields": {
+                                      "value": {
+                                        "float": "0000000000000000"
+                                      }
+                                    },
+                                    "record": "Length.px"
+                                  }
+                                },
+                                "record": "Box"
+                              },
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "0000000000000000"
+                                  },
+                                  "label": {
+                                    "string": "own"
+                                  },
+                                  "note": {
+                                    "string": "own"
+                                  },
+                                  "opacity": {
+                                    "float": "3ff0000000000000"
+                                  },
+                                  "padding": {
+                                    "fields": {
+                                      "value": {
+                                        "float": "3ff0000000000000"
+                                      }
+                                    },
+                                    "record": "Length.px"
+                                  }
+                                },
+                                "record": "Badge"
+                              }
+                            ]
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "panel",
+                        "fields": {
+                          "content": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "0000000000000000"
+                                  },
+                                  "level": {
+                                    "int": "1"
+                                  },
+                                  "opacity": {
+                                    "float": "3ff0000000000000"
+                                  },
+                                  "padding": {
+                                    "fields": {
+                                      "value": {
+                                        "float": "4008000000000000"
+                                      }
+                                    },
+                                    "record": "Length.px"
+                                  }
+                                },
+                                "record": "Box"
+                              },
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "0000000000000000"
+                                  },
+                                  "label": {
+                                    "string": "own"
+                                  },
+                                  "opacity": {
+                                    "float": "3ff0000000000000"
+                                  },
+                                  "padding": {
+                                    "fields": {
+                                      "value": {
+                                        "float": "3ff0000000000000"
+                                      }
+                                    },
+                                    "record": "Length.px"
+                                  }
+                                },
+                                "record": "Badge"
+                              }
+                            ]
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "4000000000000000"
+                  },
+                  "label": {
+                    "string": "named"
+                  },
+                  "opacity": {
+                    "float": "3ff0000000000000"
+                  },
+                  "tone": {
+                    "string": "plain"
+                  }
+                },
+                "record": "Named"
               }
             ]
           }
