@@ -98,8 +98,7 @@ already does when `n` is above it or has a type. Write `{n / 2.0}` for the old r
 - The type checker (`crates/nx-types`), how a workspace and a library are analyzed (`crates/nx-program`),
   and the interface of a library's items (`crates/nx-hir`).
 - The language service: suggestions lose the special cases that
-  [PR 123](https://github.com/nx-lang/nx/pull/123) adds. **This change builds on PR 123**, and is
-  implemented after it has merged.
+  [PR 123](https://github.com/nx-lang/nx/pull/123) added.
 - The website's types page and design tokens tutorial, which tell authors to annotate exports.
 - The grammar, the IR format, both runtimes and the APIs don't change. The IR of a program can: an
   expression whose type was lost now gets the conversions its type calls for.

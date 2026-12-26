@@ -1,6 +1,6 @@
 ## 1. Before starting
 
-- [ ] 1.1 Merge `main` with PR 123 in it, and check the `value-suggestions` delta against its final text.
+- [x] 1.1 Merge `main` with PR 123 in it, and check the `value-suggestions` delta against its final text.
 
 ## 2. Order and circles
 
@@ -37,7 +37,7 @@
 ## 7. Documentation
 
 - [ ] 7.1 Types page: replace the three notes that ask for annotations on exports with a short section on inference and circles. Functions page: result types and recursion. Design tokens tutorial: remove the sentence on declaring a color's type.
-- [ ] 7.2 `specs/future.md`: remove "Types of declarations further down" and the note on inherited property types that PR 123 adds; add recursive result types from the other branches, and an error for a circle of annotated values.
+- [ ] 7.2 `specs/future.md`: remove "Types of declarations further down" and the note on inherited property types that PR 123 added; add recursive result types from the other branches, and an error for a circle of annotated values.
 
 ## 8. Review
 
