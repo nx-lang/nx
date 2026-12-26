@@ -2,13 +2,15 @@
 //!
 //! <para>An NX value may read one declared below it or in another file. Generated JavaScript
 //! computes a value where its `const` stands, and a `const` can't be read before that. So a module
-//! emits each value after what the value reads. Files that import each other have no order that
-//! works for both, since which one loads first depends on the importer; there a value that reads
-//! the other file is computed at each read instead, as a value that reads the environment is.</para>
+//! emits each value after what the value reads. Two kinds of values have no such order, and are
+//! computed at each read instead, as a value that reads the environment is: those that read a file
+//! that imports theirs, since which of the two loads first depends on the importer, and those that
+//! name a function which reads them back.</para>
 
 use crate::formulas::{key, Key, Reads};
 use crate::model::{CodegenDeclaration, CodegenDeclarationKind, CodegenModule};
 use nx_program::RuntimeModuleId;
+use nx_types::connected_groups;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 /// The module's declarations in source order, but with what a top-level value reads, directly or
@@ -80,9 +82,48 @@ fn is_constant(declaration: &CodegenDeclaration) -> bool {
     )
 }
 
-/// The top-level values that read, directly or through what they name in their own file, another
-/// file that imports theirs back.
-pub(crate) fn values_across_import_cycles(
+/// The top-level values that can't be computed when their module loads.
+pub(crate) fn values_without_load_order(
+    modules: &[CodegenModule],
+    reads: &FxHashMap<Key, Reads>,
+) -> FxHashSet<Key> {
+    let mut found = readers_across_import_cycles(modules, reads);
+    found.extend(declarations_that_reach_themselves(reads));
+    modules
+        .iter()
+        .flat_map(|module| &module.declarations)
+        .filter(|declaration| is_value(declaration))
+        .map(|declaration| key(&declaration.reference))
+        .filter(|key| found.contains(key))
+        .collect()
+}
+
+/// The declarations on a circle of reads. Nothing computes itself, but `let menu = <Menu
+/// pick={select} />` names a function that may read `menu` when it is called.
+fn declarations_that_reach_themselves(reads: &FxHashMap<Key, Reads>) -> Vec<Key> {
+    let keys: Vec<Key> = reads.keys().copied().collect();
+    let indices: FxHashMap<Key, usize> =
+        (0..).zip(&keys).map(|(index, key)| (*key, index)).collect();
+    let graph: Vec<Vec<usize>> = keys
+        .iter()
+        .map(|key| {
+            let named = reads[key].named.iter();
+            named
+                .filter_map(|read| indices.get(read).copied())
+                .collect()
+        })
+        .collect();
+    connected_groups(&graph)
+        .into_iter()
+        .filter(|group| group.len() > 1 || graph[group[0]].contains(&group[0]))
+        .flatten()
+        .map(|index| keys[index])
+        .collect()
+}
+
+/// The declarations that read, directly or through what they name in their own file, another file
+/// that imports theirs back.
+fn readers_across_import_cycles(
     modules: &[CodegenModule],
     reads: &FxHashMap<Key, Reads>,
 ) -> FxHashSet<Key> {
@@ -110,13 +151,7 @@ pub(crate) fn values_across_import_cycles(
         .map(|(key, _)| *key)
         .collect();
     crate::formulas::add_readers(&mut found, reads, |reader, read| reader.0 == read.0);
-    modules
-        .iter()
-        .flat_map(|module| &module.declarations)
-        .filter(|declaration| is_value(declaration))
-        .map(|declaration| key(&declaration.reference))
-        .filter(|key| found.contains(key))
-        .collect()
+    found
 }
 
 fn reachable_modules(

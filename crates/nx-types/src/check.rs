@@ -335,19 +335,24 @@ fn check_modules(
             uses: &module.uses,
         })
         .collect();
-    let mut contexts: Vec<InferenceContext<'_>> = modules
-        .iter()
-        .map(|module| InferenceContext::with_file_name(&module.module, module.file_name.as_str()))
-        .collect();
-    let mut cycles = Vec::new();
-
     let order = Order::new(&ordered);
     let origin = |untyped: &Untyped| {
         let module = ordered[untyped.module].module.module_identity();
         DeclaringOrigin::new(module, untyped.definition)
     };
-    for component in order.components() {
-        for group in &component.groups {
+    // The values that tags turned out to call after the tag was taken for an element. Nearly
+    // always there are none, and otherwise everything is inferred again with that known.
+    let mut functions = FxHashSet::default();
+    let (groups, mut contexts) = loop {
+        let mut contexts: Vec<InferenceContext<'_>> = modules
+            .iter()
+            .map(|module| {
+                InferenceContext::with_file_name(&module.module, module.file_name.as_str())
+            })
+            .collect();
+        inferred.clear_analyzed();
+        let groups = order.groups(&functions);
+        for group in &groups {
             for untyped in &group.members {
                 let ctx = &mut contexts[untyped.module];
                 // Reads of the group itself are unknown, since `inferred` has no type for them yet.
@@ -361,28 +366,20 @@ fn check_modules(
                 }
             }
         }
-        let found = component.groups.iter().map(|group| &group.cycle);
-        let found: Vec<_> = found.filter(|cycle| !cycle.is_empty()).cloned().collect();
-        if !found.is_empty() {
-            cycles.extend(found);
-            continue;
-        }
-        let cycle = order.tag_cycle(&component, |value| {
+        let missed = order.missed_functions(&groups, |value| {
             let ty = inferred.get(&origin(value));
             ty.is_some_and(|ty| ty.is_function_like() || ty.item().is_any_function())
         });
-        if !cycle.is_empty() {
-            // The tags on it were taken for elements, so none of these types can be trusted.
-            for untyped in component.groups.iter().flat_map(|group| &group.members) {
-                inferred.remove(&origin(untyped));
-            }
-            cycles.push(cycle);
+        if missed.is_empty() {
+            break (groups, contexts);
         }
-    }
+        functions.extend(missed);
+    };
 
-    for cycle in cycles {
+    let cycles = groups.iter().map(|group| &group.cycle);
+    for cycle in cycles.filter(|cycle| !cycle.is_empty()) {
         let module = cycle[0].module;
-        let diagnostic = cycle_diagnostic(&ordered, modules[module].file_name.as_str(), &cycle);
+        let diagnostic = cycle_diagnostic(&ordered, modules[module].file_name.as_str(), cycle);
         contexts[module].report(diagnostic);
     }
     for ctx in &mut contexts {

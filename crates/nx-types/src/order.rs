@@ -5,6 +5,7 @@
 //! it reads, and the graph gives the order: what a declaration reads comes before it. A group of
 //! declarations that all reach each other has no such order, and is reported.</para>
 
+use crate::graph::connected_groups;
 use nx_diagnostics::{Diagnostic, Label};
 use nx_hir::{
     Item, LocalDefinitionId, PreparedBinding, PreparedBindingTarget, PreparedModule,
@@ -20,7 +21,7 @@ pub(crate) struct OrderedModule<'a> {
 }
 
 /// A value without a type, or a function without a result type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Untyped {
     /// The index of its module in the analysis.
     pub module: usize,
@@ -37,20 +38,12 @@ pub(crate) struct Group {
     pub cycle: Vec<Untyped>,
 }
 
-/// Declarations that all reach each other, counting every tag that names a value as a read of it.
+/// The declarations without a type of an analysis, and what they read.
 ///
-/// <para>Whether such a tag reads the value is only known with its type: `<footer/>` calls a value
-/// `footer` that is a function, and is the element where it isn't. A circle that only such tags
-/// close is therefore inferred as if there were none, and [`Order::tag_cycle`] tells afterwards
-/// whether there is one.</para>
-#[derive(Debug)]
-pub(crate) struct Component {
-    /// The declarations in the order to infer them.
-    pub groups: Vec<Group>,
-    nodes: Vec<usize>,
-}
-
-/// The declarations without a type of an analysis, in the order to infer them.
+/// <para>Whether a tag that names a value reads it is only known with the value's type:
+/// `<footer/>` calls a value `footer` that is a function, and is the element where it isn't. Such
+/// a value comes before the tag where it can. Where the tag closes a circle, it is taken for the
+/// element, and [`Order::missed_functions`] tells afterwards where that was wrong.</para>
 pub(crate) struct Order<'a> {
     graph: Graph<'a>,
 }
@@ -62,45 +55,49 @@ impl<'a> Order<'a> {
         }
     }
 
-    pub fn components(&self) -> Vec<Component> {
+    /// The groups in the order to infer them, where the values in `functions` are known to be
+    /// functions, so that a tag naming one reads it.
+    pub fn groups(&self, functions: &FxHashSet<Untyped>) -> Vec<Group> {
         let graph = &self.graph;
+        let sure = |read: &Read| !read.if_function || functions.contains(&graph.nodes[read.node]);
         let all: Vec<usize> = (0..graph.nodes.len()).collect();
         graph
-            .components(&all, |_| true)
+            .connected(&all, |_| true)
             .into_iter()
-            .map(|nodes| {
-                let sure = |read: &Read| !read.if_function;
-                let groups = graph
-                    .components(&nodes, |read| {
-                        sure(read) && nodes.binary_search(&read.node).is_ok()
-                    })
-                    .into_iter()
-                    .map(|members| Group {
-                        cycle: graph.untyped(&graph.cycle_through(members[0], &members, sure)),
-                        members: graph.untyped(&members),
-                    })
-                    .collect();
-                Component { groups, nodes }
+            .flat_map(|nodes| match nodes[..] {
+                [_] => vec![nodes],
+                _ => graph.connected(&nodes, sure),
+            })
+            .map(|members| Group {
+                cycle: graph.untyped(&graph.cycle_through(members[0], &members, sure)),
+                members: graph.untyped(&members),
             })
             .collect()
     }
 
-    /// A shortest cycle through the first declaration of `component` that is on one, now that
-    /// `is_function` tells which values the tags that name them call. Empty when there is none.
-    pub fn tag_cycle(
+    /// The values that turned out to be functions, as `is_function` tells, only after a tag that
+    /// calls them was inferred in the order of `groups`.
+    pub fn missed_functions(
         &self,
-        component: &Component,
+        groups: &[Group],
         is_function: impl Fn(&Untyped) -> bool,
     ) -> Vec<Untyped> {
-        let graph = &self.graph;
-        let follow = |read: &Read| !read.if_function || is_function(&graph.nodes[read.node]);
-        component
-            .nodes
-            .iter()
-            .map(|node| graph.cycle_through(*node, &component.nodes, follow))
-            .find(|cycle| !cycle.is_empty())
-            .map(|cycle| graph.untyped(&cycle))
-            .unwrap_or_default()
+        let members = groups.iter().flat_map(|group| &group.members);
+        let positions: FxHashMap<&Untyped, usize> = members
+            .enumerate()
+            .map(|(position, untyped)| (untyped, position))
+            .collect();
+        let nodes = &self.graph.nodes;
+        let mut missed = Vec::new();
+        for (reader, reads) in nodes.iter().zip(&self.graph.reads) {
+            for read in reads.iter().filter(|read| read.if_function) {
+                let value = &nodes[read.node];
+                if positions[value] >= positions[reader] && is_function(value) {
+                    missed.push(*value);
+                }
+            }
+        }
+        missed
     }
 }
 
@@ -291,66 +288,23 @@ impl<'a> Graph<'a> {
         self.indices.get(&(module, definition)).copied()
     }
 
-    /// The groups of `nodes` that all reach each other by the reads that `follow` accepts, each
-    /// after the groups it reads.
-    ///
-    /// <para>Tarjan's algorithm, with its own stack: a long chain of declarations must not
-    /// overflow the thread's.</para>
-    fn components(&self, nodes: &[usize], follow: impl Fn(&Read) -> bool) -> Vec<Vec<usize>> {
-        const UNSEEN: usize = usize::MAX;
-        let mut index = vec![UNSEEN; self.nodes.len()];
-        let mut low = vec![0; self.nodes.len()];
-        let mut on_stack = vec![false; self.nodes.len()];
-        let mut stack = Vec::new();
-        let mut next = 0;
-        let mut components = Vec::new();
-        for root in nodes.iter().copied() {
-            if index[root] != UNSEEN {
-                continue;
-            }
-            // Each entry is a node and how many of its reads have been followed.
-            let mut walk = vec![(root, 0)];
-            while let Some((node, followed)) = walk.last_mut() {
-                let node = *node;
-                if *followed == 0 {
-                    index[node] = next;
-                    low[node] = next;
-                    next += 1;
-                    stack.push(node);
-                    on_stack[node] = true;
-                }
-                if let Some(read) = self.reads[node].get(*followed) {
-                    *followed += 1;
-                    if !follow(read) {
-                        continue;
-                    }
-                    let read = read.node;
-                    if index[read] == UNSEEN {
-                        walk.push((read, 0));
-                    } else if on_stack[read] {
-                        low[node] = low[node].min(index[read]);
-                    }
-                    continue;
-                }
-                walk.pop();
-                if let Some((reader, _)) = walk.last() {
-                    low[*reader] = low[*reader].min(low[node]);
-                }
-                if low[node] == index[node] {
-                    let start = stack
-                        .iter()
-                        .rposition(|on_stack| *on_stack == node)
-                        .expect("a node stays on the stack until its group is found");
-                    let mut members = stack.split_off(start);
-                    for member in &members {
-                        on_stack[*member] = false;
-                    }
-                    members.sort_unstable();
-                    components.push(members);
-                }
-            }
+    /// The groups of `nodes`, which ascend, that all reach each other by the reads among them that
+    /// `follow` accepts, each after the groups it reads.
+    fn connected(&self, nodes: &[usize], follow: impl Fn(&Read) -> bool) -> Vec<Vec<usize>> {
+        let reads: Vec<Vec<usize>> = nodes
+            .iter()
+            .map(|node| {
+                let reads = self.reads[*node].iter().filter(|read| follow(read));
+                reads
+                    .filter_map(|read| nodes.binary_search(&read.node).ok())
+                    .collect()
+            })
+            .collect();
+        let mut groups = connected_groups(&reads);
+        for member in groups.iter_mut().flatten() {
+            *member = nodes[*member];
         }
-        components
+        groups
     }
 
     /// A shortest cycle from `start` through its group back to it, by the reads that `follow`
@@ -483,9 +437,8 @@ pub(crate) mod tests {
                 .to_string()
         };
         Order::new(&ordered)
-            .components()
+            .groups(&FxHashSet::default())
             .iter()
-            .flat_map(|component| &component.groups)
             .map(|group| {
                 if group.cycle.is_empty() {
                     assert_eq!(group.members.len(), 1);
@@ -588,6 +541,19 @@ pub(crate) mod tests {
              let wrap(content: object): object = {content}\n",
         ] {
             assert_eq!(analyze(source), Vec::<String>::new(), "{source}");
+        }
+        // A tag that does call a value comes after it, whatever other tag closes the circle.
+        let circle = "let f = {helper}\nlet helper() = {size(<footer/>)}\n\
+                      let size(e: object): int = {42}\nlet footer = {a}\nlet s: string = {a}\n";
+        for source in [
+            format!("let a = <f/>\n{circle}"),
+            format!("{circle}let a = <f/>\n"),
+        ] {
+            assert_eq!(
+                analyze(&source),
+                ["Initializer for value 's' expects string, found int"],
+                "{source}"
+            );
         }
         assert_eq!(
             analyze("let s: string = {div}\nlet div = {mk}\nlet mk(x: int) = <div x={x}/>\n"),

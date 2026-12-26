@@ -26,8 +26,9 @@ impl<'a> InferredTypes<'a> {
         self.analyzed.insert(origin, ty);
     }
 
-    pub(crate) fn remove(&mut self, origin: &DeclaringOrigin) {
-        self.analyzed.remove(origin);
+    /// Forgets what was inferred for the modules of the analysis, to infer them again.
+    pub(crate) fn clear_analyzed(&mut self) {
+        self.analyzed.clear();
     }
 
     /// What was inferred for a module of the analysis.

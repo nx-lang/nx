@@ -1,7 +1,7 @@
 use crate::builder::build_codegen_program;
 use crate::formulas::{declaration_reads, environment_reading_values, Key, Reads};
 use crate::ir::{module_identity, visit_declaration_expressions, visit_expression};
-use crate::load_order::{load_order, values_across_import_cycles};
+use crate::load_order::{load_order, values_without_load_order};
 use crate::model::{
     CodegenComponent, CodegenComponentDescriptor, CodegenComponentField,
     CodegenComponentTargetKind, CodegenDeclaration, CodegenDeclarationKind, CodegenElement,
@@ -532,8 +532,8 @@ struct EmitContext {
     reads: FxHashMap<Key, Reads>,
     /// The top-level values computed at each read: those that read the environment, which are
     /// computed in the environment of the read as the IR runtimes do, and those that can't be
-    /// computed when their module loads, since they read a file that imports theirs back. Each is
-    /// emitted as a function of no arguments and every reference to it as a call.
+    /// computed when their module loads. Each is emitted as a function of no arguments and every
+    /// reference to it as a call.
     values_computed_at_read: FxHashSet<ReferenceKey>,
     /// What the program declares, for telling markup types from data, when the program holds a
     /// markup formula; `None` otherwise, so a program without one is emitted as it was before.
@@ -660,7 +660,7 @@ impl EmitContext {
         let reads = declaration_reads(&program.modules);
         let values_computed_at_read = environment_reading_values(&program.modules, &reads)
             .into_iter()
-            .chain(values_across_import_cycles(&program.modules, &reads))
+            .chain(values_without_load_order(&program.modules, &reads))
             .map(|(module_id, definition_index)| ReferenceKey {
                 module_id,
                 definition_index,

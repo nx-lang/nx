@@ -46,8 +46,9 @@ environment value, whose types are written, nor a bare name such as `fill=none`,
 
 Whether a tag reads a value can depend on the value's type: `<footer/>` calls a value `footer` that is a function,
 and is the plain element where it isn't. A tag that names a value therefore counts as a read for the order, but
-not for a cycle. A circle that only such tags close is inferred as if they were elements; if one of the values
-turns out to be a function, the cycle is reported then.
+not for a cycle. A circle that only such tags close is inferred as if they were elements. If one of the values
+turns out to be a function that a tag before it calls, which is rare, everything is inferred again with that
+known, and a real cycle is reported.
 
 Alternatives:
 
@@ -127,7 +128,8 @@ Values need an order there as well. A generated `const` can't be read before its
 <Card width={size} />` above `let size = 12` fails when the module loads, as it already does with the types
 written out. A module will emit what a value reads before the value. Files that import each other have no order
 that suits both; there, a value that reads the other file becomes a function that is called at each read, as
-values that read the environment are today.
+values that read the environment are today. So does a value that names a function which reads it back, as `let
+menu = <Menu pick={select} />` can: from the names alone, no order is safe.
 
 ### 7. The IR stays without the type
 

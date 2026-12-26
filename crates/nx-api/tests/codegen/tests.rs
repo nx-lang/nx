@@ -4320,3 +4320,27 @@ fn generated_files_that_import_each_other_load_in_either_order() {
     );
     assert_generated_typescript_artifact_type_checks(&artifact);
 }
+
+/// A value may hold a function that reads it back when it is called.
+#[test]
+fn a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_is_read() {
+    let holds_a_function = "type Menu = { count: int  pick: <function i:int />: int }\n\
+                            let menu = <Menu count=2 pick={select} />\n\
+                            let select(i: int): int = { total + i }\n\
+                            let total: int = { menu.count + 1 }\n\
+                            let after = { total }\n\
+                            let root(): int = { after }\n";
+    let never_calls = "let a: int = { if true { 1 } else { f() } }\n\
+                       let f(): int = { b }\n\
+                       let b: int = { a + 2 }\n\
+                       let root(): int = { b }\n";
+    for source in [holds_a_function, never_calls] {
+        let artifact = artifact_from_source(source);
+        assert_eq!(execute_generated_javascript_root(source), "3");
+        assert_eq!(
+            execute_generated_js_program_module_script(&artifact, "console.log(m.root());"),
+            "3"
+        );
+        assert_generated_typescript_artifact_type_checks(&artifact);
+    }
+}

@@ -21,7 +21,7 @@
 - [x] 4.2 Read a library function's written result type in the library when it is called as an element.
 - [x] 4.3 Read an inherited property's type in the file that declares it, for components and records.
 - [x] 4.4 Emit an inferred type in generated TypeScript by its origin, importing it where needed; type-check the output for a type that isn't imported and for one whose name is taken.
-- [x] 4.5 Emit a generated module's values after what they read, and compute values at each read where files that import each other read them. Run the output for both.
+- [x] 4.5 Emit a generated module's values after what they read, and compute a value at each read where no such order exists: in files that import each other, and where the value names a function that reads it back. Run the output for each.
 
 ## 5. Tests
 

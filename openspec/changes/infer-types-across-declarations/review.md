@@ -208,7 +208,7 @@ and the value of `root()`), with generated TypeScript type-checked by `tsc --str
 Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api --test codegen_parity inferred_types`
 (21 pass) were run; the whole suite was not.
 
-### 🟡 Fixed - RF9 Generated JavaScript and TypeScript fail when a value reads a value declared below it, which the change now documents as working
+### ✅ Verified - RF9 Generated JavaScript and TypeScript fail when a value reads a value declared below it, which the change now documents as working
 - **Severity:** Medium
 - **Confidence:** High
 - **Kind:** A gap in the new behavior. The emitter did this before for annotated values; the change makes reading
@@ -238,8 +238,16 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   its declaration and across two files that import each other. If this is left for later, say so in
   `specs/future.md` and on the types page, and don't show a forward read of a value in the example.
 - **Fix applied:** A generated module emits what a value reads before the value (`crates/nx-codegen/src/load_order.rs`), and in files that import each other a value that reads the other file is generated as the existing value thunk. Two requirements, design decision 6 and task 4.5 say it; `a_generated_value_can_read_what_is_declared_below_it` and `generated_files_that_import_each_other_load_in_either_order` run the JavaScript, as files and as one module, and type-check the TypeScript.
+- **Verification:** The reported programs work. The types-page example gives `Size 12` from generated JavaScript as
+  files and as one program module, and its TypeScript passes `tsc --strict`; the two-file program gives 3 whichever
+  file loads first. About 30 more programs were run the same way against the IR runtime: reads through functions,
+  record, component, external-component and environment defaults, constant unions and `provide` targets declared
+  below the reader, the entry module's `provide env with`, an alias import, `@nx/design` and `@nx/color`, a
+  three-file import cycle, a cycle entered from a file outside it, defaults that read a thunk, chains of 3,000
+  values and of 1,500 functions. All agree, and no library module gained a thunk. The move itself breaks one kind of
+  program that loaded before; that is RF13.
 
-### 🟡 Fixed - RF10 A value named like the raw element another value wraps is reported as a cycle
+### ✅ Verified - RF10 A value named like the raw element another value wraps is reported as a cycle
 - **Severity:** Medium
 - **Confidence:** High
 - **Kind:** Regression: the programs ran before.
@@ -262,8 +270,13 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   the other reads and report the cycle only if the tag's value turns out to be a function. Add the two programs
   above to the `order.rs` tests.
 - **Fix applied:** The complete fix, which replaces the heuristic (`may_be_function` and what it called are gone): a tag that names a value counts for the order but not for a cycle; if a value on such a circle turns out to be a function, the cycle is reported after its component is inferred, and the component's types are withdrawn. Design decision 1; `a_tag_that_names_a_value_closes_a_cycle_when_it_is_called`.
+- **Verification:** The three reported programs print their element again, across files too, and `let footer = { make }`
+  with `let make() = <footer />` is reported as the cycle it is. A cycle across two files is reported once, at the
+  declaration that sorts first by file and position, whatever the files are called; a component with an undefined
+  name or a sure cycle beside the tag reports each once. `cargo test -p nx-types --lib order::` passes (10). What
+  the new order still gets wrong, a tag that does call a function value inside such a circle, is RF14.
 
-### 🟡 Fixed - RF11 A function value whose result has an error shows `<error>` in a message
+### ✅ Verified - RF11 A function value whose result has an error shows `<error>` in a message
 - **Severity:** Low
 - **Confidence:** High
 - **Kind:** A gap against "A diagnostic SHALL NOT show a placeholder in place of a type". Base showed `T0` here.
@@ -277,8 +290,11 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   where a function without a result is bound (`bind_inferred_name`), so that readers are silent, as they are for
   `<h x=1 />`. A helper such as `Type::contains_error` next to `mentions_never` would do.
 - **Fix applied:** A type with the error type anywhere in it is not published (`Type::contains_error`), so readers of `h` and `hs` are silent. A function read directly keeps its signature, so its arguments are still checked, and a message shows it without the result.
+- **Verification:** With the reported files, `{ h }` and `{ hs }` at a `string` are silent, `{ f }` and `{ inc }` give
+  "found <function />" and "found <function x:int />", `inc("x")` is still checked, and no message of the run
+  holds `<error>` or a `T0`.
 
-### 🟡 Fixed - RF12 Nothing tests a module analyzed alone beside a peer with untyped declarations
+### ✅ Verified - RF12 Nothing tests a module analyzed alone beside a peer with untyped declarations
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** RF8 settled what this path reports, and the code does it (see RF8's verification), but the only
@@ -289,6 +305,8 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
   bound by name, analyzed with `analyze_prepared_module`, asserting `implicit-case-without-type` for `width={size}`,
   `unit-literal-without-type` for `{d > 1s}`, and nothing for an annotated peer value.
 - **Fix applied:** `a_module_analyzed_alone_asks_for_the_types_its_peers_leave_out` in `crates/nx-types/src/check.rs`.
+- **Verification:** The test is there, runs `analyze_prepared_module` with a peer bound by name, asserts both codes, the
+  annotated peer value and the case where an error of the module's own hides them, and passes.
 
 ### Probed and found right
 - **Order and files.** A chain through values and functions declared in reverse; every expression kind as the
@@ -332,3 +350,87 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
 - Four findings: RF9 (Medium; generated JavaScript and TypeScript break on the forward reads the change
   documents), RF10 (Medium; a false cycle from the tag heuristic, a regression), RF11 and RF12 (Low).
 - RF8 is verified. Task 8.1 stays open until RF9 and RF10 are fixed or deferred on purpose.
+
+## New Findings Discovered During 2026-12-26 08:01 Verification
+
+### 🟡 Fixed - RF13 The new load order moves a value above one it only names, so generated modules that loaded before now throw
+- **Severity:** Medium
+- **Confidence:** High
+- **Kind:** Regression from the RF9 fix. Every type is written, so the base build accepts the program too.
+- **Evidence:**
+  ```nx
+  type Menu = { count: int  pick: <function i:int />: int }
+  let menu = <Menu count=2 pick={select} />
+  let select(i: int): int = { total + i }
+  let total: int = { menu.count + 1 }
+  let root() = { total }
+  ```
+  The IR runtime gives 3 on both builds. Generated JavaScript from the base build keeps source order and gives 3.
+  This build emits `export const total = (menu["count"] + 1);` above `export const menu = …`, and loading the module
+  throws `ReferenceError: Cannot access 'menu' before initialization`, as files and as one program module; `tsc`
+  gives TS2448. The same with a call that never runs: `let a: int = { if true { 1 } else { f() } }`,
+  `let f(): int = { b }`, `let b: int = { a + 1 }` (base JavaScript: 3; now `export const b = (a + 1);` comes first
+  and throws). `declaration_reads` lists every function a value names, also one it passes on without calling, and
+  `place_after_reads` (`crates/nx-codegen/src/load_order.rs:39`) walks through it: `menu` → `select` → `total` →
+  `menu`. The walk drops the last step because `menu` is already on it, and places `total` first. A value that holds
+  a handler or a template function and is read by what that function reads is ordinary NX.
+- **Recommendation:** When the walk meets a value that is still on it, the reads make a circle that no order can
+  satisfy from names alone. Generate the values on such a circle as value thunks, as is done for files that import
+  each other, or at least leave them in source order as before. Add both programs to
+  `a_generated_value_can_read_what_is_declared_below_it`, and say in the "Generated values are ready when they are
+  read" requirement what happens there.
+- **Fix applied:** Values on a circle of reads are generated as value thunks (`values_without_load_order` in `crates/nx-codegen/src/load_order.rs`). Both programs are in `a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_is_read`, run as files and as one module and type-checked; the requirement and design decision 6 say it.
+
+### 🟡 Fixed - RF14 A tag that calls a function value is typed, and run, as an element when its circle is closed by another tag
+- **Severity:** Low
+- **Confidence:** High
+- **Kind:** A gap in the RF10 fix. The base build decides by position too, so nothing that worked is broken, but the
+  change says position doesn't matter.
+- **Evidence:**
+  ```nx
+  let a = <f />
+  let f = { helper }
+  let helper() = { size(<footer />) }
+  let size(e: object): int = { 42 }
+  let footer = { a }
+  let root() = { a }
+  ```
+  `root()` gives `{ "$type": "f" }` on the IR runtime and in generated JavaScript, generated TypeScript says
+  `root(): f`, and `let s: string = { a }` says "found f". With `let a = <f />` moved to the line above `root`, the
+  result is 42 and the message says "found int". Nothing is reported in either order. The four declarations are one
+  `Component` because of the tags `<f />` and `<footer />`; inside it only the sure reads give the order, so `a` is
+  inferred before `f` and its tag is taken for an element. Afterwards `tag_cycle` follows `<f />`, since `f` is a
+  function now, finds no cycle, since `footer` isn't one, and `check_modules` (`crates/nx-types/src/check.rs:370`)
+  keeps the types as they are. It takes two such tags in one circle, so it is rare.
+- **Recommendation:** After a component with no cycle is inferred, if a tag in it names a value that turned out to
+  be a function and its reader was inferred first, infer the component again with those reads counted as sure
+  (they can't close a cycle, `tag_cycle` has just said so), until none is left; each round fixes at least one tag.
+  Add the program to `a_tag_that_names_a_value_closes_a_cycle_when_it_is_called` in both orders.
+- **Fix applied:** When a tag was inferred before a value that turned out to be a function, all types are inferred again from the start with that value known to be one, until none is found (`Order::missed_functions`, the loop in `check_modules`). A real cycle then comes out as any other, which replaces `tag_cycle` and the withdrawn types. The program is in the `order.rs` test in both orders.
+
+### 🟡 Fixed - RF15 Finding the order allocates three tables of every declaration's size for each component
+- **Severity:** Low
+- **Confidence:** Medium
+- **Kind:** Cost that grows with the square of the number of declarations without a type; from the RF10 fix.
+- **Evidence:** `Order::components` (`crates/nx-types/src/order.rs:67`) calls `Graph::components` once for each
+  component, and that function starts with `vec![UNSEEN; self.nodes.len()]` and two more tables of that length. With
+  one file of independent `let vN = { N + 1 }`, `validate_workspace` (release build, median of 3) takes 0.51 s on
+  the base build and 0.68 s on this one at 20,000 values, and 1.27 s against 1.77 s at 40,000: the extra time triples
+  when the count doubles. `tag_cycle` is also one search for each member of a component (a circle of 8,000 values
+  closed by one tag: 0.14 s on base, 0.95 s now), which only a contrived program reaches.
+- **Recommendation:** Give the inner call tables of the component's own size (index the members locally), or reuse
+  one set of tables across calls and reset only the entries of the component.
+- **Fix applied:** The groups within a component are found in a graph of the component alone, by a shared `connected_groups` (`crates/nx-types/src/graph.rs`), and `tag_cycle` is gone.
+
+## Verification 2026-12-26 08:01
+- RF9–RF12 verified at `d56be66` with the CLI and API builds of that commit against the build before the change:
+  about 55 programs under `/tmp/rv2`, generated JavaScript run in Node with each module loaded first and as one
+  program module, generated TypeScript under `tsc --strict`, results compared with the IR runtime. Tests run:
+  `cargo test -p nx-types --lib -- order:: a_module_analyzed_alone` (11 pass) and the two new `codegen_parity`
+  tests (2 pass); the whole suite was not run, and `openspec validate` was not (no `openspec` in this container).
+- Three new findings: RF13 (Medium, a regression in generated code from the RF9 fix), RF14 and RF15 (Low).
+  Task 8.1 stays open for RF13.
+- Seen and not filed: a chain of 2,000 values that alternates between two files importing each other
+  overflows the JavaScript stack when read, since each thunk calls the next (1,000 work; the IR runtime has no such
+  limit). Only the first cycle of a component is reported, the next after it is fixed. Generated TypeScript for a
+  component with a prop default fails `tsc` (TS2322), on the base build as well.

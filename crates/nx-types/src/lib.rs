@@ -135,6 +135,7 @@
 pub mod check;
 pub mod doc_links;
 pub mod env;
+mod graph;
 pub mod infer;
 mod inferred;
 mod order;
@@ -153,6 +154,7 @@ pub use doc_links::{
     ResolvedDocLink,
 };
 pub use env::{TypeBinding, TypeEnvironment};
+pub use graph::connected_groups;
 pub use infer::{
     pattern_interval_at, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
     LoopKey, UnitLiteral, UnitMeaning,
