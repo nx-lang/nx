@@ -1340,7 +1340,7 @@ shows.
   and a leaf of one item
 
 #### Scenario: A function that renders itself through fragments ends at the instance depth
-- **WHEN** `let Tree(n: int) = <div>{ Tree(n + 1) }</div>` is the root
+- **WHEN** `let Tree(n: int): object = <div>{ Tree(n + 1) }</div>` is the root
 - **THEN** `start` SHALL fail with `nx-ir-resource-limit` naming `maxInstanceDepth`, `maxFuel` or
   `maxStackBytes`, whichever the options reach first, and SHALL NOT exhaust the native stack
 - **AND** on a WebAssembly target whose stack is smaller than the default budget, with the budget
