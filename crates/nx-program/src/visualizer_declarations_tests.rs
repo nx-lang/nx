@@ -701,7 +701,7 @@ fn ui_registry() -> LibraryRegistry {
                 "ui.nx",
                 "import \"@nx/visualizer\"
 export abstract component <Question label:string help?:string />
-export component <Card extends Question title:string /> = { <Panel /> }
+export component <Card extends Question title:string /> = { <Panel ...props /> }
 visualizer Question = <ElementVisualizer title=label icon=\"circle-help\" />
 ",
             )],

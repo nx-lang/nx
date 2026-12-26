@@ -177,7 +177,7 @@ Probes are in `/tmp/review-probes2`. Hover and completion were run through a tem
 in `packages/viewer/test` (12 elements: lines, menus, the `+N` list and the tree's spread nodes); both are
 removed again, and their text is kept beside the probes.
 
-### 🟡 Fixed - RF5 Generated JavaScript takes a union case named `Update` for an update record
+### ✅ Verified - RF5 Generated JavaScript takes a union case named `Update` for an update record
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** RF4's fix asks `schema.record?.endsWith(".Update")` in `nxNormalizeRecordInput`
@@ -193,8 +193,9 @@ removed again, and their text is kept beside the probes.
 - **Recommendation:** mark an update record's schema when it is emitted (a flag on the record schema) and test
   that, not the name.
 - **Fix applied:** The emitter marks an update record's schema, `nxNamedRecordSchema(name, fields, true)`, and the runtime tests that. Test: `generated_schemas_keep_what_an_update_record_clears`.
+- **Verification:** Verified 2026-12-26. Only derived update records carry the flag in the emitted schemas (`Look.Update`, an imported one, `Box.Props.Update`, one nested in `Outer.Update` and in a list); a case named `Change.Update` does not. `evaluateJson` now matches the TypeScript IR runtime for the finding's input (`same: true`, no `note`) and for cleared fields in each of those update records.
 
-### 🟡 Fixed - RF6 Completion after `...` offers values whose spread is the new error
+### ✅ Verified - RF6 Completion after `...` offers values whose spread is the new error
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `candidates` in `crates/nx-language-service/src/spread.rs` reads the type of a `let` without an
@@ -207,8 +208,9 @@ removed again, and their text is kept beside the probes.
   a later one at a top-level `let`, that has no annotation, and a name that a loop variable hides. A test
   beside `completion_after_the_dots_offers_what_the_element_can_take`.
 - **Fix applied:** Completion leaves out an unannotated value of another module, or one at or after the top-level `let` being written, and a loop's variable hides the outer name whatever it holds; so does a list. A loop over a range is over numbers. Test: `completion_offers_only_values_of_a_known_type`.
+- **Verification:** Verified 2026-12-26 with a temporary test (16 completions, two modules). An unannotated value of another module is left out, as is a later one at a top-level `let`; an earlier one, a later annotated one, and a later one inside a function or component stay, and the checker accepts each of those spreads. A loop's item hides the outer name over a range (`..` and `..=`), over strings and in a nested loop, and only inside the loop; a list parameter hides a top-level value. Not covered and left: a loop's index variable does not hide.
 
-### 🟡 Fixed - RF7 Hover on a spread shows `<error>` and a module's identity
+### ✅ Verified - RF7 Hover on a spread shows `<error>` and a module's identity
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** hover on `...cardLook` (untyped, from another module), on `...later` in a top-level `let`, and
@@ -218,8 +220,9 @@ removed again, and their text is kept beside the probes.
 - **Recommendation:** for an operand of unknown type say what the diagnostic says, or show no spread hover;
   print the type's name as the source spells it.
 - **Fix applied:** A spread of unknown type has no hover of its own, so the name's answers. The types are shown without the module that a derived record's name carries. Test: `a_spread_of_another_modules_value_is_shown_as_written`.
+- **Verification:** Verified 2026-12-26. Hover on `...cardLook` (untyped, imported), `...later` and `...Look` is the name's own hover, with no `<error>`. Typed, optional, dotted and parameter operands read `Box.Props.Update`, and field lines read `patch: Box.Props.Update?`, `looks: Look.Update*`.
 
-### 🟡 Fixed - RF8 `spread-without-type`: wording for a qualified type, and the spec and docs around it
+### ✅ Verified - RF8 `spread-without-type`: wording for a qualified type, and the spec and docs around it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `note_unknown_spread` calls an operand a type only when it is one bare name. `<Box ...ui.Look />`,
@@ -233,8 +236,9 @@ removed again, and their text is kept beside the probes.
 - **Recommendation:** treat a path that resolves to a type as a type; add a sentence to the requirement; widen
   the docs line by a clause; rewrap the README.
 - **Fix applied:** A path that names a type, or starts with one, is reported as that type (`type_named_by`). The requirement states the rule, the elements page names both cases, and the README is wrapped.
+- **Verification:** Verified 2026-12-26. `ui.Look`, `ui.Look.Update`, `ui.Box.Props`, `ui.Box.Props.Update`, `ui.Mode`, `Local.Update.Property`, `{ui.Look}`, `State.look` and `Tag.State` are each reported as a type; `...ui.cardLook` keeps the annotation advice and `...ui.Mode.wide` the not-a-record message. The requirement, the elements page and the README read as described.
 
-### 🟡 Fixed - RF9 Spread completion answers `...` in a comment, a string and text, and nothing after `...env.`
+### ✅ Verified - RF9 Spread completion answers `...` in a comment, a string and text, and nothing after `...env.`
 - **Severity:** Low
 - **Confidence:** High for what is returned; medium that it matters, since completion elsewhere is coarse too
 - **Evidence:** `spread_completions` goes by the text before the cursor ending in `...`. With the cursor after
@@ -245,8 +249,9 @@ removed again, and their text is kept beside the probes.
 - **Recommendation:** answer only where the syntax node at the cursor is a property list, and let the
   environment's completion answer after `...env.`.
 - **Fix applied:** Completion answers `...` only outside comments, strings and text (`in_prose`), and the environment's completion reads the path after a spread's dots. Test: `completion_leaves_prose_alone_and_reads_the_environment`.
+- **Verification:** Verified 2026-12-26. No spread candidates after `...` in a line comment (after an element and at the top of the file), a block comment in a tag, a string and text. They are still given in a tag after a string that ends in dots, after a comment line, inside text and inside braces in text, in a fragment and with a name half typed. `...env.`, `...env.lo`, `...{env.` and `if c { ...env.` list the environment's values; `see...env.` in text lists nothing.
 
-### 🟡 Fixed - RF10 The viewer's spread tests draw a program that has two errors
+### ✅ Verified - RF10 The viewer's spread tests draw a program that has two errors
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `TAGS` in `packages/viewer/test/spreads.test.ts`, compiled with `nxlang run`, gives
@@ -257,8 +262,9 @@ removed again, and their text is kept beside the probes.
 - **Recommendation:** make the fixture valid (`content children?: object+`, and `look` without `radius`, or
   `radius` after the spread), and keep one case with the error only if that reading is meant.
 - **Fix applied:** The fixture's `Look` has a `color` in place of `radius`, and `children` is `object+` and optional. Both errors are gone.
+- **Verification:** Verified 2026-12-26. The fixture compiles and runs with no diagnostic, and the suite's 7 tests pass.
 
-### 🟡 Fixed - RF11 Generated JavaScript and TypeScript miss two imports for a union case that leaves out an optional field
+### ✅ Verified - RF11 Generated JavaScript and TypeScript miss two imports for a union case that leaves out an optional field
 - **Severity:** Low for this change (no spread is needed, and it was not compared with main), though the
   program can't run
 - **Confidence:** High for the failure; medium that it is older than this change
@@ -274,6 +280,7 @@ removed again, and their text is kept beside the probes.
 - **Recommendation:** collect the helpers for a union case as for a record; fix here if small, or list it in
   `specs/future.md`.
 - **Fix applied:** The helpers are collected for a union case as for a record. A field that is left out and has no default is no longer written at all, since TypeScript rejected its empty value. The test for RF5 builds such a case.
+- **Verification:** Verified 2026-12-26. The finding's program runs in generated JavaScript, gives `<Change.edit n=1 />` as both IR runtimes do, and its TypeScript passes `tsc`. Leaving the absent field out holds for records and union cases with a base, content, a fragment, a spread of a record, an update record and an optional record, and for an empty value passed in a variable: all three engines agree and `tsc` passes. The whole `codegen_parity` binary passes (410). What is left is older: RF12.
 
 ### Verification summary (2026-12-26)
 - RF1 to RF4 are verified. Seven new findings, all Low: RF5 comes from RF4's fix, RF6 from RF1's fix meeting
@@ -288,3 +295,31 @@ removed again, and their text is kept beside the probes.
   spread and not before one; `Remove` withheld only where a required property would be left without a value
   (kept when a second spread still sets it); record and undeclared targets.
 - Not run: the VS Code grammar, the Rust session step by step, and the workspace test suites.
+
+## New Findings Discovered During 2026-12-26 22:51 Verification
+
+Probes are in `/tmp/review-probes3`; the temporary language-service test is removed and its text is kept there.
+
+### 🟡 Fixed - RF12 `specs/future.md` still lists the TypeScript gap that RF11's fix closed, and not the part that is left
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** "Generated TypeScript: an omitted optional field beside a defaulted one fails `tsc`" in
+  `specs/future.md` gives `type Tool = { name?:string label:string = "x" }` with `let root() = <Tool />`. Since
+  the absent field is no longer written, that program passes `tsc`. What still fails is the field written
+  empty, `<Tool name={} />`: `const __nx_prop_0 = [];` gives TS7034 and TS2322 (`any[]` is not `string`). The
+  value is right in JavaScript and in both IR runtimes (`<Tool label="x" />`), an empty value from a variable
+  (`name={s}`) type-checks, and so does `name={}` on a record without a default. That path is older than this
+  change.
+- **Recommendation:** rewrite the entry for the case that is left, or fix it by not binding a literal empty
+  value. It need not hold this change.
+- **Fix applied:** The case that was left is fixed too: a field written `{}` is bound with a type, and `nxOptional` leaves the empty value out of the type it gives. The entry in `specs/future.md` is removed. `cleared` in `generated_schemas_keep_what_an_update_record_clears` covers it.
+
+### Verification summary (2026-12-26 22:51)
+- RF5 to RF11 are verified. One new finding, Low, on a notes file (RF12); nothing new in the code of the last
+  commit. The change is ready to archive.
+- Also checked in the last commit: a later default that reads an absent field still fails in generated
+  JavaScript and TypeScript (`note is not defined`), which is the entry "Generated JavaScript does not give a
+  record default its sibling fields" in `specs/future.md` and is the same before the commit; both IR runtimes
+  give the right value.
+- Run: `nx-types` `property_spread` (25), the language service's spread tests (14), `codegen_parity` (410),
+  the viewer's spread suite (7). Not run: the workspace suites.

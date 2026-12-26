@@ -4746,6 +4746,12 @@ fn emit_materialized_record_iife(
     let mut property_temps = FxHashMap::default();
     for (index, (name, value)) in explicit_properties.iter().enumerate() {
         let temp_name = format!("__nx_prop_{}", index);
+        // TypeScript gives a constant that holds only `[]` no type of its own.
+        let value = if context.target.is_typescript() && value == "[]" {
+            "[] as readonly never[]"
+        } else {
+            value.as_str()
+        };
         property_temps.insert(name.clone(), temp_name.clone());
         out.push_str(&format!("const {} = {}; ", temp_name, value));
     }
@@ -4754,9 +4760,8 @@ fn emit_materialized_record_iife(
     let mut field_temps = Vec::new();
     for field in fields {
         let field_temp_name = format!("__nx_field_{}", field_temps.len());
-        let is_absent = field.optional
-            && field.default.is_none()
-            && !property_temps.contains_key(&field.name);
+        let is_absent =
+            field.optional && field.default.is_none() && !property_temps.contains_key(&field.name);
         let value = property_temps
             .get(&field.name)
             .cloned()

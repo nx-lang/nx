@@ -200,6 +200,10 @@ fn completion_offers_only_values_of_a_known_type() {
         "let f(row: Row): object = <list>{for row in 1..=3 { <line ...⟨cursor⟩ /> }}</list>",
     );
     assert_eq!(hidden, ["pressLook"]);
+    let hidden = completions(
+        "let f(at: Row): object = <list>{for row, at in rows { <line ...⟨cursor⟩ /> }}</list>",
+    );
+    assert_eq!(hidden, ["row", "pressLook"]);
 }
 
 #[test]

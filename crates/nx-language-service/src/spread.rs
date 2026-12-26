@@ -11,7 +11,7 @@ use crate::{
 };
 use nx_hir::{
     ast::{Expr, TypeRef},
-    FunctionForm, Item, LoweredModule, PRELUDE_MODULE_IDENTITY, PRELUDE_RANGE_NAME,
+    FunctionForm, Item, LoweredModule, Name, PRELUDE_MODULE_IDENTITY, PRELUDE_RANGE_NAME,
     PROPS_VALUE_NAME,
 };
 use nx_syntax::parse_str;
@@ -337,12 +337,18 @@ fn candidates(
     let mut loops = module
         .exprs()
         .filter_map(|(id, expr)| match expr {
-            Expr::For { item, iterable, .. } if !module.is_implied(id) => {
+            Expr::For {
+                item,
+                index,
+                iterable,
+                ..
+            } if !module.is_implied(id) => {
                 let span = module.expr_span(id);
                 let iterable_ends = module.expr_span(*iterable).end();
                 (span.contains_inclusive(at) && iterable_ends < at).then_some((
                     span.len(),
                     item,
+                    index,
                     iterable,
                 ))
             }
@@ -350,7 +356,7 @@ fn candidates(
         })
         .collect::<Vec<_>>();
     loops.sort_by_key(|(len, ..)| *len);
-    for (_, item, iterable) in loops {
+    for (_, item, index, iterable) in loops {
         let ty = analysis.type_env().get_expr_type(*iterable);
         // A loop over a range is over its numbers.
         let candidate = ty
@@ -359,12 +365,14 @@ fn candidates(
                 candidate.module != PRELUDE_MODULE_IDENTITY
                     || candidate.base_type != PRELUDE_RANGE_NAME
             });
-        found.push(candidate.unwrap_or_else(|| Candidate {
-            name: item.to_string(),
+        let plain = |name: &Name| Candidate {
+            name: name.to_string(),
             module: identity.to_string(),
             base_type: String::new(),
             display_type: String::new(),
-        }));
+        };
+        found.extend(index.as_ref().map(plain));
+        found.push(candidate.unwrap_or_else(|| plain(item)));
     }
 
     match enclosing_item(module, source, offset) {

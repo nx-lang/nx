@@ -1935,6 +1935,7 @@ type Change =
 component <Patch by: Note.Update /> = { by }
 component <Changed by: Change /> = { by }
 let root() = { <Change.Update /> }
+let cleared() = { <Note text={} /> }
 "#,
     );
     let output = execute_generated_javascript_artifact_script(

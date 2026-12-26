@@ -258,15 +258,15 @@ export function nxItems<T>(value: T | readonly T[] | NxEmpty | undefined): reado
  */
 export function nxOptional<K extends string, T>(
   name: K,
-  value: T | NxEmpty,
+  value: T,
   many = false,
-): { readonly [P in K]?: T } {
+): { readonly [P in K]?: Exclude<T, NxEmpty> } {
   if (nxIsEmpty(value)) {
     return {};
   }
   // A `?` field holds its item as itself; a `?:T+` field keeps its sequence.
   const item = !many && Array.isArray(value) && value.length === 1 ? value[0] : value;
-  return { [name]: item } as { readonly [P in K]?: T };
+  return { [name]: item } as { readonly [P in K]?: Exclude<T, NxEmpty> };
 }
 
 /** The value of a present clearable update-record field: `null` for a cleared one. */

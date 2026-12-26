@@ -1815,58 +1815,6 @@ references to imported constants. Add a regression comparing emitted JavaScript 
 evaluation, covering both local and imported constants and sequences referenced from another
 sequence.
 
-## Generated TypeScript: an omitted optional field beside a defaulted one fails `tsc`
-
-**Observed.** `nxlang codegen --target typescript` emits a record construction that does not
-type-check when the record declares a field with a default and the construction leaves an optional
-field out:
-
-```nx
-type Tool = { name?:string label:string = "x" }
-let root() = <Tool />
-```
-
-```ts
-export type Tool = {
-  readonly $type: "Tool";
-  readonly name?: string;
-  readonly label?: string;
-};
-
-export function root(): Tool {
-  return (() => { const __nx_field_0 = nxEmpty; const __nx_field_1 = "x"; return { $type: "Tool" as const, ...nxOptional("name", __nx_field_0), label: __nx_field_1 }; })();
-}
-```
-
-```
-error TS2322: Type '{ label: string; name?: readonly never[] | undefined; $type: "Tool"; }' is not assignable to type 'Tool'.
-  Types of property 'name' are incompatible.
-    Type 'readonly never[]' is not assignable to type 'string'.
-```
-
-A default sends the construction down the path that binds every field to a local first, and an
-omitted optional field is bound to `nxEmpty`, whose type is `readonly never[]`. `nxOptional` then
-carries that type into the object, where the field is declared `string`. Supplying the optional
-field (`<Tool name="n" />`) type-checks, and so does the same record without a default, which is
-emitted as a plain object literal that leaves the field out. The JavaScript target is unaffected:
-only the types are wrong, and the value is right.
-
-Found while fixing RF1 of the `add-function-reference-type` review, whose test could not use the
-`function-references` corpus program because that program has a record of this shape. It
-reproduces on the tree before that change, with no function type involved.
-
-**Fix.** Type the omitted case so it cannot reach the field's type: have `nxOptional` return an
-empty object type when its value is `nxEmpty`, or do not emit the spread at all for a field the
-construction is known to leave out. The emitter is `crates/nx-codegen/src/emit.rs` and the helper
-is in `crates/nx-codegen/src/runtime.rs`.
-
-**What would settle it.** A `tests.rs` case that runs `tsc --strict` over this record, with the
-optional field omitted and supplied, beside the existing
-`assert_generated_typescript_artifact_type_checks` cases. Better, run `tsc --strict` over the
-generated TypeScript of every conformance corpus program that source codegen accepts, as the
-JavaScript target is already run over them: this bug sat behind a corpus program nothing compiled
-as TypeScript.
-
 ## Generated TypeScript: a function bound at a function type with stated parameters fails `tsc`
 
 **Observed.** A function type with stated parameters is emitted as a function of one object of
