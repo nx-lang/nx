@@ -4,6 +4,7 @@
 //! ```text
 //! cargo run --release -p nx-ir-runtime --example profile -- <images-dir> <entry> function <name> [runs]
 //! cargo run --release -p nx-ir-runtime --example profile -- <images-dir> <entry> lifecycle <program.json> [runs]
+//! cargo run --release -p nx-ir-runtime --example profile -- <images-dir> <entry> session <component> [runs]
 //! ```
 //!
 //! Images are keyed by the identity each one carries, so a corpus `expected` directory and a
@@ -19,7 +20,10 @@
 //! valgrind --tool=callgrind target/release/examples/profile specs/ir-conformance/large-catalog/expected input.nx function root 20
 //! ```
 
-use nx_ir_runtime::{ComponentInit, LinkOptions, PreparedModule, Program, RuntimeOptions};
+use nx_ir_runtime::{
+    ComponentInit, Environment, LinkOptions, PreparedModule, Program, RuntimeOptions, Session,
+    SessionOptions,
+};
 use nx_value::NxValue;
 use std::collections::BTreeMap;
 use std::fs;
@@ -75,6 +79,19 @@ fn main() {
                 program
                     .evaluate_function(&name, &[], &options)
                     .expect("an evaluation");
+            })
+        }
+        "session" => {
+            let name = target.clone();
+            Box::new(move || {
+                Session::start(
+                    &program,
+                    &name,
+                    &BTreeMap::new(),
+                    Environment::default(),
+                    &SessionOptions::default(),
+                )
+                .expect("a session");
             })
         }
         "lifecycle" => {

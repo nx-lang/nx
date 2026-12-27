@@ -3,8 +3,8 @@
 use crate::{
     order::{cycle_diagnostic, Order, OrderedModule, Untyped},
     resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
-    InferredTypes, ModuleInferredTypes, ResolvedDocLink, Type, TypeEnvironment, UnitLiteral,
-    UnitMeaning,
+    InferredTypes, ModuleInferredTypes, ResolvedDocLink, SpreadSite, Type, TypeEnvironment,
+    UnitLiteral, UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
@@ -77,6 +77,11 @@ pub struct ModuleArtifact {
     /// The type inferred for each value that writes none, and the result type inferred for each
     /// function that writes none. A module that imports this one's library reads them here.
     pub inferred_types: ModuleInferredTypes,
+    /// What each spread in a property list sets, by its operand.
+    ///
+    /// <para>After checking, a spread is the entries it stands for, so this is what tells an editor
+    /// what the author wrote.</para>
+    pub spreads: FxHashMap<ExprId, SpreadSite>,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -417,6 +422,7 @@ struct CheckedModule {
     constraint_checks: FxHashMap<ExprId, nx_hir::ConstraintCheckRewrite>,
     implicit_cases: FxHashMap<ExprId, ImplicitCase>,
     unknown_implicit_values: FxHashMap<ExprId, String>,
+    unknown_spreads: FxHashMap<ExprId, String>,
     consumed_type_arguments: FxHashSet<ExprId>,
     range_for_expressions: FxHashSet<ExprId>,
     loop_keys: FxHashMap<ExprId, crate::LoopKey>,
@@ -426,6 +432,10 @@ struct CheckedModule {
     override_bindings: FxHashMap<ExprId, Name>,
     with_sites: FxHashMap<ExprId, crate::infer::WithSite>,
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    props_reads: FxHashMap<ExprId, Name>,
+    props_values: FxHashMap<ExprId, Vec<(Name, Type)>>,
+    spread_reads: crate::infer::SpreadReads,
+    spread_sites: FxHashMap<ExprId, SpreadSite>,
 }
 
 impl CheckedModule {
@@ -457,6 +467,7 @@ impl CheckedModule {
             .collect();
         let implicit_cases = ctx.implicit_cases().clone();
         let unknown_implicit_values = ctx.unknown_implicit_values().clone();
+        let unknown_spreads = ctx.unknown_spreads().clone();
         let consumed_type_arguments = ctx.consumed_type_arguments().clone();
         let range_for_expressions = ctx.range_for_expressions().clone();
         let loop_keys = ctx.loop_keys().clone();
@@ -466,6 +477,10 @@ impl CheckedModule {
         let override_bindings = ctx.override_bindings().clone();
         let with_sites = ctx.with_sites().clone();
         let unit_literals = ctx.unit_literals().clone();
+        let props_reads = ctx.props_reads().clone();
+        let props_values = ctx.props_values().clone();
+        let spread_reads = ctx.spread_reads().clone();
+        let spread_sites = ctx.spread_sites().clone();
         let (type_env, diagnostics) = ctx.finish();
         let checked = Self {
             type_env,
@@ -479,6 +494,7 @@ impl CheckedModule {
             constraint_checks,
             implicit_cases,
             unknown_implicit_values,
+            unknown_spreads,
             consumed_type_arguments,
             range_for_expressions,
             loop_keys,
@@ -488,6 +504,10 @@ impl CheckedModule {
             override_bindings,
             with_sites,
             unit_literals,
+            props_reads,
+            props_values,
+            spread_reads,
+            spread_sites,
         };
         (checked, diagnostics)
     }
@@ -519,6 +539,7 @@ fn finish_module(
         constraint_checks,
         implicit_cases,
         unknown_implicit_values,
+        unknown_spreads,
         consumed_type_arguments,
         mut range_for_expressions,
         mut loop_keys,
@@ -528,7 +549,14 @@ fn finish_module(
         override_bindings,
         with_sites,
         mut unit_literals,
+        props_reads,
+        props_values,
+        spread_reads,
+        spread_sites,
     } = checked;
+    // Checking gave these ids, right after those the module had, so they come before anything else
+    // that is made.
+    crate::spread_rewrite::make_spread_reads(&mut prepared_module, &spread_reads, &spread_sites);
 
     let (doc_links, doc_link_diagnostics) = resolve_doc_links(&prepared_module, file_name);
     diagnostics.extend(doc_link_diagnostics);
@@ -607,6 +635,21 @@ fn finish_module(
                     .build(),
             );
         }
+        // And for a spread of one: which properties it sets is not known.
+        for (id, _) in prepared_module.raw_module().exprs() {
+            let Some(message) = unknown_spreads.get(&id) else {
+                continue;
+            };
+            diagnostics.push(
+                Diagnostic::error("spread-without-type")
+                    .with_message(message.clone())
+                    .with_label(Label::primary(
+                        file_name,
+                        prepared_module.raw_module().expr_span(id),
+                    ))
+                    .build(),
+            );
+        }
     }
 
     // A number with a unit becomes the number or the union case it means before anything else, so
@@ -627,9 +670,24 @@ fn finish_module(
     // `24.0` and nothing else. The passes are independent — a contextual name is not a numeric
     // literal — so their order does not matter. A constant expression that took a type is first
     // replaced by the literal it folded to, which the conversion then gives the site's width.
+    // `props` becomes the props themselves, before a `with` that has it on its left is rewritten.
+    crate::spread_rewrite::apply_props_values(
+        &mut prepared_module,
+        &props_reads,
+        &props_values,
+        &mut type_env,
+    );
     // A `with` becomes the `apply`, `merge` or bundle it means, first, so the bundles it makes
     // get their bindings below like the ones source wrote.
     crate::with_rewrite::apply_with_rewrites(&mut prepared_module, &with_sites, &mut type_env);
+    // A spread becomes the properties it sets. The values it reads are the ones checking recorded
+    // conversions for, which the passes below apply.
+    crate::spread_rewrite::apply_spreads(
+        &mut prepared_module,
+        &spread_sites,
+        &implicit_cases,
+        &mut type_env,
+    );
     nx_hir::apply_environment_bindings(
         &mut prepared_module,
         &environment_bindings,
@@ -780,6 +838,7 @@ fn finish_module(
         element_type_arguments,
         function_value_calls,
         unit_literals,
+        spreads: spread_sites,
         implicit_cases: written_cases,
         range_for_expressions,
         loop_keys,
@@ -943,6 +1002,7 @@ fn module_artifact(
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
+        spreads: FxHashMap::default(),
         implicit_cases: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
         loop_keys: FxHashMap::default(),
@@ -1110,10 +1170,15 @@ mod tests {
         let types = "type Length = | auto | implicit px { value: float64 }\n\
                      type Duration = float64 units { ms s=1000 }\n";
         let codes = |reads: &str| {
-            let main = format!("{types}external component <Box width?: Length />\n{reads}");
+            let main = format!(
+                "{types}external component <Box width?: Length />\n\
+                               type Look = {{ width: int }}\n{reads}"
+            );
             let peer = format!(
                 "{types}let size = 12\nlet wide() = {{ size }}\nlet known: int = 12\n\
-                 let delay = {{ later() }}\nlet later(): Duration = {{ 2s }}\n"
+                 let delay = {{ later() }}\nlet later(): Duration = {{ 2s }}\n\
+                 type Look = {{ width: int }}\nlet look = <Look width=1 />\n\
+                 let made() = {{ look }}\n"
             );
             let modules = crate::order::tests::prepared_modules(&[
                 ("main.nx", main.as_str()),
@@ -1132,6 +1197,14 @@ mod tests {
         assert_eq!(
             codes("let long = { delay > 1s }\n"),
             ["unit-literal-without-type"]
+        );
+        assert_eq!(
+            codes("let box = <Box ...look />\n"),
+            ["spread-without-type"]
+        );
+        assert_eq!(
+            codes("let box = <Box ...{made()} />\n"),
+            ["spread-without-type"]
         );
         assert_eq!(codes("let box = <Box width={known} />\n"), [""; 0]);
         assert_eq!(codes("let text: string = { size }\n"), [""; 0]);

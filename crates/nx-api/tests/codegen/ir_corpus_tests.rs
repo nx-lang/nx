@@ -1602,3 +1602,14 @@ fn the_order_of_corpus_declarations_changes_no_type() {
     }
     assert!(untyped > 100, "{untyped}");
 }
+
+/// Two entries of an element can set one property, and one of an update record can be there or not,
+/// which TypeScript has rules about in an object literal.
+#[test]
+fn generated_typescript_of_spreads_type_checks() {
+    let corpus = load_programs();
+    let program = (corpus.iter())
+        .find(|program| program.name == "property-spreads")
+        .expect("the corpus program");
+    crate::tests::assert_generated_typescript_artifact_type_checks(&program.artifact);
+}

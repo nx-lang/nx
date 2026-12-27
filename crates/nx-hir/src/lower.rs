@@ -1562,6 +1562,10 @@ impl LoweringContext {
             is_abstract,
             is_external,
             base,
+            base_span: node
+                .child_by_field("signature")
+                .and_then(|signature| signature.child_by_field("base"))
+                .map(|base| base.span()),
             type_params,
             props,
             emits,
@@ -3321,6 +3325,18 @@ impl LoweringContext {
             SyntaxKind::PROPERTY_VALUE => Some(PropertyEntry::Value(
                 self.lower_property_value(child, component),
             )),
+            SyntaxKind::PROPERTY_SPREAD => {
+                let operand = child.child_by_field("operand");
+                Some(PropertyEntry::Spread {
+                    operand: match operand {
+                        Some(operand) => self.lower_expr(operand),
+                        None => self.error_expr(child.span()),
+                    },
+                    braced: operand
+                        .is_some_and(|node| node.kind() == SyntaxKind::VALUES_BRACED_EXPRESSION),
+                    span: child.span(),
+                })
+            }
             SyntaxKind::PROPERTY_LIST_IF_EXPRESSION => child
                 .children()
                 .find_map(|nested| self.lower_property_entry(nested, component)),
@@ -3584,7 +3600,7 @@ impl LoweringContext {
     fn reject_conditional_env_overrides(&mut self, entries: &[PropertyEntry]) {
         for entry in entries {
             match entry {
-                PropertyEntry::Value(_) => {}
+                PropertyEntry::Value(_) | PropertyEntry::Spread { .. } => {}
                 PropertyEntry::If {
                     then_entries,
                     else_entries,
@@ -3687,6 +3703,12 @@ impl LoweringContext {
                         span: property.span,
                     });
                 }
+                PropertyEntry::Spread { span, .. } => self.add_diagnostic(
+                    "environment-path: an `<env.Update>` takes no spread; add a bundle's values \
+                     with `with`"
+                        .to_string(),
+                    *span,
+                ),
                 _ => self.add_diagnostic(
                     "environment-path: an `<env.Update>` attribute can't be set conditionally"
                         .to_string(),

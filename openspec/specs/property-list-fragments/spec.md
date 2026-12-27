@@ -31,9 +31,10 @@ with source spans suitable for diagnostics.
 
 ### Requirement: Property-list fragments type check possible property paths
 Type checking SHALL validate each possible property path produced by conditional property
-fragments. A required property MUST be provided on every reachable path. A duplicate property MUST
-be rejected when two bindings for the same property can occur on the same path. The same property
-MAY appear in mutually exclusive branches.
+fragments. A required property MUST be provided on every reachable path, by a written property or by a
+spread that always sets it. A duplicate property MUST be rejected when two written bindings for the same
+property can occur on the same path; where one of them comes from a spread, the rules of `property-spread`
+apply instead. The same property MAY appear in mutually exclusive branches.
 
 #### Scenario: Required property supplied by every branch is accepted
 - **WHEN** a component requires `label:string`
@@ -63,10 +64,16 @@ MAY appear in mutually exclusive branches.
 - **THEN** type checking SHALL reject the invocation because one reachable path supplies `tone`
   twice
 
+#### Scenario: A spread supplies a required property
+- **WHEN** a component requires `label:string`
+- **AND** a call site contains `<Button ...saved />` where `saved` is a `Button.Props`
+- **THEN** type checking SHALL accept the invocation because the spread always sets `label`
+
 ### Requirement: Property-list fragments evaluate to active invocation properties
 Runtime evaluation SHALL evaluate property-list fragments into the ordered active property bindings
 for the selected execution path before invoking the target component, function, record, or union
-case constructor. Runtime evaluation MUST NOT apply last-wins duplicate behavior.
+case constructor. Two written bindings for one property SHALL never reach runtime evaluation. Where a
+spread takes part, evaluation SHALL apply the bindings in their written order, so that the later one wins.
 
 #### Scenario: Simple conditional selects then properties
 - **WHEN** a component call contains `<Button if enabled { label="Save" } else { label="Disabled" } />`

@@ -367,7 +367,8 @@ export interface DocumentSymbol {
  * What a source node is: a construct a reader recognizes rather than a grammar production.
  *
  * `keyClause` is a record's key clause, keyed `$key`, with a `reference` to each field it names,
- * keyed `$key[0]`, `$key[1]`; `binding` is a name a `for` binds, and a loop's written key is its
+ * keyed `$key[0]`, `$key[1]`; `spread` is a `...look` in a property list, keyed `$spread[0]`, with
+ * its operand as its child and the properties it sets in `sets`, `maySet` and `overridden`; `binding` is a name a `for` binds, and a loop's written key is its
  * child in the slot `$key`; `matchArm` is an arm of an `is` expression or of a condition list;
  * `provide` is a `provide` block, its `env.` overrides as attributes; `units` is the `units` clause
  * of a type alias or a union case, keyed `$units`; `unparsed` is a region the parser could not read.
@@ -385,6 +386,7 @@ export type SourceRole =
   | "typeReference"
   | "element"
   | "attribute"
+  | "spread"
   | "text"
   | "embed"
   | "literal"
@@ -468,6 +470,15 @@ export interface SourceNode {
   type?: string;
   /** The index in `declarations` of what the construct refers to; for a declaration, its own entry. */
   declaration?: number;
+  /** The properties a spread always sets, in the order of its operand's fields. */
+  sets?: string[];
+  /**
+   * The properties a spread sets for some values of its operand: those an update record holds, or all
+   * of them when the operand may be empty.
+   */
+  maySet?: string[];
+  /** The properties a spread would always set, had a later entry of the element not set them. */
+  overridden?: string[];
   flags?: SourceFlag[];
 }
 

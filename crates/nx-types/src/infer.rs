@@ -26,6 +26,7 @@ use units::UnitSite;
 mod constraints;
 mod implicit;
 mod keys;
+mod spread;
 mod units;
 mod with;
 
@@ -33,6 +34,8 @@ pub use constraints::{pattern_interval_at, ConstraintCheckSite};
 use implicit::BindingReport;
 pub use implicit::ImplicitCase;
 pub use keys::LoopKey;
+pub use spread::{FieldPresence, SpreadField, SpreadRead, SpreadReads, SpreadSite};
+use spread::{PropsScope, SpreadOperand};
 pub use units::{UnitLiteral, UnitMeaning};
 pub use with::{WithKind, WithPathStep, WithSite};
 
@@ -215,9 +218,43 @@ pub struct ContextualResolution {
     pub origin: Option<DeclaringOrigin>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct PropertyPath {
-    properties: Vec<PropertyPathBinding>,
+    entries: Vec<PathEntry>,
+}
+
+/// What sets properties on a path.
+#[derive(Clone)]
+enum PathEntry {
+    /// A property that is written.
+    Written(PropertyPathBinding),
+    /// A spread, by its operand.
+    Spread(ExprId),
+}
+
+impl PropertyPath {
+    /// The properties that are written on the path, those a spread sets left out.
+    fn written(&self) -> impl Iterator<Item = &PropertyPathBinding> {
+        self.entries.iter().filter_map(|entry| match entry {
+            PathEntry::Written(property) => Some(property),
+            PathEntry::Spread(_) => None,
+        })
+    }
+
+    /// The operands of the path's spreads.
+    fn spreads(&self) -> impl Iterator<Item = ExprId> + '_ {
+        self.entries.iter().filter_map(|entry| match entry {
+            PathEntry::Spread(operand) => Some(*operand),
+            PathEntry::Written(_) => None,
+        })
+    }
+
+    /// Where the spread of `operand` stands on the path, if it does.
+    fn position_of_spread(&self, operand: ExprId) -> Option<usize> {
+        self.entries
+            .iter()
+            .position(|entry| matches!(entry, PathEntry::Spread(found) if *found == operand))
+    }
 }
 
 #[derive(Clone)]
@@ -507,6 +544,20 @@ pub struct InferenceContext<'a> {
     implicit_cases: FxHashMap<ExprId, ImplicitCase>,
     /// The values of unknown type at a union with an implicit case, and that union's name.
     unknown_implicit_values: FxHashMap<ExprId, String>,
+    /// The operands of spreads whose type is not known, and what to report for each.
+    unknown_spreads: FxHashMap<ExprId, String>,
+    /// The component or element function being checked, while it has `props`.
+    props_scope: Option<PropsScope>,
+    /// Each `props.name`, and the prop it reads.
+    props_reads: FxHashMap<ExprId, Name>,
+    /// Each use of `props` as a whole value, and the props it holds with their types.
+    props_values: FxHashMap<ExprId, Vec<(Name, Type)>>,
+    /// Each spread that was inferred, by its operand.
+    spread_operands: FxHashMap<ExprId, SpreadOperand>,
+    /// The reads of spread fields that the rewrite after checking makes.
+    spread_reads: SpreadReads,
+    /// What each spread sets, by its operand.
+    spread_sites: FxHashMap<ExprId, SpreadSite>,
     /// The `for` loops with an index whose body is being checked, innermost last.
     ///
     /// Read when a type error is reported, to say which name is the item and which the index
@@ -613,6 +664,13 @@ impl<'a> InferenceContext<'a> {
             uncovered_matches: FxHashSet::default(),
             implicit_cases: FxHashMap::default(),
             unknown_implicit_values: FxHashMap::default(),
+            unknown_spreads: FxHashMap::default(),
+            props_scope: None,
+            props_reads: FxHashMap::default(),
+            props_values: FxHashMap::default(),
+            spread_operands: FxHashMap::default(),
+            spread_reads: SpreadReads::default(),
+            spread_sites: FxHashMap::default(),
             indexed_loops: Vec::new(),
             narrowings: Vec::new(),
         };
@@ -735,7 +793,7 @@ impl<'a> InferenceContext<'a> {
     }
 
     fn flattened_expr_name(&self, expr_id: ExprId) -> Option<Name> {
-        match self.module.raw_module().expr(expr_id) {
+        match self.expr(expr_id) {
             ast::Expr::Ident(name) => Some(name.clone()),
             ast::Expr::Member { base, member, .. } => {
                 let mut name = self.flattened_expr_name(*base)?.as_str().to_string();
@@ -750,7 +808,7 @@ impl<'a> InferenceContext<'a> {
     /// The path an expression spells — an identifier followed by member names, written with `.`
     /// or `?.` — or `None` for any other expression.
     fn expr_path(&self, expr_id: ExprId) -> Option<Vec<Name>> {
-        match self.module.raw_module().expr(expr_id) {
+        match self.expr(expr_id) {
             ast::Expr::Ident(name) => Some(vec![name.clone()]),
             ast::Expr::Member { base, member, .. }
             | ast::Expr::OptionalMember { base, member, .. } => {
@@ -851,7 +909,7 @@ impl<'a> InferenceContext<'a> {
     /// the condition's own inference, which ran before this.</para>
     fn condition_narrowings(&self, condition: ExprId, when: bool) -> Vec<(Vec<Name>, Type)> {
         let mut narrowings = Vec::new();
-        match self.module.raw_module().expr(condition) {
+        match self.expr(condition) {
             ast::Expr::Exists { operand, .. } if when => {
                 self.presence_narrowings(*operand, &mut narrowings);
             }
@@ -877,7 +935,7 @@ impl<'a> InferenceContext<'a> {
     /// The narrowings a presence test of `operand` establishes: the operand's own path, and the
     /// receiver of every `?.` step along it, each read with zero removed.
     fn presence_narrowings(&self, operand: ExprId, narrowings: &mut Vec<(Vec<Name>, Type)>) {
-        if let ast::Expr::OptionalMember { base, .. } = self.module.raw_module().expr(operand) {
+        if let ast::Expr::OptionalMember { base, .. } = self.expr(operand) {
             self.presence_narrowings(*base, narrowings);
         }
         let Some(path) = self.expr_path(operand) else {
@@ -908,7 +966,10 @@ impl<'a> InferenceContext<'a> {
     /// expression, and the caller then settles it, with [`Self::check_typed_binding_for`] or
     /// [`Self::settled_at`]. Every other caller wants [`Self::infer_expr`].</para>
     fn infer_for_site(&mut self, expr_id: ExprId) -> Type {
-        let expr = self.module.raw_module().expr(expr_id);
+        if self.spread_read(expr_id).is_some() {
+            return self.recorded_type(expr_id);
+        }
+        let expr = self.expr(expr_id);
 
         let ty = match expr {
             // Literals have known types
@@ -984,7 +1045,7 @@ impl<'a> InferenceContext<'a> {
                 self.check_environment_overrides(&overrides);
                 if let Some(bundle) = bundle {
                     let actual = self.infer_expr(bundle);
-                    let span = self.module.raw_module().expr_span(bundle);
+                    let span = self.expr_span(bundle);
                     self.check_environment_bundle(&actual, span);
                 }
                 self.infer_for_site(body)
@@ -998,7 +1059,7 @@ impl<'a> InferenceContext<'a> {
                 let (bases, overrides) = (bases.clone(), overrides.clone());
                 for base in bases {
                     let actual = self.infer_expr(base);
-                    let span = self.module.raw_module().expr_span(base);
+                    let span = self.expr_span(base);
                     self.check_environment_bundle(&actual, span);
                 }
                 self.check_environment_duplicates(&overrides);
@@ -1017,10 +1078,14 @@ impl<'a> InferenceContext<'a> {
             // Identifiers look up in environment, then in the narrowings in force.
             ast::Expr::Ident(name) => {
                 self.record_loop_name_use(expr_id, name);
+                self.record_prop_name_use(name);
                 let ty = match self.env.lookup(name) {
                     Some(ty) => ty.clone(),
                     None => Type::Error,
                 };
+                if self.is_props_value(expr_id) {
+                    self.record_props_value_use(expr_id, &ty);
+                }
                 self.narrowed_or(expr_id, ty)
             }
 
@@ -1081,7 +1146,7 @@ impl<'a> InferenceContext<'a> {
                     // A function reference value cannot be called at all: its parameters are not
                     // stated, so no argument could be checked.
                     if func_ty.item().is_any_function() {
-                        let name = match self.module.raw_module().expr(*func) {
+                        let name = match self.expr(*func) {
                             ast::Expr::Ident(name) => Some(name.clone()),
                             _ => None,
                         };
@@ -1258,7 +1323,9 @@ impl<'a> InferenceContext<'a> {
 
             // Member access
             ast::Expr::Member { base, member, span } => {
-                let ty = if let Some(name) = self.flattened_expr_name(expr_id) {
+                let ty = if let Some(ty) = self.infer_props_member(expr_id, *base, member, *span) {
+                    ty
+                } else if let Some(name) = self.flattened_expr_name(expr_id) {
                     if let Some(ty) = self.env.lookup(&name) {
                         ty.clone()
                     } else if self.report_unresolved_property_reference(&name, *span) {
@@ -1597,6 +1664,8 @@ impl<'a> InferenceContext<'a> {
         // — a function-typed parameter `Row` beside a declared function `Row` — shadows it for
         // the body and leaves it in place afterwards.
         self.env.push_scope();
+        let has_props = func.form == nx_hir::FunctionForm::Element;
+        let outer_props = has_props.then(|| self.enter_props_scope(&func.name, Vec::new()));
         // Each annotation is resolved once, here, where the parameter's span says where a
         // problem with it was written; the signature below reuses these types rather than
         // resolving them a second time.
@@ -1623,10 +1692,16 @@ impl<'a> InferenceContext<'a> {
             param_types.push(self.signature_param(param, param_ty));
         }
 
+        if has_props {
+            self.bind_props_value(&[]);
+        }
         let body_ty = match func.return_type {
             Some(_) => self.infer_for_site(func.body),
             None => self.infer_expr(func.body),
         };
+        if let Some(outer_props) = outer_props {
+            self.leave_props_scope(outer_props, None);
+        }
         self.env.pop_scope();
 
         let return_ty = if let Some(ty) = func.return_type.as_ref() {
@@ -1752,6 +1827,18 @@ impl<'a> InferenceContext<'a> {
             Self::rigid_type_parameter_scope(&type_param_names, owner),
         );
         let effective_props = contract.map(|contract| contract.props);
+        // The value `props`, and the warning about inherited props that go nowhere, are for a
+        // component that has a body to use them in.
+        let outer_props = component.body.is_some().then(|| {
+            let inherited = effective_props
+                .iter()
+                .flatten()
+                .map(|field| &field.name)
+                .filter(|name| !component.props.iter().any(|own| own.name == **name))
+                .cloned()
+                .collect();
+            self.enter_props_scope(&component.name, inherited)
+        });
 
         match effective_props {
             Some(props) => {
@@ -1776,7 +1863,12 @@ impl<'a> InferenceContext<'a> {
                     } else {
                         self.type_from_type_ref_in_quietly(Some(&field.module_identity), &field.ty)
                     };
-                    self.check_component_field_default(component, &field.name, &field_ty);
+                    self.check_component_field_default(
+                        &component.name,
+                        &component.props,
+                        &field.name,
+                        &field_ty,
+                    );
                     // The body reads an optional prop at a type that admits zero.
                     self.env
                         .bind(field.name.clone(), read_type(&field_ty, field.optional));
@@ -1787,11 +1879,20 @@ impl<'a> InferenceContext<'a> {
             None => {
                 for field in &component.props {
                     let field_ty = self.property_slot_type(field.span, &field.name, &field.ty);
-                    self.check_component_field_default(component, &field.name, &field_ty);
+                    self.check_component_field_default(
+                        &component.name,
+                        &component.props,
+                        &field.name,
+                        &field_ty,
+                    );
                     self.env
                         .bind(field.name.clone(), read_type(&field_ty, field.optional));
                 }
             }
+        }
+
+        if outer_props.is_some() {
+            self.bind_props_value(&type_param_names);
         }
 
         // A shared emit names an action declared elsewhere, as a type reference this component
@@ -1807,16 +1908,28 @@ impl<'a> InferenceContext<'a> {
 
         for field in &component.state {
             let field_ty = self.property_slot_type(field.span, &field.name, &field.ty);
-            self.check_component_field_default(component, &field.name, &field_ty);
+            self.check_component_field_default(
+                &component.name,
+                &component.state,
+                &field.name,
+                &field_ty,
+            );
             // Optional state starts empty and reads at a type that admits zero.
             self.env
                 .bind(field.name.clone(), read_type(&field_ty, field.optional));
+            self.hide_prop(&field.name);
         }
 
         // A body is absent exactly when the component is abstract or external, and there is then
         // nothing below the declaration to infer.
         if let Some(body) = component.body {
             self.infer_expr(body);
+        }
+        if let Some(outer_props) = outer_props {
+            self.leave_props_scope(
+                outer_props,
+                component.base.as_ref().zip(component.base_span),
+            );
         }
 
         self.type_parameter_scope = previous_scope;
@@ -2016,7 +2129,7 @@ impl<'a> InferenceContext<'a> {
             self.error(
                 "visualizer-record-mismatch",
                 message,
-                self.module.raw_module().expr_span(visualizer.value),
+                self.expr_span(visualizer.value),
             );
             return;
         }
@@ -2045,7 +2158,7 @@ impl<'a> InferenceContext<'a> {
                             })
                     });
                 if let Some(renderer) = renderer.filter(|_| !already_reported) {
-                    if !matches!(self.module.raw_module().expr(renderer.value), ast::Expr::Literal(ast::Literal::String(text)) if !text.trim().is_empty())
+                    if !matches!(self.expr(renderer.value), ast::Expr::Literal(ast::Literal::String(text)) if !text.trim().is_empty())
                     {
                         self.error("preview-renderer-literal", "A preview renderer must be a nonempty string literal in a PreviewVisualizer descriptor".to_string(), renderer.span);
                     }
@@ -2089,7 +2202,7 @@ impl<'a> InferenceContext<'a> {
                     };
                     let property = child_properties.iter().find_map(|property| {
                         (property.key.as_str() == "property").then(|| {
-                            match self.module.raw_module().expr(property.value) {
+                            match self.expr(property.value) {
                                 ast::Expr::Ident(name) => Some(name.clone()),
                                 ast::Expr::ContextualName { name, .. } => Some(name.clone()),
                                 ast::Expr::ResolvedUnionCase { case, .. } => Some(case.clone()),
@@ -2129,7 +2242,7 @@ impl<'a> InferenceContext<'a> {
         &self,
         expr: ExprId,
     ) -> Option<(Vec<nx_hir::Property>, Vec<ExprId>)> {
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::Element { element, .. } => {
                 let element = self.module.raw_module().element(*element);
                 Some((element.properties.clone(), element.content.clone()))
@@ -2191,7 +2304,7 @@ impl<'a> InferenceContext<'a> {
         for attribute in attributes {
             let name = attribute.key.as_str();
             let needs = match name {
-                "editor" => match self.module.raw_module().expr(attribute.value) {
+                "editor" => match self.expr(attribute.value) {
                     ast::Expr::Ident(case)
                     | ast::Expr::ContextualName { name: case, .. }
                     | ast::Expr::ResolvedUnionCase { case, .. } => match case.as_str() {
@@ -2314,7 +2427,7 @@ impl<'a> InferenceContext<'a> {
             let written = if number.is_some() {
                 HintValueKind::Number
             } else if matches!(
-                self.module.raw_module().expr(value.value),
+                self.expr(value.value),
                 ast::Expr::Literal(ast::Literal::String(_))
             ) {
                 HintValueKind::String
@@ -2343,7 +2456,7 @@ impl<'a> InferenceContext<'a> {
         expr: ExprId,
     ) -> Option<(Vec<nx_hir::Property>, Vec<ExprId>)> {
         let parts = self.visualizer_element_parts(expr)?;
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::Element { element, .. }
                 if self.module.raw_module().element(*element).tag.as_str() == "ValueChoice" =>
             {
@@ -2363,7 +2476,7 @@ impl<'a> InferenceContext<'a> {
             }
             _ => {}
         }
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::UnaryOp {
                 op: ast::UnOp::Neg,
                 expr,
@@ -2713,16 +2826,12 @@ impl<'a> InferenceContext<'a> {
     /// what is checked here is only what this declaration wrote.
     fn check_component_field_default(
         &mut self,
-        component: &nx_hir::Component,
+        component: &Name,
+        fields: &[nx_hir::RecordField],
         name: &Name,
         field_ty: &Type,
     ) {
-        let declared = component
-            .props
-            .iter()
-            .chain(component.state.iter())
-            .find(|field| &field.name == name);
-        let Some(field) = declared else {
+        let Some(field) = fields.iter().find(|field| &field.name == name) else {
             return;
         };
         let Some(default) = field.default else {
@@ -2736,7 +2845,7 @@ impl<'a> InferenceContext<'a> {
             field_ty,
             field.span,
             "component-default-type-mismatch",
-            format!("Default value for '{}.{}'", component.name, field.name),
+            format!("Default value for '{component}.{}'", field.name),
             field.name.as_str(),
         );
     }
@@ -2795,7 +2904,7 @@ impl<'a> InferenceContext<'a> {
                         &pattern_ty,
                         &mut covered_cases,
                         &mut covered_empty,
-                        self.module.raw_module().expr(*pattern).span(),
+                        self.expr(*pattern).span(),
                     );
                     pattern_ty
                 })
@@ -2813,10 +2922,8 @@ impl<'a> InferenceContext<'a> {
                 arm.patterns.as_slice(),
                 pattern_tys.as_slice(),
             ) {
-                if matches!(
-                    self.module.raw_module().expr(*pattern),
-                    ast::Expr::NumericPattern { .. }
-                ) && pattern_ty.constraint().is_some()
+                if matches!(self.expr(*pattern), ast::Expr::NumericPattern { .. })
+                    && pattern_ty.constraint().is_some()
                 {
                     narrowings.push((path.clone(), pattern_ty.clone()));
                 }
@@ -3003,7 +3110,7 @@ impl<'a> InferenceContext<'a> {
         let ast::Expr::NumericPattern {
             pattern: numeric,
             span,
-        } = self.module.raw_module().expr(pattern)
+        } = self.expr(pattern)
         else {
             return None;
         };
@@ -3019,7 +3126,7 @@ impl<'a> InferenceContext<'a> {
         // A bare pattern resolves against the scrutinee's type in preference to any lexically
         // visible binding of the same name. The preference is reported so a pattern that used to
         // compare against a variable never changes meaning silently.
-        let contextual = match self.module.raw_module().expr(pattern) {
+        let contextual = match self.expr(pattern) {
             ast::Expr::ContextualName { name, span, .. } => Some((name.clone(), *span)),
             ast::Expr::NumericPattern { pattern, span }
                 if matches!(scrutinee_ty.item(), Type::Union(_))
@@ -3852,7 +3959,7 @@ impl<'a> InferenceContext<'a> {
         span: TextSpan,
     ) -> Type {
         // A space splits `?.`, so `x? .m` reads a member of the presence test, a `boolean`.
-        if let ast::Expr::Exists { operand, .. } = self.module.raw_module().expr(base) {
+        if let ast::Expr::Exists { operand, .. } = self.expr(base) {
             let fix = match self.flattened_expr_name(*operand) {
                 Some(receiver) => format!("{}?.{}", receiver, member),
                 None => format!("?.{}", member),
@@ -4364,6 +4471,7 @@ impl<'a> InferenceContext<'a> {
         element: &nx_hir::Element,
         span: TextSpan,
     ) -> Type {
+        self.record_prop_name_use(&element.tag);
         // A tag that names a value of a function reference type is an attempt to call it, and is
         // reported as that rather than falling through to an element with no declaration.
         if let Some(ty) = self
@@ -4549,10 +4657,12 @@ impl<'a> InferenceContext<'a> {
         // reported here as it is on every resolved path: the absent tag is the only thing left
         // unchecked.
         self.report_duplicate_property_paths(&property_paths, &element.tag);
+        let content = Name::new("content");
+        let body = (!element.content.is_empty()).then_some(&content);
+        self.resolve_spreads(&property_paths, None, &element.tag, body);
         if !element.content.is_empty()
             && property_paths.iter().any(|path| {
-                path.properties
-                    .iter()
+                path.written()
                     .any(|property| property.key.as_str() == "content")
             })
         {
@@ -4780,7 +4890,7 @@ impl<'a> InferenceContext<'a> {
 
     /// The intrinsic a call's callee names, when the callee is a bare identifier naming one.
     fn intrinsic_callee(&self, func: ExprId) -> Option<UpdateIntrinsic> {
-        match self.module.raw_module().expr(func) {
+        match self.expr(func) {
             ast::Expr::Ident(name) => UpdateIntrinsic::from_name(name.as_str()),
             _ => None,
         }
@@ -5376,7 +5486,7 @@ impl<'a> InferenceContext<'a> {
         component_name: &Name,
         span: TextSpan,
     ) -> Option<Type> {
-        let expr = self.module.raw_module().expr(value).clone();
+        let expr = self.expr(value).clone();
         let (name, occurrence) = match &expr {
             ast::Expr::ContextualName {
                 name, occurrence, ..
@@ -5443,7 +5553,7 @@ impl<'a> InferenceContext<'a> {
         type_params: &[Name],
     ) {
         let nested: Vec<&PropertyEntry> = match entry {
-            PropertyEntry::Value(_) => Vec::new(),
+            PropertyEntry::Value(_) | PropertyEntry::Spread { .. } => Vec::new(),
             PropertyEntry::If {
                 then_entries,
                 else_entries,
@@ -5476,7 +5586,7 @@ impl<'a> InferenceContext<'a> {
                         property.span,
                     );
                 }
-                PropertyEntry::Value(_) => {}
+                PropertyEntry::Value(_) | PropertyEntry::Spread { .. } => {}
                 nested => {
                     self.report_conditional_type_arguments(nested, component_name, type_params)
                 }
@@ -5598,11 +5708,10 @@ impl<'a> InferenceContext<'a> {
 
         let content_from_body = if !element.content.is_empty() {
             if let Some(content_name) = spec.content_property.as_ref() {
-                if property_paths.iter().any(|path| {
-                    path.properties
-                        .iter()
-                        .any(|property| property.key == *content_name)
-                }) {
+                if property_paths
+                    .iter()
+                    .any(|path| path.written().any(|property| property.key == *content_name))
+                {
                     self.error(
                         "content-binding-conflict",
                         format!(
@@ -5707,7 +5816,7 @@ impl<'a> InferenceContext<'a> {
             if let Some(content_name) = spec.content_property.as_ref() {
                 if property_paths
                     .iter()
-                    .any(|path| path.properties.iter().any(|prop| prop.key == *content_name))
+                    .any(|path| path.written().any(|prop| prop.key == *content_name))
                 {
                     self.error(
                         "content-binding-conflict",
@@ -6268,7 +6377,7 @@ impl<'a> InferenceContext<'a> {
 
     /// The occurrence suffix glued to `expr`, when it is a contextual name written with one.
     fn contextual_name_occurrence(&self, expr: ExprId) -> Option<Occurrence> {
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::ContextualName { occurrence, .. } => *occurrence,
             _ => None,
         }
@@ -6546,11 +6655,10 @@ impl<'a> InferenceContext<'a> {
 
         let content_from_body = if !element.content.is_empty() {
             if let Some(content_name) = spec.content_property.as_ref() {
-                if property_paths.iter().any(|path| {
-                    path.properties
-                        .iter()
-                        .any(|property| property.key == *content_name)
-                }) {
+                if property_paths
+                    .iter()
+                    .any(|path| path.written().any(|property| property.key == *content_name))
+                {
                     self.error(
                         "content-binding-conflict",
                         format!(
@@ -6602,25 +6710,23 @@ impl<'a> InferenceContext<'a> {
     /// Infers the properties of an element that declares no types for them.
     fn infer_unbound_properties(&mut self, element: &nx_hir::Element) -> Vec<PropertyPath> {
         let paths = self.property_paths_for_entries(element.property_entries());
-        for property in paths.iter().flat_map(|path| &path.properties) {
+        for property in paths.iter().flat_map(PropertyPath::written) {
             self.resolve_units(property.value, &UnitSite::Untyped);
         }
         paths
     }
 
     fn property_paths_for_entries(&mut self, entries: &[PropertyEntry]) -> Vec<PropertyPath> {
-        let mut paths = vec![PropertyPath {
-            properties: Vec::new(),
-        }];
+        let mut paths = vec![PropertyPath::default()];
 
         for entry in entries {
             let alternatives = self.property_paths_for_entry(entry);
             let mut next_paths = Vec::new();
             for path in &paths {
                 for alternative in &alternatives {
-                    let mut properties = path.properties.clone();
-                    properties.extend(alternative.properties.clone());
-                    next_paths.push(PropertyPath { properties });
+                    let mut entries = path.entries.clone();
+                    entries.extend(alternative.entries.clone());
+                    next_paths.push(PropertyPath { entries });
                 }
             }
             paths = next_paths;
@@ -6632,12 +6738,19 @@ impl<'a> InferenceContext<'a> {
     fn property_paths_for_entry(&mut self, entry: &PropertyEntry) -> Vec<PropertyPath> {
         match entry {
             PropertyEntry::Value(property) => vec![PropertyPath {
-                properties: vec![PropertyPathBinding {
+                entries: vec![PathEntry::Written(PropertyPathBinding {
                     key: property.key.clone(),
                     ty: self.infer_for_site(property.value),
                     span: property.span,
                     value: property.value,
-                }],
+                })],
+            }],
+            PropertyEntry::Spread {
+                operand,
+                braced,
+                span,
+            } => vec![PropertyPath {
+                entries: vec![self.infer_spread(*operand, *braced, *span)],
             }],
             PropertyEntry::If {
                 condition,
@@ -6729,7 +6842,7 @@ impl<'a> InferenceContext<'a> {
                         &pattern_ty,
                         &mut covered_cases,
                         &mut covered_empty,
-                        self.module.raw_module().expr(*pattern).span(),
+                        self.expr(*pattern).span(),
                     );
                     pattern_ty
                 })
@@ -6745,10 +6858,8 @@ impl<'a> InferenceContext<'a> {
                 arm.patterns.as_slice(),
                 pattern_tys.as_slice(),
             ) {
-                if matches!(
-                    self.module.raw_module().expr(*pattern),
-                    ast::Expr::NumericPattern { .. }
-                ) && pattern_ty.constraint().is_some()
+                if matches!(self.expr(*pattern), ast::Expr::NumericPattern { .. })
+                    && pattern_ty.constraint().is_some()
                 {
                     narrowings.push((path.clone(), pattern_ty.clone()));
                 }
@@ -6795,14 +6906,10 @@ impl<'a> InferenceContext<'a> {
                     ),
                     span,
                 );
-                paths.push(PropertyPath {
-                    properties: Vec::new(),
-                });
+                paths.push(PropertyPath::default());
             }
         } else {
-            paths.push(PropertyPath {
-                properties: Vec::new(),
-            });
+            paths.push(PropertyPath::default());
         }
 
         paths
@@ -6825,7 +6932,7 @@ impl<'a> InferenceContext<'a> {
         let mut reported = FxHashSet::<(Name, usize, usize)>::default();
         for path in paths {
             let mut seen = FxHashSet::<Name>::default();
-            for property in &path.properties {
+            for property in path.written() {
                 if !seen.insert(property.key.clone()) {
                     let start: usize = property.span.start().into();
                     let end: usize = property.span.end().into();
@@ -6859,9 +6966,11 @@ impl<'a> InferenceContext<'a> {
         missing_property_code: &str,
     ) {
         let mut reported_unknown = FxHashSet::<(Name, usize, usize)>::default();
+        let body = spec.content_property.as_ref().filter(|_| content_from_body);
+        let spreads = self.resolve_spreads(paths, Some(spec), element_name, body);
 
         for path in paths {
-            for property in &path.properties {
+            for property in path.written() {
                 if let Some(expected) = spec.properties.get(&property.key) {
                     // A property whose type an unspecified parameter fixed is checked quietly
                     // first: the empty value still binds. Only a failure is reported, and it
@@ -6924,10 +7033,7 @@ impl<'a> InferenceContext<'a> {
                 continue;
             }
 
-            if paths
-                .iter()
-                .any(|path| !path.properties.iter().any(|property| property.key == *name))
-            {
+            if paths.iter().any(|path| !spreads.supplies(path, name)) {
                 self.error(
                     missing_property_code,
                     format!("Element '{}' requires property '{}'", element_name, name),
@@ -7615,7 +7721,7 @@ impl<'a> InferenceContext<'a> {
         if let Some(literal) = self.numeric_literal(expr) {
             return self.convert_numeric_literal(expr, &literal, expected, span, context);
         }
-        match self.module.raw_module().expr(expr).clone() {
+        match self.expr(expr).clone() {
             ast::Expr::BinaryOp { .. } | ast::Expr::UnaryOp { .. } => {
                 // Nothing to fold unless the site would give the value another type: an `int`
                 // expression at an `int` or `int64` site, or a `float64` one anywhere but a
@@ -7792,7 +7898,7 @@ impl<'a> InferenceContext<'a> {
         if let Some(literal @ (Literal::Int(_) | Literal::Float(_))) = self.numeric_literal(expr) {
             return Some(Ok(literal));
         }
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::UnaryOp {
                 op: ast::UnOp::Neg,
                 expr: operand,
@@ -7991,15 +8097,15 @@ impl<'a> InferenceContext<'a> {
         let Some(depth) = self.env.binding_depth(name) else {
             return;
         };
-        let Some(indexed_loop) = self
+        let Some(position) = self
             .indexed_loops
-            .iter_mut()
-            .rev()
-            .find(|indexed_loop| indexed_loop.scope_depth == depth)
+            .iter()
+            .rposition(|indexed_loop| indexed_loop.scope_depth == depth)
         else {
             return;
         };
-        let span = self.module.raw_module().expr_span(expr_id);
+        let span = self.expr_span(expr_id);
+        let indexed_loop = &mut self.indexed_loops[position];
         if *name == indexed_loop.item {
             indexed_loop.item_uses.push(span);
         } else if *name == indexed_loop.index {
@@ -8357,6 +8463,12 @@ impl<'a> InferenceContext<'a> {
         &self.unknown_implicit_values
     }
 
+    /// Returns the operands of spreads whose type is not known, and what to report for each when no
+    /// error has been reported already.
+    pub fn unknown_spreads(&self) -> &FxHashMap<ExprId, String> {
+        &self.unknown_spreads
+    }
+
     /// Returns the numeric literals that took a numeric type from their site, and the type each
     /// took.
     pub fn converted_literals(&self) -> &FxHashMap<ExprId, Primitive> {
@@ -8388,6 +8500,26 @@ impl<'a> InferenceContext<'a> {
 
     pub fn widened_joins(&self) -> &FxHashMap<ExprId, Primitive> {
         &self.widened_joins
+    }
+
+    /// Returns each `props.name`, and the prop it reads.
+    pub fn props_reads(&self) -> &FxHashMap<ExprId, Name> {
+        &self.props_reads
+    }
+
+    /// Returns each use of `props` as a whole value, and the props it holds with their types.
+    pub fn props_values(&self) -> &FxHashMap<ExprId, Vec<(Name, Type)>> {
+        &self.props_values
+    }
+
+    /// Returns the reads of spread fields that were promised an id.
+    pub fn spread_reads(&self) -> &SpreadReads {
+        &self.spread_reads
+    }
+
+    /// Returns what each spread sets, by its operand.
+    pub fn spread_sites(&self) -> &FxHashMap<ExprId, SpreadSite> {
+        &self.spread_sites
     }
 
     /// Returns the collected diagnostics.
@@ -9375,7 +9507,7 @@ impl<'a> InferenceContext<'a> {
 
     /// The name and parameters of a call's callee when it is a function-typed value.
     fn function_value_callee(&self, callee: ExprId) -> Option<(Name, Vec<FunctionParam>)> {
-        let ast::Expr::Ident(name) = self.module.raw_module().expr(callee) else {
+        let ast::Expr::Ident(name) = self.expr(callee) else {
             return None;
         };
         let (params, _) = self.function_typed_value(name)?;

@@ -68,7 +68,7 @@ impl InferenceContext<'_> {
         if recorded != Type::PendingUnits {
             return recorded;
         }
-        let ty = match self.module.raw_module().expr(expr).clone() {
+        let ty = match self.expr(expr).clone() {
             ast::Expr::SuffixedLiteral { number, unit, span } => {
                 self.resolve_suffixed_literal(expr, &number, &unit, span, site)
             }
@@ -184,7 +184,7 @@ impl InferenceContext<'_> {
 
     /// The plain literal `expr` is, or that a suffixed literal resolved to.
     pub(super) fn numeric_literal(&self, expr: ExprId) -> Option<Literal> {
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::Literal(literal) => Some(literal.clone()),
             ast::Expr::SuffixedLiteral { .. } => match &self.unit_literals.get(&expr)?.meaning {
                 UnitMeaning::Number(literal) => Some(literal.clone()),
@@ -295,7 +295,7 @@ impl InferenceContext<'_> {
     }
 
     fn additive_parts(&self, expr: ExprId) -> Option<(BinOp, ExprId, ExprId, TextSpan)> {
-        match self.module.raw_module().expr(expr) {
+        match self.expr(expr) {
             ast::Expr::BinaryOp {
                 lhs,
                 op: op @ (BinOp::Add | BinOp::Sub),

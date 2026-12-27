@@ -1,0 +1,5 @@
+{
+  "main.nx::leveled#zero": {
+    "code": "nx-ir-constraint"
+  }
+}

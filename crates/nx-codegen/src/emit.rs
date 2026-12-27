@@ -21,6 +21,7 @@ use nx_hir::{is_update_record_name, DeclaringOrigin, UpdateIntrinsic};
 use nx_program::{ProgramArtifact, ResolvedItemKind, RuntimeModuleId};
 use nx_types::{Primitive, Type};
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const JS_PROGRAM_MODULE_MANIFEST_EXPORT_NAME: &str = "nxProgramModuleManifest";
@@ -538,6 +539,8 @@ struct EmitContext {
     /// computed when their module loads. Each is emitted as a function of no arguments and every
     /// reference to it as a call.
     values_computed_at_read: FxHashSet<ReferenceKey>,
+    /// The records that others extend: abstract ones, and the props of an abstract component.
+    extended: FxHashSet<ReferenceKey>,
     /// What the program declares, for telling markup types from data, when the program holds a
     /// markup formula; `None` otherwise, so a program without one is emitted as it was before.
     markup_types: Option<crate::formulas::Declared>,
@@ -566,6 +569,15 @@ fn declared_types(program: &CodegenProgram) -> DeclaredTypes {
 }
 
 impl EmitContext {
+    /// The type of an object that fragments put properties in, whose keys TypeScript can't know.
+    fn bag_annotation(&self) -> &'static str {
+        if self.target.is_typescript() {
+            ": Record<string, any>"
+        } else {
+            ""
+        }
+    }
+
     fn new(program: &CodegenProgram, target: CodegenTarget) -> Self {
         Self::with_mode(program, target, EmitMode::Files)
     }
@@ -639,6 +651,13 @@ impl EmitContext {
             .filter(|declaration| nearest_base(declaration).is_some())
             .map(|declaration| ReferenceKey::new(&declaration.reference))
             .collect::<FxHashSet<_>>();
+        let extended = program
+            .modules
+            .iter()
+            .flat_map(|module| &module.declarations)
+            .filter_map(nearest_base)
+            .map(ReferenceKey::new)
+            .collect();
 
         let declared_types = declared_types(program);
         let mut import_aliases = FxHashMap::default();
@@ -683,6 +702,7 @@ impl EmitContext {
             extending,
             reads,
             values_computed_at_read,
+            extended,
             markup_types: crate::formulas::has_markup_formulas(&program.modules)
                 .then(|| crate::formulas::Declared::new(&program.modules)),
         }
@@ -1609,6 +1629,7 @@ fn emit_declaration(
                     export_prefix, name, params
                 ));
             }
+            emit_hidden_prop_aliases([body], out);
             // The body's value takes the declared result's occurrence, as the interpreter
             // coerces it there.
             out.push_str(&format!(
@@ -1664,7 +1685,10 @@ fn emit_declaration(
                         runtime_name: &declaration.reference.name,
                         type_params,
                         is_update: is_update_record_name(&declaration.reference.name),
-                        is_abstract: *is_abstract,
+                        is_open: *is_abstract
+                            || context
+                                .extended
+                                .contains(&ReferenceKey::new(&declaration.reference)),
                         base: nearest_base(declaration)
                             .map(|base| context.reference_name(module.id, base)),
                     },
@@ -1796,8 +1820,8 @@ struct RecordTypeHeader<'a> {
     type_params: &'a [String],
     /// Whether this is a `<Target>.Update` companion, whose clearable fields admit `null`.
     is_update: bool,
-    /// Whether the record is abstract, and so has no values stamped with its own name.
-    is_abstract: bool,
+    /// Whether a value of it can be stamped with another name: that of a record that extends it.
+    is_open: bool,
     /// The TypeScript name of the abstract base the record or case extends directly.
     base: Option<String>,
 }
@@ -1815,7 +1839,7 @@ fn emit_record_type(
         runtime_name,
         type_params,
         is_update,
-        is_abstract,
+        is_open,
         base,
     } = header;
     // A generic record is a real generic here, with no default: NX never leaves a record's type
@@ -1828,7 +1852,7 @@ fn emit_record_type(
     // A record in an inheritance hierarchy is an interface, so a record extending an abstract
     // base is assignable wherever the base is expected. The base's `$type` is any string, the
     // way a virtual member is; each record extending it narrows it to its own name.
-    let is_interface = is_abstract || base.is_some();
+    let is_interface = is_open || base.is_some();
     if is_interface {
         let extends = base
             .map(|base| format!(" extends {base}"))
@@ -1848,7 +1872,7 @@ fn emit_record_type(
             generics
         ));
     }
-    let type_tag = if is_abstract {
+    let type_tag = if is_open {
         "string".to_string()
     } else {
         js_string(runtime_name)
@@ -1974,7 +1998,7 @@ fn emit_union_type(
                 // A union case takes no type parameters.
                 type_params: &[],
                 is_update: false,
-                is_abstract: false,
+                is_open: false,
                 base: base.clone(),
             },
             &case.fields,
@@ -2534,6 +2558,11 @@ fn emit_component_initial_state(
             member_access(&prop.name)
         ));
     }
+    let defaults = component
+        .state
+        .iter()
+        .filter_map(|field| field.default.as_ref());
+    emit_hidden_prop_aliases(defaults, out);
     emit_initial_state_field_initializers(
         module.id,
         runtime_name,
@@ -2544,6 +2573,35 @@ fn emit_component_initial_state(
     );
     emit_state_object_return(&component.state, out);
     out.push_str("}\n");
+}
+
+/// Declares a second name for each prop that the expressions read where a loop variable or a state
+/// field has its own.
+fn emit_hidden_prop_aliases<'a>(
+    expressions: impl IntoIterator<Item = &'a CodegenExpression>,
+    out: &mut String,
+) {
+    let mut hidden = BTreeSet::new();
+    for expression in expressions {
+        visit_expression(expression, &mut |expression| {
+            if let CodegenExpressionKind::Identifier {
+                name,
+                reference: None,
+            } = &expression.kind
+            {
+                if let Some(prop) = name.strip_prefix(nx_hir::PROP_READ_PREFIX) {
+                    hidden.insert((name.clone(), prop.to_string()));
+                }
+            }
+        });
+    }
+    for (name, prop) in hidden {
+        out.push_str(&format!(
+            "  const {} = {};\n",
+            safe_identifier(&name),
+            safe_identifier(&prop)
+        ));
+    }
 }
 
 fn emit_normal_component_render_function(
@@ -2607,6 +2665,7 @@ fn emit_normal_component_render_function(
             member_access(&prop.name)
         ));
     }
+    emit_hidden_prop_aliases(component.body.as_ref(), out);
     for field in &component.state {
         let local_name = safe_identifier(&field.name);
         // State stores no key for an empty optional field, so its read is the empty value where
@@ -3025,6 +3084,9 @@ fn emit_typed_field_initializers(
         // same as when it is absent.
         let present = if field.optional && field.default.is_none() {
             format!("({}{} ?? [])", input_name, member_access(&field.name))
+        } else if context.target.is_typescript() {
+            // The key is present, which TypeScript does not know of a prop that has a default.
+            format!("{}{}!", input_name, member_access(&field.name))
         } else {
             format!("{}{}", input_name, member_access(&field.name))
         };
@@ -3252,6 +3314,7 @@ fn emit_named_type_schema(
             SchemaDeclarationKind::Record { fields } => emit_record_schema(
                 current_module_id,
                 &declaration.reference.name,
+                is_update_record_name(&declaration.reference.name),
                 fields,
                 context,
                 seen,
@@ -3301,6 +3364,24 @@ fn emit_named_type_schema(
     schema
 }
 
+/// Reads a member as it is, `undefined` where a record carries no key for it.
+fn emit_member_access(
+    current_module_id: RuntimeModuleId,
+    base: &CodegenExpression,
+    member: &str,
+    context: &EmitContext,
+) -> String {
+    // A member read of a markup formula reads the element its run gives; only the receiver runs,
+    // and the formulas the element holds stay as they are.
+    let receiver = emit_expression(current_module_id, base, context);
+    let receiver = if context.may_be_content(base.ty.as_ref()) {
+        format!("nxRunIfContent({receiver})")
+    } else {
+        receiver
+    };
+    format!("{receiver}[{}]", js_string(member))
+}
+
 /// Whether a union's case declares no fields in a union that declares no base.
 fn union_case_is_constant(
     reference: &CodegenReference,
@@ -3338,6 +3419,7 @@ fn emit_constant_case_schema(cases: &[String]) -> String {
 fn emit_record_schema(
     current_module_id: RuntimeModuleId,
     runtime_name: &str,
+    is_update: bool,
     fields: &[CodegenRecordField],
     context: &EmitContext,
     seen: &mut FxHashSet<ReferenceKey>,
@@ -3364,8 +3446,9 @@ fn emit_record_schema(
         })
         .collect::<Vec<_>>()
         .join(", ");
+    let update = if is_update { ", true" } else { "" };
     format!(
-        "nxNamedRecordSchema({}, [{}])",
+        "nxNamedRecordSchema({}, [{}]{update})",
         js_string(runtime_name),
         fields
     )
@@ -3398,6 +3481,7 @@ fn emit_union_schema(
             emit_record_schema(
                 current_module_id,
                 &format!("{}.{}", runtime_name, case.name),
+                false,
                 &case.fields,
                 context,
                 seen,
@@ -3728,7 +3812,11 @@ fn emit_named_type(
         _ => context
             .type_reference(current_module_id, name)
             .map(|reference| emit_declared_type(current_module_id, &reference, context))
-            .unwrap_or_else(|| safe_identifier(name)),
+            .unwrap_or_else(|| match name {
+                "object" => name.to_string(),
+                // The type of an element with no declaration is its tag, which names nothing here.
+                _ => "Record<string, any>".to_string(),
+            }),
     }
 }
 
@@ -4155,15 +4243,7 @@ fn emit_expression(
                 }
             })
             .unwrap_or_else(|| {
-                // A member read of a markup formula reads the element its run gives; only the
-                // receiver runs, and the formulas the element holds stay as they are.
-                let receiver = emit_expression(current_module_id, base, context);
-                let receiver = if context.may_be_content(base.ty.as_ref()) {
-                    format!("nxRunIfContent({receiver})")
-                } else {
-                    receiver
-                };
-                let access = format!("{receiver}[{}]", js_string(member));
+                let access = emit_member_access(current_module_id, base, member, context);
                 // A record carries no key for an empty optional field, so a read of a field
                 // that admits zero is the empty value where the key is absent.
                 if expression.ty.as_ref().is_some_and(Type::admits_zero) {
@@ -4181,10 +4261,19 @@ fn emit_expression(
             };
             format!("nxStep({receiver}, {})", js_string(member))
         }
-        CodegenExpressionKind::Exists { operand } => format!(
-            "nxExists({})",
-            emit_expression(current_module_id, operand, context)
-        ),
+        CodegenExpressionKind::Exists { operand } => {
+            // `nxExists` takes an absent key as empty, so a member needs no fallback for one, and
+            // without it TypeScript narrows the later reads of the same path.
+            let value = match &operand.kind {
+                CodegenExpressionKind::Member {
+                    base,
+                    member,
+                    reference: None,
+                } => emit_member_access(current_module_id, base, member, context),
+                _ => emit_expression(current_module_id, operand, context),
+            };
+            format!("nxExists({value})")
+        }
         // The fallback is a thunk, so it runs only when the left operand is empty. It is the
         // value itself, as in the interpreter; a `+` or `*` site it reaches lifts it there.
         CodegenExpressionKind::Coalesce { lhs, rhs } => format!(
@@ -4283,7 +4372,10 @@ fn emit_update_record_object(
 ) -> String {
     if properties.iter().any(|property| property.spread) {
         let bag = emit_property_bag(current_module_id, properties, &[], context);
-        let mut code = format!("(() => {{ const __nx$patch = {bag}; ");
+        let mut code = format!(
+            "(() => {{ const __nx$patch{} = {bag}; ",
+            context.bag_annotation()
+        );
         for field in fields {
             let key = js_string(&field.name);
             let value = if admits_many(&field.resolved_ty) {
@@ -4391,7 +4483,10 @@ fn emit_component_descriptor(
             context,
         );
         let callee = context.reference_name(current_module_id, &descriptor.component);
-        let mut code = format!("(() => {{ const __nx$props = {bag}; ");
+        let mut code = format!(
+            "(() => {{ const __nx$props{} = {bag}; ",
+            context.bag_annotation()
+        );
         if let Some(component) = context.component(&descriptor.component) {
             for field in &component.props {
                 if admits_many(&field.resolved_ty) {
@@ -4500,8 +4595,10 @@ fn emit_materialized_record_object(
 ) -> String {
     if properties.iter().any(|property| property.spread) {
         let bag = emit_property_bag(current_module_id, properties, &extra_properties, context);
-        let mut code =
-            format!("(() => {{ const __nx$input = {bag}; const __nx$rest = {{ ...__nx$input }}; ");
+        let mut code = format!(
+            "(() => {{ const __nx$input{} = {bag}; const __nx$rest = {{ ...__nx$input }}; ",
+            context.bag_annotation()
+        );
         let mut entries = vec![context.type_tag_entry(type_name)];
         for (index, field) in fields.iter().enumerate() {
             let key = js_string(&field.name);
@@ -4716,6 +4813,12 @@ fn emit_materialized_record_iife(
     let mut property_temps = FxHashMap::default();
     for (index, (name, value)) in explicit_properties.iter().enumerate() {
         let temp_name = format!("__nx_prop_{}", index);
+        // TypeScript gives a constant that holds only `[]` no type of its own.
+        let value = if context.target.is_typescript() && value == "[]" {
+            "[] as readonly never[]"
+        } else {
+            value.as_str()
+        };
         property_temps.insert(name.clone(), temp_name.clone());
         out.push_str(&format!("const {} = {}; ", temp_name, value));
     }
@@ -4724,6 +4827,8 @@ fn emit_materialized_record_iife(
     let mut field_temps = Vec::new();
     for field in fields {
         let field_temp_name = format!("__nx_field_{}", field_temps.len());
+        let is_absent =
+            field.optional && field.default.is_none() && !property_temps.contains_key(&field.name);
         let value = property_temps
             .get(&field.name)
             .cloned()
@@ -4739,14 +4844,17 @@ fn emit_materialized_record_iife(
             // An optional field that was not written is empty; a later default may read it.
             .unwrap_or_else(|| empty_value_at(&field.resolved_ty).to_string());
         out.push_str(&format!("const {} = {}; ", field_temp_name, value));
-        field_temps.push((field.name.clone(), field_temp_name, field));
+        field_temps.push((field.name.clone(), field_temp_name, field, is_absent));
         emitted.insert(field.name.clone());
     }
 
     let mut entries = Vec::new();
     entries.push(context.type_tag_entry(type_name));
-    for (field_name, field_temp_name, field) in &field_temps {
+    for (field_name, field_temp_name, field, is_absent) in &field_temps {
         // An empty optional field is an omitted key.
+        if *is_absent {
+            continue;
+        }
         if field.optional {
             entries.push(format!(
                 "...nxOptional({}, {}{})",
@@ -4949,12 +5057,18 @@ fn emit_element(
         .map(|expr| emit_expression(current_module_id, expr, context))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
+    let made = format!(
         "nxElement({}, {}, [{}])",
         js_string(&element.tag),
         properties,
         content
-    )
+    );
+    // What a spread is evaluated into once is read by the compiler alone, at the type it wrote.
+    if element.tag == "$spread" && context.target.is_typescript() {
+        format!("({made} as any)")
+    } else {
+        made
+    }
 }
 
 fn emit_index(program: &CodegenProgram, context: &EmitContext, target: CodegenTarget) -> String {
@@ -6212,6 +6326,10 @@ fn collect_expression_runtime_helpers(
             content,
             ..
         } => {
+            if fields.iter().any(|field| field.optional) {
+                output.insert("nxOptional");
+                output.insert("nxEmpty");
+            }
             for field in fields {
                 if let Some(default) = field.default.as_ref() {
                     collect_expression_runtime_helpers(default, output);

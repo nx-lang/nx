@@ -94,6 +94,9 @@ pub fn validate(tree: &SyntaxTree, file_name: &str) -> Vec<Diagnostic> {
     // Report the removed `provide bundle` form and blocks that mix a bundle with `env.` overrides.
     validate_provide_forms(&root, file_name, &mut diagnostics);
 
+    // Report a spread whose operand needs braces, or is missing.
+    crate::spread::validate_spreads(tree, file_name, &prose_spans(&root), &mut diagnostics);
+
     // Report number suffixes no type could accept, and malformed `units` clauses.
     crate::unit_literals::validate_unit_literals(tree, file_name, &mut diagnostics);
 
@@ -341,7 +344,7 @@ fn is_prose(kind: SyntaxKind) -> bool {
 }
 
 /// Returns true when a byte offset falls inside any of the given ranges.
-fn is_within(spans: &[TextRange], offset: usize) -> bool {
+pub(crate) fn is_within(spans: &[TextRange], offset: usize) -> bool {
     let Ok(offset) = TextSize::try_from(offset) else {
         return false;
     };
@@ -371,7 +374,8 @@ fn enum_replacement_form(after_keyword: &str) -> String {
     }
 }
 
-/// Drops the parse errors that a removed declaration form, or a number's suffix, already explains.
+/// Drops the parse errors that a removed declaration form, a number's suffix or a spread's operand
+/// already explains.
 ///
 /// A recognized removed declaration reports itself by name. The parser also fails on it, and that
 /// generic "unexpected syntax here" says nothing the targeted diagnostic has not already said
@@ -386,6 +390,7 @@ pub(crate) fn suppress_parse_errors_for_removed_declarations(diagnostics: &mut V
                     "removed-enum-keyword"
                         | "removed-conditional-operator"
                         | crate::unit_literals::INVALID_NUMBER_SUFFIX
+                        | crate::spread::INVALID_SPREAD
                 )
             )
         })

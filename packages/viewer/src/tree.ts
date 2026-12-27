@@ -122,6 +122,55 @@ export function attributeElement(tree: SourceTree, at: number): number | undefin
   return undefined;
 }
 
+/** What the spread at `at` is written as, `...cardLook`, on one line. */
+export function spreadLabel(index: TreeIndex, at: number): string {
+  const { startByte, endByte } = index.tree.nodes[at]!.range;
+  return new TextDecoder().decode(index.bytes.subarray(startByte, endByte)).replace(/\s+/g, " ");
+}
+
+/**
+ * The spread that would set the property of the attribute at `at` were it left out: the last one
+ * before it that always has a value for it. Nothing for an attribute under a condition.
+ */
+export function spreadUnder(index: TreeIndex, at: number): number | undefined {
+  const { nodes } = index.tree;
+  const { parent, name } = nodes[at]!;
+  if (parent === undefined || nodes[parent]!.role !== "element" || name === undefined) {
+    return undefined;
+  }
+  return (index.children[parent] ?? [])
+    .filter((child) => child < at && nodes[child]!.role === "spread" && nodes[child]!.overridden?.includes(name) === true)
+    .at(-1);
+}
+
+/**
+ * The spreads that give `name` its value on the element at `at`, which does not write it: `always`,
+ * the one whose value it has unless one of `maybe`, those after it, has one.
+ */
+export function spreadsSetting(index: TreeIndex, at: number, name: string): { readonly always: number | undefined; readonly maybe: readonly number[] } {
+  const { nodes } = index.tree;
+  let always: number | undefined;
+  let maybe: number[] = [];
+  const collect = (holder: number, conditional: boolean): void => {
+    for (const child of index.children[holder] ?? []) {
+      const { role, sets, maySet } = nodes[child]!;
+      if (role === "spread") {
+        const sure = sets?.includes(name) === true;
+        if (sure && !conditional) {
+          always = child;
+          maybe = [];
+        } else if (sure || maySet?.includes(name) === true) {
+          maybe.push(child);
+        }
+      } else if (role !== "attribute" && role !== "element") {
+        collect(child, true);
+      }
+    }
+  };
+  collect(at, false);
+  return { always, maybe };
+}
+
 /**
  * Whether the node at `at` is a whole value: an attribute's value, the value of a `let` that takes
  * no parameters, or an item of a braced sequence that is itself a whole value.

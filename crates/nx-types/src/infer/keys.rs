@@ -153,8 +153,8 @@ impl InferenceContext<'_> {
     /// is not one key-typed value or a non-empty braced list of them.
     pub(super) fn check_for_key(&mut self, key: ExprId) {
         let key_ty = self.infer_expr(key);
-        let span = self.module.raw_module().expr_span(key);
-        let values = match self.module.raw_module().expr(key) {
+        let span = self.expr_span(key);
+        let values = match self.expr(key) {
             ast::Expr::Array { elements, .. } => {
                 if elements.is_empty() {
                     self.error(
@@ -181,7 +181,7 @@ impl InferenceContext<'_> {
         };
 
         for (value, ty) in values {
-            let span = self.module.raw_module().expr_span(value);
+            let span = self.expr_span(value);
             let root = self
                 .expr_path(value)
                 .map(|path| path.iter().map(Name::as_str).collect::<Vec<_>>().join("."))

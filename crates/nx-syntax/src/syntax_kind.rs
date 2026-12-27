@@ -88,6 +88,8 @@ pub enum SyntaxKind {
     PROPERTY_LIST,
     PROPERTY_DEFINITION,
     PROPERTY_VALUE,
+    /// `...operand` in a property list.
+    PROPERTY_SPREAD,
 
     // === Expressions ===
     VALUE_EXPRESSION,
@@ -467,6 +469,7 @@ pub fn syntax_kind_from_str(kind: &str) -> SyntaxKind {
         "property_list" => SyntaxKind::PROPERTY_LIST,
         "property_definition" => SyntaxKind::PROPERTY_DEFINITION,
         "property_value" => SyntaxKind::PROPERTY_VALUE,
+        "property_spread" => SyntaxKind::PROPERTY_SPREAD,
         "value_expression" => SyntaxKind::VALUE_EXPRESSION,
         "value_expr" => SyntaxKind::VALUE_EXPR,
         "rhs_expression" => SyntaxKind::RHS_EXPRESSION,

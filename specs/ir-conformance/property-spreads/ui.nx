@@ -1,0 +1,17 @@
+export type Length =
+  | auto
+  | implicit px { value: float64 }
+
+export abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />
+
+export external component <Text extends UIElement text: string size: float64 = 14 />
+
+export external component <Icon extends UIElement name: string />
+
+export external component <Box extends UIElement
+  padding: Length = 0
+  level: int where >= 1 = 1
+  note?: string
+  icon?: object
+  content child?: object+
+/>

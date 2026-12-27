@@ -135,7 +135,9 @@ impl WorkspaceSnapshot {
             .rfind(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
             .map(|index| index + 1)
             .unwrap_or(0);
+        // A spread's dots stand before the path that it reads.
         let written = &before[start..];
+        let written = written.strip_prefix("...").unwrap_or(written);
         let (qualifier, _partial) = written.rsplit_once('.')?;
         let scope = &resolved.scope;
 

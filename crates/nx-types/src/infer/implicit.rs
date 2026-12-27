@@ -265,7 +265,7 @@ impl InferenceContext<'_> {
             let actual = self.recorded_type(*item);
             // Runs of text have rules of their own for joining, so they are not plain values.
             if text_runs.contains(&index) {
-                let text = match self.module.raw_module().expr(*item) {
+                let text = match self.expr(*item) {
                     ast::Expr::Literal(Literal::String(text))
                         if self.type_satisfies_expected(&actual, &site.field_ty) =>
                     {
@@ -288,7 +288,7 @@ impl InferenceContext<'_> {
             }
             let report = match content {
                 [_] => report,
-                _ => report.at(self.module.raw_module().expr_span(*item)),
+                _ => report.at(self.expr_span(*item)),
             };
             accepted &= self.read_at_union(*item, site, report);
         }
@@ -352,11 +352,11 @@ impl InferenceContext<'_> {
         }
         let read_all = |this: &mut Self, exprs: &[ExprId]| {
             exprs.iter().fold(true, |accepted, expr| {
-                let report = report.at(this.module.raw_module().expr_span(*expr));
+                let report = report.at(this.expr_span(*expr));
                 this.read_at_union(*expr, site, report) && accepted
             })
         };
-        let (accepted, ty) = match self.module.raw_module().expr(expr).clone() {
+        let (accepted, ty) = match self.expr(expr).clone() {
             ast::Expr::If {
                 then_branch,
                 else_branch,
@@ -538,7 +538,7 @@ impl InferenceContext<'_> {
     /// case's field may take it. A sum can only be the implicit case, so its numbers are read by
     /// the field's units.</para>
     fn implicit_unit_site(&mut self, expr: ExprId, site: &ImplicitSite) -> UnitSite {
-        match self.module.raw_module().expr(expr).clone() {
+        match self.expr(expr).clone() {
             ast::Expr::SuffixedLiteral { unit, .. } => {
                 let listed = self.listed_units(&site.union);
                 if !listed.contains(&unit) && self.listed_units(&site.field_ty).contains(&unit) {

@@ -1183,7 +1183,29 @@ module.exports = grammar({
     property_list: $ => repeat1(choice(
       $.property_value,
       $.property_list_if_expression,
+      $.property_spread,
     )),
+
+    // `...look` sets the properties `look` holds. A name or a dotted path is written bare; any other
+    // operand takes braces, which show where it ends.
+    property_spread: $ => seq(
+      '...',
+      field('operand', choice(
+        $._spread_path,
+        $.values_braced_expression,
+      )),
+    ),
+
+    _spread_path: $ => choice(
+      $.identifier_expression,
+      alias($._spread_member, $.member_access_expression),
+    ),
+
+    _spread_member: $ => seq(
+      field('target', $._spread_path),
+      '.',
+      field('member', $.identifier),
+    ),
 
     property_value: $ => seq(
       field('name', $.qualified_markup_name),

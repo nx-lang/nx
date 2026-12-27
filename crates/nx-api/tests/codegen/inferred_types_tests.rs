@@ -318,6 +318,64 @@ fn a_match_and_a_with_know_their_subject() {
 }
 
 #[test]
+fn a_spread_knows_its_fields() {
+    let widened = json!({
+        "$type": "Box",
+        "width": { "$type": "Length.px", "value": 12.0 },
+    });
+    for (declared, spread) in [
+        ("export let look = <Box.Props.Update width=12 />", "...look"),
+        (
+            "export let look = {wide}\nexport let wide = <Box.Props.Update width=12 />",
+            "...look",
+        ),
+        (
+            "export let look(n: int) = { <Box.Props.Update width={n} /> }",
+            "...{look(12)}",
+        ),
+        (
+            "export type Theme = { box: Box.Props.Update }\n\
+             export let theme = <Theme box=<Box.Props.Update width=12 /> />",
+            "...theme.box",
+        ),
+        (
+            "export type Look = { width: int }\nexport let look = <Look width=12 />",
+            "...look",
+        ),
+        (
+            "export type Look = { width: int }\nexport let look = {if true { <Look width=12 /> }}",
+            "...look",
+        ),
+    ] {
+        let uses = format!("let root() = <Box {spread} />");
+        assert_value(declared, &uses, widened.clone());
+    }
+    // An element function without a result type passes its own props on.
+    assert_value(
+        "export let <Wide width?: Length /> = <Box ...props />",
+        "let root() = <Wide width=12 />",
+        widened,
+    );
+    let look = "export type Look = { width: int  t: string }\n\
+                export let look = <Look width=12 t=\"a\" />";
+    assert_errors(
+        look,
+        "let root() = <Box ...look />",
+        &["`...look` holds `t`, but 'Box' has no such property"],
+    );
+    assert_errors(
+        look,
+        "let root() = <Text ...look />",
+        &["`...look` holds `width`, but 'Text' has no such property"],
+    );
+    assert_errors(
+        "export let look = \"wide\"",
+        "let root() = <Box ...look />",
+        &["A spread needs a record, whose fields it sets as properties; the value of `...look` is `string`"],
+    );
+}
+
+#[test]
 fn a_type_passes_through_declarations_and_files() {
     let a =
         |then: &str| format!("import \"./b.nx\"\nexport let x = {{y}}\nexport let w = 1\n{then}\n");
@@ -442,6 +500,30 @@ fn values_that_read_each_other_are_reported_once() {
     assert!(
         matches!(&found[..], [(file, message)] if file == "a.nx"
             && message.contains("`a` reads itself through `b` in 'b.nx'")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_spread_reads_its_operand() {
+    let types = "type P = { a: int  b: int = 7 }\n";
+    let found = file_errors(&[(
+        "main.nx",
+        &format!("{types}let one = <P ...two />\nlet two = <P a=1 ...one />\n"),
+    )]);
+    assert!(
+        matches!(&found[..], [(_, message)] if message.contains("`one` reads itself through `two`")),
+        "{found:?}"
+    );
+    let found = file_errors(&[
+        (
+            "main.nx",
+            &format!("import \"./a.nx\"\n{types}let one = <P a=1 ...x />\n"),
+        ),
+        ("a.nx", "export let x = {nope}\n"),
+    ]);
+    assert!(
+        matches!(&found[..], [(file, _)] if file == "a.nx"),
         "{found:?}"
     );
 }
@@ -575,10 +657,10 @@ fn an_inherited_property_has_the_type_of_its_declaration() {
                 export abstract type Padded = { pad: Pad }\n";
     for mid in [
         "import \"./base.nx\" as q\n\
-         export component <Panel extends q.Base /> = { <b/> }\n\
+         export component <Panel extends q.Base /> = { <b pad={pad} /> }\n\
          export type Sheet extends q.Padded = { n: int = 1 }\n",
         "import { Base, Padded } from \"./base.nx\"\ntype Pad = float64\n\
-         export component <Panel extends Base /> = { <b/> }\n\
+         export component <Panel extends Base /> = { <b pad={pad} /> }\n\
          export type Sheet extends Padded = { n: int = 1 }\n",
     ] {
         for own in ["", "type Pad = float64\n"] {
