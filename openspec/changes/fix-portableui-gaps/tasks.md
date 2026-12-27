@@ -46,7 +46,7 @@
 
 ## 10. Check against PortableUI
 
-- [ ] 10.1 Rewrite a copy of PortableUI's NX with bare cases, handlers without `else`, and templates read from `env` and its themes, without the `Draw…` helpers. Compiled as a workspace, it has no warnings, and the demo page starts.
+- [x] 10.1 Rewrite a copy of PortableUI's NX with bare cases, handlers without `else`, and templates read from `env` and its themes, without the `Draw…` helpers. Compiled as a workspace, it has no warnings, and the demo page starts.
 
 ## 11. Review
 
