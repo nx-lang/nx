@@ -450,3 +450,30 @@ Node. `cargo test -p nx-types --lib order::` (9 pass) and `cargo test -p nx-api 
 - Seen and not filed: generated JavaScript refuses a tag that calls a function-typed value ("not supported by
   executable source codegen yet"), on the base build as well, so the RF14 programs run on the IR runtime only.
   Generated TypeScript for a record field of a function type fails `tsc` (TS2322), on the base build as well.
+
+## Review of what came after the implementation review, 2026-12-27
+
+By Fable, in two parts:
+
+- `fafe74f` (main's #122 merged in), `2785b69` and `e5fd2b8` (package tests that relied on what is now an
+  error): no findings.
+- `44289c9` (main's #125, property spreads, merged in) and `0406da7` (a spread of a value or function without
+  a type): the conflict resolution lost nothing of either side; two findings.
+
+### 🔧 Fixed - RF16 Generated TypeScript fails `tsc` where a value computed at each read is tested, then read
+- **Severity**: Medium
+- **Evidence**: `<Box ...look />` with `look: Look?` in a file that imports `main.nx` back emits
+  `nxExists(look()) ? … look()["padding"]`. TypeScript does not narrow the result of a call. A written
+  `if look? { look.padding }` and a tested field, `theme.look`, fail the same way. On main it happens only for
+  values that read the environment, since only those were computed at each read.
+- **Fix**: The emitter types the read as what the test found. The spread rewrite reads an optional operand as
+  the record it holds, so its type says so. Test:
+  `a_generated_value_computed_at_each_read_type_checks_once_tested`. It also showed that a JavaScript program
+  module that declares a `T?` imported the runtime's type `NxEmpty`, on main too; that is fixed.
+
+### 🔧 Fixed - RF17 Completion after `...` leaves out values that can now be spread
+- **Severity**: Low
+- **Evidence**: `crates/nx-language-service/src/spread.rs` offered an unannotated value only in its own file,
+  and to a top-level value only when declared above it.
+- **Fix**: It offers every value whose type is a record, except in the value itself. Tests:
+  `completion_offers_values_without_a_type`, `a_spread_of_another_modules_value_is_shown_as_written`.

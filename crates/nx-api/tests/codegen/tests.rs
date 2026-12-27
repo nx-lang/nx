@@ -4381,6 +4381,39 @@ fn generated_files_that_import_each_other_load_in_either_order() {
     assert_generated_typescript_artifact_type_checks(&artifact);
 }
 
+/// TypeScript forgets what a test found of a value that each read computes.
+#[test]
+fn a_generated_value_computed_at_each_read_type_checks_once_tested() {
+    let main = "import \"./b.nx\"\n\
+                export let base = 3\n\
+                type Box = { padding: float64 = 0  margin: int = 0 }\n\
+                environment flag: boolean = true\n\
+                let local: Look? = { if env.flag { <Look padding=4 /> } }\n\
+                export let root(): Box+ = {\n\
+                  <Box ...look /> <Box ...theme.look /> <Box ...held /> <Box ...local />\n\
+                  <Box padding={ if base > 1 && look? { look.padding } else { 0 } } />\n\
+                  <Box padding={ if theme.look? { theme.look.padding } else { 0 } } />\n\
+                  <Box padding={ if theme.inner.look? { theme.inner.look.padding } else { 0 } } />\n\
+                  <Box padding={ if !look? { 0 } else { look.padding } } />\n\
+                  <Box if theme.changes? { ...theme.changes } />\n\
+                }\n";
+    let b = "import \"./main.nx\"\n\
+             export type Look = { padding: int }\n\
+             type Inner = { look?: Look }\n\
+             type Theme = { look?: Look  inner: Inner  changes?: Look.Update }\n\
+             export let look = { if base > 1 { <Look padding={base} /> } }\n\
+             export let held = <Look.Update padding={base} />\n\
+             export let theme = <Theme look=<Look padding={base} /> changes={held}\n\
+               inner=<Inner look=<Look padding={base} /> /> />\n";
+    let artifact = artifact_from_workspace(&[("main.nx", main), ("b.nx", b)], "main.nx");
+    let script = "console.log(m.root().map((box) => box.padding).join());";
+    assert_eq!(
+        execute_generated_js_program_module_script(&artifact, script),
+        "3,3,3,4,3,3,3,3,3"
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+}
+
 /// A value may hold a function that reads it back when it is called.
 #[test]
 fn a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_is_read() {

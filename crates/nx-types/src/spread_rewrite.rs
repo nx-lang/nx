@@ -628,8 +628,11 @@ impl Rewriter<'_> {
         };
         let mut set = Vec::with_capacity(site.fields.len());
         for field in &site.fields {
-            if operands.contains_key(&operand) {
-                let held = self.operand(operand, operands, span);
+            let is_held = operands.contains_key(&operand);
+            // Where the operand may be empty, the read is of the record that the test below found.
+            if site.optional || is_held {
+                let written = self.module.raw_module().expr_span(operand);
+                let held = self.operand(operand, operands, if is_held { span } else { written });
                 if let ast::Expr::Member { base, .. } =
                     self.module.raw_module_mut().expr_mut(field.value)
                 {

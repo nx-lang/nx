@@ -25,6 +25,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const JS_PROGRAM_MODULE_MANIFEST_EXPORT_NAME: &str = "nxProgramModuleManifest";
+/// What the runtime exports for TypeScript alone.
+const RUNTIME_TYPES: &[&str] = &["NxEmpty", "NxResult", "NxValue"];
 const JS_PROGRAM_MODULE_RESERVED_RUNTIME_NAMES: &[&str] = &[
     "NxEmpty",
     "NxResult",
@@ -539,6 +541,8 @@ struct EmitContext {
     /// computed when their module loads. Each is emitted as a function of no arguments and every
     /// reference to it as a call.
     values_computed_at_read: FxHashSet<ReferenceKey>,
+    /// Those of them whose type admits the empty value.
+    optional_values_computed_at_read: FxHashSet<ReferenceKey>,
     /// The records that others extend: abstract ones, and the props of an abstract component.
     extended: FxHashSet<ReferenceKey>,
     /// What the program declares, for telling markup types from data, when the program holds a
@@ -687,6 +691,17 @@ impl EmitContext {
                 module_id,
                 definition_index,
             })
+            .collect::<FxHashSet<_>>();
+        let optional_values_computed_at_read = program
+            .modules
+            .iter()
+            .flat_map(|module| &module.declarations)
+            .filter(|declaration| {
+                matches!(&declaration.kind, CodegenDeclarationKind::Value { ty: Some(ty), .. }
+                    if ty.admits_zero())
+            })
+            .map(|declaration| ReferenceKey::new(&declaration.reference))
+            .filter(|key| values_computed_at_read.contains(key))
             .collect();
 
         Self {
@@ -702,6 +717,7 @@ impl EmitContext {
             extending,
             reads,
             values_computed_at_read,
+            optional_values_computed_at_read,
             extended,
             markup_types: crate::formulas::has_markup_formulas(&program.modules)
                 .then(|| crate::formulas::Declared::new(&program.modules)),
@@ -746,6 +762,38 @@ impl EmitContext {
             && self
                 .values_computed_at_read
                 .contains(&ReferenceKey::new(reference))
+    }
+
+    /// Whether `ty` is a record or a union's case that may leave out its field `name`.
+    fn has_optional_field(
+        &self,
+        current_module_id: RuntimeModuleId,
+        ty: Option<&Type>,
+        name: &str,
+    ) -> bool {
+        let (declared, origin, case) = match ty.map(Type::item) {
+            Some(Type::Named(named)) => (named.name.as_str(), named.origin(), None),
+            Some(Type::UnionCase(case)) => {
+                (case.union.as_str(), case.origin(), Some(case.case.as_str()))
+            }
+            _ => return false,
+        };
+        let declaration = self
+            .declared_type(current_module_id, declared, origin)
+            .and_then(|reference| self.schema_declarations.get(&ReferenceKey::new(&reference)));
+        let fields = match declaration.map(|declaration| &declaration.kind) {
+            Some(SchemaDeclarationKind::Record { fields }) => fields,
+            Some(SchemaDeclarationKind::Union { cases }) => {
+                let Some(case) = cases.iter().find(|found| case == Some(found.name.as_str()))
+                else {
+                    return false;
+                };
+                &case.fields
+            }
+            _ => return false,
+        };
+        let field = fields.iter().find(|field| field.name == name);
+        field.is_some_and(|field| field.optional)
     }
 
     fn reference_name(
@@ -3364,6 +3412,45 @@ fn emit_named_type_schema(
     schema
 }
 
+/// Reads a top-level value, or names what else `reference` is, where the checker found `ty`.
+fn emit_value_read(
+    current_module_id: RuntimeModuleId,
+    reference: &CodegenReference,
+    ty: Option<&Type>,
+    context: &EmitContext,
+) -> String {
+    let name = context.reference_name(current_module_id, reference);
+    if !context.is_computed_at_read(reference) {
+        return name;
+    }
+    let tested = context
+        .optional_values_computed_at_read
+        .contains(&ReferenceKey::new(reference))
+        && ty.is_some_and(|ty| !ty.admits_zero());
+    if tested && context.target.is_typescript() {
+        // Something tested that the value is there, which TypeScript forgets of a call's result.
+        format!("({name}() as Exclude<ReturnType<typeof {name}>, null | readonly never[]>)")
+    } else {
+        format!("{name}()")
+    }
+}
+
+/// Whether `expression` is a path from a top-level value computed at each read.
+fn reads_value_computed_at_read(expression: &CodegenExpression, context: &EmitContext) -> bool {
+    match &expression.kind {
+        CodegenExpressionKind::Identifier {
+            reference: Some(reference),
+            ..
+        }
+        | CodegenExpressionKind::Member {
+            reference: Some(reference),
+            ..
+        } => context.is_computed_at_read(reference),
+        CodegenExpressionKind::Member { base, .. } => reads_value_computed_at_read(base, context),
+        _ => false,
+    }
+}
+
 /// Reads a member as it is, `undefined` where a record carries no key for it.
 fn emit_member_access(
     current_module_id: RuntimeModuleId,
@@ -3873,12 +3960,12 @@ fn emit_expression(
         CodegenExpressionKind::Identifier { name, reference } => reference
             .as_ref()
             .map(|reference| {
-                let name = context.reference_name(current_module_id, reference);
-                if context.is_computed_at_read(reference) {
-                    format!("{name}()")
-                } else {
-                    name
-                }
+                emit_value_read(
+                    current_module_id,
+                    reference,
+                    expression.ty.as_ref(),
+                    context,
+                )
             })
             .unwrap_or_else(|| safe_identifier(name)),
         // A division or remainder goes through a helper: integer division truncates, which
@@ -4235,12 +4322,12 @@ fn emit_expression(
         } => reference
             .as_ref()
             .map(|reference| {
-                let name = context.reference_name(current_module_id, reference);
-                if context.is_computed_at_read(reference) {
-                    format!("{name}()")
-                } else {
-                    name
-                }
+                emit_value_read(
+                    current_module_id,
+                    reference,
+                    expression.ty.as_ref(),
+                    context,
+                )
             })
             .unwrap_or_else(|| {
                 let access = emit_member_access(current_module_id, base, member, context);
@@ -4248,6 +4335,12 @@ fn emit_expression(
                 // that admits zero is the empty value where the key is absent.
                 if expression.ty.as_ref().is_some_and(Type::admits_zero) {
                     format!("({access} ?? nxEmpty)")
+                } else if context.target.is_typescript()
+                    && reads_value_computed_at_read(base, context)
+                    && context.has_optional_field(current_module_id, base.ty.as_ref(), member)
+                {
+                    // Something tested the field, which TypeScript forgets of a call's result.
+                    format!("{access}!")
                 } else {
                     access
                 }
@@ -5840,9 +5933,7 @@ fn collect_module_runtime_helpers(
     let mut output = JS_PROGRAM_MODULE_RESERVED_RUNTIME_NAMES
         .iter()
         .copied()
-        .filter(|helper| {
-            target.is_typescript() || !matches!(*helper, "NxEmpty" | "NxResult" | "NxValue")
-        })
+        .filter(|helper| target.is_typescript() || !RUNTIME_TYPES.contains(helper))
         .filter(|helper| helpers.contains(*helper))
         .collect::<Vec<_>>();
     output.sort();
@@ -5860,7 +5951,11 @@ fn collect_js_program_module_runtime_helpers(program: &CodegenProgram) -> Vec<&'
             );
         }
     }
-    let mut output = helpers.into_iter().collect::<Vec<_>>();
+    // JavaScript has no types to import.
+    let mut output = helpers
+        .into_iter()
+        .filter(|helper| !RUNTIME_TYPES.contains(helper))
+        .collect::<Vec<_>>();
     output.sort();
     output
 }

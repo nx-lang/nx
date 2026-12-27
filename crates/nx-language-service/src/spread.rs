@@ -396,8 +396,8 @@ fn candidates(
         _ => {}
     }
 
-    let value_start = match enclosing_item(module, source, offset) {
-        Some(Item::Value(value)) => Some(value.span.start()),
+    let edited = match enclosing_item(module, source, offset) {
+        Some(Item::Value(value)) => Some(&value.name),
         _ => None,
     };
     for declaration in scope.visible_declarations() {
@@ -412,13 +412,8 @@ fn candidates(
                 module: declaration.origin.0.clone(),
                 ..declared(&declaration.name, ty)
             }),
-            // Checking knows the type of an unannotated value only in its own module, and at a
-            // top-level value only of one before it.
-            None if declaration.origin.0 != identity
-                || value_start.is_some_and(|start| start <= value.span.start()) =>
-            {
-                None
-            }
+            // A value can't be spread in itself.
+            None if declaration.origin.0 == identity && edited == Some(&value.name) => None,
             None => (scope.artifact(declaration))
                 .and_then(|artifact| artifact.type_env.get_expr_type(value.value))
                 .and_then(|ty| typed(&declaration.name, ty)),

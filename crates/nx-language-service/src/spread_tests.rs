@@ -185,12 +185,12 @@ fn property_completion_knows_what_a_spread_sets() {
     assert!(maybe.contains(&"enabled".to_string()), "{maybe:?}");
 }
 
-/// What checking knows no type of there is left out, since its spread would be an error.
+/// A value without a type is offered wherever it is declared, but not in itself.
 #[test]
-fn completion_offers_only_values_of_a_known_type() {
+fn completion_offers_values_without_a_type() {
     let later = "let later = <Pressable.Props.Update enabled=true />";
     let value = completions(&format!("let button = <Pressable ...⟨cursor⟩ />\n{later}"));
-    assert_eq!(value, ["pressLook"]);
+    assert_eq!(value, ["later", "pressLook"]);
     let function = completions(&format!(
         "let button() = <Pressable ...⟨cursor⟩ />\n{later}"
     ));
@@ -255,9 +255,12 @@ fn a_spread_of_another_modules_value_is_shown_as_written() {
         "{typed}"
     );
     let untyped = hover("...unty⟨cursor⟩ped");
-    assert!(!untyped.contains("<error>"), "{untyped}");
+    assert!(
+        untyped.starts_with("```nx\n(spread) ...untyped: Box.Props.Update\n"),
+        "{untyped}"
+    );
     let (snapshot, position) = at("...⟨cursor⟩");
     let items = snapshot.completions(&uri, position).expect("completions");
     let labels = items.items.iter().map(|item| item.label.as_str());
-    assert_eq!(labels.collect::<Vec<_>>(), ["typed"]);
+    assert_eq!(labels.collect::<Vec<_>>(), ["typed", "untyped"]);
 }
