@@ -11,7 +11,7 @@ use nx_hir::{
     ast::{self, Literal},
     lower, DeclaringOrigin, ElementId, ExprId, Import, LocalDefinitionId, LoweredModule,
     LoweringDiagnostic, Name, PreparedBinding, PreparedModule, PreparedNamespace, SourceId,
-    TopLevelUse, UnitRewrite,
+    TopLevelUse, UnitRewrite, ValuelessName,
 };
 use nx_syntax::{parse_file as syntax_parse_file, parse_str as syntax_parse_str};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -247,6 +247,8 @@ struct StartedModule {
     diagnostics: Vec<Diagnostic>,
     /// The top-level names each function and value uses.
     uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
+    /// The names that no visible value has, which checking the types reads as cases or reports.
+    valueless: FxHashMap<ExprId, ValuelessName>,
 }
 
 fn start_module(input: ModuleInput) -> StartedModule {
@@ -325,6 +327,7 @@ fn start_module(input: ModuleInput) -> StartedModule {
         module: prepared_module,
         diagnostics,
         uses: names.uses,
+        valueless: names.valueless,
     }
 }
 
@@ -352,7 +355,10 @@ fn check_modules(
         let mut contexts: Vec<InferenceContext<'_>> = modules
             .iter()
             .map(|module| {
-                InferenceContext::with_file_name(&module.module, module.file_name.as_str())
+                let file_name = module.file_name.as_str();
+                let mut ctx = InferenceContext::with_file_name(&module.module, file_name);
+                ctx.set_valueless_names(&module.valueless);
+                ctx
             })
             .collect();
         inferred.clear_analyzed();

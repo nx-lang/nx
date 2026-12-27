@@ -292,11 +292,12 @@ pub enum Expr {
 
     /// A union case reached by the declaring origin of its union rather than by a visible name.
     ///
-    /// Produced by the rewrites that replace a resolved [`Expr::ContextualName`], and an
-    /// [`Expr::SuffixedLiteral`] at a union site, whose number is its one property. The origin is the
-    /// `(module identity, definition id)` pair a resolved program already addresses items by, so
-    /// code generation and evaluation reach the declaration without the union being nameable at the
-    /// use site. `union` is display information: the name the declaring module gave the type.
+    /// Produced by the rewrites that replace a resolved [`Expr::ContextualName`], an [`Expr::Ident`]
+    /// that no visible value has where a union is expected, and an [`Expr::SuffixedLiteral`] at a
+    /// union site, whose number is its one property. The origin is the `(module identity,
+    /// definition id)` pair a resolved program already addresses items by, so code generation and
+    /// evaluation reach the declaration without the union being nameable at the use site. `union`
+    /// is display information: the name the declaring module gave the type.
     ///
     /// Example: what `cover` becomes in `<Img fit=cover />` when `Fit` is not imported here
     ResolvedUnionCase {

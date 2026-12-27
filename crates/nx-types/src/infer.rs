@@ -23,6 +23,7 @@ use nx_hir::{
 use rustc_hash::{FxHashMap, FxHashSet};
 use units::UnitSite;
 
+mod bare_cases;
 mod constraints;
 mod implicit;
 mod keys;
@@ -409,6 +410,8 @@ pub struct InferenceContext<'a> {
     /// order, so a report about one occurrence of a name the reference writes twice underlines
     /// that occurrence. See [`Self::next_type_name_ordinal`].
     type_name_ordinals: FxHashMap<Name, usize>,
+    /// The names in braces that no visible value has, and the cases they are.
+    bare_names: FxHashMap<ExprId, bare_cases::BareName>,
     /// Contextual names resolved at binding sites, as `expr → (declaring type, member)`.
     ///
     /// Consumed after analysis to rewrite each `Expr::ContextualName` into the qualified member
@@ -637,6 +640,7 @@ impl<'a> InferenceContext<'a> {
             union_defs: FxHashMap::default(),
             record_origins: FxHashMap::default(),
             component_origins: FxHashMap::default(),
+            bare_names: FxHashMap::default(),
             resolved_contextual_names: FxHashMap::default(),
             converted_literals: FxHashMap::default(),
             folded_constants: FxHashMap::default(),
@@ -1077,16 +1081,20 @@ impl<'a> InferenceContext<'a> {
 
             // Identifiers look up in environment, then in the narrowings in force.
             ast::Expr::Ident(name) => {
-                self.record_loop_name_use(expr_id, name);
-                self.record_prop_name_use(name);
-                let ty = match self.env.lookup(name) {
-                    Some(ty) => ty.clone(),
-                    None => Type::Error,
-                };
-                if self.is_props_value(expr_id) {
-                    self.record_props_value_use(expr_id, &ty);
+                if let Some(ty) = self.infer_bare_name(expr_id) {
+                    ty
+                } else {
+                    self.record_loop_name_use(expr_id, name);
+                    self.record_prop_name_use(name);
+                    let ty = match self.env.lookup(name) {
+                        Some(ty) => ty.clone(),
+                        None => Type::Error,
+                    };
+                    if self.is_props_value(expr_id) {
+                        self.record_props_value_use(expr_id, &ty);
+                    }
+                    self.narrowed_or(expr_id, ty)
                 }
-                self.narrowed_or(expr_id, ty)
             }
 
             // Binary operations
@@ -3692,9 +3700,15 @@ impl<'a> InferenceContext<'a> {
                     // Two union values compare for equality only, so writing the case out would
                     // not make an ordering work.
                     let hint = if matches!(op, Eq | Ne) {
-                        self.implicit_comparison_hint(&lhs_ty, &rhs_ty)
-                            .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
-                            .unwrap_or_default()
+                        let hidden_case = self.hidden_case_hint(rhs, &lhs_ty, None)
+                            + &self.hidden_case_hint(lhs, &rhs_ty, None);
+                        if hidden_case.is_empty() {
+                            self.implicit_comparison_hint(&lhs_ty, &rhs_ty)
+                                .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
+                                .unwrap_or_default()
+                        } else {
+                            hidden_case
+                        }
                     } else {
                         String::new()
                     };
@@ -7353,6 +7367,7 @@ impl<'a> InferenceContext<'a> {
                 span,
                 code: "content-type-mismatch",
                 context: &context,
+                property: None,
             };
             return self.bind_content_at_union(element_id, content, expected, &site, report);
         }
@@ -7512,6 +7527,15 @@ impl<'a> InferenceContext<'a> {
         context: String,
         site: &str,
     ) -> bool {
+        // The property that the value is written at, for a hint in the form `align=end`.
+        let is_property = matches!(
+            code,
+            "property-type-mismatch"
+                | "record-field-type-mismatch"
+                | "union-case-field-type-mismatch"
+        );
+        let property = is_property.then_some(site);
+
         // A value that is not one of the union's is read as its implicit case. A bare name is
         // always one of the union's.
         if let Some(expr) = expr.filter(|_| !matches!(actual, Type::ContextualName(_))) {
@@ -7520,6 +7544,7 @@ impl<'a> InferenceContext<'a> {
                     span,
                     code,
                     context: &context,
+                    property,
                 };
                 return self.bind_at_union(expr, expected, &implicit, report);
             }
@@ -7583,13 +7608,20 @@ impl<'a> InferenceContext<'a> {
         // hints below, which are about scalars: a bare-form hint, a function signature's reason,
         // and a lossy numeric conversion are all beside the point when the mismatch is a sequence.
         // The suffix in the type already says it is a sequence, so the message does not repeat it.
+        let hidden_case = expr
+            .map(|expr| self.hidden_case_hint(expr, expected, property))
+            .unwrap_or_default();
         let message = if actual.admits_many() && !expected.admits_many() {
             format!(
-                "{} expects {}, found {}",
-                context, expected_display, actual_display
+                "{} expects {}, found {}{}",
+                context, expected_display, actual_display, hidden_case
             )
         } else {
-            let mut hint = self.bare_form_hint(actual, expected);
+            let mut hint = if hidden_case.is_empty() {
+                self.bare_form_hint(actual, expected)
+            } else {
+                hidden_case
+            };
             // Two function signatures side by side leave the reader to compare them; the reason
             // names the parameter that decided it.
             if let Err(reason) = self.function_satisfies_expected(actual, expected.item()) {
@@ -8536,7 +8568,8 @@ impl<'a> InferenceContext<'a> {
     ///
     /// <para>The diagnostics are in source order, whatever order the declarations were checked
     /// in.</para>
-    pub fn finish(self) -> (TypeEnvironment, Vec<Diagnostic>) {
+    pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
+        self.report_bare_names();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
             diagnostic

@@ -1,9 +1,9 @@
 ## 1. Bare cases in braces
 
-- [ ] 1.1 `crates/nx-hir/src/scope.rs`: hand the names that nothing declares, and those that are only a type, a component or an action, to the checker, which becomes the only one to report them. Keep apart the names of a declaration's own and later fields in a default.
-- [ ] 1.2 `crates/nx-types/src/infer/units.rs`, `implicit.rs` and `infer.rs`: give such a name the pending type, resolve it with the suffixes, record it for the rewrite in `crates/nx-hir/src/components.rs`, include `==` and `!=`, and report each name that no place took once, by expression, however often a declaration is inferred.
-- [ ] 1.3 The messages: a misspelled case, a case with a payload, and a value that wins but doesn't fit.
-- [ ] 1.4 Tests for each scenario, with each form that the expected type goes through and each kind of place, across files, with an aliased and with no import of the union, and inside a component whose prop has the name. The IR equals that of the qualified form.
+- [x] 1.1 `crates/nx-hir/src/scope.rs`: hand the names that nothing declares, and those that are only a type, a component or an action, to the checker, which becomes the only one to report them. Keep apart the names of a declaration's own and later fields in a default.
+- [x] 1.2 `crates/nx-types/src/infer/units.rs`, `implicit.rs` and `infer.rs`: give such a name the pending type, resolve it with the suffixes, record it for the rewrite in `crates/nx-hir/src/components.rs`, include `==` and `!=`, and report each name that no place took once, by expression, however often a declaration is inferred.
+- [x] 1.3 The messages: a misspelled case, a case with a payload, and a value that wins but doesn't fit.
+- [x] 1.4 Tests for each scenario, with each form that the expected type goes through and each kind of place, across files, with an aliased and with no import of the union, and inside a component whose prop has the name. The IR equals that of the qualified form.
 
 ## 2. `else if`
 

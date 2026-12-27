@@ -62,12 +62,18 @@ pub(super) struct BindingReport<'r> {
     pub span: TextSpan,
     pub code: &'r str,
     pub context: &'r str,
+    /// The property whose whole value it is, if it is one.
+    pub property: Option<&'r str>,
 }
 
 impl BindingReport<'_> {
     /// The same report of a value written at `span`, inside the one the site holds.
     fn at(self, span: TextSpan) -> Self {
-        Self { span, ..self }
+        Self {
+            span,
+            property: None,
+            ..self
+        }
     }
 }
 
@@ -463,7 +469,7 @@ impl InferenceContext<'_> {
             Some(true) => {}
             Some(false) => return false,
             None => {
-                self.report_union_mismatch(&written, site, report);
+                self.report_union_mismatch(expr, &written, site, report);
                 return false;
             }
         }
@@ -487,12 +493,16 @@ impl InferenceContext<'_> {
     /// Reports a value that is neither the union's nor what its implicit case takes.
     fn report_union_mismatch(
         &mut self,
+        expr: ExprId,
         written: &Type,
         site: &ImplicitSite,
         report: BindingReport<'_>,
     ) {
         let (union, shown) = crate::display_type_pair(&site.union, written.item());
-        let hint = if *written.item() == Type::string() {
+        let hidden_case = self.hidden_case_hint(expr, &site.union, report.property);
+        let hint = if !hidden_case.is_empty() {
+            hidden_case
+        } else if *written.item() == Type::string() {
             let bare = self.fieldless_cases(&site.union);
             if bare.is_empty() {
                 String::new()
@@ -547,6 +557,8 @@ impl InferenceContext<'_> {
                     UnitSite::Type(site.union.clone())
                 }
             }
+            // A name on its own is one of the union's cases.
+            ast::Expr::Ident(_) => UnitSite::Type(site.union.clone()),
             _ if site.field_ty.numeric_item().is_some() && site.field_ty.units().is_empty() => {
                 UnitSite::Summand {
                     union: site.union_name.clone(),

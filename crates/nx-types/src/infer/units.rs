@@ -3,7 +3,8 @@
 //! <para>A suffix has no meaning of its own. Inference types a suffixed literal, and every form
 //! through which a site's type reaches one, as [`Type::PendingUnits`]. The binding site then walks
 //! back down with the type it expects and gives each literal its value, after which each form is
-//! typed as it would have been had the literals been written as those values.</para>
+//! typed as it would have been had the literals been written as those values. A name that no value
+//! has is pending in the same way, and the walk gives it its case; see `bare_cases.rs`.</para>
 
 use super::{ContextualResolution, InferenceContext, UnionEntry};
 use crate::semantics::is_object_type;
@@ -61,7 +62,7 @@ pub enum UnitMeaning {
 }
 
 impl InferenceContext<'_> {
-    /// Gives every pending literal in `expr` its meaning at `site`, and returns the type `expr`
+    /// Gives every pending literal and name in `expr` its meaning at `site`, and returns the type `expr`
     /// then has. An expression with nothing pending keeps its type.
     pub(super) fn resolve_units(&mut self, expr: ExprId, site: &UnitSite) -> Type {
         let recorded = self.recorded_type(expr);
@@ -72,6 +73,7 @@ impl InferenceContext<'_> {
             ast::Expr::SuffixedLiteral { number, unit, span } => {
                 self.resolve_suffixed_literal(expr, &number, &unit, span, site)
             }
+            ast::Expr::Ident(_) => self.resolve_bare_name(expr, site),
             ast::Expr::If {
                 then_branch,
                 else_branch,
