@@ -1,7 +1,7 @@
-module main.nx fingerprint 1673894545095699249
-links theme.nx version "" fingerprint 15309561885703525510
-requires update-intrinsics-v1 function-values-v1
-entrypoints functions [count ladder root palettes sizes steps same] components []
+module main.nx fingerprint 17632871542892205681
+links theme.nx version "" fingerprint 12755440551126989477
+requires conditional-properties-v1 update-intrinsics-v1 function-values-v1 occurrence-v1
+entrypoints functions [count ladder root palettes sizes steps faded same] components []
 
 record Sized
   x: float64 required
@@ -45,6 +45,15 @@ function steps() =
   for step in ladder((count() add 1)) yield
     ((step mul scale) idiv 2)
 
+function faded() =
+  <theme.nx:Swatch amount=1.0
+    ...=if theme.nx:faint.amount? then
+      <$bindings amount=theme.nx:faint.amount />
+    else
+      <$bindings />
+  >
+  </theme.nx:Swatch>
+
 function same() =
   (theme.nx:palette eq apply(theme.nx:palette, <theme.nx:Palette.Update red=7 />))
 
@@ -53,6 +62,6 @@ templates
     <Sized> @13
       x={hole 0: value @12}
       n={hole 1: default @1}
-  template @63 in same
-    <theme.nx:Palette.Update> @63
-      #0={hole 0: value @62}
+  template @74 in same
+    <theme.nx:Palette.Update> @74
+      #0={hole 0: value @73}

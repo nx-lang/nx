@@ -94,6 +94,7 @@ division, as it already does when `n` is above it or has a type. Write `{n / 2.0
 - `implicit-union-cases`: a plain value at a union no longer needs an annotation where it is declared.
 - `unit-literals`: a suffix beside an unannotated value takes that value's units.
 - `value-suggestions`: values without a type are offered at a union with an implicit case like others.
+- `property-spread`: a spread of a value or function without a type knows its fields.
 - `nominal-type-identity`: an inherited property's type is read where it was declared.
 - `source-analysis-pipeline`: the files of a workspace, or of a library, are type-checked together.
 - `executable-code-generation`: generated TypeScript names an inferred type by its declaration.

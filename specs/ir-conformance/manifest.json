@@ -81,7 +81,8 @@
       "div": [
         "conversions",
         "design-tokens",
-        "expressions"
+        "expressions",
+        "inferred-types"
       ],
       "eq": [
         "constraints",
@@ -1012,6 +1013,7 @@
         "expressions",
         "handlers",
         "host-values",
+        "inferred-types",
         "leaf-listed-body",
         "lean-live-tree",
         "lean-live-tree-cases",
@@ -1096,6 +1098,7 @@
         "session-audit"
       ],
       "exists": [
+        "inferred-types",
         "occurrences",
         "property-spreads",
         "question-flow",

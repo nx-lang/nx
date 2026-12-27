@@ -6,6 +6,7 @@
     { "module": "main.nx", "function": "palettes" },
     { "module": "main.nx", "function": "sizes" },
     { "module": "main.nx", "function": "steps" },
+    { "module": "main.nx", "function": "faded" },
     { "module": "main.nx", "function": "same" },
     { "module": "theme.nx", "function": "labelled" }
   ]

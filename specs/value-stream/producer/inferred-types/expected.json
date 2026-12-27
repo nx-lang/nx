@@ -1,4 +1,25 @@
 {
+  "main.nx::faded": {
+    "source": "inferred-types/main.nx::faded",
+    "values": [
+      {
+        "fields": {
+          "red": {
+            "int": "15"
+          },
+          "shade": {
+            "fields": {
+              "amount": {
+                "float": "3fd0000000000000"
+              }
+            },
+            "record": "Shade.mixed"
+          }
+        },
+        "record": "Palette"
+      }
+    ]
+  },
   "main.nx::palettes": {
     "source": "inferred-types/main.nx::palettes",
     "values": [

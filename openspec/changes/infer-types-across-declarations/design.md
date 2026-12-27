@@ -112,7 +112,7 @@ been reported. So:
 
 - What reads such a value stays silent, also in another file.
 - `T0` and the type variable behind it are removed.
-- `implicit-case-without-type` and `unit-literal-without-type` no longer happen for an unannotated value or
+- `implicit-case-without-type`, `unit-literal-without-type` and `spread-without-type` no longer happen for an unannotated value or
   call. `let gap = 12px` keeps the second. The check behind them stays, and runs when no file of the analysis
   has an error. It catches a gap in the checker, and it is what a caller gets who analyzes one file alone
   while a peer of it has untyped declarations: there, asking for a type is still the right answer.

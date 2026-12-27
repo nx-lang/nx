@@ -163,8 +163,6 @@ let root() = { <Label text="One" ...quiet /> <Label text="Two" ...quiet size=20 
 - Each field is checked as if its value were written there. A field that the element has no property for
   is an error, except from `...props`. An element with no declaration takes every field.
 - A field can't set a handler.
-- A shared look needs a type annotation if another file, or a top-level `let` before it, spreads it:
-  `export let quiet: Label.Props.Update = <Label.Props.Update size=12 />`.
 - An optional record, `T?`, sets nothing when it is empty.
 - A spread can stand in a [conditional fragment](#conditional-property-fragments), and an expression in
   braces is evaluated only when its fragment applies.

@@ -718,6 +718,7 @@ fn a_program_without_types_has_the_ir_of_one_with_them() {
             ("let palettes() =", "theme.Palette+"),
             ("let sizes() =", "float64+"),
             ("let steps() =", "int*"),
+            ("let faded() =", "theme.Palette"),
             ("let same() =", "boolean"),
         ],
     );
@@ -728,6 +729,7 @@ fn a_program_without_types_has_the_ir_of_one_with_them() {
             ("let base =", "Palette"),
             ("let half =", "float64"),
             ("let channels =", "int"),
+            ("let faint =", "Swatch.Props.Update"),
             ("let labelled() =", "string"),
             ("amount: float64 = { half } /> =", "Palette"),
         ],

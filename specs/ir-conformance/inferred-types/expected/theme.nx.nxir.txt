@@ -1,5 +1,5 @@
-module theme.nx fingerprint 15309561885703525510
-links main.nx version "" fingerprint 1673894545095699249
+module theme.nx fingerprint 12755440551126989477
+links main.nx version "" fingerprint 17632871542892205681
 requires update-records-v1 update-intrinsics-v1
 entrypoints functions [labelled Swatch] components []
 
@@ -24,15 +24,24 @@ value half @11:1-11:22 =
 value channels @12:1-12:36 =
   (main.nx:scale mul 3)
 
-function labelled() @13:1-13:49 =
+value faint @13:1-13:61 =
+  <Swatch.Props.Update amount=(half div 2.0) />
+
+function labelled() @14:1-14:49 =
   ("red " concat text<int>(palette.red))
 
-function Swatch(amount: float64 = half) @14:1-14:93 =
+function Swatch(amount: float64 = half) @15:1-15:93 =
   <Palette red=channels shade=<Shade.mixed amount=amount /> />
 
 record Palette.Update update of Palette @4:1-4:49
   red: int
   shade: Shade
+
+record Swatch.Props @15:1-15:93
+  amount: float64 required
+
+record Swatch.Props.Update update of Swatch.Props @15:1-15:93
+  amount: float64
 
 templates
   template @4 in palette
@@ -43,8 +52,11 @@ templates
       red=1
       shade=<Shade.mixed> @8
         amount={hole 0: value @7}
-  template @23 in Swatch
-    <Palette> @23
-      red={hole 0: value @20}
-      shade=<Shade.mixed> @22
-        amount={hole 1: value @21}
+  template @17 in faint
+    <Swatch.Props.Update> @17
+      amount={hole 0: value @16}
+  template @27 in Swatch
+    <Palette> @27
+      red={hole 0: value @24}
+      shade=<Shade.mixed> @26
+        amount={hole 1: value @25}

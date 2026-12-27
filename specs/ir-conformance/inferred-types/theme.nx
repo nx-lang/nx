@@ -10,5 +10,6 @@ export let palette = { base with { red={channels / 2} } }
 let base = <Palette red=1 shade={half} />
 export let half = 0.5
 export let channels = { scale * 3 }
+export let faint = <Swatch.Props.Update amount={half / 2} />
 export let labelled() = { "red " + palette.red }
 export let <Swatch amount: float64 = { half } /> = <Palette red={channels} shade={amount} />

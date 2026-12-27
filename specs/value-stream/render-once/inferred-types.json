@@ -1,4 +1,69 @@
 {
+  "main.nx::faded": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 96,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 70
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "scale"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "theme.nx",
+          "name": "Swatch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "channels"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "faint"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "theme.nx",
+          "name": "half"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "red": {
+          "int": "15"
+        },
+        "shade": {
+          "fields": {
+            "amount": {
+              "float": "3fd0000000000000"
+            }
+          },
+          "record": "Shade.mixed"
+        }
+      },
+      "record": "Palette"
+    }
+  },
   "main.nx::palettes": {
     "fuel": 10,
     "meter": {
@@ -202,7 +267,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 65
+          "node": 76
         },
         {
           "derivedRun": 1,
@@ -367,7 +432,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "theme.nx",
-          "node": 18
+          "node": 22
         },
         {
           "derivedRun": 1,

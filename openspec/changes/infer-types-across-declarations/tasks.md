@@ -44,3 +44,9 @@
 ## 8. Review
 
 - [x] 8.1 Run the review loop until high-confidence findings are fixed and verified.
+
+## 9. Property spreads, which main gained meanwhile
+
+- [x] 9.1 A spread of an untyped value or function knows its fields, above, below, in another file and from a library; a spread counts as a read of its operand. A spread in the `inferred-types` conformance program.
+- [x] 9.2 Change the `property-spread` spec, and drop the website's advice to annotate a shared look.
+- [ ] 9.3 Review the merge.

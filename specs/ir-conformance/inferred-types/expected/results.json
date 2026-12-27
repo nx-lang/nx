@@ -1,4 +1,12 @@
 {
+  "main.nx::faded": {
+    "$type": "Palette",
+    "red": 15,
+    "shade": {
+      "$type": "Shade.mixed",
+      "amount": 0.25
+    }
+  },
   "main.nx::palettes": [
     {
       "$type": "Palette",
