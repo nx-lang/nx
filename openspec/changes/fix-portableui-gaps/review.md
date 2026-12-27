@@ -1,9 +1,9 @@
 # Review: fix-portableui-gaps
 
 ## Scope
-**Reviewed artifacts:** proposal.md, design.md, tasks.md, and the ten spec deltas under `specs/`
+**Reviewed artifacts:** proposal.md, design.md, tasks.md, and the eleven spec deltas under `specs/`
 (cli-code-generation, component-action-handlers, conditional-result-types, discriminated-unions,
-editor-language-service, environment-values, function-values, property-spread, source-edits,
+editor-language-service, environment-values, function-values, property-spread, source-edits, source-tree,
 unbraced-literal-forms).
 
 **Reviewed code:** none is written yet, on purpose. The artifacts were checked against the main specs in
@@ -85,7 +85,7 @@ removed sentences are the ones the change means to remove.
   the text is next touched: "before a `.` … SHALL stay the error it is" reads as if `Align.end` were an error.
   It means that the name keeps today's meaning there.
 
-### 🟡 Fixed - RF4 Two more changes break code and are not under BREAKING
+### ✅ Verified - RF4 Two more changes break code and are not under BREAKING
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Verified on main: `<theme.name />` and `<foo.bar />` evaluate to elements of those names,
@@ -103,6 +103,12 @@ removed sentences are the ones the change means to remove.
   empty in `17421dc4` (RF16), and task 9.2 says "the four breaking changes" without naming them. Restore the
   proposal with all four.
 - **Fix:** Restored in the proposal, which a rewrapping script had emptied. Task 9.2 points to its list.
+- **Verification:** The proposal (`2e61c718`) lists four entries under BREAKING, and task 9.2 points to that
+  list. Each "today" in the two new entries was run on main: `<theme.name />` gives the element
+  `<theme.name />`; `<template label="Save" />` with `template?:` gives the element `<template … />`; and an
+  optional function-typed parameter `label?` beside a declared `<label … />` draws the declared one. The
+  entries agree with `function-values` ("This SHALL hold where a declaration has the same name too") and
+  with design decision 5.
 
 ### ✅ Verified - RF5 The order for dotted tags leaves cases open
 - **Severity:** Medium
@@ -250,7 +256,7 @@ removed sentences are the ones the change means to remove.
 - **Verification:** Task 1.2 names `implicit.rs`, the checker is the only reporter, and names are kept by
   expression. `build_scopes` is called from `check.rs` and `order.rs` only, so no caller loses its errors.
 
-### 🟡 Fixed - RF13 Statements about today that are not exact
+### ✅ Verified - RF13 Statements about today that are not exact
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) Proposal item 4: `<env.buttonTemplate … />` does not silently become an element in
@@ -265,6 +271,16 @@ removed sentences are the ones the change means to remove.
 - **Verification:** The fourth sentence, in the design, is fixed. The other three were in the proposal, which
   is empty in `17421dc4` (RF16), so their corrections can't be seen. Restore the proposal with them.
 - **Fix:** Restored in the proposal, with RF16.
+- **Verification:** The three sentences are in the proposal, and each was run on main. Item 2: `else if` in a
+  function body gives "Invalid function definition", and among properties "Invalid element syntax" plus the
+  "supplied more than once" error. Item 4: `<theme.button label="Save" />` evaluates to an element of that
+  name, as `<template … />` does with `template?:`, and `<env.buttonTemplate … />` fails in `run` with
+  "[nx-ir-reference] … cannot be used as a value". "Fails late" is the exact word: `codegen --target nx-ir`
+  writes the tag into the image as an element without a message, for a file and for a directory, so the
+  error comes only when the image runs. (The first evidence above said that `codegen` fails too. That holds
+  for the TypeScript target only, with its own message.) Item 6: with a warning alone, `run`, `codegen FILE`
+  and `codegen DIR` print nothing and exit 0. With an error beside it the first two label it "warning", and
+  the directory form labels it "error:".
 
 ### ✅ Verified - RF14 The command-line requirement leaves three things open
 - **Severity:** Low
@@ -297,7 +313,7 @@ removed sentences are the ones the change means to remove.
 
 ## New Findings Discovered During 2026-12-27 05:53 Verification
 
-### 🟡 Fixed - RF16 The fix commit emptied `proposal.md`
+### ✅ Verified - RF16 The fix commit emptied `proposal.md`
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** `proposal.md` is one byte, a line break, in the working tree and in `17421dc4`
@@ -312,6 +328,14 @@ removed sentences are the ones the change means to remove.
   corrected sentences of items 2, 4 and 6 (RF13), with "`crates/nx-syntax` (the error only)" changed, since
   the grammar now changes too (RF2); and `source-tree` under Modified Capabilities (RF9).
 - **Fix:** Restored from `e55cd54d` with the edits listed here. The question about libraries is answered in design 7 and task 10.1.
+- **Verification:** `proposal.md` is back in `2e61c718` (61 lines). Against `e55cd54d` it differs only by the
+  edits asked for: `size == small` in item 1, the second message in item 2, the corrected items 4 and 6, four
+  entries under BREAKING, `source-tree` under Modified Capabilities, the grammar under Impact, and the older
+  runtime. Its capability list names all eleven delta folders, and nothing in it contradicts the design, the
+  deltas or the tasks. The same commit also fixes the sentence noted under RF3 (a name before a `.` keeps its
+  meaning) and makes design decision 7 and task 10.1 say that a library's warnings show when its own
+  directory is compiled. Item 1 writes `GridLength.auto` where the deltas' example union is `Track`. That is
+  only an example name.
 
 ## Questions
 - Consequences of "a visible value wins" that the design doesn't spell out, for the owner to know (not a
@@ -329,14 +353,15 @@ removed sentences are the ones the change means to remove.
 - From the verification (not tried on the CLI): does a directory that a file imports by path, `import "./ui"`,
   count as "a library that the program imports" for `run FILE` and `codegen FILE`? If it does, its warnings
   are never printed, and task 10.1's "compiles without warnings" only means something when PortableUI's NX
-  is compiled as the workspace.
+  is compiled as the workspace. **Answered** in `2e61c718`: design decision 7 says that `codegen` on the
+  library's own directory shows them, and task 10.1 compiles PortableUI as a workspace.
 
 ## Summary
-- 15 findings: 1 High, 7 Medium, 7 Low. None asks to reverse a settled decision.
+- 16 findings: 2 High, 7 Medium, 7 Low, all fixed and verified. None asks to reverse a settled decision.
 - The claims about main were run and hold, except those in RF1 and RF13. Positional calls through a field do
   swap arguments (`-3`), an optional template does become an element even inside `if template? { … }`, the
   alias form of a bundle field is refused, and a same-named update record is accepted.
-- Most important before implementation: RF1 (the rule and its scenario disagree), RF2 and RF3 (the tasks
+- Most important before implementation were: RF1 (the rule and its scenario disagree), RF2 and RF3 (the tasks
   as written can't meet the scenarios), and RF4 to RF7 (rules an implementer would have to guess).
 
 ## Verification 2026-12-27 05:53
@@ -344,4 +369,10 @@ removed sentences are the ones the change means to remove.
 - Reopened: 2 (RF4, RF13). Both wait only for the proposal's text.
 - New: 1 (RF16, High). The deltas, the design and the tasks agree with each other and with `openspec/specs`.
   The one thing in the way of implementation is the empty proposal.
+- Not done: `openspec validate --strict` (the CLI is not installed here), builds and test suites.
+
+## Verification 2026-12-27 05:56
+- Verified: 3 (RF4, RF13, RF16). All 16 findings are now verified. None is open, and there is no new one.
+- The restored proposal was read in full against the design, the eleven deltas and the tasks, and its
+  statements about today were run with `target/release/nxlang` (main, `c95a2edf`).
 - Not done: `openspec validate --strict` (the CLI is not installed here), builds and test suites.
