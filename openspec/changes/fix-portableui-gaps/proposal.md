@@ -27,7 +27,7 @@ PortableUI's docs and examples move to.
 
 - `theme.button("Save")`, a call by position of a function read from a field or from `env`, is an error, as
   `template("Save")` already is. Its arguments follow the parameter order of whichever function is there, so
-  they can land in the wrong ones without a message.
+  they can land in the wrong ones without a message. So is a call on the result of an expression, `pick(true)(4)`.
 - A dotted tag that starts with a value, `<theme.name />`, is an error when it isn't a function. It is an unknown
   element today.
 - `<template … />` where `template` is a function that can be empty is an error without a check for it. It is an

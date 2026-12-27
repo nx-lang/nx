@@ -2758,7 +2758,7 @@ impl<'a> InferenceContext<'a> {
         self.error(
             "handler-result-not-action",
             format!(
-                "Action handler must return an action, an update record, or a non-empty list of those; found '{}'",
+                "Action handler must return an action, an update record, or a list of those; found '{}'",
                 found
             ),
             span,
@@ -4699,7 +4699,7 @@ impl<'a> InferenceContext<'a> {
         } else {
             format!(
                 "`{tag}` may be empty, so it can't be used as a tag; test it first, as in \
-                 `if {tag}? {{ <{tag} ... /> }}`, or give it a fallback with `??` in a `let`"
+                 `if {tag}? {{ <{tag} ... /> }}`"
             )
         };
         self.error("tag-may-be-empty", message, span);
@@ -9595,8 +9595,8 @@ impl<'a> InferenceContext<'a> {
                 form(name.as_str())
             ),
             None => format!(
-                "This is a function-typed value, so its arguments bind by name; name it with a \
-                 `let` and call that as an element, as in {}",
+                "This is a function-typed value, so its arguments bind by name; pass it to a \
+                 function that has a parameter of its type, `draw`, and call that as an element, {}",
                 form("draw")
             ),
         };

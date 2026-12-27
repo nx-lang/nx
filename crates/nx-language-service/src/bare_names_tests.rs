@@ -157,3 +157,17 @@ fn hover_on_a_bare_case_is_that_of_the_unbraced_one() {
     let value = hover("let start = 1\nlet same(a: int) = { a == st⟨cursor⟩art }");
     assert!(!value.contains("case"), "{value}");
 }
+
+/// Only braces that are code count.
+#[test]
+fn braces_in_strings_comments_and_text_open_and_close_nothing() {
+    let all = &["start", "end", "on"];
+    let place = "let a(on: boolean) = <Box align={⟨cursor⟩} />";
+    for before in ["let s = \"}\"", "// }", "/* } */", "let t = <b>\\}</b>"] {
+        offers(&format!("{before}\n{place}"), all, &[]);
+    }
+    for before in ["let s = \"{\"", "// {"] {
+        let unbraced = "let a(on: boolean) = <Box align=⟨cursor⟩ />";
+        offers(&format!("{before}\n{unbraced}"), &["start"], &["on"]);
+    }
+}

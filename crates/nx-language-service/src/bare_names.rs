@@ -38,14 +38,13 @@ impl WorkspaceSnapshot {
         let word = word_at(source, resolved.offset);
         let before = &source[..usize::from(word.start())];
         let written = &source[word];
-        if before.ends_with('.')
-            || written.starts_with(|c: char| c.is_ascii_digit())
-            || before.matches('{').count() <= before.matches('}').count()
-        {
+        if before.ends_with('.') || written.starts_with(|c: char| c.is_ascii_digit()) {
             return None;
         }
         let tree = parse_str(source, resolved.document.identity.as_str()).tree?;
-        if positions::in_prose(&tree, resolved.offset) {
+        if !positions::in_braces(&tree, word.start().into())
+            || positions::in_prose(&tree, resolved.offset)
+        {
             return None;
         }
 

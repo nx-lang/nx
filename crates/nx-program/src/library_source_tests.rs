@@ -801,3 +801,35 @@ fn a_declaration_swallowed_by_an_unclosed_one_before_it_is_lost_too() {
         );
     }
 }
+
+#[test]
+fn a_librarys_warnings_are_not_for_the_author_of_the_program() {
+    let unused = |name: &str| {
+        format!(
+            "abstract component <{name}Base key?: string />\n\
+             export component <{name} extends {name}Base /> = {{ \"a\" }}"
+        )
+    };
+    let library = NxLibrarySource::new(
+        "libraries/ui",
+        vec![NxLibraryModule::new("Panel.nx", unused("Panel"))],
+    );
+    let registry = LibraryRegistry::new();
+    registry
+        .load_library_from_sources(&library)
+        .unwrap_or_else(|diagnostics| panic!("ui: {diagnostics:?}"));
+    let own = format!(
+        "import \"./libraries/ui\"\n{}\nlet root() = {{ <Panel /> <Own /> }}",
+        unused("Own")
+    );
+    let artifact = build(&[("main.nx", &own)], &registry.build_context());
+    let messages = |diagnostics: &[nx_diagnostics::Diagnostic]| {
+        let messages = diagnostics.iter().map(|diagnostic| diagnostic.message());
+        messages.map(str::to_string).collect::<Vec<_>>()
+    };
+    let all = messages(&artifact.diagnostics);
+    assert_eq!(all.len(), 2, "{all:?}");
+    let shown = messages(&artifact.source_diagnostics());
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].starts_with("'Own' accepts"), "{shown:?}");
+}

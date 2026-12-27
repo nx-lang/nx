@@ -518,6 +518,8 @@ let <Tagged theme: Theme label: string />: UIElement* = {
 - A dotted tag whose first name is a value must lead to a function. `<theme.name />` is an error when `name`
   is a string.
 - A template that may be empty has to be checked first, as `theme.badge` is above.
+- A function that an expression gives, as `pick(true)` might, has no path. Pass it to a function-typed
+  parameter, and call that: `let draw(button: ButtonTemplate) = <button label="Save" pressed=false />`.
 - A tag whose first name is not a value is a declaration, such as `<ui.Button />` through an import alias.
 
 ### Functions a host calls

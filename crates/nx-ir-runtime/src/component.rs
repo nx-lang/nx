@@ -490,8 +490,7 @@ impl<'p> Machine<'p> {
     /// Runs a handler: the action is constructed against the record the handler accepts, the
     /// body runs over the captured frame with `action` in its slot, and, for a handler its own
     /// component dispatches, `live` is that component and its working state, whose slots the
-    /// body reads instead of what was captured. The result is one record or a non-empty list of
-    /// them.
+    /// body reads instead of what was captured. The result is one record or a list of them.
     pub(crate) fn invoke_handler(
         &self,
         handler: &Handler,

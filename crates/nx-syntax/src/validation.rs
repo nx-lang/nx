@@ -1853,7 +1853,7 @@ fn validate_element_tags(
                             Label::secondary(file_name, open_range)
                                 .with_message(format!("opening tag '{}' here", open_name)),
                         )
-                        .with_note(format!("Expected closing tag '</{}>>'", open_name))
+                        .with_note(format!("Expected closing tag '</{}>'", open_name))
                         .build();
 
                     diagnostics.push(diagnostic);
@@ -1868,8 +1868,12 @@ fn validate_element_tags(
     }
 }
 
-/// Extracts the tag name from an element tag node.
+/// The name in an element tag node, with every part of a dotted one.
 fn extract_tag_name(tag_node: &SyntaxNode) -> Option<String> {
+    if tag_node.kind() == SyntaxKind::QUALIFIED_MARKUP_NAME {
+        let parts = tag_node.text().split('.').map(str::trim);
+        return Some(parts.collect::<Vec<_>>().join("."));
+    }
     for child in tag_node.children() {
         if child.kind() == SyntaxKind::IDENTIFIER {
             return Some(child.text().to_string());
@@ -1880,13 +1884,7 @@ fn extract_tag_name(tag_node: &SyntaxNode) -> Option<String> {
         }
     }
 
-    if tag_node.kind() == SyntaxKind::IDENTIFIER
-        || tag_node.kind() == SyntaxKind::QUALIFIED_MARKUP_NAME
-    {
-        return Some(tag_node.text().to_string());
-    }
-
-    None
+    (tag_node.kind() == SyntaxKind::IDENTIFIER).then(|| tag_node.text().to_string())
 }
 
 /// Validates that there are no duplicate 'root' definitions.
@@ -2744,6 +2742,26 @@ mod tests {
             if !tag_errors.is_empty() {
                 assert!(tag_errors[0].message().contains("does not match"));
             }
+        }
+    }
+
+    #[test]
+    fn a_closing_tag_repeats_the_whole_dotted_name() {
+        let mismatches = |source: &str| {
+            let tree = parse_str(source, "test.nx").tree.expect("tree");
+            validate(&tree, "test.nx")
+                .into_iter()
+                .filter(|diagnostic| diagnostic.code() == Some("tag-mismatch"))
+                .collect::<Vec<_>>()
+        };
+        for source in ["<ui.Card>x</ui.Card>", "<a.b.c><d /></a.b.c>"] {
+            assert!(mismatches(source).is_empty(), "{source}");
+        }
+        for source in ["<ui.Card>x</ui.Box>", "<ui.Card><d /></ui>"] {
+            let found = mismatches(source);
+            assert_eq!(found.len(), 1, "{source}");
+            assert!(found[0].message().contains("opening tag 'ui.Card'"));
+            assert_eq!(found[0].note(), Some("Expected closing tag '</ui.Card>'"));
         }
     }
 

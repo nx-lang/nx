@@ -35,3 +35,5 @@ mod support;
 mod tests;
 #[path = "codegen/unit_literal_tests.rs"]
 mod unit_literal_tests;
+#[path = "codegen/value_tag_alias_tests.rs"]
+mod value_tag_alias_tests;

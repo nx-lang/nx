@@ -282,6 +282,26 @@ pub(crate) fn resolve(tree: &SyntaxTree, offset: usize) -> PositionContext {
     PositionContext::Unresolved
 }
 
+/// Whether a `{` before `offset` is still open there. The braces are counted, since what is being
+/// typed may not parse yet, and those of comments, strings and text aren't tokens.
+pub(crate) fn in_braces(tree: &SyntaxTree, offset: usize) -> bool {
+    fn open(node: SyntaxNode<'_>, offset: usize) -> isize {
+        // A token that the parser made up for a missing one has no text.
+        if node.start_byte() >= offset || node.start_byte() == node.end_byte() {
+            return 0;
+        }
+        match node.kind() {
+            SyntaxKind::LBRACE => 1,
+            SyntaxKind::RBRACE => -1,
+            _ => node
+                .children_with_tokens()
+                .map(|child| open(child, offset))
+                .sum(),
+        }
+    }
+    open(tree.root(), offset) > 0
+}
+
 /// Whether `offset` is in a comment, a string or markup text, rather than in an element or an
 /// expression inside one.
 pub(crate) fn in_prose(tree: &SyntaxTree, offset: usize) -> bool {

@@ -12,13 +12,13 @@ does not declare SHALL be dropped, and a parameter it declares SHALL always be p
 supplied it. A paren-style call on such a binding or path, or on any other function-typed value,
 `Name(a, b)` or `theme.button(a, b)`, SHALL be rejected with a diagnostic that shows the element form,
 because arguments by position would depend on the order of parameters the value's own declaration does not
-share. Where the callee is neither a name nor a dotted path, `(a ?? b)(3)`, the diagnostic SHALL suggest a
-`let` for it. A declared function called by its name, with or without an import alias, `double(4)` or
+share. Where the callee is neither a name nor a dotted path, `(a ?? b)(3)`, the diagnostic SHALL suggest
+passing it to a function that has a parameter of its type. A declared function called by its name, with or without an import alias, `double(4)` or
 `ui.sub(5, 2)`, SHALL stay a call by position.
 
 Where a tag is a value, it SHALL have the type that the same words have as an expression, narrowing
 included. A tag whose value is a function type that can be empty SHALL be rejected, with a message that
-suggests a presence test or `??` in a `let`. This SHALL hold where a declaration has the same name too, as
+suggests a presence test. This SHALL hold where a declaration has the same name too, as
 the call of a function that can't be empty does. A dotted tag that is not a function-typed value SHALL be
 the declaration that it names, if there is one: through an import alias, a union case, or an update, state
 or props record, `env.Update` included. That SHALL hold even where a value has the alias's name. Any other

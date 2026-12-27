@@ -376,7 +376,7 @@ fn an_inherited_content_prop_that_the_body_replaces_is_a_warning() {
     assert!(
         dropped[0]
             .1
-            .starts_with("'Tag' accepts `child` from 'Holder'"),
+            .ends_with("the content of `<Frame>` replaces it; put `{child}` in that content"),
         "{dropped:?}"
     );
     assert_eq!(framed("<Frame ...props>{child ?? \"Title\"}</Frame>"), []);

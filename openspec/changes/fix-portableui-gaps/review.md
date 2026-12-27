@@ -376,3 +376,161 @@ removed sentences are the ones the change means to remove.
 - The restored proposal was read in full against the design, the eleven deltas and the tasks, and its
   statements about today were run with `target/release/nxlang` (main, `c95a2edf`).
 - Not done: `openspec validate --strict` (the CLI is not installed here), builds and test suites.
+
+## New Findings Discovered During 2026-12-27 07:20 Review of the Implementation
+
+**Reviewed code:** `git diff c95a2edf...HEAD` (head `242091f5`), without the generated files: the grammar and
+`validation.rs` in `crates/nx-syntax`, `scope.rs`, `lower.rs` and `components.rs` in `crates/nx-hir`,
+`infer.rs`, `infer/{bare_cases,implicit,spread,units}.rs`, `check.rs` and `ty.rs` in `crates/nx-types`,
+`crates/nx-codegen/src/builder.rs`, `crates/nx-program/src/artifacts.rs`, both runtimes' handler code,
+`crates/nx-cli/src/main.rs`, `bare_names.rs`, `value_tags.rs`, `source_edit.rs` and `source_tree.rs` in
+`crates/nx-language-service`, the new tests, the conformance programs `handlers` and `template-tags`, and the
+docs.
+
+**How it was checked:**
+- Over 100 small programs, valid and invalid, run with `target/release/nxlang` (`run`, and `codegen` to
+  JavaScript, TypeScript and NX IR, for a file and for a workspace), and the same ones with a CLI built from
+  `c95a2edf` in a temporary worktree, to tell what is new.
+- All 288 `.nx` files of the repository at `c95a2edf`, run with both CLIs. The output differs for 8 files, and
+  only in the order of the errors, which is now by position.
+- The language service through a scratch program outside the repository: diagnostics, completion and hover for
+  bare cases and for tags that are values.
+- Tests run and passing: `nx-types` (`bare_cases`, `value_tags`, `property_spread`, `update_records`,
+  `component_type_parameters`, `type_checker_tests`), `nx-syntax` (`else_if`), `nx-language-service`
+  (`bare_names`, `value_tags`), and the TypeScript runtime's `corpus.test.mjs` and `session-scripts.test.mjs`
+  (212 of 212 scripts).
+
+**Not done:** `openspec validate --strict` (the CLI is not installed here), the whole workspace's tests, the
+Rust conformance and parity tests, the .NET and wasm bindings, the viewer's tests, and task 10.1 (PortableUI is
+not in this checkout).
+
+**What held:** every scenario of the eleven deltas that I ran behaves as written. No panic, no lost or doubled
+"undefined identifier" (compared with `c95a2edf` in some 40 kinds of place), no name that changed its meaning,
+and no difference between the two runtimes in the corpus. The findings below are at the edges.
+
+### 🟡 Fixed - RF17 A call whose callee is neither a name nor a path is a fifth breaking change, and the message's advice can't be followed
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** This runs on `c95a2edf` and prints `8`:
+  ```nx
+  type Fn = <function n: int />: int
+  let double(n: int): int = { n * 2 }
+  let pick(flag: boolean): Fn = { double }
+  let root() = { pick(true)(4) }
+  ```
+  On this branch it is `positional-call-of-function-value`: "This is a function-typed value, so its
+  arguments bind by name; name it with a `let` and call that as an element, as in <draw n=... />". So is
+  `(if yes { double } else { triple })(4)`. The `function-values` delta asks for this ("or on any other
+  function-typed value"), but the proposal's BREAKING list and `src/vscode/CHANGELOG.md` name only a function
+  "read from a field or from `env`", so this one is not announced.
+
+  The advice is the second problem. NX has no local `let` (`let f(a: int) = { let b = a b }` is a syntax
+  error), and a top-level `let` can't see `flag`. The same holds for `tag-may-be-empty`
+  (`infer.rs:4702`): "give it a fallback with `??` in a `let`" is shown for a prop, `template?: ButtonTemplate`,
+  which no `let` can read. What does work is a function with a function-typed parameter,
+  `let call(f: Fn, n: int): int = <f n={n} />` and `call(pick(true), 4)` (prints `8`), and for the prop a
+  default, as design decision 5 says.
+- **Recommendation:** Add the case to the BREAKING list and the changelog ("a call on the result of an
+  expression, `pick(true)(4)`"). Change both messages, and the two sentences of the delta that ask for "a
+  `let`", to advice that works where the value depends on a parameter or a prop: pass it to a function-typed
+  parameter and call that as a tag, and for a prop that may be empty a test or a default.
+- **Fix:** The proposal's BREAKING list and the changelog name a call on the result of an expression. The message now says to pass the function to a function that has a parameter of its type and to call that as a tag; the one for a tag that may be empty suggests only the test. The `function-values` delta says the same, and the functions page explains it.
+
+### 🟡 Fixed - RF18 Four scenarios with an import alias, and the rule about libraries' warnings, have no test
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `crates/nx-types/tests/value_tags.rs` checks one file at a time, and no test in the repository
+  holds `<ui.theme.name />` or a tag behind an alias. So nothing tests the `function-values` scenarios "A
+  value behind an import alias", "A value with the name of an alias" and "An import alias", nor that
+  `ui.sub(5, 2)` stays a call by position ("A field called by position", second part). Run by hand as a
+  workspace (`import "./ui.nx" as ui`), all four behave as written.
+
+  `ProgramArtifact::source_diagnostics` (`crates/nx-program/src/artifacts.rs:204`) has no test either, and the
+  two CLI tests have no library. So "Warnings in a library that the program imports … SHALL NOT be printed"
+  is untested. I could not try it by hand: the CLI loads only the standard libraries, which have no warnings.
+- **Recommendation:** Add the alias cases to the two-module tests in `crates/nx-api/tests/codegen`, beside
+  `bare_case_tests.rs`. Add a unit test of `source_diagnostics` with a loaded library that has a warning and
+  an error: the warning is left out and the error is kept.
+- **Fix:** `crates/nx-api/tests/codegen/value_tag_alias_tests.rs` tests the alias scenarios and `ui.sub(5, 2)` in two modules. `a_librarys_warnings_are_not_for_the_author_of_the_program` in `nx-program` tests `source_diagnostics` with a loaded library that has a warning. A library with an error is never retained, so there is none for an error.
+
+### 🟡 Fixed - RF19 A `}` in a string or a comment earlier in the file turns off the completion of cases
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `bare_names.rs:43` decides that the cursor is inside braces by counting every `{` and `}`
+  before it in the source text. With
+  ```nx
+  type Align = start | end
+  external component <Box align?: Align />
+  let s = "}"
+  let a(on: boolean) = <Box align={⟨cursor⟩} />
+  ```
+  completion offers no `start`, no `end` and no `on`, only the general items. Without the `let s` line it
+  offers all three. A `}` in a comment or in an element's text does the same, and a `{` there does the
+  opposite.
+- **Recommendation:** Ask the syntax tree whether the position is inside a braced expression, as
+  `positions::in_prose` is asked two lines below, instead of counting characters.
+- **Fix:** `positions::in_braces` counts the brace tokens of the syntax tree, so those in strings, comments and text no longer count. Test: `braces_in_strings_comments_and_text_open_and_close_nothing`.
+
+### 🟡 Fixed - RF20 Texts that still say a handler's list must not be empty
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `onTapped={ if yes { count + 1 } }` is reported as "Action handler must return an action, an
+  update record, or a non-empty list of those; found 'int'" (`infer.rs:2761`), in a handler whose list may
+  now be empty. The doc comments of the two functions that the change edits say the same: "The result is
+  one record or a non-empty list of them" (`runtime/typescript/src/lifecycle.ts:845`,
+  `crates/nx-ir-runtime/src/component.rs:493`).
+- **Recommendation:** Drop "non-empty" in the three places.
+- **Fix:** "non-empty" is gone from the message and both comments.
+
+### 🟡 Fixed - RF21 The closing tag of a dotted tag is compared by its first name only
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Not new: `c95a2edf` does the same. It matters more now that `<theme.frame>…</theme.frame>` is
+  a documented form with content.
+  ```nx
+  type Element = { text: string }
+  type T = { frame: <function content kids?: object+ />: Element }
+  let <F content kids?: object+ />: Element = <Element text="f" />
+  let a(t: T) = <t.frame>x</t.other>
+  let root() = { a(<T frame={F} />) }
+  ```
+  is accepted and runs. `</u.frame>` is reported, as "closing tag 'u' does not match opening tag 't'", with
+  the note "Expected closing tag '</t>>'": only the first name is compared (`extract_tag_name`, used by
+  `validate_element_tags`, `crates/nx-syntax/src/validation.rs:1816`), and the note has a `>` too many.
+- **Recommendation:** Compare the whole dotted names and fix the note. It can be its own small change if this
+  one should stay as it is.
+- **Fix:** The whole dotted names are compared, and the note is `</t>`. This is announced in the changelog as breaking. Test: `a_closing_tag_repeats_the_whole_dotted_name`.
+
+### 🟡 Fixed - RF22 The warning for content that the body replaces tells the author to add the `...props` that is there
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:**
+  ```nx
+  abstract external component <UI opacity?: float64 content child?: object />
+  external component <Popup extends UI />
+  external component <Header />
+  component <B extends UI /> = { <Popup ...props><Header /></Popup> }
+  ```
+  gives "'B' accepts `child` from 'UI', but the value goes nowhere: pass it on with `...props` on an
+  element that takes it, or read it". The body does have `...props` on such an element. The reason, that the
+  element's own content replaces `child`, is not said, so the author has nothing to act on. The delta asks
+  for a warning that "suggests `...props`", which fits the other cases and not this one.
+- **Recommendation:** When each named prop is a content prop that a body replaces, say so: "…but the content
+  of `<Popup>` replaces it; put `{child}` in that content, or don't take content".
+- **Fix:** Where the only unused prop is one that a body replaces after `...props`, the warning says that the content of `<Popup>` replaces it and to put `{child}` in it. The delta says so too, and the test checks it.
+
+### Questions from this review
+- `r.o ?? end`, with `o?: Align`, is "Undefined identifier 'end'" where the place expects no type, as in an
+  untyped `let` or an item of a list of results. Only the place's type reaches the name, never the other
+  operand, and the same holds for `if c { end } else { side() }`. `==` does use the other side. Is that the
+  line you want? The delta says so ("both sides of `??`" get the expected type), so this is not a finding.
+- A completion in braces checks the workspace a second time, with a made-up name at the cursor, whenever the
+  word being typed is not already a name that failed as a case (`bare_names.rs`, `with_source`). On
+  `settings-screen.nx` that was no slower than other completions in a debug build. It may be worth a
+  measurement on PortableUI's workspace.
+
+### Summary of this review
+- 6 findings: 0 High, 1 Medium, 5 Low. All are open.
+- RF17 is the one to settle before the release: one more kind of call breaks than the changelog says, and
+  the two new messages point to a `let` that NX can't write there.
+- RF21 is older than this change. RF18 to RF20 and RF22 are small and local.

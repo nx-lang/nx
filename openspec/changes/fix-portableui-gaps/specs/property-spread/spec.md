@@ -7,7 +7,8 @@ it uses `props` as a whole value, which uses every prop, or when a `...props` is
 property for it, whether or not a later entry replaces it there. The element's body content is not such an
 entry: an inherited content prop that the body replaces SHALL NOT count as used. Reading a loop variable
 or a state field of the same name is not a use. There SHALL be one warning for a component, at its
-`extends` clause, that names those props and suggests `...props`. An abstract component, an external
+`extends` clause, that names those props and suggests `...props`, or, where the only one is a content prop
+that a body replaces after `...props`, says so. An abstract component, an external
 component and a component's own props SHALL NOT be warned about.
 
 #### Scenario: Props that go nowhere
@@ -28,4 +29,4 @@ component and a component's own props SHALL NOT be warned about.
 
 #### Scenario: Content replaced by the body
 - **WHEN** a component inherits the content prop `child` and its body holds `<Box ...props><Header /></Box>`, whose content prop is `child`
-- **THEN** the warning SHALL name `child`
+- **THEN** the warning SHALL name `child` and say that the content of `<Box>` replaces it

@@ -187,6 +187,9 @@ pub(super) struct PropsScope {
     used: FxHashSet<Name>,
     /// The props whose plain name a state field took.
     hidden: FxHashSet<Name>,
+    /// The props that a `...props` passes to an element whose body content replaces them, with that
+    /// element.
+    replaced_by_content: FxHashMap<Name, Name>,
 }
 
 impl<'a> InferenceContext<'a> {
@@ -243,6 +246,7 @@ impl<'a> InferenceContext<'a> {
             inherited,
             used: FxHashSet::default(),
             hidden: FxHashSet::default(),
+            replaced_by_content: FxHashMap::default(),
         })
     }
 
@@ -291,11 +295,28 @@ impl<'a> InferenceContext<'a> {
             .inherited
             .iter()
             .filter(|name| !scope.used.contains(*name))
-            .map(|name| format!("`{name}`"))
             .collect::<Vec<_>>();
         if unused.is_empty() {
             return;
         }
+        if let [content] = unused.as_slice() {
+            if let Some(element) = scope.replaced_by_content.get(*content) {
+                self.warn(
+                    "unused-inherited-prop",
+                    format!(
+                        "'{}' accepts `{content}` from '{base}', but the value goes nowhere: the \
+                         content of `<{element}>` replaces it; put `{{{content}}}` in that content",
+                        scope.name,
+                    ),
+                    base_span,
+                );
+                return;
+            }
+        }
+        let unused = unused
+            .into_iter()
+            .map(|name| format!("`{name}`"))
+            .collect::<Vec<_>>();
         let (verb, them) = if unused.len() == 1 {
             ("goes", "it")
         } else {
@@ -635,8 +656,13 @@ impl<'a> InferenceContext<'a> {
                 let is_body = body == Some(&field.name);
                 // A prop that the element sets itself is one its author thought of. Body content
                 // isn't: it says nothing about the content that the component inherits.
-                if spread.is_props && !is_body {
-                    self.use_prop(&field.name);
+                if spread.is_props {
+                    if !is_body {
+                        self.use_prop(&field.name);
+                    } else if let Some(scope) = self.props_scope.as_mut() {
+                        let replaced = &mut scope.replaced_by_content;
+                        replaced.insert(field.name.clone(), element.clone());
+                    }
                 }
                 if is_replaced || is_body {
                     replaced.push(field);

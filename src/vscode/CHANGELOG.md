@@ -11,12 +11,14 @@ All notable changes to this project will be documented in this file.
 - A handler may do nothing: `if` without `else` is allowed there. `onTapped={}` stays an error.
 - A tag can be the path to a function: `<theme.button label="Save" />`, `<env.buttonTemplate label="Save" />`.
 - **Breaking.** Calling a function read from a field or from `env` by position, `theme.button("Save")`, is an
-  error. Write it as a tag, with the arguments by name.
+  error. Write it as a tag, with the arguments by name. So is a call on the result of an expression,
+  `pick(true)(4)`: pass the function to a function-typed parameter, and call that as a tag.
 - **Breaking.** A dotted tag that starts with a value, `<theme.name />`, is an error when that isn't a function.
 - **Breaking.** `<template … />` is an error when `template` is a function that can be empty, without a check
   such as `if template? { … }` around it.
 - **Breaking.** In an `env.Update`, a field takes the update record of its own type, not of another type with
   the same name.
+- **Breaking.** A closing tag has to repeat the whole dotted name: `<theme.frame>…</theme.other>` is an error.
 - `else if` gets an error that shows the condition list to write instead.
 - No `unused-inherited-prop` warning for a prop that the body sets after `...props`.
 - Overriding part of a token group works with an import alias,

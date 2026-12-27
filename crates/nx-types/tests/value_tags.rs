@@ -207,7 +207,10 @@ fn a_function_typed_value_is_never_called_by_position() {
             "env.buttonTemplate(\"Save\")",
             "<env.buttonTemplate label=... />",
         ),
-        ("(theme.icon ?? theme.button)(\"Save\")", "a `let`"),
+        (
+            "(theme.icon ?? theme.button)(\"Save\")",
+            "a function that has a parameter of its type",
+        ),
     ] {
         reported(
             &format!("let draw(theme: Theme) = {{ {call} }}"),
