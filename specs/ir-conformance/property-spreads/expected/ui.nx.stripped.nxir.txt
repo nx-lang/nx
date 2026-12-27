@@ -1,0 +1,57 @@
+module ui.nx fingerprint 13961866840425370216
+requires update-records-v1 constraints-v1
+entrypoints functions [] components [UIElement Text Icon Box]
+
+union Length
+  case auto constant
+  case px
+    value: float64 required
+
+component UIElement abstract external
+  props
+    opacity: float64 = 1.0
+    grow: float64 = 0.0
+
+component Text external
+  props
+    opacity: float64 = 1.0
+    grow: float64 = 0.0
+    text: string required
+    size: float64 = 14.0
+
+component Icon external
+  props
+    opacity: float64 = 1.0
+    grow: float64 = 0.0
+    name: string required
+
+component Box external
+  props
+    opacity: float64 = 1.0
+    grow: float64 = 0.0
+    padding: Length = <Length.px value=0.0 />
+    level: int where >= 1 = 1
+    note: string?
+    icon: object?
+    content child: object*
+
+record UIElement.Props
+  opacity: float64 required
+  grow: float64 required
+
+record Text.Props extends UIElement.Props
+  opacity: float64 required
+  grow: float64 required
+  text: string required
+  size: float64 required
+
+record Text.Props.Update update of Text.Props
+  opacity: float64
+  grow: float64
+  text: string
+  size: float64
+
+templates
+  template @10 in Box
+    <Length.px> @10
+      value=0.0

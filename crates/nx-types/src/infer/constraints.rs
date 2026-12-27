@@ -486,9 +486,8 @@ impl InferenceContext<'_> {
 
     /// The numbers a constant expression holds, or `None` when `expr` is not a constant.
     fn constant_numbers(&self, expr: nx_hir::ExprId) -> Option<Vec<ConstantNumber>> {
-        let module = self.module.raw_module();
-        let span = Some(module.expr_span(expr)).filter(|span| !span.is_empty());
-        let with_unit = match module.expr(expr) {
+        let span = Some(self.expr_span(expr)).filter(|span| !span.is_empty());
+        let with_unit = match self.expr(expr) {
             ast::Expr::SuffixedLiteral { number, unit, .. } => {
                 let resolved = self.unit_literals.get(&expr)?;
                 Some((format!("{number}{unit}"), resolved.value.clone()))

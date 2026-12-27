@@ -265,7 +265,7 @@ fn parse_node_version(reported: &str) -> Option<(u32, u32)> {
     Some((major, minor))
 }
 
-fn assert_generated_typescript_artifact_type_checks(artifact: &ProgramArtifact) {
+pub(crate) fn assert_generated_typescript_artifact_type_checks(artifact: &ProgramArtifact) {
     let output = emit_program(artifact, &CodegenOptions::typescript()).expect("ts output");
     let mut tsc = tsc_command();
 
@@ -1919,6 +1919,39 @@ let root() = { 1 }
         r#"{
   "record": { "$type": "Pair", "a": 7, "b": 7 },
   "union": { "$type": "PairChoice.same", "a": 3, "b": 3 }
+}"#,
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+}
+
+/// An update record keeps the key of a field that it clears; a union case named `Update` is not one.
+#[test]
+fn generated_schemas_keep_what_an_update_record_clears() {
+    let artifact = artifact_from_source(
+        r#"
+type Note = { text?: string n: int = 1 }
+type Change =
+  | Update { text?: string n: int = 1 }
+component <Patch by: Note.Update /> = { by }
+component <Changed by: Change /> = { by }
+let root() = { <Change.Update /> }
+let cleared() = { <Note text={} /> }
+"#,
+    );
+    let output = execute_generated_javascript_artifact_script(
+        &artifact,
+        r#"console.log(JSON.stringify({
+  update: m.PatchSchema.evaluateJson({ by: { $type: "Note.Update", text: null } }),
+  case: m.ChangedSchema.evaluateJson({ by: { $type: "Change.Update", text: null } }),
+  root: m.root()
+}));"#,
+    );
+    assert_json_values_eq(
+        &output,
+        r#"{
+  "update": { "$type": "Note.Update", "text": null },
+  "case": { "$type": "Change.Update", "n": 1 },
+  "root": { "$type": "Change.Update", "n": 1 }
 }"#,
     );
     assert_generated_typescript_artifact_type_checks(&artifact);

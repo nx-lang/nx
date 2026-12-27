@@ -61,11 +61,17 @@ Each node SHALL have exactly one of these roles, covering the source shown:
   case's element, as `<Status.shipped … />`, refers to its union.
 - `attribute`: a `name=value` attribute, or the run of element content bound to a content
   property, with the property's name.
+- `spread`: a spread in a property list, with its operand as its child and the names of the properties
+  that it always sets and of those that it may set, leaving out the ones that a later entry always sets.
+  Of those left out it SHALL list the ones it would otherwise always set.
+  Its key segment SHALL be `$spread` with its position among the element's spreads, as `$spread[0]`, which
+  no property can spell. The tree SHALL have no `attribute` nodes for the properties it sets.
 - `text`: a run of element text, with its text type when it has one (`markdown` in
   `<Note:markdown>`); `embed`: an `@{…}` inside it.
 - `literal`: a string, number or boolean, with its value; `empty`: `{}`.
 - `case`: a union case, written bare or qualified, with the case name and the union's declaration.
-- `reference`: a name that refers to a declaration, a parameter, a state field or a local binding;
+- `reference`: a name that refers to a declaration, a parameter, a state field or a local binding, or
+  `props`, which refers to the declaration whose props it holds;
   `member`: a member access, with the member name and the object as its child.
 - `operator`: a prefix, binary or postfix operator, with the operator token as written (`&&`,
   `!=`, `??`, `..=`, the `?` of `x?`) and its operands as children; `call`: a call, with the callee
@@ -133,6 +139,16 @@ one.
 - **THEN** the `loop` node SHALL have, between its iterable and its body, a `member` child named
   `email` in the slot `$key`, whose object is a `reference` to `m`
 - **AND** the `key` keyword SHALL belong to the `loop` node
+
+#### Scenario: A spread between attributes
+- **WHEN** a document holds `<Box key="a" ...cardLook padding=24 />`, where `cardLook` is a `Box.Props.Update`
+- **THEN** the element SHALL have an `attribute`, a `spread` and an `attribute`, in that order
+- **AND** the spread's child SHALL be a `reference` to `cardLook`, and it SHALL always set nothing and may set `Box`'s properties except `padding`
+
+#### Scenario: A component's props
+- **WHEN** the body of `component <Button extends UIElement label: string />` holds `<Pressable ...props />`, and `Pressable` has `UIElement`'s properties and no `label`
+- **THEN** the spread's child SHALL be a `reference` named `props` that refers to `Button`
+- **AND** the spread SHALL list `UIElement`'s properties as always set, and not `label`
 
 ### Requirement: Every token belongs to exactly one node
 Every token of a document SHALL lie in the range of at least one node, and SHALL belong to the
@@ -438,4 +454,3 @@ case as well as what its suffix gives at the field: the factor, or the case it s
 #### Scenario: A computed value
 - **WHEN** a document writes `width={size * 2}` there
 - **THEN** the node SHALL be the expression's, and the tree SHALL have no `Length.px` element
-

@@ -2,7 +2,7 @@
 
 use crate::{
     resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
-    ResolvedDocLink, Type, TypeEnvironment, UnitLiteral, UnitMeaning,
+    ResolvedDocLink, SpreadSite, Type, TypeEnvironment, UnitLiteral, UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
@@ -71,6 +71,11 @@ pub struct ModuleArtifact {
     /// <para>After checking, the case is what stands at the site, with the value in its field. This
     /// is what tells an editor that the author wrote the value alone.</para>
     pub implicit_cases: FxHashMap<ExprId, ImplicitCase>,
+    /// What each spread in a property list sets, by its operand.
+    ///
+    /// <para>After checking, a spread is the entries it stands for, so this is what tells an editor
+    /// what the author wrote.</para>
+    pub spreads: FxHashMap<ExprId, SpreadSite>,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -284,6 +289,7 @@ pub fn analyze_prepared_module(
         .collect();
     let implicit_cases = ctx.implicit_cases().clone();
     let unknown_implicit_values = ctx.unknown_implicit_values().clone();
+    let unknown_spreads = ctx.unknown_spreads().clone();
     let consumed_type_arguments = ctx.consumed_type_arguments().clone();
     let range_for_expressions = ctx.range_for_expressions().clone();
     let loop_keys = ctx.loop_keys().clone();
@@ -293,7 +299,14 @@ pub fn analyze_prepared_module(
     let override_bindings = ctx.override_bindings().clone();
     let with_sites = ctx.with_sites().clone();
     let mut unit_literals = ctx.unit_literals().clone();
+    let props_reads = ctx.props_reads().clone();
+    let props_values = ctx.props_values().clone();
+    let spread_reads = ctx.spread_reads().clone();
+    let spread_sites = ctx.spread_sites().clone();
     let (mut type_env, type_diagnostics) = ctx.finish();
+    // Checking gave these ids, right after those the module had, so they come before anything else
+    // that is made.
+    crate::spread_rewrite::make_spread_reads(&mut prepared_module, &spread_reads, &spread_sites);
     diagnostics.extend(normalize_diagnostics_file_name(type_diagnostics, file_name));
 
     let (doc_links, doc_link_diagnostics) = resolve_doc_links(&prepared_module, file_name);
@@ -372,6 +385,21 @@ pub fn analyze_prepared_module(
                     .build(),
             );
         }
+        // And for a spread of one: which properties it sets is not known.
+        for (id, _) in prepared_module.raw_module().exprs() {
+            let Some(message) = unknown_spreads.get(&id) else {
+                continue;
+            };
+            diagnostics.push(
+                Diagnostic::error("spread-without-type")
+                    .with_message(message.clone())
+                    .with_label(Label::primary(
+                        file_name,
+                        prepared_module.raw_module().expr_span(id),
+                    ))
+                    .build(),
+            );
+        }
     }
 
     // A number with a unit becomes the number or the union case it means before anything else, so
@@ -392,9 +420,24 @@ pub fn analyze_prepared_module(
     // `24.0` and nothing else. The passes are independent — a contextual name is not a numeric
     // literal — so their order does not matter. A constant expression that took a type is first
     // replaced by the literal it folded to, which the conversion then gives the site's width.
+    // `props` becomes the props themselves, before a `with` that has it on its left is rewritten.
+    crate::spread_rewrite::apply_props_values(
+        &mut prepared_module,
+        &props_reads,
+        &props_values,
+        &mut type_env,
+    );
     // A `with` becomes the `apply`, `merge` or bundle it means, first, so the bundles it makes
     // get their bindings below like the ones source wrote.
     crate::with_rewrite::apply_with_rewrites(&mut prepared_module, &with_sites, &mut type_env);
+    // A spread becomes the properties it sets. The values it reads are the ones checking recorded
+    // conversions for, which the passes below apply.
+    crate::spread_rewrite::apply_spreads(
+        &mut prepared_module,
+        &spread_sites,
+        &implicit_cases,
+        &mut type_env,
+    );
     nx_hir::apply_environment_bindings(
         &mut prepared_module,
         &environment_bindings,
@@ -547,6 +590,7 @@ pub fn analyze_prepared_module(
         element_type_arguments,
         function_value_calls,
         unit_literals,
+        spreads: spread_sites,
         implicit_cases: written_cases,
         range_for_expressions,
         loop_keys,
@@ -709,6 +753,7 @@ fn module_artifact(
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
+        spreads: FxHashMap::default(),
         implicit_cases: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
         loop_keys: FxHashMap::default(),

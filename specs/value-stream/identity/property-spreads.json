@@ -1,0 +1,20 @@
+{
+  "main.nx--Hidden": [
+    {
+      "instances": [
+        [
+          "Hidden#0",
+          [
+            "8"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 10)]": [
+          "8"
+        ]
+      },
+      "step": null
+    }
+  ]
+}

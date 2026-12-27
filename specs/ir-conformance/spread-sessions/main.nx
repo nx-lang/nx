@@ -1,0 +1,65 @@
+type Length =
+  | auto
+  | implicit px { value: float64 }
+
+abstract external component <UIElement opacity: float64 = 0.5 grow: float64 = 0.25 />
+
+external component <Text extends UIElement text: string size: float64 = 14 />
+
+external component <Icon extends UIElement name: string />
+
+external component <Pressable extends UIElement
+  label?: string
+  emits { Pressed { at: int } }
+/>
+
+external component <Box extends UIElement
+  padding: Length = 0
+  level: int where >= 1 = 1
+  note?: string
+  icon?: object
+  content child?: object+
+/>
+
+/// Holds state, so a script can see whether it is kept.
+component <Counter extends UIElement label: string padding: Length = 1 note?: string icon?: object /> = {
+  state { count: int = 0 }
+  <Box ...props note={label + " " + count + " " + (note ?? "none")} level={count + 1}>
+    <Pressable label={label} onPressed=<Counter.State.Update count={count + action.at} /> />
+  </Box>
+}
+
+external component <Card head: object />
+
+type Look = { padding: float64  note?: string }
+
+type Pad = { padding: float64 = 1  note?: string  icon?: object }
+
+type LookOf = { look: Look }
+
+let lookOf(at: int): LookOf = { <LookOf look=<Look padding={at + 0.25} note="made" /> /> }
+
+/// Spreads a look and a record of changes that its state holds. Each button sets other changes, and the
+/// counters beside and under them keep their state.
+component <Page start: int = 0 /> = {
+  state {
+    changes: Pad.Update = <Pad.Update />
+    look: Look = <Look padding={start + 0.5} />
+    rows: int+ = {1 2}
+  }
+  <page>
+    <Pressable label="none" onPressed=<Page.State.Update changes=<Pad.Update /> /> />
+    <Pressable label="note" onPressed=<Page.State.Update changes=<Pad.Update note="new" /> /> />
+    <Pressable label="clear"
+      onPressed=<Page.State.Update changes=<Pad.Update note={} padding={action.at + 0.5} /> /> />
+    <Pressable label="icon"
+      onPressed=<Page.State.Update changes=<Pad.Update icon=<Icon name="new" /> /> /> />
+    <Pressable label="look" onPressed=<Page.State.Update look=<Look padding={action.at + 0.5} /> /> />
+    <Pressable label="rows" onPressed=<Page.State.Update rows={3 2 1} /> />
+    <Pressable label="made" onPressed=<Page.State.Update ...{lookOf(action.at)} /> />
+    <Box ...look note="own" ...changes><Counter label="kept" /></Box>
+    <Counter label="own" icon=<Counter label="icon" /> ...changes />
+    <Card head=<Box padding=1 note="own" ...changes /> />
+    for row in rows key row { <Counter label={"row " + row} ...{changes} /> }
+  </page>
+}

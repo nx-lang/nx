@@ -747,6 +747,16 @@ PropertyList (AST: PropertyListSyntax)
 PropertyListItem (AST: PropertyListItemSyntax is a sum type)
 - PropertyListItem → PropertyValue                (PropertyValueSyntax)
 - PropertyListItem → PropertyListIfExpression     (PropertyIfSimpleSyntax | PropertyIfMatchSyntax | PropertyIfConditionListSyntax)
+- PropertyListItem → PropertySpread               (PropertySpreadSyntax)
+
+PropertySpread (AST: PropertySpreadSyntax)
+- PropertySpread → ELLIPSIS SpreadPath
+- PropertySpread → ELLIPSIS ValuesBracedExpression
+  - fields: operand: ExpressionSyntax
+  - Any other operand is an error that shows it in braces.
+
+SpreadPath
+- SpreadPath → IDENTIFIER (DOT IDENTIFIER)*
 
 PropertyValue (AST: PropertyValueSyntax)
 - PropertyValue → QualifiedMarkupName EQ RhsExpression
@@ -911,8 +921,9 @@ This section lists the AST node types with fields for implementers.
 - MarkupElementSyntax: name: QualifiedMarkupNameSyntax, props: PropertyListSyntax, children: MarkupListSyntax
 - TextElementSyntax: name: QualifiedMarkupNameSyntax, textType?: string, mode: "text"|"text-raw"|"embed"|"embed-raw", props: PropertyListSyntax, content: TextContentSyntax|EmbedTextContentSyntax|RawTextRunSyntax
 - PropertyListSyntax: items: PropertyListItemSyntax[]
-- PropertyListItemSyntax: PropertyValueSyntax | PropertyIfSimpleSyntax | PropertyIfMatchSyntax | PropertyIfConditionListSyntax
+- PropertyListItemSyntax: PropertyValueSyntax | PropertySpreadSyntax | PropertyIfSimpleSyntax | PropertyIfMatchSyntax | PropertyIfConditionListSyntax
 - PropertyValueSyntax: name: QualifiedMarkupNameSyntax, value: ExpressionSyntax
+- PropertySpreadSyntax: operand: ExpressionSyntax
 - PropertyIfSimpleSyntax: condition: ExpressionSyntax, thenProps: PropertyListSyntax, elseProps?: PropertyListSyntax
 - PropertyIfMatchSyntax: scrutinee: ExpressionSyntax, arms: PropertyIfMatchArmSyntax[], elseProps?: PropertyListSyntax
 - PropertyIfMatchArmSyntax: patterns: PatternSyntax[], props: PropertyListSyntax

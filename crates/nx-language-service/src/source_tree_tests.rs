@@ -201,6 +201,7 @@ fn punctuation(role: SourceRole) -> &'static [&'static str] {
         SourceRole::Attribute => &["=", "{", "}", "(", ")"],
         SourceRole::Embed => &["@{", "}", "{", "(", ")"],
         SourceRole::Empty => &["{", "}"],
+        SourceRole::Spread => &["...", "{", "}"],
         // A parenthesized object's parentheses, `(a ?? b).title`, as an operator owns its
         // operands'.
         SourceRole::Case => &[".", "(", ")"],
@@ -3167,4 +3168,64 @@ fn hover_in_a_color_literal_is_not_a_channel() {
             hover.contents
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Property spreads
+// ---------------------------------------------------------------------------------------------
+
+const SPREADS: &str = r#"abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />
+external component <Pressable extends UIElement enabled: boolean = true content child?: UIElement />
+let look = <Pressable.Props.Update enabled=false />
+component <Tag extends UIElement label: string /> = {
+  <Pressable ...look opacity=0.5 if label == "" { ...props } />
+}
+"#;
+
+/// Spec: "A spread in the source tree".
+#[test]
+fn a_spread_is_a_node_of_its_own_with_the_names_it_sets() {
+    let tree = tree_for(SPREADS);
+    let spreads = nodes(&tree, SourceRole::Spread);
+    let [look, props] = spreads.as_slice() else {
+        panic!("two spreads:\n{}", outline(&tree));
+    };
+    let element = named(&tree, SourceRole::Element, "Pressable");
+    assert_eq!(text(SPREADS, look), "...look");
+    assert_eq!(look.key, format!("{}.$spread[0]", element.key));
+    assert_eq!(props.key, format!("{}.if[0].then.$spread[1]", element.key));
+    // An update record may hold each of its fields, and `opacity` is written after.
+    assert!(look.sets.is_empty(), "{:?}", look.sets);
+    assert_eq!(look.may_set, ["grow", "enabled", "child"]);
+    assert_eq!(props.sets, ["opacity", "grow"]);
+    assert!(props.may_set.is_empty(), "{:?}", props.may_set);
+
+    // It would only sometimes set `opacity`, so nothing is sure to come back without the attribute.
+    assert!(look.overridden.is_empty(), "{:?}", look.overridden);
+
+    let operand = children(&tree, look);
+    let [operand] = operand.as_slice() else {
+        panic!("one operand:\n{}", outline(&tree));
+    };
+    assert_eq!(operand.role, SourceRole::Reference);
+    assert_eq!(operand.name.as_deref(), Some("look"));
+    // `props` refers to the component whose props it is.
+    let operand = children(&tree, props)[0];
+    let target = operand.declaration.expect("a declaration") as usize;
+    assert_eq!(tree.declarations[target].name, "Tag");
+}
+
+#[test]
+fn a_spread_of_an_expression_holds_it() {
+    let source = "type Look = { a: int }\nlet look(n: int): Look = { <Look a={n} /> }\n\
+                  let box = <view ...{look(1)} b=2 />\n";
+    let tree = tree_for(source);
+    let spread = nodes(&tree, SourceRole::Spread)[0];
+    assert_eq!(text(source, spread), "...{look(1)}");
+    assert_eq!(spread.sets, ["a"]);
+    let tree = tree_for(&source.replace("b=2", "a=2"));
+    let spread = nodes(&tree, SourceRole::Spread)[0];
+    assert!(spread.sets.is_empty(), "{:?}", spread.sets);
+    assert_eq!(spread.overridden, ["a"]);
+    assert_eq!(children(&tree, spread)[0].role, SourceRole::Call);
 }

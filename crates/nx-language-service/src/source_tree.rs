@@ -37,11 +37,11 @@ use crate::{
 };
 use nx_hir::{
     ast::Expr, Doc, ExprId, FunctionForm, Item, LocalDefinitionId, RecordField, RecordKind,
-    UnionCaseDef, UnionCaseField,
+    UnionCaseDef, UnionCaseField, PROPS_VALUE_NAME,
 };
 use nx_program::{VisualizerAttribute, VisualizerChoice};
 use nx_syntax::{parse_str, split_suffixed_literal, SyntaxKind, SyntaxNode};
-use nx_types::{Decimal, UnitLiteral, UnitMeaning};
+use nx_types::{Decimal, FieldPresence, SpreadField, SpreadSite, UnitLiteral, UnitMeaning};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -163,6 +163,17 @@ pub struct SourceNode {
     /// declaration, its own entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declaration: Option<u32>,
+    /// The properties a spread always sets, in the order of its operand's fields. A property that a
+    /// later entry of the element always sets is in neither list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<String>,
+    /// The properties a spread sets for some values of its operand: those that an update record
+    /// holds, or all of them when the operand may be empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub may_set: Vec<String>,
+    /// The properties a spread would always set, had a later entry of the element not set them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overridden: Vec<String>,
     /// Variations that matter to a renderer and not to the role.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flags: Vec<SourceFlag>,
@@ -197,6 +208,9 @@ pub enum SourceRole {
     Element,
     /// A `name=value` attribute, or the run of element content bound to a content property.
     Attribute,
+    /// A spread in a property list, `...look`, with its operand and the names of the properties it
+    /// sets, keyed `$spread[0]` by its position among the element's spreads.
+    Spread,
     /// A run of element text.
     Text,
     /// An `@{…}` inside text.
@@ -720,6 +734,8 @@ struct TreeBuilder<'a> {
     exprs: FxHashMap<ByteTextRange, ExprId>,
     /// The identifier expressions that name a parameter, a `state` field or a local binding.
     locals: FxHashSet<ExprId>,
+    /// What each spread sets, by its span.
+    spreads: FxHashMap<ByteTextRange, SpreadSite>,
     /// The index of the item lowered from each top-level declaration, by the declaration's span.
     items: FxHashMap<ByteTextRange, usize>,
     nodes: Vec<SourceNode>,
@@ -733,6 +749,8 @@ struct TreeBuilder<'a> {
     text_type: Option<String>,
     /// Whether the walk is inside a raw body.
     raw: bool,
+    /// How many spreads of the element the walk is inside it has passed.
+    spread_count: usize,
 }
 
 /// One child of a body or a braced list: an item, or a comment or unparsed region between items.
@@ -750,6 +768,7 @@ impl<'a> TreeBuilder<'a> {
     ) -> Self {
         let mut exprs = FxHashMap::default();
         let mut locals = FxHashSet::default();
+        let mut spreads = FxHashMap::default();
         let mut items = FxHashMap::default();
         if let Some(analysis) = &analysis {
             let module = analysis.lowered_module();
@@ -764,6 +783,9 @@ impl<'a> TreeBuilder<'a> {
             if let Some(prepared) = analysis.artifact().prepared_module.as_deref() {
                 locals = nx_hir::local_references(prepared);
             }
+            spreads = (analysis.artifact().spreads.values())
+                .map(|site| (site.span, site.clone()))
+                .collect();
         }
 
         Self {
@@ -773,6 +795,7 @@ impl<'a> TreeBuilder<'a> {
             analysis,
             exprs,
             locals,
+            spreads,
             items,
             nodes: Vec::new(),
             segments: Vec::new(),
@@ -781,6 +804,7 @@ impl<'a> TreeBuilder<'a> {
             component: None,
             text_type: None,
             raw: false,
+            spread_count: 0,
         }
     }
 
@@ -811,6 +835,9 @@ impl<'a> TreeBuilder<'a> {
             text_type: None,
             ty: None,
             declaration: None,
+            sets: Vec::new(),
+            may_set: Vec::new(),
+            overridden: Vec::new(),
             flags: Vec::new(),
         });
         self.segments.push(segment.into());
@@ -1245,7 +1272,12 @@ impl<'a> TreeBuilder<'a> {
                 let local = self
                     .expr_at(node.span())
                     .is_some_and(|id| self.locals.contains(&id));
-                if !local {
+                let props_owner = (name == PROPS_VALUE_NAME)
+                    .then(|| self.props_owner(index))
+                    .flatten();
+                if props_owner.is_some() {
+                    self.nodes[index].declaration = props_owner;
+                } else if !local {
                     self.nodes[index].declaration = self.visible_declaration(&name);
                 }
                 self.nodes[index].name = Some(name);
@@ -1938,6 +1970,7 @@ impl<'a> TreeBuilder<'a> {
 
         let outer_text_type = std::mem::replace(&mut self.text_type, text_type);
         let outer_raw = std::mem::replace(&mut self.raw, raw);
+        let outer_spreads = std::mem::take(&mut self.spread_count);
         let mut conditions = 0;
         for (field, child) in fields(node) {
             if self.trivia(child, Some(index)) || !child.raw().is_named() {
@@ -1959,6 +1992,7 @@ impl<'a> TreeBuilder<'a> {
         }
         self.text_type = outer_text_type;
         self.raw = outer_raw;
+        self.spread_count = outer_spreads;
     }
 
     /// The body of an element: its items, under an attribute named for the content property they
@@ -2002,6 +2036,7 @@ impl<'a> TreeBuilder<'a> {
             }
             match child.kind() {
                 SyntaxKind::PROPERTY_VALUE => self.attribute(child, owner, prefix, type_parameters),
+                SyntaxKind::PROPERTY_SPREAD => self.spread(child, owner, prefix),
                 SyntaxKind::PROPERTY_LIST_IF_EXPRESSION => {
                     let segment = format!("{prefix}if[{conditions}]");
                     *conditions += 1;
@@ -2013,6 +2048,31 @@ impl<'a> TreeBuilder<'a> {
                     }
                 }
                 _ => self.properties(child, owner, prefix, type_parameters, conditions),
+            }
+        }
+    }
+
+    fn spread(&mut self, node: SyntaxNode<'_>, owner: usize, prefix: &str) {
+        let segment = format!("{prefix}$spread[{}]", self.spread_count);
+        self.spread_count += 1;
+        let index = self.push(SourceRole::Spread, node.span(), Some(owner), segment);
+        if let Some(site) = self.spreads.get(&node.span()) {
+            let (sets, may_set) = site.fields.iter().partition::<Vec<_>, _>(|field| {
+                !site.optional && field.presence == FieldPresence::Always
+            });
+            let names = |fields: Vec<&SpreadField>| {
+                fields.iter().map(|field| field.name.to_string()).collect()
+            };
+            self.nodes[index].sets = names(sets);
+            self.nodes[index].may_set = names(may_set);
+            self.nodes[index].overridden = (site.replaced.iter())
+                .filter(|field| !site.optional && field.presence == FieldPresence::Always)
+                .map(|field| field.name.to_string())
+                .collect();
+        }
+        for (_, child) in fields(node) {
+            if !self.trivia(child, Some(index)) && child.raw().is_named() {
+                self.expression(child, Some(index), "value".to_string(), &[]);
             }
         }
     }
@@ -2215,6 +2275,26 @@ impl<'a> TreeBuilder<'a> {
         let analysis = self.analysis.as_ref()?;
         let ty = analysis.type_env().get_expr_type(self.expr_at(span)?)?;
         (!is_unresolved_type(ty)).then(|| ty.to_string())
+    }
+
+    /// The declaration whose props `props` holds at a node: the component or element function the
+    /// node is written in, where nothing else can have that name.
+    fn props_owner(&self, node: usize) -> Option<u32> {
+        let mut root = node;
+        while let Some(parent) = self.nodes[root].parent {
+            root = parent as usize;
+        }
+        let declaration = self.nodes[root].declaration?;
+        let name = self.table[declaration as usize].name.as_str();
+        let module = self.analysis.as_ref()?.lowered_module();
+        let has_props = module.items().iter().any(|item| match item {
+            Item::Component(component) => component.name.as_str() == name,
+            Item::Function(function) => {
+                function.name.as_str() == name && function.form == FunctionForm::Element
+            }
+            _ => false,
+        });
+        has_props.then_some(declaration)
     }
 
     /// The union a case written at exactly `span` belongs to.

@@ -282,6 +282,9 @@ export const styles = `
   font-family: var(--nx-viewer-prose-font-family, inherit);
   font-size: 0.85em;
 }
+/* A spread has no label, so it starts where the labels do. */
+.source .inspector .sheet-row.spread-field > .sheet-value { grid-column: 1 / -1; justify-self: start; }
+.source .spread-row > .sheet-value { grid-column: 1 / -1; }
 /* Inline content reads as prose: the line breaks and indent around it in source collapse. */
 .source .content-field > .sheet-value, .source .content-field > .sheet-value * { white-space: normal; }
 .source .field-lead.scrubbable { cursor: ew-resize; touch-action: pan-y; }

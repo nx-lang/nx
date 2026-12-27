@@ -607,11 +607,13 @@ fn remove(source: &str, tree: &SourceTree, at: usize) -> Replacements {
     remove_attribute(source, tree, at).map(Vec::from_iter)
 }
 
-/// Removes an attribute with the space before it and a line comment after it, or its whole line when
+/// Removes an attribute or a spread with the space before it and a line comment after it, or its whole line when
 /// it stands alone there. A comment on the line above stays: it may be about more than the attribute.
 fn remove_attribute(source: &str, tree: &SourceTree, at: usize) -> Replacement {
     let node = &tree.nodes[at];
-    if node.role != SourceRole::Attribute || node.flags.contains(&SourceFlag::Content) {
+    if !matches!(node.role, SourceRole::Attribute | SourceRole::Spread)
+        || node.flags.contains(&SourceFlag::Content)
+    {
         return Err(SourceEditRefusal::NotEditable);
     }
     let (start, end) = byte_span(node);
@@ -918,7 +920,8 @@ fn add_property(
     }) {
         return Err(SourceEditRefusal::InvalidValue);
     }
-    // The new attribute goes after the element's last own attribute, not one under a condition.
+    // The new attribute goes after the element's last own attribute, not one under a condition. A
+    // spread, even under one, may set the property too, so then it goes after the last entry.
     let attributes = tree
         .nodes
         .iter()
@@ -934,16 +937,23 @@ fn add_property(
     let bytes = source.as_bytes();
     let line_start = |at: usize| source[..at].rfind('\n').map_or(0, |line| line + 1);
 
-    let Some(last) = attributes
-        .iter()
-        .max_by_key(|attribute| attribute.range.end_byte)
-    else {
+    let has_spread = tree.nodes.iter().any(|candidate| {
+        candidate.role == SourceRole::Spread && attribute_element(tree, candidate) == Some(at)
+    });
+    let last = if has_spread {
+        last_property_entry(source, element_start)
+    } else {
+        attributes
+            .iter()
+            .max_by_key(|attribute| attribute.range.end_byte)
+            .map(|attribute| byte_span(attribute))
+    };
+    let Some((last_start, last_end)) = last else {
         // No attributes: after the tag's name.
         let after_name =
             tag_name_end(source, element_start).ok_or(SourceEditRefusal::NotEditable)?;
         return Ok(Some((after_name, after_name, format!(" {attribute}"))));
     };
-    let (last_start, last_end) = byte_span(last);
     let own_line = source[line_start(last_start)..last_start].trim().is_empty();
     if !own_line {
         return Ok(Some((last_end, last_end, format!(" {attribute}"))));
@@ -1008,23 +1018,46 @@ pub(crate) fn attribute_element(tree: &SourceTree, attribute: &SourceNode) -> Op
 
 /// The byte just past an element's tag name, read from the syntax tree.
 fn tag_name_end(source: &str, element_start: usize) -> Option<usize> {
-    let parsed = parse_str(source, "edit.nx");
-    let syntax = parsed.tree?;
-    fn find(node: SyntaxNode<'_>, start: usize) -> Option<usize> {
-        if node.kind() == SyntaxKind::ELEMENT && usize::from(node.span().start()) == start {
-            return node
-                .children()
-                .find(|child| child.kind() == SyntaxKind::ELEMENT_NAME)
-                .map(|name| usize::from(name.span().end()));
-        }
-        node.children()
-            .filter(|child| {
-                let span = child.span();
-                usize::from(span.start()) <= start && start < usize::from(span.end())
-            })
-            .find_map(|child| find(child, start))
+    let tree = parse_str(source, "edit.nx").tree?;
+    let element = element_node(tree.root(), element_start)?;
+    let name = element
+        .children()
+        .find(|child| child.kind() == SyntaxKind::ELEMENT_NAME)?;
+    Some(name.span().end().into())
+}
+
+/// The span of the last entry of an element's property list, a fragment included.
+fn last_property_entry(source: &str, element_start: usize) -> Option<(usize, usize)> {
+    let tree = parse_str(source, "edit.nx").tree?;
+    let element = element_node(tree.root(), element_start)?;
+    let list = element
+        .children()
+        .find(|child| child.kind() == SyntaxKind::PROPERTY_LIST)?;
+    let entry = list
+        .children()
+        .filter(|child| {
+            matches!(
+                child.kind(),
+                SyntaxKind::PROPERTY_VALUE
+                    | SyntaxKind::PROPERTY_SPREAD
+                    | SyntaxKind::PROPERTY_LIST_IF_EXPRESSION
+            )
+        })
+        .last()?;
+    Some((entry.span().start().into(), entry.span().end().into()))
+}
+
+/// The syntax node of the element that starts at `start`.
+fn element_node(node: SyntaxNode<'_>, start: usize) -> Option<SyntaxNode<'_>> {
+    if node.kind() == SyntaxKind::ELEMENT && usize::from(node.span().start()) == start {
+        return Some(node);
     }
-    find(syntax.root(), element_start)
+    node.children()
+        .filter(|child| {
+            let span = child.span();
+            usize::from(span.start()) <= start && start < usize::from(span.end())
+        })
+        .find_map(|child| element_node(child, start))
 }
 
 /// Whether the element at `at` constructs the canonical `Color` union, whatever its channels: one

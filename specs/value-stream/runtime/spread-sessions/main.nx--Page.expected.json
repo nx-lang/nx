@@ -1,0 +1,5482 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 95,
+    "liveItems": 66,
+    "liveNodes": 21,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 744,
+          "ops": 9
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 5,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 18
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 0,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 1,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 2,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 3,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 4,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 5,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 6,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 7,
+          "holeRun": 5,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 18
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 18
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 22
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 29
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 29
+        },
+        {
+          "hole": 2,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 29
+        },
+        {
+          "hole": 3,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 29
+        },
+        {
+          "hole": 4,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 29
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "hole": 10,
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 30
+        },
+        {
+          "holeRun": 2,
+          "iteration": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 319
+        },
+        {
+          "component": 5,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Counter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Page"
+        }
+      ]
+    },
+    "value": {
+      "element": "page",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "none"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 0,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "note"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 1,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "clear"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 2,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "icon"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 3,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "look"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 4,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "rows"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 5,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "label": {
+                  "string": "made"
+                },
+                "onPressed": {
+                  "action": "Pressable.Pressed",
+                  "handler": 6,
+                  "side": 0
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                }
+              },
+              "record": "Pressable"
+            },
+            {
+              "fields": {
+                "child": {
+                  "list": [
+                    {
+                      "fields": {
+                        "child": {
+                          "list": [
+                            {
+                              "fields": {
+                                "grow": {
+                                  "float": "3fd0000000000000"
+                                },
+                                "label": {
+                                  "string": "kept"
+                                },
+                                "onPressed": {
+                                  "action": "Pressable.Pressed",
+                                  "handler": 7,
+                                  "side": 0
+                                },
+                                "opacity": {
+                                  "float": "3fe0000000000000"
+                                }
+                              },
+                              "record": "Pressable"
+                            }
+                          ]
+                        },
+                        "grow": {
+                          "float": "3fd0000000000000"
+                        },
+                        "level": {
+                          "int": "1"
+                        },
+                        "note": {
+                          "string": "kept 0 none"
+                        },
+                        "opacity": {
+                          "float": "3fe0000000000000"
+                        },
+                        "padding": {
+                          "fields": {
+                            "value": {
+                              "float": "3ff0000000000000"
+                            }
+                          },
+                          "record": "Length.px"
+                        }
+                      },
+                      "record": "Box"
+                    }
+                  ]
+                },
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "own"
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "3fe0000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "child": {
+                  "list": [
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "3fd0000000000000"
+                        },
+                        "label": {
+                          "string": "own"
+                        },
+                        "onPressed": {
+                          "action": "Pressable.Pressed",
+                          "handler": 9,
+                          "side": 0
+                        },
+                        "opacity": {
+                          "float": "3fe0000000000000"
+                        }
+                      },
+                      "record": "Pressable"
+                    }
+                  ]
+                },
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "icon": {
+                  "fields": {
+                    "child": {
+                      "list": [
+                        {
+                          "fields": {
+                            "grow": {
+                              "float": "3fd0000000000000"
+                            },
+                            "label": {
+                              "string": "icon"
+                            },
+                            "onPressed": {
+                              "action": "Pressable.Pressed",
+                              "handler": 8,
+                              "side": 0
+                            },
+                            "opacity": {
+                              "float": "3fe0000000000000"
+                            }
+                          },
+                          "record": "Pressable"
+                        }
+                      ]
+                    },
+                    "grow": {
+                      "float": "3fd0000000000000"
+                    },
+                    "level": {
+                      "int": "1"
+                    },
+                    "note": {
+                      "string": "icon 0 none"
+                    },
+                    "opacity": {
+                      "float": "3fe0000000000000"
+                    },
+                    "padding": {
+                      "fields": {
+                        "value": {
+                          "float": "3ff0000000000000"
+                        }
+                      },
+                      "record": "Length.px"
+                    }
+                  },
+                  "record": "Box"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "own 0 none"
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "3ff0000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "head": {
+                  "fields": {
+                    "grow": {
+                      "float": "3fd0000000000000"
+                    },
+                    "level": {
+                      "int": "1"
+                    },
+                    "note": {
+                      "string": "own"
+                    },
+                    "opacity": {
+                      "float": "3fe0000000000000"
+                    },
+                    "padding": {
+                      "fields": {
+                        "value": {
+                          "float": "3ff0000000000000"
+                        }
+                      },
+                      "record": "Length.px"
+                    }
+                  },
+                  "record": "Box"
+                }
+              },
+              "record": "Card"
+            },
+            {
+              "fields": {
+                "child": {
+                  "list": [
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "3fd0000000000000"
+                        },
+                        "label": {
+                          "string": "row 1"
+                        },
+                        "onPressed": {
+                          "action": "Pressable.Pressed",
+                          "handler": 10,
+                          "side": 0
+                        },
+                        "opacity": {
+                          "float": "3fe0000000000000"
+                        }
+                      },
+                      "record": "Pressable"
+                    }
+                  ]
+                },
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "row 1 0 none"
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "3ff0000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "child": {
+                  "list": [
+                    {
+                      "fields": {
+                        "grow": {
+                          "float": "3fd0000000000000"
+                        },
+                        "label": {
+                          "string": "row 2"
+                        },
+                        "onPressed": {
+                          "action": "Pressable.Pressed",
+                          "handler": 11,
+                          "side": 0
+                        },
+                        "opacity": {
+                          "float": "3fe0000000000000"
+                        }
+                      },
+                      "record": "Pressable"
+                    }
+                  ]
+                },
+                "grow": {
+                  "float": "3fd0000000000000"
+                },
+                "level": {
+                  "int": "1"
+                },
+                "note": {
+                  "string": "row 2 0 none"
+                },
+                "opacity": {
+                  "float": "3fe0000000000000"
+                },
+                "padding": {
+                  "fields": {
+                    "value": {
+                      "float": "3ff0000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Box"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 66,
+      "liveNodes": 21,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "own"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 1 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 30,
+      "liveItems": 66,
+      "liveNodes": 21,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 46,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 3,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 4,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "iteration": 6,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "Length"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 1 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 33,
+      "liveItems": 62,
+      "liveNodes": 24,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 155,
+            "ops": 16
+          }
+        ],
+        "sites": [
+          {
+            "hole": 3,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 4,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 3,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 4,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "iteration": 6,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "Length"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "name": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Icon"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 8,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "name": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Icon"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "icon": {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "name": {
+                            "string": "new"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Icon"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "own"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "name": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Icon"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 1 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "name": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Icon"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 31,
+      "liveItems": 66,
+      "liveNodes": 21,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 62,
+            "ops": 11
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 3,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 3,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 4,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3fe0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "own"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 1 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 40,
+      "liveItems": 64,
+      "liveNodes": 21,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 59,
+            "ops": 7
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 3,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 4,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "iteration": 12,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "Length"
+          }
+        ]
+      },
+      "nextDispatchSequence": 5,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "4016000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 1 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 6,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          }
+        ]
+      },
+      "nextDispatchSequence": 6
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "nextDispatchSequence": 7,
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 8,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 28,
+      "liveItems": 75,
+      "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 65,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 4,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 5,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "iteration": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 30
+          },
+          {
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 319
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "iteration": 4,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "Length"
+          }
+        ]
+      },
+      "nextDispatchSequence": 8,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "4016000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 3"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 3 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 12,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "2"
+                  },
+                  "note": {
+                    "string": "row 1 1 none"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4016000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 9,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 42,
+      "liveItems": 77,
+      "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 105,
+            "ops": 12
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 4,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 22
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 1,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 2,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 3,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "hole": 4,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 29
+          },
+          {
+            "iteration": 8,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "Length"
+          }
+        ]
+      },
+      "nextDispatchSequence": 9,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4023000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 3"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 3 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 12,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "2"
+                  },
+                  "note": {
+                    "string": "row 1 1 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "iteration": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "lookOf"
+          }
+        ]
+      },
+      "nextDispatchSequence": 10,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 77,
+      "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 18
+          }
+        ]
+      },
+      "nextDispatchSequence": 10,
+      "value": {
+        "element": "page",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "none"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 0,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "note"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 1,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "clear"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 2,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "icon"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 3,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "look"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 4,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "rows"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 5,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "label": {
+                    "string": "made"
+                  },
+                  "onPressed": {
+                    "action": "Pressable.Pressed",
+                    "handler": 6,
+                    "side": 0
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  }
+                },
+                "record": "Pressable"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "child": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "grow": {
+                                    "float": "3fd0000000000000"
+                                  },
+                                  "label": {
+                                    "string": "kept"
+                                  },
+                                  "onPressed": {
+                                    "action": "Pressable.Pressed",
+                                    "handler": 7,
+                                    "side": 0
+                                  },
+                                  "opacity": {
+                                    "float": "3fe0000000000000"
+                                  }
+                                },
+                                "record": "Pressable"
+                              }
+                            ]
+                          },
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "level": {
+                            "int": "3"
+                          },
+                          "note": {
+                            "string": "kept 2 none"
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          },
+                          "padding": {
+                            "fields": {
+                              "value": {
+                                "float": "3ff0000000000000"
+                              }
+                            },
+                            "record": "Length.px"
+                          }
+                        },
+                        "record": "Box"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "4011000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "own"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 9,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "icon": {
+                    "fields": {
+                      "child": {
+                        "list": [
+                          {
+                            "fields": {
+                              "grow": {
+                                "float": "3fd0000000000000"
+                              },
+                              "label": {
+                                "string": "icon"
+                              },
+                              "onPressed": {
+                                "action": "Pressable.Pressed",
+                                "handler": 8,
+                                "side": 0
+                              },
+                              "opacity": {
+                                "float": "3fe0000000000000"
+                              }
+                            },
+                            "record": "Pressable"
+                          }
+                        ]
+                      },
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "icon 0 none"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "own 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "head": {
+                    "fields": {
+                      "grow": {
+                        "float": "3fd0000000000000"
+                      },
+                      "level": {
+                        "int": "1"
+                      },
+                      "note": {
+                        "string": "new"
+                      },
+                      "opacity": {
+                        "float": "3fe0000000000000"
+                      },
+                      "padding": {
+                        "fields": {
+                          "value": {
+                            "float": "3ff0000000000000"
+                          }
+                        },
+                        "record": "Length.px"
+                      }
+                    },
+                    "record": "Box"
+                  }
+                },
+                "record": "Card"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 3"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 10,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 3 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 2"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 11,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "1"
+                  },
+                  "note": {
+                    "string": "row 2 0 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              },
+              {
+                "fields": {
+                  "child": {
+                    "list": [
+                      {
+                        "fields": {
+                          "grow": {
+                            "float": "3fd0000000000000"
+                          },
+                          "label": {
+                            "string": "row 1"
+                          },
+                          "onPressed": {
+                            "action": "Pressable.Pressed",
+                            "handler": 12,
+                            "side": 0
+                          },
+                          "opacity": {
+                            "float": "3fe0000000000000"
+                          }
+                        },
+                        "record": "Pressable"
+                      }
+                    ]
+                  },
+                  "grow": {
+                    "float": "3fd0000000000000"
+                  },
+                  "level": {
+                    "int": "2"
+                  },
+                  "note": {
+                    "string": "row 1 1 new"
+                  },
+                  "opacity": {
+                    "float": "3fe0000000000000"
+                  },
+                  "padding": {
+                    "fields": {
+                      "value": {
+                        "float": "3ff0000000000000"
+                      }
+                    },
+                    "record": "Length.px"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    }
+  ]
+}

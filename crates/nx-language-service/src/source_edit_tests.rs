@@ -2035,3 +2035,76 @@ fn an_edit_can_spell_a_value_named_key() {
         "let a() = <Box padding={env.space.key} />"
     );
 }
+
+// --- Property spreads ---------------------------------------------------------------------------
+
+const SPREADS: &str = r#"type Look = { padding: int  radius: int }
+external component <Box color?: string padding?: int radius?: int />
+let look = <Look padding=1 radius=2 />
+let plain = <Box ...look color="red" />
+let last = <Box color="red" ...look />
+let only = <Box ...look />
+let within = <Box color="red" if true { ...look } />
+let lines = <Box
+  color="red"
+  ...look // how it looks
+/>
+"#;
+
+/// Spec: "Adding a property beside a spread".
+#[test]
+fn a_property_added_to_an_element_with_a_spread_goes_last() {
+    let radius = || {
+        add(
+            "radius",
+            SourceEditValue::Number {
+                text: "0".to_string(),
+            },
+        )
+    };
+    for (key, before, after) in [
+        (
+            "plain.value",
+            "color=\"red\" />",
+            "color=\"red\" radius=0 />",
+        ),
+        (
+            "last.value",
+            "\"red\" ...look />",
+            "\"red\" ...look radius=0 />",
+        ),
+        ("only.value", "<Box ...look />", "<Box ...look radius=0 />"),
+        (
+            "within.value",
+            "if true { ...look } />",
+            "if true { ...look } radius=0 />",
+        ),
+        (
+            "lines.value",
+            "  ...look // how it looks\n",
+            "  ...look // how it looks\n  radius=0\n",
+        ),
+    ] {
+        assert_eq!(
+            edited(SPREADS, key, radius()),
+            SPREADS.replacen(before, after, 1),
+            "{key}"
+        );
+    }
+}
+
+/// Spec: "Removing a spread".
+#[test]
+fn a_spread_is_removed_as_a_property_is() {
+    for (key, before, after) in [
+        ("plain.value.$spread[0]", "<Box ...look color", "<Box color"),
+        ("last.value.$spread[0]", "\"red\" ...look />", "\"red\" />"),
+        ("only.value.$spread[0]", "<Box ...look />", "<Box />"),
+    ] {
+        assert_eq!(
+            edited(SPREADS, key, SourceEdit::Remove),
+            SPREADS.replacen(before, after, 1),
+            "{key}"
+        );
+    }
+}

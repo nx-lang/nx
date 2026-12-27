@@ -929,6 +929,21 @@ pub fn props_record_name(component: &str) -> Name {
     Name::new(&format!("{}.{}", component, PROPS_RECORD_SUFFIX))
 }
 
+/// The name of the value that holds a declaration's props, inside a component with a body or an
+/// element function.
+pub const PROPS_VALUE_NAME: &str = "props";
+
+/// What starts the name of a read of a prop that no loop variable or state field can hide.
+///
+/// <para>No source can spell it. The rewrite after checking writes `props.opacity` as the name
+/// `$props.opacity`, and code generation finds the prop itself by it.</para>
+pub const PROP_READ_PREFIX: &str = "$props.";
+
+/// The name that reads the prop `name` whatever else has that name.
+pub fn prop_read_name(name: &str) -> Name {
+    Name::new(&format!("{PROP_READ_PREFIX}{name}"))
+}
+
 /// Returns true when `name` is spelled like a derived props record, `<Component>.Props`.
 pub fn is_props_record_name(name: &str) -> bool {
     name.strip_suffix(PROPS_RECORD_SUFFIX)
@@ -1082,6 +1097,8 @@ pub struct Component {
     pub is_external: bool,
     /// Optional base component name.
     pub base: Option<Name>,
+    /// Where this module wrote the base's name.
+    pub base_span: Option<TextSpan>,
     /// Declared type parameters, in declaration order. Never part of `props`.
     pub type_params: Vec<TypeParameter>,
     /// Declared props, including optional default expressions
@@ -1174,6 +1191,18 @@ pub enum PropertyEntry {
         /// Source location.
         span: TextSpan,
     },
+    /// `...operand`: the properties the operand holds.
+    ///
+    /// <para>Only the checker sees one. It is replaced after checking by the entries above that it
+    /// means, since which properties those are takes the operand's type.</para>
+    Spread {
+        /// The value whose fields set properties.
+        operand: ExprId,
+        /// Whether the operand was written in braces.
+        braced: bool,
+        /// Source location.
+        span: TextSpan,
+    },
 }
 
 impl PropertyEntry {
@@ -1183,7 +1212,8 @@ impl PropertyEntry {
             PropertyEntry::Value(property) => property.span,
             PropertyEntry::If { span, .. }
             | PropertyEntry::ConditionList { span, .. }
-            | PropertyEntry::Match { span, .. } => *span,
+            | PropertyEntry::Match { span, .. }
+            | PropertyEntry::Spread { span, .. } => *span,
         }
     }
 }

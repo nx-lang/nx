@@ -806,7 +806,7 @@ component <SearchBox
 />
 component <Derived extends Base
   tone:string   /// Unlike [label].
-/> = { <span /> }
+/> = { <span>{label}</span> }
 /// See [Derived.label] and [Derived.Clicked].
 let x = 1
 "#,

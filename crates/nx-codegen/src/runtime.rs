@@ -100,6 +100,7 @@ export type NxFieldSchema = {
 
 export type NxRecordSchema = {
   readonly record?: string;
+  readonly isUpdate?: boolean;
   readonly fields: readonly NxFieldSchema[];
 };
 
@@ -196,7 +197,7 @@ export function nxCheckConstraint<T>(
 }
 
 /** `x?`: true when the value holds at least one item. */
-export function nxExists(value: unknown): boolean {
+export function nxExists<T>(value: T): value is Exclude<T, NxEmpty | undefined> {
   return !nxIsEmpty(value);
 }
 
@@ -257,15 +258,15 @@ export function nxItems<T>(value: T | readonly T[] | NxEmpty | undefined): reado
  */
 export function nxOptional<K extends string, T>(
   name: K,
-  value: T | NxEmpty,
+  value: T,
   many = false,
-): { readonly [P in K]?: T } {
+): { readonly [P in K]?: Exclude<T, NxEmpty> } {
   if (nxIsEmpty(value)) {
     return {};
   }
   // A `?` field holds its item as itself; a `?:T+` field keeps its sequence.
   const item = !many && Array.isArray(value) && value.length === 1 ? value[0] : value;
-  return { [name]: item } as { readonly [P in K]?: T };
+  return { [name]: item } as { readonly [P in K]?: Exclude<T, NxEmpty> };
 }
 
 /** The value of a present clearable update-record field: `null` for a cleared one. */
@@ -281,8 +282,13 @@ export function nxUnionSchema(cases: readonly NxSchema[]): NxSchema {
   return { union: cases };
 }
 
-export function nxNamedRecordSchema(record: string, fields: readonly NxFieldSchema[]): NxRecordSchema {
-  return { record, fields };
+/** `isUpdate` is for an update record, which keeps the key of a field that it clears. */
+export function nxNamedRecordSchema(
+  record: string,
+  fields: readonly NxFieldSchema[],
+  isUpdate = false,
+): NxRecordSchema {
+  return { record, fields, isUpdate };
 }
 
 export function nxField(
@@ -315,14 +321,14 @@ export class NxRuntimeError extends Error {
 
 export function nxElement(
   tag: string,
-  properties: Record<string, NxValue>,
-  content: readonly NxValue[] = [],
+  properties: object,
+  content: readonly unknown[] = [],
 ): Record<string, NxValue> {
-  const output: Record<string, NxValue> = { ...properties };
+  const output: Record<string, NxValue> = { ...(properties as Record<string, NxValue>) };
   if (content.length === 1) {
-    output.content = content[0];
+    output.content = content[0] as NxValue;
   } else if (content.length > 1) {
-    output.content = content;
+    output.content = content as readonly NxValue[];
   }
   return { $type: tag, ...output };
 }
@@ -600,7 +606,12 @@ function nxNormalizeRecordInput(
       nxIsEmpty(output[field.name]) &&
       (field.optional === true || !isSequenceSchema(field.schema))
     ) {
-      delete output[field.name];
+      // In an update record the key says that the field is cleared, so it stays.
+      if (schema.isUpdate === true) {
+        output[field.name] = null;
+      } else {
+        delete output[field.name];
+      }
     }
   }
   return output;
@@ -945,8 +956,9 @@ export function nxUnionSchema(cases) {
   return { union: cases };
 }
 
-export function nxNamedRecordSchema(record, fields) {
-  return { record, fields };
+/** `isUpdate` is for an update record, which keeps the key of a field that it clears. */
+export function nxNamedRecordSchema(record, fields, isUpdate = false) {
+  return { record, fields, isUpdate };
 }
 
 export function nxField(schema, options = {}) {
@@ -1229,7 +1241,12 @@ function nxNormalizeRecordInput(input, schema, path) {
       nxIsEmpty(output[field.name]) &&
       (field.optional === true || !isSequenceSchema(field.schema))
     ) {
-      delete output[field.name];
+      // In an update record the key says that the field is cleared, so it stays.
+      if (schema.isUpdate === true) {
+        output[field.name] = null;
+      } else {
+        delete output[field.name];
+      }
     }
   }
   return output;

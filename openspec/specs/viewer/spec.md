@@ -428,7 +428,9 @@ host has set `editable` and such a property's row is selected, Delete, or Cmd+Ba
 laptop's delete key is Backspace), SHALL remove it. Backspace alone SHALL NOT, since a reader who meant
 to change the text would press it. The row's menu SHALL offer the same removal, as Reset to default
 for a property with a default and as Remove for an optional one, and the element SHALL offer no
-button for it that a single click would take. A row whose property is required SHALL NOT be removed. After the removal the element SHALL
+button for it that a single click would take. A row whose property is required SHALL NOT be removed. Where a spread before the row always
+sets its property, required or not, the menu SHALL offer the removal as Reset to `...` and the spread's
+operand, and Delete SHALL do it. After the removal the element SHALL
 select the element that held the row.
 
 #### Scenario: Resetting
@@ -445,6 +447,10 @@ select the element that held the row.
 - **WHEN** the row `name` of a `Drink`, whose `name` is required, is selected and the reader presses
   Delete
 - **THEN** no `nx-edit` SHALL fire
+
+#### Scenario: Back to a spread's value
+- **WHEN** the reader opens the menu of `Label` in `<Tag ...saved label="New" />`, where `saved` is a `Tag.Props` and `label` is required
+- **THEN** it SHALL offer Reset to `...saved`, which fires one `nx-edit` removing `label`
 
 ### Requirement: Edits and requests for the source reach the host as events
 The element SHALL fire `nx-edit` for each committed edit, carrying the target node's key and the edit
@@ -1416,10 +1422,10 @@ nothing moves as it does. The column SHALL follow the pane's width as it changes
   the `⋯` of the question above it
 
 ### Requirement: An element lists what it does not set
-An element, drawn as a row or as a property's value, that leaves out properties its type declares
-SHALL show their number, as `+3`, at the end of its header line, taking no line of its own and moving
+An element that leaves out properties its type declares SHALL show their number, as `+3`, whether it is
+drawn as a row or as a property's value, at the end of its header line, taking no line of its own and moving
 nothing as it shows. Its title property and its content SHALL NOT count, nor one written under a
-property-list condition or match. The mark SHALL show while the pointer is over the element's header or
+property-list condition or match. A property that only a spread sets SHALL count. The mark SHALL show while the pointer is over the element's header or
 its value's field, while the element or a property in its inspector is selected, while it has the
 focus, and while its list is open; of nested element values, only the innermost under the pointer, or
 around the selection, SHALL show its own.
@@ -1427,7 +1433,9 @@ around the selection, SHALL show its own.
 Clicking the mark, or pressing `+` with the selection in the element, SHALL open a list of those
 properties, in the resolved property order: each its label, its default beside it or else its choices
 or else its type, then its doc comment's first paragraph, its choices when a default took their place,
-and `Required` when it must be set. Typing SHALL filter the list, with the filter in sight from the
+and `Required` when it must be set. A property that a spread always sets SHALL read `from ...cardLook`, with
+the spread's operand, in place of its default and of `Required`; one that a spread may set SHALL read
+`or from ...cardLook` after its default, or `maybe from ...cardLook` where it has none. Typing SHALL filter the list, with the filter in sight from the
 start only for a long one; Up and Down SHALL move through it, and Escape, Tab, a second click on the
 mark or a press elsewhere SHALL close it.
 
@@ -1456,6 +1464,10 @@ where it was aimed. Where the host has not set `editable`, the list SHALL only r
 #### Scenario: Reading only
 - **WHEN** the host has not set `editable` and the reader opens the list and clicks `Padding`
 - **THEN** the list SHALL stay open and nothing SHALL be added
+
+#### Scenario: Overriding a spread's value
+- **WHEN** the reader opens the list of `<Tag ...saved />`, where `saved` is a `Tag.Props`, chooses `Label`, types `New` and presses Enter
+- **THEN** `Label` SHALL have read `from ...saved`, and one `nx-edit` SHALL fire adding `label` with `New`
 
 ### Requirement: The number editor keeps a suffix
 A suffixed literal SHALL open the number editor on its number with the suffix shown beside it, and an
@@ -1507,3 +1519,16 @@ numeric field its number ends up in.
 - **WHEN** the reader clicks the color in `fill=#f00`
 - **THEN** the color picker SHALL open, and a picked color SHALL be written as a color
 
+### Requirement: A spread reads as one line among an element's properties
+An element's inspector SHALL show a spread as a line of its own, in its place among the properties, as `...`
+and its operand in the style of a reference, inside a fragment as a fragment's properties are shown. Where
+the host has set `editable`, its menu SHALL offer to remove it, unless the element would then lack a
+required property.
+
+#### Scenario: A shared look
+- **WHEN** a reader opens `<Box ...cardLook padding=24 />`
+- **THEN** the inspector SHALL show `...cardLook`, then `Padding` with 24
+
+#### Scenario: A spread that is needed
+- **WHEN** the reader opens the menu of `...saved` in `<Tag ...saved />`, where only the spread sets the required `label`
+- **THEN** it SHALL NOT offer to remove the spread

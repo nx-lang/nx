@@ -178,6 +178,10 @@ closing `}` on its own line aligned with the attribute. Short elements inside th
 on one line. For a nested element attribute value, indent its attributes relative to the containing
 attribute line rather than aligning under its distant opening `<`.
 
+Write a [spread](/reference/syntax/elements#property-spreads) before the attributes that override it,
+usually first in the tag, and leave the braces out where they aren't needed:
+`<Box ...cardLook padding=24 />`.
+
 Indent child elements by 2 spaces and align closing tags with their opening tags.
 
 ```nx

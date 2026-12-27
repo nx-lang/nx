@@ -13,6 +13,9 @@ mod source_edit_tests;
 mod source_tree;
 #[cfg(test)]
 mod source_tree_tests;
+mod spread;
+#[cfg(test)]
+mod spread_tests;
 #[cfg(test)]
 mod suggestions_tests;
 mod visualizers;
@@ -522,6 +525,7 @@ impl WorkspaceSnapshot {
             .doc_link_hover(&resolved)
             .or_else(|| self.environment_hover(&resolved))
             .or_else(|| self.with_hover(&resolved))
+            .or_else(|| self.spread_hover(&resolved))
         {
             Some(answer) => Some(answer),
             None => self
@@ -1122,6 +1126,7 @@ impl WorkspaceSnapshot {
         if let Some(items) = self
             .environment_completions(&resolved)
             .or_else(|| self.with_completions(&resolved))
+            .or_else(|| self.spread_completions(&resolved))
         {
             return Ok(CompletionList {
                 uri: resolved.document.uri.clone(),
@@ -1151,16 +1156,30 @@ impl WorkspaceSnapshot {
                     None => general_completion_items(scope),
                 }
             }
-            positions::PositionContext::PropertyName { tag, supplied, .. } => {
+            positions::PositionContext::PropertyName {
+                tag,
+                property,
+                supplied,
+                later_spreads,
+                ..
+            } => {
                 // A record written as an element takes its fields as properties, exactly as a
-                // component takes its own.
-                match scope.element(tag) {
+                // component takes its own. What a later spread always sets can't be set here.
+                let mut supplied = supplied.clone();
+                supplied.extend(self.names_set_later(&resolved, later_spreads));
+                let mut items = match scope.element(tag) {
                     Some(declaration) => property_completion_items(PropertyCompletionContext {
                         properties: declaration.properties.clone(),
-                        supplied: supplied.clone(),
+                        supplied,
                     }),
                     None => general_completion_items(scope),
+                };
+                if property.is_none() {
+                    if let Some(item) = self.props_spread_completion(&resolved, tag) {
+                        items.insert(0, item);
+                    }
                 }
+                items
             }
             positions::PositionContext::TypeAnnotation { .. } => type_completion_items(scope),
             // A key clause names fields of its record and nothing else, each at most once.

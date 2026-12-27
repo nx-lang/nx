@@ -252,6 +252,7 @@ pub(crate) fn expand_root(
                 images.get(*slots.get(slot as usize)? as usize)
             },
         ))),
+        replaced: RefCell::new(HashSet::new()),
     }
     .tnode(frame, 0);
     let (left, right) = (outcome(&ordinary), outcome(&expanded));
@@ -270,6 +271,9 @@ struct Expansion<'e, 'p> {
     templates: &'e ModuleTemplates,
     template: &'e NxIrTemplate,
     resolver: RefCell<Resolver<'e, ImageSource<'e, 'e>>>,
+    /// The fields, by template node, whose last written value came from a spread's bag, which a
+    /// static entry before it does not undo.
+    replaced: RefCell<HashSet<(usize, u32)>>,
 }
 
 /// One entry of a template node.
@@ -380,7 +384,7 @@ impl Expansion<'_, '_> {
     /// positioned static replaces the item it is in the content list, at the index `items`
     /// recorded for it. An integer stands for a float of the same value, as the spec allows a
     /// consumer to compare by number; any other difference is left in the record for the
-    /// comparison to report.
+    /// comparison to report. A static that a later spread's bag replaced is left out.
     fn finalize(
         &self,
         frame: &mut Frame,
@@ -393,6 +397,10 @@ impl Expansion<'_, '_> {
         for entry in &self.template.statics
             [tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize]
         {
+            let replaced = self.replaced.borrow().contains(&(k, entry.field));
+            if entry.position == NONE && replaced {
+                continue;
+            }
             let Some(field) = declared.get(entry.field as usize) else {
                 self.note(format!(
                     "static at {:#x} is outside the fields",
@@ -474,6 +482,9 @@ impl Expansion<'_, '_> {
                 Some(name) => {
                     let field = resolve(name);
                     plain.extend(field);
+                    if let Some(field) = field {
+                        self.replaced.borrow_mut().remove(&(k, field));
+                    }
                     let (value, _) = self.value(frame, k, field, NONE, *node)?;
                     set_field(&mut fields, Arc::clone(name), value);
                 }
@@ -495,6 +506,9 @@ impl Expansion<'_, '_> {
                     match self.machine.eval(self.cx, frame, target)? {
                         Value::Record(bag) => {
                             for (name, value) in &bag.fields {
+                                if let Some(field) = resolve(name) {
+                                    self.replaced.borrow_mut().insert((k, field));
+                                }
                                 if let Some(hole) = spread {
                                     let listed = resolve(name).is_some_and(|field| {
                                         self.template

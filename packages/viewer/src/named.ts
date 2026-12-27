@@ -5,7 +5,7 @@
  */
 import type { SourcePreview, SourceProperty, SourceSuggestion, SourceTree } from "@nx-lang/language-protocol";
 
-import { attributeElement, elementProperties, type TreeIndex } from "./tree.js";
+import { attributeElement, elementProperties, spreadsSetting, spreadUnder, type TreeIndex } from "./tree.js";
 
 /**
  * The name the node at `at` spells, as `env.space.md` or `brand.accent`: a reference, or a member
@@ -121,7 +121,8 @@ export function attributePlace(index: TreeIndex, at: number): NamedPlace | undef
     property: { element: element.key, name: attribute.name },
     adding: false,
     ...(current === undefined ? {} : { current }),
-    ...(property.default === undefined ? {} : { default: property.default }),
+    // Left out, the property takes a spread's value and not its default.
+    ...(property.default === undefined || spreadUnder(index, at) !== undefined ? {} : { default: property.default }),
     type: property.type,
     ...(element.declaration === undefined ? {} : { from: tree.declarations[element.declaration]!.module })
   };
@@ -140,7 +141,7 @@ export function unsetPlace(index: TreeIndex, elementAt: number, property: Source
     within: enclosingDeclaration(tree, elementAt),
     property: { element: element.key, name: property.name },
     adding: true,
-    ...(property.default === undefined ? {} : { default: property.default }),
+    ...(property.default === undefined || spreadsSetting(index, elementAt, property.name).always !== undefined ? {} : { default: property.default }),
     type: property.type,
     ...(element.declaration === undefined ? {} : { from: tree.declarations[element.declaration]!.module })
   };

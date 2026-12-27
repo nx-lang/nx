@@ -53,6 +53,15 @@ not see), for a `Card` emit dispatched by the parent's token, and under a bundle
 entry. One more handler reads nothing inside a provide, so it captures nothing and its count is what
 it was before handlers captured overrides. `equalHandlers` and `unequalHandlers` compare two handlers
 of one node made under equal and under different overrides.
+`property-spreads` writes a property, a spread of an optional record and one of an update record that set
+the same ones, in every order, on an external and an authored component, a record, a union case, an
+update record and an element with no declaration, for updates that hold nothing, one field, cleared
+fields and all of them. It also has operands in braces and from the environment in each kind of fragment,
+one of which would fail if it were evaluated where its fragment is off, optional records that are fields
+of another, and `props` under a state field and a loop variable that have a prop's name.
+`spread-sessions` changes the records that its elements spread, so that a session's scripts pin that a
+spread gives back what it no longer sets, an element among them, and that the counters beside it keep
+their state. It is a program of its own because generated code has no handlers.
 `rows` and `rows-function` are the rows page a session is driven over: a table of rows that a
 host creates, appends to and clears, with a selection. In `rows` each row is an authored component,
 `RowView`, which takes the selection as a prop and emits a pick, and the page also updates every

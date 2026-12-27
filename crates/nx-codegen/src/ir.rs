@@ -18,7 +18,7 @@ use crate::model::{
 use crate::options::CodegenError;
 use nx_diagnostics::{Diagnostic, Label, TextSpan};
 use nx_hir::ast::{BinOp, IntervalEnd, Literal, UnOp};
-use nx_hir::UpdateIntrinsic;
+use nx_hir::{prop_read_name, UpdateIntrinsic, PROP_READ_PREFIX};
 use nx_ir::{
     kinds, write_nx_ir_image, IrItem, NxIrArtifact, NxIrDebug, NxIrDebugSpans, NxIrImageError,
     NxIrModuleEntry, NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
@@ -1102,6 +1102,13 @@ impl Frame {
         }
     }
 
+    /// Binds a prop, whose slot stays in reach where a state field or a loop variable takes its
+    /// plain name.
+    fn bind_prop(&mut self, name: &str, slot: i64) {
+        self.bind(name, slot);
+        self.bind(prop_read_name(name).as_str(), slot);
+    }
+
     fn resolve(&self, name: &str) -> Option<i64> {
         self.scopes
             .iter()
@@ -1492,7 +1499,7 @@ impl<'a> ModuleEmitter<'a> {
                             Some(default) => self.expression(default),
                             None => -1,
                         };
-                        self.frame.bind(&param.name, first + index as i64);
+                        self.frame.bind_prop(&param.name, first + index as i64);
                         let name = self.string(&param.name);
                         let ty = self.type_ref(&param.resolved_ty);
                         // The same flags a function type's parameter carries: a call may leave
@@ -1620,8 +1627,12 @@ impl<'a> ModuleEmitter<'a> {
         let first = self
             .frame
             .reserve(component.props.len() + component.state.len());
-        let props = self.component_fields(&component.props, first);
-        let state = self.component_fields(&component.state, first + component.props.len() as i64);
+        let props = self.component_fields(&component.props, first, Frame::bind_prop);
+        let state = self.component_fields(
+            &component.state,
+            first + component.props.len() as i64,
+            Frame::bind,
+        );
         self.span_module = self.module.id;
         let body = match &component.body {
             Some(body) => self.expression(body),
@@ -1653,7 +1664,12 @@ impl<'a> ModuleEmitter<'a> {
 
     /// Emits a component's props or state, whose slots start at `first`. Each field's default
     /// sees the fields before it; an inherited default was written in its owner's text.
-    fn component_fields(&mut self, fields: &[CodegenComponentField], first: i64) -> IrItem {
+    fn component_fields(
+        &mut self,
+        fields: &[CodegenComponentField],
+        first: i64,
+        bind: fn(&mut Frame, &str, i64),
+    ) -> IrItem {
         let items = fields
             .iter()
             .enumerate()
@@ -1663,7 +1679,7 @@ impl<'a> ModuleEmitter<'a> {
                     Some(default) => self.expression(default),
                     None => -1,
                 };
-                self.frame.bind(&field.name, first + index as i64);
+                bind(&mut self.frame, &field.name, first + index as i64);
                 let name = self.string(&field.name);
                 let ty = self.type_ref(&field.resolved_ty);
                 let flags = i64::from(field.is_content) * kinds::field::CONTENT
@@ -1830,7 +1846,7 @@ impl<'a> ModuleEmitter<'a> {
                 }
                 None => match self.frame.resolve(name) {
                     Some(slot) => {
-                        let name = self.string(name);
+                        let name = self.string(name.strip_prefix(PROP_READ_PREFIX).unwrap_or(name));
                         IrItem::ints([kinds::node::SLOT, slot, name])
                     }
                     None => {

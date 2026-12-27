@@ -278,7 +278,7 @@ let root() = {apply(saved, rename)}
   action. A component with no props has an empty one, so `<Divider.Props />` is a value.
 - Because it keeps no defaults, a `T.Props` value gives every prop that is not optional, even one
   the component defaults: `<Counter.Props />` is rejected when `Counter` declares `step:int = 1`.
-- Neither record can be extended, and only a component has them. A component without state, a
+- Neither record can be extended. Only a component has them, and an element-style function its `T.Props`. A component without state, a
   record, `T.State` and `T.Props` themselves, `T.Update` and `T.Property` all report `.State` or
   `.Props` as unknown.
 - A component's own `T.Update` and `T.Property` are unknown too, reported with a suggestion to
@@ -294,6 +294,29 @@ Outside a component, write the qualified form, `Counter.State.Update`. `Update` 
 ordinary names inside a component; a bare one that resolves to nothing is reported with a
 suggestion to write `State.Update` or `State.Property`. There is no bare `Props`: the props record
 is always written qualified, `Counter.Props`, inside the component as well.
+
+#### `props`
+
+In the body of a component or of an element-style function, in a state default and in a handler, `props`
+is the value of all its props, a `T.Props`. As in React, it holds no state and no loop variables. Its main
+use is [`...props`](/reference/syntax/elements#property-spreads), which passes on the ones an element has:
+
+```nx
+abstract external component <UIElement opacity: float64 = 1 grow: float64 = 0 />
+external component <Panel extends UIElement title: string note?: string />
+
+component <Card extends UIElement title: string /> = {
+  <Panel ...props note={summary(props)} />
+}
+
+let summary(card: Card.Props): string = { card.title + "!" }
+
+let root() = <Card title="Draft" />
+```
+
+`props.title` is the prop `title`, also where a loop variable or a state field has that name. A prop, a
+state field and a loop variable can't be named `props`. A prop's default can't read `props`, only the
+props before it, by name.
 
 ```nx
 external component <Button label:string emits { Tapped { } } />

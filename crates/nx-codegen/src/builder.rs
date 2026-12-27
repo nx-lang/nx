@@ -10,9 +10,9 @@ use crate::model::{
 use crate::options::CodegenError;
 use nx_diagnostics::{Diagnostic, Label, Severity, TextSpan};
 use nx_hir::{
-    ast, EffectiveField, ExprId, Item, LocalDefinitionId, LoweredModule, Name, Param,
-    PreparedBinding, PreparedBindingOrigin, PreparedBindingTarget, PreparedItemKind,
-    PreparedModule, PreparedNamespace, PropertyEntry, RecordField,
+    ast, prop_read_name, EffectiveField, ExprId, Item, LocalDefinitionId, LoweredModule, Name,
+    Param, PreparedBinding, PreparedBindingOrigin, PreparedBindingTarget, PreparedItemKind,
+    PreparedModule, PreparedNamespace, PropertyEntry, RecordField, PROP_READ_PREFIX,
 };
 use nx_program::{
     LibraryArtifact, ProgramArtifact, ResolvedItemKind, ResolvedModule, ResolvedModuleSource,
@@ -228,7 +228,7 @@ fn referenced_derived_declarations(artifact: &ProgramArtifact) -> FxHashSet<Upda
     let targets = referenced
         .iter()
         .filter_map(|&(module_id, definition_id)| {
-            derived_state_target(artifact, RuntimeModuleId::new(module_id), definition_id)
+            derived_record_target(artifact, RuntimeModuleId::new(module_id), definition_id)
                 .map(|target| (module_id, target))
         })
         .collect::<Vec<_>>();
@@ -292,23 +292,29 @@ fn state_update_record(
     }
 }
 
-/// The state record the derived declaration at the address patches or names the fields of, when
-/// it is a state record's update record or property union.
+/// The derived record that the derived declaration at the address needs: the state record that an
+/// update record patches or a property union names the fields of, or the props record that an
+/// update record patches.
 ///
-/// <para>The state record is declared beside both, so it is found in the same module.</para>
-fn derived_state_target(
+/// <para>The record is declared beside both, so it is found in the same module.</para>
+fn derived_record_target(
     artifact: &ProgramArtifact,
     module_id: RuntimeModuleId,
     definition_id: LocalDefinitionId,
 ) -> Option<LocalDefinitionId> {
     let lowered_module = &artifact.resolved_program.module(module_id)?.lowered_module;
-    let target = match lowered_module.item_by_definition(definition_id)? {
-        Item::Record(record) => record.update_target()?,
-        Item::Union(union_def) => union_def.property_target()?,
+    let (target, is_update) = match lowered_module.item_by_definition(definition_id)? {
+        Item::Record(record) => (record.update_target()?, true),
+        Item::Union(union_def) => (union_def.property_target()?, false),
         _ => return None,
     };
     match lowered_module.find_item_with_definition(target.as_str())? {
         (target_id, Item::Record(record)) if record.state_component().is_some() => Some(target_id),
+        // A runtime reads the fields of a props patch from the props record. A property union
+        // names fields and needs no record.
+        (target_id, Item::Record(record)) if is_update && record.props_component().is_some() => {
+            Some(target_id)
+        }
         _ => None,
     }
 }
@@ -686,6 +692,29 @@ impl LexicalScope {
     fn contains(&self, name: &str) -> bool {
         self.scopes.iter().rev().any(|scope| scope.contains(name))
     }
+
+    /// Declares a prop, which a scope inside this one can hide by its plain name only.
+    fn insert_prop(&mut self, name: &str) {
+        self.insert(name);
+        self.insert(prop_read_name(name).as_str());
+    }
+
+    /// The name to read a local by. A read of a prop, `$props.opacity`, is one of its plain name
+    /// where nothing hides that.
+    fn local_name<'n>(&self, name: &'n str) -> &'n str {
+        let Some(prop) = name.strip_prefix(PROP_READ_PREFIX) else {
+            return name;
+        };
+        let nearest = self
+            .scopes
+            .iter()
+            .rev()
+            .find(|scope| scope.contains(prop) || scope.contains(name));
+        match nearest {
+            Some(scope) if scope.contains(name) => prop,
+            _ => name,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -740,7 +769,7 @@ fn build_declaration(
                     )?),
                     None => None,
                 });
-                scope.insert(param.name.as_str());
+                scope.insert_prop(param.name.as_str());
             }
             let body = build_expression(
                 artifact,
@@ -1005,8 +1034,9 @@ fn build_component(
 
     let mut state_scope = LexicalScope::new();
     for prop in &props {
-        state_scope.insert(prop.name.as_str());
+        state_scope.insert_prop(prop.name.as_str());
     }
+    state_scope.push();
     let state = build_declared_component_fields(
         artifact,
         resolved_module,
@@ -1023,8 +1053,9 @@ fn build_component(
         Some(body) => {
             let mut body_scope = LexicalScope::new();
             for prop in &props {
-                body_scope.insert(prop.name.as_str());
+                body_scope.insert_prop(prop.name.as_str());
             }
+            body_scope.push();
             for field in &state {
                 body_scope.insert(field.name.as_str());
             }
@@ -1774,11 +1805,12 @@ fn build_expression(
             return None;
         }
         ast::Expr::Ident(name) => {
-            let in_scope = scope.contains(name.as_str());
+            let name = scope.local_name(name.as_str());
+            let in_scope = scope.contains(name);
             let reference = if in_scope {
                 None
             } else {
-                resolve_visible_reference(artifact, resolved_module.id, name.as_str())
+                resolve_visible_reference(artifact, resolved_module.id, name)
             };
             if !in_scope && reference.is_none() {
                 // A name that is neither a local nor a declaration used to emit a slot spelled
@@ -1790,7 +1822,7 @@ fn build_expression(
                         .with_message(format!(
                             "Name '{}' reaches no binding and no declaration, so it cannot be \
                              emitted",
-                            name.as_str()
+                            name
                         ))
                         .with_label(Label::primary(
                             resolved_module.prepared_module_identity(),
@@ -1801,7 +1833,7 @@ fn build_expression(
                 return None;
             }
             CodegenExpressionKind::Identifier {
-                name: name.as_str().to_string(),
+                name: name.to_string(),
                 reference,
             }
         }
@@ -2894,7 +2926,8 @@ fn build_property_entries(
                     else_branch: Some(Box::new(otherwise)),
                 }
             }
-            PropertyEntry::Value(_) => unreachable!(),
+            // Checking replaced each spread by the entries it means.
+            PropertyEntry::Value(_) | PropertyEntry::Spread { .. } => unreachable!(),
         };
         properties.push(CodegenProperty {
             spread: true,

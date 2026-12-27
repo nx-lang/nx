@@ -3536,6 +3536,7 @@ fn parse_failure_artifact(
         range_for_expressions: Default::default(),
         loop_keys: Default::default(),
         unit_literals: Default::default(),
+        spreads: Default::default(),
         implicit_cases: Default::default(),
         prepared_module: None,
         doc_links: Vec::new(),
@@ -6616,7 +6617,7 @@ let root() = { <Box fill=#FFFFFF /> }"##,
                 "app.nx",
                 br#"import { ItemsBase } from "./base.nx"
 type Contact = { name:string }
-component <ContactList extends ItemsBase spacing?:int /> = { state { first?:TItem } <Label /> }
+component <ContactList extends ItemsBase spacing?:int /> = { state { first?:TItem } <Label ...props /> }
 let contacts:Contact* = {}
 let root() = { <ContactList TItem=Contact items={contacts} spacing=4 /> }"#
                     .to_vec(),
@@ -7381,7 +7382,7 @@ let root() = { <Shape ink="black" r=1 /> }"#
             workspace_module(
                 "app.nx",
                 br#"import { Card as ui.Card } from "./base.nx"
-component <Card extends ui.Card r:int /> = { <div class="card" /> }
+component <Card extends ui.Card r:int /> = { <div ...props class="card" /> }
 let root() = { <Card ink="black" r=1 /> }"#
                     .to_vec(),
             ),
@@ -7583,7 +7584,7 @@ export let <Panel p: Point = {<Point x=0 />} /> = <div x={p.x} />"#
             workspace_module(
                 "widgets.nx",
                 br#"export abstract component <Card label?:string />
-export component <Plain extends Card /> = { <div /> }
+export component <Plain extends Card /> = { <div ...props /> }
 export let <Draw s: Card /> = <div />"#
                     .to_vec(),
             ),
@@ -7599,7 +7600,7 @@ export let <Draw s: Card /> = <div />"#
         let messages = component_collision_workspace(
             r#"import { Draw } from "./widgets.nx"
 abstract component <Card label?:int />
-component <Fancy extends Card /> = { <div /> }
+component <Fancy extends Card /> = { <div ...props /> }
 let root() = { <Draw s={<Fancy />} /> }"#,
         );
 

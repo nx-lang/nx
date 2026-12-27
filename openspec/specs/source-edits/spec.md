@@ -194,11 +194,11 @@ the new text SHALL replace only the words before it.
 - **THEN** the answer SHALL hold no edits and the refusal `invalidValue`
 
 ### Requirement: A property is removed with its separating space
-For `remove`, the target SHALL be an attribute, or an item as "An item is removed with its lines"
-says. The service SHALL remove the attribute and the whitespace that separates it from the attribute
-or tag before it, and a `//` comment that follows it on its line; when the attribute stands alone on
+For `remove`, the target SHALL be an attribute, a spread, or an item as "An item is removed with its lines"
+says. The service SHALL remove the attribute or spread and the whitespace that separates it from the attribute
+or tag before it, and a `//` comment that follows it on its line; when it stands alone on
 its line, the service SHALL remove that whole line. A comment on the line above SHALL stay. The
-service SHALL NOT check that the property may be left out.
+service SHALL NOT check that the property, or the ones that a spread sets, may be left out.
 
 #### Scenario: On one line
 - **WHEN** a client removes `size=large` from `<Drink code="CBR" size=large iced={true} />`
@@ -212,6 +212,10 @@ service SHALL NOT check that the property may be left out.
 #### Scenario: With a comment after it
 - **WHEN** a client removes `a=1` from a line that reads `  a=1 // note`
 - **THEN** the whole line, comment included, SHALL be gone
+
+#### Scenario: A spread
+- **WHEN** a client removes the spread in `<Box ...cardLook padding=24 />`
+- **THEN** the document SHALL read `<Box padding=24 />`
 
 ### Requirement: What cannot be done is refused, not failed
 The service SHALL answer a request it cannot honor with no edits and a refusal that names why:
@@ -258,12 +262,13 @@ that expose it SHALL document it as unstable until a later change commits to its
 ### Requirement: A property is added in its element's layout
 For `addProperty`, the target SHALL be an element, and the service SHALL write the attribute
 `name=value`, the value spelled as `setValue` spells it at an attribute, after the element's last
-attribute and in the element's layout: on the tag's line, after a space, when the element writes its
+attribute, or after its last property-list entry when it has a spread, so that the value wins, and in the
+element's layout: on the tag's line, after a space, when the element writes its
 attributes on that line or has none; on a line of its own at the indentation of the element's other
 attributes when it writes them a line each. An element of a union's case SHALL take the union's
 shared properties and its case's. The service SHALL refuse as `invalidValue` a property the element
 already writes, directly or in any branch of a property-list condition or match, one its declaration
-does not have, and a content property. It SHALL NOT check the value against the property's type.
+does not have, and a content property. A property that only a spread sets is not one the element writes. It SHALL NOT check the value against the property's type.
 
 #### Scenario: On one line
 - **WHEN** a client adds `iced` with the boolean `true` to `<Drink code="LAT" name="Latte" />`
@@ -287,6 +292,14 @@ does not have, and a content property. It SHALL NOT check the value against the 
 - **WHEN** a client adds `pumps` with the number `2` to `<Extra.syrup flavor="mocha" />`, where the
   case `syrup` declares `flavor` and `pumps`
 - **THEN** the document SHALL read `<Extra.syrup flavor="mocha" pumps=2 />`
+
+#### Scenario: Overriding a spread
+- **WHEN** a client adds `padding` with the number `24` to `<Box ...cardLook />`
+- **THEN** the document SHALL read `<Box ...cardLook padding=24 />`
+
+#### Scenario: A spread in a fragment
+- **WHEN** a client adds `padding` with the number `24` to `<Box gap=4 if raised { ...cardLook } />`
+- **THEN** the document SHALL read `<Box gap=4 if raised { ...cardLook } padding=24 />`
 
 ### Requirement: An item moves within its list
 For `move`, the target SHALL be an element that is an item of a sequence or of element content, not an item of a condition's branch or a loop's body, in a list that holds no text, and `to` SHALL be the
@@ -349,4 +362,3 @@ item.
 #### Scenario: On one line
 - **WHEN** a client removes the first item of `choices={ <Choice value="a" /> <Choice value="b" /> }`
 - **THEN** the attribute SHALL read `choices={ <Choice value="b" /> }`
-

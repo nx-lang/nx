@@ -17,6 +17,7 @@ import {
   editTargets,
   isHexColor,
   isRemovable,
+  isRequired,
   editorOfType,
   implicitType,
   removalOf,
@@ -68,7 +69,7 @@ import {
 import { foldPlan, type FoldPlan } from "./folds.js";
 import { docSummary, defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
 import { styles } from "./styles.js";
-import { elementProperties, indexTree, isWholeValue, nodeOf, type TreeIndex } from "./tree.js";
+import { elementProperties, indexTree, isWholeValue, nodeOf, spreadLabel, spreadUnder, type TreeIndex } from "./tree.js";
 
 export type { NxDetailsState } from "./compact.js";
 export const NX_DETAILS_EVENT = "nx-details";
@@ -488,6 +489,12 @@ interface Following {
   position: number | undefined;
   /** What the live region says once the newer tree is read. */
   said: string;
+}
+
+/** What a message calls the row of the node at `at`: its property's name, a spread as written, or else `other`. */
+function rowName(index: TreeIndex, at: number | undefined, other: string): string {
+  const node = at === undefined ? undefined : index.tree.nodes[at];
+  return node?.role === "spread" ? spreadLabel(index, at!) : node?.name ?? other;
 }
 
 function keyOf(element: Element): string | undefined {
@@ -2271,7 +2278,7 @@ export class NxViewerElement extends ElementBase {
       mark.textContent = "\u22EF";
       mark.setAttribute("role", "button");
       mark.setAttribute("aria-haspopup", "menu");
-      mark.setAttribute("aria-label", `Actions for ${index.tree.nodes[index.byKey.get(row.dataset["key"]!)!]?.name ?? "the row"}`);
+      mark.setAttribute("aria-label", `Actions for ${rowName(index, index.byKey.get(row.dataset["key"]!), "the row")}`);
       mark.dataset["menuKey"] = row.dataset["key"]!;
       // An inspector's field keeps it beside its label, even where its value goes under the label.
       const holder = row.classList.contains("prop-field")
@@ -2326,7 +2333,7 @@ export class NxViewerElement extends ElementBase {
     // room there, so it shows where the reader clicked.
     for (const property of this.#body.querySelectorAll<HTMLElement>(".line-property[data-key]")) {
       const at = index.byKey.get(property.dataset["key"]!);
-      if (at === undefined || index.tree.nodes[at]!.role !== "attribute") {
+      if (at === undefined || !["attribute", "spread"].includes(index.tree.nodes[at]!.role)) {
         continue;
       }
       const mark = this.ownerDocument.createElement("span");
@@ -2334,7 +2341,7 @@ export class NxViewerElement extends ElementBase {
       mark.textContent = "\u22EF";
       mark.setAttribute("role", "button");
       mark.setAttribute("aria-haspopup", "menu");
-      mark.setAttribute("aria-label", `Actions for ${index.tree.nodes[at]!.name ?? "the property"}`);
+      mark.setAttribute("aria-label", `Actions for ${rowName(index, at, "the property")}`);
       mark.dataset["menuKey"] = property.dataset["key"]!;
       const anchor = this.ownerDocument.createElement("span");
       anchor.className = "property-menu";
@@ -4816,7 +4823,6 @@ export class NxViewerElement extends ElementBase {
       }
       row.dataset["name"] = property.name;
       const { label } = presentationOf(visualizer, property.name, isBooleanType(index.tree, property.type));
-      const required = property.default === undefined && property.flags?.includes("optional") !== true && !/[?*]$/.test(property.type);
       const choices = (
         editor?.kind === "case"
           ? (editor.cases ?? []).map((candidate) => candidate.name)
@@ -4824,16 +4830,21 @@ export class NxViewerElement extends ElementBase {
       ).join(" \u00b7 ");
       // Beside the name, what applies when it is left out, or else what it takes.
       const fallback = defaultShown(document, property.default, editor, entry.format);
-      const beside = fallback.length > 0 ? part("unset-value", ...fallback) : choices !== "" ? part("unset-value", choices) : part("unset-value unset-type", property.type.replace(/\?$/, ""));
+      const from = entry.from === undefined ? undefined : `from ${entry.from}`;
+      const maybe = entry.maybeFrom?.join(" or ");
+      const beside = from !== undefined ? part("unset-value", from) : maybe !== undefined && fallback.length === 0 ? part("unset-value", `maybe from ${maybe}`) : fallback.length > 0 ? part("unset-value", ...fallback) : choices !== "" ? part("unset-value", choices) : part("unset-value unset-type", property.type.replace(/\?$/, ""));
+      if (maybe !== undefined && (from !== undefined || fallback.length > 0)) {
+        beside.append(` or from ${maybe}`);
+      }
       row.append(part("unset-name", label), beside);
       const doc = docSummary(property.doc);
       if (doc !== undefined) {
         row.append(part("unset-doc", doc));
       }
-      if (choices !== "" && fallback.length > 0) {
+      if (choices !== "" && (fallback.length > 0 || from !== undefined || maybe !== undefined)) {
         row.append(part("unset-doc", choices));
       }
-      if (required) {
+      if (from === undefined && isRequired(property)) {
         row.append(part("unset-doc", "Required"));
       }
       row.dataset["search"] = `${label} ${property.name} ${doc ?? ""}`.toLowerCase();
@@ -5124,7 +5135,9 @@ export class NxViewerElement extends ElementBase {
         item("replace", "Replace with value", [document.createTextNode(replacement.value)]);
       }
       const removal = this.#removed.has(key) ? undefined : removalOf(index, at);
-      if (removal === "reset") {
+      if (removal === "spread") {
+        item("remove", `Reset to ${spreadLabel(index, spreadUnder(index, at)!)}`);
+      } else if (removal === "reset") {
         item("remove", "Reset to default", this.#defaultShownFor(at));
       } else if (removal === "remove") {
         item("remove", "Remove");
@@ -5132,7 +5145,7 @@ export class NxViewerElement extends ElementBase {
       item("source", "Show in Source");
     }
     this.#menu.replaceChildren(...items);
-    this.#menu.setAttribute("aria-label", `Actions for ${index.tree.nodes[at]!.name ?? "the row"}`);
+    this.#menu.setAttribute("aria-label", `Actions for ${rowName(index, at, "the row")}`);
     this.#menu.hidden = false;
     this.#menuKey = key;
     this.#menuAnchor = anchor;
