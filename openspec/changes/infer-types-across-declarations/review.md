@@ -489,7 +489,7 @@ By Fable, in two parts:
 - **Fix**: It offers every value whose type is a record, except in the value itself. Tests:
   `completion_offers_values_without_a_type`, `a_spread_of_another_modules_value_is_shown_as_written`.
 
-### 🔧 Fixed - RF18 Completion after `...` offers values that read the one being written
+### ✅ Verified - RF18 Completion after `...` offers values that read the one being written
 - **Severity**: Low
 - **Evidence**: Found while verifying RF17. In `let button = <Pressable.Props.Update ...| />`, a value that
   reads `button`, directly or through a function, was offered, and picking it is an `inferred-type-cycle`. A
@@ -504,7 +504,8 @@ By Fable, in two parts:
 - **Reopened in part once more**: In a type's field default, the `let` above the type was taken as the one being
   written, so its readers were left out. While the element is not closed, a reader in another file that imports
   this one was still offered. The text's nearest declaration now has to be a `let`, and an unbound use of its name
-  in another file counts too, except through an import alias. Test:
+  in another file counts too, except through an import alias. Checking that found the same for an unclosed root
+  element below a `let`; the text's nearest declaration can now be the root element too. Test:
   `completion_in_an_unfinished_file_leaves_out_only_the_readers`.
 
 ### ✅ Verified - RF19 Completion shows the module in the type of another file's untyped value

@@ -296,6 +296,19 @@ fn completion_in_an_unfinished_file_leaves_out_only_the_readers() {
                   let reader = <Pressable.Props.Update ...ok />\n\
                   type Holder = {\n  look: Pressable.Props.Update = <Pressable.Props.Update ...⟨cursor⟩ />\n}";
     assert_eq!(completions(source), ["ok", "pressLook", "reader"]);
+    let values = "let ok = <Pressable.Props.Update enabled=true />\n\
+                  let reader = <Pressable.Props.Update ...ok />\n\
+                  let third = <Pressable.Props.Update ...reader />";
+    for root in ["<box>\n  <Pressable ...⟨cursor⟩", "<Pressable ...⟨cursor⟩"] {
+        let items = completions(&format!("{values}\n{root}"));
+        assert_eq!(items, ["ok", "pressLook", "reader", "third"], "{root}");
+    }
+    let below = completions(
+        "let ok = <Pressable.Props.Update enabled=true />\n\
+         let reader = <Pressable.Props.Update ...button />\n\
+         let button =\n<Pressable.Props.Update ...⟨cursor⟩",
+    );
+    assert_eq!(below, ["ok", "pressLook"]);
 
     let other = "import \"./app.nx\"\nexport let far = <Look.Update ...button />";
     for end in ["", " />"] {

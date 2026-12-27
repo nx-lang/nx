@@ -450,8 +450,24 @@ fn edited_name(module: &LoweredModule, source: &str, offset: usize) -> Option<St
 
 /// The name of the `let` that `before` ends in, or `None` when it ends in another declaration.
 fn written_name(before: &str) -> Option<String> {
-    // A declaration starts its line with a word, as nothing inside one does.
-    let declaration = before.lines().rev().find_map(|line| {
+    // A declaration starts its line with a word, as nothing inside one does, and the root element
+    // with its tag, unless the line is the value of the declaration above.
+    let mut lines = (before.lines().rev())
+        .filter(|line| !line.trim().is_empty())
+        .peekable();
+    let declaration = std::iter::from_fn(|| {
+        let line = lines.next()?;
+        Some((
+            line,
+            lines
+                .peek()
+                .is_some_and(|above| above.trim_end().ends_with('=')),
+        ))
+    })
+    .find_map(|(line, is_value)| {
+        if line.starts_with('<') && !is_value {
+            return Some(("", line));
+        }
         let line = (line
             .strip_prefix("export ")
             .or(line.strip_prefix("private ")))

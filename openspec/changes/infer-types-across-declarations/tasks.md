@@ -50,4 +50,4 @@
 - [x] 9.1 A spread of an untyped value or function knows its fields, above, below, in another file and from a library; a spread counts as a read of its operand. A spread in the `inferred-types` conformance program.
 - [x] 9.2 Change the `property-spread` spec, and drop the website's advice to annotate a shared look.
 - [x] 9.3 Offer values without a type after `...`.
-- [ ] 9.4 Review the merge.
+- [x] 9.4 Review the merge.
