@@ -2,14 +2,55 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 0.15.0
 
-### Language
-- A union case needs only its short name inside braces too, where its type is expected:
-  `columns={auto 1fr}`, `align={if checked { end } else { start }}`, `size == small`. A visible value of the
-  same name wins.
-- A handler may do nothing: `if` without `else` is allowed there. `onTapped={}` stays an error.
-- A tag can be the path to a function: `<theme.button label="Save" />`, `<env.buttonTemplate label="Save" />`.
+### Upgrading
+- Some code gives another result without an error:
+  - Dividing two integers gives an integer in two more places. Write `{a / 2.0}` for the old result. In the default
+    of a record's or union case's field, `{ a: int = 3  b: float64 = {a / 2} }` gives 1. With a `let` without a
+    type that is below or in another file, `{n / 2}` with `let n = 5` gives 2.
+  - `{10% 3}` was a remainder and is now the two numbers 0.1 and 3. Write `{10 % 3}`.
+  - `<theme.button label="Save" />` calls the function in that field. It was an element of that name.
+  - A handler written inside another handler, on an imported component, can read its own `action` where it read
+    the outer handler's.
+- Upgrade the compiler and every runtime together. The image format is the same, but a handler that does nothing
+  fails in a 0.14.0 runtime.
+- Each section below lists its breaking changes first.
+
+### Units and plain values
+- **Breaking.** A `%` between a number and what follows needs spaces: `10%3` and `10%n` are errors, and `10% 3` is
+  the two numbers 0.1 and 3. Write `10 % 3`. `{10px}`, which was `10` and the variable `px`, is one number with a
+  unit.
+- Numbers can carry a unit, `50%`, `12px`, `1.5s` or `-90deg`, and the type they are written at says what it means.
+  A `units` clause on a number type or a union case declares them:
+  `type Duration = float64 units { ms  s=1000 }`. At any other floating-point type, `50%` is 0.5.
+- A union can mark one case `implicit`, and a plain value then stands for it. With
+  `implicit px { value: float64 } units { px }` in `Length`, `width=120` is `<Length.px value=120 />`.
+- `@nx/design` and `@nx/color` types take units: `padding=12px`, `duration=1.5s`, hues in `deg` and `turn`, and
+  percentages for color channels. In `@nx/graphics`, a color is a paint: `fill=#f00`, `stroke={theme.accent}`.
+
+### Property spreads
+- **Breaking.** In a component or an element function, a prop, state field or loop variable can't be named
+  `props`, and the file's own `props` is hidden there.
+- `...props` passes a component's props on to an element, except those that the element doesn't have:
+  `<Pressable ...props label={label} />`. A new warning, `unused-inherited-prop`, names an inherited prop that a
+  component neither uses nor passes on.
+- `<Box ...cardLook padding=24 />` sets the property named by each field of a record. The later one wins.
+  Braces are only for longer expressions, `...{cardLookFor(size)}`.
+
+### Types without annotations
+- **Breaking.** A recursive function needs a result type, and so does one of several functions or values that read
+  each other.
+- **Breaking.** Wrong values that went unnoticed are errors, as with `let w: int = {title}` above
+  `let title = "hi"`, or a wrong value for an inherited property whose type the file can't name.
+- **Breaking.** In the default of a record's or union case's field, reading a field that is declared after it is
+  an error, and so is one whose type doesn't fit: `{ a?: int  b: int = {a} }` needs `{a ?? 0}`.
+- **Breaking.** Some library exports that importers couldn't see are visible now, so a name can become ambiguous
+  between two imports.
+- A `let` or function without a type has the type of its value everywhere: above its declaration, in other files,
+  and in programs that import its library.
+
+### Cases, templates and handlers
 - **Breaking.** Calling a function read from a field or from `env` by position, `theme.button("Save")`, is an
   error. Write it as a tag, with the arguments by name. So is a call on the result of an expression,
   `pick(true)(4)`: pass the function to a function-typed parameter, and call that as a tag.
@@ -19,15 +60,38 @@ All notable changes to this project will be documented in this file.
 - **Breaking.** In an `env.Update`, a field takes the update record of its own type, not of another type with
   the same name.
 - **Breaking.** A closing tag has to repeat the whole dotted name: `<theme.frame>…</theme.other>` is an error.
+- A union case needs only its short name inside braces too, where its type is expected:
+  `columns={auto 1fr}`, `align={if checked { end } else { start }}`, `size == small`. A visible value of the
+  same name wins.
+- A tag can be the path to a function: `<theme.button label="Save" />`, `<env.buttonTemplate label="Save" />`.
+- A handler may do nothing: `if` without `else` is allowed there. `onTapped={}` stays an error.
 - `else if` gets an error that shows the condition list to write instead.
-- No `unused-inherited-prop` warning for a prop that the body sets after `...props`.
+- A handler on an imported component finds its `action` wherever its element is written, such as in a property of
+  a function's tag. Inside another handler it read the outer handler's `action`; now it reads its own.
 - Overriding part of a token group works with an import alias,
   `<env.Update radius=<design.RadiusScale.Update md=8 /> />`.
 
+### Generated TypeScript and JavaScript
+- A value is written after what it reads. Where no order works, as in files that import each other, it becomes a
+  function that is called at each read.
+- TypeScript spells type arguments, `Range<number>`, and handles optional paths and the props of a component with
+  a base.
+
 ### Editor and command line
-- Completion and hover for short case names in braces and for tags that call a function, and Visual can pick
-  such a case.
+- Highlighting, hover and completion for units, `implicit`, spreads, short case names in braces and tags that call
+  a function.
 - `nxlang run` and `nxlang codegen` always show warnings, labeled as warnings.
+- Checking a workspace with many files is much faster and takes far less memory. In
+  `@nx-lang/sdk-wasm`, 200 files of 20 small types took 840 MB and 4 seconds, and now take 50 MB and 0.3 seconds.
+- `@nx-lang/sdk-wasm` no longer fails with a `RangeError` about an offset when its memory passes 2 GB.
+
+### Visual view (unstable)
+- The number editor keeps a number's unit and offers the others that its type takes. Typing `50%` over `120`
+  changes the unit.
+- Color tokens are offered at a plain `fill`, and named values at any union with an `implicit` case.
+- A spread shows as a line of its own, and a property that replaces one of its values can go back to it.
+- The source tree has new roles, `units` and `spread`, and a new flag, `implicit`, which a host that lists them
+  all has to handle.
 
 ## 0.14.0
 
