@@ -778,9 +778,10 @@ impl EmitContext {
             }
             _ => return false,
         };
-        let declaration = self
-            .declared_type(current_module_id, declared, origin)
-            .and_then(|reference| self.schema_declarations.get(&ReferenceKey::new(&reference)));
+        let Some(reference) = self.declared_type(current_module_id, declared, origin) else {
+            return false;
+        };
+        let declaration = self.schema_declarations.get(&ReferenceKey::new(&reference));
         let fields = match declaration.map(|declaration| &declaration.kind) {
             Some(SchemaDeclarationKind::Record { fields }) => fields,
             Some(SchemaDeclarationKind::Union { cases }) => {
@@ -793,7 +794,8 @@ impl EmitContext {
             _ => return false,
         };
         let field = fields.iter().find(|field| field.name == name);
-        field.is_some_and(|field| field.optional)
+        // An update record may leave out any field.
+        field.is_some_and(|field| field.optional || is_update_record_name(&reference.name))
     }
 
     fn reference_name(
@@ -4175,15 +4177,25 @@ fn emit_expression(
                     }
                 }).collect::<Vec<_>>().join(" || ");
                 let narrowing = if context.target.is_typescript() {
-                    if let CodegenExpressionKind::Identifier { .. } = &scrutinee.kind {
+                    let read = match &scrutinee.kind {
+                        CodegenExpressionKind::Identifier { reference: Some(reference), .. }
+                        | CodegenExpressionKind::Member { reference: Some(reference), .. } => {
+                            let name = context.reference_name(current_module_id, reference);
+                            // The arm's reads of a value computed at each read stay calls.
+                            let call = if context.is_computed_at_read(reference) { "() => " } else { "" };
+                            Some((name, call))
+                        }
+                        CodegenExpressionKind::Identifier { name, reference: None } => Some((safe_identifier(name), "")),
+                        _ => None,
+                    };
+                    if let Some((name, call)) = read {
                         let types = arm.patterns.iter().filter_map(|pattern| match &pattern.kind {
                             CodegenExpressionKind::UnionCase { union_reference, case_name, is_constant: false, .. } =>
                                 Some(format!("{{ readonly $type: {} }}", js_string(&format!("{}.{}", union_reference.name, case_name)))),
                             _ => None,
                         }).collect::<Vec<_>>();
                         if !types.is_empty() {
-                            format!("const {} = __nx$match as Extract<typeof __nx$match, {}>; ",
-                                emit_expression(current_module_id, scrutinee, context), types.join(" | "))
+                            format!("const {name} = {call}__nx$match as Extract<typeof __nx$match, {}>; ", types.join(" | "))
                         } else { String::new() }
                     } else { String::new() }
                 } else { String::new() };

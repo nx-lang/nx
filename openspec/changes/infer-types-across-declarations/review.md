@@ -470,6 +470,13 @@ By Fable, in two parts:
   the record it holds, so its type says so. Test:
   `a_generated_value_computed_at_each_read_type_checks_once_tested`. It also showed that a JavaScript program
   module that declares a `T?` imported the runtime's type `NxEmpty`, on main too; that is fixed.
+- **Reopened in part**: Two more forms failed. An arm of a match on such a value emitted
+  `const shape() = …`, since the arm declares the value again with the case's type. A tested field of an
+  update record, `if held.padding? { held.padding }`, was not typed as tested, since only a field written with
+  `?` counted as one that may be missing.
+- **Fix of those**: The arm declares a function that returns the matched value, so its reads stay calls. A match
+  on another file's value under an import alias, `other.shape`, gets the same declaration. Every field of an
+  update record counts as one that may be missing. The same test covers them.
 
 ### 🔧 Fixed - RF17 Completion after `...` leaves out values that can now be spread
 - **Severity**: Low
@@ -477,3 +484,18 @@ By Fable, in two parts:
   and to a top-level value only when declared above it.
 - **Fix**: It offers every value whose type is a record, except in the value itself. Tests:
   `completion_offers_values_without_a_type`, `a_spread_of_another_modules_value_is_shown_as_written`.
+
+### 🔧 Fixed - RF18 Completion after `...` offers values that read the one being written
+- **Severity**: Low
+- **Evidence**: Found while verifying RF17. In `let button = <Pressable.Props.Update ...| />`, a value that
+  reads `button`, directly or through a function, was offered, and picking it is an `inferred-type-cycle`. A
+  value with a written type was offered in itself.
+- **Fix**: `Reads::reach` in `spread.rs` leaves out every value that reads the value or function around the
+  cursor, itself included. Test: `completion_offers_values_without_a_type`.
+
+### 🔧 Fixed - RF19 Completion shows the module in the type of another file's untyped value
+- **Severity**: Low
+- **Evidence**: Found while verifying RF17. The detail read `tenant/ui.nx:Box.Props`, where hover says
+  `Box.Props`.
+- **Fix**: The detail is written as hover writes it. Test:
+  `a_spread_of_another_modules_value_is_shown_as_written`.

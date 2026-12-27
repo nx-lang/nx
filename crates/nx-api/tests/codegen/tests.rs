@@ -4384,11 +4384,12 @@ fn generated_files_that_import_each_other_load_in_either_order() {
 /// TypeScript forgets what a test found of a value that each read computes.
 #[test]
 fn a_generated_value_computed_at_each_read_type_checks_once_tested() {
-    let main = "import \"./b.nx\"\n\
+    let main = "import \"./b.nx\"\nimport \"./c.nx\" as other\n\
                 export let base = 3\n\
                 type Box = { padding: float64 = 0  margin: int = 0 }\n\
                 environment flag: boolean = true\n\
                 let local: Look? = { if env.flag { <Look padding=4 /> } }\n\
+                let shape: other.Shape = { if env.flag { other.shape } else { other.Shape.none } }\n\
                 export let root(): Box+ = {\n\
                   <Box ...look /> <Box ...theme.look /> <Box ...held /> <Box ...local />\n\
                   <Box padding={ if base > 1 && look? { look.padding } else { 0 } } />\n\
@@ -4396,6 +4397,10 @@ fn a_generated_value_computed_at_each_read_type_checks_once_tested() {
                   <Box padding={ if theme.inner.look? { theme.inner.look.padding } else { 0 } } />\n\
                   <Box padding={ if !look? { 0 } else { look.padding } } />\n\
                   <Box if theme.changes? { ...theme.changes } />\n\
+                  <Box padding={ if held.padding? { held.padding } else { 0 } } />\n\
+                  <Box padding={ if shape is { circle => shape.r else => 0 } } />\n\
+                  <Box padding={ if other.shape is { circle => other.shape.r else => 0 } } />\n\
+                  <Box padding={ if other.maybe is { circle => other.maybe.r else => 0 } } />\n\
                 }\n";
     let b = "import \"./main.nx\"\n\
              export type Look = { padding: int }\n\
@@ -4405,11 +4410,16 @@ fn a_generated_value_computed_at_each_read_type_checks_once_tested() {
              export let held = <Look.Update padding={base} />\n\
              export let theme = <Theme look=<Look padding={base} /> changes={held}\n\
                inner=<Inner look=<Look padding={base} /> /> />\n";
-    let artifact = artifact_from_workspace(&[("main.nx", main), ("b.nx", b)], "main.nx");
+    let c = "import \"./main.nx\"\n\
+             export type Shape = | none | circle { r: int }\n\
+             export let shape: Shape = <Shape.circle r={base} />\n\
+             export let maybe: Shape? = { if base > 1 { shape } }\n";
+    let modules = [("main.nx", main), ("b.nx", b), ("c.nx", c)];
+    let artifact = artifact_from_workspace(&modules, "main.nx");
     let script = "console.log(m.root().map((box) => box.padding).join());";
     assert_eq!(
         execute_generated_js_program_module_script(&artifact, script),
-        "3,3,3,4,3,3,3,3,3"
+        "3,3,3,4,3,3,3,3,3,3,3,3,3"
     );
     assert_generated_typescript_artifact_type_checks(&artifact);
 }

@@ -195,6 +195,21 @@ fn completion_offers_values_without_a_type() {
         "let button() = <Pressable ...⟨cursor⟩ />\n{later}"
     ));
     assert_eq!(function, ["later", "pressLook"]);
+    // What reads the value or function being written can't be spread in it.
+    for written in [
+        "let through() = button\nlet reader = through()\nlet copy = button\nlet button",
+        "let reader = <Pressable.Props.Update ...button />\nlet button",
+        "let reader = <Pressable.Props.Update ...{button()} />\nlet button()",
+        "let reader = <Button />\nlet <Button />",
+    ] {
+        let items = completions(&format!(
+            "{later}\n{written} = <Pressable.Props.Update ...⟨cursor⟩ />"
+        ));
+        assert_eq!(items, ["later", "pressLook"], "{written}");
+    }
+    let typed =
+        completions("let button: Pressable.Props.Update = <Pressable.Props.Update ...⟨cursor⟩ />");
+    assert_eq!(typed, ["pressLook"]);
     // The loop's number hides the parameter.
     let hidden = completions(
         "let f(row: Row): object = <list>{for row in 1..=3 { <line ...⟨cursor⟩ /> }}</list>",
@@ -261,6 +276,10 @@ fn a_spread_of_another_modules_value_is_shown_as_written() {
     );
     let (snapshot, position) = at("...⟨cursor⟩");
     let items = snapshot.completions(&uri, position).expect("completions");
-    let labels = items.items.iter().map(|item| item.label.as_str());
-    assert_eq!(labels.collect::<Vec<_>>(), ["typed", "untyped"]);
+    let details = (items.items.iter()).map(|item| (item.label.as_str(), item.detail.as_deref()));
+    let written = Some("Box.Props.Update");
+    assert_eq!(
+        details.collect::<Vec<_>>(),
+        [("typed", written), ("untyped", written)]
+    );
 }

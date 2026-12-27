@@ -4,19 +4,20 @@
 //! follow the dots is asked while the operand is still missing, so the names in scope and their
 //! declared types are read from the declaration and the loops the cursor is in.</para>
 
+use crate::environment::binding_origin;
 use crate::{
     base_type_name, hover, is_unresolved_type, positions, type_ref_display, CompletionItem,
-    CompletionItemKind, Declaration, DocumentScope, ModuleAnalysis, ResolvedPosition,
-    WorkspaceSnapshot,
+    CompletionItemKind, Declaration, DeclarationOrigin, DocumentScope, ModuleAnalysis,
+    ResolvedPosition, WorkspaceSnapshot,
 };
 use nx_hir::{
     ast::{Expr, TypeRef},
-    FunctionForm, Item, LoweredModule, Name, PRELUDE_MODULE_IDENTITY, PRELUDE_RANGE_NAME,
-    PROPS_VALUE_NAME,
+    build_scopes, check_names, FunctionForm, Item, LocalDefinitionId, LoweredModule, Name,
+    TopLevelUse, PRELUDE_MODULE_IDENTITY, PRELUDE_RANGE_NAME, PROPS_VALUE_NAME,
 };
 use nx_syntax::parse_str;
 use nx_types::{FieldPresence, SpreadSite, Type};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use text_size::{TextRange as ByteTextRange, TextSize};
 
 /// A name that a spread can be of, with the type it is declared with.
@@ -26,6 +27,8 @@ struct Candidate {
     module: String,
     base_type: String,
     display_type: String,
+    /// The value it is, unless it is a parameter, a loop's name or a prop.
+    value: Option<DeclarationOrigin>,
 }
 
 impl WorkspaceSnapshot {
@@ -119,6 +122,20 @@ impl WorkspaceSnapshot {
                 });
             }
         }
+        // A value that reads the one being written, or the function, can't be spread in it.
+        let edited = match enclosing_item(module, source, resolved.offset) {
+            Some(item @ (Item::Value(_) | Item::Function(_))) => module
+                .items()
+                .iter()
+                .position(|other| std::ptr::eq(other, item))
+                .and_then(|index| module.definition_id_at(index))
+                .map(|definition| (identity.to_string(), definition)),
+            _ => None,
+        };
+        let mut reads = Reads::new(scope);
+        let mut reads_edited = |value: &DeclarationOrigin| {
+            (edited.as_ref()).is_some_and(|edited| reads.reach(value, edited))
+        };
         let mut seen = FxHashSet::default();
         for candidate in candidates(&analysis, scope, identity, source, resolved.offset) {
             // A name hides the outer ones of that name whether or not it can be spread, and a
@@ -128,7 +145,9 @@ impl WorkspaceSnapshot {
                 continue;
             }
             let fields = record_fields(scope, &candidate.module, &candidate.base_type);
-            if fields.is_some_and(|fields| !fields.is_empty() && fits(&fields)) {
+            if fields.is_some_and(|fields| !fields.is_empty() && fits(&fields))
+                && !candidate.value.as_ref().is_some_and(&mut reads_edited)
+            {
                 items.push(CompletionItem {
                     label: candidate.name,
                     kind: CompletionItemKind::Declaration,
@@ -332,6 +351,7 @@ fn candidates(
         module: identity.to_string(),
         base_type: base_type_name(ty),
         display_type: type_ref_display(ty),
+        value: None,
     };
 
     let mut loops = module
@@ -370,6 +390,7 @@ fn candidates(
             module: identity.to_string(),
             base_type: String::new(),
             display_type: String::new(),
+            value: None,
         };
         found.extend(index.as_ref().map(plain));
         found.push(candidate.unwrap_or_else(|| plain(item)));
@@ -390,16 +411,13 @@ fn candidates(
                     module: property.declaring_module.clone(),
                     base_type: property.base_type.clone(),
                     display_type: property.display_type.clone(),
+                    value: None,
                 })
             }));
         }
         _ => {}
     }
 
-    let edited = match enclosing_item(module, source, offset) {
-        Some(Item::Value(value)) => Some(&value.name),
-        _ => None,
-    };
     for declaration in scope.visible_declarations() {
         let Some(Item::Value(value)) = scope.item(declaration) else {
             continue;
@@ -407,19 +425,64 @@ fn candidates(
         if nx_hir::environment_binding_name(&declaration.name).is_some() {
             continue;
         }
-        found.extend(match &value.ty {
+        let candidate = match &value.ty {
             Some(ty) => Some(Candidate {
                 module: declaration.origin.0.clone(),
                 ..declared(&declaration.name, ty)
             }),
-            // A value can't be spread in itself.
-            None if declaration.origin.0 == identity && edited == Some(&value.name) => None,
             None => (scope.artifact(declaration))
                 .and_then(|artifact| artifact.type_env.get_expr_type(value.value))
                 .and_then(|ty| typed(&declaration.name, ty)),
-        });
+        };
+        found.extend(candidate.map(|candidate| Candidate {
+            value: Some(declaration.origin.clone()),
+            ..candidate
+        }));
     }
     found
+}
+
+/// The names that the functions and values of a workspace use, listed once for each module asked
+/// about.
+struct Reads<'s> {
+    scope: &'s DocumentScope,
+    modules: FxHashMap<String, FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>>,
+}
+
+impl<'s> Reads<'s> {
+    fn new(scope: &'s DocumentScope) -> Self {
+        Self {
+            scope,
+            modules: FxHashMap::default(),
+        }
+    }
+
+    /// Whether `from` is `target` or reads it, directly or through other functions and values.
+    fn reach(&mut self, from: &DeclarationOrigin, target: &DeclarationOrigin) -> bool {
+        let mut seen = FxHashSet::default();
+        let mut pending = vec![from.clone()];
+        while let Some(current) = pending.pop() {
+            if current == *target {
+                return true;
+            }
+            if !seen.insert(current.clone()) {
+                continue;
+            }
+            let (identity, definition) = &current;
+            let scope = self.scope;
+            let uses = self.modules.entry(identity.clone()).or_insert_with(|| {
+                (scope.workspace.artifact(identity))
+                    .and_then(|artifact| artifact.prepared_module.as_deref())
+                    .map(|module| check_names(module, &build_scopes(module).0).uses)
+                    .unwrap_or_default()
+            });
+            pending.extend(
+                (uses.get(definition).into_iter().flatten())
+                    .filter_map(|found| binding_origin(scope, identity, found.name.as_str())),
+            );
+        }
+        false
+    }
 }
 
 /// A name with an inferred type, when that type has a declaration.
@@ -432,7 +495,8 @@ fn typed(name: &str, ty: &Type) -> Option<Candidate> {
         name: name.to_string(),
         module: named.origin()?.module_identity().to_string(),
         base_type: (written.rsplit_once(':').map_or(written, |(_, name)| name)).to_string(),
-        display_type: ty.to_string(),
+        display_type: type_as_written(ty),
+        value: None,
     })
 }
 
