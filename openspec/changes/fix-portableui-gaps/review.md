@@ -550,7 +550,7 @@ and no difference between the two runtimes in the corpus. The findings below are
 
 ## New Findings Discovered During 2026-12-27 07:25 Verification
 
-### 🟡 Fixed - RF23 A comment inside a dotted tag name makes matching tags a mismatch
+### ✅ Verified - RF23 A comment inside a dotted tag name makes matching tags a mismatch
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** From the fix for RF21. `extract_tag_name` (`crates/nx-syntax/src/validation.rs:1872`) splits
@@ -564,8 +564,13 @@ and no difference between the two runtimes in the corpus. The findings below are
 - **Recommendation:** Join the texts of the name's identifier children instead of splitting its text, and add
   the case to `a_closing_tag_repeats_the_whole_dotted_name`.
 - **Fix:** The name is joined from its identifiers, so comments and spaces between them don't count. The test has such a tag.
+- **Verification:** `extract_tag_name` now joins the name's children, which leave comments out. In a scratch
+  program built against `391205e4`, `<t /* c */ .frame>x</t.frame>`, `</t. // c⏎ frame>`, `<ui . Card>` and
+  `</a /* 1 */ . /* 2 */ b . c>` give no `tag-mismatch`, and `</t /* frame */ .other>`, `</ui.card>`, `</ui.my>`
+  for `<ui.my-card>`, `</a.b>` for `<a.b.c>` and `</Box>` for `<Card>` still do, each with the whole names.
+  `a_closing_tag_repeats_the_whole_dotted_name` has the comment case and passes.
 
-### 🟡 Fixed - RF24 The stricter closing tag is in the changelog only
+### ✅ Verified - RF24 The stricter closing tag is in the changelog only
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `src/vscode/CHANGELOG.md` announces "A closing tag has to repeat the whole dotted name" as
@@ -578,8 +583,13 @@ and no difference between the two runtimes in the corpus. The findings below are
   (`<theme.frame>…</theme.other>` is rejected, and the message names both whole names) to a delta, such as
   `function-values`, where dotted tags with content are specified.
 - **Fix:** The proposal's BREAKING list has it, and a new `content-properties` delta requires it.
+- **Verification:** The proposal's BREAKING list has the entry and lists `content-properties` among the changed
+  capabilities. The new delta's requirement and its three scenarios match the code: the scratch program gives
+  the mismatch with "Expected closing tag '</theme.frame>'" for `</theme.other>`, the mismatch for `</ui>`, and
+  nothing for the same name. Main `content-properties` has no requirement of that name, so ADDED is right.
+  The delta's form was read by eye; the `openspec` CLI is not installed here.
 
-### 🟡 Fixed - RF25 With a second unused prop, the warning still says to add the `...props` that is there
+### ✅ Verified - RF25 With a second unused prop, the warning still says to add the `...props` that is there
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The new wording of RF22 is used only when the replaced content prop is the one unused prop.
@@ -596,3 +606,19 @@ and no difference between the two runtimes in the corpus. The findings below are
   "the content of `<Plain>` replaces `child`; put `{child}` in that content" for each replaced one. Or accept
   it: the author gets the right message after fixing `tip`.
 - **Fix:** The warning for several props ends with "; the content of `<Plain>` replaces `child`". The delta says so and the test checks it.
+- **Verification:** The finding's program now gives "'B' accepts `tip` and `child` from 'UI', but the values go
+  nowhere: pass them on with `...props` on an element that takes them, or read them; the content of `<Plain>`
+  replaces `child`". Also tried: four unused props (one clause, for `child` only), `{child}` in the content (no
+  clause), a second element that takes `child` from `...props` (no `child` in the warning), a component with
+  no `...props` (no clause), and the single-prop wording of RF22 (unchanged). The delta's new sentence says
+  the same, and the added assertion passes. The general sentence still covers `child` before the clause
+  corrects it, which is good enough.
+
+## Verification 2026-12-27 07:30
+
+- RF23 to RF25: all three are verified against `391205e4`, by reading the commit, by running the two tests it
+  changes (`a_closing_tag_repeats_the_whole_dotted_name` in nx-syntax, `an_inherited_content_prop_that_the_body_replaces_is_a_warning`
+  in nx-types) and by running the cases in each note with a scratch program outside the repository, built
+  against the current code.
+- No new findings.
+- Not done: `openspec validate --strict` (the CLI is not installed here), the whole workspace's tests.
