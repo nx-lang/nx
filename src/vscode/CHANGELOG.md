@@ -5,17 +5,22 @@ All notable changes to this project will be documented in this file.
 ## 0.15.0
 
 ### Upgrading
-- Two kinds of code give another result without an error, because a type that was unknown is now known, and
-  dividing two integers gives an integer. Write `{a / 2.0}` for the old result:
-  - in the default of a record's or union case's field, `{ a: int = 3  b: float64 = {a / 2} }` gives 1;
-  - with a `let` without a type that is below or in another file, `{n / 2}` with `let n = 5` gives 2.
+- Some code gives another result without an error:
+  - Dividing two integers gives an integer in two more places. Write `{a / 2.0}` for the old result. In the default
+    of a record's or union case's field, `{ a: int = 3  b: float64 = {a / 2} }` gives 1. With a `let` without a
+    type that is below or in another file, `{n / 2}` with `let n = 5` gives 2.
+  - `{10% 3}` was a remainder and is now the two numbers 0.1 and 3. Write `{10 % 3}`.
+  - `<theme.button label="Save" />` calls the function in that field. It was an element of that name.
+  - A handler written inside another handler, on an imported component, can read its own `action` where it read
+    the outer handler's.
 - Upgrade the compiler and every runtime together. The image format is the same, but a handler that does nothing
   fails in a 0.14.0 runtime.
 - Each section below lists its breaking changes first.
 
 ### Units and plain values
-- **Breaking.** `10%3` is an error: write `10 % 3`. In a list, `10% 3` is now 0.1 and 3, and `10px` is one
-  number with a unit.
+- **Breaking.** A `%` between a number and what follows needs spaces: `10%3` and `10%n` are errors, and `10% 3` is
+  the two numbers 0.1 and 3. Write `10 % 3`. `{10px}`, which was `10` and the variable `px`, is one number with a
+  unit.
 - Numbers can carry a unit, `50%`, `12px`, `1.5s` or `-90deg`, and the type they are written at says what it means.
   A `units` clause on a number type or a union case declares them:
   `type Duration = float64 units { ms  s=1000 }`. At any other floating-point type, `50%` is 0.5.
@@ -76,6 +81,9 @@ All notable changes to this project will be documented in this file.
 - Highlighting, hover and completion for units, `implicit`, spreads, short case names in braces and tags that call
   a function.
 - `nxlang run` and `nxlang codegen` always show warnings, labeled as warnings.
+- Checking a workspace with many files is much faster and takes far less memory. In
+  `@nx-lang/sdk-wasm`, 200 files of 20 small types took 840 MB and 4 seconds, and now take 50 MB and 0.3 seconds.
+- `@nx-lang/sdk-wasm` no longer fails with a `RangeError` about an offset when its memory passes 2 GB.
 
 ### Visual view (unstable)
 - The number editor keeps a number's unit and offers the others that its type takes. Typing `50%` over `120`

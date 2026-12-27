@@ -751,7 +751,8 @@ class WasmHost implements NxHost {
    * Makes the one call that can trap, and turns a trap into a crashed host.
    *
    * Memory is read only through fresh views afterwards, because a growth during the call detaches
-   * every buffer taken before it.
+   * every buffer taken before it. The module answers with an address, which JavaScript receives as a
+   * signed number, so one past 2 GiB arrives negative and is made unsigned here.
    */
   #enter(operation: string, run: () => number): number {
     if (this.#crashedOperation !== undefined) {
@@ -762,7 +763,7 @@ class WasmHost implements NxHost {
     }
 
     try {
-      return run();
+      return run() >>> 0;
     } catch (error) {
       this.#crashedOperation = operation;
       throw new NxHostCrashedError(operation, causeOption(error));

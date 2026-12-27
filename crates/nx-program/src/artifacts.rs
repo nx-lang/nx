@@ -874,7 +874,8 @@ struct LibrarySourceFile {
     source: String,
     source_id: SourceId,
     diagnostics: Vec<Diagnostic>,
-    preserved_module: Option<LoweredModule>,
+    /// Shared, because every other file of the graph or library holds it as a peer.
+    preserved_module: Option<Arc<LoweredModule>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -921,7 +922,8 @@ struct GraphSourceFile {
     source: Arc<str>,
     source_id: SourceId,
     diagnostics: Vec<Diagnostic>,
-    preserved_module: Option<LoweredModule>,
+    /// Shared, because every other file of the graph or library holds it as a peer.
+    preserved_module: Option<Arc<LoweredModule>>,
 }
 
 #[derive(Debug, Default)]
@@ -1223,7 +1225,7 @@ fn build_prelude_library() -> LibraryArtifact {
         source: PRELUDE_SOURCE.to_string(),
         source_id,
         diagnostics,
-        preserved_module,
+        preserved_module: preserved_module.map(Arc::new),
     };
 
     // The prelude's root and its one module share the reserved identity: there is no directory to
@@ -1503,7 +1505,7 @@ pub(crate) fn build_standard_library(library: &StandardLibrary) -> LibraryArtifa
                 source: module.source.to_string(),
                 source_id,
                 diagnostics,
-                preserved_module,
+                preserved_module: preserved_module.map(Arc::new),
             }
         })
         .collect();
@@ -1821,7 +1823,7 @@ fn prepare_in_memory_library(
                 source: source.to_string(),
                 source_id,
                 diagnostics,
-                preserved_module,
+                preserved_module: preserved_module.map(Arc::new),
             }
         })
         .collect::<Vec<_>>();
@@ -2028,7 +2030,7 @@ fn read_library_source_files(root_path: &Path) -> io::Result<Vec<LibrarySourceFi
             source,
             source_id,
             diagnostics,
-            preserved_module,
+            preserved_module: preserved_module.map(Arc::new),
         });
     }
 
@@ -2063,7 +2065,8 @@ fn prepare_library_source_file(
             diagnostics,
         )));
     };
-    let mut prepared_module = PreparedModule::new(&source_file.file_name, preserved_module);
+    let mut prepared_module =
+        PreparedModule::new(&source_file.file_name, (*preserved_module).clone());
     let resolved_imports = apply_build_context_imports(
         &mut prepared_module,
         &source_file.path,
@@ -2113,7 +2116,7 @@ fn apply_current_library_items(
         let Some(peer_module) = source_file.preserved_module.as_ref() else {
             continue;
         };
-        module.add_peer_module(source_file.file_name.clone(), Arc::new(peer_module.clone()));
+        module.add_peer_module(source_file.file_name.clone(), Arc::clone(peer_module));
 
         for (item_index, item) in peer_module.items().iter().enumerate() {
             if item.visibility() == Visibility::Private {
@@ -2500,7 +2503,7 @@ fn parse_logical_source_files(graph: &LogicalModuleGraph) -> Vec<GraphSourceFile
                 source: module.source.clone(),
                 source_id,
                 diagnostics,
-                preserved_module,
+                preserved_module: preserved_module.map(Arc::new),
             }
         })
         .collect()
@@ -2661,7 +2664,8 @@ fn prepare_logical_source_file(
         )));
     };
 
-    let mut prepared_module = PreparedModule::new(&source_file.identity, preserved_module);
+    let mut prepared_module =
+        PreparedModule::new(&source_file.identity, (*preserved_module).clone());
     add_graph_peer_modules(&mut prepared_module, source_files, current_file_index);
     synthesize_implicit_imports(&mut prepared_module, source_file, build_context);
     let resolved_imports = apply_graph_imports(
@@ -2822,7 +2826,7 @@ fn add_graph_peer_modules(
         }
 
         if let Some(peer_module) = source_file.preserved_module.as_ref() {
-            module.add_peer_module(source_file.identity.clone(), Arc::new(peer_module.clone()));
+            module.add_peer_module(source_file.identity.clone(), Arc::clone(peer_module));
         }
     }
 }
