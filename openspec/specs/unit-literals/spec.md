@@ -157,20 +157,20 @@ argument, a `let` without an annotation and a widened width. Where `if`, `??` or
 the result SHALL keep units only when every side has the same ones. An operator's result has no
 units.
 
-Some values have no known type where they are read: a value declared without an annotation, read in
-another module or in the initializer of a value declared before it, and a call of a function with no
-declared result, read in a value's initializer or in a function declared before it. A suffixed
-literal that would take its units from one, `%` included, SHALL be an error that asks for an
-annotation. A literal whose site has units, or that stands beside `*` or `/`, takes none from it and
-SHALL be read as beside any other value.
+A value declared without an annotation, and a call of a function with no declared result, SHALL have the
+units of its inferred type wherever it is read, as `type-inference` says, so a suffixed literal beside
+one SHALL be read as beside an annotated one.
 
 #### Scenario: A value without an annotation, read from another module
 - **WHEN** one module declares `export let u = {d}`, with `d` a `Duration`, and another reads
-  `{u > 1s}`, or `{u + 50%}` at a `float64` site
-- **THEN** each literal SHALL be an error that asks for an annotation where `u` is declared
-- **AND** neither SHALL be an error once `u` is declared as `export let u: Duration = {d}` and
-  `Duration` lists both units
-- **AND** `{u + 1s}` at a `Duration` site SHALL be accepted either way
+  `{u > 1s}` and `{u + 1s}`
+- **THEN** each literal SHALL be 1000
+- **AND** `{u + 50%}` SHALL be the error it is when `u` is declared as `export let u: Duration = {d}`,
+  unless `Duration` lists `%`
+
+#### Scenario: A value declared further down
+- **WHEN** a file has `let long = {u > 1s}` and, below it, `let u = {d}`, with `d` a `Duration`
+- **THEN** the literal SHALL be 1000
 
 #### Scenario: Scaling
 - **WHEN** `type Duration = float64 where finite && >= 0.0 units { ms s=1000 }` types a site

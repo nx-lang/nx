@@ -4,9 +4,7 @@
 Defines what identifies a discriminated union, union case, record, or component across module
 boundaries in NX, and how that identity is carried through interfaces, lowering, code generation,
 and runtime values so that a nominal type means the same thing everywhere it is observed.
-
 ## Requirements
-
 ### Requirement: A nominal type is identified by where it is declared
 A nominal type SHALL be identified by the module that declares it together with its stable definition
 identity within that module. Its name SHALL be display information. Two nominal types SHALL be the
@@ -213,3 +211,26 @@ which module declares each of them.
   union's display name is visible where the name was written
 - **THEN** the diagnostic SHALL name the declaring module of the union it is describing
 - **AND** it SHALL leave the name unqualified when no other union there shares it
+
+### Requirement: An inherited property's type is read where it was declared
+The type of an inherited property SHALL be read in the module of the declaration that wrote it, at every
+use of the component or record that inherits it. It SHALL NOT be read in the module of the inheriting
+declaration, nor in the one that uses it, whether or not either can name the type.
+
+#### Scenario: The type is not in scope
+- **WHEN** `base.nx` declares `type Pad = | none | some { n: int }` and `abstract component <Base pad: Pad />`, `mid.nx` has `import "./base.nx" as q` and `component <Panel extends q.Base /> = …`, and a third file imports only `mid.nx` and writes `<Panel pad="x" />`
+- **THEN** it SHALL be reported as expecting `Pad`
+
+#### Scenario: Another type with the same name
+- **WHEN** `mid.nx`, or the file that uses `Panel`, declares its own `type Pad = float64`
+- **THEN** `pad` SHALL take a `Pad` of `base.nx`, and SHALL NOT take a number
+
+### Requirement: An element that calls a function has the result type the function declares
+An element that calls a function SHALL have the function's declared result type, read in the module that
+declares the function, as a call written `f()` has.
+
+#### Scenario: A result type the importer has not imported
+- **WHEN** a library has `export type Text = { t: string }` and `export let <Title/>: Text = <Text t="x" />`, and a file imports only `Title` and writes `let n: int = <Title/>`
+- **THEN** it SHALL be reported as finding `Text`
+- **AND** the same SHALL hold when the file declares a `Text` of its own
+

@@ -3,7 +3,6 @@
 ## Purpose
 Defines the file-preserving analysis and execution artifacts used to represent source files,
 libraries, and whole programs in NX.
-
 ## Requirements
 ### Requirement: Module artifacts cache per-source analysis products
 The system SHALL represent the cached derived state for one NX source file as a `ModuleArtifact`.
@@ -224,3 +223,18 @@ and any selected library snapshot revisions from the supplied build context.
 - **AND** one artifact is built with entry identity `a.nx`
 - **AND** another artifact is built from the same module bytes with entry identity `b.nx`
 - **THEN** the two program artifacts SHALL preserve different fingerprint metadata
+
+### Requirement: A library publishes every declaration with its type
+A library's published interface SHALL include each of its exported and library-visible declarations, whether
+or not its type is written. Where a type is inferred, dependent analysis SHALL use the type that the
+library's own analysis found, with the declaring origin of every record and union in it. A declaration
+whose type could not be inferred because of an error SHALL still be published, without a type.
+
+#### Scenario: A value that reads a sibling file
+- **WHEN** one file of a library has `export let chained = {other}` and another has `export let other = 3`
+- **THEN** a file that imports the library SHALL see `chained` as an `int`
+
+#### Scenario: A function that calls a sibling file's
+- **WHEN** one file of a library has `export let total() = { count() }` and another has `export let count() = { 3 }`
+- **THEN** a file that imports the library SHALL see `total()` as an `int`
+

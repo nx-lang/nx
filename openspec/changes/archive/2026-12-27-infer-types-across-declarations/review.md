@@ -505,7 +505,8 @@ By Fable, in two parts:
   written, so its readers were left out. While the element is not closed, a reader in another file that imports
   this one was still offered. The text's nearest declaration now has to be a `let`, and an unbound use of its name
   in another file counts too, except through an import alias. Checking that found the same for an unclosed root
-  element below a `let`; the text's nearest declaration can now be the root element too. Test:
+  element below a `let`; the text's nearest declaration can now be the root element too (checked by the test, not by another review
+  round). Test:
   `completion_in_an_unfinished_file_leaves_out_only_the_readers`.
 
 ### ✅ Verified - RF19 Completion shows the module in the type of another file's untyped value
