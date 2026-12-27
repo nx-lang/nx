@@ -14,6 +14,8 @@ Every construct in NX yields a value: literals, conditionals, loops, object crea
 - `{}` is the empty value: the empty sequence, and the one way to write "no value". There is no
   `null`. It can stand anywhere a value can, including as an item or an operand:
   `{ "a" {} }`, `x == {}`, `if c { {} } else { 1 }`.
+- A name is the visible value of that name. Where none is visible and a union is expected, it is the
+  union's [case](/reference/syntax/types#short-case-names).
 - Object creation reuses element syntax.
 
 ```nx
@@ -119,6 +121,8 @@ way, wherever a value becomes text:
 - Braces are required around every branch.
 - An `if` with no `else` is read as having an `else { }`: over a branch of type `T` it is a `T?`,
   the empty value when the condition is false. See [if](/reference/syntax/if#when-there-is-no-else).
+- There is no `else if`. Several conditions go in a
+  [condition list](/reference/syntax/if#condition-list-form), `if { a => 1 b => 2 else => 3 }`.
 - There is no `c ? a : b` operator. `if c { a } else { b }` is the expression form, and a `?` after
   a value is the [presence test](#values-that-may-be-empty).
 

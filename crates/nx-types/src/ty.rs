@@ -1360,10 +1360,23 @@ fn nominal_parts_collide(lhs: &Type, rhs: &Type) -> bool {
     collect_nominal_parts(rhs, &mut rhs_parts);
     lhs_parts.iter().any(|(lhs_name, lhs_origin)| {
         rhs_parts.iter().any(|(rhs_name, rhs_origin)| {
-            public_type_name(lhs_name) == public_type_name(rhs_name)
-                && !same_declaration(*lhs_origin, lhs_name, *rhs_origin, rhs_name)
+            if public_type_name(lhs_name) == public_type_name(rhs_name) {
+                return !same_declaration(*lhs_origin, lhs_name, *rhs_origin, rhs_name);
+            }
+            // A record beside the update record of another one with its name.
+            let module = |origin: &Option<&DeclaringOrigin>| {
+                origin.map(|origin| origin.module_identity().to_string())
+            };
+            updated_record_name(lhs_name) == updated_record_name(rhs_name)
+                && module(lhs_origin) != module(rhs_origin)
         })
     })
+}
+
+/// The name of the record that `name` is the update record of, or `name` itself.
+fn updated_record_name(name: &Name) -> &str {
+    let name = public_type_name(name);
+    name.strip_suffix(".Update").unwrap_or(name)
 }
 
 /// Collects every nominal declaration a type names, as `(display name, declaration)`.

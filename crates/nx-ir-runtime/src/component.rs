@@ -490,8 +490,7 @@ impl<'p> Machine<'p> {
     /// Runs a handler: the action is constructed against the record the handler accepts, the
     /// body runs over the captured frame with `action` in its slot, and, for a handler its own
     /// component dispatches, `live` is that component and its working state, whose slots the
-    /// body reads instead of what was captured. The result is one record or a non-empty list of
-    /// them.
+    /// body reads instead of what was captured. The result is one record or a list of them.
     pub(crate) fn invoke_handler(
         &self,
         handler: &Handler,
@@ -571,12 +570,7 @@ impl<'p> Machine<'p> {
                     other => vec![other],
                 })
             })?;
-        if results.is_empty() {
-            return fail(
-                "nx-ir-handler-result",
-                format!("Handler {label} returned an empty list; a handler returns an action, an update record, or a list of them."),
-            );
-        }
+        // An empty result has no effect: an `if` without `else` whose condition doesn't hold.
         for item in &results {
             if !item
                 .as_record()

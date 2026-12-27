@@ -143,12 +143,28 @@ impl WorkspaceSnapshot {
             .document(uri)
             .ok_or_else(|| SnapshotError::UnknownDocument(uri.to_string()))?;
         let tree = self.source_tree(uri)?;
-        Ok(edit_tree(document.source(), &tree, key, edit))
+        let case_in_braces = |span, case: &str| self.case_in_braces(uri, span, case);
+        Ok(edit_tree(
+            document.source(),
+            &tree,
+            key,
+            edit,
+            &case_in_braces,
+        ))
     }
 }
 
+/// Writes a case in place of the bare one at a range, in braces, or `None` where it has no name.
+type CaseInBraces<'a> = &'a dyn Fn(ByteTextRange, &str) -> Option<String>;
+
 /// Answers `edit` at `key` over a document's text and its source tree.
-fn edit_tree(source: &str, tree: &SourceTree, key: &str, edit: &SourceEdit) -> SourceEditAnswer {
+fn edit_tree(
+    source: &str,
+    tree: &SourceTree,
+    key: &str,
+    edit: &SourceEdit,
+    case_in_braces: CaseInBraces<'_>,
+) -> SourceEditAnswer {
     let Some(at) = tree.nodes.iter().position(|node| node.key == key) else {
         return SourceEditAnswer::refused(SourceEditRefusal::UnknownNode);
     };
@@ -162,7 +178,9 @@ fn edit_tree(source: &str, tree: &SourceTree, key: &str, edit: &SourceEdit) -> S
         {
             set_constructor_color(source, tree, at, text)
         }
-        SourceEdit::SetValue { value } => set_value(source, tree, at, value).map(Vec::from_iter),
+        SourceEdit::SetValue { value } => {
+            set_value(source, tree, at, value, case_in_braces).map(Vec::from_iter)
+        }
         SourceEdit::SetText { text } => set_text(source, tree, at, text).map(Vec::from_iter),
         SourceEdit::Remove => remove(source, tree, at),
         SourceEdit::AddProperty { name, value } => {
@@ -288,7 +306,13 @@ fn enclosing_braces(source: &str, start: usize, end: usize) -> Option<(usize, us
     Some((open, close))
 }
 
-fn set_value(source: &str, tree: &SourceTree, at: usize, value: &SourceEditValue) -> Replacement {
+fn set_value(
+    source: &str,
+    tree: &SourceTree,
+    at: usize,
+    value: &SourceEditValue,
+    case_in_braces: CaseInBraces<'_>,
+) -> Replacement {
     let node = &tree.nodes[at];
     if !is_whole_value(tree, at) {
         return Err(SourceEditRefusal::NotEditable);
@@ -370,6 +394,13 @@ fn set_value(source: &str, tree: &SourceTree, at: usize, value: &SourceEditValue
             }
             return Ok(Some((start + dot + 1, end, text)));
         }
+    }
+    // In braces a bare name is a value's before it is a case.
+    if let (SourceRole::Case, false, SourceEditValue::Case { name }) = (node.role, unbraced, value)
+    {
+        let span = ByteTextRange::new(TextSize::from(start as u32), TextSize::from(end as u32));
+        let text = case_in_braces(span, name).ok_or(SourceEditRefusal::InvalidValue)?;
+        return Ok(Some((start, end, text)));
     }
     // Only a value written unbraced after `=` takes a minus sign or a bare case name: in braces or
     // in a list, `-3` is an operator and `large` a reference to a name.

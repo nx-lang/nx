@@ -2464,8 +2464,6 @@ wide-gamut color, and the playground and Visual tools around them.
 `add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
 meaning to. Left for later:
 
-- **Bare names in lists.** `columns={auto 1fr 2fr}` needs `Track.auto` today, because a bare name
-  inside braces is a variable.
 - Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
 - Printing evaluated values with suffixes, and completing suffixes in the editor.
 - Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).

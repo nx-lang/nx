@@ -13,7 +13,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 99
+          "node": 141
         }
       ]
     },
@@ -54,7 +54,7 @@
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 20
+          "template": 25
         },
         {
           "component": 1,

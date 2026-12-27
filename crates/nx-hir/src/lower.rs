@@ -1656,6 +1656,8 @@ impl LoweringContext {
                     } else {
                         "$nxColor.Color.srgb"
                     }),
+                    tag_span: TextSpan::empty(node.span().start()),
+                    tag_value: None,
                     property_entries: properties
                         .iter()
                         .cloned()
@@ -3452,10 +3454,9 @@ impl LoweringContext {
         let span = node.span();
 
         // Extract tag name
-        let tag = node
-            .child_by_field("name")
-            .map(|n| Name::new(n.text()))
-            .unwrap_or_else(|| Name::new("unknown"));
+        let name = node.child_by_field("name");
+        let tag = name.map_or_else(|| Name::new("unknown"), |n| Name::new(n.text()));
+        let tag_span = name.map_or(span, |n| n.span());
         let tag = self.resolve_bare_state_tag(tag);
         let component = self.find_predeclared_component(tag.as_str()).cloned();
 
@@ -3494,6 +3495,8 @@ impl LoweringContext {
 
         Element {
             tag,
+            tag_span,
+            tag_value: None,
             properties,
             property_entries,
             content,

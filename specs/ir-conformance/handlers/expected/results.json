@@ -287,6 +287,245 @@
       ]
     }
   },
+  "main.nx::Limited": {
+    "batches": [
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Label",
+              "text": 1
+            },
+            {
+              "$type": "Button",
+              "label": "To one",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Twice",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-2"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Each",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Label",
+              "text": 3
+            },
+            {
+              "$type": "Button",
+              "label": "To one",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Twice",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-2"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Each",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [
+          {
+            "$type": "Reset"
+          }
+        ],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Label",
+              "text": 5
+            },
+            {
+              "$type": "Button",
+              "label": "To one",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h4-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Twice",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h4-2"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Each",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h4-3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Label",
+              "text": 10
+            },
+            {
+              "$type": "Button",
+              "label": "To one",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h5-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Twice",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h5-2"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Each",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h5-3"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Label",
+              "text": 10
+            },
+            {
+              "$type": "Button",
+              "label": "To one",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h6-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Twice",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h6-2"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Each",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h6-3"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "initial": {
+      "$type": "Stack",
+      "children": [
+        {
+          "$type": "Label",
+          "text": 0
+        },
+        {
+          "$type": "Button",
+          "label": "To one",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Twice",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Each",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-3"
+          }
+        }
+      ]
+    }
+  },
   "main.nx::Page": {
     "batches": [
       {

@@ -975,6 +975,11 @@ This section lists the AST node types with fields for implementers.
     - If target resolves to a union type and name is a fieldless case → union case value shorthand
     - If target resolves to a value → property/field access (verify name is valid property/field on target's type)
   - Examples: `Status.pending_review` (if Status is a union), `LoadState.idle` (if LoadState is a union), `obj.field` (if obj is value), `foo.bar` (ambiguous at parse time, resolved during type checking)
+- An identifier inside braces resolves against lexical scope first. Where no value of that name is visible and
+  the expected type is a union, it is the union's payloadless case of that name, as a ContextualName is. This
+  reaches the places where a unit suffix finds its type: sequence items, branches, loop bodies, `??`, blocks,
+  arguments, results, and the other operand of `==` and `!=`. A name that no place takes is an undefined
+  identifier. Types, components and actions are not values, so they do not hide a case.
 - ContextualName resolves against the declared type of its binding site, never against lexical scope:
   - Legal at element and component property values, property and field defaults, annotated value
     definitions, and match patterns — every unbraced position where the expected type is declared
@@ -991,6 +996,12 @@ This section lists the AST node types with fields for implementers.
   - After type checking the node is rewritten to the qualified member access it resolved to, so no
     consumer downstream can observe the bare spelling
   - Examples: `<Img fit=cover />`, `a: Alignment = start`, `if f is { cover => ... }`
+- A dotted ElementName is first read as the expression of the same words:
+  - If that is a function-typed value, the element calls it, and it is an error if the function may be empty
+  - Otherwise, if the name is that of a declaration, the element is that declaration
+  - Otherwise, if a leading part names a value, it is an error that says what the path leads to
+  - Otherwise it is an element with no declaration
+  - Example: `<theme.button label="Save" />`, `<env.buttonTemplate label="Save" />`
 - Element names may also resolve to payload union case constructors during semantic analysis:
   - Example: `<LoadState.failed message={"Offline"} />`
 - Match-style `if value is { ... }` patterns may name union cases with QualifiedName. When the scrutinee is a local identifier, semantic analysis narrows that identifier to the matched case for the arm body and requires union matches without `else` to cover all cases.

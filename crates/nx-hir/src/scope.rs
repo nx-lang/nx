@@ -4,11 +4,11 @@
 //! definitions, tracking scopes, and detecting undefined references.
 
 use crate::{
-    ast, ExprId, Item, LocalDefinitionId, Name, PreparedItemKind, PreparedModule,
+    ast, ElementId, ExprId, Item, LocalDefinitionId, Name, PreparedItemKind, PreparedModule,
     PreparedNamespace, PropertyEntry, PROPS_VALUE_NAME,
 };
 use la_arena::{Arena, Idx};
-use nx_diagnostics::{Diagnostic, Label, TextSpan};
+use nx_diagnostics::{Diagnostic, Label, TextSize, TextSpan};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Index into the scope arena.
@@ -222,6 +222,21 @@ impl ScopeManager {
         false
     }
 
+    /// The names that the scopes nested in the root bind around `scope`, innermost first, each once.
+    fn names_below_root(&self, scope: ScopeId) -> Vec<Name> {
+        let mut names = Vec::new();
+        let mut current = Some(scope).filter(|scope| *scope != self.root);
+        while let Some(scope_id) = current {
+            let scope = &self.scopes[scope_id];
+            let mut own: Vec<_> = scope.symbols().map(|symbol| symbol.name.clone()).collect();
+            own.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+            own.retain(|name| !names.contains(name));
+            names.extend(own);
+            current = scope.parent.filter(|parent| *parent != self.root);
+        }
+        names
+    }
+
     /// Defines a symbol in the given scope.
     pub fn define(&mut self, scope: ScopeId, symbol: Symbol) {
         self.scopes[scope].define(symbol);
@@ -273,14 +288,6 @@ pub fn build_scopes(module: &PreparedModule) -> (ScopeManager, Vec<Diagnostic>) 
     (manager, diagnostics)
 }
 
-/// Checks all identifier expressions in a prepared module and reports undefined references.
-pub fn check_undefined_identifiers(
-    module: &PreparedModule,
-    scope_manager: &ScopeManager,
-) -> Vec<Diagnostic> {
-    check_names(module, scope_manager).diagnostics
-}
-
 /// One use of a visible top-level name in a declaration's source, after scoping: a name that a
 /// parameter or a local binding shadows is not one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -291,23 +298,88 @@ pub struct TopLevelUse {
     pub is_tag: bool,
 }
 
+/// A name in an expression that no visible value has.
+///
+/// <para>Where a union is expected it can be a case, `end` in `align={end}`. Only checking the types
+/// can tell, so that is also what reports the name.</para>
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValuelessName {
+    pub name: Name,
+    pub span: TextSpan,
+    pub kind: ValuelessNameKind,
+}
+
+/// Why a [`ValuelessName`] has no value, and so whether it can be a case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValuelessNameKind {
+    /// Nothing declares it.
+    Undeclared,
+    /// It names a type, a component or an action, which can't be read as a value.
+    NotAValue,
+    /// It is a mistake wherever it is written: the start of a member access, a field that a
+    /// default names before it is built, or a name that two imports provide.
+    NeverACase,
+}
+
 /// What one walk over the names of a prepared module finds.
 #[derive(Debug, Default)]
 pub struct NameCheck {
-    /// The names that nothing declares, and the reserved ones used as names.
+    /// The reserved names used as names.
     pub diagnostics: Vec<Diagnostic>,
+    /// The names that no visible value has, by the expression that is the name.
+    pub valueless: FxHashMap<ExprId, ValuelessName>,
     /// The top-level names that each function and value uses, once each, in source order.
     pub uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
+    /// The elements whose dotted tag starts with a value, for [`make_value_tags`].
+    pub value_tags: Vec<ElementId>,
 }
 
 /// Checks the names in a prepared module, and lists the top-level names each function and value
 /// uses.
 pub fn check_names(module: &PreparedModule, scope_manager: &ScopeManager) -> NameCheck {
-    let mut checker = UndefinedIdentifierChecker::new(module, scope_manager);
+    let mut checker = NameChecker::new(module, scope_manager);
     checker.check();
     NameCheck {
         diagnostics: checker.diagnostics,
+        valueless: checker.valueless,
         uses: checker.uses,
+        value_tags: checker.value_tags,
+    }
+}
+
+/// Gives each of `elements` its tag as an expression, spelled as the tag is.
+pub fn make_value_tags(module: &mut PreparedModule, elements: &[ElementId]) {
+    let raw_module = module.raw_module_mut();
+    for id in elements {
+        let element = raw_module.element(*id);
+        let (tag, start) = (element.tag.clone(), element.tag_span.start());
+        let mut value: Option<ExprId> = None;
+        let mut end = start;
+        for (index, part) in tag.as_str().split('.').enumerate() {
+            let dot = if index == 0 { "" } else { "." };
+            end += TextSize::of(dot) + TextSize::of(part);
+            let span = TextSpan::new(start, end);
+            let name = Name::new(part);
+            let expr = match value {
+                None => ast::Expr::Ident(name),
+                Some(base) => match raw_module.expr(base) {
+                    ast::Expr::Ident(root) if root.as_str() == "env" => ast::Expr::EnvRead {
+                        name,
+                        binding: None,
+                        span,
+                    },
+                    _ => ast::Expr::Member {
+                        base,
+                        member: name,
+                        span,
+                    },
+                },
+            };
+            let expr = raw_module.alloc_expr(expr);
+            raw_module.set_expr_span(expr, span);
+            value = Some(expr);
+        }
+        raw_module.element_mut(*id).tag_value = value;
     }
 }
 
@@ -315,14 +387,24 @@ pub fn check_names(module: &PreparedModule, scope_manager: &ScopeManager) -> Nam
 /// component property or `state` field, a `let`, or a `for` binding — rather than a top-level
 /// declaration of the same spelling, which a local shadows.
 ///
-/// <para>Resolved by the same scope walk that reports undefined identifiers, so an editor that asks
+/// <para>Resolved by the same scope walk that finds the names without a value, so an editor that asks
 /// which declaration a name means gets the compiler's answer rather than a guess from its
 /// type.</para>
 pub fn local_references(module: &PreparedModule) -> FxHashSet<ExprId> {
     let (scope_manager, _) = build_scopes(module);
-    let mut checker = UndefinedIdentifierChecker::new(module, &scope_manager);
+    let mut checker = NameChecker::new(module, &scope_manager);
     checker.check();
     checker.local_references
+}
+
+/// The local bindings that a name where the expression `at` is could name, innermost first, each
+/// once: what an editor asks before it offers or writes a name there.
+pub fn locals_visible_at(module: &PreparedModule, at: ExprId) -> Vec<Name> {
+    let (scope_manager, _) = build_scopes(module);
+    let mut checker = NameChecker::new(module, &scope_manager);
+    checker.probe = Some(at);
+    checker.check();
+    checker.probed
 }
 
 fn symbol_kind_from_prepared_kind(kind: PreparedItemKind) -> SymbolKind {
@@ -357,35 +439,48 @@ fn resolved_item_span(item: &crate::ResolvedPreparedItem) -> Option<TextSpan> {
     }
 }
 
-struct UndefinedIdentifierChecker<'a> {
+struct NameChecker<'a> {
     module: &'a PreparedModule,
     scope_manager: ScopeManager,
     diagnostics: Vec<Diagnostic>,
+    valueless: FxHashMap<ExprId, ValuelessName>,
+    /// The fields and parameters that the default being checked can't read: its own, and those
+    /// declared after it.
+    unbuilt: Vec<Name>,
     /// The identifier expressions that resolved to a binding below the module scope.
     local_references: FxHashSet<ExprId>,
     /// The function or value being walked, whose uses of top-level names are listed.
     user: Option<LocalDefinitionId>,
     uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
     seen_uses: FxHashSet<TopLevelUse>,
+    value_tags: Vec<ElementId>,
     /// Whether the declaration being checked has `props`, the value of its props, so that nothing
     /// in it can take the name.
     has_props: bool,
     /// Whether a prop's default of such a declaration is being checked: `props` is not whole yet.
     in_prop_default: bool,
+    /// The expression whose visible locals are asked for, and those locals.
+    probe: Option<ExprId>,
+    probed: Vec<Name>,
 }
 
-impl<'a> UndefinedIdentifierChecker<'a> {
+impl<'a> NameChecker<'a> {
     fn new(module: &'a PreparedModule, scope_manager: &'a ScopeManager) -> Self {
         Self {
             module,
             scope_manager: scope_manager.clone(),
             diagnostics: Vec::new(),
+            valueless: FxHashMap::default(),
+            unbuilt: Vec::new(),
             local_references: FxHashSet::default(),
             user: None,
             uses: FxHashMap::default(),
             seen_uses: FxHashSet::default(),
+            value_tags: Vec::new(),
             has_props: false,
             in_prop_default: false,
+            probe: None,
+            probed: Vec::new(),
         }
     }
 
@@ -457,6 +552,9 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     // else — naming a later one has no value to read at the moment it runs, which
                     // is why the name is reported here rather than left to fail at run time.
                     self.has_props = component.body.is_some();
+                    let state = component.state.iter().map(|field| field.name.clone());
+                    self.unbuilt = props.iter().map(|(name, _)| name.clone()).collect();
+                    self.unbuilt.extend(state);
                     for (name, span) in props {
                         let own = component.props.iter().find(|field| field.name == name);
                         // An inherited prop was written elsewhere; this declaration's own mistake
@@ -472,14 +570,14 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                             self.check_expr(default, scope);
                             self.in_prop_default = false;
                         }
-                        self.scope_manager_define(scope, name, SymbolKind::Parameter, span);
+                        self.define_built(scope, name, SymbolKind::Parameter, span);
                     }
                     self.define_props_value(scope, component.span);
                     for field in &component.state {
                         if let Some(default) = field.default {
                             self.check_expr(default, scope);
                         }
-                        self.scope_manager_define(
+                        self.define_built(
                             scope,
                             field.name.clone(),
                             SymbolKind::Variable,
@@ -550,10 +648,12 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     .define(scope, Symbol::new(name, SymbolKind::Parameter, span));
             }
         }
+        self.unbuilt = fields.clone().map(|(name, ..)| name.clone()).collect();
         for (name, default, span) in fields {
             if let Some(default) = default {
                 self.check_expr(default, scope);
             }
+            self.unbuilt.retain(|unbuilt| unbuilt != name);
             self.scope_manager.define(
                 scope,
                 Symbol::new(name.clone(), SymbolKind::Parameter, span),
@@ -564,14 +664,22 @@ impl<'a> UndefinedIdentifierChecker<'a> {
     /// Defines a function's parameters in order, checking each default before its own
     /// parameter is defined: a default sees the parameters before it and nothing later.
     fn define_params(&mut self, scope: ScopeId, params: &[crate::Param]) {
+        self.unbuilt = params.iter().map(|param| param.name.clone()).collect();
         for param in params {
             if let Some(default) = param.default {
                 self.in_prop_default = self.has_props;
                 self.check_expr(default, scope);
                 self.in_prop_default = false;
             }
-            self.scope_manager_define(scope, param.name.clone(), SymbolKind::Parameter, param.span);
+            self.define_built(scope, param.name.clone(), SymbolKind::Parameter, param.span);
         }
+    }
+
+    /// Defines a field or parameter whose own default has been checked, which the later defaults
+    /// can read.
+    fn define_built(&mut self, scope: ScopeId, name: Name, kind: SymbolKind, span: TextSpan) {
+        self.unbuilt.retain(|unbuilt| *unbuilt != name);
+        self.scope_manager_define(scope, name, kind, span);
     }
 
     /// Defines `props` in a declaration that has it: a component with a body, or an element
@@ -735,6 +843,9 @@ impl<'a> UndefinedIdentifierChecker<'a> {
     }
 
     fn check_expr(&mut self, expr_id: ExprId, scope: ScopeId) {
+        if self.probe == Some(expr_id) {
+            self.probed = self.scope_manager.names_below_root(scope);
+        }
         match self.module.raw_module().expr(expr_id) {
             // A contextual name resolves against the expected type at its binding site, never
             // against lexical scope, so it is deliberately not checked for an undefined name here.
@@ -795,16 +906,19 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                 self.report_reserved_env(self.module.raw_module().expr_span(expr_id), None);
             }
             ast::Expr::Ident(name) => {
-                if self.scope_manager.resolve(name, scope).is_none() {
-                    if self.in_prop_default && name.as_str() == PROPS_VALUE_NAME {
+                let kind = self.scope_manager.resolve(name, scope);
+                match kind.map(|symbol| symbol.kind) {
+                    None if self.in_prop_default && name.as_str() == PROPS_VALUE_NAME => {
                         self.report_props_in_default(self.module.raw_module().expr_span(expr_id));
-                        return;
                     }
-                    self.report_undefined(name, self.module.raw_module().expr_span(expr_id));
-                } else if self.scope_manager.resolves_below_root(name, scope) {
-                    self.local_references.insert(expr_id);
-                } else {
-                    self.record_use(name, false);
+                    None => self.record_valueless(expr_id, name, ValuelessNameKind::Undeclared),
+                    Some(_) if self.scope_manager.resolves_below_root(name, scope) => {
+                        self.local_references.insert(expr_id);
+                    }
+                    Some(SymbolKind::Type | SymbolKind::Component) => {
+                        self.record_valueless(expr_id, name, ValuelessNameKind::NotAValue);
+                    }
+                    Some(_) => self.record_use(name, false),
                 }
             }
             ast::Expr::BinaryOp { lhs, rhs, .. } | ast::Expr::Concat { lhs, rhs, .. } => {
@@ -902,6 +1016,16 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     self.record_use(&flattened.expect("a resolved name was flattened"), false);
                 } else if !is_bare_property {
                     self.check_expr(*base, scope);
+                    // The name before a `.` keeps its meaning: `Align.end` is not a case `Align`.
+                    if let Some(name) = self.valueless.get_mut(base) {
+                        name.kind = ValuelessNameKind::NeverACase;
+                        // One that is a type is the checker's to read, also where a field that a
+                        // default can't read has the name: `Theme:Theme = {Theme.light}`.
+                        let symbol = self.scope_manager.resolve(&name.name, scope);
+                        if symbol.is_some() {
+                            self.valueless.remove(base);
+                        }
+                    }
                 }
             }
             ast::Expr::RecordLiteral { properties, .. } => {
@@ -909,10 +1033,15 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     self.check_expr(property.value, scope);
                 }
             }
-            ast::Expr::Element { element, .. } => {
-                let element = self.module.raw_module().element(*element);
+            ast::Expr::Element { element: id, .. } => {
+                let element = self.module.raw_module().element(*id);
                 if !self.scope_manager.resolves_below_root(&element.tag, scope) {
                     self.record_use(&element.tag, true);
+                }
+                if let Some(value) = element.tag_value {
+                    self.check_expr(value, scope);
+                } else if self.tag_starts_with_value(&element.tag, scope) {
+                    self.value_tags.push(*id);
                 }
                 self.check_property_entries(element.property_entries(), scope);
                 for content in &element.content {
@@ -999,6 +1128,37 @@ impl<'a> UndefinedIdentifierChecker<'a> {
         }
     }
 
+    /// Whether a dotted tag starts with a value: `theme` in `theme.button`, `ui.theme` in
+    /// `ui.theme.button`, `env`. The value is recorded as a use, since the tag reads it.
+    ///
+    /// <para>A tag that is a declared function's own name, `ui.row`, is a call of the
+    /// declaration.</para>
+    fn tag_starts_with_value(&mut self, tag: &Name, scope: ScopeId) -> bool {
+        let Some((root, _)) = tag.as_str().split_once('.') else {
+            return false;
+        };
+        if root == "env"
+            || self
+                .scope_manager
+                .resolves_below_root(&Name::new(root), scope)
+        {
+            return true;
+        }
+        let ends = tag.as_str().match_indices('.').map(|(end, _)| end);
+        for end in ends {
+            let start = Name::new(&tag.as_str()[..end]);
+            let symbol = self.scope_manager.resolve(&start, scope);
+            if symbol.is_some_and(|symbol| {
+                matches!(symbol.kind, SymbolKind::Function | SymbolKind::Variable)
+            }) {
+                self.record_use(&start, false);
+                return true;
+            }
+        }
+        let whole = self.scope_manager.resolve(tag, scope);
+        whole.is_some_and(|symbol| symbol.kind == SymbolKind::Variable)
+    }
+
     fn check_property_entries(&mut self, entries: &[PropertyEntry], scope: ScopeId) {
         for entry in entries {
             match entry {
@@ -1044,15 +1204,25 @@ impl<'a> UndefinedIdentifierChecker<'a> {
         }
     }
 
-    fn report_undefined(&mut self, name: &Name, span: TextSpan) {
-        self.diagnostics.push(
-            Diagnostic::error("undefined-identifier")
-                .with_message(format!("Undefined identifier '{}'", name))
-                .with_label(Label::primary(
-                    self.module.module_identity().to_string(),
-                    span,
-                ))
-                .build(),
+    /// Records that no visible value has the name that the expression `expr` is.
+    fn record_valueless(&mut self, expr: ExprId, name: &Name, kind: ValuelessNameKind) {
+        let is_ambiguous = self
+            .module
+            .ambiguous_names()
+            .iter()
+            .any(|ambiguous| ambiguous == name.as_str());
+        let kind = if is_ambiguous || self.unbuilt.contains(name) {
+            ValuelessNameKind::NeverACase
+        } else {
+            kind
+        };
+        self.valueless.insert(
+            expr,
+            ValuelessName {
+                name: name.clone(),
+                span: self.module.raw_module().expr_span(expr),
+                kind,
+            },
         );
     }
 }
@@ -1345,12 +1515,11 @@ mod tests {
         });
 
         let (scopes, _) = build_scopes(&prepared);
-        let diagnostics = check_undefined_identifiers(&prepared, &scopes);
+        let valueless = check_names(&prepared, &scopes).valueless;
 
         assert!(
-            diagnostics.is_empty(),
-            "Expected qualified prepared bindings to suppress undefined-base diagnostics, got {:?}",
-            diagnostics
+            valueless.is_empty(),
+            "Expected the qualified prepared binding to be found, got {valueless:?}"
         );
     }
 
@@ -1369,17 +1538,16 @@ mod tests {
         );
 
         let (scopes, _) = build_scopes(&prepared);
-        let diagnostics = check_undefined_identifiers(&prepared, &scopes);
+        let valueless = check_names(&prepared, &scopes).valueless;
 
         assert!(
-            diagnostics.is_empty(),
-            "Expected property fragment identifiers to resolve, got {:?}",
-            diagnostics
+            valueless.is_empty(),
+            "Expected property fragment identifiers to resolve, got {valueless:?}"
         );
     }
 
     #[test]
-    fn property_fragment_match_branch_reports_undefined_identifier() {
+    fn property_fragment_match_branch_identifiers_are_checked() {
         let source = r#"
             type LoadState = idle | failed { message:string }
             let render(state:LoadState) = {
@@ -1397,19 +1565,18 @@ mod tests {
         );
 
         let (scopes, _) = build_scopes(&prepared);
-        let diagnostics = check_undefined_identifiers(&prepared, &scopes);
+        let valueless = check_names(&prepared, &scopes).valueless;
 
         assert!(
-            diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.message().contains("missing")),
-            "Expected undefined identifier inside property match branch, got {:?}",
-            diagnostics
+            valueless
+                .values()
+                .any(|name| name.name.as_str() == "missing"),
+            "Expected the name inside the property match branch, got {valueless:?}"
         );
     }
 
     #[test]
-    fn undefined_identifier_reports_identifier_span() {
+    fn undefined_identifier_has_identifier_span() {
         let source = r#"let render(label:string) = { missing }"#;
         let parse = nx_syntax::parse_str(source, "undefined-span.nx");
         let tree = parse.tree.expect("Expected syntax tree");
@@ -1419,25 +1586,20 @@ mod tests {
         );
 
         let (scopes, _) = build_scopes(&prepared);
-        let diagnostics = check_undefined_identifiers(&prepared, &scopes);
-        let diagnostic = diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.message().contains("missing"))
-            .expect("Expected undefined identifier diagnostic for missing");
-        let label = diagnostic
-            .labels()
-            .iter()
-            .find(|label| label.primary)
-            .expect("Expected primary label");
+        let valueless = check_names(&prepared, &scopes).valueless;
+        let [found] = valueless.values().collect::<Vec<_>>()[..] else {
+            panic!("Expected one name without a value, got {valueless:?}");
+        };
+        assert_eq!(found.kind, ValuelessNameKind::Undeclared);
         let start = TextSize::try_from(source.find("missing").expect("Expected missing in source"))
             .expect("Expected identifier offset to fit in TextSize");
         let end = start + TextSize::try_from("missing".len()).expect("Expected identifier length");
 
-        assert_eq!(label.range, TextSpan::new(start, end));
+        assert_eq!(found.span, TextSpan::new(start, end));
     }
 
     #[test]
-    fn undefined_qualified_name_reports_base_identifier_span() {
+    fn undefined_qualified_name_has_base_identifier_span() {
         let source = r#"let render() = { missing.prop }"#;
         let parse = nx_syntax::parse_str(source, "undefined-qualified-span.nx");
         let tree = parse.tree.expect("Expected syntax tree");
@@ -1447,20 +1609,15 @@ mod tests {
         );
 
         let (scopes, _) = build_scopes(&prepared);
-        let diagnostics = check_undefined_identifiers(&prepared, &scopes);
-        let diagnostic = diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.message().contains("missing"))
-            .expect("Expected undefined identifier diagnostic for missing");
-        let label = diagnostic
-            .labels()
-            .iter()
-            .find(|label| label.primary)
-            .expect("Expected primary label");
+        let valueless = check_names(&prepared, &scopes).valueless;
+        let [found] = valueless.values().collect::<Vec<_>>()[..] else {
+            panic!("Expected one name without a value, got {valueless:?}");
+        };
+        assert_eq!(found.kind, ValuelessNameKind::NeverACase);
         let start = TextSize::try_from(source.find("missing").expect("Expected missing in source"))
             .expect("Expected identifier offset to fit in TextSize");
         let end = start + TextSize::try_from("missing".len()).expect("Expected identifier length");
 
-        assert_eq!(label.range, TextSpan::new(start, end));
+        assert_eq!(found.span, TextSpan::new(start, end));
     }
 }

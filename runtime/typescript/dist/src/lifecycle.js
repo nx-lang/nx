@@ -581,7 +581,7 @@ function normalizeActionInput(program, action, input, path, evaluation) {
  * Runs a handler: the action is constructed against the record the handler accepts, the body runs
  * over the captured frame with `action` in its slot, and, for a handler its own component
  * dispatches, `live` names that component and its working state, whose slots the body reads
- * instead of what was captured. The result is one record or a non-empty list of them.
+ * instead of what was captured. The result is one record or a list of them.
  */
 export function invokeHandler(program, handler, action, live, evaluation) {
     const label = `${handler.componentName}.${handler.emit}`;
@@ -607,10 +607,8 @@ export function invokeHandler(program, handler, action, live, evaluation) {
     };
     // What a handler returns is written to state, emitted or an effect: settled.
     const result = withCapturedOverrides(context, handler.body, handler.environment, () => settleValue(context, evalNode(handler.body, context)));
+    // An empty result has no effect: an `if` without `else` whose condition doesn't hold.
     const results = Array.isArray(result) ? result.slice() : [result];
-    if (results.length === 0) {
-        fail("nx-ir-handler-result", `Handler ${label} returned an empty list; a handler returns an action, an update record, or a list of them.`);
-    }
     for (const item of results) {
         if (!isObject(item) || typeof item.$type !== "string") {
             fail("nx-ir-handler-result", `Handler ${label} returned ${JSON.stringify(item)}; a handler returns an action, an update record, or a list of them.`);

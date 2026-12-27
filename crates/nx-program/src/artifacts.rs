@@ -199,6 +199,25 @@ impl ProgramArtifact {
         result
     }
 
+    /// The diagnostics to show the author of the program's own modules: all of them but the
+    /// warnings, info and hints of the libraries it imports, which that author often can't fix.
+    pub fn source_diagnostics(&self) -> Vec<Diagnostic> {
+        let in_library = |diagnostic: &Diagnostic| {
+            diagnostic.labels().first().is_some_and(|label| {
+                self.libraries
+                    .iter()
+                    .any(|library| library.sources.contains_key(&label.file))
+            })
+        };
+        self.diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.severity() == Severity::Error || !in_library(diagnostic)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Looks up preserved source text by normalized source-provider identity.
     pub fn source_text(&self, identity: &str) -> Option<&str> {
         self.source_map.get(identity).map(|source| source.as_ref())
@@ -3512,6 +3531,7 @@ fn parse_failure_artifact(
         prepared_bindings: Vec::new(),
         element_type_arguments: FxHashMap::default(),
         function_value_calls: Default::default(),
+        names_that_are_no_case: Default::default(),
         range_for_expressions: Default::default(),
         loop_keys: Default::default(),
         unit_literals: Default::default(),

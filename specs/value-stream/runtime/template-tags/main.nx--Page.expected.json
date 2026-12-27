@@ -1,0 +1,1296 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 55,
+    "liveItems": 27,
+    "liveNodes": 14,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 282,
+          "ops": 11
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 7,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 0,
+          "holeRun": 7,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 26
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 38
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 47
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 82
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 84
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Custom"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Page"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Save"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Themed"
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "Framed"
+        },
+        {
+          "call": 7,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "Plain"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.buttonTemplate"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.theme"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "light"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Theme"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Count"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "plain own 0"
+                }
+              },
+              "record": "Text"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "light"
+                        }
+                      },
+                      "record": "Text"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "plain provided 0"
+                        }
+                      },
+                      "record": "Text"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "plain provided 0"
+                        }
+                      },
+                      "record": "Text"
+                    }
+                  ]
+                }
+              },
+              "record": "Stack"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "light"
+                        }
+                      },
+                      "record": "Text"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "plain outer"
+                        }
+                      },
+                      "record": "Text"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "plain outer"
+                        }
+                      },
+                      "record": "Text"
+                    }
+                  ]
+                }
+              },
+              "record": "Stack"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "plain given"
+                }
+              },
+              "record": "Text"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "plain none"
+                }
+              },
+              "record": "Text"
+            }
+          ]
+        }
+      },
+      "record": "Stack"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "dark"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "light"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 27,
+      "liveItems": 29,
+      "liveNodes": 15,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 98,
+            "ops": 15
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 0
+          },
+          {
+            "instantiation": 4,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 0
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 26
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 38
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 47
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 80
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 82
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 84
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Framed"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Loud"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Plain"
+          }
+        ]
+      },
+      "nextDispatchSequence": 1,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Theme"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "LOUD own 0"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain icon"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "dark"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "LOUD provided 0"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "LOUD provided 0"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "LOUD given"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain none"
+                  }
+                },
+                "record": "Text"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 12,
+      "liveItems": 29,
+      "liveNodes": 15,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 36,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 26
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 38
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Framed"
+          },
+          {
+            "call": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Loud"
+          }
+        ]
+      },
+      "nextDispatchSequence": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Theme"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "LOUD own 1"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain icon"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "dark"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "LOUD provided 1"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "LOUD provided 1"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "LOUD given"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain none"
+                  }
+                },
+                "record": "Text"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "light"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 23,
+      "liveItems": 27,
+      "liveNodes": 14,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 76,
+            "ops": 15
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 4,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 0
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 0
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 26
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 38
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 47
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 82
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 84
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Framed"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Plain"
+          }
+        ]
+      },
+      "nextDispatchSequence": 3,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Theme"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain own 1"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain provided 1"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain provided 1"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain given"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain none"
+                  }
+                },
+                "record": "Text"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 12,
+      "liveItems": 27,
+      "liveNodes": 14,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 34,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 0
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 26
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 38
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Framed"
+          },
+          {
+            "call": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "Plain"
+          }
+        ]
+      },
+      "nextDispatchSequence": 4,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Theme"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain own 2"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain provided 2"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain provided 2"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "plain outer"
+                          }
+                        },
+                        "record": "Text"
+                      }
+                    ]
+                  }
+                },
+                "record": "Stack"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain given"
+                  }
+                },
+                "record": "Text"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "plain none"
+                  }
+                },
+                "record": "Text"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    }
+  ]
+}

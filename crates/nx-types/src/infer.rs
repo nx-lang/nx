@@ -23,6 +23,7 @@ use nx_hir::{
 use rustc_hash::{FxHashMap, FxHashSet};
 use units::UnitSite;
 
+mod bare_cases;
 mod constraints;
 mod implicit;
 mod keys;
@@ -133,14 +134,6 @@ impl UnionEntry {
     fn case_type(&self, case: Name) -> Type {
         Type::union_case_type(self.def.name.clone(), case, self.origin.clone())
     }
-}
-
-/// One value an action handler's body can return, as the routing check sees it.
-enum HandlerResultItem {
-    /// A value of this type, written at this span.
-    Value(Type, TextSpan),
-    /// A value that may be empty, which a handler may never return.
-    MayBeEmpty(Type, TextSpan),
 }
 
 /// A call's callee when it names a declared function: how it was declared, and each parameter as
@@ -350,6 +343,15 @@ fn handler_prop_name(emit_name: &str) -> String {
     format!("on{}", emit_name)
 }
 
+/// An element that calls the function its tag's value is, rather than constructing a declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionValueCall {
+    /// The function type that the arguments were checked against.
+    pub ty: Type,
+    /// The type's content parameter, which body content binds to, when it has one.
+    pub content: Option<Name>,
+}
+
 /// Type inference context.
 ///
 /// Manages type inference state and provides methods for inferring types
@@ -409,6 +411,8 @@ pub struct InferenceContext<'a> {
     /// order, so a report about one occurrence of a name the reference writes twice underlines
     /// that occurrence. See [`Self::next_type_name_ordinal`].
     type_name_ordinals: FxHashMap<Name, usize>,
+    /// The names in braces that no visible value has, and the cases they are.
+    bare_names: FxHashMap<ExprId, bare_cases::BareName>,
     /// Contextual names resolved at binding sites, as `expr → (declaring type, member)`.
     ///
     /// Consumed after analysis to rewrite each `Expr::ContextualName` into the qualified member
@@ -508,9 +512,10 @@ pub struct InferenceContext<'a> {
     /// `resolved_contextual_names`: a type argument is a spelling only the checker understands.
     consumed_type_arguments: FxHashSet<ExprId>,
     /// Elements whose tag named a function-typed value rather than a declared element, so the
-    /// element is a call of that value with arguments bound by name; each maps to the name of the
-    /// type's content parameter, which body content binds to, when the type has one.
-    function_value_calls: FxHashMap<ElementId, Option<Name>>,
+    /// element is a call of that value with arguments bound by name.
+    function_value_calls: FxHashMap<ElementId, FunctionValueCall>,
+    /// The union that each name in braces was looked up in, where it is not a case of it.
+    names_that_are_no_case: FxHashMap<ExprId, UnionType>,
     /// The visible binding each environment read and override resolved to, keyed by the read's
     /// expression and, for an override, by its value expression.
     environment_bindings: FxHashMap<ExprId, Name>,
@@ -637,6 +642,7 @@ impl<'a> InferenceContext<'a> {
             union_defs: FxHashMap::default(),
             record_origins: FxHashMap::default(),
             component_origins: FxHashMap::default(),
+            bare_names: FxHashMap::default(),
             resolved_contextual_names: FxHashMap::default(),
             converted_literals: FxHashMap::default(),
             folded_constants: FxHashMap::default(),
@@ -653,6 +659,7 @@ impl<'a> InferenceContext<'a> {
             type_ref_span: TextSpan::new(0.into(), 0.into()),
             consumed_type_arguments: FxHashSet::default(),
             function_value_calls: FxHashMap::default(),
+            names_that_are_no_case: FxHashMap::default(),
             environment_bindings: FxHashMap::default(),
             override_bindings: FxHashMap::default(),
             with_sites: FxHashMap::default(),
@@ -1077,16 +1084,20 @@ impl<'a> InferenceContext<'a> {
 
             // Identifiers look up in environment, then in the narrowings in force.
             ast::Expr::Ident(name) => {
-                self.record_loop_name_use(expr_id, name);
-                self.record_prop_name_use(name);
-                let ty = match self.env.lookup(name) {
-                    Some(ty) => ty.clone(),
-                    None => Type::Error,
-                };
-                if self.is_props_value(expr_id) {
-                    self.record_props_value_use(expr_id, &ty);
+                if let Some(ty) = self.infer_bare_name(expr_id) {
+                    ty
+                } else {
+                    self.record_loop_name_use(expr_id, name);
+                    self.record_prop_name_use(name);
+                    let ty = match self.env.lookup(name) {
+                        Some(ty) => ty.clone(),
+                        None => Type::Error,
+                    };
+                    if self.is_props_value(expr_id) {
+                        self.record_props_value_use(expr_id, &ty);
+                    }
+                    self.narrowed_or(expr_id, ty)
                 }
-                self.narrowed_or(expr_id, ty)
             }
 
             // Binary operations
@@ -1157,32 +1168,29 @@ impl<'a> InferenceContext<'a> {
                         return Type::Error;
                     }
 
+                    // An element-style function binds its arguments by name only: its signature
+                    // lists them as attributes, in no order a caller is meant to rely on. Any
+                    // other declared function takes them by position.
+                    let declared = self.declared_function_callee(*func);
+
                     // A function-typed value is called as an element, never by position: the
                     // value's own declaration may order — or omit — parameters differently from
                     // the type, so positions would mean nothing at run time.
-                    if let Some((name, params)) = self.function_value_callee(*func) {
-                        let form = std::iter::once(format!("<{name}"))
-                            .chain(params.iter().map(|param| format!("{}=...", param.name)))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                            + " />";
-                        self.error(
-                            "positional-call-of-function-value",
-                            format!(
-                                "'{name}' is a function-typed value, so its arguments bind by name; \
-                                 call it as an element, {form}"
-                            ),
-                            *span,
-                        );
+                    let value_params = match &declared {
+                        Some(_) => None,
+                        None => func_ty
+                            .item()
+                            .function_parts()
+                            .map(|(params, _)| params.to_vec()),
+                    };
+                    if let Some(params) = value_params {
+                        self.report_function_value_call(*func, &params, *span);
                         for arg in args {
                             self.infer_expr(*arg);
                         }
                         return Type::Error;
                     }
 
-                    // An element-style function binds its arguments by name only: its signature
-                    // lists them as attributes, in no order a caller is meant to rely on.
-                    let declared = self.declared_function_callee(*func);
                     if let Some(callee) = declared
                         .as_ref()
                         .filter(|callee| callee.form == nx_hir::FunctionForm::Element)
@@ -2615,77 +2623,39 @@ impl<'a> InferenceContext<'a> {
         self.infer_expr(body);
         self.env.pop_scope();
 
-        let mut items = Vec::new();
-        self.collect_handler_result_items(body, &mut items);
-        for item in items {
-            match item {
-                HandlerResultItem::MayBeEmpty(ty, span) => self.error(
-                    "handler-result-empty",
-                    format!(
-                        "Action handler must return at least one action or update record; found \
-                         a value of type {} that may be empty",
-                        ty
-                    ),
-                    span,
-                ),
-                HandlerResultItem::Value(ty, span) => {
-                    self.check_handler_result_item(owner, &ty, span)
-                }
-            }
+        let mut results = Vec::new();
+        self.collect_handler_results(body, &mut results);
+        if results.is_empty() {
+            self.error(
+                "handler-result-empty",
+                "This handler does nothing: it is always empty. Return an action or an update \
+                 record, or leave the handler out"
+                    .to_string(),
+                self.expr_span(body),
+            );
+        }
+        for (ty, span) in results {
+            self.check_handler_result_item(owner, &ty, span);
         }
 
         Type::Error
     }
 
-    /// Splits a handler body's result into the values it returns, each with where it was written.
+    /// Adds the values that a handler body can return, each with where it was written.
     ///
-    /// <para>A list literal is split by element, and each branch of an `if` and each arm of a
-    /// match separately, so each value is judged on its own type rather than on a join of
-    /// unrelated records. Anything else is judged by its type, a list type by its element
-    /// type.</para>
-    fn collect_handler_result_items(&self, expr_id: ExprId, items: &mut Vec<HandlerResultItem>) {
-        let raw_module = self.module.raw_module();
-        let span = raw_module.expr_span(expr_id);
-        match raw_module.expr(expr_id) {
-            ast::Expr::Array { elements, .. } if !elements.is_empty() => {
-                for element in elements {
-                    let ty = self
-                        .env
-                        .get_expr_type(*element)
-                        .cloned()
-                        .unwrap_or(Type::Error);
-                    items.push(HandlerResultItem::Value(ty, raw_module.expr_span(*element)));
-                }
+    /// <para>Each list item and each branch is judged on its own type rather than on a join of
+    /// unrelated records, and a sequence by its item type. A value that is always empty returns
+    /// nothing, so it isn't one.</para>
+    fn collect_handler_results(&self, expr: ExprId, results: &mut Vec<(Type, TextSpan)>) {
+        let reached = self.reached_values(expr);
+        for value in &reached {
+            self.collect_handler_results(*value, results);
+        }
+        if reached.is_empty() {
+            let ty = self.recorded_type(expr);
+            if ty != Type::empty() {
+                results.push((ty.item().clone(), self.expr_span(expr)));
             }
-            ast::Expr::If {
-                then_branch,
-                else_branch: Some(else_branch),
-                ..
-            } => {
-                self.collect_handler_result_items(*then_branch, items);
-                self.collect_handler_result_items(*else_branch, items);
-            }
-            ast::Expr::Match {
-                arms, else_branch, ..
-            } => {
-                for arm in arms {
-                    self.collect_handler_result_items(arm.body, items);
-                }
-                if let Some(else_branch) = else_branch {
-                    self.collect_handler_result_items(*else_branch, items);
-                }
-            }
-            _ => match self
-                .env
-                .get_expr_type(expr_id)
-                .cloned()
-                .unwrap_or(Type::Error)
-            {
-                // A handler's result must not admit zero: it is one or more actions or updates.
-                ty if ty.admits_zero() => items.push(HandlerResultItem::MayBeEmpty(ty, span)),
-                Type::Seq { item, .. } => items.push(HandlerResultItem::Value(*item, span)),
-                ty => items.push(HandlerResultItem::Value(ty, span)),
-            },
         }
     }
 
@@ -2788,7 +2758,7 @@ impl<'a> InferenceContext<'a> {
         self.error(
             "handler-result-not-action",
             format!(
-                "Action handler must return an action, an update record, or a non-empty list of those; found '{}'",
+                "Action handler must return an action, an update record, or a list of those; found '{}'",
                 found
             ),
             span,
@@ -3692,9 +3662,15 @@ impl<'a> InferenceContext<'a> {
                     // Two union values compare for equality only, so writing the case out would
                     // not make an ordering work.
                     let hint = if matches!(op, Eq | Ne) {
-                        self.implicit_comparison_hint(&lhs_ty, &rhs_ty)
-                            .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
-                            .unwrap_or_default()
+                        let hidden_case = self.hidden_case_hint(rhs, &lhs_ty, None)
+                            + &self.hidden_case_hint(lhs, &rhs_ty, None);
+                        if hidden_case.is_empty() {
+                            self.implicit_comparison_hint(&lhs_ty, &rhs_ty)
+                                .or_else(|| self.implicit_comparison_hint(&rhs_ty, &lhs_ty))
+                                .unwrap_or_default()
+                        } else {
+                            hidden_case
+                        }
                     } else {
                         String::new()
                     };
@@ -4472,28 +4448,25 @@ impl<'a> InferenceContext<'a> {
         span: TextSpan,
     ) -> Type {
         self.record_prop_name_use(&element.tag);
+        let value = self.tag_value(element);
         // A tag that names a value of a function reference type is an attempt to call it, and is
         // reported as that rather than falling through to an element with no declaration.
-        if let Some(ty) = self
-            .env
-            .lookup(&element.tag)
-            .filter(|ty| ty.item().is_any_function())
-        {
-            let ty = ty.clone();
-            self.report_function_reference_call(Some(&element.tag), &ty, span);
-            // Nothing states what the arguments bind to, so they are inferred on their own terms,
-            // as they are for a tag that resolves to nothing.
-            self.infer_unbound_properties(element);
-            for content in &element.content {
-                self.infer_expr(*content);
-            }
-            return Type::Error;
+        if let Some(ty) = value.as_ref().filter(|ty| ty.item().is_any_function()) {
+            self.report_function_reference_call(Some(&element.tag), ty, span);
+            return self.infer_rejected_element(element);
         }
 
-        // A tag that names a function-typed value — a prop, a parameter, a `let` — is a call of
-        // that value: every parameter of the type is required, since the value's own declaration
-        // may need any of them, and an argument the type lacks has nowhere to go.
-        if let Some((params, ret)) = self.function_typed_value(&element.tag) {
+        // A tag that is a function-typed value — a prop, a parameter, a `let`, a field or an
+        // environment value — is a call of that value: every parameter of the type is required,
+        // since the value's own declaration may need any of them, and an argument the type lacks
+        // has nowhere to go.
+        if let Some((params, ret)) = value.as_ref().and_then(|ty| ty.item().function_parts()) {
+            let ty = value.as_ref().expect("the function type was found in it");
+            if !ty.occurrence().is_one() {
+                self.report_uncertain_tag(&element.tag, ty, element.tag_span);
+                return self.infer_rejected_element(element);
+            }
+            let (params, ret) = (params.to_vec(), ret.clone());
             let content_property = params
                 .iter()
                 .find(|param| param.is_content)
@@ -4513,8 +4486,11 @@ impl<'a> InferenceContext<'a> {
                 type_parameters: FxHashSet::default(),
             };
             self.check_element_bindings(element_id, element, span, &spec);
-            self.function_value_calls
-                .insert(element_id, content_property);
+            let call = FunctionValueCall {
+                ty: ty.clone(),
+                content: content_property,
+            };
+            self.function_value_calls.insert(element_id, call);
             return ret;
         }
 
@@ -4644,6 +4620,10 @@ impl<'a> InferenceContext<'a> {
             return entry.case_type(case.name);
         }
 
+        if let Some(value) = element.tag_value {
+            self.report_value_tag(&element.tag, value, element.tag_span);
+            return self.infer_rejected_element(element);
+        }
         self.report_unresolved_derived_tag(&element.tag, span);
 
         // A tag that resolves to nothing has no binding contract, so there is nothing to check the
@@ -4676,6 +4656,79 @@ impl<'a> InferenceContext<'a> {
         }
 
         self.nominal_named_type(&element.tag)
+    }
+
+    /// The type of the value that an element's tag is, when it is one that it could call: a binding
+    /// for a tag of one name, and the path that a dotted tag spells when it starts with a value.
+    /// The type is the one the same words have as an expression, narrowing included.
+    ///
+    /// <para>`None` for a declared function's own name, whose tag calls the declaration. A path
+    /// with no function in it reports nothing here, since the tag may still name a
+    /// declaration.</para>
+    fn tag_value(&mut self, element: &nx_hir::Element) -> Option<Type> {
+        let Some(value) = element.tag_value else {
+            let ty = self.env.lookup(&element.tag)?.clone();
+            let is_declared = self.resolve_function_definition(&element.tag).is_some();
+            if is_declared && !self.is_local(&element.tag) {
+                return None;
+            }
+            let path = [element.tag.clone()];
+            return Some(self.narrowed_type(&path).unwrap_or(ty));
+        };
+        let reported = self.diagnostics.len();
+        let ty = self.infer_expr(value);
+        if ty.item().is_any_function() || ty.item().function_parts().is_some() {
+            return Some(ty);
+        }
+        self.diagnostics.truncate(reported);
+        None
+    }
+
+    /// Whether `name` is a parameter, a prop or another binding below the module's own.
+    fn is_local(&self, name: &Name) -> bool {
+        self.env.binding_depth(name).is_some_and(|depth| depth > 1)
+    }
+
+    /// Reports a tag whose function may be empty, or several.
+    fn report_uncertain_tag(&mut self, tag: &Name, ty: &Type, span: TextSpan) {
+        let message = if ty.admits_many() {
+            format!(
+                "`{tag}` is a {ty}, which can be several functions, so it can't be used as a tag; \
+                 draw each with `for`, as in `for item in {tag} {{ <item ... /> }}`"
+            )
+        } else {
+            format!(
+                "`{tag}` may be empty, so it can't be used as a tag; test it first, as in \
+                 `if {tag}? {{ <{tag} ... /> }}`"
+            )
+        };
+        self.error("tag-may-be-empty", message, span);
+    }
+
+    /// Reports a dotted tag that starts with a value and is neither a function nor the name of a
+    /// declaration: with what is wrong with the path, or with what it is.
+    fn report_value_tag(&mut self, tag: &Name, value: ExprId, span: TextSpan) {
+        let ty = self.infer_expr(value);
+        if !ty.is_error() {
+            self.error(
+                "tag-not-a-function",
+                format!(
+                    "`{tag}` is a value of type {ty}, so it can't be used as a tag; a tag that \
+                     starts with a value calls a function"
+                ),
+                span,
+            );
+        }
+    }
+
+    /// Infers what a rejected element holds. Nothing states what its arguments bind to, so they are
+    /// inferred on their own terms, as they are for a tag that resolves to nothing.
+    fn infer_rejected_element(&mut self, element: &nx_hir::Element) -> Type {
+        self.infer_unbound_properties(element);
+        for content in &element.content {
+            self.infer_expr(*content);
+        }
+        Type::Error
     }
 
     /// Reports an unresolved tag spelled like a derived record, which is never a host element.
@@ -7353,6 +7406,7 @@ impl<'a> InferenceContext<'a> {
                 span,
                 code: "content-type-mismatch",
                 context: &context,
+                property: None,
             };
             return self.bind_content_at_union(element_id, content, expected, &site, report);
         }
@@ -7512,6 +7566,15 @@ impl<'a> InferenceContext<'a> {
         context: String,
         site: &str,
     ) -> bool {
+        // The property that the value is written at, for a hint in the form `align=end`.
+        let is_property = matches!(
+            code,
+            "property-type-mismatch"
+                | "record-field-type-mismatch"
+                | "union-case-field-type-mismatch"
+        );
+        let property = is_property.then_some(site);
+
         // A value that is not one of the union's is read as its implicit case. A bare name is
         // always one of the union's.
         if let Some(expr) = expr.filter(|_| !matches!(actual, Type::ContextualName(_))) {
@@ -7520,6 +7583,7 @@ impl<'a> InferenceContext<'a> {
                     span,
                     code,
                     context: &context,
+                    property,
                 };
                 return self.bind_at_union(expr, expected, &implicit, report);
             }
@@ -7583,13 +7647,20 @@ impl<'a> InferenceContext<'a> {
         // hints below, which are about scalars: a bare-form hint, a function signature's reason,
         // and a lossy numeric conversion are all beside the point when the mismatch is a sequence.
         // The suffix in the type already says it is a sequence, so the message does not repeat it.
+        let hidden_case = expr
+            .map(|expr| self.hidden_case_hint(expr, expected, property))
+            .unwrap_or_default();
         let message = if actual.admits_many() && !expected.admits_many() {
             format!(
-                "{} expects {}, found {}",
-                context, expected_display, actual_display
+                "{} expects {}, found {}{}",
+                context, expected_display, actual_display, hidden_case
             )
         } else {
-            let mut hint = self.bare_form_hint(actual, expected);
+            let mut hint = if hidden_case.is_empty() {
+                self.bare_form_hint(actual, expected)
+            } else {
+                hidden_case
+            };
             // Two function signatures side by side leave the reader to compare them; the reason
             // names the parameter that decided it.
             if let Err(reason) = self.function_satisfies_expected(actual, expected.item()) {
@@ -8189,10 +8260,14 @@ impl<'a> InferenceContext<'a> {
         &self.consumed_type_arguments
     }
 
-    /// Elements that call a function-typed value, by element id, each with the name of the
-    /// callee type's content parameter when it has one.
-    pub fn function_value_calls(&self) -> &FxHashMap<ElementId, Option<Name>> {
+    /// Elements that call a function-typed value.
+    pub fn function_value_calls(&self) -> &FxHashMap<ElementId, FunctionValueCall> {
         &self.function_value_calls
+    }
+
+    /// The union that each name in braces was looked up in, where it is not a case of it.
+    pub(crate) fn names_that_are_no_case(&self) -> &FxHashMap<ExprId, UnionType> {
+        &self.names_that_are_no_case
     }
 
     /// The visible binding each environment read resolved to, by the read's expression.
@@ -8353,7 +8428,12 @@ impl<'a> InferenceContext<'a> {
         };
         if in_bundle {
             if let (Type::Named(actual), Type::Named(expected)) = (&actual, &expected) {
-                if actual.name.as_str() == format!("{}.Update", expected.name) {
+                let target = self
+                    .record_definition_for(actual)
+                    .and_then(|record| record.update_target().cloned());
+                let patches = target
+                    .is_some_and(|target| self.update_patches_record(actual, &target, expected));
+                if patches && actual.args() == expected.args() {
                     return;
                 }
             }
@@ -8536,7 +8616,8 @@ impl<'a> InferenceContext<'a> {
     ///
     /// <para>The diagnostics are in source order, whatever order the declarations were checked
     /// in.</para>
-    pub fn finish(self) -> (TypeEnvironment, Vec<Diagnostic>) {
+    pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
+        self.report_bare_names();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
             diagnostic
@@ -9489,36 +9570,45 @@ impl<'a> InferenceContext<'a> {
             .unwrap_or(Type::Error)
     }
 
-    /// The function type a tag or callee `name` denotes as a *value*: a parameter, a prop, a local
-    /// or top-level `let` of function type, or a lexical binding that shadows a declared function.
-    ///
-    /// <para>A declared function reached under its own name is not a value here: `<Row />` on a
-    /// declaration `Row` is the declaration's call, checked against the declaration itself, and
-    /// `add(1, 2)` on a declared paren function is the positional call it always was.</para>
-    fn function_typed_value(&self, name: &Name) -> Option<(Vec<FunctionParam>, Type)> {
-        let ty = self.env.lookup(name)?;
-        let (params, ret) = ty.function_parts()?;
-        let shadows_declaration = self.env.binding_depth(name).is_some_and(|depth| depth > 1);
-        if self.resolve_function_definition(name).is_some() && !shadows_declaration {
-            return None;
-        }
-        Some((params.to_vec(), ret.clone()))
-    }
-
-    /// The name and parameters of a call's callee when it is a function-typed value.
-    fn function_value_callee(&self, callee: ExprId) -> Option<(Name, Vec<FunctionParam>)> {
-        let ast::Expr::Ident(name) = self.expr(callee) else {
-            return None;
+    /// Reports a call by position of a function-typed value, with the form that calls it.
+    fn report_function_value_call(
+        &mut self,
+        callee: ExprId,
+        params: &[FunctionParam],
+        span: TextSpan,
+    ) {
+        let form = |name: &str| {
+            std::iter::once(format!("<{name}"))
+                .chain(params.iter().map(|param| format!("{}=...", param.name)))
+                .collect::<Vec<_>>()
+                .join(" ")
+                + " />"
         };
-        let (params, _) = self.function_typed_value(name)?;
-        Some((name.clone(), params))
+        let name = match self.expr(callee) {
+            ast::Expr::EnvRead { name, .. } => Some(Name::new(&format!("env.{name}"))),
+            _ => self.flattened_expr_name(callee),
+        };
+        let message = match name {
+            Some(name) => format!(
+                "'{name}' is a function-typed value, so its arguments bind by name; call it as an \
+                 element, {}",
+                form(name.as_str())
+            ),
+            None => format!(
+                "This is a function-typed value, so its arguments bind by name; pass it to a \
+                 function that has a parameter of its type, `draw`, and call that as an element, {}",
+                form("draw")
+            ),
+        };
+        self.error("positional-call-of-function-value", message, span);
     }
 
     /// The form and parameters of a call's callee when it names a declared function under its
     /// own name, each parameter as its name and whether a caller may omit it.
     fn declared_function_callee(&mut self, callee: ExprId) -> Option<DeclaredCallee> {
         let name = self.flattened_expr_name(callee)?;
-        if self.env.binding_depth(&name).is_some_and(|depth| depth > 1) {
+        let root = Name::new(name.as_str().split('.').next().unwrap_or_default());
+        if self.is_local(&root) {
             return None;
         }
         let resolved = self.resolve_function_definition(&name)?;

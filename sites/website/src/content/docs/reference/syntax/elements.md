@@ -17,8 +17,8 @@ let <UserForm user:User isLocked:boolean /> =
   </form>
 ```
 
-- A property value needs no braces when it is a literal, a negated numeric literal, a union case
-  name, or a single element: `variant="primary"`, `count=3`, `tone=primary`,
+- A property value needs no braces when it is a literal, a negated numeric literal, a
+  [union case name](/reference/syntax/types#short-case-names), or a single element: `variant="primary"`, `count=3`, `tone=primary`,
   `padding=<Thickness Left=4.0/>`.
 - Braces hold any other expression, and they hold sequences: `value={user.name}`,
   `points={ <Point x=0 y=0/> <Point x=1 y=1/> }`. A sequence keeps its braces even when it holds a
@@ -175,6 +175,9 @@ let root() = { <Label text="One" ...quiet /> <Label text="Two" ...quiet size=20 
 ```
 
 Namespaces qualify element names and help avoid collisions in large libraries.
+
+A tag that starts with a value, `<theme.button label="Save" />`,
+[calls the function](/reference/syntax/functions#invoking-a-function-typed-value) found there.
 
 ## Complex Attribute Expressions
 

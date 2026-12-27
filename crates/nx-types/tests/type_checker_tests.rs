@@ -2420,3 +2420,22 @@ fn defaulted_required_properties_reject_explicit_empty_conditional_bindings() {
         checked.errors()
     );
 }
+
+#[test]
+fn an_else_if_causes_no_other_error() {
+    for source in [
+        "let f(n: int): int = { if n == 1 { 1 } else if n == 2 { 2 } else { 3 } }",
+        "external component <Box width: int />\n\
+         let f(a: boolean) = <Box if a { width=1 } else if !a { width=2 } else { width=3 } />",
+        "type S = idle | busy\n\
+         let f(done: boolean, s: S): int = { if done { 0 } else if s is { idle => 1 busy => 2 } }",
+    ] {
+        let messages: Vec<_> = check_str(source, "else-if.nx")
+            .all_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.message().to_string())
+            .collect();
+        assert_eq!(messages.len(), 1, "`{source}`: {messages:?}");
+        assert!(messages[0].contains("NX has no `else if`"), "{messages:?}");
+    }
+}

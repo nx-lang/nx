@@ -1,0 +1,514 @@
+{
+  "main.nx::Page": {
+    "batches": [
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Button",
+              "label": "Theme",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Count",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-2"
+              }
+            },
+            {
+              "$type": "Text",
+              "label": "plain own 1"
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Theme",
+                    "button": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Plain"
+                    },
+                    "frame": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Framed"
+                    },
+                    "name": "light"
+                  },
+                  "value": "main.nx::theme"
+                },
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Function",
+                    "module": "main.nx",
+                    "name": "Plain"
+                  },
+                  "value": "main.nx::buttonTemplate"
+                }
+              ],
+              "$type": "Themed",
+              "label": "provided 1"
+            },
+            {
+              "$type": "Themed",
+              "label": "outer"
+            },
+            {
+              "$type": "Custom",
+              "label": "given",
+              "template": {
+                "$type": "Function",
+                "module": "main.nx",
+                "name": "Plain"
+              }
+            },
+            {
+              "$type": "Custom",
+              "label": "none"
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Button",
+              "label": "Theme",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Count",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-2"
+              }
+            },
+            {
+              "$type": "Text",
+              "label": "LOUD own 1"
+            },
+            {
+              "$type": "Text",
+              "label": "plain icon"
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Theme",
+                    "button": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Loud"
+                    },
+                    "frame": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Framed"
+                    },
+                    "icon": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Plain"
+                    },
+                    "name": "dark"
+                  },
+                  "value": "main.nx::theme"
+                },
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Function",
+                    "module": "main.nx",
+                    "name": "Loud"
+                  },
+                  "value": "main.nx::buttonTemplate"
+                }
+              ],
+              "$type": "Themed",
+              "label": "provided 1"
+            },
+            {
+              "$type": "Themed",
+              "label": "outer"
+            },
+            {
+              "$type": "Custom",
+              "label": "given",
+              "template": {
+                "$type": "Function",
+                "module": "main.nx",
+                "name": "Loud"
+              }
+            },
+            {
+              "$type": "Custom",
+              "label": "none"
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Button",
+              "label": "Theme",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h4-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Count",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h4-2"
+              }
+            },
+            {
+              "$type": "Text",
+              "label": "LOUD own 2"
+            },
+            {
+              "$type": "Text",
+              "label": "plain icon"
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Theme",
+                    "button": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Loud"
+                    },
+                    "frame": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Framed"
+                    },
+                    "icon": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Plain"
+                    },
+                    "name": "dark"
+                  },
+                  "value": "main.nx::theme"
+                },
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Function",
+                    "module": "main.nx",
+                    "name": "Loud"
+                  },
+                  "value": "main.nx::buttonTemplate"
+                }
+              ],
+              "$type": "Themed",
+              "label": "provided 2"
+            },
+            {
+              "$type": "Themed",
+              "label": "outer"
+            },
+            {
+              "$type": "Custom",
+              "label": "given",
+              "template": {
+                "$type": "Function",
+                "module": "main.nx",
+                "name": "Loud"
+              }
+            },
+            {
+              "$type": "Custom",
+              "label": "none"
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Stack",
+          "children": [
+            {
+              "$type": "Button",
+              "label": "Theme",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h5-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "Count",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h5-2"
+              }
+            },
+            {
+              "$type": "Text",
+              "label": "plain own 2"
+            },
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Theme",
+                    "button": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Plain"
+                    },
+                    "frame": {
+                      "$type": "Function",
+                      "module": "main.nx",
+                      "name": "Framed"
+                    },
+                    "name": "light"
+                  },
+                  "value": "main.nx::theme"
+                },
+                {
+                  "path": [],
+                  "to": {
+                    "$type": "Function",
+                    "module": "main.nx",
+                    "name": "Plain"
+                  },
+                  "value": "main.nx::buttonTemplate"
+                }
+              ],
+              "$type": "Themed",
+              "label": "provided 2"
+            },
+            {
+              "$type": "Themed",
+              "label": "outer"
+            },
+            {
+              "$type": "Custom",
+              "label": "given",
+              "template": {
+                "$type": "Function",
+                "module": "main.nx",
+                "name": "Plain"
+              }
+            },
+            {
+              "$type": "Custom",
+              "label": "none"
+            }
+          ]
+        }
+      }
+    ],
+    "initial": {
+      "$type": "Stack",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Theme",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Count",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Text",
+          "label": "plain own 0"
+        },
+        {
+          "$env": [
+            {
+              "path": [],
+              "to": {
+                "$type": "Theme",
+                "button": {
+                  "$type": "Function",
+                  "module": "main.nx",
+                  "name": "Plain"
+                },
+                "frame": {
+                  "$type": "Function",
+                  "module": "main.nx",
+                  "name": "Framed"
+                },
+                "name": "light"
+              },
+              "value": "main.nx::theme"
+            },
+            {
+              "path": [],
+              "to": {
+                "$type": "Function",
+                "module": "main.nx",
+                "name": "Plain"
+              },
+              "value": "main.nx::buttonTemplate"
+            }
+          ],
+          "$type": "Themed",
+          "label": "provided 0"
+        },
+        {
+          "$type": "Themed",
+          "label": "outer"
+        },
+        {
+          "$type": "Custom",
+          "label": "given",
+          "template": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "Plain"
+          }
+        },
+        {
+          "$type": "Custom",
+          "label": "none"
+        }
+      ]
+    }
+  },
+  "main.nx::later": {
+    "$type": "Text",
+    "label": "LOUD later"
+  },
+  "main.nx::ofAbsent": {
+    "$type": "Custom",
+    "label": "a"
+  },
+  "main.nx::ofEach": [
+    {
+      "$type": "Text",
+      "label": "plain light"
+    },
+    {
+      "$type": "Text",
+      "label": "LOUD dark"
+    }
+  ],
+  "main.nx::ofEnvironment": {
+    "$env": [
+      {
+        "path": [],
+        "to": {
+          "$type": "Function",
+          "module": "main.nx",
+          "name": "Loud"
+        },
+        "value": "main.nx::buttonTemplate"
+      }
+    ],
+    "$type": "Save",
+    "label": "env"
+  },
+  "main.nx::ofField": {
+    "$type": "Text",
+    "label": "LOUD field"
+  },
+  "main.nx::ofFormula": {
+    "$env": [
+      {
+        "path": [],
+        "to": {
+          "$type": "Theme",
+          "button": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "Loud"
+          },
+          "frame": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "Framed"
+          },
+          "icon": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "Plain"
+          },
+          "name": "dark"
+        },
+        "value": "main.nx::theme"
+      },
+      {
+        "formula": {
+          "declaration": "ofFormula",
+          "fingerprint": "15763284480243840408",
+          "locals": {},
+          "module": "main.nx",
+          "node": 139
+        },
+        "path": [],
+        "value": "main.nx::buttonTemplate"
+      }
+    ],
+    "$type": "Themed",
+    "label": "formula"
+  },
+  "main.nx::ofNested": {
+    "$type": "Text",
+    "label": "LOUD nested"
+  },
+  "main.nx::ofPresent": {
+    "$type": "Custom",
+    "label": "a",
+    "template": {
+      "$type": "Function",
+      "module": "main.nx",
+      "name": "Loud"
+    }
+  },
+  "main.nx::root": {
+    "$type": "Page"
+  }
+}

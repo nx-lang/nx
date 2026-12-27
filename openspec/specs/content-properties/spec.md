@@ -2,9 +2,7 @@
 
 ## Purpose
 Define explicit content-property semantics for NX declarations and markup body binding.
-
 ## Requirements
-
 ### Requirement: Function-like and record-like declarations can declare a content property
 The system SHALL allow at most one property definition in any function-like or record-like
 declaration surface to be prefixed with contextual keyword `content`. Parsing and lowering SHALL
@@ -247,3 +245,20 @@ default.
 #### Scenario: A closing tag is still matched against its opening tag
 - **WHEN** a file contains an element with an empty body whose closing tag names a different element
 - **THEN** validation SHALL report the mismatch between the closing and opening tag names
+
+### Requirement: A closing tag repeats the whole name of its opening tag
+Validation SHALL report `tag-mismatch` where a closing tag's name differs from the opening tag's in any part of
+a dotted name. Spaces and comments between the parts SHALL NOT count.
+
+#### Scenario: Another field's name
+- **WHEN** a file contains `<theme.frame>x</theme.other>`
+- **THEN** validation SHALL report the mismatch and expect `</theme.frame>`
+
+#### Scenario: A part is missing
+- **WHEN** a file contains `<ui.Card>x</ui>`
+- **THEN** validation SHALL report the mismatch
+
+#### Scenario: The same name
+- **WHEN** a file contains `<theme.frame>x</theme.frame>`
+- **THEN** validation SHALL accept the closing tag
+

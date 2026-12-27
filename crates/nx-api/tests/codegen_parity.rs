@@ -1,4 +1,8 @@
 //! Code generation and execution parity across services.
+#[path = "codegen/bare_case_tests.rs"]
+mod bare_case_tests;
+#[path = "codegen/bundle_alias_tests.rs"]
+mod bundle_alias_tests;
 #[path = "codegen/color_transport_tests.rs"]
 mod color_transport_tests;
 #[path = "codegen/graphics_tests.rs"]
@@ -31,3 +35,5 @@ mod support;
 mod tests;
 #[path = "codegen/unit_literal_tests.rs"]
 mod unit_literal_tests;
+#[path = "codegen/value_tag_alias_tests.rs"]
+mod value_tag_alias_tests;

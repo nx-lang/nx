@@ -638,18 +638,78 @@ fn a_match_result_is_routed_arm_by_arm() {
     );
 }
 
-#[test]
-fn an_empty_result_is_rejected() {
-    assert_error(
+/// A component with a handler `body`, state and an emitted action.
+fn counter_with_handler(body: &str) -> String {
+    format!(
         r#"
-        action Tapped = { }
-        external component <Button emits { Tapped } />
-        component <Counter /> = { state { count:int = 0 } <Button onTapped={} /> }
-        "#,
-        "handler-empty.nx",
-        "handler-result-empty",
-        "found a value of type {} that may be empty",
-    );
+        action Saved = {{ }}
+        action Tapped = {{ }}
+        external component <Button emits {{ Tapped }} />
+        component <Counter marks?:int+ saved?:Saved emits {{ Saved }} /> = {{
+          state {{ count:int = 0 mode:string = "a" }}
+          <Button onTapped={body} />
+        }}
+        "#
+    )
+}
+
+#[test]
+fn a_result_that_may_be_empty_is_accepted() {
+    for body in [
+        "{if count < 10 { <State.Update count={count + 1} /> }}",
+        "{<State.Update count=0 /> if count > 9 { <Saved /> }}",
+        "{if count > 9 { <Saved /> } else { {} }}",
+        "{if { count > 9 => <Saved /> count < 0 => <State.Update count=0 /> }}",
+        "{if { count > 9 => <Saved /> else => {} }}",
+        "{if mode is { \"a\" => <Saved /> else => {} }}",
+        "{for n in marks { if n > 9 { <Saved /> } else { <State.Update count={n} /> } }}",
+        "{for n in marks { if n > 9 { <Saved /> } }}",
+        "{saved}",
+        "{saved ?? <State.Update count=0 />}",
+        "{<State.Update count=0 /> saved}",
+    ] {
+        assert_ok(&counter_with_handler(body), "handler-may-be-empty.nx");
+    }
+}
+
+#[test]
+fn a_result_that_is_always_empty_is_rejected() {
+    for body in [
+        "{}",
+        "{if count > 9 { {} } else { {} }}",
+        "{if count > 9 { {} }}",
+        "{for n in marks { {} }}",
+    ] {
+        assert_error(
+            &counter_with_handler(body),
+            "handler-empty.nx",
+            "handler-result-empty",
+            "This handler does nothing",
+        );
+    }
+}
+
+#[test]
+fn each_value_of_a_result_is_judged_where_it_is_written() {
+    for (body, at) in [
+        ("{if count > 9 { count + 1 }}", "count + 1"),
+        ("{if count > 9 { <Saved /> } else { mode }}", "mode"),
+        ("{<Saved /> if count > 9 { count + 1 }}", "count + 1"),
+        ("{for n in marks { n + 1 }}", "n + 1"),
+        ("{saved ?? mode}", "mode"),
+    ] {
+        let source = counter_with_handler(body);
+        let result = check_str(&source, "handler-value.nx");
+        let found: Vec<_> = result
+            .all_diagnostics()
+            .iter()
+            .map(|diagnostic| {
+                let range = std::ops::Range::<usize>::from(diagnostic.labels()[0].range);
+                (diagnostic.code().unwrap_or_default(), &source[range])
+            })
+            .collect();
+        assert_eq!(found, [("handler-result-not-action", at)], "`{body}`");
+    }
 }
 
 // ============================================================================

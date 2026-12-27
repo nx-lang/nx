@@ -355,6 +355,8 @@ impl Rewriter<'_> {
         }
         let element = self.module.raw_module_mut().alloc_element(Element {
             tag: Name::new("$spread"),
+            tag_span: TextSpan::empty(first.start()),
+            tag_value: None,
             property_entries: properties
                 .iter()
                 .cloned()

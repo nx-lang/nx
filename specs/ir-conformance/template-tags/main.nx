@@ -1,0 +1,64 @@
+// Tags that are values: a function in a field, in a field of a field, in the environment and in a
+// prop that may be empty, each called by the path that reads it.
+abstract external component <Node />
+external component <Text extends Node content label:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <Stack extends Node content children:Node+ />
+
+type ButtonTemplate = <function label:string enabled?:boolean />: Node
+type FrameTemplate = <function content children:Node+ title:string />: Node
+type Theme = { name:string button:ButtonTemplate frame:FrameTemplate icon?:ButtonTemplate }
+type Look = { theme:Theme }
+
+let <Plain label:string enabled?:boolean />: Node = <Text label={"plain " + label} />
+let <Loud label:string />: Node = <Text label={"LOUD " + label} />
+let <Framed content children:Node+ title:string />: Node = <Stack><Text label={title} />{children}</Stack>
+
+let light = <Theme name="light" button={Plain} frame={Framed} />
+let dark = <Theme name="dark" button={Loud} frame={Framed} icon={Plain} />
+
+environment theme:Theme = {light}
+environment buttonTemplate:ButtonTemplate = {Plain}
+
+component <Save extends Node label:string enabled?:boolean /> = { <env.buttonTemplate ...props /> }
+component <Themed extends Node label:string /> = {
+  <env.theme.frame title={env.theme.name}>
+    <env.theme.button ...props />
+    <Save ...props />
+  </env.theme.frame>
+}
+component <Custom extends Node label:string template?:ButtonTemplate /> = {
+  if template? { <template label={label} /> } else { <env.buttonTemplate label={label} /> }
+}
+
+// The template follows the state, in a value and in an override, and is read again where it changes.
+component <Page /> = {
+  state { theme:Theme = {light} count:int = 0 }
+  <Stack>
+    <Button label="Theme" onTapped=<State.Update theme={if theme == light { dark } else { light }} /> />
+    <Button label="Count" onTapped=<State.Update count={count + 1} /> />
+    <theme.button label={"own " + count} />
+    if theme.icon? { <theme.icon label="icon" /> }
+    provide env.theme={theme} env.buttonTemplate={theme.button} { <Themed label={"provided " + count} /> }
+    <Themed label="outer" />
+    <Custom label="given" template={theme.button} />
+    <Custom label="none" />
+  </Stack>
+}
+
+let field(theme:Theme) = <theme.button label="field" enabled=true />
+let nested(look:Look) = <look.theme.button label="nested" />
+let each(themes:Theme+) = { for theme in themes { <theme.button label={theme.name} /> } }
+let later() = <declaredBelow.button label="later" />
+
+let ofField() = { field(dark) }
+let ofNested() = { nested(<Look theme={dark} />) }
+let ofEach() = { each({light dark}) }
+let ofEnvironment() = { provide env.buttonTemplate={Loud} { <Save label="env" /> } }
+let ofFormula() = { provide env.theme={dark} env.buttonTemplate={env.theme.button} { <Themed label="formula" /> } }
+let ofPresent() = <Custom label="a" template={Loud} />
+let ofAbsent() = <Custom label="a" />
+
+let declaredBelow = { dark }
+
+let root() = <Page />

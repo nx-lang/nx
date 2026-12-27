@@ -427,6 +427,12 @@ type Length =
 Prefer a number with its unit, `duration=1.5s` or `opacity=50%`, where the type takes one. It says
 what the number means without a look at the type.
 
+## Union cases
+
+Write a case by its [short name](/reference/syntax/types#short-case-names) where its type is expected, and
+leave the braces out where they aren't needed: `align=end`, not `align={end}` or `align={Align.end}`. Use the
+full name inside braces only where a value of the same name is visible.
+
 ## Implicit cases
 
 Mark a case [`implicit`](/reference/syntax/types#implicit-cases) only where a reader would know what a

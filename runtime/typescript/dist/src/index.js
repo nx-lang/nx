@@ -2446,9 +2446,6 @@ function invokeHandler(program, handler, action, live, evaluation) {
   };
   const result = withCapturedOverrides(context, handler.body, handler.environment, () => settleValue(context, evalNode(handler.body, context)));
   const results = Array.isArray(result) ? result.slice() : [result];
-  if (results.length === 0) {
-    fail("nx-ir-handler-result", `Handler ${label} returned an empty list; a handler returns an action, an update record, or a list of them.`);
-  }
   for (const item of results) {
     if (!isObject(item) || typeof item.$type !== "string") {
       fail("nx-ir-handler-result", `Handler ${label} returned ${JSON.stringify(item)}; a handler returns an action, an update record, or a list of them.`);

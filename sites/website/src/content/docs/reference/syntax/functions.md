@@ -344,7 +344,20 @@ A handler's result is routed by type:
   component's state update record. At the root there is no component to patch or parent to reach,
   so any action or update record is an effect for the host.
 
-A handler may return one value or a list of them, mixed freely; an empty list is an error. Handler
+A handler may return one value or a list of them, mixed freely. It may also do nothing, so an `if` needs no
+`else`:
+
+```nx fragment
+<Button
+  label="Add"
+  onTapped={
+    <State.Update count={count + step} />
+    if count + step >= limit { <LimitReached /> }
+  }
+/>
+```
+
+A handler that can never do anything, `onTapped={}`, is an error; leave the property out instead. Handler
 bodies are type checked with everything their binding site can see — the component's props and
 state, enclosing `let` bindings and loop variables — plus `action`, typed by the emitted action.
 
@@ -462,7 +475,7 @@ function, as it shadows any top-level name.
 
 ### Invoking a function-typed value
 
-A parameter, prop or local `let` whose type is a function type is invoked as an element. Arguments
+A parameter, prop or other value whose type is a function type is invoked as an element. Arguments
 bind to the **type's** parameters by name, every parameter of the type is required, and the call
 has the type's result type. Continuing the example above:
 
@@ -476,8 +489,38 @@ let pinned = <Highlight Item=<Contact name="Zed" /> Row={Compact} />
 The **subset rule** decides what happens at run time: the arguments reach the function by name, a
 parameter the function does not declare is dropped (`Compact` never sees `Index`), and a parameter
 it does declare is always present, because the type supplied it. A paren-style call on a
-function-typed value, `Row(item, 0)`, is rejected with a diagnostic showing the element form:
-positions would depend on the order of parameters the value's own declaration does not share.
+function-typed value, `Row(item, 0)` or `theme.row(item, 0)`, is rejected with a diagnostic showing the
+element form: positions would depend on the order of parameters the value's own declaration does not share.
+
+A tag can also be the path to a function, as in React's `<theme.button />`:
+
+```nx
+abstract external component <UIElement />
+external component <Text extends UIElement text: string />
+
+type ButtonTemplate = <function label: string pressed: boolean />: UIElement
+type Theme = { button: ButtonTemplate badge?: <function label: string />: UIElement }
+
+let <PlainButton label: string />: UIElement = <Text text={label} />
+environment theme: Theme = <Theme button={PlainButton} />
+
+component <Button extends UIElement label: string /> = {
+  state { pressed: boolean = false }
+  <env.theme.button label={label} pressed={pressed} />
+}
+
+let <Tagged theme: Theme label: string />: UIElement* = {
+  <theme.button label={label} pressed=false />
+  if theme.badge? { <theme.badge label={label} /> }
+}
+```
+
+- A dotted tag whose first name is a value must lead to a function. `<theme.name />` is an error when `name`
+  is a string.
+- A template that may be empty has to be checked first, as `theme.badge` is above.
+- A function that an expression gives, as `pick(true)` might, has no path. Pass it to a function-typed
+  parameter, and call that: `let draw(button: ButtonTemplate) = <button label="Save" pressed=false />`.
+- A tag whose first name is not a value is a declaration, such as `<ui.Button />` through an import alias.
 
 ### Functions a host calls
 

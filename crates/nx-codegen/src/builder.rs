@@ -3021,29 +3021,52 @@ fn build_element_expression(
     // A tag that analysis resolved to a function-typed value in scope is a call of that value by
     // name, ahead of any declaration the name might also reach. Body content binds under the
     // callee type's content parameter, which analysis recorded with the call.
-    if let Some(content_param) = module_artifact_for(artifact, resolved_module)
+    if let Some(call) = module_artifact_for(artifact, resolved_module)
         .and_then(|module_artifact| module_artifact.function_value_calls.get(&element_id))
     {
         // The callee is a lexical binding when the call sits inside the function or component that
         // binds it, and a declaration reference when it names a top-level `let` of function type,
         // exactly as a bare identifier in expression position resolves.
-        let in_scope = scope.contains(element.tag.as_str());
-        let callee_reference = if in_scope {
-            None
-        } else {
-            resolve_visible_reference(artifact, resolved_module.id, element.tag.as_str())
-        };
-        if !in_scope && callee_reference.is_none() {
-            diagnostics.push(missing_semantic_data_diagnostic(
+        // A dotted tag is the expression it spells.
+        let callee = if let Some(value) = element.tag_value {
+            build_expression(
+                artifact,
                 resolved_module,
-                &format!("function-typed binding '{}'", element.tag.as_str()),
-                element.span,
-            ));
-            return None;
-        }
+                prepared_cache,
+                lowered_module,
+                type_env,
+                value,
+                scope,
+                diagnostics,
+            )?
+        } else {
+            let in_scope = scope.contains(element.tag.as_str());
+            let reference = if in_scope {
+                None
+            } else {
+                resolve_visible_reference(artifact, resolved_module.id, element.tag.as_str())
+            };
+            if !in_scope && reference.is_none() {
+                diagnostics.push(missing_semantic_data_diagnostic(
+                    resolved_module,
+                    &format!("function-typed binding '{}'", element.tag.as_str()),
+                    element.span,
+                ));
+                return None;
+            }
+            CodegenExpression {
+                expr_id: 0,
+                span: element.span,
+                ty: None,
+                kind: CodegenExpressionKind::Identifier {
+                    name: element.tag.as_str().to_string(),
+                    reference,
+                },
+            }
+        };
         let mut args = mapped.properties;
         if !mapped.content.is_empty() {
-            let Some(content_param) = content_param else {
+            let Some(content_param) = &call.content else {
                 diagnostics.push(missing_semantic_data_diagnostic(
                     resolved_module,
                     &format!("content parameter of '{}'", element.tag.as_str()),
@@ -3059,15 +3082,7 @@ fn build_element_expression(
             });
         }
         return Some(CodegenExpressionKind::NamedCall {
-            callee: Box::new(CodegenExpression {
-                expr_id: 0,
-                span: element.span,
-                ty: None,
-                kind: CodegenExpressionKind::Identifier {
-                    name: element.tag.as_str().to_string(),
-                    reference: callee_reference,
-                },
-            }),
+            callee: Box::new(callee),
             args,
         });
     }

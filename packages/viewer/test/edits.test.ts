@@ -8,7 +8,9 @@ import { test } from "node:test";
 
 import type { SourceEditRequest, SourceTree, TextEdit } from "@nx-lang/language-protocol";
 
+import { editTargets } from "../src/edit.js";
 import { createEditQueue } from "../src/edits.js";
+import { indexTree } from "../src/tree.js";
 import { nxHost, repository } from "./fixtures.js";
 
 const uri = "nx://viewer/edits.nx";
@@ -341,4 +343,22 @@ let card = <Card delay=1.5s width=50% />
   await queue({ key: "card.value.width.value", edit: { kind: "setValue", value: number("12px") } });
   await queue({ key: "card.value", edit: { kind: "addProperty", name: "opacity", value: number("60%") } });
   assert.ok(edited.text().endsWith("let card = <Card delay=1.6s width=12px opacity=60% />\n"), edited.text());
+});
+
+test("a case written bare inside braces is picked like any other", async () => {
+  const types =
+    "type Track = auto | min | fr { value: float64 } units { fr }\n" +
+    "external component <Grid columns: Track+ first: Track />\n";
+  const root = "let root() = <Grid columns={auto 1fr} first={auto} />";
+  const edited = document(types + root);
+  const targets = editTargets(indexTree(await sourceTree(edited.text()), edited.text()));
+  const queue = createEditQueue(service, uri, edited, () => undefined);
+  for (const key of ["root.body.columns.value[0]", "root.body.first.value"]) {
+    const target = targets.get(key);
+    assert.equal(target?.kind, "case");
+    assert.equal(target?.value, "auto");
+    assert.deepEqual(target?.cases?.map((candidate) => candidate.name), ["auto", "min"]);
+    await queue({ key, edit: { kind: "setValue", value: { kind: "case", name: "min" } } });
+  }
+  assert.equal(edited.text(), types + root.replace("{auto 1fr}", "{min 1fr}").replace("{auto}", "{min}"));
 });

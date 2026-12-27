@@ -638,6 +638,8 @@ pub fn apply_contextual_name_resolutions<T>(
     for (expr_id, resolution) in resolutions {
         let span = match raw_module.expr(*expr_id) {
             ast::Expr::ContextualName { span, .. } => *span,
+            // A name in braces that no value has. The case takes the span the expression keeps.
+            ast::Expr::Ident(_) => raw_module.expr_span(*expr_id),
             // The checker resolves a lone `finite` as a contextual case for union scrutinees.
             ast::Expr::NumericPattern { pattern, span }
                 if matches!(pattern.terms.as_slice(), [ast::PatternTerm::Finite]) =>

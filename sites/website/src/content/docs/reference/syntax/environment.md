@@ -46,6 +46,8 @@ let accent() = { env.color.accent }
   qualified by the alias: `env.space`, not `design.env.space`.
 - A name that matches none is `unknown-environment-value`. A name two imported modules both export
   is `ambiguous-environment-value`, naming both.
+- A value that is a function is called with a tag, `<env.buttonTemplate label="Save" />`. See
+  [Invoking a function-typed value](/reference/syntax/functions#invoking-a-function-typed-value).
 - `env` is reserved. A declaration, parameter, `for` item or property named `env` is `reserved-name`.
   A record field named `env`, read as `x.env`, still works.
 

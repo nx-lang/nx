@@ -20,7 +20,7 @@ use nx_api::ir_runtime::{
 };
 use nx_api::{
     build_program_artifact_from_source, build_workspace_program_artifact, LibraryRegistry,
-    NxDiagnostic, NxWorkspace, ProgramArtifact, ProgramBuildContext,
+    NxDiagnostic, NxSeverity, NxWorkspace, ProgramArtifact, ProgramBuildContext,
 };
 use nx_diagnostics::{render_diagnostics_cli, Diagnostic, Label, Severity, TextSize, TextSpan};
 use nx_hir::{lower_source_module, Item, LoweredModule};
@@ -1054,8 +1054,62 @@ fn load_workspace_program_for_codegen(
         },
     };
 
-    build_workspace_program_artifact(&workspace, &entry_identity, &ProgramBuildContext::empty())
-        .map_err(|diagnostics| render_api_diagnostics(&diagnostics))
+    match build_workspace_program_artifact(
+        &workspace,
+        &entry_identity,
+        &ProgramBuildContext::empty(),
+    ) {
+        Ok(program) => {
+            print_program_diagnostics(&program, &program.source_diagnostics());
+            Ok(program)
+        }
+        Err(diagnostics) => {
+            let sources = workspace
+                .modules()
+                .iter()
+                .map(|module| (module.identity().to_string(), module.source().to_string()))
+                .collect::<HashMap<_, _>>();
+            let diagnostics = diagnostics
+                .iter()
+                .map(diagnostic_from_api)
+                .collect::<Vec<_>>();
+            eprint!("{}", render_diagnostics_cli(&diagnostics, &sources));
+            Err(ExitCode::from(1))
+        }
+    }
+}
+
+/// The compiler's form of a diagnostic that the API answered with, which the renderer takes.
+fn diagnostic_from_api(diagnostic: &NxDiagnostic) -> Diagnostic {
+    let code = diagnostic.code.clone().unwrap_or_default();
+    let labels = diagnostic.labels.iter().map(|label| {
+        let offset = |byte: i32| TextSize::from(u32::try_from(byte).unwrap_or(0));
+        let span = TextSpan::new(offset(label.span.start_byte), offset(label.span.end_byte));
+        let shown = if label.primary {
+            Label::primary(label.file.clone(), span)
+        } else {
+            Label::secondary(label.file.clone(), span)
+        };
+        match &label.message {
+            Some(message) => shown.with_message(message),
+            None => shown,
+        }
+    });
+    let mut builder = match diagnostic.severity {
+        NxSeverity::Error => Diagnostic::error(code),
+        NxSeverity::Warning => Diagnostic::warning(code),
+        NxSeverity::Info => Diagnostic::info(code),
+        NxSeverity::Hint => Diagnostic::hint(code),
+    }
+    .with_message(diagnostic.message.clone())
+    .with_labels(labels);
+    if let Some(help) = &diagnostic.help {
+        builder = builder.with_help(help);
+    }
+    if let Some(note) = &diagnostic.note {
+        builder = builder.with_note(note);
+    }
+    builder.build()
 }
 
 fn default_workspace_entry(workspace: &NxWorkspace) -> Result<String, String> {
@@ -1100,7 +1154,13 @@ fn resolve_generated_output_path(
 
 fn render_api_diagnostics(diagnostics: &[NxDiagnostic]) -> ExitCode {
     for diagnostic in diagnostics {
-        eprintln!("error: {}", diagnostic.message);
+        let severity = match diagnostic.severity {
+            NxSeverity::Error => "error",
+            NxSeverity::Warning => "warning",
+            NxSeverity::Info => "info",
+            NxSeverity::Hint => "hint",
+        };
+        eprintln!("{severity}: {}", diagnostic.message);
 
         for label in &diagnostic.labels {
             if label.file.is_empty() {
@@ -1129,13 +1189,18 @@ fn render_api_diagnostics(diagnostics: &[NxDiagnostic]) -> ExitCode {
 }
 
 fn render_codegen_diagnostics(program: &ProgramArtifact, diagnostics: &[Diagnostic]) -> ExitCode {
-    let mut sources = HashMap::new();
-    for entry in program.source_entries() {
-        sources.insert(entry.identity.to_string(), entry.source.to_string());
-    }
-    let rendered = render_diagnostics_cli(diagnostics, &sources);
-    eprint!("{}", rendered);
+    print_program_diagnostics(program, diagnostics);
     ExitCode::from(1)
+}
+
+/// Prints diagnostics about a program's sources to standard error, each with its own severity.
+fn print_program_diagnostics(program: &ProgramArtifact, diagnostics: &[Diagnostic]) {
+    let sources = program
+        .source_entries()
+        .iter()
+        .map(|entry| (entry.identity.to_string(), entry.source.to_string()))
+        .collect::<HashMap<_, _>>();
+    eprint!("{}", render_diagnostics_cli(diagnostics, &sources));
 }
 
 /// Formats only the output requested by the caller; JSON does not require an NX spelling.
@@ -1176,16 +1241,13 @@ fn load_source_program_for_run(source: &str, path: &Path) -> Result<ProgramArtif
         }
     };
 
-    if program
-        .diagnostics
+    let diagnostics = program.source_diagnostics();
+    print_program_diagnostics(&program, &diagnostics);
+    let failed = diagnostics
         .iter()
-        .any(|diagnostic| diagnostic.severity() == Severity::Error)
-    {
-        return Err(render_source_diagnostics(
-            file_name.as_str(),
-            source,
-            &program.diagnostics,
-        ));
+        .any(|diagnostic| diagnostic.severity() == Severity::Error);
+    if failed {
+        return Err(ExitCode::from(1));
     }
 
     Ok(program)
@@ -2239,6 +2301,66 @@ let root() = { Ui.title() }"#,
 
         assert!(!output.status.success());
         assert!(!output_path.join("test.nxir").exists());
+    }
+
+    /// A component whose inherited prop goes nowhere, which is a warning, and what uses it.
+    const UNUSED_PROP: &str = "abstract component <Base key?: string />
+component <Tag extends Base label: string /> = { <p>{label}</p> }
+";
+
+    fn codegen_nx_ir(source: &Path, output: &Path) -> (bool, String) {
+        let output = run_cli(&[
+            "codegen",
+            source.to_str().unwrap(),
+            "--target",
+            "nx-ir",
+            "--output",
+            output.to_str().unwrap(),
+        ]);
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        (output.status.success(), stderr)
+    }
+
+    #[test]
+    fn test_cli_shows_a_warning_and_succeeds() {
+        let (dir, path) = create_temp_nx_file(&format!("{UNUSED_PROP}let root() = {{ 42 }}"));
+        let shown = "test.nx:2:24: 'Tag' accepts `key` from 'Base'";
+        let check = |succeeded: bool, stderr: &str| {
+            assert!(succeeded, "{stderr}");
+            assert!(stderr.starts_with("warning "), "{stderr}");
+            assert_eq!(stderr.matches(shown).count(), 1, "{stderr}");
+            assert!(!stderr.contains("error"), "{stderr}");
+        };
+
+        let run = run_cli(&["run", path.to_str().unwrap()]);
+        check(run.status.success(), &String::from_utf8_lossy(&run.stderr));
+        assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "42");
+
+        let output = TempDir::new().unwrap();
+        let (succeeded, stderr) = codegen_nx_ir(&path, &output.path().join("file"));
+        check(succeeded, &stderr);
+        assert!(output.path().join("file").join("test.nxir").is_file());
+        let (succeeded, stderr) = codegen_nx_ir(dir.path(), &output.path().join("workspace"));
+        check(succeeded, &stderr);
+        assert!(output.path().join("workspace").join("test.nxir").is_file());
+    }
+
+    #[test]
+    fn test_cli_shows_a_warning_beside_an_error() {
+        let source = format!("{UNUSED_PROP}let root(): int = {{ \"oops\" }}");
+        let (dir, path) = create_temp_nx_file(&source);
+        let output = TempDir::new().unwrap();
+        for input in [path.as_path(), dir.path()] {
+            let (succeeded, stderr) = codegen_nx_ir(input, output.path());
+            assert!(!succeeded, "{stderr}");
+            let headers = stderr
+                .lines()
+                .filter(|line| line.contains("test.nx:"))
+                .map(|line| line.split(' ').next().unwrap_or_default())
+                .collect::<Vec<_>>();
+            assert_eq!(headers, ["warning", "error"], "{stderr}");
+        }
+        assert!(!output.path().join("test.nxir").exists());
     }
 
     #[test]

@@ -1267,6 +1267,14 @@ impl<'a> TreeBuilder<'a> {
             // A bundle after `env with` is written as a name, `brand.theme`, not an expression.
             SyntaxKind::IDENTIFIER_EXPRESSION | SyntaxKind::QUALIFIED_NAME => {
                 let name = node.text().to_string();
+                // A name that no visible value has can be a case of the union expected there.
+                if self.is_resolved_case(node.span()) {
+                    let index =
+                        self.push_expression(SourceRole::Case, node, parent, segment, flags);
+                    self.nodes[index].declaration = self.case_declaration(node.span());
+                    self.nodes[index].name = Some(name);
+                    return;
+                }
                 let index =
                     self.push_expression(SourceRole::Reference, node, parent, segment, flags);
                 let local = self
@@ -2297,6 +2305,19 @@ impl<'a> TreeBuilder<'a> {
         has_props.then_some(declaration)
     }
 
+    /// Whether the checker read the name written at exactly `span` as a case.
+    fn is_resolved_case(&self, span: ByteTextRange) -> bool {
+        self.analysis.as_ref().is_some_and(|analysis| {
+            let id = self.expr_at(span);
+            id.is_some_and(|id| {
+                matches!(
+                    analysis.lowered_module().expr(id),
+                    Expr::ResolvedUnionCase { .. }
+                )
+            })
+        })
+    }
+
     /// The union a case written at exactly `span` belongs to.
     fn case_declaration(&mut self, span: ByteTextRange) -> Option<u32> {
         let analysis = self.analysis.as_ref()?;
@@ -2338,6 +2359,17 @@ impl<'a> TreeBuilder<'a> {
     /// The declaration an element's tag names: the visible declaration of that name, or else the
     /// one the element's type names, which is how a component's own `<State.Update>` resolves.
     fn element_origin(&self, tag: &str, span: ByteTextRange) -> Option<DeclarationOrigin> {
+        // A tag that is a value names no declaration, whatever its name or its result.
+        let called = self.analysis.as_ref().is_some_and(|analysis| {
+            let element = self
+                .expr_at(span)
+                .map(|id| analysis.lowered_module().expr(id));
+            matches!(element, Some(Expr::Element { element, .. })
+                if analysis.artifact().function_value_calls.contains_key(element))
+        });
+        if called {
+            return None;
+        }
         if let Some(declaration) = self.scope.visible.get(tag) {
             return Some(declaration.origin.clone());
         }
