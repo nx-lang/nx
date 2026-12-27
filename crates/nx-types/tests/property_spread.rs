@@ -358,9 +358,28 @@ fn an_inherited_prop_that_goes_nowhere_is_a_warning() {
     assert!(hidden[0].1.contains("`grow`"), "{hidden:?}");
     let state = unused("/> = { state { grow: float64 = 3 }\n<Text text={key ?? \"\"} opacity={opacity} grow={grow} /> }");
     assert!(state[0].1.contains("`grow`"), "{state:?}");
-    // Passed, but replaced.
-    let replaced = unused("/> = { <Box ...props opacity=1 note={key} /> }");
-    assert!(replaced[0].1.contains("`opacity`"), "{replaced:?}");
+    // Replaced on purpose, after `...props`.
+    assert_eq!(unused("/> = { <Box ...props opacity=1 note={key} /> }"), []);
+}
+
+#[test]
+fn an_inherited_content_prop_that_the_body_replaces_is_a_warning() {
+    let declarations = "abstract external component <Holder content child?: string />\n\
+                        external component <Frame extends Holder />\n";
+    let framed = |body: &str| {
+        warnings(&format!(
+            "{declarations}component <Tag extends Holder /> = {{ {body} }}"
+        ))
+    };
+    assert_eq!(framed("<Frame ...props />"), []);
+    let dropped = framed("<Frame ...props>Title</Frame>");
+    assert!(
+        dropped[0]
+            .1
+            .starts_with("'Tag' accepts `child` from 'Holder'"),
+        "{dropped:?}"
+    );
+    assert_eq!(framed("<Frame ...props>{child ?? \"Title\"}</Frame>"), []);
 }
 
 #[test]
