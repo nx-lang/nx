@@ -6,18 +6,22 @@ payloadless case of that name of the union expected there, with or without an im
 expected type SHALL reach a name through the forms by which it reaches a suffixed literal, as
 `unit-literals` defines: parentheses, list items, the branches of `if` and match, the body of `for`,
 `let … in` and `provide`, both sides of `??`, a block's result, and a function's declared result. Each
-place where a suffixed literal gets its type, function arguments, defaults and overrides included, SHALL
-give a name its type.
+place that gives a suffixed literal its type from a union SHALL give a name its type: a property, a
+function argument, a default, an override, and the other side of `==` or `!=`.
 
 A visible value of that name SHALL win, whatever its type is: a parameter, a prop, a state field, a local
-binding, a loop variable, or a value or function of the module or of an import. A type or a component is
-not a value and SHALL NOT win. Where the value that wins doesn't fit the place and the expected union has
-a case of that name, the type error SHALL say so and SHALL show the qualified form of the case.
+binding, a loop variable, or a value or function of the module or of an import. In a field's default, the
+field itself and the later fields of its declaration SHALL count as values, although the default can't
+read them, so such a name stays an error. A type, a component or an action is not a value and SHALL NOT
+win. Where the value that wins doesn't fit the place and the expected union has a case of that name, the
+type error SHALL say so. It SHALL show the unbraced form, `align=end`, where the name is the whole value
+of a property, and otherwise the qualified form where the file can name the union.
 
 A name that is neither SHALL be reported once, as `undefined-identifier`, at the name. Where a union is
 expected, the message SHALL name the union and suggest a case with a similar name, and for a case with a
 payload it SHALL show the constructor. Where no union is expected, the name SHALL stay undefined: in a
-`let` without a type, as an operand, a condition or the subject of a match, or before a `.`.
+`let` without a type, as an operand of any other operator, as a condition or the subject of a match, or
+before a `.`. There a name that is only a type, a component or an action SHALL stay the error it is.
 
 #### Scenario: A list
 - **WHEN** `columns` has type `Track+`, `Track` has the cases `auto` and `fr { value: float64 } units { fr }`, and a file writes `columns={auto 1fr}`
@@ -41,7 +45,8 @@ payload it SHALL show the constructor. Where no union is expected, the name SHAL
 
 #### Scenario: A variable that doesn't fit
 - **WHEN** `component <Bar end: string /> = { <Box align={end} /> }` is checked
-- **THEN** the error SHALL say that `align` expects `Align` and that `end` here is a `string`, and SHALL show `Align.end` for the case
+- **THEN** the error SHALL say that `align` expects `Align` and that `end` here is a `string`, and SHALL show `align=end` for the case
+- **AND** for `align={if on { end } else { start }}` it SHALL show `Align.end`, or say that `Align` has the case where the file can't name it
 
 #### Scenario: A type of the same name
 - **WHEN** a file declares `type Shape = Circle | Square` and a component `Circle`, and writes `shape={Circle}` at a `Shape` property
@@ -52,5 +57,13 @@ payload it SHALL show the constructor. Where no union is expected, the name SHAL
 - **THEN** the only error SHALL be `undefined-identifier` at `atuo`, naming `Track` and suggesting `auto`
 
 #### Scenario: No expected union
-- **WHEN** a file contains `let a = { end }` and `let isEnd(x: Align): boolean = { x == end }`
-- **THEN** each `end` SHALL be reported as undefined
+- **WHEN** a file contains `let a = { end }` and `let b = { end == start }`, with no value of these names
+- **THEN** each name SHALL be reported as undefined
+
+#### Scenario: A comparison
+- **WHEN** a file contains `let isEnd(x: Align): boolean = { x == end }`
+- **THEN** `end` SHALL be the case of `Align`
+
+#### Scenario: A default that names a later field
+- **WHEN** a file contains `component <Bar align: Align = {end} end: Align = start />` or `state { end: Align = {end} }`
+- **THEN** `end` in braces SHALL be reported as undefined, as `component-syntax` requires

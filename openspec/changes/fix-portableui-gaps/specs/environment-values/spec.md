@@ -29,6 +29,7 @@ named, written inline, or passed through a prop, a local or a `for` item.
 #### Scenario: The record is imported under an alias
 - **WHEN** a file contains `import "@nx/design" as design` and `<env.Update radius=<design.RadiusScale.Update md=8 /> />`
 - **THEN** it SHALL have the value that it has with a plain import and `RadiusScale.Update`
+- **AND** the same field SHALL be accepted in `provide env with { … }` and in `brand with { … }`, where `brand` is an `env.Update`
 
 #### Scenario: Another record with the same name
 - **WHEN** a file imports a module with `as ui` that declares `environment radius: R`, declares its own `type R = { a: int = 9 }`, and writes `<env.Update radius=<R.Update a=5 /> />`

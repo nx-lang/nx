@@ -9,19 +9,24 @@ path SHALL be that call rather than a lookup of a declared element. The checker 
 parameter of the type, SHALL reject an argument the type does not declare, and SHALL give the call the
 type's result type. At run time the arguments SHALL reach the function by name: a parameter the function
 does not declare SHALL be dropped, and a parameter it declares SHALL always be present, because the type
-supplied it. A paren-style call on a function-typed value, `Name(a, b)` or `theme.button(a, b)`, SHALL be
-rejected with a diagnostic that shows the element form, because arguments by position would depend on the
-order of parameters the value's own declaration does not share. Where the callee is neither a name nor a
-dotted path, `(a ?? b)(3)`, the diagnostic SHALL suggest a `let` for it.
+supplied it. A paren-style call on such a binding or path, or on any other function-typed value,
+`Name(a, b)` or `theme.button(a, b)`, SHALL be rejected with a diagnostic that shows the element form,
+because arguments by position would depend on the order of parameters the value's own declaration does not
+share. Where the callee is neither a name nor a dotted path, `(a ?? b)(3)`, the diagnostic SHALL suggest a
+`let` for it. A declared function called by its name, with or without an import alias, `double(4)` or
+`ui.sub(5, 2)`, SHALL stay a call by position.
 
-A tag SHALL have the type that the same words have as an expression, narrowing included. A tag whose value
-is a function type that can be empty SHALL be rejected, with a message that suggests a presence test or
-`??` in a `let`. A dotted tag whose value is not a function, and that names no declaration, SHALL be
-rejected where its first name is a visible value or `env`, with a message that gives the type of the
-value. It SHALL NOT become an element with that name. A dotted tag whose first name is not a value SHALL
-keep its meaning: a declaration through an import alias, a union case, or an update or state record. A tag
-that reads a value SHALL count as a read of it wherever reads matter: the order in which types are
-inferred, captured variables, environment reads and the warning for unused props.
+Where a tag is a value, it SHALL have the type that the same words have as an expression, narrowing
+included. A tag whose value is a function type that can be empty SHALL be rejected, with a message that
+suggests a presence test or `??` in a `let`. This SHALL hold where a declaration has the same name too, as
+the call of a function that can't be empty does. A dotted tag that is not a function-typed value SHALL be
+the declaration that it names, if there is one: through an import alias, a union case, or an update, state
+or props record, `env.Update` included. That SHALL hold even where a value has the alias's name. Any other
+dotted tag SHALL be rejected where a leading part of it names a value, `theme`, `ui.theme` or `env`: with
+the type of the value where the whole path has one, and otherwise with the error that the path gives as an
+expression. It SHALL NOT become an element with that name. A tag that reads a value SHALL count as a read
+of it wherever reads matter: the order in which types are inferred, captured variables, environment reads
+and the warning for unused props.
 
 #### Scenario: A function-typed prop is invoked as an element
 - **WHEN** a file contains `abstract external component <DrawnNode /> type Contact = { name:string } component <Section extends DrawnNode Item:Contact Row:<function Item:Contact Index:int />: DrawnNode /> = { <Row Item={Item} Index=0 /> } let <ContactRow Item:Contact Index:int />: DrawnNode = <DrawnNode /> let s = <Section Item=<Contact name="a" /> Row={ContactRow} />`
@@ -82,10 +87,19 @@ inferred, captured variables, environment reads and the warning for unused props
 - **WHEN** a tag is written `<theme.name />` and `name` is a `string`
 - **THEN** analysis SHALL reject it, saying that `theme.name` is a `string` and can't be used as a tag
 
+#### Scenario: A value behind an import alias
+- **WHEN** a file imports a module `as ui` that exports the value `theme`, and writes `<ui.theme.name />` and `<ui.theme.nope />`
+- **THEN** the first SHALL be rejected as `<theme.name />` is, and the second because `ui.theme` has no `nope`
+
+#### Scenario: A value with the name of an alias
+- **WHEN** a component has a prop `ui: Theme` with no `Button`, and the file imports a module that exports a component `Button` with `as ui`
+- **THEN** `<ui.Button />` in its body SHALL be the imported component
+
 #### Scenario: An import alias
 - **WHEN** a file contains `import "./ui.nx" as ui` and `<ui.Button />`, where `ui.nx` exports a component `Button`
 - **THEN** the tag SHALL be that component
 
 #### Scenario: A field called by position
-- **WHEN** a file writes `theme.button("Save")`
-- **THEN** analysis SHALL reject the call and show `<theme.button label=... />`
+- **WHEN** a file writes `theme.button("Save")` and `theme.make()`
+- **THEN** analysis SHALL reject both calls and show `<theme.button label=... />` and `<theme.make />`
+- **AND** `ui.sub(5, 2)`, where `ui` is an import alias and `sub` a declared function, SHALL be accepted

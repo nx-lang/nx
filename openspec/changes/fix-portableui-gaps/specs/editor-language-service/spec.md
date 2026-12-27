@@ -3,8 +3,8 @@
 ### Requirement: Language service completes and explains bare cases in braces
 Inside braces, where the expected type is a union, the language service SHALL offer its payloadless cases
 as bare names beside the visible values. A case with the name of a visible value SHALL be offered in its
-qualified form instead, where the file can name the union, and otherwise not at all. Hover on a name that
-was read as a case SHALL report what it reports for the unbraced form.
+qualified form instead, where the file can name the union, and otherwise not at all. Hover, definition and
+references SHALL answer for a name that was read as a case as they do for the unbraced form.
 
 #### Scenario: Completion in a branch and in a list
 - **WHEN** a client asks for completions in `align={if on { | }}` and in `columns={auto | }`, at the `|`
@@ -14,9 +14,10 @@ was read as a case SHALL report what it reports for the unbraced form.
 - **WHEN** a prop `end` is visible at the first of these places
 - **THEN** the items SHALL include `end`, the prop, and `Align.end`, the case
 
-#### Scenario: Hover
-- **WHEN** a client asks for hover on `end` in `align={if on { end } else { start }}`, with no value of that name
+#### Scenario: Hover and definition
+- **WHEN** a client asks for hover or the definition of `end` in `align={if on { end } else { start }}`, with no value of that name
 - **THEN** the result SHALL be the one for `end` in `align=end`
+- **AND** references of the case `end`, asked at its declaration, SHALL include this place
 
 ### Requirement: Language service explains a tag that is a value
 Hover on a tag that calls a function-typed value SHALL report that value: on the last name of

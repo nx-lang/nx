@@ -39,8 +39,8 @@ the same names in scope as the element it is bound on — the enclosing componen
 state fields, enclosing `let` bindings and loop variables — plus the implicit `action` identifier bound to
 the emitted action's record type. A handler body whose result is neither an action record, nor an update
 record, nor a sequence of those SHALL be rejected. A result that may be empty — an `if` with no `else`, an
-optional value, a `for`, a branch that is `{}` — SHALL be accepted. A body whose type is `{}`, so that it
-is always empty, SHALL be rejected with a message that says the handler does nothing.
+optional value, a `for`, a branch that is `{}` — SHALL be accepted. Each value that the body can give SHALL be judged on its own: list items, the branches of `if` and match, both sides of `??`, a block's result, and the bodies of `for`, `let … in` and `provide`. A body whose type is `{}`, so that it
+is always empty, SHALL be rejected with a message that says the handler does nothing, with the code `handler-result-empty`.
 
 #### Scenario: Action payload fields are typed inside the body
 - **WHEN** a file contains `external component <Slider emits { EndChanged { value:float64 } } />` and `component <Volume /> = { state { level:float64 = 0.5 } <Slider onEndChanged=<State.Update level={action.value} /> /> }`
@@ -62,6 +62,7 @@ is always empty, SHALL be rejected with a message that says the handler does not
 - **WHEN** a file contains `component <Counter /> = { state { count:int = 0 } <Button onTapped={ if count < 10 { <State.Update count={count + 1} /> } } /> }`
 - **THEN** type checking SHALL accept the handler
 - **AND** it SHALL accept `{ <State.Update count=0 /> if count > 9 { <Saved /> } }` where `Counter` emits `Saved`
+- **AND** it SHALL accept `{ for n in marks { if n > 9 { <Saved /> } else { <State.Update count={n} /> } } }`
 
 #### Scenario: A handler that is always empty is rejected
 - **WHEN** a handler is written `onTapped={}` or `onTapped={ if c { {} } else { {} } }`
