@@ -632,12 +632,15 @@ impl<'a> InferenceContext<'a> {
                         )
                     })
                 });
-                if is_replaced || body == Some(&field.name) {
+                let is_body = body == Some(&field.name);
+                // A prop that the element sets itself is one its author thought of. Body content
+                // isn't: it says nothing about the content that the component inherits.
+                if spread.is_props && !is_body {
+                    self.use_prop(&field.name);
+                }
+                if is_replaced || is_body {
                     replaced.push(field);
                     continue;
-                }
-                if spread.is_props {
-                    self.use_prop(&field.name);
                 }
                 let value = self.promise_read(operand, &field.name, spread.span);
                 self.env.set_expr_type(value, field.ty.clone());
