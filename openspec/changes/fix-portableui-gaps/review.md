@@ -408,7 +408,7 @@ not in this checkout).
 "undefined identifier" (compared with `c95a2edf` in some 40 kinds of place), no name that changed its meaning,
 and no difference between the two runtimes in the corpus. The findings below are at the edges.
 
-### 🟡 Fixed - RF17 A call whose callee is neither a name nor a path is a fifth breaking change, and the message's advice can't be followed
+### ✅ Verified - RF17 A call whose callee is neither a name nor a path is a fifth breaking change, and the message's advice can't be followed
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** This runs on `c95a2edf` and prints `8`:
@@ -435,8 +435,9 @@ and no difference between the two runtimes in the corpus. The findings below are
   `let`", to advice that works where the value depends on a parameter or a prop: pass it to a function-typed
   parameter and call that as a tag, and for a prop that may be empty a test or a default.
 - **Fix:** The proposal's BREAKING list and the changelog name a call on the result of an expression. The message now says to pass the function to a function that has a parameter of its type and to call that as a tag; the one for a tag that may be empty suggests only the test. The `function-values` delta says the same, and the functions page explains it.
+- **Verification:** Both messages now give advice that works: for `pick(true)(4)` and `(if yes { double } else { triple })(4)` the message says to pass the value to a function with a parameter of its type, and `let call(draw: Fn, n: int): int = <draw n={n} />` with `call(pick(true), 4)` prints `8`; `tag-may-be-empty` suggests only the test, and `if template? { <template … /> }` is accepted for a prop. The proposal's BREAKING list, the changelog, the `function-values` delta and the functions page say the same, and the page's example checks. No "a `let`" advice is left in the code, the deltas or the docs.
 
-### 🟡 Fixed - RF18 Four scenarios with an import alias, and the rule about libraries' warnings, have no test
+### ✅ Verified - RF18 Four scenarios with an import alias, and the rule about libraries' warnings, have no test
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `crates/nx-types/tests/value_tags.rs` checks one file at a time, and no test in the repository
@@ -452,8 +453,9 @@ and no difference between the two runtimes in the corpus. The findings below are
   `bare_case_tests.rs`. Add a unit test of `source_diagnostics` with a loaded library that has a warning and
   an error: the warning is left out and the error is kept.
 - **Fix:** `crates/nx-api/tests/codegen/value_tag_alias_tests.rs` tests the alias scenarios and `ui.sub(5, 2)` in two modules. `a_librarys_warnings_are_not_for_the_author_of_the_program` in `nx-program` tests `source_diagnostics` with a loaded library that has a warning. A library with an error is never retained, so there is none for an error.
+- **Verification:** `value_tag_alias_tests.rs` covers the four alias scenarios in two modules, and `a_librarys_warnings_are_not_for_the_author_of_the_program` covers `source_diagnostics` (2 diagnostics in all, 1 shown, the program's own). Both run and pass (`cargo test -p nx-api --test codegen_parity value_tag_alias`, `cargo test -p nx-program a_librarys_warnings`). That a library with an error can't be loaded, so only the warning half can be tested, is accepted.
 
-### 🟡 Fixed - RF19 A `}` in a string or a comment earlier in the file turns off the completion of cases
+### ✅ Verified - RF19 A `}` in a string or a comment earlier in the file turns off the completion of cases
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `bare_names.rs:43` decides that the cursor is inside braces by counting every `{` and `}`
@@ -470,8 +472,9 @@ and no difference between the two runtimes in the corpus. The findings below are
 - **Recommendation:** Ask the syntax tree whether the position is inside a braced expression, as
   `positions::in_prose` is asked two lines below, instead of counting characters.
 - **Fix:** `positions::in_braces` counts the brace tokens of the syntax tree, so those in strings, comments and text no longer count. Test: `braces_in_strings_comments_and_text_open_and_close_nothing`.
+- **Verification:** Tried through the language service with 36 cursor places, each also against the code before the fix. A `}` in a string (with non-ASCII text too), in a line or block comment, in raw text and in an element's text no longer turns the cases off, and a `{` in a comment doesn't turn them on at an unbraced place. No place got worse. `cargo test -p nx-language-service bare_names` passes (5 tests).
 
-### 🟡 Fixed - RF20 Texts that still say a handler's list must not be empty
+### ✅ Verified - RF20 Texts that still say a handler's list must not be empty
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `onTapped={ if yes { count + 1 } }` is reported as "Action handler must return an action, an
@@ -481,8 +484,9 @@ and no difference between the two runtimes in the corpus. The findings below are
   `crates/nx-ir-runtime/src/component.rs:493`).
 - **Recommendation:** Drop "non-empty" in the three places.
 - **Fix:** "non-empty" is gone from the message and both comments.
+- **Verification:** "non-empty" is gone from the message in `infer.rs` and from both doc comments, and no test or doc holds the old text.
 
-### 🟡 Fixed - RF21 The closing tag of a dotted tag is compared by its first name only
+### ✅ Verified - RF21 The closing tag of a dotted tag is compared by its first name only
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Not new: `c95a2edf` does the same. It matters more now that `<theme.frame>…</theme.frame>` is
@@ -500,8 +504,9 @@ and no difference between the two runtimes in the corpus. The findings below are
 - **Recommendation:** Compare the whole dotted names and fix the note. It can be its own small change if this
   one should stay as it is.
 - **Fix:** The whole dotted names are compared, and the note is `</t>`. This is announced in the changelog as breaking. Test: `a_closing_tag_repeats_the_whole_dotted_name`.
+- **Verification:** `<t.frame>x</t.other>`, `</t>`, `</u.frame>`, `<ui.Text:>…</ui.Txt>`, a raw text element and `<User.Update>…</User>` are all reported with both whole names, and the note reads `</t.frame>`. Matching tags, also with spaces around the dot, are accepted. Of the repository's 289 `.nx` files, only the fixture for mismatched tags and `src/vscode/samples/survey.nx`, which did not parse before either, report a mismatch. `a_closing_tag_repeats_the_whole_dotted_name` passes. Two things are left: RF23 and RF24.
 
-### 🟡 Fixed - RF22 The warning for content that the body replaces tells the author to add the `...props` that is there
+### ✅ Verified - RF22 The warning for content that the body replaces tells the author to add the `...props` that is there
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:**
@@ -518,6 +523,7 @@ and no difference between the two runtimes in the corpus. The findings below are
 - **Recommendation:** When each named prop is a content prop that a body replaces, say so: "…but the content
   of `<Popup>` replaces it; put `{child}` in that content, or don't take content".
 - **Fix:** Where the only unused prop is one that a body replaces after `...props`, the warning says that the content of `<Popup>` replaces it and to put `{child}` in it. The delta says so too, and the test checks it.
+- **Verification:** The example now gets "…the content of `<Popup>` replaces it; put `{child}` in that content", also for text content and through an import alias (`<ui.Popup>`), and `<Popup ...props>{child}</Popup>` gives no warning. No warning appears where another `...props` without content passes `child` on. The delta and the test say the same; `cargo test -p nx-types --test property_spread` passes (26 tests). One case next to it is RF25.
 
 ### Questions from this review
 - `r.o ?? end`, with `o?: Align`, is "Undefined identifier 'end'" where the place expects no type, as in an
@@ -534,3 +540,59 @@ and no difference between the two runtimes in the corpus. The findings below are
 - RF17 is the one to settle before the release: one more kind of call breaks than the changelog says, and
   the two new messages point to a `let` that NX can't write there.
 - RF21 is older than this change. RF18 to RF20 and RF22 are small and local.
+
+## Verification 2026-12-27 07:25
+
+- RF17 to RF22: all six are verified against `99e8b5d8`, by reading the commit and by running the cases in each
+  finding's note with `target/release/nxlang`, the language service (a scratch program outside the repository,
+  also built against the code before the fix) and the tests that the commit adds or changes.
+- Not done: `openspec validate --strict`, the whole workspace's tests, the viewer's tests.
+
+## New Findings Discovered During 2026-12-27 07:25 Verification
+
+### 🟡 Fixed - RF23 A comment inside a dotted tag name makes matching tags a mismatch
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** From the fix for RF21. `extract_tag_name` (`crates/nx-syntax/src/validation.rs:1872`) splits
+  the name's source text at the dots, so a comment between the parts becomes part of the name:
+  ```nx
+  let a(t: T) = <t /* c */ .frame>x</t.frame>
+  ```
+  is "Element closing tag 't.frame' does not match opening tag 't /* c */.frame'", with the note "Expected
+  closing tag '</t /* c */.frame>'". A `//` comment after the dot in the closing tag does the same. Both were
+  accepted before the fix, which compared the first name only.
+- **Recommendation:** Join the texts of the name's identifier children instead of splitting its text, and add
+  the case to `a_closing_tag_repeats_the_whole_dotted_name`.
+- **Fix:** The name is joined from its identifiers, so comments and spaces between them don't count. The test has such a tag.
+
+### 🟡 Fixed - RF24 The stricter closing tag is in the changelog only
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `src/vscode/CHANGELOG.md` announces "A closing tag has to repeat the whole dotted name" as
+  breaking. The proposal's BREAKING list still has four entries without it, no delta holds the rule, and the
+  only requirement on the subject, "A closing tag is still matched against its opening tag" in
+  `openspec/specs/content-properties/spec.md`, does not say what is compared. So after the archive no spec
+  says that `<ui.Card>…</ui.Box>` is an error, and whatever is written from the proposal (the PR's text, the
+  release notes) will miss this break.
+- **Recommendation:** Add the entry to the proposal's BREAKING list, and a sentence with a scenario
+  (`<theme.frame>…</theme.other>` is rejected, and the message names both whole names) to a delta, such as
+  `function-values`, where dotted tags with content are specified.
+- **Fix:** The proposal's BREAKING list has it, and a new `content-properties` delta requires it.
+
+### 🟡 Fixed - RF25 With a second unused prop, the warning still says to add the `...props` that is there
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** The new wording of RF22 is used only when the replaced content prop is the one unused prop.
+  ```nx
+  abstract external component <UI opacity?: float64 tip?: string content child?: object />
+  external component <Plain opacity?: float64 content child?: object />
+  external component <Header />
+  component <B extends UI /> = { <Plain ...props><Header /></Plain> }
+  ```
+  gives "'B' accepts `tip` and `child` from 'UI', but the values go nowhere: pass them on with `...props` on
+  an element that takes them, or read them". That is right for `tip` and, as in RF22, wrong for `child`. The
+  delta allows it ("where the only one is a content prop"), so this is the delta's line as much as the code's.
+- **Recommendation:** Say it per prop: keep the general sentence for the props that no element takes, and add
+  "the content of `<Plain>` replaces `child`; put `{child}` in that content" for each replaced one. Or accept
+  it: the author gets the right message after fixing `tip`.
+- **Fix:** The warning for several props ends with "; the content of `<Plain>` replaces `child`". The delta says so and the test checks it.

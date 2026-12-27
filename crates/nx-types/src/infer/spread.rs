@@ -313,6 +313,11 @@ impl<'a> InferenceContext<'a> {
                 return;
             }
         }
+        let by_content = unused
+            .iter()
+            .filter_map(|name| Some((name, scope.replaced_by_content.get(*name)?)))
+            .map(|(name, element)| format!("; the content of `<{element}>` replaces `{name}`"))
+            .collect::<String>();
         let unused = unused
             .into_iter()
             .map(|name| format!("`{name}`"))
@@ -326,7 +331,7 @@ impl<'a> InferenceContext<'a> {
             "unused-inherited-prop",
             format!(
                 "'{}' accepts {} from '{base}', but {} {verb} nowhere: pass {them} on with \
-                 `...props` on an element that takes {them}, or read {them}",
+                 `...props` on an element that takes {them}, or read {them}{by_content}",
                 scope.name,
                 spelled_list(&unused),
                 if unused.len() == 1 {

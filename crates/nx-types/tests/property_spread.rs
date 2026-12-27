@@ -380,6 +380,19 @@ fn an_inherited_content_prop_that_the_body_replaces_is_a_warning() {
         "{dropped:?}"
     );
     assert_eq!(framed("<Frame ...props>{child ?? \"Title\"}</Frame>"), []);
+    // Beside a prop that no element takes.
+    let both = warnings(
+        "abstract external component <Holder tip?: string content child?: string />\n\
+         external component <Plain content child?: string />\n\
+         component <Tag extends Holder /> = { <Plain ...props>Title</Plain> }",
+    );
+    assert!(
+        both[0].1.starts_with("'Tag' accepts `tip` and `child`")
+            && both[0]
+                .1
+                .ends_with("; the content of `<Plain>` replaces `child`"),
+        "{both:?}"
+    );
 }
 
 #[test]

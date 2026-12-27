@@ -1871,7 +1871,7 @@ fn validate_element_tags(
 /// The name in an element tag node, with every part of a dotted one.
 fn extract_tag_name(tag_node: &SyntaxNode) -> Option<String> {
     if tag_node.kind() == SyntaxKind::QUALIFIED_MARKUP_NAME {
-        let parts = tag_node.text().split('.').map(str::trim);
+        let parts = tag_node.children().map(|part| part.text().to_string());
         return Some(parts.collect::<Vec<_>>().join("."));
     }
     for child in tag_node.children() {
@@ -2754,7 +2754,11 @@ mod tests {
                 .filter(|diagnostic| diagnostic.code() == Some("tag-mismatch"))
                 .collect::<Vec<_>>()
         };
-        for source in ["<ui.Card>x</ui.Card>", "<a.b.c><d /></a.b.c>"] {
+        for source in [
+            "<ui.Card>x</ui.Card>",
+            "<a.b.c><d /></a.b.c>",
+            "<ui /* a comment */ . Card>x</ui.Card>",
+        ] {
             assert!(mismatches(source).is_empty(), "{source}");
         }
         for source in ["<ui.Card>x</ui.Box>", "<ui.Card><d /></ui>"] {

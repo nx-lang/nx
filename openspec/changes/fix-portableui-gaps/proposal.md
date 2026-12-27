@@ -32,6 +32,8 @@ PortableUI's docs and examples move to.
   element today.
 - `<template … />` where `template` is a function that can be empty is an error without a check for it. It is an
   unknown element today, or the declared element of that name.
+- A closing tag has to repeat the whole dotted name. Today only the part before the first dot is compared, so
+  `<theme.frame>…</theme.other>` passes.
 - In an `env.Update`, an update record of another type that has the same name is an error. Today it is accepted.
 
 ## Capabilities
@@ -48,6 +50,7 @@ None.
 - `function-values`: a dotted tag, a tag that can be empty, and calls by position.
 - `property-spread`: what counts as using an inherited prop.
 - `cli-code-generation`: how `run` and `codegen` show diagnostics.
+- `content-properties`: a closing tag repeats the whole name of a dotted tag.
 - `environment-values`: a bundle's field matches a record's update type by its declaration.
 - `editor-language-service`, `source-tree`, `source-edits`: bare cases in braces, and dotted tags.
 

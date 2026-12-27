@@ -7,9 +7,9 @@ it uses `props` as a whole value, which uses every prop, or when a `...props` is
 property for it, whether or not a later entry replaces it there. The element's body content is not such an
 entry: an inherited content prop that the body replaces SHALL NOT count as used. Reading a loop variable
 or a state field of the same name is not a use. There SHALL be one warning for a component, at its
-`extends` clause, that names those props and suggests `...props`, or, where the only one is a content prop
-that a body replaces after `...props`, says so. An abstract component, an external
-component and a component's own props SHALL NOT be warned about.
+`extends` clause, that names those props. It SHALL suggest `...props`, except for a content prop that a body
+replaces after `...props`, of which it SHALL say that. An abstract component, an external component and a
+component's own props SHALL NOT be warned about.
 
 #### Scenario: Props that go nowhere
 - **WHEN** a component extends `UIElement`, whose props are `opacity`, `grow` and `key`, and its body reads only `grow`
