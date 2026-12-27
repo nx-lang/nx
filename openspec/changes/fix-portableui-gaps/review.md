@@ -19,7 +19,7 @@ removed sentences are the ones the change means to remove.
 
 ## Findings
 
-### 🟡 Fixed - RF1 The reason for leaving out `size == small` is false, and the requirement contradicts its own scenario
+### ✅ Verified - RF1 The reason for leaving out `size == small` is false, and the requirement contradicts its own scenario
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** design.md decision 2 says "`size == small` is not included. Suffixes don't work there either
@@ -37,8 +37,12 @@ removed sentences are the ones the change means to remove.
   must say which side reports a name that is an operand.
 - **Fix:** Took (a): `==` and `!=` beside a union are such a place, in the requirement, a scenario, the design, the
   proposal and task 1.2. The false sentence is gone.
+- **Verification:** The requirement, the scenario "A comparison", design decision 2 and task 1.2 agree, and
+  the false sentence is gone. "No expected union" still holds, since neither side of `end == start` has a
+  type. On main `t == 1fr` and `t != 1fr` run (`true`, `false`), so the place exists. The proposal's part of
+  this fix is not there: see RF16.
 
-### 🟡 Fixed - RF2 "One error for `else if` and no other" can't come from `validation.rs` alone
+### ✅ Verified - RF2 "One error for `else if` and no other" can't come from `validation.rs` alone
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The delta in `conditional-result-types` requires "one error for a chain … and no other
@@ -56,8 +60,11 @@ removed sentences are the ones the change means to remove.
   `if` on two lines, and for element text such as `<p>or else if you like</p>`, which must stay text.
 - **Fix:** The grammar reads `else if` as a nested `if` and validation rejects it (design 3, task 2.1). The
   requirement says that the chain causes no other error, with a scenario for text.
+- **Verification:** The delta, design decision 3 and task 2.1 agree. On main the braced form that the grammar
+  is to read parses among properties: `<Box if a { width=1 } else { if b { width=2 } } />` gives `<Box width=2
+  />`, and `<p>or else if you like</p>` is text.
 
-### 🟡 Fixed - RF3 A name that is a type, a component or an action is not "a name that nothing declares"
+### ✅ Verified - RF3 A name that is a type, a component or an action is not "a name that nothing declares"
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `build_scopes` (`scope.rs:239`) puts the Value, Element and Type bindings in one root scope,
@@ -72,6 +79,11 @@ removed sentences are the ones the change means to remove.
   Add this to tasks 1.1, 1.2 and 1.4.
 - **Fix:** The rule is stated by what a name is. Types, components and actions are pending too (design 2, task
   1.1), and stay the error they are where no union takes them.
+- **Verification:** The requirement, the scenario "A type of the same name", design decisions 1 and 2 and task
+  1.1 state the rule by what a name is. On main a component passed as `Row={Circle}` is still
+  "[nx-ir-reference] … cannot be used as a value", which is the error that stays. One sentence to tidy when
+  the text is next touched: "before a `.` … SHALL stay the error it is" reads as if `Align.end` were an error.
+  It means that the name keeps today's meaning there.
 
 ### 🟡 Fixed - RF4 Two more changes break code and are not under BREAKING
 - **Severity:** Medium
@@ -86,8 +98,13 @@ removed sentences are the ones the change means to remove.
   what a single-name tag is when the value is an optional function and a declaration of that name exists.
 - **Fix:** All four are under BREAKING and in task 9.2. An optional function-typed value takes the tag from a
   declaration of that name, as one that can't be empty does today.
+- **Verification:** The rule for an optional function beside a declaration of the same name is in
+  `function-values` and in design decision 5. The list of breaking changes is not anywhere: `proposal.md` is
+  empty in `17421dc4` (RF16), and task 9.2 says "the four breaking changes" without naming them. Restore the
+  proposal with all four.
+- **Fix:** Restored in the proposal, which a rewrapping script had emptied. Task 9.2 points to its list.
 
-### 🟡 Fixed - RF5 The order for dotted tags leaves cases open
+### ✅ Verified - RF5 The order for dotted tags leaves cases open
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** Decision 5 and the second paragraph of the `function-values` requirement test "its first
@@ -107,8 +124,12 @@ removed sentences are the ones the change means to remove.
 - **Fix:** The requirement speaks of a leading part that names a value, keeps `env.Update`, gives an unknown member
   its own error, and says that a declaration through an alias wins over a value that isn't a function, as
   for tags of one name. Two scenarios added.
+- **Verification:** All four cases are in the requirement and in design decision 5: a leading part that names
+  a value, `env.Update` kept, the alias's declaration before a value of the alias's name, and the expression's
+  own error for an unknown member. The scenarios "A value behind an import alias" and "A value with the name
+  of an alias" cover them.
 
-### 🟡 Fixed - RF6 "A call on a function-typed value" also describes `double(4)` and `ui.sub(5, 2)`
+### ✅ Verified - RF6 "A call on a function-typed value" also describes `double(4)` and `ui.sub(5, 2)`
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** The first requirement of `function-values` says a visible function name "SHALL evaluate to
@@ -123,8 +144,10 @@ removed sentences are the ones the change means to remove.
   `theme.make()`.
 - **Fix:** Carve-out for declared functions called by name, with or without an alias, and a scenario with
   `ui.sub(5, 2)` and `theme.make()`.
+- **Verification:** The carve-out and the scenario are there, and task 4.3 matches. On main `(b ?? a)(3)`
+  parses and runs, so the `let` hint has a case to apply to.
 
-### 🟡 Fixed - RF7 A default that names its own or a later field becomes a case, against `component-syntax`
+### ✅ Verified - RF7 A default that names its own or a later field becomes a case, against `component-syntax`
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** `component-syntax` (main spec, lines 224-227) says a default "naming a field materialized
@@ -138,8 +161,11 @@ removed sentences are the ones the change means to remove.
   both specs and a scenario.
 - **Fix:** Kept the error: a default's own and later fields count as values. Requirement, scenario, design and task
   1.1.
+- **Verification:** The requirement, the scenario, design decision 1 and task 1.1 agree with
+  `component-syntax`. On main `component <Bar align: Align = {end} end: Align = start />` reports "Undefined
+  identifier 'end'".
 
-### 🟡 Fixed - RF8 The hint for a value that wins shows a form the file may not be able to write
+### ✅ Verified - RF8 The hint for a value that wins shows a form the file may not be able to write
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `discriminated-unions` delta: "the type error … SHALL show the qualified form of the case",
@@ -150,8 +176,10 @@ removed sentences are the ones the change means to remove.
 - **Recommendation:** When the name is the whole braced value, suggest the unbraced form. Otherwise show
   the qualified form only where the file can name the union, and say that an import is needed where it can't.
 - **Fix:** Shows `align=end` for a whole value, and the qualified form only where the file can name the union.
+- **Verification:** The requirement, the scenario "A variable that doesn't fit" and the message in design
+  decision 1 show `align=end` for a whole value and the qualified form only where the file can name the union.
 
-### 🟡 Fixed - RF9 Editor and viewer rules stop at completion and hover
+### ✅ Verified - RF9 Editor and viewer rules stop at completion and hover
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** (1) `source-tree` says a `case` node is "a union case, written bare or qualified", and a
@@ -168,8 +196,11 @@ removed sentences are the ones the change means to remove.
   to the language-service requirement, and tasks for each. Consider the qualified form in place of the refusal.
 - **Fix:** `source-tree` delta added; `source-edits` goes by it and writes the qualified form in place of refusing
   where it can; definition and references are required. Tasks 8.1 and 8.2.
+- **Verification:** The `source-tree` delta fits the main spec's `case` and `reference` kinds. `source-edits`
+  takes the kind from the tree and writes the qualified form in place of refusing. Definition and references
+  are required, and tasks 8.1 and 8.2 cover each.
 
-### 🟡 Fixed - RF10 The handler rule doesn't say which forms are split into results
+### ✅ Verified - RF10 The handler rule doesn't say which forms are split into results
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `collect_handler_result_items` (`infer.rs:2646`) splits a non-empty list, an `if` with
@@ -184,8 +215,12 @@ removed sentences are the ones the change means to remove.
   its code for the "does nothing" error.
 - **Fix:** The requirement lists the forms, those of the bare-case walk plus the bodies already named, with a `for`
   scenario, and keeps the code `handler-result-empty`.
+- **Verification:** The forms are listed and match the bare-case walk, the `for` scenario is there, and the
+  code is kept. There is no scenario for `??`, but the requirement names it. The runtime scenario can be true:
+  `component-action-handlers` says a handler sees the changes made earlier in the same batch, so the second
+  tap is empty.
 
-### 🟡 Fixed - RF11 A program with a handler that may be empty fails on an older runtime only when it is empty
+### ✅ Verified - RF11 A program with a handler that may be empty fails on an older runtime only when it is empty
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The proposal says "No change to the IR format". The 0.14 runtimes fail a dispatch whose
@@ -195,8 +230,10 @@ removed sentences are the ones the change means to remove.
 - **Recommendation:** Either add a feature name that the builder lists when a handler's type admits zero,
   or state in the design that the mismatch is accepted (AGENTS.md: no backward compatibility yet).
 - **Fix:** The design and the proposal say that the mismatch is accepted.
+- **Verification:** Design decision 4 states that the mismatch is accepted. The proposal's sentence is not
+  there: see RF16.
 
-### 🟡 Fixed - RF12 Tasks for bare cases name the wrong set of files and reporters
+### ✅ Verified - RF12 Tasks for bare cases name the wrong set of files and reporters
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** (1) `width={if wide { 120 } else { auto }}` is resolved by the walk in
@@ -210,6 +247,8 @@ removed sentences are the ones the change means to remove.
   undefined name at all and hands every one to the checker, which reports what is left, so there is one
   reporter and no list of positions to keep in step between two crates.
 - **Fix:** `implicit.rs` added, one reporter in the checker, and names kept by expression.
+- **Verification:** Task 1.2 names `implicit.rs`, the checker is the only reporter, and names are kept by
+  expression. `build_scopes` is called from `check.rs` and `order.rs` only, so no caller loses its errors.
 
 ### 🟡 Fixed - RF13 Statements about today that are not exact
 - **Severity:** Low
@@ -223,8 +262,11 @@ removed sentences are the ones the change means to remove.
   negative-number note in `specs/future.md`.
 - **Recommendation:** Correct the three sentences and reword or drop the fourth.
 - **Fix:** All four sentences corrected.
+- **Verification:** The fourth sentence, in the design, is fixed. The other three were in the proposal, which
+  is empty in `17421dc4` (RF16), so their corrections can't be seen. Restore the proposal with them.
+- **Fix:** Restored in the proposal, with RF16.
 
-### 🟡 Fixed - RF14 The command-line requirement leaves three things open
+### ✅ Verified - RF14 The command-line requirement leaves three things open
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** "Each diagnostic of the program they analyze" includes warnings in imported libraries,
@@ -237,8 +279,10 @@ removed sentences are the ones the change means to remove.
 - **Fix:** Warnings of imported libraries are left out, and both commands use one format; task 6.1 has the
   workspace test. One requirement for both commands stays in `cli-code-generation`, rather than the same
   text in two specs.
+- **Verification:** The requirement and design decision 7 leave out warnings of imported libraries and ask for
+  one format, and task 6.1 has the workspace test.
 
-### 🟡 Fixed - RF15 Task 7.1 doesn't name the inline bundle
+### ✅ Verified - RF15 Task 7.1 doesn't name the inline bundle
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `provide env with { radius=<design.RadiusScale.Update md=8 /> }` reads its field list as
@@ -248,6 +292,26 @@ removed sentences are the ones the change means to remove.
 - **Recommendation:** Add the inline form and a `with` step to the scenarios and to 7.1, and point 7.1 at
   the existing helper.
 - **Fix:** Added to the scenario and to task 7.1, with the helper.
+- **Verification:** The scenario names `provide env with { … }` and `brand with { … }`, and task 7.1 names
+  both and `update_patches_record`.
+
+## New Findings Discovered During 2026-12-27 05:53 Verification
+
+### 🟡 Fixed - RF16 The fix commit emptied `proposal.md`
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** `proposal.md` is one byte, a line break, in the working tree and in `17421dc4`
+  ("Fix the spec review's findings RF1 to RF15"), which removed all 56 lines. `e55cd54d` has the full text
+  (3,377 bytes). The Fix notes of RF1, RF4, RF11 and RF13 name edits to the proposal, and none of them exists.
+  Nothing else in the change holds what the proposal held: why the change is made, the seven items, the list
+  of breaking changes that task 9.2 points to ("the four breaking changes"), the capability list, which now
+  also needs `source-tree`, and the impact. A change without a proposal should also fail `openspec validate`
+  (not run: the CLI is not installed here).
+- **Recommendation:** Restore the text of `e55cd54d` and apply the edits that the Fix notes describe: `==`
+  and `!=` in item 1 (RF1); four entries under BREAKING (RF4); the accepted runtime mismatch (RF11); the
+  corrected sentences of items 2, 4 and 6 (RF13), with "`crates/nx-syntax` (the error only)" changed, since
+  the grammar now changes too (RF2); and `source-tree` under Modified Capabilities (RF9).
+- **Fix:** Restored from `e55cd54d` with the edits listed here. The question about libraries is answered in design 7 and task 10.1.
 
 ## Questions
 - Consequences of "a visible value wins" that the design doesn't spell out, for the owner to know (not a
@@ -262,6 +326,10 @@ removed sentences are the ones the change means to remove.
   the intent, or should the component be able to say that it fixes the prop?
 - `let a = { end }` and an untyped function result stay "undefined". A suffix in the same place asks for
   a type annotation. Should the name's message do the same when a union with that case is visible?
+- From the verification (not tried on the CLI): does a directory that a file imports by path, `import "./ui"`,
+  count as "a library that the program imports" for `run FILE` and `codegen FILE`? If it does, its warnings
+  are never printed, and task 10.1's "compiles without warnings" only means something when PortableUI's NX
+  is compiled as the workspace.
 
 ## Summary
 - 15 findings: 1 High, 7 Medium, 7 Low. None asks to reverse a settled decision.
@@ -270,3 +338,10 @@ removed sentences are the ones the change means to remove.
   alias form of a bundle field is refused, and a same-named update record is accepted.
 - Most important before implementation: RF1 (the rule and its scenario disagree), RF2 and RF3 (the tasks
   as written can't meet the scenarios), and RF4 to RF7 (rules an implementer would have to guess).
+
+## Verification 2026-12-27 05:53
+- Verified: 13 (RF1, RF2, RF3, RF5, RF6, RF7, RF8, RF9, RF10, RF11, RF12, RF14, RF15).
+- Reopened: 2 (RF4, RF13). Both wait only for the proposal's text.
+- New: 1 (RF16, High). The deltas, the design and the tasks agree with each other and with `openspec/specs`.
+  The one thing in the way of implementation is the empty proposal.
+- Not done: `openspec validate --strict` (the CLI is not installed here), builds and test suites.

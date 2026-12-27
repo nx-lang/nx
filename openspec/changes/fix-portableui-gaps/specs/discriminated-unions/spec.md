@@ -20,8 +20,9 @@ of a property, and otherwise the qualified form where the file can name the unio
 A name that is neither SHALL be reported once, as `undefined-identifier`, at the name. Where a union is
 expected, the message SHALL name the union and suggest a case with a similar name, and for a case with a
 payload it SHALL show the constructor. Where no union is expected, the name SHALL stay undefined: in a
-`let` without a type, as an operand of any other operator, as a condition or the subject of a match, or
-before a `.`. There a name that is only a type, a component or an action SHALL stay the error it is.
+`let` without a type, as an operand of any other operator, or as a condition or
+the subject of a match. There a name that is only a type, a component or an action SHALL stay the error
+it is. A name before a `.`, as in `Align.end`, SHALL keep its meaning.
 
 #### Scenario: A list
 - **WHEN** `columns` has type `Track+`, `Track` has the cases `auto` and `fr { value: float64 } units { fr }`, and a file writes `columns={auto 1fr}`

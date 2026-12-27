@@ -41,12 +41,12 @@
 ## 9. Documentation
 
 - [ ] 9.1 Website: bare cases in the types and expressions reference (a value wins; compare Kotlin), handlers and templates in the functions reference, dotted tags in the elements reference, `env` templates, and the style guide (bare cases where nothing hides them, and `align=end` rather than `align={end}`).
-- [ ] 9.2 `nx-grammar-spec.md` (names in braces, dotted tags), the runtimes' READMEs, `src/vscode/CHANGELOG.md` with the four breaking changes.
+- [ ] 9.2 `nx-grammar-spec.md` (names in braces, dotted tags), the runtimes' READMEs, `src/vscode/CHANGELOG.md` with the four breaking changes that the proposal lists.
 - [ ] 9.3 `specs/future.md`: remove "Bare names in lists".
 
 ## 10. Check against PortableUI
 
-- [ ] 10.1 Rewrite a copy of PortableUI's NX with bare cases, handlers without `else`, and templates read from `env` and its themes, without the `Draw…` helpers. It compiles without warnings, and the demo page starts.
+- [ ] 10.1 Rewrite a copy of PortableUI's NX with bare cases, handlers without `else`, and templates read from `env` and its themes, without the `Draw…` helpers. Compiled as a workspace, it has no warnings, and the demo page starts.
 
 ## 11. Review
 

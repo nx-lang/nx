@@ -123,9 +123,10 @@ anywhere, which is the mistake the warning is for.
 ### 7. The command line shows every diagnostic
 
 `run` and `codegen` print each diagnostic to stderr with its own severity, whether or not there are errors.
-Only an error changes the exit code. Warnings in imported libraries are left out, since the author can't fix
-them. `typegen` stays as it is: it generates types from sources that don't fully check, on purpose. A
-`--quiet` or "warnings as errors" flag can come when someone needs it.
+Only an error changes the exit code. Warnings in imported libraries are left out, as the author of the file
+often can't fix them. `codegen` on the library's own directory shows them. `typegen` stays as it is: it
+generates types from sources that don't fully check, on purpose. A `--quiet` or "warnings as errors" flag
+can come when someone needs it.
 
 ### 8. Bundles compare declarations
 
