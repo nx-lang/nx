@@ -94,6 +94,9 @@ pub fn validate(tree: &SyntaxTree, file_name: &str) -> Vec<Diagnostic> {
     // Report the removed `provide bundle` form and blocks that mix a bundle with `env.` overrides.
     validate_provide_forms(&root, file_name, &mut diagnostics);
 
+    // Report `else if`, which NX writes as a condition list.
+    validate_else_if(&root, None, file_name, &mut diagnostics);
+
     // Report a spread whose operand needs braces, or is missing.
     crate::spread::validate_spreads(tree, file_name, &prose_spans(&root), &mut diagnostics);
 
@@ -209,6 +212,84 @@ fn validate_provide_forms(node: &SyntaxNode, file_name: &str, diagnostics: &mut 
     for child in node.children() {
         validate_provide_forms(&child, file_name, diagnostics);
     }
+}
+
+/// Reports `else if`, once for a chain, with the form that says the same.
+///
+/// <para>The grammar reads the second `if` as if it were in braces, so the chain causes no other
+/// error. `chain` is where the `if` that continues the chain around `node` is.</para>
+fn validate_else_if(
+    node: &SyntaxNode,
+    chain: Option<TextRange>,
+    file_name: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let nested = else_if(node);
+    if let Some((start, nested)) = nested.filter(|_| chain != Some(node.span())) {
+        // A match can't be an arm of a condition list.
+        let (message, note) = match nested.child_by_field("scrutinee") {
+            Some(scrutinee) => {
+                let form = format!("else {{ if {} is {{ … }} }}", scrutinee.text().trim());
+                (
+                    format!("NX has no `else if`: put the `if` after `else` in braces, `{form}`"),
+                    format!("Write `{form}`."),
+                )
+            }
+            None => {
+                let form = "if { a => … b => … else => … }";
+                (
+                    format!("NX has no `else if`: write the conditions as a list, `{form}`"),
+                    format!("Write `{form}`; the first condition that holds is used."),
+                )
+            }
+        };
+        let end = nested.span().start() + TextSize::of("if");
+        diagnostics.push(
+            Diagnostic::error("syntax-error")
+                .with_message(message)
+                .with_label(
+                    Label::primary(file_name, TextRange::new(start, end))
+                        .with_message("a second `if` right after `else`"),
+                )
+                .with_note(note)
+                .build(),
+        );
+    }
+
+    let chain = nested.map(|(_, nested)| nested.span()).or(chain);
+    for child in node.children() {
+        validate_else_if(&child, chain, file_name, diagnostics);
+    }
+}
+
+/// The `if` that follows the `else` of the `if` that `node` is without braces, and where that
+/// `else` starts.
+fn else_if<'a>(node: &SyntaxNode<'a>) -> Option<(TextSize, SyntaxNode<'a>)> {
+    if !matches!(
+        node.kind(),
+        SyntaxKind::VALUE_IF_SIMPLE_EXPRESSION
+            | SyntaxKind::ELEMENTS_IF_SIMPLE_EXPRESSION
+            | SyntaxKind::PROPERTY_LIST_IF_SIMPLE_EXPRESSION
+    ) {
+        return None;
+    }
+    let mut after = node
+        .children_with_tokens()
+        .skip_while(|child| child.kind() != SyntaxKind::ELSE);
+    let start = after.next()?.span().start();
+    let mut nested = after.find(|child| !child.kind().is_trivia())?;
+    if nested.kind() == SyntaxKind::PROPERTY_LIST {
+        nested = nested.children().next()?;
+    }
+    matches!(
+        nested.kind(),
+        SyntaxKind::VALUE_IF_EXPRESSION
+            | SyntaxKind::ELEMENTS_IF_EXPRESSION
+            | SyntaxKind::PROPERTY_LIST_IF_EXPRESSION
+    )
+    .then(|| nested.children().next())
+    .flatten()
+    .map(|nested| (start, nested))
 }
 
 /// The single `env with` chain that applies a block's overrides in their written order.

@@ -809,6 +809,10 @@
           {
             "type": "elements_braced_expression",
             "named": true
+          },
+          {
+            "type": "elements_if_expression",
+            "named": true
           }
         ]
       },
@@ -3077,6 +3081,10 @@
         "multiple": false,
         "required": false,
         "types": [
+          {
+            "type": "value_if_expression",
+            "named": true
+          },
           {
             "type": "values_braced_expression",
             "named": true

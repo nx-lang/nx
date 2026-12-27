@@ -913,6 +913,8 @@ module.exports = grammar({
     bool_literal: $ => choice('true', 'false'),
 
     // ===== Value If Expressions =====
+    // NX has no `else if`. Each simple `if` reads one as if the second `if` were in braces, so that
+    // validation can report it, with the form to write, and the rest of the file is read as usual.
     value_if_expression: $ => choice(
       $.value_if_simple_expression,
       $.value_if_match_expression,
@@ -925,7 +927,7 @@ module.exports = grammar({
       field('then', $.values_braced_expression),
       optional(seq(
         'else',
-        field('else', $.values_braced_expression),
+        field('else', choice($.values_braced_expression, $.value_if_expression)),
       )),
     ),
 
@@ -1038,7 +1040,7 @@ module.exports = grammar({
       field('then', $.elements_braced_expression),
       optional(seq(
         'else',
-        field('else', $.elements_braced_expression),
+        field('else', choice($.elements_braced_expression, $.elements_if_expression)),
       )),
     ),
 
@@ -1227,11 +1229,14 @@ module.exports = grammar({
       '}',
       optional(seq(
         'else',
-        '{',
-        field('else', optional($.property_list)),
-        '}',
+        choice(
+          seq('{', field('else', optional($.property_list)), '}'),
+          field('else', alias($._property_list_else_if, $.property_list)),
+        ),
       )),
     ),
+
+    _property_list_else_if: $ => $.property_list_if_expression,
 
     property_list_if_match_expression: $ => seq(
       'if',
