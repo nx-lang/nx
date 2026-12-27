@@ -283,6 +283,12 @@ fn a_default_does_not_read_a_later_field_as_a_case() {
 }
 
 #[test]
+fn a_qualified_case_in_a_default_is_read_when_its_field_has_the_unions_name() {
+    accepted("external component <Card Align: Align = {Align.end} />");
+    accepted("type Card = { Align: Align = {Align.end} }");
+}
+
+#[test]
 fn an_undefined_name_is_reported_once_however_often_it_is_inferred() {
     undefined(
         "let a = { b }\nlet b = <Box align={nope} />\nlet c = { b }",

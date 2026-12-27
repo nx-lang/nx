@@ -233,6 +233,113 @@
       "step": 5
     }
   ],
+  "main.nx--Limited": [
+    {
+      "instances": [
+        [
+          "Limited#0",
+          [
+            "0"
+          ]
+        ],
+        [
+          "Limited#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 17), Node(0, 139), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 17)]) }, Component(0, 6)]": [],
+        "[Component(0, 17)]": [
+          "0"
+        ]
+      },
+      "step": null
+    },
+    {
+      "instances": [
+        [
+          "Limited#0",
+          [
+            "1"
+          ]
+        ],
+        [
+          "Limited#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 17), Node(0, 139), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 17)]) }, Component(0, 6)]": [],
+        "[Component(0, 17)]": [
+          "1"
+        ]
+      },
+      "step": 0
+    },
+    {
+      "instances": [
+        [
+          "Limited#0",
+          [
+            "3"
+          ]
+        ],
+        [
+          "Limited#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 17), Node(0, 139), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 17)]) }, Component(0, 6)]": [],
+        "[Component(0, 17)]": [
+          "3"
+        ]
+      },
+      "step": 4
+    },
+    {
+      "instances": [
+        [
+          "Limited#0",
+          [
+            "5"
+          ]
+        ],
+        [
+          "Limited#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 17), Node(0, 139), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 17)]) }, Component(0, 6)]": [],
+        "[Component(0, 17)]": [
+          "5"
+        ]
+      },
+      "step": 6
+    },
+    {
+      "instances": [
+        [
+          "Limited#0",
+          [
+            "10"
+          ]
+        ],
+        [
+          "Limited#0/Stack#0",
+          []
+        ]
+      ],
+      "states": {
+        "[Component(0, 17), Node(0, 139), Item { index: 0, data: None, ordinal: 0, creator: Some([Component(0, 17)]) }, Component(0, 6)]": [],
+        "[Component(0, 17)]": [
+          "10"
+        ]
+      },
+      "step": 8
+    }
+  ],
   "main.nx--Page": [
     {
       "instances": [

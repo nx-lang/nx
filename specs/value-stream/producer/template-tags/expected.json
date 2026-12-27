@@ -1,0 +1,222 @@
+{
+  "main.nx::later": {
+    "source": "template-tags/main.nx::later",
+    "values": [
+      {
+        "fields": {
+          "label": {
+            "string": "LOUD later"
+          }
+        },
+        "record": "Text"
+      }
+    ]
+  },
+  "main.nx::ofAbsent": {
+    "source": "template-tags/main.nx::ofAbsent",
+    "values": [
+      {
+        "fields": {
+          "label": {
+            "string": "a"
+          }
+        },
+        "record": "Custom"
+      }
+    ]
+  },
+  "main.nx::ofEach": {
+    "source": "template-tags/main.nx::ofEach",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "label": {
+                "string": "plain light"
+              }
+            },
+            "record": "Text"
+          },
+          {
+            "fields": {
+              "label": {
+                "string": "LOUD dark"
+              }
+            },
+            "record": "Text"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::ofEnvironment": {
+    "source": "template-tags/main.nx::ofEnvironment",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "Loud"
+                    }
+                  },
+                  "value": {
+                    "string": "main.nx::buttonTemplate"
+                  }
+                }
+              }
+            ]
+          },
+          "label": {
+            "string": "env"
+          }
+        },
+        "record": "Save"
+      }
+    ]
+  },
+  "main.nx::ofField": {
+    "source": "template-tags/main.nx::ofField",
+    "values": [
+      {
+        "fields": {
+          "label": {
+            "string": "LOUD field"
+          }
+        },
+        "record": "Text"
+      }
+    ]
+  },
+  "main.nx::ofFormula": {
+    "source": "template-tags/main.nx::ofFormula",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "fields": {
+                      "button": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "Loud"
+                        }
+                      },
+                      "frame": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "Framed"
+                        }
+                      },
+                      "icon": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "Plain"
+                        }
+                      },
+                      "name": {
+                        "string": "dark"
+                      }
+                    },
+                    "record": "Theme"
+                  },
+                  "value": {
+                    "string": "main.nx::theme"
+                  }
+                }
+              },
+              {
+                "open": {
+                  "formula": {
+                    "open": {
+                      "declaration": {
+                        "string": "ofFormula"
+                      },
+                      "fingerprint": {
+                        "string": "15763284480243840408"
+                      },
+                      "locals": {
+                        "open": {}
+                      },
+                      "module": {
+                        "string": "main.nx"
+                      },
+                      "node": {
+                        "int": "139"
+                      }
+                    }
+                  },
+                  "path": {
+                    "empty": true
+                  },
+                  "value": {
+                    "string": "main.nx::buttonTemplate"
+                  }
+                }
+              }
+            ]
+          },
+          "label": {
+            "string": "formula"
+          }
+        },
+        "record": "Themed"
+      }
+    ]
+  },
+  "main.nx::ofNested": {
+    "source": "template-tags/main.nx::ofNested",
+    "values": [
+      {
+        "fields": {
+          "label": {
+            "string": "LOUD nested"
+          }
+        },
+        "record": "Text"
+      }
+    ]
+  },
+  "main.nx::ofPresent": {
+    "source": "template-tags/main.nx::ofPresent",
+    "values": [
+      {
+        "fields": {
+          "label": {
+            "string": "a"
+          },
+          "template": {
+            "function": {
+              "module": "main.nx",
+              "name": "Loud"
+            }
+          }
+        },
+        "record": "Custom"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "template-tags/main.nx::root",
+    "values": [
+      {
+        "fields": {},
+        "record": "Page"
+      }
+    ]
+  }
+}

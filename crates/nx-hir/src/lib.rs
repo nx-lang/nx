@@ -79,8 +79,8 @@ pub use records::{
     RecordAncestor, RecordResolutionError,
 };
 pub use scope::{
-    build_scopes, check_names, local_references, NameCheck, Scope, ScopeId, ScopeManager, Symbol,
-    SymbolKind, TopLevelUse, ValuelessName, ValuelessNameKind,
+    build_scopes, check_names, local_references, make_value_tags, NameCheck, Scope, ScopeId,
+    ScopeManager, Symbol, SymbolKind, TopLevelUse, ValuelessName, ValuelessNameKind,
 };
 pub use unions::{
     complete_property_unions, resolve_union_definition, validate_union_definitions,
@@ -1232,6 +1232,15 @@ pub struct WhitespaceRun {
 pub struct Element {
     /// Element tag name
     pub tag: Name,
+    /// Where the tag is written, after the `<`.
+    pub tag_span: TextSpan,
+    /// The tag as an expression, when it is dotted and starts with a value: `theme.button`,
+    /// `env.template`.
+    ///
+    /// <para>Which names are values is known once the module's names are, so
+    /// [`make_value_tags`] sets it before types are checked. Those decide whether the tag calls
+    /// the value.</para>
+    pub tag_value: Option<ExprId>,
     /// Direct top-level element properties.
     ///
     /// This preserves the historical flat property API for direct-property consumers. Use

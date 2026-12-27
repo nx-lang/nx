@@ -4,11 +4,11 @@
 //! definitions, tracking scopes, and detecting undefined references.
 
 use crate::{
-    ast, ExprId, Item, LocalDefinitionId, Name, PreparedItemKind, PreparedModule,
+    ast, ElementId, ExprId, Item, LocalDefinitionId, Name, PreparedItemKind, PreparedModule,
     PreparedNamespace, PropertyEntry, PROPS_VALUE_NAME,
 };
 use la_arena::{Arena, Idx};
-use nx_diagnostics::{Diagnostic, Label, TextSpan};
+use nx_diagnostics::{Diagnostic, Label, TextSize, TextSpan};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Index into the scope arena.
@@ -315,6 +315,8 @@ pub struct NameCheck {
     pub valueless: FxHashMap<ExprId, ValuelessName>,
     /// The top-level names that each function and value uses, once each, in source order.
     pub uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
+    /// The elements whose dotted tag starts with a value, for [`make_value_tags`].
+    pub value_tags: Vec<ElementId>,
 }
 
 /// Checks the names in a prepared module, and lists the top-level names each function and value
@@ -326,6 +328,43 @@ pub fn check_names(module: &PreparedModule, scope_manager: &ScopeManager) -> Nam
         diagnostics: checker.diagnostics,
         valueless: checker.valueless,
         uses: checker.uses,
+        value_tags: checker.value_tags,
+    }
+}
+
+/// Gives each of `elements` its tag as an expression, spelled as the tag is.
+pub fn make_value_tags(module: &mut PreparedModule, elements: &[ElementId]) {
+    let raw_module = module.raw_module_mut();
+    for id in elements {
+        let element = raw_module.element(*id);
+        let (tag, start) = (element.tag.clone(), element.tag_span.start());
+        let mut value: Option<ExprId> = None;
+        let mut end = start;
+        for (index, part) in tag.as_str().split('.').enumerate() {
+            let dot = if index == 0 { "" } else { "." };
+            end += TextSize::of(dot) + TextSize::of(part);
+            let span = TextSpan::new(start, end);
+            let name = Name::new(part);
+            let expr = match value {
+                None => ast::Expr::Ident(name),
+                Some(base) => match raw_module.expr(base) {
+                    ast::Expr::Ident(root) if root.as_str() == "env" => ast::Expr::EnvRead {
+                        name,
+                        binding: None,
+                        span,
+                    },
+                    _ => ast::Expr::Member {
+                        base,
+                        member: name,
+                        span,
+                    },
+                },
+            };
+            let expr = raw_module.alloc_expr(expr);
+            raw_module.set_expr_span(expr, span);
+            value = Some(expr);
+        }
+        raw_module.element_mut(*id).tag_value = value;
     }
 }
 
@@ -389,6 +428,7 @@ struct NameChecker<'a> {
     user: Option<LocalDefinitionId>,
     uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
     seen_uses: FxHashSet<TopLevelUse>,
+    value_tags: Vec<ElementId>,
     /// Whether the declaration being checked has `props`, the value of its props, so that nothing
     /// in it can take the name.
     has_props: bool,
@@ -408,6 +448,7 @@ impl<'a> NameChecker<'a> {
             user: None,
             uses: FxHashMap::default(),
             seen_uses: FxHashSet::default(),
+            value_tags: Vec::new(),
             has_props: false,
             in_prop_default: false,
         }
@@ -943,12 +984,14 @@ impl<'a> NameChecker<'a> {
                 } else if !is_bare_property {
                     self.check_expr(*base, scope);
                     // The name before a `.` keeps its meaning: `Align.end` is not a case `Align`.
-                    match self.valueless.get_mut(base) {
-                        Some(name) if name.kind == ValuelessNameKind::NotAValue => {
+                    if let Some(name) = self.valueless.get_mut(base) {
+                        name.kind = ValuelessNameKind::NeverACase;
+                        // One that is a type is the checker's to read, also where a field that a
+                        // default can't read has the name: `Theme:Theme = {Theme.light}`.
+                        let symbol = self.scope_manager.resolve(&name.name, scope);
+                        if symbol.is_some() {
                             self.valueless.remove(base);
                         }
-                        Some(name) => name.kind = ValuelessNameKind::NeverACase,
-                        None => {}
                     }
                 }
             }
@@ -957,10 +1000,15 @@ impl<'a> NameChecker<'a> {
                     self.check_expr(property.value, scope);
                 }
             }
-            ast::Expr::Element { element, .. } => {
-                let element = self.module.raw_module().element(*element);
+            ast::Expr::Element { element: id, .. } => {
+                let element = self.module.raw_module().element(*id);
                 if !self.scope_manager.resolves_below_root(&element.tag, scope) {
                     self.record_use(&element.tag, true);
+                }
+                if let Some(value) = element.tag_value {
+                    self.check_expr(value, scope);
+                } else if self.tag_starts_with_value(&element.tag, scope) {
+                    self.value_tags.push(*id);
                 }
                 self.check_property_entries(element.property_entries(), scope);
                 for content in &element.content {
@@ -1045,6 +1093,37 @@ impl<'a> NameChecker<'a> {
                 self.check_expr(*body, let_scope);
             }
         }
+    }
+
+    /// Whether a dotted tag starts with a value: `theme` in `theme.button`, `ui.theme` in
+    /// `ui.theme.button`, `env`. The value is recorded as a use, since the tag reads it.
+    ///
+    /// <para>A tag that is a declared function's own name, `ui.row`, is a call of the
+    /// declaration.</para>
+    fn tag_starts_with_value(&mut self, tag: &Name, scope: ScopeId) -> bool {
+        let Some((root, _)) = tag.as_str().split_once('.') else {
+            return false;
+        };
+        if root == "env"
+            || self
+                .scope_manager
+                .resolves_below_root(&Name::new(root), scope)
+        {
+            return true;
+        }
+        let ends = tag.as_str().match_indices('.').map(|(end, _)| end);
+        for end in ends {
+            let start = Name::new(&tag.as_str()[..end]);
+            let symbol = self.scope_manager.resolve(&start, scope);
+            if symbol.is_some_and(|symbol| {
+                matches!(symbol.kind, SymbolKind::Function | SymbolKind::Variable)
+            }) {
+                self.record_use(&start, false);
+                return true;
+            }
+        }
+        let whole = self.scope_manager.resolve(tag, scope);
+        whole.is_some_and(|symbol| symbol.kind == SymbolKind::Variable)
     }
 
     fn check_property_entries(&mut self, entries: &[PropertyEntry], scope: ScopeId) {

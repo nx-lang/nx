@@ -63,6 +63,19 @@ component <Diffed extends Node /> = {
   </Stack>
 }
 
+// Handlers that may do nothing: an `if` without `else` alone, beside another action, and in
+// a loop.
+let limits = { 5 10 }
+component <Limited extends Node emits { Reset } /> = {
+  state { count:int = 0 }
+  <Stack>
+    <Label text={count} />
+    <Button label="To one" onTapped={if count < 1 { <State.Update count={count + 1} /> }} />
+    <Button label="Twice" onTapped={<State.Update count={count + 2} /> if count > 1 { <Reset /> }} />
+    <Button label="Each" onTapped={for limit in limits { if limit > count { <State.Update count={limit} /> } }} />
+  </Stack>
+}
+
 // A state patch is encoded under the state record's name.
 let clearNote() = { <Diffed.State.Update note={} /> }
 

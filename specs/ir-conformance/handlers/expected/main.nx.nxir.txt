@@ -1,6 +1,6 @@
-module main.nx fingerprint 10047806012371405586
+module main.nx fingerprint 16822225760776190550
 requires update-records-v1 property-unions-v1 update-intrinsics-v1 action-handlers-v1 occurrence-v1
-entrypoints functions [clearNote root] components [Node Label Button TextInput Card Stack Counter Tens SearchBox Page Diffed]
+entrypoints functions [clearNote root] components [Node Label Button TextInput Card Stack Counter Tens SearchBox Page Diffed Limited]
 
 component Node abstract external @3:1-3:37
 
@@ -144,10 +144,45 @@ component Diffed state Diffed.State @56:1-64:2
       </Button>
     </Stack>
 
-function clearNote() @67:1-67:54 =
+value limits @68:1-68:22 =
+  [5, 10]
+
+component Limited state Limited.State @69:1-77:2
+  state
+    count: int = 0
+  emits
+    Reset = Reset
+  body =
+    <Stack>
+      <Label text=count />
+      <Button label="To one"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Limited =>
+          if (count lt 1) then
+            <Limited.State.Update count=(count add 1) />
+      >
+      </Button>
+      <Button label="Twice"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Limited =>
+          [
+            <Limited.State.Update count=(count add 2) />
+            if (count gt 1) then
+              <Reset />
+          ]
+      >
+      </Button>
+      <Button label="Each"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Limited =>
+          for limit in limits yield
+            if (limit gt count) then
+              <Limited.State.Update count=limit />
+      >
+      </Button>
+    </Stack>
+
+function clearNote() @80:1-80:54 =
   <Diffed.State.Update note={} />
 
-function root() @69:1-69:91 =
+function root() @82:1-82:91 =
   <SearchBox
     onSearchSubmitted=handler SearchBox.SearchSubmitted action@0:SearchSubmitted =>
       <DoSearch search=action.searchString />
@@ -183,6 +218,12 @@ record Diffed.State @56:1-64:2
 record Diffed.State.Update update of Diffed.State @56:1-64:2
   count: int
   note: string?
+
+record Limited.State @69:1-77:2
+  count: int required
+
+record Limited.State.Update update of Limited.State @69:1-77:2
+  count: int
 
 union Counter.State.Property property of Counter.State @15:1-22:2
   case count constant
@@ -277,13 +318,37 @@ templates
       children[3]=<Button> @96
         label="Clear"
         onTapped={hole 3: value @95}
-  template @99 in clearNote
-    <Diffed.State.Update> @99
-      note={hole 0: value @98}
-  template @102 in root handler @103
-    <DoSearch> @102
-      search={hole 0: value @101}
-  template @104 in root
-    <SearchBox> @104
-      onSearchSubmitted={hole 0: value @103}
+  template @111 in Limited handler @113
+    <Limited.State.Update> @111
+      count={hole 0: value @110}
+  template @119 in Limited handler @126
+    <Limited.State.Update> @119
+      count={hole 0: value @118}
+  template @123 in Limited handler @126
+    <Reset> @123
+  template @134 in Limited handler @137
+    <Limited.State.Update> @134
+      count={hole 0: value @133}
+  template @139 in Limited
+    <Stack> @139
+      children[0]=<Label> @103
+        text={hole 0: value @102}
+      children[1]=<Button> @114
+        label="To one"
+        onTapped={hole 1: value @113}
+      children[2]=<Button> @127
+        label="Twice"
+        onTapped={hole 2: value @126}
+      children[3]=<Button> @138
+        label="Each"
+        onTapped={hole 3: value @137}
+  template @141 in clearNote
+    <Diffed.State.Update> @141
+      note={hole 0: value @140}
+  template @144 in root handler @145
+    <DoSearch> @144
+      search={hole 0: value @143}
+  template @146 in root
+    <SearchBox> @146
+      onSearchSubmitted={hole 0: value @145}
       placeholder="Find"

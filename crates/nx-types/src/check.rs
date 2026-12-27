@@ -317,6 +317,7 @@ fn start_module(input: ModuleInput) -> StartedModule {
         file_name,
     ));
     let names = nx_hir::check_names(&prepared_module, &scope_manager);
+    nx_hir::make_value_tags(&mut prepared_module, &names.value_tags);
     diagnostics.extend(normalize_diagnostics_file_name(
         names.diagnostics,
         file_name,

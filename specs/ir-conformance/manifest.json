@@ -39,6 +39,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "two-module",
         "unit-literals"
       ],
@@ -76,7 +77,8 @@
         "rows",
         "session-audit",
         "session-updates",
-        "spread-sessions"
+        "spread-sessions",
+        "template-tags"
       ],
       "div": [
         "conversions",
@@ -116,7 +118,8 @@
         "rows-function",
         "session-audit",
         "session-updates",
-        "spread-sessions"
+        "spread-sessions",
+        "template-tags"
       ],
       "fadd32": [
         "conversions"
@@ -140,6 +143,7 @@
       "gt": [
         "conditional-properties",
         "expressions",
+        "handlers",
         "hot-reload",
         "hot-reload.v2",
         "implicit-cases",
@@ -190,7 +194,8 @@
       ],
       "lt": [
         "conversions",
-        "expressions"
+        "expressions",
+        "handlers"
       ],
       "mod": [
         "expressions"
@@ -330,6 +335,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "two-module",
@@ -376,6 +382,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "trailing-element",
         "two-module"
       ],
@@ -400,7 +407,8 @@
         "property-spreads",
         "realized-items",
         "session-audit",
-        "session-updates"
+        "session-updates",
+        "template-tags"
       ],
       "function": [
         "agent-library",
@@ -460,6 +468,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "two-module",
@@ -521,6 +530,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "templates",
         "two-module",
         "unit-literals",
@@ -540,6 +550,7 @@
         "occurrence-lifting",
         "realized-items",
         "records",
+        "template-tags",
         "unit-literals"
       ],
       "union": [
@@ -607,6 +618,7 @@
         "question-flow",
         "session-audit",
         "snippet",
+        "template-tags",
         "unit-literals"
       ]
     },
@@ -752,6 +764,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "two-module"
       ],
       "array": [
@@ -796,6 +809,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "templates",
         "unit-literals",
         "with-expressions"
@@ -850,6 +864,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "two-module",
         "unit-literals"
       ],
@@ -882,6 +897,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "unit-literals",
@@ -935,6 +951,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "templates",
         "two-module",
         "with-expressions"
@@ -995,6 +1012,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "trailing-element",
         "two-module"
       ],
@@ -1063,7 +1081,8 @@
         "property-spreads",
         "realized-items",
         "session-audit",
-        "session-updates"
+        "session-updates",
+        "template-tags"
       ],
       "envRead": [
         "design-tokens",
@@ -1086,7 +1105,8 @@
         "property-spreads",
         "realized-items",
         "session-audit",
-        "session-updates"
+        "session-updates",
+        "template-tags"
       ],
       "envUpdate": [
         "design-tokens-theme",
@@ -1102,7 +1122,8 @@
         "occurrences",
         "property-spreads",
         "question-flow",
-        "spread-sessions"
+        "spread-sessions",
+        "template-tags"
       ],
       "for": [
         "components",
@@ -1132,6 +1153,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "unit-literals",
         "with-expressions"
       ],
@@ -1160,6 +1182,7 @@
         "environment-placed-content",
         "environment-reuse",
         "expressions",
+        "handlers",
         "hot-reload",
         "hot-reload.v2",
         "implicit-cases",
@@ -1180,6 +1203,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "unit-literals",
         "with-expressions"
       ],
@@ -1256,6 +1280,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "two-module",
         "with-expressions"
       ],
@@ -1267,7 +1292,8 @@
         "evaluation-cost",
         "function-values",
         "held-records",
-        "inferred-types"
+        "inferred-types",
+        "template-tags"
       ],
       "number": [
         "agent-library",
@@ -1323,6 +1349,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "two-module",
@@ -1379,6 +1406,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "templates",
         "two-module",
         "unit-literals",
@@ -1440,6 +1468,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "two-module",
         "unit-literals",
@@ -1501,6 +1530,7 @@
         "session-audit",
         "session-updates",
         "spread-sessions",
+        "template-tags",
         "templates",
         "two-module",
         "unit-literals",
@@ -1568,6 +1598,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "two-module",
@@ -1592,7 +1623,8 @@
         "realized-items",
         "session-audit",
         "session-updates",
-        "spread-sessions"
+        "spread-sessions",
+        "template-tags"
       ],
       "unary": [
         "expressions",
@@ -1666,7 +1698,8 @@
         "lean-live-tree-cases",
         "lean-live-tree-cases.v2",
         "lean-live-tree.v2",
-        "realized-items"
+        "realized-items",
+        "template-tags"
       ],
       "nominal": [
         "agent-library",
@@ -1719,6 +1752,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "trailing-element",
         "two-module",
         "unit-literals",
@@ -1782,6 +1816,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "two-module",
@@ -1837,6 +1872,7 @@
         "session-updates",
         "snippet",
         "spread-sessions",
+        "template-tags",
         "templates",
         "trailing-element",
         "unit-literals",
@@ -1916,6 +1952,7 @@
     "session-updates",
     "snippet",
     "spread-sessions",
+    "template-tags",
     "templates",
     "trailing-element",
     "two-module",

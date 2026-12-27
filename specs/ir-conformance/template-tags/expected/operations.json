@@ -1,0 +1,22 @@
+{
+  "counts": {
+    "main.nx::Page": {
+      "batches": [
+        110,
+        154,
+        128,
+        127
+      ],
+      "initial": 114
+    },
+    "main.nx::later": 23,
+    "main.nx::ofAbsent": 5,
+    "main.nx::ofEach": 65,
+    "main.nx::ofEnvironment": 13,
+    "main.nx::ofField": 31,
+    "main.nx::ofFormula": 36,
+    "main.nx::ofNested": 38,
+    "main.nx::ofPresent": 8,
+    "main.nx::root": 2
+  }
+}

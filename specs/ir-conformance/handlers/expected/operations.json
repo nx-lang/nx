@@ -17,6 +17,16 @@
       ],
       "initial": 40
     },
+    "main.nx::Limited": {
+      "batches": [
+        52,
+        50,
+        53,
+        58,
+        53
+      ],
+      "initial": 40
+    },
     "main.nx::Page": {
       "batches": [
         53,
