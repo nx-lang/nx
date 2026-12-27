@@ -40,9 +40,9 @@
 
 ## 9. Documentation
 
-- [ ] 9.1 Website: bare cases in the types and expressions reference (a value wins; compare Kotlin), handlers and templates in the functions reference, dotted tags in the elements reference, `env` templates, and the style guide (bare cases where nothing hides them, and `align=end` rather than `align={end}`).
-- [ ] 9.2 `nx-grammar-spec.md` (names in braces, dotted tags), the runtimes' READMEs, `src/vscode/CHANGELOG.md` with the four breaking changes that the proposal lists.
-- [ ] 9.3 `specs/future.md`: remove "Bare names in lists".
+- [x] 9.1 Website: bare cases in the types and expressions reference (a value wins; compare Kotlin), handlers and templates in the functions reference, dotted tags in the elements reference, `env` templates, and the style guide (bare cases where nothing hides them, and `align=end` rather than `align={end}`).
+- [x] 9.2 `nx-grammar-spec.md` (names in braces, dotted tags), the runtimes' READMEs, `src/vscode/CHANGELOG.md` with the four breaking changes that the proposal lists.
+- [x] 9.3 `specs/future.md`: remove "Bare names in lists".
 
 ## 10. Check against PortableUI
 

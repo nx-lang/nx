@@ -99,8 +99,8 @@ works. Without the check it is an error: the template can be empty. The same hol
 an optional template silently becomes an element today, even inside `if template? { … }`.
 
 Alternative: a separate form for calling a value, `<{theme.button} … />`. It would allow any expression, but it
-is a second way to do what `<template … />` does, and `let` covers the rest:
-`let button = theme.button ?? defaultButton`.
+is a second way to do what `<template … />` does, and a prop with a default covers the rest:
+`template: ButtonTemplate = {theme.button ?? defaultButton}`.
 
 The IR's call by name takes any expression as its function, so neither its format nor the runtimes change.
 Generated TypeScript and JavaScript don't support calls of function values yet, and keep saying so.

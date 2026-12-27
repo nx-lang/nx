@@ -158,6 +158,7 @@ let banner(hasErrors:boolean, isLoading:boolean) = {
 ```
 
 - Arms are evaluated in order; the first true condition wins.
+- This is NX's form for several conditions. There is no `else if`.
 - `else` is optional. Writing `else => {}` and leaving it out mean the same thing: the empty value
   when no condition holds.
 

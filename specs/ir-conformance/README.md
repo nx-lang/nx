@@ -62,6 +62,8 @@ of another, and `props` under a state field and a loop variable that have a prop
 `spread-sessions` changes the records that its elements spread, so that a session's scripts pin that a
 spread gives back what it no longer sets, an element among them, and that the counters beside it keep
 their state. It is a program of its own because generated code has no handlers.
+`template-tags` calls functions held in fields, in the environment and in optional props by tags such as
+`<theme.button />`, with an override in a scene, `...props` and body content.
 `rows` and `rows-function` are the rows page a session is driven over: a table of rows that a
 host creates, appends to and clears, with a selection. In `rows` each row is an authored component,
 `RowView`, which takes the selection as a prop and emits a pick, and the page also updates every

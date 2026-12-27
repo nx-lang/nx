@@ -722,7 +722,8 @@ type LoadState =
   | loaded { items:string+ }
 ```
 
-- Every case is referenced through the owning union name, such as `LoadState.idle`.
+- A case belongs to its union: its full name is `LoadState.idle`, and `idle` is enough
+  [where a `LoadState` is expected](#short-case-names).
 - Fieldless cases can be used directly with member syntax.
 - Payload cases are constructed with element-style syntax:
   `<LoadState.failed message={"Network unavailable"} />`.
@@ -744,6 +745,30 @@ Unions are closed: cases can only be declared in the union's own case list, and 
 cannot extend a union to add cases. The names in a case list are always new cases, never existing
 types: `type Result = Success | Failure` declares a union with the cases `Result.Success` and
 `Result.Failure`, even where records named `Success` and `Failure` are in scope.
+
+### Short case names
+Where the expected type is a union, a case without a payload needs only its own name:
+
+```nx
+type Align = start | center | end
+type Track =
+  | auto
+  | min
+  | fr { value: float64 } units { fr }
+
+external component <Grid columns: Track+ align: Align = center />
+
+let root(narrow: boolean) =
+  <Grid columns={auto 1fr} align={if narrow { start } else { end }} />
+
+let isLast(align: Align) = { align == end }
+```
+
+- Without braces, `align=end` is always the case.
+- Inside braces, a visible value named `end` wins, such as a prop, a parameter or an import. Kotlin has the
+  same rule for enum entries. Write `align=end` or `{Align.end}` there to get the case.
+- It works in list items, branches, loops, `??`, function arguments and results, and on either side of `==`
+  and `!=`. Where no type is expected, as in `let last = { end }`, use the full name.
 
 ### Implicit cases
 Mark one case `implicit`, and a plain value written where the union is expected becomes that case:

@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Language
+- A union case needs only its short name inside braces too, where its type is expected:
+  `columns={auto 1fr}`, `align={if checked { end } else { start }}`, `size == small`. A visible value of the
+  same name wins.
+- A handler may do nothing: `if` without `else` is allowed there. `onTapped={}` stays an error.
+- A tag can be the path to a function: `<theme.button label="Save" />`, `<env.buttonTemplate label="Save" />`.
+- **Breaking.** Calling a function read from a field or from `env` by position, `theme.button("Save")`, is an
+  error. Write it as a tag, with the arguments by name.
+- **Breaking.** A dotted tag that starts with a value, `<theme.name />`, is an error when that isn't a function.
+- **Breaking.** `<template … />` is an error when `template` is a function that can be empty, without a check
+  such as `if template? { … }` around it.
+- **Breaking.** In an `env.Update`, a field takes the update record of its own type, not of another type with
+  the same name.
+- `else if` gets an error that shows the condition list to write instead.
+- No `unused-inherited-prop` warning for a prop that the body sets after `...props`.
+- Overriding part of a token group works with an import alias,
+  `<env.Update radius=<design.RadiusScale.Update md=8 /> />`.
+
+### Editor and command line
+- Completion and hover for short case names in braces and for tags that call a function, and Visual can pick
+  such a case.
+- `nxlang run` and `nxlang codegen` always show warnings, labeled as warnings.
+
 ## 0.14.0
 
 ### TypeScript session
