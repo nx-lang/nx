@@ -5,9 +5,7 @@
 Define a function name as a value: its type, where it may be bound, how a function-typed value is
 invoked, and the canonical record a runtime renders for one, so that a template can be passed to a
 host or an authored component and called there.
-
 ## Requirements
-
 ### Requirement: A visible function name is a value of its function type
 In expression position, an identifier that names a visible function — an element function or a
 paren function, declared in the same file, a same-library peer, or an imported library — SHALL
@@ -50,16 +48,32 @@ shares — `==`, match patterns and `diff`.
 - **THEN** analysis SHALL resolve `Row` in the body of `pick` to the parameter
 
 ### Requirement: A function-typed value is invocable as an element
-A binding whose type is a function type — a parameter, a component prop, or a `let`, local or
-top-level — SHALL be invocable as an element, `<Name Prop={v} ... />`: arguments SHALL bind to the
-type's parameters by name and body content to its content parameter, and a tag whose name is such
-a binding SHALL be that call rather than a lookup of a declared element. The checker SHALL require
-every parameter of the type, SHALL reject an argument the type does not declare, and SHALL give
-the call the type's result type. At run time the arguments SHALL reach the function by name: a
-parameter the function does not declare SHALL be dropped, and a parameter it declares SHALL always
-be present, because the type supplied it. A paren-style call on a function-typed binding,
-`Name(a, b)`, SHALL be rejected with a diagnostic that shows the element form, because arguments
-by position would depend on the order of parameters the value's own declaration does not share.
+A value of a function type SHALL be invocable as an element when it is a binding — a parameter, a
+component prop, or a `let`, local or top-level — `<Name Prop={v} ... />`, or a dotted path: a field,
+`<theme.button … />`, or an environment value, `<env.buttonTemplate … />`. Arguments SHALL bind to the
+type's parameters by name and body content to its content parameter, and a tag that is such a binding or
+path SHALL be that call rather than a lookup of a declared element. The checker SHALL require every
+parameter of the type, SHALL reject an argument the type does not declare, and SHALL give the call the
+type's result type. At run time the arguments SHALL reach the function by name: a parameter the function
+does not declare SHALL be dropped, and a parameter it declares SHALL always be present, because the type
+supplied it. A paren-style call on such a binding or path, or on any other function-typed value,
+`Name(a, b)` or `theme.button(a, b)`, SHALL be rejected with a diagnostic that shows the element form,
+because arguments by position would depend on the order of parameters the value's own declaration does not
+share. Where the callee is neither a name nor a dotted path, `(a ?? b)(3)`, the diagnostic SHALL suggest
+passing it to a function that has a parameter of its type. A declared function called by its name, with or without an import alias, `double(4)` or
+`ui.sub(5, 2)`, SHALL stay a call by position.
+
+Where a tag is a value, it SHALL have the type that the same words have as an expression, narrowing
+included. A tag whose value is a function type that can be empty SHALL be rejected, with a message that
+suggests a presence test. This SHALL hold where a declaration has the same name too, as
+the call of a function that can't be empty does. A dotted tag that is not a function-typed value SHALL be
+the declaration that it names, if there is one: through an import alias, a union case, or an update, state
+or props record, `env.Update` included. That SHALL hold even where a value has the alias's name. Any other
+dotted tag SHALL be rejected where a leading part of it names a value, `theme`, `ui.theme` or `env`: with
+the type of the value where the whole path has one, and otherwise with the error that the path gives as an
+expression. It SHALL NOT become an element with that name. A tag that reads a value SHALL count as a read
+of it wherever reads matter: the order in which types are inferred, captured variables, environment reads
+and the warning for unused props.
 
 #### Scenario: A function-typed prop is invoked as an element
 - **WHEN** a file contains `abstract external component <DrawnNode /> type Contact = { name:string } component <Section extends DrawnNode Item:Contact Row:<function Item:Contact Index:int />: DrawnNode /> = { <Row Item={Item} Index=0 /> } let <ContactRow Item:Contact Index:int />: DrawnNode = <DrawnNode /> let s = <Section Item=<Contact name="a" /> Row={ContactRow} />`
@@ -98,6 +112,45 @@ by position would depend on the order of parameters the value's own declaration 
 - **WHEN** a file contains `external component <Label /> component <Section Label:string /> = { <Label /> }`
 - **THEN** analysis SHALL resolve the tag `Label` to the declared component, not to the `string` prop
 
+#### Scenario: A function in a field is invoked as an element
+- **WHEN** a file contains `type Theme = { button: <function label: string />: Element }`, `let <Plain label: string />: Element = <b>{label}</b>` and `let draw(theme: Theme): Element = <theme.button label="Save" />`
+- **THEN** `draw(<Theme button={Plain} />)` SHALL be `<b>Save</b>` in both runtimes, in a session as well
+- **AND** `<theme.button />` SHALL be reported because `label` is missing
+
+#### Scenario: A template from the environment
+- **WHEN** a file declares `environment buttonTemplate: ButtonTemplate = {Plain}`, a component draws `<env.buttonTemplate ...props />`, and a caller overrides `env.buttonTemplate` around it
+- **THEN** the component SHALL draw with the override
+
+#### Scenario: A template that is untyped and declared later
+- **WHEN** a function's body holds `<look.button label="Save" />`, and `let look = <Theme button={Plain} />` is declared below it
+- **THEN** the tag SHALL be the call
+
+#### Scenario: A template that can be empty
+- **WHEN** a component declares `template?: ButtonTemplate` and draws `<template label="Save" />`
+- **THEN** analysis SHALL reject the tag, and SHALL accept `if template? { <template label="Save" /> }`
+- **AND** the same SHALL hold for a field, `<theme.button label="Save" />` and `if theme.button? { … }`
+
+#### Scenario: A field that is not a function
+- **WHEN** a tag is written `<theme.name />` and `name` is a `string`
+- **THEN** analysis SHALL reject it, saying that `theme.name` is a `string` and can't be used as a tag
+
+#### Scenario: A value behind an import alias
+- **WHEN** a file imports a module `as ui` that exports the value `theme`, and writes `<ui.theme.name />` and `<ui.theme.nope />`
+- **THEN** the first SHALL be rejected as `<theme.name />` is, and the second because `ui.theme` has no `nope`
+
+#### Scenario: A value with the name of an alias
+- **WHEN** a component has a prop `ui: Theme` with no `Button`, and the file imports a module that exports a component `Button` with `as ui`
+- **THEN** `<ui.Button />` in its body SHALL be the imported component
+
+#### Scenario: An import alias
+- **WHEN** a file contains `import "./ui.nx" as ui` and `<ui.Button />`, where `ui.nx` exports a component `Button`
+- **THEN** the tag SHALL be that component
+
+#### Scenario: A field called by position
+- **WHEN** a file writes `theme.button("Save")` and `theme.make()`
+- **THEN** analysis SHALL reject both calls and show `<theme.button label=... />` and `<theme.make />`
+- **AND** `ui.sub(5, 2)`, where `ui` is an import alias and `sub` a declared function, SHALL be accepted
+
 ### Requirement: A function value renders as a Function record
 Where a runtime renders a function value into canonical output — a rendered element or component
 record, a function result, a serialized value — it SHALL render a record with `$type`
@@ -116,3 +169,4 @@ function declaration in the linked program SHALL be refused with a diagnostic.
 - **WHEN** a host supplies `{ "$type": "Function", "module": "app/main.nx", "name": "Missing" }`
   where a function-typed value is expected
 - **THEN** the runtime SHALL refuse it with a diagnostic naming `Missing`
+

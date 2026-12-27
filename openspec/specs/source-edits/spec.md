@@ -51,10 +51,13 @@ requirement says below, and SHALL spell the value by its kind:
   and `let accent: Color = {blue}`, since a bare name there reads as a case, and bare inside braces
   or as a sequence item.
 
-A signed number SHALL be written only where the grammar takes one, an unbraced attribute value or
-`let` value, and a case only at an unbraced place or as a qualified case; elsewhere, in a sequence
-item or inside braces, where `-` reads as an operator and a bare name as a reference, the service
-SHALL refuse the value as `invalidValue`.
+A signed number SHALL be written only where the grammar takes one, an unbraced attribute value or `let`
+value, and a case only at an unbraced place, as a qualified case, or in place of a bare case. Whether a
+name is a case or a reference SHALL be what the source tree says. In place of a bare case in a sequence
+item or inside braces, the case SHALL be written as its bare name when no visible value has that name,
+qualified when one has and the file can name the union, and otherwise refused as `invalidValue`.
+Everywhere else in a sequence item or inside braces, where `-` reads as an operator and a bare name may be
+a reference, the service SHALL refuse the value as `invalidValue`.
 
 When the target is a name or an element that is the whole value of an attribute or a `let` and the
 new value is not a name, the service SHALL write the value as at an unbraced place, dropping braces
@@ -171,6 +174,11 @@ checker as a hand edit would be.
 #### Scenario: A negative suffixed item
 - **WHEN** a client sets an item of `{ 0deg 90deg }` to `-90deg`
 - **THEN** the answer SHALL hold no edits and the refusal `invalidValue`
+
+#### Scenario: A bare case in a list
+- **WHEN** a client asks to set the item `auto` of `columns={auto 1fr}` to the case `min`
+- **THEN** the source SHALL read `columns={min 1fr}`
+- **AND** where a value named `min` is visible and the file can name `Track`, it SHALL read `columns={Track.min 1fr}`
 
 ### Requirement: A line of text content is set as written
 For `setText`, the target SHALL be a `text` node written on one line, outside a typed or raw text
@@ -362,3 +370,4 @@ item.
 #### Scenario: On one line
 - **WHEN** a client removes the first item of `choices={ <Choice value="a" /> <Choice value="b" /> }`
 - **THEN** the attribute SHALL read `choices={ <Choice value="b" /> }`
+
