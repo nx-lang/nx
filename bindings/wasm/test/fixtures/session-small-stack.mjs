@@ -12,7 +12,7 @@ const module = await compileNxModule(await readFile(new URL("../../dist/nx.wasm"
 function start(maxStackBytes) {
   const host = createNxHost(module);
   try {
-    const artifact = host.buildProgramArtifact("let Tree(n: int) = <div>{Tree(n + 1)}</div>", {
+    const artifact = host.buildProgramArtifact("let Tree(n: int): object = <div>{Tree(n + 1)}</div>", {
       fileName: "main.nx"
     });
     artifact.startSession({

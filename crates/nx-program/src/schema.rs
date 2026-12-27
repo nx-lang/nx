@@ -934,11 +934,9 @@ impl<'a> Program<'a> {
                 None => Shape::NoJsonForm(NoJsonForm::Unresolved(ty.to_string())),
             },
             Type::Parameter(_) => Shape::Object,
-            Type::Variable(_)
-            | Type::ContextualName(_)
-            | Type::PendingUnits
-            | Type::Unknown
-            | Type::Error => Shape::NoJsonForm(NoJsonForm::UnresolvedResult),
+            Type::ContextualName(_) | Type::PendingUnits | Type::Unknown | Type::Error => {
+                Shape::NoJsonForm(NoJsonForm::UnresolvedResult)
+            }
         }
     }
 

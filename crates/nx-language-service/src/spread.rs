@@ -4,19 +4,20 @@
 //! follow the dots is asked while the operand is still missing, so the names in scope and their
 //! declared types are read from the declaration and the loops the cursor is in.</para>
 
+use crate::environment::qualified_name;
 use crate::{
     base_type_name, hover, is_unresolved_type, positions, type_ref_display, CompletionItem,
-    CompletionItemKind, Declaration, DocumentScope, ModuleAnalysis, ResolvedPosition,
-    WorkspaceSnapshot,
+    CompletionItemKind, Declaration, DeclarationOrigin, DocumentScope, ModuleAnalysis,
+    ResolvedPosition, WorkspaceSnapshot,
 };
 use nx_hir::{
     ast::{Expr, TypeRef},
-    FunctionForm, Item, LoweredModule, Name, PRELUDE_MODULE_IDENTITY, PRELUDE_RANGE_NAME,
-    PROPS_VALUE_NAME,
+    local_references, FunctionForm, Item, LoweredModule, Name, PRELUDE_MODULE_IDENTITY,
+    PRELUDE_RANGE_NAME, PROPS_VALUE_NAME,
 };
 use nx_syntax::parse_str;
 use nx_types::{FieldPresence, SpreadSite, Type};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use text_size::{TextRange as ByteTextRange, TextSize};
 
 /// A name that a spread can be of, with the type it is declared with.
@@ -26,6 +27,8 @@ struct Candidate {
     module: String,
     base_type: String,
     display_type: String,
+    /// The value it is, unless it is a parameter, a loop's name or a prop.
+    value: Option<DeclarationOrigin>,
 }
 
 impl WorkspaceSnapshot {
@@ -119,8 +122,17 @@ impl WorkspaceSnapshot {
                 });
             }
         }
+        let candidates = candidates(&analysis, scope, identity, source, resolved.offset);
+        let values = candidates.iter().filter_map(|it| it.value.clone());
+        // A value that reads the one being written, or the function, can't be spread in it.
+        let unfit = readers(
+            scope,
+            identity,
+            edited_name(module, source, resolved.offset),
+            values.collect(),
+        );
         let mut seen = FxHashSet::default();
-        for candidate in candidates(&analysis, scope, identity, source, resolved.offset) {
+        for candidate in candidates {
             // A name hides the outer ones of that name whether or not it can be spread, and a
             // spread takes one record or none, not a list.
             if !seen.insert(candidate.name.clone()) || candidate.display_type.ends_with(['+', '*'])
@@ -128,7 +140,9 @@ impl WorkspaceSnapshot {
                 continue;
             }
             let fields = record_fields(scope, &candidate.module, &candidate.base_type);
-            if fields.is_some_and(|fields| !fields.is_empty() && fits(&fields)) {
+            if fields.is_some_and(|fields| !fields.is_empty() && fits(&fields))
+                && !candidate.value.is_some_and(|value| unfit.contains(&value))
+            {
                 items.push(CompletionItem {
                     label: candidate.name,
                     kind: CompletionItemKind::Declaration,
@@ -332,6 +346,7 @@ fn candidates(
         module: identity.to_string(),
         base_type: base_type_name(ty),
         display_type: type_ref_display(ty),
+        value: None,
     };
 
     let mut loops = module
@@ -370,6 +385,7 @@ fn candidates(
             module: identity.to_string(),
             base_type: String::new(),
             display_type: String::new(),
+            value: None,
         };
         found.extend(index.as_ref().map(plain));
         found.push(candidate.unwrap_or_else(|| plain(item)));
@@ -390,16 +406,13 @@ fn candidates(
                     module: property.declaring_module.clone(),
                     base_type: property.base_type.clone(),
                     display_type: property.display_type.clone(),
+                    value: None,
                 })
             }));
         }
         _ => {}
     }
 
-    let value_start = match enclosing_item(module, source, offset) {
-        Some(Item::Value(value)) => Some(value.span.start()),
-        _ => None,
-    };
     for declaration in scope.visible_declarations() {
         let Some(Item::Value(value)) = scope.item(declaration) else {
             continue;
@@ -407,24 +420,168 @@ fn candidates(
         if nx_hir::environment_binding_name(&declaration.name).is_some() {
             continue;
         }
-        found.extend(match &value.ty {
+        let candidate = match &value.ty {
             Some(ty) => Some(Candidate {
                 module: declaration.origin.0.clone(),
                 ..declared(&declaration.name, ty)
             }),
-            // Checking knows the type of an unannotated value only in its own module, and at a
-            // top-level value only of one before it.
-            None if declaration.origin.0 != identity
-                || value_start.is_some_and(|start| start <= value.span.start()) =>
-            {
-                None
-            }
             None => (scope.artifact(declaration))
                 .and_then(|artifact| artifact.type_env.get_expr_type(value.value))
                 .and_then(|ty| typed(&declaration.name, ty)),
-        });
+        };
+        found.extend(candidate.map(|candidate| Candidate {
+            value: Some(declaration.origin.clone()),
+            ..candidate
+        }));
     }
     found
+}
+
+/// The name of the top-level value or function around `offset`. One that does not parse yet has no
+/// declaration, so its name is read from the text.
+fn edited_name(module: &LoweredModule, source: &str, offset: usize) -> Option<String> {
+    match enclosing_item(module, source, offset) {
+        Some(Item::Value(value)) => Some(value.name.to_string()),
+        Some(Item::Function(function)) => Some(function.name.to_string()),
+        Some(_) => None,
+        None => written_name(&source[..offset]),
+    }
+}
+
+/// The name of the `let` that `before` ends in, or `None` when it ends in another declaration.
+fn written_name(before: &str) -> Option<String> {
+    // A declaration starts its line with a word, as nothing inside one does, and the root element
+    // with its tag, unless the line is the value of the declaration above.
+    let mut lines = (before.lines().rev())
+        .filter(|line| !line.trim().is_empty())
+        .peekable();
+    let declaration = std::iter::from_fn(|| {
+        let line = lines.next()?;
+        Some((
+            line,
+            lines
+                .peek()
+                .is_some_and(|above| above.trim_end().ends_with('=')),
+        ))
+    })
+    .find_map(|(line, is_value)| {
+        if line.starts_with('<') && !is_value {
+            return Some(("", line));
+        }
+        let line = (line
+            .strip_prefix("export ")
+            .or(line.strip_prefix("private ")))
+        .unwrap_or(line);
+        let (word, rest) = line.split_once(' ')?;
+        let is_word = !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase());
+        is_word.then_some((word, rest))
+    });
+    let (_, rest) = declaration.filter(|(word, _)| *word == "let")?;
+    let written = rest.trim_start().trim_start_matches('<');
+    let end = written.find(|c: char| !(c.is_alphanumeric() || c == '_'));
+    Some(written[..end.unwrap_or(written.len())].to_string())
+}
+
+/// The declarations among `values`, and among those they read, that are or read the declaration
+/// `edited` of the module `identity`, directly or through other functions and values.
+///
+/// <para>The names come from the lowered source, not from the analysis, which does not list them
+/// for a file that does not parse, as a file with an unfinished element is.</para>
+fn readers(
+    scope: &DocumentScope,
+    identity: &str,
+    edited: Option<String>,
+    values: Vec<DeclarationOrigin>,
+) -> FxHashSet<DeclarationOrigin> {
+    let mut found = FxHashSet::default();
+    let Some(edited) = edited else {
+        return found;
+    };
+    let mut modules: FxHashMap<String, ModuleNames<'_>> = FxHashMap::default();
+    let mut read_by: FxHashMap<DeclarationOrigin, Vec<DeclarationOrigin>> = FxHashMap::default();
+    let mut seen = FxHashSet::default();
+    let mut pending = values;
+    let mut reaching = Vec::new();
+    while let Some(current) = pending.pop() {
+        if !seen.insert(current.clone()) {
+            continue;
+        }
+        let Some(item) = scope.item_at_origin(&current) else {
+            continue;
+        };
+        if current.0 == identity && item.name().as_str() == edited {
+            reaching.push(current);
+            continue;
+        }
+        let names = modules
+            .entry(current.0.clone())
+            .or_insert_with(|| ModuleNames::new(scope, &current.0));
+        for name in names.within(item.span()) {
+            if let Some(target) = names.bindings.get(name) {
+                read_by
+                    .entry((*target).clone())
+                    .or_default()
+                    .push(current.clone());
+                pending.push((*target).clone());
+            } else if name == edited {
+                // What does not parse yet is not bound, in the files that import it either.
+                reaching.push(current.clone());
+            }
+        }
+    }
+    while let Some(current) = reaching.pop() {
+        if found.insert(current.clone()) {
+            reaching.extend(read_by.remove(&current).unwrap_or_default());
+        }
+    }
+    found
+}
+
+/// The names that a module's expressions use, and the functions and values that names are there.
+struct ModuleNames<'s> {
+    /// Sorted by where they are written.
+    uses: Vec<(ByteTextRange, String)>,
+    bindings: FxHashMap<&'s str, &'s DeclarationOrigin>,
+}
+
+impl<'s> ModuleNames<'s> {
+    fn new(scope: &'s DocumentScope, identity: &str) -> Self {
+        let mut uses = Vec::new();
+        if let Some((artifact, module)) = (scope.workspace.artifact(identity))
+            .and_then(|artifact| Some((artifact, artifact.lowered_module.as_deref()?)))
+        {
+            let prepared = artifact.prepared_module.as_deref();
+            let locals = prepared.map(local_references).unwrap_or_default();
+            uses.extend(module.exprs().filter_map(|(id, expr)| {
+                let name = match expr {
+                    Expr::Ident(_) if locals.contains(&id) => return None,
+                    Expr::Ident(_) | Expr::Member { .. } => qualified_name(module, expr)?,
+                    Expr::Element { element, .. } => module.element(*element).tag.to_string(),
+                    _ => return None,
+                };
+                Some((module.expr_span(id), name))
+            }));
+        }
+        uses.sort_by_key(|(span, _)| span.start());
+        let mut bindings = FxHashMap::default();
+        for (name, origin) in (scope.workspace.visible_bindings.get(identity))
+            .into_iter()
+            .flatten()
+        {
+            if let Some(Item::Function(_) | Item::Value(_)) = scope.item_at_origin(origin) {
+                bindings.entry(name.as_str()).or_insert(origin);
+            }
+        }
+        Self { uses, bindings }
+    }
+
+    /// The names used in `span`.
+    fn within(&self, span: ByteTextRange) -> impl Iterator<Item = &str> {
+        let first = (self.uses).partition_point(|(used, _)| used.start() < span.start());
+        (self.uses[first..].iter())
+            .take_while(move |(used, _)| used.start() < span.end())
+            .map(|(_, name)| name.as_str())
+    }
 }
 
 /// A name with an inferred type, when that type has a declaration.
@@ -437,7 +594,8 @@ fn typed(name: &str, ty: &Type) -> Option<Candidate> {
         name: name.to_string(),
         module: named.origin()?.module_identity().to_string(),
         base_type: (written.rsplit_once(':').map_or(written, |(_, name)| name)).to_string(),
-        display_type: ty.to_string(),
+        display_type: type_as_written(ty),
+        value: None,
     })
 }
 

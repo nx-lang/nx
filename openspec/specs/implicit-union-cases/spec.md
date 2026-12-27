@@ -3,7 +3,6 @@
 ## Purpose
 Define how a union marks one case `implicit`, so that a plain value such as `120` or `#f00` written
 where the union is expected becomes that case.
-
 ## Requirements
 ### Requirement: A union marks one case implicit
 A union case SHALL accept the modifier `implicit` before its name. A union SHALL have at most one
@@ -148,16 +147,19 @@ expression SHALL be evaluated once.
 - **AND** `width={n ?? auto_width}` with `auto_width: Length` SHALL be `Length.px` or `auto_width`
 
 ### Requirement: A value of unknown type is not passed through
-A site whose union has an implicit case SHALL report a value whose type the checker does not know, and
-ask for a type annotation where the value is declared, or for a result type where it is a call of a
-function that has none, unless an error has been reported for it already. Such a value SHALL NOT reach
-the site as it is. A default that reads a field before it in its own record or union case SHALL know that
-field's declared type.
+A site whose union has an implicit case SHALL keep a value, or read it as that case, by the value's
+inferred type where it is declared without an annotation or is a call of a function without a result
+type, wherever that declaration is, as `type-inference` says. A value whose type is not known SHALL NOT reach the site as it is: it
+SHALL be reported there, unless an error has been reported for it already, in this module or another. A
+default that reads a field before it in its own record or union case SHALL know that field's declared type.
 
 #### Scenario: An imported value without an annotation
 - **WHEN** another module has `export let size = 12` and a file writes `width={size}` or `width={size * 2}` at a `Length` whose `px` case is implicit
-- **THEN** each SHALL be an error that asks for an annotation where `size` is declared
-- **AND** with `export let size: int = 12`, each SHALL be `Length.px`
+- **THEN** each SHALL be `Length.px`, as it is with `export let size: int = 12`
+
+#### Scenario: An imported value of the union
+- **WHEN** another module has `export let half = <Length.percent value=50 />` and a file writes `width={half}`
+- **THEN** it SHALL be that value, unchanged
 
 #### Scenario: A default that reads a sibling
 - **WHEN** a record declares `size: float64 = 3  width: Length = {size}`
@@ -166,9 +168,12 @@ field's declared type.
 
 #### Scenario: A value declared later in the file
 - **WHEN** a file has `let card = <Card width={size} />` and, below it, `let size = 12`
-- **THEN** `width={size}` SHALL be an error that asks for an annotation on `size`
-- **AND** with `let size: int = 12` it SHALL be `Length.px` with 12
-- **AND** the same SHALL hold for `width={size()}` and `let size() = { 12 }`, with the result type `let size(): int = { 12 }`
+- **THEN** `width={size}` SHALL be `Length.px` with 12
+- **AND** the same SHALL hold for `width={size()}` and `let size() = { 12 }`
+
+#### Scenario: A value with an error
+- **WHEN** another module has `export let size = {nope}`, with no `nope`, and a file writes `width={size}`
+- **THEN** only the undefined name SHALL be reported
 
 ### Requirement: Operators and patterns don't read a plain value as a case
 An operand SHALL NOT be read as an implicit case because of the operand beside it, and neither SHALL a

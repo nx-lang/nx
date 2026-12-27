@@ -112,42 +112,35 @@ fn a_value_declared_later_has_its_annotations_units() {
 }
 
 #[test]
-fn a_unit_beside_a_value_of_unknown_type_asks_for_an_annotation() {
-    for value in [
-        "boolean = {derived > 1s}",
-        "float64 = {derived + 1s}",
-        "float64 = {derived + 50%}",
+fn a_value_without_an_annotation_has_its_inferred_types_units() {
+    // `derived` is a library's, `delayed` is in this file, below its use.
+    for (value, plain) in [
+        ("boolean = {derived > 1s}", "boolean = {derived > 1000.0}"),
+        ("float64 = {derived + 1s}", "float64 = {derived + 1000.0}"),
+        ("float64 = {derived * 50%}", "float64 = {derived * 0.5}"),
     ] {
+        let program = |value: &str| {
+            format!("import {{ derived }} from \"./lib/ui.nx\"\nlet root(): {value}\n")
+        };
+        assert_same_program(&program(value), &program(plain));
+        let program = |value: &str| {
+            let value = value.replace("derived", "f()");
+            format!(
+                "import {{ delay }} from \"./lib/ui.nx\"\nlet root(): {value}\nlet f() = {{delay}}\n"
+            )
+        };
+        assert_same_program(&program(value), &program(plain));
+    }
+    // A unit that the type doesn't have is the same error as beside an annotated value.
+    for (import, value) in [("derived", "derived"), ("delay", "delay")] {
         let found = errors(&format!(
-            "import {{ derived }} from \"./lib/ui.nx\"\nlet r(): {value}\n"
+            "import {{ {import} }} from \"./lib/ui.nx\"\nlet r(): float64 = {{{value} + 50%}}\n"
         ));
         assert!(
-            matches!(&found[..], [message] if message.contains("add a type annotation")),
+            matches!(&found[..], [message] if message.contains("has no unit `%`")),
             "{value}: {found:?}"
         );
     }
-    // A function's result is not known either until the function is inferred.
-    for value in [
-        "boolean = {f() > 1s}",
-        "float64 = {f() + 1s}",
-        "float64 = {f() + 50%}",
-    ] {
-        let found = errors(&format!(
-            "import {{ delay }} from \"./lib/ui.nx\"\nlet r(): {value}\nlet f() = {{delay}}\n"
-        ));
-        assert!(
-            matches!(&found[..], [message] if message.contains("add a type annotation")),
-            "{value}: {found:?}"
-        );
-    }
-    // A site that has the units, and an operator that takes a fraction, need nothing more.
-    assert_eq!(
-        errors(
-            "import { Duration, derived } from \"./lib/ui.nx\"\n\
-             let r(): Duration = {derived + 1s}\nlet s(): float64 = {derived * 50%}\n"
-        ),
-        Vec::<String>::new()
-    );
 }
 
 #[test]

@@ -156,8 +156,7 @@ What a property offers comes from its type, so:
   `let gap = 12` is a number, and a `Spacing` property does not suggest it.
 - A type of your own, as `type ButtonGap = Spacing`, is offered only what is declared with it.
 - A union offers what its [implicit case](/reference/syntax/types#implicit-cases) takes too: a
-  `fill` is a `Paint`, and offers colors. Declare a color's type, `let brandRed: Color = #e11d48`, to
-  have it offered there from another file, or above its own line.
+  `fill` is a `Paint`, and offers colors, such as your own `let brandRed = #e11d48`.
 - `@nx/graphics` and `@nx/design` each export a `Color`. When you use both, import one under an
   alias, as `import "@nx/graphics" as g`, so the names stay apart.
 

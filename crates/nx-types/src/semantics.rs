@@ -405,10 +405,8 @@ mod tests {
 
     #[test]
     fn test_numeric_literal_target_declines_every_non_numeric_expectation() {
-        // `object` accepts anything and a type variable has not decided yet; converting on either
-        // basis would change the value on the strength of an expectation nobody made.
+        // `object` accepts anything; converting on that basis would change the value on the strength of an expectation nobody made.
         assert_eq!(numeric_literal_target(&Type::named("object")), None);
-        assert_eq!(numeric_literal_target(&Type::Variable(0)), None);
         assert_eq!(numeric_literal_target(&Type::string()), None);
         assert_eq!(numeric_literal_target(&Type::boolean()), None);
         assert_eq!(numeric_literal_target(&Type::named("Thickness")), None);

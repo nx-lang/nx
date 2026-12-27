@@ -3,7 +3,6 @@
 ## Purpose
 Defines the shared static-analysis contract for NX source text, including aggregated diagnostics,
 file-name fidelity, and the analyze-then-execute boundary used by source-driven runtime APIs.
-
 ## Requirements
 ### Requirement: Shared source analysis aggregates static diagnostics
 The system SHALL expose a shared source-analysis entry point for NX source text that performs
@@ -289,3 +288,20 @@ factory functions, first-class-function and shadowing rules SHALL remain unchang
 - **WHEN** a resolved record call supplies an empty, partial or invalid positional argument list
 - **THEN** analysis SHALL report the same element-syntax requirement without reconstructing a replacement
 - **AND** it SHALL NOT cascade into a missing-function diagnostic for the record declaration
+
+### Requirement: The files of a program are type-checked together
+The files of a workspace, and the files of a library, SHALL be type-checked as one unit, so that a
+declaration without a type has its inferred type in each of them, as `type-inference` says. The result
+SHALL NOT depend on the order in which files are submitted.
+
+Analysis of one prepared module on its own SHALL infer that module's declarations. A declaration without a
+type in a peer module that isn't analyzed with it SHALL have an unknown type there.
+
+#### Scenario: Two files that read each other
+- **WHEN** a workspace has `a.nx` with `export let x = {y}` and `export let z = 3`, and `b.nx` with `export let y = {z}`, each importing the other
+- **THEN** analysis SHALL succeed, whichever file is submitted first
+
+#### Scenario: An error in one file
+- **WHEN** a file of a workspace has a syntax error
+- **THEN** the other files SHALL still be checked together
+

@@ -283,11 +283,7 @@ impl InferenceContext<'_> {
             Type::Function { .. } | Type::AnyFunction { .. } => Some("a function type"),
             Type::Named(_) => Some("not a key type"),
             Type::Seq { .. } => Some("a sequence"),
-            Type::Variable(_)
-            | Type::ContextualName(_)
-            | Type::PendingUnits
-            | Type::Unknown
-            | Type::Error => None,
+            Type::ContextualName(_) | Type::PendingUnits | Type::Unknown | Type::Error => None,
         }
     }
 

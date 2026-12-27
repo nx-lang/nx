@@ -127,7 +127,7 @@ let fuelInBlock() = <p>{provide env.mode="dark" { env.mode }}</p>
 let fuelInExpression() = <p>{same(provide env.mode="dark" { env.mode })}</p>
 let fuelFormula() = { provide env.accent={env.mode + "!"} { <p>{env.accent}<b>{env.accent}</b></p> } }
 let fuelUpdated() = <p>{same(provide env with { mode="dark" } { env.mode })}</p>
-let fuelNested(n: int) = { provide env.mode="d" { <div>{if n > 0 { fuelNested(n - 1) }}</div> } }
+let fuelNested(n: int): object = { provide env.mode="d" { <div>{if n > 0 { fuelNested(n - 1) }}</div> } }
 
 // A root whose defaults read the environment, one through a top-level value that is kept.
 let greeting: string = { "hello " + env.locale }

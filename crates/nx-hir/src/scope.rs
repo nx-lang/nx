@@ -4,8 +4,8 @@
 //! definitions, tracking scopes, and detecting undefined references.
 
 use crate::{
-    ast, ExprId, Item, Name, PreparedItemKind, PreparedModule, PreparedNamespace, PropertyEntry,
-    PROPS_VALUE_NAME,
+    ast, ExprId, Item, LocalDefinitionId, Name, PreparedItemKind, PreparedModule,
+    PreparedNamespace, PropertyEntry, PROPS_VALUE_NAME,
 };
 use la_arena::{Arena, Idx};
 use nx_diagnostics::{Diagnostic, Label, TextSpan};
@@ -278,9 +278,37 @@ pub fn check_undefined_identifiers(
     module: &PreparedModule,
     scope_manager: &ScopeManager,
 ) -> Vec<Diagnostic> {
+    check_names(module, scope_manager).diagnostics
+}
+
+/// One use of a visible top-level name in a declaration's source, after scoping: a name that a
+/// parameter or a local binding shadows is not one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TopLevelUse {
+    /// The name as the source writes it, import alias included: `red`, `q.red`.
+    pub name: Name,
+    /// Whether it is an element's tag, `<red />`, rather than an expression.
+    pub is_tag: bool,
+}
+
+/// What one walk over the names of a prepared module finds.
+#[derive(Debug, Default)]
+pub struct NameCheck {
+    /// The names that nothing declares, and the reserved ones used as names.
+    pub diagnostics: Vec<Diagnostic>,
+    /// The top-level names that each function and value uses, once each, in source order.
+    pub uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
+}
+
+/// Checks the names in a prepared module, and lists the top-level names each function and value
+/// uses.
+pub fn check_names(module: &PreparedModule, scope_manager: &ScopeManager) -> NameCheck {
     let mut checker = UndefinedIdentifierChecker::new(module, scope_manager);
     checker.check();
-    checker.finish()
+    NameCheck {
+        diagnostics: checker.diagnostics,
+        uses: checker.uses,
+    }
 }
 
 /// The identifier expressions in a prepared module that name a local binding — a parameter, a
@@ -335,6 +363,10 @@ struct UndefinedIdentifierChecker<'a> {
     diagnostics: Vec<Diagnostic>,
     /// The identifier expressions that resolved to a binding below the module scope.
     local_references: FxHashSet<ExprId>,
+    /// The function or value being walked, whose uses of top-level names are listed.
+    user: Option<LocalDefinitionId>,
+    uses: FxHashMap<LocalDefinitionId, Vec<TopLevelUse>>,
+    seen_uses: FxHashSet<TopLevelUse>,
     /// Whether the declaration being checked has `props`, the value of its props, so that nothing
     /// in it can take the name.
     has_props: bool,
@@ -349,13 +381,26 @@ impl<'a> UndefinedIdentifierChecker<'a> {
             scope_manager: scope_manager.clone(),
             diagnostics: Vec::new(),
             local_references: FxHashSet::default(),
+            user: None,
+            uses: FxHashMap::default(),
+            seen_uses: FxHashSet::default(),
             has_props: false,
             in_prop_default: false,
         }
     }
 
-    fn finish(self) -> Vec<Diagnostic> {
-        self.diagnostics
+    /// Lists a use of the top-level name `name` in the function or value being walked.
+    fn record_use(&mut self, name: &Name, is_tag: bool) {
+        let Some(user) = self.user else {
+            return;
+        };
+        let found = TopLevelUse {
+            name: name.clone(),
+            is_tag,
+        };
+        if self.seen_uses.insert(found.clone()) {
+            self.uses.entry(user).or_default().push(found);
+        }
     }
 
     fn check(&mut self) {
@@ -370,7 +415,10 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                 self.report_reserved_with(item.span());
             }
         }
-        for item in self.module.raw_module().items() {
+        for (index, item) in self.module.raw_module().items().iter().enumerate() {
+            self.user = matches!(item, Item::Function(_) | Item::Value(_))
+                .then(|| crate::local_definition_id(index));
+            self.seen_uses.clear();
             match item {
                 Item::Function(function) => {
                     let scope = self.scope_manager.create_child(self.scope_manager.root());
@@ -755,6 +803,8 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     self.report_undefined(name, self.module.raw_module().expr_span(expr_id));
                 } else if self.scope_manager.resolves_below_root(name, scope) {
                     self.local_references.insert(expr_id);
+                } else {
+                    self.record_use(name, false);
                 }
             }
             ast::Expr::BinaryOp { lhs, rhs, .. } | ast::Expr::Concat { lhs, rhs, .. } => {
@@ -848,7 +898,9 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                     name.as_str().split('.').next() == Some(crate::PROPERTY_UNION_SUFFIX)
                 });
 
-                if !is_prepared_top_level && !is_bare_property {
+                if is_prepared_top_level {
+                    self.record_use(&flattened.expect("a resolved name was flattened"), false);
+                } else if !is_bare_property {
                     self.check_expr(*base, scope);
                 }
             }
@@ -859,6 +911,9 @@ impl<'a> UndefinedIdentifierChecker<'a> {
             }
             ast::Expr::Element { element, .. } => {
                 let element = self.module.raw_module().element(*element);
+                if !self.scope_manager.resolves_below_root(&element.tag, scope) {
+                    self.record_use(&element.tag, true);
+                }
                 self.check_property_entries(element.property_entries(), scope);
                 for content in &element.content {
                     self.check_expr(*content, scope);
@@ -1271,7 +1326,7 @@ mod tests {
                     doc: None,
                     span: TextSpan::default(),
                 }],
-                return_type: ast::TypeRef::name("int"),
+                return_type: Some(ast::TypeRef::name("int")),
                 span: TextSpan::default(),
             },
             doc: None,

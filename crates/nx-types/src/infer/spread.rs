@@ -409,7 +409,7 @@ impl<'a> InferenceContext<'a> {
             Some(path) => format!("`...{path}`"),
             None => "`...{…}`".to_string(),
         };
-        let unknown = Self::is_undecided(ty.item());
+        let unknown = ty.item().is_error();
         if unknown {
             self.note_unknown_spread(operand, &label);
         }

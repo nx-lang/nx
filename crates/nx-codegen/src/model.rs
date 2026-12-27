@@ -50,6 +50,8 @@ pub struct CodegenSourceEntry {
 pub struct CodegenModule {
     pub id: RuntimeModuleId,
     pub provenance: CodegenModuleProvenance,
+    /// The identity a [`nx_hir::DeclaringOrigin`] names this module by.
+    pub prepared_identity: String,
     pub declarations: Vec<CodegenDeclaration>,
     pub imports: Vec<CodegenReference>,
     /// The module's top-level provides, in source order. Only the entry module's take effect.

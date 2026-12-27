@@ -547,6 +547,7 @@ fn build_module(
     Some(CodegenModule {
         id: module.id,
         provenance: provenance(&module.source),
+        prepared_identity: module.prepared_module_identity(),
         declarations,
         imports,
         provides,

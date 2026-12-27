@@ -906,8 +906,9 @@ bundle's formulas are evaluated where a value is read, a top-level bundle evalua
 generated module loads SHALL still follow the environment of each read. A top-level value whose
 evaluation can read the environment, directly or through the functions and values it names, SHALL be
 generated as a function of no arguments, and each reference to it SHALL call it, so it is computed
-in the environment of each read, as the IR runtimes compute it; a top-level value that reads no
-environment SHALL remain a constant evaluated when the module loads.
+in the environment of each read, as the IR runtimes compute it; any other top-level value SHALL
+remain a constant evaluated when the module loads, unless what it reads rules that out
+(see "Generated values are ready when they are read").
 
 #### Scenario: A generated top-level value that reads the environment follows the read
 - **WHEN** NX source declares `environment space: int = 4`, `environment gap: int = 0`,
@@ -951,8 +952,7 @@ give each layer it pushes an identity of its own, and the kept results SHALL bel
 `nxWithEnvironment` SHALL make a new state for each call, so no result is kept from one such call
 to the next. A call made outside `nxWithEnvironment` runs in the module's own state, whose roots
 never change and whose layers are numbered for its whole life, so a result kept there SHALL stay
-valid for later calls in it, and a result kept for a layer SHALL be dropped with the layer. A top-level value that reads no environment SHALL
-remain a constant evaluated when the module loads. Reuse SHALL change no result.
+valid for later calls in it, and a result kept for a layer SHALL be dropped with the layer. Reuse SHALL change no result.
 
 #### Scenario: A generated default is evaluated once in one environment
 - **WHEN** generated JavaScript evaluates
@@ -988,3 +988,42 @@ that hold it. The conformance comparison with the IR runtimes SHALL compare a ma
 - **WHEN** generated JavaScript evaluates `body == <b>x</b>` for a body whose markup gives `<b>x</b>`
   at the comparison
 - **THEN** the result SHALL be `true`, as in the IR runtimes
+
+### Requirement: Generated TypeScript names an inferred type by its declaration
+Generated TypeScript that spells an inferred type naming a record, union or component SHALL refer to the
+declaration that the type comes from, whatever that name means in the module being generated, and SHALL
+import it when another module declares it.
+
+#### Scenario: A type the module does not import
+- **WHEN** `a.nx` exports `type Palette = { red: int }` and a `palette` of that type, and `main.nx` imports only `palette` and has `export let get() = { palette }`
+- **THEN** the TypeScript of `main.nx` SHALL import `Palette` from the module generated for `a.nx`, and SHALL type-check
+
+#### Scenario: A type whose name is taken
+- **WHEN** `main.nx` also declares `type Palette = { other: string }`
+- **THEN** the result of `get` SHALL still be the `Palette` of `a.nx`
+
+### Requirement: Generated values are ready when they are read
+A generated module SHALL give a top-level value the result the IR runtimes give, wherever the values,
+unions and environment values it reads are declared: a module SHALL emit what a value reads, directly or
+through the functions it names, before the value, and SHALL otherwise keep declarations in source order.
+Files that import each other have no loading order that suits both. There, a top-level value that reads
+the other file, directly or through what it names in its own, SHALL be generated as a function of no
+arguments that each reference calls, as a value that reads the environment is. So SHALL a value that names a
+function which reads the value back, directly or through others.
+
+#### Scenario: A value above what it reads
+- **WHEN** a file has, in this order, `let card = <Card width={size} title={heading()} />`, `let size = 12`
+  and `let heading() = { "Size " + size }`, and a caller loads its generated JavaScript
+- **THEN** `card` SHALL have the width `12` and the title `Size 12`
+- **AND** the generated TypeScript SHALL type-check
+
+#### Scenario: Files that import each other
+- **WHEN** `main.nx` has `export let a = { b + 1 }` and `export let c = 1`, `b.nx` has
+  `export let b = { c + 1 }`, each imports the other, and a caller runs generated JavaScript that reads `a`
+- **THEN** the result SHALL be `3`, as the IR runtimes give, whichever file loads first
+
+#### Scenario: A value that holds a function reading it back
+- **WHEN** a file has `let menu = <Menu count=2 pick={select} />`, `let select(i: int): int = { total + i }`
+  and `let total: int = { menu.count + 1 }`, and a caller runs generated JavaScript that reads `total`
+- **THEN** the result SHALL be `3`, as the IR runtimes give
+

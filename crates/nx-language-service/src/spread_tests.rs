@@ -185,16 +185,36 @@ fn property_completion_knows_what_a_spread_sets() {
     assert!(maybe.contains(&"enabled".to_string()), "{maybe:?}");
 }
 
-/// What checking knows no type of there is left out, since its spread would be an error.
+/// A value without a type is offered wherever it is declared, but not in itself.
 #[test]
-fn completion_offers_only_values_of_a_known_type() {
+fn completion_offers_values_without_a_type() {
     let later = "let later = <Pressable.Props.Update enabled=true />";
     let value = completions(&format!("let button = <Pressable ...⟨cursor⟩ />\n{later}"));
-    assert_eq!(value, ["pressLook"]);
+    assert_eq!(value, ["later", "pressLook"]);
     let function = completions(&format!(
         "let button() = <Pressable ...⟨cursor⟩ />\n{later}"
     ));
     assert_eq!(function, ["later", "pressLook"]);
+    // What reads the value or function being written can't be spread in it.
+    for written in [
+        "let through() = button\nlet reader = through()\nlet copy = button\nlet button",
+        "let reader = <Pressable.Props.Update ...button />\nlet button",
+        "let reader = <Pressable.Props.Update ...{button()} />\nlet button()",
+        "let reader = <Button />\nlet <Button />",
+    ] {
+        for value in [
+            "<Pressable.Props.Update ...⟨cursor⟩ />",
+            "<Pressable.Props.Update ...⟨cursor⟩",
+            "{ <Pressable.Props.Update ...⟨cursor⟩ }",
+            "<Pressable.Props.Update ...⟨cursor⟩>",
+        ] {
+            let items = completions(&format!("{later}\n{written} = {value}"));
+            assert_eq!(items, ["later", "pressLook"], "{written} = {value}");
+        }
+    }
+    let typed =
+        completions("let button: Pressable.Props.Update = <Pressable.Props.Update ...⟨cursor⟩ />");
+    assert_eq!(typed, ["pressLook"]);
     // The loop's number hides the parameter.
     let hidden = completions(
         "let f(row: Row): object = <list>{for row in 1..=3 { <line ...⟨cursor⟩ /> }}</list>",
@@ -255,9 +275,60 @@ fn a_spread_of_another_modules_value_is_shown_as_written() {
         "{typed}"
     );
     let untyped = hover("...unty⟨cursor⟩ped");
-    assert!(!untyped.contains("<error>"), "{untyped}");
+    assert!(
+        untyped.starts_with("```nx\n(spread) ...untyped: Box.Props.Update\n"),
+        "{untyped}"
+    );
     let (snapshot, position) = at("...⟨cursor⟩");
     let items = snapshot.completions(&uri, position).expect("completions");
-    let labels = items.items.iter().map(|item| item.label.as_str());
-    assert_eq!(labels.collect::<Vec<_>>(), ["typed"]);
+    let details = (items.items.iter()).map(|item| (item.label.as_str(), item.detail.as_deref()));
+    let written = Some("Box.Props.Update");
+    assert_eq!(
+        details.collect::<Vec<_>>(),
+        [("typed", written), ("untyped", written)]
+    );
+}
+
+#[test]
+fn completion_in_an_unfinished_file_leaves_out_only_the_readers() {
+    // The cursor is in a type's default, not in the `let` above it.
+    let source = "let ok = <Pressable.Props.Update enabled=true />\n\
+                  let reader = <Pressable.Props.Update ...ok />\n\
+                  type Holder = {\n  look: Pressable.Props.Update = <Pressable.Props.Update ...⟨cursor⟩ />\n}";
+    assert_eq!(completions(source), ["ok", "pressLook", "reader"]);
+    let values = "let ok = <Pressable.Props.Update enabled=true />\n\
+                  let reader = <Pressable.Props.Update ...ok />\n\
+                  let third = <Pressable.Props.Update ...reader />";
+    for root in ["<box>\n  <Pressable ...⟨cursor⟩", "<Pressable ...⟨cursor⟩"] {
+        let items = completions(&format!("{values}\n{root}"));
+        assert_eq!(items, ["ok", "pressLook", "reader", "third"], "{root}");
+    }
+    let below = completions(
+        "let ok = <Pressable.Props.Update enabled=true />\n\
+         let reader = <Pressable.Props.Update ...button />\n\
+         let button =\n<Pressable.Props.Update ...⟨cursor⟩",
+    );
+    assert_eq!(below, ["ok", "pressLook"]);
+
+    let other = "import \"./app.nx\"\nexport let far = <Look.Update ...button />";
+    for end in ["", " />"] {
+        let (source, position) = position_for(&format!(
+            "import \"./other.nx\"\nexport type Look = {{ padding: int = 0 }}\n\
+             export let ok = <Look.Update padding=1 />\n\
+             export let button = <Look.Update ...⟨cursor⟩{end}"
+        ));
+        let snapshot = WorkspaceSnapshot::from_documents(
+            Option::<PathBuf>::None,
+            vec![
+                DocumentInput::new(APP_URI, source).with_version(1),
+                DocumentInput::new("nx://tenant/other.nx", other).with_version(1),
+            ],
+        )
+        .expect("snapshot");
+        let items = snapshot
+            .completions(&DocumentUri::from(APP_URI), position)
+            .expect("completions");
+        let labels = items.items.iter().map(|item| item.label.as_str());
+        assert_eq!(labels.collect::<Vec<_>>(), ["ok"], "{end:?}");
+    }
 }

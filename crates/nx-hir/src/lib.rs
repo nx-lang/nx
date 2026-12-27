@@ -47,8 +47,8 @@ pub use prepared::{
     binding_specs_for_item, interface_component, interface_function_signature, interface_record,
     interface_type_alias, interface_union, local_definition_id, module_namespace_from_bindings,
     prepared_item_kind, same_declaration, DeclarationKey, DeclaringOrigin, ImportedRawRef,
-    InterfaceField, InterfaceItem, InterfaceItemKind, InterfaceParam, InterfaceUnionCase,
-    LocalDefinitionId, ModuleNamespace, PreparedBinding, PreparedBindingOrigin,
+    InterfaceField, InterfaceFunction, InterfaceItem, InterfaceItemKind, InterfaceParam,
+    InterfaceUnionCase, LocalDefinitionId, ModuleNamespace, PreparedBinding, PreparedBindingOrigin,
     PreparedBindingTarget, PreparedItemKind, PreparedModule, PreparedNamespace,
     ResolvedPreparedItem,
 };
@@ -79,8 +79,8 @@ pub use records::{
     RecordAncestor, RecordResolutionError,
 };
 pub use scope::{
-    build_scopes, check_undefined_identifiers, local_references, Scope, ScopeId, ScopeManager,
-    Symbol, SymbolKind,
+    build_scopes, check_names, check_undefined_identifiers, local_references, NameCheck, Scope,
+    ScopeId, ScopeManager, Symbol, SymbolKind, TopLevelUse,
 };
 pub use unions::{
     complete_property_unions, resolve_union_definition, validate_union_definitions,

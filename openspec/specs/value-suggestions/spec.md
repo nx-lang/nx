@@ -88,6 +88,17 @@ union both ways SHALL be suggested for it once, as one of the union's.
 - **THEN** the suggestions for a property typed `Insets` SHALL include the document's `Gap` values and
   SHALL NOT include `env.space.md`
 
+#### Scenario: An untyped color at a paint
+- **WHEN** `brand.nx` declares `export let theirs = #0f0`, and a document imports it and declares
+  `let above = <Circle … />`, then `let red = #f00`
+- **THEN** `theirs` and `red` SHALL be suggested for a property typed `Paint`, as for one typed `Color`
+- **AND** `red` SHALL NOT list `above` in `self`
+
+#### Scenario: What is offered can be written
+- **WHEN** a name suggested for `Circle`'s `fill` is written at one, in a declaration that is its `scope`
+  if it has one and that its `self` does not list
+- **THEN** it SHALL NOT be reported
+
 ### Requirement: Suggestions are the named values the document can reach
 The suggestions SHALL be these named values, where each matches a key some property or value
 declaration of the answer carries, and each is a name that resolves without a diagnostic where it
@@ -234,32 +245,4 @@ NOT follow main-module `provide`s, host root values or overrides, and SHALL NOT 
 #### Scenario: A computed value
 - **WHEN** a document declares `let wide: Spacing = gap * 2`
 - **THEN** the suggestion `wide` SHALL carry no preview
-
-### Requirement: A union with an implicit case is suggested values of known type
-A union with an implicit case SHALL be suggested only values whose type the checker knows at the place,
-since any other is an error there. So for the key of such a union:
-
-- a value without a declared type that another module declares SHALL NOT be suggested, nor its fields;
-- a value of the document without a declared type, and each of its fields, SHALL list in `self` every
-  top-level value and environment value of the document declared above it, beside those that would read it
-  in a cycle.
-
-For every other key, a value without a declared type SHALL be suggested as the requirements above say.
-
-#### Scenario: Another file's value without a type
-- **WHEN** `brand.nx` declares `export let theirs = #0f0` and `export let ours: Color = #0f0`, and a
-  document imports it
-- **THEN** both SHALL be suggested for a property typed `Color`
-- **AND** `ours` SHALL be suggested for a property typed `Paint`, and `theirs` SHALL NOT
-
-#### Scenario: A value declared further down
-- **WHEN** a document declares `let above = <Circle … />`, then `let red = #f00`, then
-  `let below = <Circle … />`, and a component `Dot`
-- **THEN** the suggestion `red` for `Paint` SHALL list `above` in `self`, and neither `below` nor `Dot`
-- **AND** the suggestion `red` for `Color` SHALL list none of the three
-
-#### Scenario: What is offered can be written
-- **WHEN** a name suggested for `Circle`'s `fill` is written at one, in a declaration that is its `scope`
-  if it has one and that its `self` does not list
-- **THEN** it SHALL NOT be reported
 

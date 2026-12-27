@@ -1494,7 +1494,7 @@ let boxed() = <Box><b>{env.mode}</b></Box>
 /// library gives a session by default, which is smaller than the runtime's own.
 #[test]
 fn a_self_rendering_root_ends_at_a_limit_on_the_default_stack_budget() {
-    let artifact = session_artifact("let Tree(n: int) = <div>{Tree(n + 1)}</div>");
+    let artifact = session_artifact("let Tree(n: int): object = <div>{Tree(n + 1)}</div>");
     let (session, status, payload) =
         start_session(artifact, r#"{ "root": "Tree", "arguments": { "n": 0 } }"#);
     assert!(matches!(status, NxEvalStatus::Error));

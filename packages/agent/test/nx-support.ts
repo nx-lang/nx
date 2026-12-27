@@ -66,15 +66,16 @@ export function linkImages(images: readonly EmittedImage[], entry = "main.nx"): 
 
 /**
  * Compiles `source` as `main.nx` with the agent library and the host library imported implicitly,
- * emits every module's image, and links them.
+ * emits every module's image, and links them. `peers` are more modules of the workspace, by identity.
  */
-export function compileProgram(source: string): CompiledProgram {
+export function compileProgram(source: string, peers: Readonly<Record<string, string>> = {}): CompiledProgram {
   const registry = host.createLibraryRegistry();
   disposables.push(registry);
   registry.loadLibrary(hostLibrary);
   const buildContext = registry.createBuildContext({ implicitImports: ["host", "@nx/agent"] });
   disposables.push(buildContext);
-  const artifact = host.buildWorkspaceArtifact({ modules: [{ identity: "main.nx", source }], entry: "main.nx", buildContext });
+  const modules = Object.entries({ "main.nx": source, ...peers }).map(([identity, source]) => ({ identity, source }));
+  const artifact = host.buildWorkspaceArtifact({ modules, entry: "main.nx", buildContext });
   disposables.push(artifact);
   const images = artifact.generateNxIr({ modules: [] }).map((image) => ({ identity: image.identity, bytes: image.bytes }));
   const program = linkImages(images);

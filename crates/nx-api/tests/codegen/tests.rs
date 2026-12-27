@@ -902,6 +902,7 @@ fn materialized_record_iife_uses_collision_free_field_temps() {
             provenance: CodegenModuleProvenance::SourceProvider {
                 identity: "main.nx".to_string(),
             },
+            prepared_identity: "main.nx".to_string(),
             imports: Vec::new(),
             provides: Vec::new(),
             declarations: vec![CodegenDeclaration {
@@ -4247,4 +4248,228 @@ fn generated_render_functions_place_markup_and_state_is_settled() {
 #[test]
 fn generated_rendered_markup_typescript_type_checks() {
     assert_generated_typescript_artifact_type_checks(&artifact_from_source(RENDERED_MARKUP_SOURCE));
+}
+
+/// A signature can have a type that the module doesn't import, now that values and functions have
+/// inferred types across files.
+#[test]
+fn generated_typescript_imports_an_inferred_type_from_where_it_is_declared() {
+    let a = "export type Palette = { red: int }\n\
+             export type Shape = | circle { r: int } | square { side: int } | none\n\
+             export type Pair = { T:type first: T second: T }\n\
+             export abstract component <Base />\n\
+             export external component <Leaf extends Base label: string />\n\
+             export let palette = <Palette red={1} />\n\
+             export let shape = <Shape.circle r={1} />\n\
+             export let nothing = {Shape.none}\n\
+             export let pair = <Pair T=Palette first={palette} second={palette} />\n\
+             export let leaf() = <Leaf label=\"a\" />\n";
+    let main = "import { palette, shape, nothing, pair, leaf } from \"./a.nx\"\n\
+                export let get() = { palette }\n\
+                export let round() = { shape }\n\
+                export let none() = { nothing }\n\
+                export let both() = { pair }\n\
+                export let many() = { palette palette }\n\
+                export let view() = { leaf() }\n\
+                export let half = { palette.red / 2 }\n";
+    let artifact = artifact_from_workspace(&[("a.nx", a), ("main.nx", main)], "main.nx");
+    let module = generated_file(&artifact, CodegenTarget::TypeScript, "m1_main.ts");
+    assert!(module.contains("import type { Palette as "), "{module}");
+    assert_generated_typescript_artifact_type_checks(&artifact);
+
+    // Every one of those names may mean something else in the module.
+    let taken = format!(
+        "{main}type Palette = {{ other: string }}\n\
+         type Shape = | circle {{ other: string }} | square {{ other: string }}\n\
+         type Pair = {{ other: string }}\n\
+         external component <Leaf other: string />\n\
+         export let mine(): Palette = <Palette other=\"x\" />\n"
+    );
+    let artifact = artifact_from_workspace(&[("a.nx", a), ("main.nx", &taken)], "main.nx");
+    assert_eq!(
+        generated_file(&artifact, CodegenTarget::TypeScript, "m1_main.ts")
+            .lines()
+            .filter(|line| line.starts_with("export function get"))
+            .collect::<Vec<_>>(),
+        module
+            .lines()
+            .filter(|line| line.starts_with("export function get"))
+            .collect::<Vec<_>>()
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+}
+
+/// A generated `const` can't be read above its line, so what a value reads comes before it.
+#[test]
+fn a_generated_value_can_read_what_is_declared_below_it() {
+    let source = "let card = <Card width={size} title={heading()} />\n\
+                  let mode = {Mode.dark}\n\
+                  let theme = <env.Update shade={mode} />\n\
+                  let dot = <Dot r={size} />\n\
+                  let size = 12\n\
+                  let heading() = { \"Size \" + unit }\n\
+                  let unit = { twice(size) }\n\
+                  let twice(n: int): int = { n * 2 }\n\
+                  external component <Dot r: int />\n\
+                  environment shade: Mode = light\n\
+                  type Card = { width: int title: string }\n\
+                  type Mode = light | dark\n\
+                  let shaded() = { provide env with theme { env.shade } }\n\
+                  type Read = { card: Card mode: Mode shaded: Mode dot: Dot }\n\
+                  let root() = <Read card={card} mode={mode} shaded={shaded()} dot={dot} />\n";
+    let artifact = artifact_from_source(source);
+    let expected = concat!(
+        r#"{"$type":"Read","card":{"$type":"Card","width":12,"title":"Size 24"},"#,
+        r#""mode":"dark","shaded":"dark","dot":{"$type":"Dot","r":12}}"#
+    );
+    assert_eq!(execute_generated_javascript_root(source), expected);
+    assert_eq!(
+        execute_generated_js_program_module_script(
+            &artifact,
+            "console.log(JSON.stringify(m.root()));"
+        ),
+        expected
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+
+    // Declarations that need no move stay in source order.
+    let source =
+        "let size = 12\nlet width = { size }\ntype Mode = light | dark\nlet root() = { width }\n";
+    let module = generated_file(
+        &artifact_from_source(source),
+        CodegenTarget::JavaScript,
+        "m0_main.js",
+    );
+    let order: Vec<_> = ["const size", "const width", "const Mode", "function root"]
+        .iter()
+        .map(|declaration| module.find(declaration).expect("the declaration"))
+        .collect();
+    assert!(order.is_sorted(), "{module}");
+}
+
+/// Which of two files that import each other loads first depends on who imports them, so a value
+/// that reads the other file is computed when it is read.
+#[test]
+fn generated_files_that_import_each_other_load_in_either_order() {
+    let main = "import \"./b.nx\"\n\
+                export let a = { b + 1 }\n\
+                export let c = 1\n\
+                let above = { a + c }\n\
+                export let root() = <Read a={a} above={above} bright={bright} />\n\
+                export type Read = { a: int above: int bright: Mode }\n";
+    let b = "import \"./main.nx\"\n\
+             export type Mode = light | dark\n\
+             export let b = { next() }\n\
+             export let bright = { Mode.light }\n\
+             let next() = { c + 1 }\n";
+    let artifact = artifact_from_workspace(&[("main.nx", main), ("b.nx", b)], "main.nx");
+    let expected = r#"{"$type":"Read","a":3,"above":4,"bright":"light"}"#;
+    let script = "console.log(JSON.stringify(m.root()));";
+    for first in ["m0_main.js", "m1_b.js"] {
+        let result = execute_generated_javascript_with_transform(&artifact, script, |source| {
+            match source.contains("export { root }") {
+                true => format!("import \"./{first}\";\n{source}"),
+                false => source.to_string(),
+            }
+        });
+        assert_eq!(result, expected, "{first} loads first");
+    }
+    assert_eq!(
+        execute_generated_js_program_module_script(&artifact, script),
+        expected
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+}
+
+/// TypeScript forgets what a test found of a value that each read computes.
+#[test]
+fn a_generated_value_computed_at_each_read_type_checks_once_tested() {
+    let main = "import \"./b.nx\"\nimport \"./c.nx\" as other\n\
+                export let base = 3\n\
+                type Box = { padding: float64 = 0  margin: int = 0 }\n\
+                environment flag: boolean = true\n\
+                let local: Look? = { if env.flag { <Look padding=4 /> } }\n\
+                let shape: other.Shape = { if env.flag { other.shape } else { other.Shape.none } }\n\
+                export let root(): Box+ = {\n\
+                  <Box ...look /> <Box ...theme.look /> <Box ...held /> <Box ...local />\n\
+                  <Box padding={ if base > 1 && look? { look.padding } else { 0 } } />\n\
+                  <Box padding={ if theme.look? { theme.look.padding } else { 0 } } />\n\
+                  <Box padding={ if theme.inner.look? { theme.inner.look.padding } else { 0 } } />\n\
+                  <Box padding={ if !look? { 0 } else { look.padding } } />\n\
+                  <Box if theme.changes? { ...theme.changes } />\n\
+                  <Box padding={ if held.padding? { held.padding } else { 0 } } />\n\
+                  <Box padding={ if shape is { circle => shape.r else => 0 } } />\n\
+                  <Box padding={ if other.shape is { circle => other.shape.r else => 0 } } />\n\
+                  <Box padding={ if other.maybe is { circle => other.maybe.r else => 0 } } />\n\
+                }\n";
+    let b = "import \"./main.nx\"\n\
+             export type Look = { padding: int }\n\
+             type Inner = { look?: Look }\n\
+             type Theme = { look?: Look  inner: Inner  changes?: Look.Update }\n\
+             export let look = { if base > 1 { <Look padding={base} /> } }\n\
+             export let held = <Look.Update padding={base} />\n\
+             export let theme = <Theme look=<Look padding={base} /> changes={held}\n\
+               inner=<Inner look=<Look padding={base} /> /> />\n";
+    let c = "import \"./main.nx\"\n\
+             export type Shape = | none | circle { r: int }\n\
+             export let shape: Shape = <Shape.circle r={base} />\n\
+             export let maybe: Shape? = { if base > 1 { shape } }\n";
+    let modules = [("main.nx", main), ("b.nx", b), ("c.nx", c)];
+    let artifact = artifact_from_workspace(&modules, "main.nx");
+    let script = "console.log(m.root().map((box) => box.padding).join());";
+    assert_eq!(
+        execute_generated_js_program_module_script(&artifact, script),
+        "3,3,3,4,3,3,3,3,3,3,3,3,3"
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+}
+
+/// An arm can read the value it matched in another environment, so what it declares again for
+/// TypeScript computes it again too.
+#[test]
+fn an_arm_reads_a_value_computed_at_each_read_again() {
+    let source = "environment flag: boolean = true\n\
+                  type Shape = | none | circle { r: int } | square { side: int }\n\
+                  let shape: Shape = { if env.flag { <Shape.circle r=3 /> } else { <Shape.square side=7 /> } }\n\
+                  let again(): Shape = { if shape is {\n\
+                    circle => provide env.flag=false { shape } else => Shape.none } }\n\
+                  let side(): int = { if again() is { square => 7 else => 0 } }\n\
+                  let root(): int = { if shape is { circle => shape.r + side() else => 0 } }\n";
+    let artifact = artifact_from_source(source);
+    assert_eq!(
+        execute_generated_js_program_module_script(&artifact, "console.log(m.root());"),
+        "10"
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+    let output = emit_program(&artifact, &CodegenOptions::typescript()).expect("ts output");
+    let arms = (output.files.iter()).map(|file| {
+        file.content
+            .matches("const shape = __nx$read as () =>")
+            .count()
+    });
+    assert_eq!(arms.sum::<usize>(), 2);
+}
+
+/// A value may hold a function that reads it back when it is called.
+#[test]
+fn a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_is_read() {
+    let holds_a_function = "type Menu = { count: int  pick: <function i:int />: int }\n\
+                            let menu = <Menu count=2 pick={select} />\n\
+                            let select(i: int): int = { total + i }\n\
+                            let total: int = { menu.count + 1 }\n\
+                            let after = { total }\n\
+                            let root(): int = { after }\n";
+    let never_calls = "let a: int = { if true { 1 } else { f() } }\n\
+                       let f(): int = { b }\n\
+                       let b: int = { a + 2 }\n\
+                       let root(): int = { b }\n";
+    for source in [holds_a_function, never_calls] {
+        let artifact = artifact_from_source(source);
+        assert_eq!(execute_generated_javascript_root(source), "3");
+        assert_eq!(
+            execute_generated_js_program_module_script(&artifact, "console.log(m.root());"),
+            "3"
+        );
+    }
+    assert_generated_typescript_artifact_type_checks(&artifact_from_source(never_calls));
 }

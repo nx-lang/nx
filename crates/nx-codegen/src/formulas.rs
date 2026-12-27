@@ -17,18 +17,18 @@ use nx_program::{ResolvedItemKind, RuntimeModuleId};
 use nx_types::Type;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-type Key = (RuntimeModuleId, usize);
+pub(crate) type Key = (RuntimeModuleId, usize);
 
-fn key(reference: &CodegenReference) -> Key {
+pub(crate) fn key(reference: &CodegenReference) -> Key {
     (reference.module_id, reference.definition_id.index())
 }
 
 /// What one expression reads directly: whether it reads the environment or calls something only
 /// known at run time, and the declarations it names whose own reads count.
 #[derive(Default)]
-struct Reads {
+pub(crate) struct Reads {
     environment: bool,
-    named: Vec<Key>,
+    pub(crate) named: Vec<Key>,
 }
 
 fn direct_reads(expression: &CodegenExpression) -> Reads {
@@ -69,13 +69,25 @@ fn direct_reads(expression: &CodegenExpression) -> Reads {
         CodegenExpressionKind::ComponentDescriptor(descriptor) => {
             reads.named.push(key(&descriptor.component))
         }
+        // These read nothing themselves, but generated code names the object of a constant union
+        // and of an environment value.
+        CodegenExpressionKind::UnionCase {
+            union_reference, ..
+        } => reads.named.push(key(union_reference)),
+        CodegenExpressionKind::Provide { overrides, .. }
+        | CodegenExpressionKind::EnvUpdate { overrides, .. } => reads.named.extend(
+            overrides
+                .iter()
+                .filter_map(|provided| provided.target.as_ref())
+                .map(key),
+        ),
         _ => {}
     });
     reads
 }
 
-/// The declarations whose evaluation can read the environment.
-fn reading_declarations(modules: &[CodegenModule]) -> FxHashSet<Key> {
+/// What evaluating each function, value and component of a program reads directly.
+pub(crate) fn declaration_reads(modules: &[CodegenModule]) -> FxHashMap<Key, Reads> {
     let mut direct: FxHashMap<Key, Reads> = FxHashMap::default();
     for module in modules {
         for declaration in &module.declarations {
@@ -104,22 +116,41 @@ fn reading_declarations(modules: &[CodegenModule]) -> FxHashSet<Key> {
             direct.insert(key(&declaration.reference), reads);
         }
     }
-    let mut reading: FxHashSet<Key> = direct
+    direct
+}
+
+/// The declarations whose evaluation can read the environment.
+fn reading_declarations(reads: &FxHashMap<Key, Reads>) -> FxHashSet<Key> {
+    let mut reading: FxHashSet<Key> = reads
         .iter()
         .filter(|(_, reads)| reads.environment)
         .map(|(key, _)| *key)
         .collect();
-    loop {
-        let before = reading.len();
-        for (declaration, reads) in &direct {
-            if !reading.contains(declaration)
-                && reads.named.iter().any(|named| reading.contains(named))
-            {
-                reading.insert(*declaration);
+    add_readers(&mut reading, reads, |_, _| true);
+    reading
+}
+
+/// Adds to `found` every declaration that reads one of them, directly or through others, where
+/// `follow` accepts the reader and what it reads.
+pub(crate) fn add_readers(
+    found: &mut FxHashSet<Key>,
+    reads: &FxHashMap<Key, Reads>,
+    follow: impl Fn(Key, Key) -> bool,
+) {
+    let mut readers: FxHashMap<Key, Vec<Key>> = FxHashMap::default();
+    for (reader, reads) in reads {
+        for read in &reads.named {
+            if follow(*reader, *read) {
+                readers.entry(*read).or_default().push(*reader);
             }
         }
-        if reading.len() == before {
-            return reading;
+    }
+    let mut pending: Vec<Key> = found.iter().copied().collect();
+    while let Some(read) = pending.pop() {
+        for reader in readers.get(&read).into_iter().flatten() {
+            if found.insert(*reader) {
+                pending.push(*reader);
+            }
         }
     }
 }
@@ -132,8 +163,11 @@ fn reads_environment(expression: &CodegenExpression, reading: &FxHashSet<Key>) -
 
 /// The top-level values whose evaluation can read the environment. Generated code computes each
 /// at every read, as the IR runtimes do, rather than once when its module loads.
-pub(crate) fn environment_reading_values(modules: &[CodegenModule]) -> FxHashSet<Key> {
-    let reading = reading_declarations(modules);
+pub(crate) fn environment_reading_values(
+    modules: &[CodegenModule],
+    reads: &FxHashMap<Key, Reads>,
+) -> FxHashSet<Key> {
+    let reading = reading_declarations(reads);
     modules
         .iter()
         .flat_map(|module| &module.declarations)
@@ -147,7 +181,7 @@ pub(crate) fn environment_reading_values(modules: &[CodegenModule]) -> FxHashSet
 /// `env.Update`, whose value reads the environment, and the environment flag on every action
 /// handler whose body reads it.
 pub(crate) fn mark_formulas(modules: &mut [CodegenModule]) {
-    let reading = reading_declarations(modules);
+    let reading = reading_declarations(&declaration_reads(modules));
     let mut mark = |expression: &mut CodegenExpression| {
         let overrides = match &mut expression.kind {
             CodegenExpressionKind::Provide { overrides, .. }

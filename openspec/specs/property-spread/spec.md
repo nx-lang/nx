@@ -73,8 +73,10 @@ field SHALL be checked, and its value converted, as a property written with a va
 field that a later entry always sets SHALL NOT be checked against the property's type. A field that the
 element's declaration has no property for, or that has the name of one of its handlers, SHALL be reported, in
 one diagnostic that names every such field. An operand of any other type SHALL be reported with its type.
-An operand whose type is not known when the module has been checked, unless another error is reported,
-SHALL be reported as one, with what would give it a type; one that names a type SHALL be reported as a type.
+The type of an operand declared without one SHALL be the type that `type-inference` gives it, wherever it is
+declared. An operand whose type is still not known when the module has been checked, unless an error has been
+reported for it already, in this module or another, SHALL be reported as one, with what would give it a
+type; one that names a type SHALL be reported as a type.
 
 #### Scenario: Data to an element
 - **WHEN** a file contains `type Person = { name: string age: int }`, `component <PersonRow name: string age: int selected: boolean = false /> = { <p>{name}</p> }` and `for person in people { <PersonRow ...person /> }`
@@ -105,10 +107,18 @@ SHALL be reported as one, with what would give it a type; one that names a type 
 - **WHEN** a file contains `<Box ...title />` where `title` is a `string`
 - **THEN** checking SHALL report that a spread needs a record and that `title` is a `string`
 
-#### Scenario: An operand whose type is not known
-- **WHEN** another module has `export let cardLook = <Box.Props.Update padding=16 />`, whose type is not known where it is imported, and a file contains `<Box ...cardLook />`
-- **THEN** checking SHALL report that nothing says which properties the spread sets, and that a type annotation where `cardLook` is declared would
-- **AND** the same SHALL be reported for a `let` that a top-level `let` before it spreads, and a type's name, as in `<Box ...Look />`, SHALL be reported as a type
+#### Scenario: An operand declared without a type
+- **WHEN** another module has `export let cardLook = <Box.Props.Update padding=16 />` and a file contains `<Box ...cardLook />`
+- **THEN** the box SHALL have `padding` 16, as it does with `export let cardLook: Box.Props.Update = …`
+- **AND** the same SHALL hold for a `let` declared below the one that spreads it, and for `...{look()}` with a function `look` that has no result type
+
+#### Scenario: An operand with an error
+- **WHEN** another module has `export let cardLook = {nope}`, with no `nope`, and a file contains `<Box ...cardLook />`
+- **THEN** only the undefined name SHALL be reported
+
+#### Scenario: An operand that is a type
+- **WHEN** a file contains `<Box ...Look />` and `Look` is a type
+- **THEN** checking SHALL report that a spread needs a value and that `Look` is a type
 
 ### Requirement: A spread of an update record sets only the fields it holds
 An operand whose type is an update record SHALL set the property of each field present in the value and
@@ -224,3 +234,4 @@ or a component that another entry of the list holds.
 #### Scenario: A change in a session
 - **WHEN** a session shows `<Tag ...props />` in a component whose caller changes `grow` from 1 to 2
 - **THEN** the batch SHALL set `grow` on the element that the tag draws, and nothing else on it
+

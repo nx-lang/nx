@@ -145,10 +145,10 @@ const rendering = programOf(`
   component <Box content body:object+ /> = { <div>{provide env.mode="box" { body }}</div> }
   let boxed() = <Box><b>{env.mode}</b></Box>
 
-  let Tree(n: int) = <div>{Tree(n + 1)}</div>
+  let Tree(n: int): object = <div>{Tree(n + 1)}</div>
   let nodes(n: int) = <ul>{for i in 0..n { <li /> }}</ul>
   let keyed() = <p>{for i in 0..3 key 0 { <b>{i}</b> }}</p>
-  let deep(n: int) = { if n > 0 { <div>{deep(n - 1)}</div> } else { <i /> } }
+  let deep(n: int): object = { if n > 0 { <div>{deep(n - 1)}</div> } else { <i /> } }
   let read() = <p>{env.mode}</p>
 
   external component <Label text:string />

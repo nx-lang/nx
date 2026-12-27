@@ -1884,7 +1884,6 @@ type Order = { items:Item+ }
 type Request = { order:Order }
 type Req = { n:int share:int = { 100 / n } }
 type Calling = { n:int share:int = { hundredth(n) } }
-type Unfit = { n:int label:string = { untyped } }
 type Endless = { n:int share:int = { spin(n) } }
 type Stepper = { step: <function n:int />: int value:int = { <step n={1} /> } }
 
@@ -1892,15 +1891,12 @@ let hundredth(n:int): int = { 100 / n }
 let spin(n:int): int = { spin(n) }
 let needsTwo(n:int, m:int): int = { n + m }
 let named(n:int): string = { "one" }
-let untyped = {five}
-let five = 5
 
 let findPlans(teamSize:int, note?:string): string = { "plans" }
 let total(request:Request): int = { 1 }
 let through(step: <function n:int />: int): int = <step n={1} />
 let share(req:Req): int = { req.share }
 let calling(req:Calling): int = { req.share }
-let unfit(req:Unfit): string = { req.label }
 let endless(req:Endless): int = { req.share }
 let defaulted(n:int, share:int = { 100 / n }): int = { share }
 let inner(n:int): int = { hundredth(n) }
@@ -1950,14 +1946,11 @@ component <Counter step:int /> = {
     console.log("ok - a failure in a value the host passed names the parameter it was passed for");
 
     // A default's failure is not in the argument, though a record's defaults are filled in while
-    // its argument is checked: its expression, a function it calls, and its value not fitting.
+    // its argument is checked: its expression, and a function it calls.
     const req = { $type: "Req", n: 0 };
     assertEqual(byName("share", { req }), { code: "nx-ir-division-by-zero", argument: null });
     assertEqual(byPosition("share", [req]), { code: "nx-ir-division-by-zero", argument: null });
     assertEqual(byName("calling", { req: { $type: "Calling", n: 0 } }), { code: "nx-ir-division-by-zero", argument: null });
-    // The checker does not know the type of an unannotated value declared further down.
-    assertEqual(byName("unfit", { req: { $type: "Unfit", n: 1 } }), { code: "nx-ir-boundary-type", argument: null });
-    assertEqual(byPosition("unfit", [{ $type: "Unfit", n: 1 }]), { code: "nx-ir-boundary-type", argument: null });
     assertEqual(byName("defaulted", { n: 0 }), { code: "nx-ir-division-by-zero", argument: null });
     assertEqual(byPosition("defaulted", [0]), { code: "nx-ir-division-by-zero", argument: null });
     // A field the host did write is still the host's, in a record whose other field has a default.

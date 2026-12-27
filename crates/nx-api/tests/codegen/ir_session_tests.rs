@@ -759,7 +759,7 @@ fn a_function_that_renders_itself_ends_at_a_guard() {
     let error = std::thread::Builder::new()
         .stack_size(256 << 20)
         .spawn(|| {
-            let program = program("let Tree(n: int) = <div>{Tree(n + 1)}</div>");
+            let program = program("let Tree(n: int): object = <div>{Tree(n + 1)}</div>");
             let roomy = SessionOptions {
                 max_stack_bytes: 128 << 20,
                 ..SessionOptions::default()
@@ -772,7 +772,7 @@ fn a_function_that_renders_itself_ends_at_a_guard() {
         .expect("the build fails");
     assert_eq!(limit(&error).name, "maxInstanceDepth");
     assert_eq!(limit(&error).value, Some(500));
-    let program = program("let Tree(n: int) = <div>{Tree(n + 1)}</div>");
+    let program = program("let Tree(n: int): object = <div>{Tree(n + 1)}</div>");
     let fuel = SessionOptions {
         max_fuel: 50,
         ..SessionOptions::default()
@@ -798,7 +798,7 @@ fn a_function_that_renders_itself_ends_at_a_guard() {
 /// small stack that says so gets a diagnostic and not an overflow.
 #[test]
 fn a_function_that_renders_itself_ends_at_the_stack_budget_of_a_small_stack() {
-    let program = program("let Tree(n: int) = <div>{Tree(n + 1)}</div>");
+    let program = program("let Tree(n: int): object = <div>{Tree(n + 1)}</div>");
     let error = std::thread::Builder::new()
         .stack_size(512 << 10)
         .spawn(move || {
@@ -1224,7 +1224,7 @@ fn output_nested_through_calls_is_bounded_by_the_instance_depth_and_not_the_call
         .stack_size(256 << 20)
         .spawn(|| {
             let program = program(
-                "let deep(n: int) = { if n > 0 { <div>{deep(n - 1)}</div> } else { <i /> } }",
+                "let deep(n: int): object = { if n > 0 { <div>{deep(n - 1)}</div> } else { <i /> } }",
             );
             let roomy = SessionOptions {
                 max_stack_bytes: 128 << 20,
@@ -1272,7 +1272,7 @@ let inExpression() = <p>{pick(provide env.mode="dark" { env.mode })}</p>
 environment accent: string = "plain"
 let formula() = { provide env.accent={env.mode + "!"} { <p>{env.accent}<b>{env.accent}</b></p> } }
 let updated() = <p>{pick(provide env with { mode="dark" } { env.mode })}</p>
-let page(n: int) = { provide env.mode="d" { <div>{if n > 0 { page(n - 1) }}</div> } }
+let page(n: int): object = { provide env.mode="d" { <div>{if n > 0 { page(n - 1) }}</div> } }
 "#,
     );
     let fuel = |root: &str| {
