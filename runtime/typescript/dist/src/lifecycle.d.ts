@@ -178,7 +178,7 @@ export declare function budgeted(context: EvalContext | undefined): EvalContext 
  * Runs a handler: the action is constructed against the record the handler accepts, the body runs
  * over the captured frame with `action` in its slot, and, for a handler its own component
  * dispatches, `live` names that component and its working state, whose slots the body reads
- * instead of what was captured. The result is one record or a non-empty list of them.
+ * instead of what was captured. The result is one record or a list of them.
  */
 export declare function invokeHandler(program: NxPreparedProgram, handler: ActionHandlerValue, action: Readonly<Record<string, NxCanonicalValue>>, live: {
     readonly component: Extract<PreparedDeclarationKind, {
