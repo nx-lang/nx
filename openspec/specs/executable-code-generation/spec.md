@@ -821,7 +821,9 @@ IR, agreement between them SHALL NOT be the only check of what the emitter produ
 Executable code generation SHALL support simple conditional, condition-list and match-style
 property fragments. Only the selected branch SHALL contribute properties or evaluate its property
 expressions. Match-arm narrowing, defaults, authored evaluation order and duplicate-property
-validation SHALL be preserved in Rust IR, TypeScript IR and generated JavaScript execution.
+validation SHALL be preserved in Rust IR, TypeScript IR and generated JavaScript execution. A spread SHALL
+execute as `property-spread` defines, with the later of two bindings for one property winning where a
+spread takes part.
 
 #### Scenario: A conditional supplies its active label
 - **WHEN** `enabled` is true in `<button if enabled { label="Save" } else { label="Disabled" } />`
@@ -847,12 +849,12 @@ validation SHALL be preserved in Rust IR, TypeScript IR and generated JavaScript
 - **THEN** compilation SHALL accept those bindings and execution SHALL supply the selected one
 
 #### Scenario: Duplicate active properties are rejected
-- **WHEN** two properties can bind the same name on an active path
+- **WHEN** two written properties can bind the same name on an active path
 - **THEN** compilation SHALL reject the duplicate rather than apply last-wins behavior
 
 #### Scenario: Properties preserve authored evaluation order
 - **WHEN** direct properties and multiple conditional fragments are mixed in one invocation
-- **THEN** guards and selected value expressions SHALL be evaluated once in their source-defined order
+- **THEN** guards and selected value expressions SHALL be evaluated once in their source-defined order, except that a spread's braced or `env` operand SHALL be evaluated before the element's properties, with the guards around it, which are then evaluated again in their place
 - **AND** inactive expressions that would fail SHALL not be evaluated
 
 #### Scenario: Multiple independent fragments compile compactly
@@ -879,6 +881,10 @@ validation SHALL be preserved in Rust IR, TypeScript IR and generated JavaScript
 - **WHEN** a fragment branch contains an invalid name or type under existing analysis rules
 - **THEN** shared source analysis SHALL still report that error
 - **AND** runtime branch laziness SHALL NOT bypass static validation
+
+#### Scenario: A spread over a written property
+- **WHEN** an invocation holds `padding=8 ...changes`, where `changes` is an update record that holds `padding=12`
+- **THEN** execution SHALL supply 12 in Rust IR, TypeScript IR and generated JavaScript, and 8 when `changes` holds no `padding`
 
 ### Requirement: Generated code evaluates environment values
 Generated TypeScript and JavaScript SHALL evaluate `env.` reads, `provide` blocks, elements with `env.` attributes, bundles, `with`
@@ -982,4 +988,3 @@ that hold it. The conformance comparison with the IR runtimes SHALL compare a ma
 - **WHEN** generated JavaScript evaluates `body == <b>x</b>` for a body whose markup gives `<b>x</b>`
   at the comparison
 - **THEN** the result SHALL be `true`, as in the IR runtimes
-
