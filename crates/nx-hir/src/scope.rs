@@ -222,6 +222,21 @@ impl ScopeManager {
         false
     }
 
+    /// The names that the scopes nested in the root bind around `scope`, innermost first, each once.
+    fn names_below_root(&self, scope: ScopeId) -> Vec<Name> {
+        let mut names = Vec::new();
+        let mut current = Some(scope).filter(|scope| *scope != self.root);
+        while let Some(scope_id) = current {
+            let scope = &self.scopes[scope_id];
+            let mut own: Vec<_> = scope.symbols().map(|symbol| symbol.name.clone()).collect();
+            own.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+            own.retain(|name| !names.contains(name));
+            names.extend(own);
+            current = scope.parent.filter(|parent| *parent != self.root);
+        }
+        names
+    }
+
     /// Defines a symbol in the given scope.
     pub fn define(&mut self, scope: ScopeId, symbol: Symbol) {
         self.scopes[scope].define(symbol);
@@ -382,6 +397,16 @@ pub fn local_references(module: &PreparedModule) -> FxHashSet<ExprId> {
     checker.local_references
 }
 
+/// The local bindings that a name where the expression `at` is could name, innermost first, each
+/// once: what an editor asks before it offers or writes a name there.
+pub fn locals_visible_at(module: &PreparedModule, at: ExprId) -> Vec<Name> {
+    let (scope_manager, _) = build_scopes(module);
+    let mut checker = NameChecker::new(module, &scope_manager);
+    checker.probe = Some(at);
+    checker.check();
+    checker.probed
+}
+
 fn symbol_kind_from_prepared_kind(kind: PreparedItemKind) -> SymbolKind {
     match kind {
         PreparedItemKind::Function => SymbolKind::Function,
@@ -434,6 +459,9 @@ struct NameChecker<'a> {
     has_props: bool,
     /// Whether a prop's default of such a declaration is being checked: `props` is not whole yet.
     in_prop_default: bool,
+    /// The expression whose visible locals are asked for, and those locals.
+    probe: Option<ExprId>,
+    probed: Vec<Name>,
 }
 
 impl<'a> NameChecker<'a> {
@@ -451,6 +479,8 @@ impl<'a> NameChecker<'a> {
             value_tags: Vec::new(),
             has_props: false,
             in_prop_default: false,
+            probe: None,
+            probed: Vec::new(),
         }
     }
 
@@ -813,6 +843,9 @@ impl<'a> NameChecker<'a> {
     }
 
     fn check_expr(&mut self, expr_id: ExprId, scope: ScopeId) {
+        if self.probe == Some(expr_id) {
+            self.probed = self.scope_manager.names_below_root(scope);
+        }
         match self.module.raw_module().expr(expr_id) {
             // A contextual name resolves against the expected type at its binding site, never
             // against lexical scope, so it is deliberately not checked for an undefined name here.

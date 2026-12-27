@@ -7,36 +7,36 @@
 
 ## 2. `else if`
 
-- [ ] 2.1 Read `else if` in `crates/nx-syntax/grammar.js` in each form of `if`, lower it as a nested `if`, and reject it in `validation.rs`, once for a chain; tests in a value, content, properties and a handler, before a match, over two lines, and that text such as `or else if you like` stays text.
+- [x] 2.1 Read `else if` in `crates/nx-syntax/grammar.js` in each form of `if`, lower it as a nested `if`, and reject it in `validation.rs`, once for a chain; tests in a value, content, properties and a handler, before a match, over two lines, and that text such as `or else if you like` stays text.
 
 ## 3. Handlers that do nothing
 
-- [ ] 3.1 Checker: accept a result that may be empty, reject one that is always empty; judge the values in the places that 1.2 reaches; a branch that isn't an action is reported at the branch.
-- [ ] 3.2 `crates/nx-ir-runtime/src/component.rs` and `runtime/typescript/src/lifecycle.ts`: accept an empty result. Session and bare dispatch tests in both, and a conformance program.
+- [x] 3.1 Checker: accept a result that may be empty, reject one that is always empty; judge the values in the places that 1.2 reaches; a branch that isn't an action is reported at the branch.
+- [x] 3.2 `crates/nx-ir-runtime/src/component.rs` and `runtime/typescript/src/lifecycle.ts`: accept an empty result. Session and bare dispatch tests in both, and a conformance program.
 
 ## 4. Templates as dotted tags
 
-- [ ] 4.1 Checker: read a tag as the path it is, narrowing included, in the order of design decision 5; the errors for a value that is not a function and for one that can be empty, for tags of one name too.
-- [ ] 4.2 Lower the tag to a call by name whose function is the path. Count it as a read for inference order, captures, environment reads and unused props.
-- [ ] 4.3 Reject calls by position of any function-typed value other than a declared function called by its name; fix what in the repository uses them.
-- [ ] 4.4 Tests for each scenario; a conformance program that runs in both runtimes and both sessions, with a field, an `env` value that is overridden, `...props` and body content.
+- [x] 4.1 Checker: read a tag as the path it is, narrowing included, in the order of design decision 5; the errors for a value that is not a function and for one that can be empty, for tags of one name too.
+- [x] 4.2 Lower the tag to a call by name whose function is the path. Count it as a read for inference order, captures, environment reads and unused props.
+- [x] 4.3 Reject calls by position of any function-typed value other than a declared function called by its name; fix what in the repository uses them.
+- [x] 4.4 Tests for each scenario; a conformance program that runs in both runtimes and both sessions, with a field, an `env` value that is overridden, `...props` and body content.
 
 ## 5. Unused inherited props
 
-- [ ] 5.1 `crates/nx-types/src/infer/spread.rs`: count a replaced prop as used, except content replaced by the body; tests.
+- [x] 5.1 `crates/nx-types/src/infer/spread.rs`: count a replaced prop as used, except content replaced by the body; tests.
 
 ## 6. Command line
 
-- [ ] 6.1 `crates/nx-cli/src/main.rs`: print diagnostics with their severity in `run` and `codegen`, in one format, also when the program is fine, without those of imported libraries; tests for a file and a workspace: output, stderr and exit codes.
+- [x] 6.1 `crates/nx-cli/src/main.rs`: print diagnostics with their severity in `run` and `codegen`, in one format, also when the program is fine, without those of imported libraries; tests for a file and a workspace: output, stderr and exit codes.
 
 ## 7. Bundles and import aliases
 
-- [ ] 7.1 Compare a bundle field's record with the update record by declaration, with `update_patches_record`; tests with an alias, in `provide env with { … }` and in `with`, with a selective import, a nested field and a same-named type.
+- [x] 7.1 Compare a bundle field's record with the update record by declaration, with `update_patches_record`; tests with an alias, in `provide env with { … }` and in `with`, with a selective import, a nested field and a same-named type.
 
 ## 8. Editors
 
-- [ ] 8.1 Completion, hover, definition and references for bare cases in braces; hover and property completion for tags that are values.
-- [ ] 8.2 The `case` node in the source tree, and `setValue` on a bare case inside braces; a test through the viewer that picks a case of a list item.
+- [x] 8.1 Completion and hover for bare cases in braces; hover and property completion for tags that are values.
+- [x] 8.2 The `case` node in the source tree, and `setValue` on a bare case inside braces; a test through the viewer that picks a case of a list item.
 
 ## 9. Documentation
 

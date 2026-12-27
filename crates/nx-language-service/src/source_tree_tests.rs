@@ -774,6 +774,47 @@ fn a_case_element_refers_to_its_union() {
     }
 }
 
+/// Spec: "In a list".
+#[test]
+fn a_name_in_braces_that_is_a_case_is_a_case() {
+    let source = "type Track = auto | fr { value: float64 } units { fr }\n\
+                  external component <Grid columns: Track+ />\n\
+                  let root(on: boolean) = <Grid columns={auto if on { auto } else { 1fr }} />\n\
+                  let plain = <Grid columns=auto />";
+    let tree = tree_for(source);
+    let plain = keyed(&tree, "plain.value.columns.value");
+    for key in [
+        "root.body.columns.value[0]",
+        "root.body.columns.value[1].then[0]",
+    ] {
+        let node = keyed(&tree, key);
+        assert_eq!(node.role, SourceRole::Case, "{}", outline(&tree));
+        assert_eq!(node.name.as_deref(), Some("auto"));
+        assert_eq!(declaration(&tree, node), declaration(&tree, plain));
+    }
+    let tree = tree_for(&format!("let auto = 80\n{source}"));
+    let node = keyed(&tree, "root.body.columns.value[0]");
+    assert_eq!(node.role, SourceRole::Reference);
+    assert_eq!(declaration(&tree, node).name, "auto");
+}
+
+#[test]
+fn a_tag_that_is_a_value_names_no_declaration() {
+    let tree = tree_for(
+        "external component <Text label: string />\n\
+         type Theme = { button: <function label: string />: Text }\n\
+         let a(theme: Theme, Text: <function label: string />: Text) = \
+         { <theme.button label=\"a\" /> <Text label=\"b\" /> }\n\
+         let b() = <Text label=\"c\" />",
+    );
+    for (key, name) in [("a.body[0]", "theme.button"), ("a.body[1]", "Text")] {
+        let element = keyed(&tree, key);
+        assert_eq!(element.name.as_deref(), Some(name));
+        assert_eq!(element.declaration, None);
+    }
+    assert_eq!(declaration(&tree, keyed(&tree, "b.body")).name, "Text");
+}
+
 #[test]
 fn references_and_members() {
     let tree = tree_for(

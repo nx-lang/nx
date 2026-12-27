@@ -2,9 +2,9 @@
 
 use crate::{
     order::{cycle_diagnostic, Order, OrderedModule, Untyped},
-    resolve_doc_links, ConstraintCheckSite, ContextualResolution, ImplicitCase, InferenceContext,
-    InferredTypes, ModuleInferredTypes, ResolvedDocLink, SpreadSite, Type, TypeEnvironment,
-    UnitLiteral, UnitMeaning,
+    resolve_doc_links, ConstraintCheckSite, ContextualResolution, FunctionValueCall, ImplicitCase,
+    InferenceContext, InferredTypes, ModuleInferredTypes, ResolvedDocLink, SpreadSite, Type,
+    TypeEnvironment, UnionType, UnitLiteral, UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
@@ -49,9 +49,13 @@ pub struct ModuleArtifact {
     /// yet; it is what a later change carries into generated output.</para>
     pub element_type_arguments: FxHashMap<ElementId, Vec<(Name, Type)>>,
     /// Elements whose tag named a function-typed value — a prop, a parameter or a `let` — so the
-    /// element is a call of that value with arguments bound by name, not a declared element. Each
-    /// maps to the name of the callee type's content parameter, which body content binds to.
-    pub function_value_calls: FxHashMap<ElementId, Option<Name>>,
+    /// element is a call of that value with arguments bound by name, not a declared element.
+    pub function_value_calls: FxHashMap<ElementId, FunctionValueCall>,
+    /// The union that each name in braces was looked up in, where it is not a case of it.
+    ///
+    /// <para>Each is an error, so this is only what an editor asks for: which cases could stand
+    /// there.</para>
+    pub names_that_are_no_case: FxHashMap<ExprId, UnionType>,
     /// The `for` expressions whose iterable is a range rather than a list.
     ///
     /// <para>After checking, a range expression is an ordinary record construction, so the iterable
@@ -434,7 +438,8 @@ struct CheckedModule {
     range_for_expressions: FxHashSet<ExprId>,
     loop_keys: FxHashMap<ExprId, crate::LoopKey>,
     element_type_arguments: FxHashMap<ElementId, Vec<(Name, Type)>>,
-    function_value_calls: FxHashMap<ElementId, Option<Name>>,
+    function_value_calls: FxHashMap<ElementId, FunctionValueCall>,
+    names_that_are_no_case: FxHashMap<ExprId, UnionType>,
     environment_bindings: FxHashMap<ExprId, Name>,
     override_bindings: FxHashMap<ExprId, Name>,
     with_sites: FxHashMap<ExprId, crate::infer::WithSite>,
@@ -480,6 +485,7 @@ impl CheckedModule {
         let loop_keys = ctx.loop_keys().clone();
         let element_type_arguments = ctx.resolved_type_arguments().clone();
         let function_value_calls = ctx.function_value_calls().clone();
+        let names_that_are_no_case = ctx.names_that_are_no_case().clone();
         let environment_bindings = ctx.environment_bindings().clone();
         let override_bindings = ctx.override_bindings().clone();
         let with_sites = ctx.with_sites().clone();
@@ -507,6 +513,7 @@ impl CheckedModule {
             loop_keys,
             element_type_arguments,
             function_value_calls,
+            names_that_are_no_case,
             environment_bindings,
             override_bindings,
             with_sites,
@@ -552,6 +559,7 @@ fn finish_module(
         mut loop_keys,
         element_type_arguments,
         function_value_calls,
+        names_that_are_no_case,
         environment_bindings,
         override_bindings,
         with_sites,
@@ -844,6 +852,7 @@ fn finish_module(
         prepared_bindings,
         element_type_arguments,
         function_value_calls,
+        names_that_are_no_case,
         unit_literals,
         spreads: spread_sites,
         implicit_cases: written_cases,
@@ -1008,6 +1017,7 @@ fn module_artifact(
         prepared_bindings: Vec::new(),
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
+        names_that_are_no_case: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
         spreads: FxHashMap::default(),
         implicit_cases: FxHashMap::default(),

@@ -3021,7 +3021,7 @@ fn build_element_expression(
     // A tag that analysis resolved to a function-typed value in scope is a call of that value by
     // name, ahead of any declaration the name might also reach. Body content binds under the
     // callee type's content parameter, which analysis recorded with the call.
-    if let Some(content_param) = module_artifact_for(artifact, resolved_module)
+    if let Some(call) = module_artifact_for(artifact, resolved_module)
         .and_then(|module_artifact| module_artifact.function_value_calls.get(&element_id))
     {
         // The callee is a lexical binding when the call sits inside the function or component that
@@ -3066,7 +3066,7 @@ fn build_element_expression(
         };
         let mut args = mapped.properties;
         if !mapped.content.is_empty() {
-            let Some(content_param) = content_param else {
+            let Some(content_param) = &call.content else {
                 diagnostics.push(missing_semantic_data_diagnostic(
                     resolved_module,
                     &format!("content parameter of '{}'", element.tag.as_str()),

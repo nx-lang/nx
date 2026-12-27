@@ -1,5 +1,8 @@
 //! Protocol-independent editor language service for NX.
 
+mod bare_names;
+#[cfg(test)]
+mod bare_names_tests;
 mod environment;
 #[cfg(test)]
 mod environment_tests;
@@ -18,6 +21,9 @@ mod spread;
 mod spread_tests;
 #[cfg(test)]
 mod suggestions_tests;
+mod value_tags;
+#[cfg(test)]
+mod value_tags_tests;
 mod visualizers;
 mod with;
 
@@ -526,6 +532,7 @@ impl WorkspaceSnapshot {
             .or_else(|| self.environment_hover(&resolved))
             .or_else(|| self.with_hover(&resolved))
             .or_else(|| self.spread_hover(&resolved))
+            .or_else(|| self.value_tag_hover(&resolved))
         {
             Some(answer) => Some(answer),
             None => self
@@ -1167,12 +1174,16 @@ impl WorkspaceSnapshot {
                 // component takes its own. What a later spread always sets can't be set here.
                 let mut supplied = supplied.clone();
                 supplied.extend(self.names_set_later(&resolved, later_spreads));
-                let mut items = match scope.element(tag) {
-                    Some(declaration) => property_completion_items(PropertyCompletionContext {
-                        properties: declaration.properties.clone(),
-                        supplied,
-                    }),
-                    None => general_completion_items(scope),
+                let called = self.value_tag_property_completions(&resolved, tag, &supplied);
+                let mut items = match (called, scope.element(tag)) {
+                    (Some(items), _) => items,
+                    (None, Some(declaration)) => {
+                        property_completion_items(PropertyCompletionContext {
+                            properties: declaration.properties.clone(),
+                            supplied,
+                        })
+                    }
+                    (None, None) => general_completion_items(scope),
                 };
                 if property.is_none() {
                     if let Some(item) = self.props_spread_completion(&resolved, tag) {
@@ -1221,7 +1232,9 @@ impl WorkspaceSnapshot {
                 None => Vec::new(),
             },
             _ => {
-                let mut items = general_completion_items(scope);
+                let mut items = self.bare_name_completions(&resolved).unwrap_or_default();
+                items.extend(general_completion_items(scope));
+                let mut items = dedupe_completions(items);
                 // `key` is a keyword only after a loop's iterable, so it is offered only there.
                 // Markup prose and strings can spell a loop header too, and are not code.
                 let source = resolved.document.source();

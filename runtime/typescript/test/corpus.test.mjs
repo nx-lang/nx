@@ -65,6 +65,10 @@ function stableJson(value) {
     const { component, emit, owner, node, body, captured } = value;
     return `handler${stableJson({ component, emit, owner: owner ?? null, node, body, captured })}`;
   }
+  if (value !== null && typeof value === "object" && value.$nxKind === "functionReference") {
+    // A function held in state, for the same reason, is written as the host is given it.
+    return stableJson(value.toJSON());
+  }
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value)
       .sort(([left], [right]) => left.localeCompare(right))

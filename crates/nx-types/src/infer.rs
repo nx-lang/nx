@@ -343,6 +343,15 @@ fn handler_prop_name(emit_name: &str) -> String {
     format!("on{}", emit_name)
 }
 
+/// An element that calls the function its tag's value is, rather than constructing a declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionValueCall {
+    /// The function type that the arguments were checked against.
+    pub ty: Type,
+    /// The type's content parameter, which body content binds to, when it has one.
+    pub content: Option<Name>,
+}
+
 /// Type inference context.
 ///
 /// Manages type inference state and provides methods for inferring types
@@ -503,9 +512,10 @@ pub struct InferenceContext<'a> {
     /// `resolved_contextual_names`: a type argument is a spelling only the checker understands.
     consumed_type_arguments: FxHashSet<ExprId>,
     /// Elements whose tag named a function-typed value rather than a declared element, so the
-    /// element is a call of that value with arguments bound by name; each maps to the name of the
-    /// type's content parameter, which body content binds to, when the type has one.
-    function_value_calls: FxHashMap<ElementId, Option<Name>>,
+    /// element is a call of that value with arguments bound by name.
+    function_value_calls: FxHashMap<ElementId, FunctionValueCall>,
+    /// The union that each name in braces was looked up in, where it is not a case of it.
+    names_that_are_no_case: FxHashMap<ExprId, UnionType>,
     /// The visible binding each environment read and override resolved to, keyed by the read's
     /// expression and, for an override, by its value expression.
     environment_bindings: FxHashMap<ExprId, Name>,
@@ -649,6 +659,7 @@ impl<'a> InferenceContext<'a> {
             type_ref_span: TextSpan::new(0.into(), 0.into()),
             consumed_type_arguments: FxHashSet::default(),
             function_value_calls: FxHashMap::default(),
+            names_that_are_no_case: FxHashMap::default(),
             environment_bindings: FxHashMap::default(),
             override_bindings: FxHashMap::default(),
             with_sites: FxHashMap::default(),
@@ -4475,8 +4486,11 @@ impl<'a> InferenceContext<'a> {
                 type_parameters: FxHashSet::default(),
             };
             self.check_element_bindings(element_id, element, span, &spec);
-            self.function_value_calls
-                .insert(element_id, content_property);
+            let call = FunctionValueCall {
+                ty: ty.clone(),
+                content: content_property,
+            };
+            self.function_value_calls.insert(element_id, call);
             return ret;
         }
 
@@ -8246,10 +8260,14 @@ impl<'a> InferenceContext<'a> {
         &self.consumed_type_arguments
     }
 
-    /// Elements that call a function-typed value, by element id, each with the name of the
-    /// callee type's content parameter when it has one.
-    pub fn function_value_calls(&self) -> &FxHashMap<ElementId, Option<Name>> {
+    /// Elements that call a function-typed value.
+    pub fn function_value_calls(&self) -> &FxHashMap<ElementId, FunctionValueCall> {
         &self.function_value_calls
+    }
+
+    /// The union that each name in braces was looked up in, where it is not a case of it.
+    pub(crate) fn names_that_are_no_case(&self) -> &FxHashMap<ExprId, UnionType> {
+        &self.names_that_are_no_case
     }
 
     /// The visible binding each environment read resolved to, by the read's expression.

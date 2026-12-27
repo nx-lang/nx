@@ -3531,6 +3531,7 @@ fn parse_failure_artifact(
         prepared_bindings: Vec::new(),
         element_type_arguments: FxHashMap::default(),
         function_value_calls: Default::default(),
+        names_that_are_no_case: Default::default(),
         range_for_expressions: Default::default(),
         loop_keys: Default::default(),
         unit_literals: Default::default(),

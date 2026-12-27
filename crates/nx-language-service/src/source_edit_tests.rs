@@ -2108,3 +2108,45 @@ fn a_spread_is_removed_as_a_property_is() {
         );
     }
 }
+
+/// Spec: "A bare case in a list".
+#[test]
+fn a_bare_case_in_braces_is_replaced_where_it_stands() {
+    let types = "type Track = auto | min | fr { value: float64 } units { fr }\n\
+                 external component <Grid columns?: Track+ first?: Track />\n";
+    let list = format!("{types}let root() = <Grid columns={{auto 1fr}} first={{auto}} />");
+    let (item, single) = ("root.body.columns.value[0]", "root.body.first.value");
+    let to_min = |source: &str, key: &str| edited(source, key, case("min"));
+    assert_eq!(to_min(&list, item), list.replace("{auto 1fr", "{min 1fr"));
+    assert_eq!(to_min(&list, single), list.replace("{auto}", "{min}"));
+    assert_eq!(edit(&list, item, case("auto")).edits, []);
+    assert_eq!(
+        edited(&list, item, number("2")),
+        list.replace("{auto 1fr", "{2 1fr")
+    );
+
+    // A value with the case's name hides it there.
+    let hidden = [
+        format!("let min = 4\n{list}"),
+        list.replace("root()", "root(min: int)"),
+    ];
+    for source in hidden {
+        let qualified = source.replace("{auto 1fr", "{Track.min 1fr");
+        assert_eq!(to_min(&source, item), qualified);
+    }
+
+    // This file has no name for the union.
+    let library =
+        "export type Track = auto | min\nexport external component <Grid columns: Track+ />";
+    let app =
+        "import { Grid } from \"./grid.nx\"\nlet root(min: int) = <Grid columns={auto auto} />";
+    let documents = [(URI, app), ("nx://tenant/grid.nx", library)];
+    let documents = documents.map(|(uri, source)| DocumentInput::new(uri, source).with_version(1));
+    let snapshot =
+        WorkspaceSnapshot::from_documents(Option::<PathBuf>::None, documents.to_vec()).unwrap();
+    let answer = snapshot
+        .source_edit(&DocumentUri::from(URI), item, &case("min"))
+        .expect("source edit");
+    assert_eq!(answer.refused, Some(SourceEditRefusal::InvalidValue));
+    assert_eq!(answer.edits, []);
+}

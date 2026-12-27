@@ -73,6 +73,9 @@ impl InferenceContext<'_> {
                 },
             );
         }
+        if read.is_err() {
+            self.names_that_are_no_case.insert(expr, entry.shape());
+        }
         let ty = read.clone().unwrap_or(Type::Error);
         if let Some(bare) = self.bare_names.get_mut(&expr) {
             bare.read = Some(read);
