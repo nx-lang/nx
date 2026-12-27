@@ -4150,6 +4150,19 @@ fn emit_expression(
             if runs_formula {
                 code.push_str(if context.target.is_typescript() { "let __nx$fields: any; " } else { "let __nx$fields; " });
             }
+            // An arm declares the value it matched again, as the case it found. One computed at
+            // each read stays a function there, since the arm can read it in another environment.
+            let (read, computed_at_read) = match &scrutinee.kind {
+                _ if !context.target.is_typescript() => (None, false),
+                CodegenExpressionKind::Identifier { reference: Some(reference), .. }
+                | CodegenExpressionKind::Member { reference: Some(reference), .. } =>
+                    (Some(context.reference_name(current_module_id, reference)), context.is_computed_at_read(reference)),
+                CodegenExpressionKind::Identifier { name, reference: None } => (Some(safe_identifier(name)), false),
+                _ => (None, false),
+            };
+            if let (Some(name), true) = (&read, computed_at_read) {
+                code.push_str(&format!("const __nx$read = {name}; "));
+            }
             for arm in arms {
                 let tests = arm.patterns.iter().map(|pattern| {
                     // Union payload patterns compare just the case, without constructing its
@@ -4176,29 +4189,18 @@ fn emit_expression(
                         format!("nxPatternMatches(__nx$match, {pattern_value})")
                     }
                 }).collect::<Vec<_>>().join(" || ");
-                let narrowing = if context.target.is_typescript() {
-                    let read = match &scrutinee.kind {
-                        CodegenExpressionKind::Identifier { reference: Some(reference), .. }
-                        | CodegenExpressionKind::Member { reference: Some(reference), .. } => {
-                            let name = context.reference_name(current_module_id, reference);
-                            // The arm's reads of a value computed at each read stay calls.
-                            let call = if context.is_computed_at_read(reference) { "() => " } else { "" };
-                            Some((name, call))
-                        }
-                        CodegenExpressionKind::Identifier { name, reference: None } => Some((safe_identifier(name), "")),
-                        _ => None,
-                    };
-                    if let Some((name, call)) = read {
-                        let types = arm.patterns.iter().filter_map(|pattern| match &pattern.kind {
-                            CodegenExpressionKind::UnionCase { union_reference, case_name, is_constant: false, .. } =>
-                                Some(format!("{{ readonly $type: {} }}", js_string(&format!("{}.{}", union_reference.name, case_name)))),
-                            _ => None,
-                        }).collect::<Vec<_>>();
-                        if !types.is_empty() {
-                            format!("const {name} = {call}__nx$match as Extract<typeof __nx$match, {}>; ", types.join(" | "))
-                        } else { String::new() }
-                    } else { String::new() }
-                } else { String::new() };
+                let types = arm.patterns.iter().filter_map(|pattern| match &pattern.kind {
+                    CodegenExpressionKind::UnionCase { union_reference, case_name, is_constant: false, .. } =>
+                        Some(format!("{{ readonly $type: {} }}", js_string(&format!("{}.{}", union_reference.name, case_name)))),
+                    _ => None,
+                }).collect::<Vec<_>>().join(" | ");
+                let narrowing = match &read {
+                    Some(name) if !types.is_empty() && computed_at_read =>
+                        format!("const {name} = __nx$read as () => Extract<ReturnType<typeof __nx$read>, {types}>; "),
+                    Some(name) if !types.is_empty() =>
+                        format!("const {name} = __nx$match as Extract<typeof __nx$match, {types}>; "),
+                    _ => String::new(),
+                };
                 code.push_str(&format!("if ({tests}) {{ {narrowing}return {}; }} ", emit_expression(current_module_id, &arm.body, context)));
             }
             // Without `else`, no arm matching gives the empty value. The site's type comes from

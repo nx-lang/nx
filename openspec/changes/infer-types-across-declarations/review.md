@@ -477,6 +477,10 @@ By Fable, in two parts:
 - **Fix of those**: The arm declares a function that returns the matched value, so its reads stay calls. A match
   on another file's value under an import alias, `other.shape`, gets the same declaration. Every field of an
   update record counts as one that may be missing. The same test covers them.
+- **A side effect of that fix (Low), fixed too**: An arm that reads the value in another environment,
+  `circle => provide env.flag=false { shape }`, got the matched value in TypeScript, where JavaScript and the IR
+  compute it again. The arm's function now is the value's own, typed as the case that matched. Test:
+  `an_arm_reads_a_value_computed_at_each_read_again`.
 
 ### 🔧 Fixed - RF17 Completion after `...` leaves out values that can now be spread
 - **Severity**: Low
@@ -490,8 +494,13 @@ By Fable, in two parts:
 - **Evidence**: Found while verifying RF17. In `let button = <Pressable.Props.Update ...| />`, a value that
   reads `button`, directly or through a function, was offered, and picking it is an `inferred-type-cycle`. A
   value with a written type was offered in itself.
-- **Fix**: `Reads::reach` in `spread.rs` leaves out every value that reads the value or function around the
-  cursor, itself included. Test: `completion_offers_values_without_a_type`.
+- **Fix**: `readers` in `spread.rs` finds every value that is or reads the value or function around the cursor,
+  and completion leaves those out. Test: `completion_offers_values_without_a_type`.
+- **Reopened in part**: The first fix missed readers while the element is not closed, since the file does not
+  parse then and the analysis lists no names for it. It also walked the reads again for each candidate, 3.9 s for
+  a chain of 800 values in a debug build. The names now come from the lowered source, the name of a declaration
+  that does not parse from the text, and one walk answers for all candidates. The same test covers the unclosed
+  forms.
 
 ### 🔧 Fixed - RF19 Completion shows the module in the type of another file's untyped value
 - **Severity**: Low

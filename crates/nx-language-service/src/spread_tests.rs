@@ -202,10 +202,15 @@ fn completion_offers_values_without_a_type() {
         "let reader = <Pressable.Props.Update ...{button()} />\nlet button()",
         "let reader = <Button />\nlet <Button />",
     ] {
-        let items = completions(&format!(
-            "{later}\n{written} = <Pressable.Props.Update ...⟨cursor⟩ />"
-        ));
-        assert_eq!(items, ["later", "pressLook"], "{written}");
+        for value in [
+            "<Pressable.Props.Update ...⟨cursor⟩ />",
+            "<Pressable.Props.Update ...⟨cursor⟩",
+            "{ <Pressable.Props.Update ...⟨cursor⟩ }",
+            "<Pressable.Props.Update ...⟨cursor⟩>",
+        ] {
+            let items = completions(&format!("{later}\n{written} = {value}"));
+            assert_eq!(items, ["later", "pressLook"], "{written} = {value}");
+        }
     }
     let typed =
         completions("let button: Pressable.Props.Update = <Pressable.Props.Update ...⟨cursor⟩ />");

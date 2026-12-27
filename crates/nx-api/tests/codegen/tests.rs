@@ -4424,6 +4424,32 @@ fn a_generated_value_computed_at_each_read_type_checks_once_tested() {
     assert_generated_typescript_artifact_type_checks(&artifact);
 }
 
+/// An arm can read the value it matched in another environment, so what it declares again for
+/// TypeScript computes it again too.
+#[test]
+fn an_arm_reads_a_value_computed_at_each_read_again() {
+    let source = "environment flag: boolean = true\n\
+                  type Shape = | none | circle { r: int } | square { side: int }\n\
+                  let shape: Shape = { if env.flag { <Shape.circle r=3 /> } else { <Shape.square side=7 /> } }\n\
+                  let again(): Shape = { if shape is {\n\
+                    circle => provide env.flag=false { shape } else => Shape.none } }\n\
+                  let side(): int = { if again() is { square => 7 else => 0 } }\n\
+                  let root(): int = { if shape is { circle => shape.r + side() else => 0 } }\n";
+    let artifact = artifact_from_source(source);
+    assert_eq!(
+        execute_generated_js_program_module_script(&artifact, "console.log(m.root());"),
+        "10"
+    );
+    assert_generated_typescript_artifact_type_checks(&artifact);
+    let output = emit_program(&artifact, &CodegenOptions::typescript()).expect("ts output");
+    let arms = (output.files.iter()).map(|file| {
+        file.content
+            .matches("const shape = __nx$read as () =>")
+            .count()
+    });
+    assert_eq!(arms.sum::<usize>(), 2);
+}
+
 /// A value may hold a function that reads it back when it is called.
 #[test]
 fn a_generated_value_that_names_a_function_reading_it_back_is_computed_when_it_is_read() {
