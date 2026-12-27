@@ -460,7 +460,7 @@ By Fable, in two parts:
 - `44289c9` (main's #125, property spreads, merged in) and `0406da7` (a spread of a value or function without
   a type): the conflict resolution lost nothing of either side; two findings.
 
-### 🔧 Fixed - RF16 Generated TypeScript fails `tsc` where a value computed at each read is tested, then read
+### ✅ Verified - RF16 Generated TypeScript fails `tsc` where a value computed at each read is tested, then read
 - **Severity**: Medium
 - **Evidence**: `<Box ...look />` with `look: Look?` in a file that imports `main.nx` back emits
   `nxExists(look()) ? … look()["padding"]`. TypeScript does not narrow the result of a call. A written
@@ -482,7 +482,7 @@ By Fable, in two parts:
   compute it again. The arm's function now is the value's own, typed as the case that matched. Test:
   `an_arm_reads_a_value_computed_at_each_read_again`.
 
-### 🔧 Fixed - RF17 Completion after `...` leaves out values that can now be spread
+### ✅ Verified - RF17 Completion after `...` leaves out values that can now be spread
 - **Severity**: Low
 - **Evidence**: `crates/nx-language-service/src/spread.rs` offered an unannotated value only in its own file,
   and to a top-level value only when declared above it.
@@ -501,8 +501,13 @@ By Fable, in two parts:
   a chain of 800 values in a debug build. The names now come from the lowered source, the name of a declaration
   that does not parse from the text, and one walk answers for all candidates. The same test covers the unclosed
   forms.
+- **Reopened in part once more**: In a type's field default, the `let` above the type was taken as the one being
+  written, so its readers were left out. While the element is not closed, a reader in another file that imports
+  this one was still offered. The text's nearest declaration now has to be a `let`, and an unbound use of its name
+  in another file counts too, except through an import alias. Test:
+  `completion_in_an_unfinished_file_leaves_out_only_the_readers`.
 
-### 🔧 Fixed - RF19 Completion shows the module in the type of another file's untyped value
+### ✅ Verified - RF19 Completion shows the module in the type of another file's untyped value
 - **Severity**: Low
 - **Evidence**: Found while verifying RF17. The detail read `tenant/ui.nx:Box.Props`, where hover says
   `Box.Props`.

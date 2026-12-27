@@ -444,16 +444,26 @@ fn edited_name(module: &LoweredModule, source: &str, offset: usize) -> Option<St
         Some(Item::Value(value)) => Some(value.name.to_string()),
         Some(Item::Function(function)) => Some(function.name.to_string()),
         Some(_) => None,
-        None => source[..offset].lines().rev().find_map(|line| {
-            let (before, written) = line.split_once("let ")?;
-            if !matches!(before, "" | "export " | "private ") {
-                return None;
-            }
-            let written = written.trim_start().trim_start_matches('<');
-            let end = written.find(|c: char| !(c.is_alphanumeric() || c == '_'));
-            Some(written[..end.unwrap_or(written.len())].to_string())
-        }),
+        None => written_name(&source[..offset]),
     }
+}
+
+/// The name of the `let` that `before` ends in, or `None` when it ends in another declaration.
+fn written_name(before: &str) -> Option<String> {
+    // A declaration starts its line with a word, as nothing inside one does.
+    let declaration = before.lines().rev().find_map(|line| {
+        let line = (line
+            .strip_prefix("export ")
+            .or(line.strip_prefix("private ")))
+        .unwrap_or(line);
+        let (word, rest) = line.split_once(' ')?;
+        let is_word = !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase());
+        is_word.then_some((word, rest))
+    });
+    let (_, rest) = declaration.filter(|(word, _)| *word == "let")?;
+    let written = rest.trim_start().trim_start_matches('<');
+    let end = written.find(|c: char| !(c.is_alphanumeric() || c == '_'));
+    Some(written[..end.unwrap_or(written.len())].to_string())
 }
 
 /// The declarations among `values`, and among those they read, that are or read the declaration
@@ -483,8 +493,7 @@ fn readers(
         let Some(item) = scope.item_at_origin(&current) else {
             continue;
         };
-        let in_module = current.0 == identity;
-        if in_module && item.name().as_str() == edited {
+        if current.0 == identity && item.name().as_str() == edited {
             reaching.push(current);
             continue;
         }
@@ -498,7 +507,8 @@ fn readers(
                     .or_default()
                     .push(current.clone());
                 pending.push((*target).clone());
-            } else if in_module && name == edited {
+            } else if name == edited {
+                // What does not parse yet is not bound, in the files that import it either.
                 reaching.push(current.clone());
             }
         }

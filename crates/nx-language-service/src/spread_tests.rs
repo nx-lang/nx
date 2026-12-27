@@ -288,3 +288,34 @@ fn a_spread_of_another_modules_value_is_shown_as_written() {
         [("typed", written), ("untyped", written)]
     );
 }
+
+#[test]
+fn completion_in_an_unfinished_file_leaves_out_only_the_readers() {
+    // The cursor is in a type's default, not in the `let` above it.
+    let source = "let ok = <Pressable.Props.Update enabled=true />\n\
+                  let reader = <Pressable.Props.Update ...ok />\n\
+                  type Holder = {\n  look: Pressable.Props.Update = <Pressable.Props.Update ...⟨cursor⟩ />\n}";
+    assert_eq!(completions(source), ["ok", "pressLook", "reader"]);
+
+    let other = "import \"./app.nx\"\nexport let far = <Look.Update ...button />";
+    for end in ["", " />"] {
+        let (source, position) = position_for(&format!(
+            "import \"./other.nx\"\nexport type Look = {{ padding: int = 0 }}\n\
+             export let ok = <Look.Update padding=1 />\n\
+             export let button = <Look.Update ...⟨cursor⟩{end}"
+        ));
+        let snapshot = WorkspaceSnapshot::from_documents(
+            Option::<PathBuf>::None,
+            vec![
+                DocumentInput::new(APP_URI, source).with_version(1),
+                DocumentInput::new("nx://tenant/other.nx", other).with_version(1),
+            ],
+        )
+        .expect("snapshot");
+        let items = snapshot
+            .completions(&DocumentUri::from(APP_URI), position)
+            .expect("completions");
+        let labels = items.items.iter().map(|item| item.label.as_str());
+        assert_eq!(labels.collect::<Vec<_>>(), ["ok"], "{end:?}");
+    }
+}
