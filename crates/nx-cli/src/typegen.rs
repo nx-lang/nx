@@ -704,6 +704,41 @@ mod tests {
         );
     }
 
+    /// A dependency's alias over the prelude's `Percentage` is a number: neither side names a type
+    /// for it, nor the dependency's namespace, which has nothing in it.
+    #[test]
+    fn an_imported_alias_over_the_prelude_s_percentage_is_a_number() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let app_dir = temp_dir.path().join("app");
+        write_library(
+            &temp_dir.path().join("rates"),
+            &[(
+                "rates.nx",
+                "export type TaxRate = Percentage\n\
+                 export type Progress = Percentage where in 0.0..=1.0",
+            )],
+        );
+        write_library(
+            &app_dir,
+            &[(
+                "bill.nx",
+                "import { TaxRate, Progress } from \"../rates\"\n\
+                 export type Bill = { tax:TaxRate paid?:Progress }",
+            )],
+        );
+        let artifact = build_library_artifact_from_directory(&app_dir).expect("library build");
+
+        let csharp = generate_library_types_with_warnings(
+            &artifact,
+            &library_options(TargetLanguage::CSharp),
+        )
+        .unwrap();
+        let bill = generated_file(&csharp, "bill.g.cs");
+        assert!(bill.contains("public double Tax { get; set; }"), "{bill}");
+        assert!(bill.contains("public double? Paid { get; set; }"), "{bill}");
+        assert!(!bill.contains("Rates"), "{bill}");
+    }
+
     /// An `import` is written in one module and binds only there, so a sibling that writes `Range`
     /// still means the prelude's.
     ///
@@ -5150,6 +5185,38 @@ export external component <Table sortBy?:User.Property columns:User.Property+ pa
             index.contains("export type { NxRecord, Range } from \"./_nx\";"),
             "{index}"
         );
+    }
+
+    /// `Percentage` is an alias, so C#, which has no aliases to name, gets the number it stands for,
+    /// and TypeScript the alias itself.
+    #[test]
+    fn a_prelude_alias_is_a_number_in_csharp_and_an_alias_in_typescript() {
+        let source =
+            "export type Bill = { tax:Percentage discount?:Percentage steps:Percentage+ }\n";
+
+        let csharp = generate_for(source, TargetLanguage::CSharp);
+        for member in ["double Tax", "double? Discount", "double[] Steps"] {
+            assert!(
+                csharp.contains(&format!("public {member} {{ get; set; }}")),
+                "{csharp}"
+            );
+        }
+        assert!(!csharp.contains("Percentage"), "{csharp}");
+
+        let typescript = generate_for(source, TargetLanguage::TypeScript);
+        assert!(
+            typescript.contains("export type Percentage = number;"),
+            "{typescript}"
+        );
+        assert!(typescript.contains("tax: Percentage;"), "{typescript}");
+    }
+
+    /// A library's own `Percentage` is generated as its own.
+    #[test]
+    fn a_library_s_own_percentage_hides_the_prelude_s() {
+        let source = "export type Percentage = string\nexport type Bill = { tax:Percentage }\n";
+        let csharp = generate_for(source, TargetLanguage::CSharp);
+        assert!(csharp.contains("public string Tax"), "{csharp}");
     }
 
     #[test]

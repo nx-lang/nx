@@ -544,6 +544,8 @@ pub struct InferenceContext<'a> {
     rejected_unit_literals: FxHashSet<ExprId>,
     /// The percentages read as hundredths: those that scale a number, and those a type says so of.
     fraction_percentages: FxHashSet<ExprId>,
+    /// The numbers reported for being written without `%` where a percentage is expected.
+    unsuffixed_percentages: FxHashSet<ExprId>,
     /// The values written at the number of a union case that lists `%`, with what one is there.
     percent_case_values: FxHashMap<ExprId, Decimal>,
     /// What one `%` is, while the units being resolved are of one of [`Self::percent_case_values`].
@@ -675,6 +677,7 @@ impl<'a> InferenceContext<'a> {
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
             fraction_percentages: FxHashSet::default(),
+            unsuffixed_percentages: FxHashSet::default(),
             percent_case_values: FxHashMap::default(),
             case_percent: None,
             uncovered_matches: FxHashSet::default(),
@@ -6027,7 +6030,11 @@ impl<'a> InferenceContext<'a> {
                 let ty =
                     self.type_from_type_ref_in_quietly(Some(origin.module_identity()), &target);
                 self.foreign_alias_stack.remove(&origin);
-                Some(Self::with_declared_units(ty, alias.units.as_ref()))
+                Some(Self::with_declared_units(
+                    ty,
+                    alias.units.as_ref(),
+                    origin.module_identity(),
+                ))
             }
             _ => None,
         }
@@ -8897,7 +8904,11 @@ impl<'a> InferenceContext<'a> {
                 // use of the alias reads. Resolving the target here and again at the first use
                 // would report whatever is wrong with it twice, once at each span.
                 let ty = self.resolve_local_alias_target(&alias.name, alias.span, &alias.ty);
-                let ty = Self::with_declared_units(ty, alias.units.as_ref());
+                let ty = Self::with_declared_units(
+                    ty,
+                    alias.units.as_ref(),
+                    self.module.module_identity(),
+                );
                 self.resolved_type_aliases.insert(alias.name.clone(), ty);
             }
         }
@@ -9521,7 +9532,7 @@ impl<'a> InferenceContext<'a> {
             if inserted {
                 self.foreign_alias_stack.remove(&origin);
             }
-            let ty = Self::with_declared_units(ty, units.as_ref());
+            let ty = Self::with_declared_units(ty, units.as_ref(), &declaring_module);
             let ty = if foreign {
                 match ty {
                     Type::Named(mut named) => {

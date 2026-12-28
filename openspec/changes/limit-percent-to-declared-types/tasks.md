@@ -21,6 +21,13 @@
 - [x] 4.1 Website: "Percentages" and "Units in expressions" in the types page, and the expressions, design, color, math and style guide pages. The changelog is written with each release.
 - [x] 4.2 Put the design's "Next" under "Numbers With Units" in `specs/future.md`.
 
-## 5. Review
+## 5. `Percentage`
 
-- [x] 5.1 Run the review loop until high-confidence findings are fixed and verified.
+- [x] 5.1 Declare `Percentage` in the prelude, warn of a number written without `%`, and name the type in the errors about `%`.
+- [x] 5.2 Refresh the prelude's image in both runtimes, the shape snapshot and the corpus; generate the alias as a number in C#.
+- [x] 5.3 Document it: the types, modules, language tour and style guide pages, the IR format's note on the prelude's version, and `specs/future.md`.
+
+## 6. Review
+
+- [x] 6.1 Run the review loop until high-confidence findings are fixed and verified.
+- [ ] 6.2 Run it for `Percentage`.

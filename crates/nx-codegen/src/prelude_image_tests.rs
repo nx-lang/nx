@@ -175,7 +175,9 @@ fn prelude_declaration_shape() -> String {
 #[test]
 fn the_prelude_declaration_shape_is_pinned_to_the_prelude_version() {
     // Bump `nx_hir::PRELUDE_VERSION` and update this snapshot together whenever a declaration
-    // below changes: an image that named the old shape must not link against the new prelude.
+    // below changes: an image that named the old shape must not link against the new prelude. A
+    // declaration added beside them needs no bump, since no image names it yet: an image that does
+    // is reported by `nx-ir-link-missing-declaration` where an older runtime's prelude lacks it.
     let expected = "\
 requires update-records-v1 property-unions-v1
 entrypoints functions [] components []
@@ -184,6 +186,8 @@ record Range
   start: object required
   end: object required
   endInclusive: boolean required
+
+alias Percentage
 
 record Range.Update update of Range
   start: object
@@ -198,8 +202,8 @@ union Range.Property property of Range
     assert_eq!(
         prelude_declaration_shape(),
         expected,
-        "the prelude's declarations changed; bump `nx_hir::PRELUDE_VERSION` (now \"{}\") and \
-         update this snapshot",
+        "the prelude's declarations changed; update this snapshot, and bump \
+         `nx_hir::PRELUDE_VERSION` (now \"{}\") unless one was only added",
         nx_hir::PRELUDE_VERSION
     );
 }

@@ -1,5 +1,5 @@
 module main.nx fingerprint 2853233495141271368
-links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+links @nx/prelude.nx version "1" fingerprint 11308444205721768122
 requires update-records-v1 action-handlers-v1 function-values-v1 ranges-v1 keys-v1 environment-v1 template-marks-v1
 entrypoints functions [make at swapped without reversed HeldRow] components [Command Label Deep3 Deep2 Deep1 Deep Lit Picker Deferring Shows Divides Defaulted Signed Failing Dot Namespaced Moded ModedChain Through Placing Counted OverCounted RowsOf Cell1 Cell2 Sink Sinking Exchanging Holding Btn Described Compared SplitEnd SplitMid SplitTop JoinEnd JoinTop Splitting Btn2 HeldDescriptor Val KeyedHeld Mid CapturedProp Emitter Maker Carried List HeldItems]
 

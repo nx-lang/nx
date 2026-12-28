@@ -438,6 +438,7 @@ impl InferenceContext<'_> {
             return true;
         }
         self.unknown_implicit_values.remove(&expr);
+        self.warn_of_missing_percent(expr, &site.field_ty);
         if let Some((meaning, case)) = self.percent_at_union(site) {
             if self.report_scaling(expr, &meaning, case.as_deref()) {
                 return false;

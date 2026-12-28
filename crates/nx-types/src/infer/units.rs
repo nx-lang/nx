@@ -186,6 +186,7 @@ impl InferenceContext<'_> {
         } else {
             ty
         };
+        self.warn_of_missing_percent(expr, expected);
         let percent = match case_percent {
             Some(factor) => (factor != Decimal::percent())
                 .then(|| "the value is itself a percentage".to_string()),
@@ -199,6 +200,78 @@ impl InferenceContext<'_> {
             Some(meaning) if self.report_scaling(expr, &meaning, None) => Type::Error,
             _ => ty,
         }
+    }
+
+    /// Warns of each number other than 0 that `expr` writes without `%` where `expected` is the
+    /// prelude's `Percentage`, or a type built on it.
+    ///
+    /// <para>`discount=20` reads as 20% and would be 2000%. Only a number that is itself the value
+    /// is one: a number in arithmetic may be a count, as in `used / 40`.</para>
+    pub(super) fn warn_of_missing_percent(&mut self, expr: ExprId, expected: &Type) {
+        let item = expected.item();
+        let bounds = self.prelude_range_argument(item);
+        if !bounds.as_ref().unwrap_or(item).units().expects_percent() {
+            return;
+        }
+        let mut numbers = Vec::new();
+        self.unsuffixed_numbers_in(expr, &mut numbers);
+        for (number, value) in numbers {
+            if !self.unsuffixed_percentages.insert(number) {
+                continue;
+            }
+            let Some(value) = Decimal::parse(&value.to_string()) else {
+                continue;
+            };
+            let hundredfold = Decimal::parse("100").map(|hundred| value.times(&hundred));
+            let Some(percentage) = hundredfold else {
+                continue;
+            };
+            let message = if value.to_f64().abs() < 1.0 {
+                format!("`{value}` is {percentage}% here; write `{percentage}%`")
+            } else {
+                format!(
+                    "`{value}` is {percentage}% here; write `{percentage}%`, or `{value}%` if that \
+                     is what you mean"
+                )
+            };
+            let span = self.expr_span(number);
+            self.warn("percentage-without-unit", message, span);
+        }
+    }
+
+    /// The plain numbers other than 0 that `expr` can have as its value, negated ones included.
+    fn unsuffixed_numbers_in(&self, expr: ExprId, found: &mut Vec<(ExprId, f64)>) {
+        let written = |expr| match self.expr(expr) {
+            ast::Expr::Literal(Literal::Int(value)) => Some(*value as f64),
+            ast::Expr::Literal(Literal::Float(value)) => Some(value.0),
+            _ => None,
+        };
+        let value = match self.expr(expr) {
+            ast::Expr::UnaryOp {
+                op: ast::UnOp::Neg,
+                expr: operand,
+                ..
+            } => written(*operand).map(|value| -value),
+            _ => written(expr),
+        };
+        if let Some(value) = value {
+            if value != 0.0 {
+                found.push((expr, value));
+            }
+            return;
+        }
+        if !matches!(self.expr(expr), ast::Expr::BinaryOp { .. }) {
+            for part in self.valued_parts(expr) {
+                self.unsuffixed_numbers_in(part, found);
+            }
+        }
+    }
+
+    /// Whether `Percentage` in this module is the prelude's.
+    fn has_prelude_percentage(&self) -> bool {
+        self.type_aliases
+            .get(&Name::new(nx_hir::PRELUDE_PERCENTAGE_NAME))
+            .is_some_and(|alias| alias.origin.module_identity() == nx_hir::PRELUDE_MODULE_IDENTITY)
     }
 
     /// What `%` means at the numeric type `ty`, when it lists one that is not a hundredth.
@@ -652,6 +725,11 @@ impl InferenceContext<'_> {
                 return self.number_at(number, factor, &Type::float64(), written, span);
             }
             UnitSite::Untyped => {
+                let such_as = if is_percent && self.has_prelude_percentage() {
+                    format!(", such as `{}`", nx_hir::PRELUDE_PERCENTAGE_NAME)
+                } else {
+                    String::new()
+                };
                 let plain = if is_percent {
                     format!(", or write `{fraction}`")
                 } else {
@@ -661,7 +739,7 @@ impl InferenceContext<'_> {
                     "unit-literal-without-type",
                     format!(
                         "Nothing here says what `{unit}` means in `{written}`; add a type \
-                         annotation, naming a type that declares `{unit}` in its `units`{plain}"
+                         annotation, naming a type that declares `{unit}` in its `units`{such_as}{plain}"
                     ),
                     span,
                 );
@@ -774,6 +852,12 @@ impl InferenceContext<'_> {
             percentage_without_suffix(&number.times(factor))
         } else if !units.is_empty() {
             format!("; its units are {}", units.listed())
+        } else if is_percent && base == Primitive::Float64 && self.has_prelude_percentage() {
+            format!(
+                "; for the number {fraction}, write `{fraction}`; if its values are percentages, \
+                 use the type `{}`",
+                nx_hir::PRELUDE_PERCENTAGE_NAME
+            )
         } else if is_percent && base.is_float() {
             format!(
                 "; for the number {fraction}, write `{fraction}`; if its values are fractions, \
@@ -1069,13 +1153,27 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// `ty`, the target of an alias, with the units the alias declares. Units on anything but one
-    /// number are reported where the alias is declared, and are dropped here.
-    pub(super) fn with_declared_units(ty: Type, clause: Option<&UnitsClause>) -> Type {
-        match clause {
-            Some(clause) if is_one_number(&ty) => ty.with_units(Units::from_defs(&clause.units)),
-            _ => ty,
-        }
+    /// `ty`, the target of an alias of `declaring_module`, with the units the alias declares. Units
+    /// on anything but one number are reported where the alias is declared, and are dropped here.
+    ///
+    /// <para>The prelude's one alias that lists `%` is `Percentage`, whose numbers are to be written
+    /// with it.</para>
+    pub(super) fn with_declared_units(
+        ty: Type,
+        clause: Option<&UnitsClause>,
+        declaring_module: &str,
+    ) -> Type {
+        let Some(clause) = clause.filter(|_| is_one_number(&ty)) else {
+            return ty;
+        };
+        let units = Units::from_defs(&clause.units);
+        let is_percentage =
+            declaring_module == nx_hir::PRELUDE_MODULE_IDENTITY && units.get("%").is_some();
+        ty.with_units(if is_percentage {
+            units.expecting_percent()
+        } else {
+            units
+        })
     }
 }
 

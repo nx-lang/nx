@@ -3,8 +3,8 @@ use crate::typegen::model::{
     companion_stem, erase_field_type_parameters, update_companion_type_params,
     ExportedComponentState, ExportedFieldDefault, ExportedLiteralDefault, ExportedModule,
     ExportedPolymorphicDescendant, ExportedRecord, ExportedRecordField, ExportedType,
-    ExportedTypeGraph, ExportedUnion, ExportedUnionCase, ExportedUpdate, ImportedType,
-    ImportedTypeKind, ModuleTypes,
+    ExportedTypeDecl, ExportedTypeGraph, ExportedUnion, ExportedUnionCase, ExportedUpdate,
+    ImportedType, ImportedTypeKind, ModuleTypes,
 };
 use crate::typegen::writer::CodeWriter;
 use crate::typegen::{GenerateTypesOptions, GeneratedFile};
@@ -1893,12 +1893,8 @@ fn csharp_type_name_inner(
             // companions are SDK types for the same reason, under the same `Nx` prefix, so
             // `Range_update` is `NxRange_update`. The module's own declarations answer first, so a
             // module that declares its own `Range` generates it and its companions.
-            if context.types.prelude_declaration(other).is_some() {
-                return CSharpType {
-                    text: format!("global::NxLang.Nx.Nx{other}"),
-                    is_reference: true,
-                    is_nullable: false,
-                };
+            if let Some(declaration) = context.types.prelude_declaration(other) {
+                return csharp_prelude_type(declaration, context);
             }
             if let Some(declaration) = context.graph().declaration(other) {
                 match &declaration.item {
@@ -1962,6 +1958,22 @@ fn csharp_type_name_inner(
                 }
             }
         }
+    }
+}
+
+/// The C# type of a prelude declaration: the hand-written SDK type of a record or a companion, and
+/// what an alias such as `Percentage` stands for, since C# has no name for one.
+fn csharp_prelude_type(
+    declaration: &ExportedTypeDecl,
+    context: &CSharpRenderContext<'_>,
+) -> CSharpType {
+    if let ExportedType::Alias(alias) = &declaration.item {
+        return csharp_type_inner(&alias.target, context, &mut BTreeSet::new());
+    }
+    CSharpType {
+        text: format!("global::NxLang.Nx.Nx{}", declaration.name()),
+        is_reference: true,
+        is_nullable: false,
     }
 }
 
@@ -2132,12 +2144,8 @@ fn csharp_imported_alias_target_name(
             // resolves to the SDK type: the dependency generates no `Range` of its own, so naming
             // one in its namespace would reference a type that does not exist. A `Range` the
             // dependency does declare is imported under that name, which `prelude_record` sees.
-            if context.types.prelude_declaration(other).is_some() {
-                return CSharpType {
-                    text: format!("global::NxLang.Nx.Nx{other}"),
-                    is_reference: true,
-                    is_nullable: false,
-                };
+            if let Some(declaration) = context.types.prelude_declaration(other) {
+                return csharp_prelude_type(declaration, context);
             }
             CSharpType {
                 text: generated_type_name(other, dependency_namespace, true),
@@ -2215,6 +2223,11 @@ fn imported_alias_target_uses_dependency_namespace(ty: &TypeRef) -> bool {
             imported_alias_target_uses_dependency_namespace(inner)
         }
         TypeRef::Function { .. } | TypeRef::AnyFunction { .. } => false,
+        TypeRef::Applied { name, .. } | TypeRef::Name(name)
+            if ExportedTypeGraph::prelude_alias_target(name.as_str()).is_some() =>
+        {
+            false
+        }
         TypeRef::Applied { name, .. } | TypeRef::Name(name) => !matches!(
             name.as_str(),
             "string"

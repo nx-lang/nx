@@ -67,7 +67,7 @@ module, in every build — a single file, a workspace, a library, an editor sess
   element form still works, and every other module is unaffected.
 - A library's exports are its own declarations. The prelude is never re-exported.
 
-The prelude is one ordinary NX declaration:
+The prelude is two ordinary NX declarations:
 
 ```nx
 export type Range = {
@@ -76,10 +76,13 @@ export type Range = {
   end:T
   endInclusive:boolean
 }
+
+export type Percentage = float64 units { %=0.01 }
 ```
 
-See [Ranges](/reference/syntax/types#ranges) for what `Range` means and
-[`for`](/reference/syntax/for#counting-with-a-range) for counting over one.
+See [Ranges](/reference/syntax/types#ranges) for what `Range` means,
+[`for`](/reference/syntax/for#counting-with-a-range) for counting over one, and
+[Percentages](/reference/syntax/types#percentages) for `Percentage`, whose numbers are to be written with `%`.
 
 ## Standard libraries
 A **standard library** contains compiler-owned declarations, expressed in NX source or provided

@@ -52,9 +52,10 @@ A numeric type without `%` in its `units` reports it, whether or not it has othe
 type, or typed `object`, reports it as it does `px`. The message says what to do at that place:
 
 > `float64` has no unit `%`, so it does not take `50%`; for the number 0.5, write `0.5`; if its values are
-> fractions, name a type that says so, as in `type Fraction = float64 units { %=0.01 }`
+> percentages, use the type `Percentage`
 
-The clause is offered as a whole alias, because `units` can't be written on a field's type. Inside a case that
+At `float32`, or where the module has its own `Percentage`, it offers a whole alias instead, `type Fraction =
+float32 units { %=0.01 }`, because `units` can't be written on a field's type. Inside a case that
 lists `%`, as in `<Length.percent value=50% />`, the message offers `50` instead, since `0.5` would be half a
 percent. An integer type gets neither offer.
 
@@ -122,6 +123,34 @@ mean two things, one on a case and one on an alias.
 Units aren't part of a type's identity, so adding them breaks no assignment. `scale` could take `%`, as CSS
 does. It is left out until someone asks, since adding a unit later breaks nothing.
 
+### 6. `Percentage` is built in
+
+Without it, everyone with a discount or a progress bar would meet the error and declare the same alias. The
+prelude is the right place: the error can name the type without asking for an import, and a module that has its
+own `Percentage` keeps it.
+
+**The name.** Languages have no common one. `Fraction` is an exact number such as 1/3 in Python and Smalltalk, and
+the `fr` unit in Typst. Typst's type for `50%` is `ratio`, as in the unit libraries UnitsNet and uom, but `Ratio`
+is also a rational number in Haskell, and few people would look for it. Power Query has a percentage type that
+holds 0.123 for 12.3%, as this one does. `Percentage` is the word people use. Its weakness is that
+`discount: Percentage = 20` looks right.
+
+**The warning.** So a number without `%` is a warning there, `percentage-without-unit`. It also covers `0.2`, since
+a type called `Percentage` leaves a reader unsure whether that is 20% or 0.2%. Only 0 is the same either way. It
+is not an error, because the value is a legal `float64`, and one a generated file may well write.
+
+Only a number that is itself the value counts. In `{used / 40}` and `{1 - rate}` a plain number is right, and
+`{rate >= 1}` is common. A 20 that comes from a variable, or from the host, is not noticed.
+
+**Only this type.** `opacity=0.5`, `srgb(0.2, 0.4, 0.6)` and `lerp(a, b, 0.5)` are how people write those, so the
+libraries keep types of their own that list `%`. The rule is tied to the prelude's alias rather than to a new
+form of the `units` clause, which can come if other types want it.
+
+**In other languages.** Generated TypeScript declares the alias. C# has none to declare, so the member is a
+`double`. A compiled module refers to `float64`, never to the prelude, so a runtime from before this change
+runs it. The prelude's version stays 1: its rule was to change it with any declaration's shape, and a new
+declaration changes none.
+
 ## What it breaks
 
 In this repository:
@@ -138,11 +167,11 @@ In this repository:
 ## Risks
 
 - **People will meet the error on their own types.** `opacity: float64` in a component no longer takes `50%`.
-  The message has the clause to add, and `design.Opacity` is there to use.
+  The message names `Percentage`, and `design.Opacity` is there to use.
 - **`units` is only allowed on an alias**, so a field can't declare `%` inline. One named type for each kind of
   rate is usually better anyway.
 
 ## Next
 
-- A public `Fraction` in the standard library, if many projects declare the same alias.
+- The warning for other types, declared in their `units`.
 - `units` on an inline type.

@@ -388,14 +388,15 @@ module under it is refused, and so is a host library whose root lies under it. T
 live there, the prelude and the standard libraries.
 
 `@nx/prelude.nx` is the NX prelude. It holds the declarations every NX module sees without an
-import, starting with `Range`. It is otherwise an ordinary module: an image that constructs a `Range`, names it as a type,
+import: `Range`, and `Percentage`, an alias, which an image refers to as the type it stands for. It is
+otherwise an ordinary module: an image that constructs a `Range`, names it as a type,
 or derives from it lists the prelude in its table and reaches the declaration through that slot, and
 no prelude declaration is ever copied into another module's image. Unlike a library module, whose
 table entry carries the version its host gave it, the prelude's entry carries the compiler's prelude version —
 `1` today. No host supplies the prelude, so that version is the only thing a runtime can compare its
 own built-in copy against. It names the prelude's contract rather than its text: it is bumped when a
-declaration's shape changes and left alone for an edit that changes no declaration, so a reworded
-comment does not reject images already in the wild. Linking is then decided by that version, through
+declaration's shape changes and left alone for an edit that changes none, so neither a reworded
+comment nor a new declaration rejects images already in the wild. Linking is then decided by that version, through
 the same check every library goes through — a mismatch is `nx-ir-link-version` — and by which
 declarations the resolved prelude holds, where a gap is `nx-ir-link-missing-declaration`, naming the
 prelude and the declaration.

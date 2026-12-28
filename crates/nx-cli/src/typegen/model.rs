@@ -605,6 +605,15 @@ impl ExportedTypeGraph {
         })
     }
 
+    /// What the prelude's alias `type_name` stands for, or `None` when it has no such alias.
+    pub fn prelude_alias_target(type_name: &str) -> Option<&'static TypeRef> {
+        let mut declarations = Self::prelude_declarations().iter();
+        match &declarations.find(|found| found.name() == type_name)?.item {
+            ExportedType::Alias(alias) => Some(&alias.target),
+            _ => None,
+        }
+    }
+
     /// Whether the generating library declares `type_name` itself, in any of its modules.
     ///
     /// <para>A library's declarations are visible in every one of its modules without an import, so
@@ -2064,6 +2073,9 @@ impl CachedImportedLibrary {
                     seen_aliases.remove(other);
                     is_reference
                 }
+                // The library exports nothing under the name, so an alias of the prelude's is it.
+                None => ExportedTypeGraph::prelude_alias_target(other)
+                    .is_none_or(|target| self.type_ref_is_reference(target, seen_aliases)),
                 _ => true,
             },
         }

@@ -9,14 +9,16 @@ suffix" replaces it.
 
 ### Requirement: A type without units takes no suffix
 At a numeric type that declares no units, every suffix SHALL be an error, `%` included. For `%` at a
-floating-point type the error SHALL offer the fraction as a number and an alias with
-`units { %=0.01 }` at the site's own width, or, at the field of a union case that lists `%`, the number that
+floating-point type the error SHALL offer the fraction as a number and a type that takes it: the prelude's
+`Percentage` at `float64`, where the module sees it, and otherwise an alias with
+`units { %=0.01 }` at the site's own width. At the field of a union case that lists `%` it SHALL instead offer the number that
 the case would store, in a sum too. A type whose values are fractions SHALL take percentages by declaring
-`units { %=0.01 }`.
+`units { %=0.01 }` or being built on `Percentage`.
 
 #### Scenario: A coordinate
 - **WHEN** `x=50%` is written at `float64` or at `float64 where finite`
-- **THEN** it SHALL be an error that offers `0.5` and an alias with `units { %=0.01 }`
+- **THEN** it SHALL be an error that offers `0.5` and the type `Percentage`
+- **AND** at `float32` it SHALL offer `0.5` and an alias of `float32` with `units { %=0.01 }`
 
 #### Scenario: The number inside a percentage case
 - **WHEN** a file writes `<Length.percent value=50% />` and the case is `percent { value: float64 } units { % }`
@@ -77,7 +79,7 @@ site it SHALL suggest quotes.
 
 #### Scenario: No type
 - **WHEN** a file contains `let half = 50%` and `let gap = 12px`
-- **THEN** `50%` and `12px` SHALL each be reported, asking for a type annotation
+- **THEN** `50%` and `12px` SHALL each be reported, asking for a type annotation, with `Percentage` named for the first
 
 ### Requirement: A `units` clause lists suffixes and their factors
 A `units { … }` clause SHALL list one or more units, each a name of ASCII letters or `%`, optionally
