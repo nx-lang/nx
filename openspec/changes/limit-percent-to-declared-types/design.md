@@ -49,46 +49,52 @@ CSS both decide per place whether a percentage is allowed.
 ### 1. `%` is a unit like any other
 
 A numeric type without `%` in its `units` reports it, whether or not it has other units. A place with no
-type, or typed `object`, reports it as it does `px`. The message gives both ways out:
+type, or typed `object`, reports it as it does `px`. The message says what to do at that place:
 
-> `x` takes no percentage, because its type `float64` lists no `%`. For 0.5, write `0.5`. If a percentage
-> makes sense for this type, declare `units { %=0.01 }`.
+> `x` takes no percentage, because its type `float64` lists no `%`. For 0.5, write `0.5`. If its values are
+> fractions, give it a type that says so: `type Fraction = float64 units { %=0.01 }`.
+
+The clause is offered as a whole alias, because `units` can't be written on a field's type. Inside a case that
+lists `%`, as in `<Length.percent value=50% />`, the message offers `50` instead, since `0.5` would be half a
+percent. An integer type gets neither offer.
 
 ### 2. `%` still scales beside `*` and `/`
 
 `{total * 8.25%}` can only mean one thing, and `{total * 0.0825}` is harder to read. The other choice,
 allowing `%` only where a type lists it, gives a shorter rule but makes taxes and discounts worse.
 
-A sum inside a product scales too: in `{price * (1 - 20%)}`, `20%` is 0.2. This works today only because
-every plain number takes `%`, so it needs a rule of its own. Units in the sum still win:
-`{(opacity + 10%) * 2}` reads `10%` by `Opacity`.
+`{price * (1 - 20%)}` works too: in a product, a sum of nothing but plain numbers and percentages is a
+fraction. A sum with a value in it isn't, unless that value's type lists `%`. So `{(price + 10%) * 2}` is an
+error, as `{price + 10%}` is. There a reader may expect 10% more of `price`, as a calculator gives, and NX
+would add 0.1.
 
-Sums and comparisons don't get this. In `{n + 10%}`, a reader may expect 10% more of `n`, as a calculator
-gives, and NX would add 0.1.
+Comparisons follow the same rule as sums. `{width > 50%}` is as unclear as `width=50%`, and the checker can't
+tell it from `{done / total > 50%}`, where the meaning is plain. The second has to be written `> 0.5`.
 
-### 3. A scaled number is not a plain value where the union lists `%`
+### 3. It doesn't scale where `%` means something else
 
-`x={part * 100%}` reads as "make `part` a percentage" and gives `part` as a length. Where the union lists `%`,
-such a product is an error:
+`x={part * 100%}` reads as "make `part` a percentage" and gives `part` as a length. So where the expected type
+gives `%` a meaning other than hundredths, a percentage in the arithmetic written there is an error:
 
-> `part * 100%` is a plain number here, not a percentage of the kind `CanvasCoordinate` takes. For a number,
-> write `part * 1`. For a percentage, write `<CanvasCoordinate.percent value={part * 100} />`.
+> At `CanvasCoordinate`, `%` is a percentage, not a factor. To scale a number, write `part * 1`. For a
+> percentage, write `<CanvasCoordinate.percent value={part * 100} />`.
 
-This also rejects `width={size * 50%}`, where half of `size` was meant. That one is clear to most readers, but
-nothing tells it from the other, and `{size * 0.5}` is as short. The check looks at the expression written at
-the place, so `let w: float64 = {part * 100%}` and `x={w}` still pass.
+The same goes for a number type such as a 0 to 255 channel, where 100% is 255, and for the number inside a
+`percent` case.
 
-`{size * (1 - 20%)}` stays accepted: a percentage inside a sum isn't read as the result's unit.
+This also rejects `width={size * 50%}`, where half of `size` was meant. Most readers would get that one right,
+but the checker can't tell the two apart, and `{size * 0.5}` is as short. A narrower check, for a product that
+is the whole value, would let `{part * 100% - 8}` through, which looks like CSS `calc(50% - 8px)`.
 
-Numeric types with their own `%`, such as a 0 to 255 channel, don't get this check. `{r * 50%}` is a channel
-either way, and halving one is common.
+Only the expression written at the place is checked. `let w: float64 = {part * 100%}` and then `x={w}` passes.
 
 ### 4. `%` on a number type needs its factor
 
 A unit without a factor is 1 of the stored number, so `units { % }` stores 8 for `8%`. With this change, every
 author of a fraction writes such a clause, and the shortest form would be wrong by a factor of 100. So a numeric
 alias has to say `%=0.01`, or `%=1` for a type that stores percentages. A union case needs no factor, because
-its name says what it stores, and `percent { value: float64 } units { % }` is the usual form.
+`percent { value: float64 } units { % }` is the usual form and its name says what it stores. A case such as
+`relative { fraction: float64 } units { % }` would still store 50, as it does today.
 
 The alternative, making 0.01 the default for `%` on number types, is shorter. But `units { % }` would then
 mean two things, one on a case and one on an alias.
@@ -98,25 +104,29 @@ mean two things, one on a case and one on an alias.
 | Library | Lists `%=0.01` | Doesn't |
 | --- | --- | --- |
 | `@nx/design` | `Opacity`, `LineHeight` | `Spacing`, `FontSize` and the others, as today; `Easing`, `Shadow` |
-| `@nx/color` | 0 to 1 channels, alpha, amounts and weights | the records that conversions return |
+| `@nx/color` | 0 to 1 channels, alpha, amounts and weights, also in the records that conversions return | hues |
 | `@nx/graphics` | `GradientStop.offset` | coordinates, sizes, angles, scales |
-| `@nx/math`, `@nx/geometry` | | everything |
+| `@nx/math` | the position `t` of `lerp` | everything else |
+| `@nx/geometry` | | everything |
 
 Units aren't part of a type's identity, so adding them breaks no assignment. `scale` could take `%`, as CSS
 does. It is left out until someone asks, since adding a unit later breaks nothing.
 
 ## What it breaks
 
-A prototype of decisions 1 and 2, with the libraries updated, ran against the `nx-types`, `nx-program` and
-`nx-api` tests:
+A prototype of decisions 1 and 2, with most of the library changes, ran against the `nx-types`, `nx-program`
+and `nx-api` tests. Its sum rule was looser than the one above.
 
 - In `nx-types`, 7 tests failed. All 7 assert the old rule.
 - In `nx-api`, 29 tests failed. The errors come from two test sources with an undeclared `opacity`: one
   conformance program, which most of the 29 load, and one test's own library.
 
-No example, library function or document in the repository uses `%` at a plain number by design, apart from
-the pages that explain the rule. Decisions 3 and 4 weren't in the prototype. Two existing tests use
-`{size * 50%}` at a union and change with decision 3.
+The language service and viewer tests weren't run. From reading them, a few have an undeclared `opacity` or
+`let half = 50%` and will need the same change. So will `fade` in the playground's "Visual test cases". No other
+example, library function or document in the repository was found to use `%` at a plain number, apart from the
+pages that explain the rule.
+
+Two existing tests use `{size * 50%}` at a union and change with decision 3.
 
 ## Risks
 

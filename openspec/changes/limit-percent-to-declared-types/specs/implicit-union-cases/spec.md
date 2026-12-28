@@ -13,10 +13,9 @@ results, arguments and list items; and for any expression but these:
 
 - A suffixed literal SHALL be read as `unit-literals` says. In a sum it SHALL be an error unless the
   units come from the other operand: `{size + 50%}` at a union has no one number to be.
-- A product or quotient with a percentage as an operand, as in `{part * 100%}`, SHALL be an error where a
-  case of the union lists `%`, since there it could be meant as that case. This includes a product nested in
-  another, and SHALL NOT include one whose percentage is in a sum, as in `{size * (1 - 20%)}`. The error
-  SHALL say how to write the plain number and the case.
+- An expression that scales by a percentage, as `{part * 100%}` does, SHALL be an error where a case of the
+  union lists `%`, as `unit-literals` says, since there it could be meant as that case. The error SHALL say
+  how to write the plain number and the case.
 - A bare name SHALL select only a case of the expected union.
 - A run of element text SHALL NOT be read as an implicit case. A braced value in content SHALL.
 - A function value SHALL NOT be converted because of its result, and which function types are compatible
@@ -35,9 +34,9 @@ field's own union would accept SHALL be an error.
 - **THEN** it SHALL be `Length.px` with the `float64` that `size * 2` widens to
 
 #### Scenario: A number scaled by a percentage
-- **WHEN** a file writes `width={part * 100%}` or `width={if wide { size * 50% } else { 12 }}` at that `Length`
-- **THEN** each product SHALL be an error that names `Length.percent`
-- **AND** `width={size * (1 - 20%)}`, and `{size * 50%}` at a union with no case that lists `%`, SHALL be the implicit case
+- **WHEN** a file writes `width={part * 100%}`, `width={part * 100% - 8}`, `width={size * (1 - 20%)}` or `width={if wide { size * 50% } else { 12 }}` at that `Length`
+- **THEN** each percentage SHALL be an error that names `Length.percent`
+- **AND** `{size * 50%}` at a union with no case that lists `%`, SHALL be the implicit case
 
 #### Scenario: A value that is not a number
 - **WHEN** `type Paint = | none | implicit color { color: Color }` types `fill`

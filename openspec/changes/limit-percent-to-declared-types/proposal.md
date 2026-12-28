@@ -24,14 +24,15 @@ for `px` and `s`.
 
 - **BREAKING** `let half = 50%` is an error that asks for a type, as `let gap = 12px` is. So is a `%` in
   a sum or a comparison with a number whose type doesn't list it: `{n + 10%}`, `{n > 50%}`.
-- `%` still scales beside `*` and `/`, whatever the types: `{total * 8.25%}`, `{price * (1 - 20%)}`.
-- **BREAKING** One use of that becomes an error: a scaled number given to a union where `%` means
-  something else, as in `x={part * 100%}` at a `CanvasPoint`. Today that is silently `part` units, not a
-  percentage.
+- `%` still scales beside `*` and `/`: `{total * 8.25%}`, `{price * (1 - 20%)}`.
+- **BREAKING** It doesn't scale where the expected type gives `%` another meaning. `x={part * 100%}` at a
+  `CanvasPoint` is an error; today it is silently `part` units, not a percentage. For half of a size,
+  write `width={size * 0.5}` there.
 - **BREAKING** On a number type, `%` needs a factor. `type TaxRate = float64 units { % }` would store 8
   for `8%`, so NX asks for `%=0.01` or `%=1`. A union case, such as `percent { … } units { % }`, needs none.
-- `@nx/design`, `@nx/color` and `@nx/graphics` declare `%` where a percentage makes sense: opacity, line
-  height, color channels and amounts, and gradient stops. What people write there doesn't change.
+- `@nx/design`, `@nx/color`, `@nx/graphics` and `@nx/math` declare `%` where a percentage makes sense:
+  opacity, line height, color channels and amounts, gradient stops, and the position in `lerp`. What
+  people write there doesn't change.
 
 ## Non-goals
 
@@ -48,14 +49,14 @@ None.
 ### Modified Capabilities
 
 - `unit-literals`: where `%` is accepted, alone and beside operators, and its factor on a number type.
-- `implicit-union-cases`: a number scaled by a percentage is not a plain value where the union lists `%`.
-- `color-library`, `design-tokens`, `graphics-library`: which types declare `%`.
+- `implicit-union-cases`: an expression that scales by a percentage is not a plain value where the union lists `%`.
+- `color-library`, `design-tokens`, `graphics-library`, `math-library`: which types declare `%`.
 - `viewer`: the number editor offers `%` only where the type lists it.
 
 ## Impact
 
-The type checker (`crates/nx-types`), the `units` clause check, three standard library modules, the
-viewer's unit list (`packages/viewer/src/edit.ts`), one conformance program, and the website's types,
+The type checker (`crates/nx-types`), the `units` clause check, four standard library modules, the
+viewer's unit list (`packages/viewer/src/edit.ts`), one conformance program, a playground example, and the website's types,
 expressions, design and style guide pages. The syntax, the IR format, both runtimes and generated code don't
 change.
 

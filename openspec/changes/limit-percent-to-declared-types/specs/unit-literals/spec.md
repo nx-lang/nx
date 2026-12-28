@@ -8,18 +8,18 @@ suffix" replaces it.
 ## ADDED Requirements
 
 ### Requirement: A type without units takes no suffix
-At a numeric type that declares no units, every suffix SHALL be an error, `%` included. For `%` the error
-SHALL give the fraction as a number to write instead and, at a floating-point type, the clause that
-would make the type take it. A type whose values are fractions SHALL take percentages by declaring
+At a numeric type that declares no units, every suffix SHALL be an error, `%` included. For `%` at a
+floating-point type the error SHALL offer the fraction as a number and an alias with
+`units { %=0.01 }`, or, at the field of a union case that lists `%`, the number without its suffix. A type whose values are fractions SHALL take percentages by declaring
 `units { %=0.01 }`.
 
 #### Scenario: A coordinate
 - **WHEN** `x=50%` is written at `float64` or at `float64 where finite`
-- **THEN** it SHALL be an error that offers `0.5` and `units { %=0.01 }`
+- **THEN** it SHALL be an error that offers `0.5` and an alias with `units { %=0.01 }`
 
 #### Scenario: The number inside a percentage case
 - **WHEN** a file writes `<Length.percent value=50% />` and the case is `percent { value: float64 } units { % }`
-- **THEN** it SHALL be an error, and `width=50%` at `Length` SHALL be `<Length.percent value=50 />`
+- **THEN** it SHALL be an error that offers `50`, and `width=50%` at `Length` SHALL be `<Length.percent value=50 />`
 
 #### Scenario: An opacity
 - **WHEN** `opacity=50%` is written at `type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }`
@@ -116,8 +116,15 @@ result.
 
 ### Requirement: Suffixes work beside operators
 Beside `*` and `/`, `n%` SHALL be the fraction n divided by 100, whatever units the other operand's
-type declares, and any other suffix SHALL be an error. A chain of `+` and `-` that is such an operand
-SHALL read `n%` the same way when none of its operands' types declares units.
+type declares, and any other suffix SHALL be an error. In a chain of `+` and `-`
+that is such an operand, `n%` SHALL be the same fraction when every other operand is a numeric literal or
+a percentage. This SHALL reach through the forms that a site's type reaches through.
+
+Where a site's type gives `%` another meaning, a percentage SHALL NOT scale: in the arithmetic written
+there, through those forms and nested operators, a percentage read as the fraction SHALL be an error
+that says how to write the number. Such a type is a union with a case that lists `%`, a numeric type that
+lists `%` with a factor other than 0.01, or the type of the field of a case that lists `%`. An
+argument of a call and a value read by name SHALL be judged at their own sites only.
 
 In `+`, `-` and the remainder, a suffixed literal SHALL take the units of the other operand. In a
 chain of `+` and `-`, parentheses included, every suffixed operand SHALL take the units of the first
@@ -134,7 +141,13 @@ Beside a string in `+`, a suffixed literal SHALL be an error that suggests writi
 
 #### Scenario: Scaling by a sum
 - **WHEN** `price` is 50 at `float64`
-- **THEN** `{price * (1 - 20%)}` SHALL be 40
+- **THEN** `{price * (1 - 20%)}` and `{price * if member { 1 - 20% } else { 1 }}`, with `member` true, SHALL be 40
+- **AND** `{(price + 10%) * 2}` SHALL be an error that says `float64` lists no `%`
+
+#### Scenario: Scaling where a percentage means something else
+- **WHEN** `part` is a `float64` and a file writes `{part * 100%}` at a type with `units { %=2.55 }`, or `<Length.percent value={part * 100%} />` where that case lists `%`
+- **THEN** each SHALL be an error
+- **AND** `{part * 50%}` SHALL be accepted at `float64`, at a type with `units { px }` and at one with `units { %=0.01 }`
 
 #### Scenario: A sum with units inside a product
 - **WHEN** `channel` is 200 at a type with `units { %=2.55 }`

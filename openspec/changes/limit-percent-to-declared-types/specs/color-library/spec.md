@@ -48,7 +48,8 @@ conversion.
 ### Requirement: Color functions take percentages and hue units
 A function's parameter SHALL take the suffixes its color field takes. Channels, lightness,
 saturation, whiteness, blackness and alpha that range from 0 to 1, and the `amount` and `weight` of the
-functions that adjust and mix colors, SHALL declare `units { %=0.01 }`. The 0 to 255 channels of `rgb` and `rgba` SHALL declare `units { %=2.55 }`, and Oklch
+functions that adjust and mix colors, SHALL declare `units { %=0.01 }`, as SHALL the fields in [0, 1] of the
+channel records that conversions return. The 0 to 255 channels of `rgb` and `rgba` SHALL declare `units { %=2.55 }`, and Oklch
 chroma and Oklab `a` and `b` SHALL declare `units { %=0.004 }`. Hue parameters and the `degrees` of
 `rotateHue` SHALL declare `units { deg turn=360 }` without a range, since these functions wrap.
 Stored values SHALL NOT change.
