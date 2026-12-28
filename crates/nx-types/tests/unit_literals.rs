@@ -541,6 +541,7 @@ fn a_sum_of_written_numbers_scales_in_a_product() {
     let base = "type Channel = float64 units { %=2.55 }\nlet price: float64 = 50\nlet channel: Channel = 200\nlet member: boolean = true\n";
     for (written, expected) in [
         ("{price * (1 - 20%)}", "(price Mul (1.0 Sub 0.2))"),
+        ("{price * -20%}", "(price Mul -0.2)"),
         (
             "{(100% - 5% - 2%) * price}",
             "(((1.0 Sub 0.05) Sub 0.02) Mul price)",

@@ -114,19 +114,16 @@ does. It is left out until someone asks, since adding a unit later breaks nothin
 
 ## What it breaks
 
-A prototype of decisions 1 and 2, with most of the library changes, ran against the `nx-types`, `nx-program`
-and `nx-api` tests. Its sum rule was looser than the one above.
+In this repository:
 
-- In `nx-types`, 7 tests failed. All 7 assert the old rule.
-- In `nx-api`, 29 tests failed. The errors come from two test sources with an undeclared `opacity`: one
-  conformance program, which most of the 29 load, and one test's own library.
-
-The language service and viewer tests weren't run. From reading them, a few have an undeclared `opacity` or
-`let half = 50%` and will need the same change. So will `fade` in the playground's "Visual test cases". No other
-example, library function or document in the repository was found to use `%` at a plain number, apart from the
-pages that explain the rule.
-
-Two existing tests use `{size * 50%}` at a union and change with decision 3.
+- Tests that assert the old rule, or whose sources have an undeclared `opacity`. Most of those that failed
+  load one conformance program, `specs/ir-conformance/unit-literals`, which now declares an `Opacity`.
+- Two tests that use `{size * 50%}` at a union, which decision 3 makes an error.
+- `fade` in the playground's "Visual test cases", whose type now lists `%`.
+- The viewer's fallback for a percentage with no declared type, `let half = 50%`, which nothing can reach any
+  more and is removed.
+- `lerp` is an external function, whose parameters had to be written `float64`. An alias of `float64` that the
+  same file declares above it is now accepted too, so that `t` can declare `%`.
 
 ## Risks
 
