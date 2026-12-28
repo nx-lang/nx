@@ -1236,7 +1236,9 @@ export const styles = `
   border-radius: 4px;
   cursor: pointer;
 }
-.popover.view-only .unset-row { cursor: default; }
+.popover.view-only .unset-row,
+.popover .unset-row[aria-disabled="true"] { cursor: default; }
+.popover:not(.view-only) .unset-row[aria-disabled="true"] > .unset-name { color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e)); }
 .popover .unset-row[hidden] { display: none; }
 .popover .unset-row.active { background: var(--nx-viewer-selection, light-dark(#0969da1f, #388bfd33)); }
 .popover .unset-value { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-viewer-quiet-color, light-dark(#6e7781, #8b949e)); }

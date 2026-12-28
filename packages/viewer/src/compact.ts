@@ -1,4 +1,4 @@
-import type { TreeIndex } from "./tree.js";
+import { isPositional, type TreeIndex } from "./tree.js";
 import { itemListOf } from "./move.js";
 
 /**
@@ -17,7 +17,7 @@ export const emptyDetails = (): NxDetailsState => ({ pinned: [] });
  * non-content property, and outside a declaration's signature, a default and a visualizer.
  */
 export function isComposition(index: TreeIndex, at: number): boolean {
-  if (index.tree.nodes[at]?.role !== "element") {
+  if (index.tree.nodes[at]?.role !== "element" || !standsAsValue(index, at)) {
     return false;
   }
   for (let parent = index.tree.nodes[at]!.parent; parent !== undefined; parent = index.tree.nodes[parent]!.parent) {
@@ -33,6 +33,25 @@ export function isComposition(index: TreeIndex, at: number): boolean {
     }
   }
   return true;
+}
+
+/** What a construction by position is in where it is the value itself, not a part of an expression. */
+const HOLDS_VALUES = new Set(["declaration", "sequence", "condition", "match", "matchArm", "loop", "provide", "binding", "element", "attribute"]);
+
+/** The slots of those that hold what they test or run over. */
+const TESTED = new Set(["test", "in", "pattern", "subject"]);
+
+/**
+ * Whether an element reads on its own: any written as a tag, and one written by position where the
+ * checker knows its record and it is not a part of an expression, as in `p == (1, 2)`.
+ */
+function standsAsValue(index: TreeIndex, at: number): boolean {
+  const node = index.tree.nodes[at]!;
+  if (!isPositional(node)) {
+    return true;
+  }
+  const parent = node.parent === undefined ? undefined : index.tree.nodes[node.parent]!;
+  return node.declaration !== undefined && parent !== undefined && HOLDS_VALUES.has(parent.role) && !TESTED.has(index.slots[at]!);
 }
 
 /** The composition element whose details contain a selection, including nested property values. */

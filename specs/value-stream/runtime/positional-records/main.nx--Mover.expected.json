@@ -1,0 +1,119 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 6,
+    "liveItems": 5,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 246,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Mover"
+        }
+      ]
+    },
+    "value": {
+      "element": "panel",
+      "fields": {
+        "at": {
+          "fields": {
+            "x": {
+              "float": "3ff0000000000000"
+            },
+            "y": {
+              "float": "4000000000000000"
+            }
+          },
+          "record": "Point"
+        },
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        },
+        "turn": {
+          "fields": {
+            "about": {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "degrees": {
+              "float": "0000000000000000"
+            }
+          },
+          "record": "Transform.rotate"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": []
+}

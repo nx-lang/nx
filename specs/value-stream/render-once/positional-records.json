@@ -1,0 +1,1068 @@
+{
+  "main.nx::compared#equal": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 123
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "bool": true
+        },
+        {
+          "bool": false
+        },
+        {
+          "bool": true
+        }
+      ]
+    }
+  },
+  "main.nx::listed#two": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 212,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 36
+        },
+        {
+          "iteration": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "listed"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "place": {
+          "fields": {
+            "corner": {
+              "fields": {
+                "column": {
+                  "int": "0"
+                },
+                "row": {
+                  "int": "0"
+                }
+              },
+              "record": "Corner"
+            }
+          },
+          "record": "Place.at"
+        },
+        "points": {
+          "list": [
+            {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "4054000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            {
+              "fields": {
+                "x": {
+                  "float": "4039000000000000"
+                },
+                "y": {
+                  "float": "4046800000000000"
+                }
+              },
+              "record": "Point"
+            },
+            {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "3ff0000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            {
+              "fields": {
+                "x": {
+                  "float": "4039000000000000"
+                },
+                "y": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          ]
+        }
+      },
+      "record": "Drawing"
+    }
+  },
+  "main.nx::named": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 253,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 16
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "x": {
+              "float": "4024000000000000"
+            },
+            "y": {
+              "float": "4034000000000000"
+            }
+          },
+          "record": "Point"
+        },
+        {
+          "fields": {
+            "offset": {
+              "float": "3fe0000000000000"
+            },
+            "state": {
+              "case": "idle",
+              "union": "State"
+            }
+          },
+          "record": "Stop"
+        },
+        {
+          "fields": {
+            "offset": {
+              "float": "3ff0000000000000"
+            },
+            "state": {
+              "case": "busy",
+              "union": "State"
+            },
+            "width": {
+              "fields": {
+                "value": {
+                  "float": "4068000000000000"
+                }
+              },
+              "record": "Length.px"
+            }
+          },
+          "record": "Stop"
+        },
+        {
+          "fields": {
+            "about": {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "degrees": {
+              "float": "4046800000000000"
+            }
+          },
+          "record": "Transform.rotate"
+        },
+        {
+          "int": "2"
+        }
+      ]
+    }
+  },
+  "main.nx::nested#off": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 432,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 76
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "line": {
+          "fields": {
+            "from": {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "to": {
+              "fields": {
+                "x": {
+                  "float": "4024000000000000"
+                },
+                "y": {
+                  "float": "4034000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          },
+          "record": "Segment"
+        },
+        "place": {
+          "case": "center",
+          "union": "Place"
+        },
+        "points": {
+          "list": [
+            {
+              "fields": {
+                "x": {
+                  "float": "3ff0000000000000"
+                },
+                "y": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          ]
+        },
+        "stops": {
+          "list": [
+            {
+              "fields": {
+                "offset": {
+                  "float": "0000000000000000"
+                },
+                "state": {
+                  "case": "idle",
+                  "union": "State"
+                },
+                "width": {
+                  "fields": {
+                    "value": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Stop"
+            },
+            {
+              "fields": {
+                "offset": {
+                  "float": "3ff0000000000000"
+                },
+                "state": {
+                  "case": "busy",
+                  "union": "State"
+                }
+              },
+              "record": "Stop"
+            }
+          ]
+        },
+        "transform": {
+          "list": [
+            {
+              "fields": {
+                "x": {
+                  "float": "4024000000000000"
+                },
+                "y": {
+                  "float": "4014000000000000"
+                }
+              },
+              "record": "Transform.translate"
+            },
+            {
+              "fields": {
+                "about": {
+                  "fields": {
+                    "x": {
+                      "float": "3ff0000000000000"
+                    },
+                    "y": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Point"
+                },
+                "degrees": {
+                  "float": "4046800000000000"
+                }
+              },
+              "record": "Transform.rotate"
+            },
+            {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Transform.translate"
+            }
+          ]
+        }
+      },
+      "record": "Drawing"
+    }
+  },
+  "main.nx::nested#on": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 498,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 76
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "line": {
+          "fields": {
+            "from": {
+              "fields": {
+                "x": {
+                  "float": "0000000000000000"
+                },
+                "y": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "to": {
+              "fields": {
+                "x": {
+                  "float": "4024000000000000"
+                },
+                "y": {
+                  "float": "4034000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          },
+          "record": "Segment"
+        },
+        "place": {
+          "fields": {
+            "corner": {
+              "fields": {
+                "column": {
+                  "int": "4"
+                },
+                "row": {
+                  "int": "3"
+                }
+              },
+              "record": "Corner"
+            }
+          },
+          "record": "Place.at"
+        },
+        "points": {
+          "list": [
+            {
+              "fields": {
+                "x": {
+                  "float": "3ff0000000000000"
+                },
+                "y": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          ]
+        },
+        "stops": {
+          "list": [
+            {
+              "fields": {
+                "offset": {
+                  "float": "0000000000000000"
+                },
+                "state": {
+                  "case": "idle",
+                  "union": "State"
+                },
+                "width": {
+                  "fields": {
+                    "value": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Length.px"
+                }
+              },
+              "record": "Stop"
+            },
+            {
+              "fields": {
+                "offset": {
+                  "float": "3ff0000000000000"
+                },
+                "state": {
+                  "case": "busy",
+                  "union": "State"
+                }
+              },
+              "record": "Stop"
+            }
+          ]
+        },
+        "transform": {
+          "list": [
+            {
+              "fields": {
+                "x": {
+                  "float": "4024000000000000"
+                },
+                "y": {
+                  "float": "4014000000000000"
+                }
+              },
+              "record": "Transform.translate"
+            },
+            {
+              "fields": {
+                "about": {
+                  "fields": {
+                    "x": {
+                      "float": "3ff0000000000000"
+                    },
+                    "y": {
+                      "float": "4000000000000000"
+                    }
+                  },
+                  "record": "Point"
+                },
+                "degrees": {
+                  "float": "4046800000000000"
+                }
+              },
+              "record": "Transform.rotate"
+            },
+            {
+              "fields": {},
+              "record": "Transform.none"
+            }
+          ]
+        }
+      },
+      "record": "Drawing"
+    }
+  },
+  "main.nx::omitted": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 313,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 86
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "line": {
+          "fields": {
+            "from": {
+              "fields": {
+                "x": {
+                  "float": "4014000000000000"
+                },
+                "y": {
+                  "float": "4014000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "to": {
+              "fields": {
+                "x": {
+                  "float": "3ff0000000000000"
+                },
+                "y": {
+                  "float": "3ff0000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          },
+          "record": "Segment"
+        },
+        "place": {
+          "fields": {
+            "corner": {
+              "fields": {
+                "column": {
+                  "int": "0"
+                },
+                "row": {
+                  "int": "0"
+                }
+              },
+              "record": "Corner"
+            }
+          },
+          "record": "Place.at"
+        },
+        "points": {
+          "list": [
+            {
+              "fields": {
+                "x": {
+                  "float": "3ff0000000000000"
+                },
+                "y": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Point"
+            }
+          ]
+        },
+        "transform": {
+          "list": [
+            {
+              "fields": {
+                "about": {
+                  "fields": {
+                    "x": {
+                      "float": "0000000000000000"
+                    },
+                    "y": {
+                      "float": "0000000000000000"
+                    }
+                  },
+                  "record": "Point"
+                },
+                "degrees": {
+                  "float": "4056800000000000"
+                }
+              },
+              "record": "Transform.rotate"
+            }
+          ]
+        }
+      },
+      "record": "Drawing"
+    }
+  },
+  "main.nx::patched#one": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 52,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 127
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "float": "4014000000000000"
+        },
+        "y": {
+          "float": "4000000000000000"
+        }
+      },
+      "record": "Point"
+    }
+  },
+  "main.nx::provided": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 63,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 137
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 141
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "read"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "ui.nx",
+          "name": "env.middle"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "x": {
+              "float": "3fe0000000000000"
+            },
+            "y": {
+              "float": "3fe0000000000000"
+            }
+          },
+          "record": "Point"
+        },
+        {
+          "fields": {
+            "x": {
+              "float": "4008000000000000"
+            },
+            "y": {
+              "float": "4010000000000000"
+            }
+          },
+          "record": "Point"
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 14,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 284,
+          "ops": 3
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 2,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 3,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 34
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 174
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Mover"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "element": "panel",
+          "fields": {
+            "at": {
+              "fields": {
+                "x": {
+                  "float": "3ff0000000000000"
+                },
+                "y": {
+                  "float": "4000000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "content": {
+              "list": [
+                {
+                  "fields": {
+                    "onTapped": {
+                      "action": "Button.Tapped",
+                      "handler": 0,
+                      "side": 0
+                    }
+                  },
+                  "record": "Button"
+                },
+                {
+                  "fields": {
+                    "onTapped": {
+                      "action": "Button.Tapped",
+                      "handler": 1,
+                      "side": 0
+                    }
+                  },
+                  "record": "Button"
+                }
+              ]
+            },
+            "turn": {
+              "fields": {
+                "about": {
+                  "fields": {
+                    "x": {
+                      "float": "0000000000000000"
+                    },
+                    "y": {
+                      "float": "0000000000000000"
+                    }
+                  },
+                  "record": "Point"
+                },
+                "degrees": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Transform.rotate"
+            }
+          },
+          "ns": 0
+        },
+        {
+          "element": "panel",
+          "fields": {
+            "at": {
+              "fields": {
+                "x": {
+                  "float": "401c000000000000"
+                },
+                "y": {
+                  "float": "4020000000000000"
+                }
+              },
+              "record": "Point"
+            },
+            "content": {
+              "list": [
+                {
+                  "fields": {
+                    "onTapped": {
+                      "action": "Button.Tapped",
+                      "handler": 2,
+                      "side": 0
+                    }
+                  },
+                  "record": "Button"
+                },
+                {
+                  "fields": {
+                    "onTapped": {
+                      "action": "Button.Tapped",
+                      "handler": 3,
+                      "side": 0
+                    }
+                  },
+                  "record": "Button"
+                }
+              ]
+            },
+            "turn": {
+              "fields": {
+                "about": {
+                  "fields": {
+                    "x": {
+                      "float": "0000000000000000"
+                    },
+                    "y": {
+                      "float": "0000000000000000"
+                    }
+                  },
+                  "record": "Point"
+                },
+                "degrees": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Transform.rotate"
+            }
+          },
+          "ns": 0
+        }
+      ]
+    }
+  },
+  "main.nx::shifted#empty": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 52,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 93
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "ui.nx",
+          "name": "shift"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "float": "4026000000000000"
+        },
+        "y": {
+          "float": "4035000000000000"
+        }
+      },
+      "record": "Point"
+    }
+  },
+  "main.nx::shifted#given": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 52,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 93
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "ui.nx",
+          "name": "shift"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "float": "4000000000000000"
+        },
+        "y": {
+          "float": "4008000000000000"
+        }
+      },
+      "record": "Point"
+    }
+  },
+  "main.nx::stopped#outside": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::stopped#within": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 86,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 131
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "offset": {
+          "float": "3fe0000000000000"
+        },
+        "state": {
+          "case": "busy",
+          "union": "State"
+        }
+      },
+      "record": "Stop"
+    }
+  },
+  "main.nx::twice": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 63,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 107
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "ui.nx",
+          "name": "shift"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "x": {
+              "float": "4010000000000000"
+            },
+            "y": {
+              "float": "4018000000000000"
+            }
+          },
+          "record": "Point"
+        },
+        {
+          "fields": {
+            "x": {
+              "float": "4000000000000000"
+            },
+            "y": {
+              "float": "4008000000000000"
+            }
+          },
+          "record": "Point"
+        }
+      ]
+    }
+  }
+}
