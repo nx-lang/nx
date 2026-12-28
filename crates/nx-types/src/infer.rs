@@ -544,8 +544,8 @@ pub struct InferenceContext<'a> {
     rejected_unit_literals: FxHashSet<ExprId>,
     /// The percentages read as hundredths: those that scale a number, and those a type says so of.
     fraction_percentages: FxHashSet<ExprId>,
-    /// The numbers reported for being written without `%` where a percentage is expected.
-    unsuffixed_percentages: FxHashSet<ExprId>,
+    /// The numbers written without `%` where a percentage is expected.
+    unsuffixed_percentages: FxHashMap<ExprId, units::UnsuffixedPercentage>,
     /// The values written at the number of a union case that lists `%`, with what one is there.
     percent_case_values: FxHashMap<ExprId, Decimal>,
     /// What one `%` is, while the units being resolved are of one of [`Self::percent_case_values`].
@@ -677,7 +677,7 @@ impl<'a> InferenceContext<'a> {
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
             fraction_percentages: FxHashSet::default(),
-            unsuffixed_percentages: FxHashSet::default(),
+            unsuffixed_percentages: FxHashMap::default(),
             percent_case_values: FxHashMap::default(),
             case_percent: None,
             uncovered_matches: FxHashSet::default(),
@@ -1653,6 +1653,7 @@ impl<'a> InferenceContext<'a> {
                 span,
             );
         }
+        self.note_missing_percent_in_fallback(right, &left_ty);
         self.join_coalesce(left, right)
     }
 
@@ -8648,6 +8649,7 @@ impl<'a> InferenceContext<'a> {
     /// in.</para>
     pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
         self.report_bare_names();
+        self.report_missing_percents();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
             diagnostic

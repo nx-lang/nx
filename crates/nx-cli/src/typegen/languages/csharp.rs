@@ -1988,9 +1988,13 @@ fn csharp_imported_type(
         ImportedTypeKind::Alias {
             target,
             target_is_reference,
+            prelude_names,
         } => csharp_imported_alias_target_type(
             target,
-            &dependency_namespace,
+            AliasScope {
+                namespace: &dependency_namespace,
+                prelude_names,
+            },
             *target_is_reference,
             context,
         ),
@@ -2002,34 +2006,31 @@ fn csharp_imported_type(
     }
 }
 
+/// What the names in an imported alias's target mean, which the module that wrote it decides.
+#[derive(Clone, Copy)]
+struct AliasScope<'a> {
+    /// The namespace of the dependency's generated types.
+    namespace: &'a str,
+    /// The names that are the prelude's.
+    prelude_names: &'a BTreeSet<String>,
+}
+
 fn csharp_imported_alias_target_type(
     ty: &TypeRef,
-    dependency_namespace: &str,
+    scope: AliasScope<'_>,
     target_is_reference: bool,
     context: &CSharpRenderContext<'_>,
 ) -> CSharpType {
     match ty {
-        TypeRef::Seq { inner, occ } if !occ.admits_many() => {
-            csharp_nullable(csharp_imported_alias_target_type(
-                inner,
-                dependency_namespace,
-                target_is_reference,
-                context,
-            ))
-        }
-        TypeRef::Constrained { base, .. } => csharp_imported_alias_target_type(
-            base,
-            dependency_namespace,
-            target_is_reference,
-            context,
+        TypeRef::Seq { inner, occ } if !occ.admits_many() => csharp_nullable(
+            csharp_imported_alias_target_type(inner, scope, target_is_reference, context),
         ),
+        TypeRef::Constrained { base, .. } => {
+            csharp_imported_alias_target_type(base, scope, target_is_reference, context)
+        }
         TypeRef::Seq { inner, .. } => {
-            let inner = csharp_imported_alias_target_type(
-                inner,
-                dependency_namespace,
-                target_is_reference,
-                context,
-            );
+            let inner =
+                csharp_imported_alias_target_type(inner, scope, target_is_reference, context);
             CSharpType {
                 text: format!("{}[]", inner.text),
                 is_reference: true,
@@ -2048,14 +2049,19 @@ fn csharp_imported_alias_target_type(
         TypeRef::Applied { name, args } => {
             let base = csharp_imported_alias_target_name(
                 name.as_str(),
-                dependency_namespace,
+                scope,
                 target_is_reference,
                 context,
             );
-            let render = |ty: &TypeRef| {
-                csharp_imported_alias_target_type(ty, dependency_namespace, true, context).text
+            let render =
+                |ty: &TypeRef| csharp_imported_alias_target_type(ty, scope, true, context).text;
+            let type_params = if scope.prelude_names.contains(name.as_str()) {
+                ExportedTypeGraph::declaration_in_prelude(name.as_str())
+                    .and_then(ExportedTypeDecl::type_params)
+            } else {
+                context.types.record_type_params(name.as_str())
             };
-            let rendered = match context.types.record_type_params(name.as_str()) {
+            let rendered = match type_params {
                 Some(order) => order
                     .iter()
                     .filter_map(|param| {
@@ -2079,18 +2085,15 @@ fn csharp_imported_alias_target_type(
                 }
             }
         }
-        TypeRef::Name(name) => csharp_imported_alias_target_name(
-            name.as_str(),
-            dependency_namespace,
-            target_is_reference,
-            context,
-        ),
+        TypeRef::Name(name) => {
+            csharp_imported_alias_target_name(name.as_str(), scope, target_is_reference, context)
+        }
     }
 }
 
 fn csharp_imported_alias_target_name(
     name: &str,
-    dependency_namespace: &str,
+    scope: AliasScope<'_>,
     target_is_reference: bool,
     context: &CSharpRenderContext<'_>,
 ) -> CSharpType {
@@ -2140,15 +2143,16 @@ fn csharp_imported_alias_target_name(
             is_nullable: false,
         },
         other => {
-            // A prelude name the dependency did not declare itself is the prelude's here too, and
-            // resolves to the SDK type: the dependency generates no `Range` of its own, so naming
-            // one in its namespace would reference a type that does not exist. A `Range` the
-            // dependency does declare is imported under that name, which `prelude_record` sees.
-            if let Some(declaration) = context.types.prelude_declaration(other) {
-                return csharp_prelude_type(declaration, context);
+            // A name that is the prelude's where the alias was written resolves to the SDK type: the
+            // dependency generates no `Range` of its own, so naming one in its namespace would
+            // reference a type that does not exist.
+            if scope.prelude_names.contains(other) {
+                if let Some(declaration) = ExportedTypeGraph::declaration_in_prelude(other) {
+                    return csharp_prelude_type(declaration, context);
+                }
             }
             CSharpType {
-                text: generated_type_name(other, dependency_namespace, true),
+                text: generated_type_name(other, scope.namespace, true),
                 is_reference: target_is_reference,
                 is_nullable: false,
             }
@@ -2223,11 +2227,6 @@ fn imported_alias_target_uses_dependency_namespace(ty: &TypeRef) -> bool {
             imported_alias_target_uses_dependency_namespace(inner)
         }
         TypeRef::Function { .. } | TypeRef::AnyFunction { .. } => false,
-        TypeRef::Applied { name, .. } | TypeRef::Name(name)
-            if ExportedTypeGraph::prelude_alias_target(name.as_str()).is_some() =>
-        {
-            false
-        }
         TypeRef::Applied { name, .. } | TypeRef::Name(name) => !matches!(
             name.as_str(),
             "string"

@@ -6,16 +6,20 @@ The C# `typegen` emitter SHALL render a prelude record that an exported contract
 declaration, named by the `Nx` prefix over the name typegen gives it: `global::NxLang.Nx.NxRange<…>`
 for `Range`, `global::NxLang.Nx.NxRange_update<…>` for `Range.Update`, and
 `global::NxLang.Nx.NxRange_property` for `Range.Property`. It SHALL render a prelude alias as the type
-it stands for: `double` for `Percentage`, through a dependency's alias of it too. Their type arguments SHALL be mapped as
+it stands for: `double` for `Percentage`. What a name in a dependency's alias means SHALL be decided where
+that alias was written. Their type arguments SHALL be mapped as
 `typegen` maps them anywhere else, and no declaration of a prelude type SHALL be emitted into the
 generated namespace. The TypeScript emitter SHALL emit each prelude declaration the output
 references, generated from the prelude's own declaration through the ordinary emitters, exactly once
 per generation: into the shared helper module beside `NxRecord` for library output, and inline for
 single-file output, and SHALL emit none when the output references none. A module that declares its
-own type under a prelude name SHALL have that name, and its companions' names, rendered as its own
+own type under a prelude name, exported or not, SHALL have that name, and its companions' names, rendered as its own
 generated types rather than the prelude's. Resolution SHALL be per module: a declaration of the
 generating library hides a prelude name in every one of its modules, because a same-library peer is
-visible without an import, while an `import` hides it only in the module that wrote it.
+visible without an import, while an `import` hides it only in the module that wrote it. A prelude name in
+a field that an update companion inherits from another module SHALL be the prelude's without a warning. Where
+the generating module hides the name, an alias SHALL be rendered as the type it stands for, and a record
+SHALL be a warning that says so.
 
 #### Scenario: C# maps a range to the SDK type
 - **WHEN** NX source declares `export type Slider = { range:<Range T=float64/> marks?:<Range T=int/>+ }`
@@ -56,3 +60,13 @@ visible without an import, while an `import` hides it only in the module that wr
 - **WHEN** NX source declares `export type Bill = { tax:Percentage discount?:Percentage }`
 - **THEN** the generated C# SHALL type `Tax` as `double` and `Discount` as `double?`
 - **AND** the generated TypeScript SHALL declare `export type Percentage = number` once and type both fields with it
+
+#### Scenario: A dependency's alias, with a `Percentage` on either side
+- **WHEN** a dependency declares `export type TaxRate = Percentage`, and a library types a field with the imported `TaxRate`
+- **THEN** the generated C# SHALL type the field as `double`, also where the library has a `Percentage` of its own
+- **AND** where the dependency has a `Percentage` of its own, the field SHALL have that generated type
+
+#### Scenario: A `Percentage` inherited from another module
+- **WHEN** a record's base is in another module and has a field typed `Percentage`
+- **THEN** the field of the generated update companion SHALL be a `double` in C# and a `Percentage` in TypeScript, with no warning
+- **AND** where the record's own module has another `Percentage`, the TypeScript field SHALL be a `number`

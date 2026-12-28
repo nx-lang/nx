@@ -177,6 +177,110 @@ fn a_type_built_on_it_in_another_file_warns_too() {
         .all(|found| found.code.as_deref() == Some(WARNING)));
 }
 
+/// The messages for `source`, each with its code, in source order.
+fn reported(source: &str) -> Vec<(String, String)> {
+    diagnostics(source)
+        .into_iter()
+        .map(|found| (found.code.unwrap_or_default(), found.message))
+        .collect()
+}
+
+/// What the warning says to write is accepted there. Where nothing would be, the constraint's own
+/// error is enough.
+#[test]
+fn the_advice_fits_the_type_s_constraint() {
+    let at = |number: &str| {
+        reported(&format!(
+            "type Progress = Percentage where in 0.0..=1.0\nlet p: Progress = {number}"
+        ))
+    };
+    for (number, warning) in [
+        (
+            "20",
+            "`20` is 2000% here; write `20%` if that is what you mean",
+        ),
+        (
+            "1",
+            "`1` is 100% here; write `100%`, or `1%` if that is what you mean",
+        ),
+    ] {
+        let warnings: Vec<_> = at(number)
+            .into_iter()
+            .filter(|(code, _)| code == WARNING)
+            .map(|(_, message)| message)
+            .collect();
+        assert_eq!(warnings, [warning], "{number}");
+    }
+    for number in ["-0.5", "200"] {
+        let codes: Vec<_> = at(number).into_iter().map(|(code, _)| code).collect();
+        assert_eq!(codes, ["constraint-violation"], "{number}");
+    }
+    // Every type the number has to fit counts.
+    let both = reported(
+        "type Progress = Percentage where in 0.0..=1.0\n\
+         let f(p?: Percentage): Progress = { p ?? 20 }",
+    );
+    assert!(
+        both.contains(&(
+            WARNING.to_string(),
+            "`20` is 2000% here; write `20%` if that is what you mean".to_string()
+        )),
+        "{both:#?}"
+    );
+}
+
+/// Where `%` is another case of a union, the implicit one has to be written out.
+#[test]
+fn the_advice_keeps_the_union_s_case() {
+    let union = "type Len =\n  | implicit part { value: Percentage }\n  \
+                 | percent { value: float64 } units { % }\n";
+    assert_eq!(
+        message(&format!("{union}let a: Len = 0.2"), WARNING),
+        "`0.2` is 20% here; write `<Len.part value=20% />`"
+    );
+    let followed = format!("{union}let a: Len = <Len.part value=20% />");
+    assert!(warned(&followed).is_empty());
+    assert_eq!(
+        message(&format!("{union}let a: Len = {{0.2}}"), WARNING),
+        "`0.2` is 20% here; write `<Len.part value=20% />`"
+    );
+}
+
+/// The fallback of `??` stands in for the value, so it warns in a calculation too.
+#[test]
+fn a_fallback_for_a_percentage_warns_in_a_calculation() {
+    for source in [
+        "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 20)) }",
+        "let big(by?: Percentage) = { (by ?? 20) > 10% }",
+        "type Rate = Percentage where in 0.0..=1.0\nlet f(by?: Rate) = { 1 - (by ?? 20) }",
+    ] {
+        assert_eq!(warned(source), ["20"], "`{source}`");
+    }
+    for source in [
+        "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 20%)) }",
+        "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 0)) }",
+        "let cut(price: float64, by?: float64) = { price * (1 - (by ?? 20)) }",
+    ] {
+        assert!(warned(source).is_empty(), "`{source}`");
+    }
+}
+
+/// A whole number is quoted as written, and one that a `float64` can't hold is only that error.
+#[test]
+fn a_large_whole_number_is_quoted_as_written() {
+    assert_eq!(
+        message("let p: Percentage = 9007199254740991", WARNING),
+        "`9007199254740991` is 900719925474099100% here; write `900719925474099100%`, or \
+         `9007199254740991%` if that is what you mean"
+    );
+    for number in ["9007199254740993", "9223372036854775807"] {
+        message(
+            &format!("let p: Percentage = {number}"),
+            "float-literal-not-exact",
+        );
+    }
+}
+
 #[test]
 fn numbers_that_are_not_the_value_do_not_warn() {
     for source in [

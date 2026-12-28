@@ -139,6 +139,11 @@ holds 0.123 for 12.3%, as this one does. `Percentage` is the word people use. It
 a type called `Percentage` leaves a reader unsure whether that is 20% or 0.2%. Only 0 is the same either way. It
 is not an error, because the value is a legal `float64`, and one a generated file may well write.
 
+What the warning says to write is accepted there and means the same. So it leaves out `2000%` at a type limited
+to 0% to 100%, and writes out a union's implicit case where a plain `20%` is another case. A number in a
+calculation gets no warning, since `used / 40` divides by a count, but the 20 of `price * (1 - (discount ?? 20))`
+does: it stands in for the discount.
+
 Only a number that is itself the value counts. In `{used / 40}` and `{1 - rate}` a plain number is right, and
 `{rate >= 1}` is common. A 20 that comes from a variable, or from the host, is not noticed.
 

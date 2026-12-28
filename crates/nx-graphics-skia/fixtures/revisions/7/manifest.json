@@ -3,7 +3,7 @@
   "image": "image.png",
   "profile": "graphics-core-v4",
   "renderer": "skia-0.153.3-cpu-aa-unhinted-linear-subpixel-no-baseline-snap",
-  "revision": "b5b2d7e99e3f580199bfa721800a59dd1d0b9883920a3a91cf6c6113000ef4f5",
+  "revision": "76b039816c2a5535ba519dc8b7b24f608ce91bf15c49f2e41e8a00cd7b6c84df",
   "scene": {
     "config": {
       "fonts": [
@@ -20,14 +20,14 @@
         "path_commands": 100000,
         "surface_pixels": 16777216.0
       },
-      "program_revision": "1705abca950fa68a",
+      "program_revision": "954203c766e26006",
       "renderer": "skia-0.153.3-cpu-aa-unhinted-linear-subpixel-no-baseline-snap",
       "scale": 1.0,
       "text_ink_padding": 0.0,
       "width": 400.0
     },
     "profile": "graphics-core-v4",
-    "revision": "b5b2d7e99e3f580199bfa721800a59dd1d0b9883920a3a91cf6c6113000ef4f5",
+    "revision": "76b039816c2a5535ba519dc8b7b24f608ce91bf15c49f2e41e8a00cd7b6c84df",
     "root": {
       "accessibility": null,
       "children": [

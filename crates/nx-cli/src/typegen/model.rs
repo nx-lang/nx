@@ -267,8 +267,13 @@ pub fn erase_field_type_parameters<'a>(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImportedTypeKind {
     Alias {
+        /// What the alias stands for, with an alias of the prelude's in it already replaced by what
+        /// that stands for.
         target: TypeRef,
         target_is_reference: bool,
+        /// The names in `target` that are the prelude's in the module that wrote the alias, where
+        /// the importing module may have a type of its own under one.
+        prelude_names: BTreeSet<String>,
     },
     Union {
         /// Whether every case of this union is constant, which decides its host mapping.
@@ -354,6 +359,15 @@ pub struct ExportedTypeDecl {
 }
 
 impl ExportedTypeDecl {
+    /// The type parameters of a record or its update companion, in declaration order.
+    pub fn type_params(&self) -> Option<Vec<String>> {
+        match &self.item {
+            ExportedType::Record(record) => Some(record.type_params.clone()),
+            ExportedType::Update(update) => Some(update.type_params.clone()),
+            _ => None,
+        }
+    }
+
     pub fn name(&self) -> &str {
         self.item.name()
     }
@@ -364,6 +378,9 @@ pub struct ExportedModule {
     pub module_path: PathBuf,
     pub imported_types: Vec<ImportedType>,
     pub declarations: Vec<ExportedTypeDecl>,
+    /// The prelude's names that mean something else in this module, whether or not what they mean
+    /// is exported.
+    pub hidden_prelude_names: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -411,7 +428,7 @@ struct CachedImportedLibrary {
     derived_exports: FxHashSet<String>,
     /// Exported names whose union declares no base and no case fields.
     constant_unions: FxHashSet<String>,
-    alias_targets: FxHashMap<String, TypeRef>,
+    alias_targets: FxHashMap<String, CachedAliasTarget>,
     /// The type parameters each exported record declares, in declaration order, keyed by exported
     /// name. Only a generic record has an entry.
     record_type_params: FxHashMap<String, Vec<String>>,
@@ -421,6 +438,39 @@ struct CachedImportedLibrary {
     namespaces: FxHashMap<String, Arc<ModuleNamespace>>,
     /// Every interface item of the library, keyed by the origin a namespace entry resolves to.
     items_by_origin: FxHashMap<(String, LocalDefinitionId), CachedInterfaceItem>,
+}
+
+/// What an exported alias stands for, resolved in the module that wrote it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CachedAliasTarget {
+    /// The type written, with an alias of the prelude's replaced by what that stands for.
+    ty: TypeRef,
+    /// The names left in `ty` that are the prelude's.
+    prelude_names: BTreeSet<String>,
+}
+
+impl CachedAliasTarget {
+    /// Resolves the target `ty`, written in the module whose names `namespace` holds.
+    fn new(ty: &TypeRef, namespace: Option<&ModuleNamespace>) -> Self {
+        let mut prelude_names = type_ref_name_strings(ty)
+            .filter(|name| namespace.is_some_and(|names| reaches_prelude(names, name)))
+            .collect::<BTreeSet<_>>();
+        let mut ty = ty.clone();
+        rewrite_type_ref_names(&mut ty, &mut |name| {
+            let target = ExportedTypeGraph::prelude_alias_target(name)?;
+            prelude_names
+                .remove(name)
+                .then(|| target.as_str().to_string())
+        });
+        Self { ty, prelude_names }
+    }
+}
+
+/// Whether `name` is a declaration of the prelude's in a module whose names `namespace` holds.
+fn reaches_prelude(namespace: &ModuleNamespace, name: &str) -> bool {
+    namespace
+        .entry(PreparedNamespace::Type, &nx_hir::Name::new(name))
+        .is_some_and(|origin| origin.module_identity() == nx_hir::PRELUDE_MODULE_IDENTITY)
 }
 
 /// What origin lookup needs to know about one declaration of a loaded library.
@@ -512,11 +562,13 @@ impl ExportedTypeGraph {
             .unwrap_or_else(|| PathBuf::from("types.nx"));
         let module_path = module_output_stem(&file_name)?;
         let declarations = collect_exported_declarations(module);
+        let hidden_prelude_names = hidden_prelude_names(module);
         reject_props_record_references(&declarations, module.prepared_module.as_deref())?;
         let mut modules = vec![ExportedModule {
             module_path: module_path.clone(),
             imported_types: imported_build.imported_types.clone(),
             declarations,
+            hidden_prelude_names: hidden_prelude_names.clone(),
         }];
         let mut warnings = Vec::new();
         imported_type_collector.resolve_inherited_field_types(&mut modules, &mut warnings);
@@ -527,6 +579,7 @@ impl ExportedTypeGraph {
                 module_path,
                 imported_types: imported_build.imported_types,
                 declarations: Vec::new(),
+                hidden_prelude_names,
             });
         }
 
@@ -575,6 +628,7 @@ impl ExportedTypeGraph {
                 module_path: module_output_stem(relative_path)?,
                 imported_types: imported_build.imported_types,
                 declarations,
+                hidden_prelude_names: hidden_prelude_names(artifact),
             });
         }
 
@@ -605,11 +659,21 @@ impl ExportedTypeGraph {
         })
     }
 
-    /// What the prelude's alias `type_name` stands for, or `None` when it has no such alias.
-    pub fn prelude_alias_target(type_name: &str) -> Option<&'static TypeRef> {
+    /// The prelude's exported declaration `type_name`, whatever a module that writes the name has
+    /// under it.
+    pub fn declaration_in_prelude(type_name: &str) -> Option<&'static ExportedTypeDecl> {
         let mut declarations = Self::prelude_declarations().iter();
-        match &declarations.find(|found| found.name() == type_name)?.item {
-            ExportedType::Alias(alias) => Some(&alias.target),
+        declarations.find(|found| found.name() == type_name)
+    }
+
+    /// The name of the type that the prelude's alias `type_name` stands for, or `None` when it has
+    /// no such alias.
+    fn prelude_alias_target(type_name: &str) -> Option<&'static nx_hir::Name> {
+        match &Self::declaration_in_prelude(type_name)?.item {
+            ExportedType::Alias(ExportedAlias {
+                target: TypeRef::Name(target),
+                ..
+            }) => Some(target),
             _ => None,
         }
     }
@@ -784,6 +848,7 @@ impl ExportedTypeGraph {
                 module_path: module.module_path,
                 imported_types: module.imported_types,
                 declarations,
+                hidden_prelude_names: module.hidden_prelude_names,
             });
         }
 
@@ -872,6 +937,7 @@ impl ExportedTypeGraph {
             let ExportedModule {
                 imported_types,
                 declarations,
+                hidden_prelude_names,
                 ..
             } = module;
             let imported = imported_types
@@ -903,7 +969,10 @@ impl ExportedTypeGraph {
                     // The prelude answers last, and only while nothing hides its target — the
                     // same order `ModuleTypes` resolves a plain prelude name in.
                     if let Some((companion, target)) = prelude_companions.get(name) {
-                        if !declared_names.contains(target) && !imported.contains(target.as_str()) {
+                        if !declared_names.contains(target)
+                            && !imported.contains(target.as_str())
+                            && !hidden_prelude_names.contains(target.as_str())
+                        {
                             return Some(companion.clone());
                         }
                     }
@@ -1052,8 +1121,8 @@ impl ExportedTypeGraph {
 #[derive(Clone, Copy)]
 pub struct ModuleTypes<'a> {
     graph: &'a ExportedTypeGraph,
-    /// The imports written in the module being rendered.
-    imports: &'a [ImportedType],
+    /// The module being rendered, whose imports and hidden names are its own.
+    module: Option<&'a ExportedModule>,
 }
 
 impl<'a> ModuleTypes<'a> {
@@ -1061,7 +1130,7 @@ impl<'a> ModuleTypes<'a> {
     pub fn for_module(graph: &'a ExportedTypeGraph, module: &'a ExportedModule) -> Self {
         Self {
             graph,
-            imports: &module.imported_types,
+            module: Some(module),
         }
     }
 
@@ -1072,7 +1141,7 @@ impl<'a> ModuleTypes<'a> {
     pub fn without_imports(graph: &'a ExportedTypeGraph) -> Self {
         Self {
             graph,
-            imports: &[],
+            module: None,
         }
     }
 
@@ -1082,28 +1151,31 @@ impl<'a> ModuleTypes<'a> {
 
     /// The import that binds `visible_name` in this module, if any.
     fn import(&self, visible_name: &str) -> Option<&'a ImportedType> {
-        self.imports
+        self.module?
+            .imported_types
             .iter()
             .find(|imported| imported.visible_name == visible_name)
     }
 
     /// Whether something this module sees before the prelude holds `type_name`.
     fn hides_prelude_name(&self, type_name: &str) -> bool {
-        self.graph.declares_over_the_prelude(type_name) || self.import(type_name).is_some()
+        self.graph.declares_over_the_prelude(type_name)
+            || self.import(type_name).is_some()
+            || self
+                .module
+                .is_some_and(|module| module.hidden_prelude_names.contains(type_name))
     }
 
     /// The prelude's declaration under `type_name`, when nothing this module sees first holds that
     /// name.
     ///
-    /// <para>A declaration of the generating library, or an import written in this module, hides
-    /// the prelude's exactly as it does in NX source, so the prelude is consulted last. A derived
+    /// <para>A declaration of the generating library, exported or not, or an import written in this
+    /// module, hides the prelude's exactly as it does in NX source, so the prelude is consulted last. A derived
     /// companion is hidden by whatever hides its target as well: a module that imports a
     /// dependency's `Range` means that library's `Range_update` by `Range.Update`, and reaching
     /// past it to the prelude's would patch the wrong record.</para>
     pub fn prelude_declaration(&self, type_name: &str) -> Option<&'static ExportedTypeDecl> {
-        let declaration = ExportedTypeGraph::prelude_declarations()
-            .iter()
-            .find(|declaration| declaration.name() == type_name)?;
+        let declaration = ExportedTypeGraph::declaration_in_prelude(type_name)?;
         if self.hides_prelude_name(type_name) {
             return None;
         }
@@ -1142,11 +1214,7 @@ impl<'a> ModuleTypes<'a> {
                 _ => None,
             };
         }
-        match &self.prelude_declaration(type_name)?.item {
-            ExportedType::Record(record) => Some(record.type_params.clone()),
-            ExportedType::Update(update) => Some(update.type_params.clone()),
-            _ => None,
-        }
+        self.prelude_declaration(type_name)?.type_params()
     }
 }
 
@@ -1179,6 +1247,27 @@ const DERIVED_NAME_SUFFIXES: [&str; 5] = [
     nx_hir::UPDATE_RECORD_SUFFIX,
     nx_hir::PROPERTY_UNION_SUFFIX,
 ];
+
+/// The prelude's names that reach a declaration of another module in `artifact`'s: its own, a
+/// peer's, or an import.
+fn hidden_prelude_names(artifact: &ModuleArtifact) -> BTreeSet<String> {
+    let Some(prepared) = artifact.prepared_module.as_deref() else {
+        return BTreeSet::new();
+    };
+    ExportedTypeGraph::prelude_declarations()
+        .iter()
+        .map(ExportedTypeDecl::name)
+        .filter(|name| {
+            prepared
+                .resolve_binding(PreparedNamespace::Type, &nx_hir::Name::new(name))
+                .is_some_and(|binding| {
+                    binding.module_identity(prepared.module_identity())
+                        != nx_hir::PRELUDE_MODULE_IDENTITY
+                })
+        })
+        .map(str::to_string)
+        .collect()
+}
 
 fn collect_exported_declarations(artifact: &ModuleArtifact) -> Vec<ExportedTypeDecl> {
     let mut declarations = Vec::new();
@@ -1691,7 +1780,9 @@ impl ImportedTypeCollector {
     /// resolves to a dependency's export gets an [`ImportedType`] on the generating module — the
     /// same one an explicit import would have produced — and is rewritten to its visible name. A
     /// name that resolves to nothing typegen can reference is left as written, with a warning
-    /// that says why.</para>
+    /// that says why. A name of the prelude's stays as it is, since it means the same in every
+    /// module that has no type of its own under it; where one does, an alias of the prelude's is
+    /// replaced by what it stands for.</para>
     fn resolve_inherited_field_types(
         &self,
         modules: &mut [ExportedModule],
@@ -1705,6 +1796,7 @@ impl ImportedTypeCollector {
 
         for module in modules.iter_mut() {
             let imported_types = &mut module.imported_types;
+            let hidden_prelude_names = &module.hidden_prelude_names;
             for declaration in &mut module.declarations {
                 let ExportedType::Update(update) = &mut declaration.item else {
                     continue;
@@ -1735,6 +1827,7 @@ impl ImportedTypeCollector {
                             declaring_module,
                             &name,
                             &declared_names,
+                            hidden_prelude_names,
                             imported_types,
                         ) {
                             Ok(resolved) => {
@@ -1768,6 +1861,7 @@ impl ImportedTypeCollector {
         declaring_module: &str,
         name: &str,
         declared_names: &FxHashSet<String>,
+        hidden_prelude_names: &BTreeSet<String>,
         imported_types: &mut Vec<ImportedType>,
     ) -> Result<String, String> {
         let namespace = self
@@ -1789,6 +1883,19 @@ impl ImportedTypeCollector {
                     declaring_module
                 )
             })?;
+        if origin.module_identity() == nx_hir::PRELUDE_MODULE_IDENTITY {
+            // The prelude's name means the same here, unless a type of this module's hides it.
+            if !declared_names.contains(name) && !hidden_prelude_names.contains(name) {
+                return Ok(name.to_string());
+            }
+            return ExportedTypeGraph::prelude_alias_target(name)
+                .map(|target| target.as_str().to_string())
+                .ok_or_else(|| {
+                    format!(
+                        "it is the built-in '{name}', which another '{name}' hides here; rename that one so the generated code can reference both"
+                    )
+                });
+        }
         let (origin_root, origin_library) = self
             .library_for_module(origin.module_identity())
             .ok_or_else(|| {
@@ -1858,7 +1965,9 @@ impl ImportedTypeCollector {
             return Ok(existing.visible_name.clone());
         }
 
+        // A prelude name is taken too: a field of this module's may mean the prelude's by it.
         let name_is_taken = declared_names.contains(&item.name)
+            || ExportedTypeGraph::declaration_in_prelude(&item.name).is_some()
             || imported_types
                 .iter()
                 .any(|imported| imported.visible_name == item.name);
@@ -1927,10 +2036,12 @@ impl CachedImportedLibrary {
         let kind = match self.export_kinds.get(exported_name)? {
             PreparedItemKind::TypeAlias => {
                 let target = self.resolve_alias_target(exported_name, &mut BTreeSet::new())?;
-                let target_is_reference = self.type_ref_is_reference(&target, &mut BTreeSet::new());
+                let target_is_reference =
+                    self.type_ref_is_reference(&target.ty, &mut BTreeSet::new());
                 ImportedTypeKind::Alias {
-                    target,
+                    target: target.ty.clone(),
                     target_is_reference,
+                    prelude_names: target.prelude_names.clone(),
                 }
             }
             PreparedItemKind::Union => ImportedTypeKind::Union {
@@ -2014,9 +2125,9 @@ impl CachedImportedLibrary {
         &self,
         exported_name: &str,
         seen_aliases: &mut BTreeSet<String>,
-    ) -> Option<TypeRef> {
-        let target = self.alias_targets.get(exported_name)?.clone();
-        let TypeRef::Name(target_name) = &target else {
+    ) -> Option<&CachedAliasTarget> {
+        let target = self.alias_targets.get(exported_name)?;
+        let TypeRef::Name(target_name) = &target.ty else {
             return Some(target);
         };
         if !matches!(
@@ -2068,14 +2179,11 @@ impl CachedImportedLibrary {
 
                     let is_reference = self
                         .resolve_alias_target(other, &mut BTreeSet::new())
-                        .map(|target| self.type_ref_is_reference(&target, seen_aliases))
+                        .map(|target| self.type_ref_is_reference(&target.ty, seen_aliases))
                         .unwrap_or(true);
                     seen_aliases.remove(other);
                     is_reference
                 }
-                // The library exports nothing under the name, so an alias of the prelude's is it.
-                None => ExportedTypeGraph::prelude_alias_target(other)
-                    .is_none_or(|target| self.type_ref_is_reference(target, seen_aliases)),
                 _ => true,
             },
         }
@@ -2187,7 +2295,11 @@ fn build_cached_imported_library(
             wildcard_importable_export_names.push(exported_name.clone());
         }
         if let InterfaceItemKind::TypeAlias { ty, .. } = &interface_item.item {
-            alias_targets.insert(exported_name.clone(), ty.clone());
+            let namespace = dependency.namespaces.get(&interface_item.module_identity);
+            alias_targets.insert(
+                exported_name.clone(),
+                CachedAliasTarget::new(ty, namespace.map(Arc::as_ref)),
+            );
         }
         if let InterfaceItemKind::Record { type_params, .. } = &interface_item.item {
             if !type_params.is_empty() {

@@ -561,8 +561,10 @@ let price(o: Order) = { o.total * (1 - o.discount) }     // 64
 let used(done: int, all: int): Progress = { 1.0 * done / all }
 ```
 
-It is a `float64`, so `price` calculates with 0.2. A number written without `%` is a warning, `percentage-without-unit`: `discount=20` would be
-2000%. Only 0 needs no `%`. A calculated value such as `done / all` gets no warning, so it has to be a fraction already.
+It is a `float64`, so `price` calculates with 0.2. A number written without `%` is a warning,
+`percentage-without-unit`: `discount=20` would be 2000%. Only 0 needs no `%`. A calculated value gets no
+warning, so it has to be a fraction already. `1.0 * done / all` is one, while `done / all` alone divides whole
+numbers, which drops the rest: it would be 0 until everything is done.
 
 `%` is a unit like any other: a type takes it only if it lists it. That way `x=50%` can't pass as 0.5 where a
 coordinate is meant. Declare a type of your own where a plain `0.5` is just as usual, as for an opacity, or

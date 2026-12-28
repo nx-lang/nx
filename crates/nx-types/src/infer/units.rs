@@ -8,7 +8,7 @@
 
 use super::{ContextualResolution, InferenceContext, UnionEntry};
 use crate::semantics::is_object_type;
-use crate::ty::{Occurrence, Primitive, Type, UnionCaseType, UnionType};
+use crate::ty::{Interval, Occurrence, Primitive, Type, UnionCaseType, UnionType};
 use crate::units::{list_names, Decimal, Units};
 use nx_diagnostics::TextSpan;
 use nx_hir::ast::{self, BinOp, Literal, OrderedFloat};
@@ -34,6 +34,47 @@ pub(super) enum UnitSite {
         union: String,
         field_ty: Option<Type>,
     },
+}
+
+/// A number written without `%` where the prelude's `Percentage` is expected, or a type built on it.
+#[derive(Debug)]
+pub(super) struct UnsuffixedPercentage {
+    /// The number written.
+    value: Decimal,
+    /// The constraints its value has to satisfy.
+    constraints: Vec<(Primitive, Interval)>,
+    /// How to write the percentage where another case of the expected union takes `%`: the start of
+    /// an element, up to its value.
+    written_out: Option<String>,
+}
+
+impl UnsuffixedPercentage {
+    /// The warning, or `None` when no percentage it could be is accepted there.
+    fn message(&self) -> Option<String> {
+        let Self { value, .. } = self;
+        let accepted = |value: &Decimal| {
+            self.constraints.iter().all(|(base, interval)| {
+                super::constraints::constant_satisfies(value.to_f64(), *base, interval)
+            })
+        };
+        let written = |percentage: &Decimal| match &self.written_out {
+            Some(start) => format!("`{start}{percentage}% />`"),
+            None => format!("`{percentage}%`"),
+        };
+        let hundredfold = value.times(&Decimal::parse("100")?);
+        let same = accepted(value).then(|| written(&hundredfold));
+        // `20` is likelier to be meant as `20%`, while `0.2` hardly ever is `0.2%`.
+        let meant = (value.to_f64().abs() >= 1.0 && accepted(&value.times(&Decimal::percent())))
+            .then(|| format!("{} if that is what you mean", written(value)));
+        let advice = [same, meant].into_iter().flatten().collect::<Vec<_>>();
+        if advice.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "`{value}` is {hundredfold}% here; write {}",
+            advice.join(", or ")
+        ))
+    }
 }
 
 /// What a suffixed literal resolved to, for the rewrite after checking and for editors.
@@ -186,7 +227,7 @@ impl InferenceContext<'_> {
         } else {
             ty
         };
-        self.warn_of_missing_percent(expr, expected);
+        self.note_missing_percent(expr, expected);
         let percent = match case_percent {
             Some(factor) => (factor != Decimal::percent())
                 .then(|| "the value is itself a percentage".to_string()),
@@ -202,60 +243,103 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// Warns of each number other than 0 that `expr` writes without `%` where `expected` is the
-    /// prelude's `Percentage`, or a type built on it.
+    /// Notes each number other than 0 that `expr` writes without `%` where `expected` is the
+    /// prelude's `Percentage`, or a type built on it, for [`Self::report_missing_percents`].
     ///
     /// <para>`discount=20` reads as 20% and would be 2000%. Only a number that is itself the value
     /// is one: a number in arithmetic may be a count, as in `used / 40`.</para>
-    pub(super) fn warn_of_missing_percent(&mut self, expr: ExprId, expected: &Type) {
+    pub(super) fn note_missing_percent(&mut self, expr: ExprId, expected: &Type) {
+        self.note_missing_percent_in_case(expr, expected, None);
+    }
+
+    /// Like [`Self::note_missing_percent`], for the implicit case's field of a union. Where another
+    /// case takes `%`, `written_out` is the start of the implicit case as an element, up to the
+    /// field's value.
+    pub(super) fn note_missing_percent_in_case(
+        &mut self,
+        expr: ExprId,
+        expected: &Type,
+        written_out: Option<String>,
+    ) {
         let item = expected.item();
         let bounds = self.prelude_range_argument(item);
-        if !bounds.as_ref().unwrap_or(item).units().expects_percent() {
-            return;
+        let number_ty = bounds.as_ref().unwrap_or(item);
+        if number_ty.units().expects_percent() {
+            self.note_unsuffixed_numbers(expr, number_ty.constraint(), written_out);
         }
+    }
+
+    /// Like [`Self::note_missing_percent`], for the right side of a `??` whose left side has the
+    /// type `left`. It stands in for that value, also where the result goes into a calculation.
+    pub(super) fn note_missing_percent_in_fallback(&mut self, right: ExprId, left: &Type) {
+        if left.item().units().expects_percent() {
+            // The left side's constraint is not the fallback's.
+            self.note_unsuffixed_numbers(right, None, None);
+        }
+    }
+
+    fn note_unsuffixed_numbers(
+        &mut self,
+        expr: ExprId,
+        constraint: Option<(Primitive, Interval)>,
+        written_out: Option<String>,
+    ) {
         let mut numbers = Vec::new();
         self.unsuffixed_numbers_in(expr, &mut numbers);
         for (number, value) in numbers {
-            if !self.unsuffixed_percentages.insert(number) {
-                continue;
+            let noted = self
+                .unsuffixed_percentages
+                .entry(number)
+                .or_insert_with(|| UnsuffixedPercentage {
+                    value,
+                    constraints: Vec::new(),
+                    written_out: None,
+                });
+            noted.constraints.extend(constraint.clone());
+            if written_out.is_some() {
+                noted.written_out = written_out.clone();
             }
-            let Some(value) = Decimal::parse(&value.to_string()) else {
-                continue;
-            };
-            let hundredfold = Decimal::parse("100").map(|hundred| value.times(&hundred));
-            let Some(percentage) = hundredfold else {
-                continue;
-            };
-            let message = if value.to_f64().abs() < 1.0 {
-                format!("`{value}` is {percentage}% here; write `{percentage}%`")
-            } else {
-                format!(
-                    "`{value}` is {percentage}% here; write `{percentage}%`, or `{value}%` if that \
-                     is what you mean"
-                )
-            };
-            let span = self.expr_span(number);
-            self.warn("percentage-without-unit", message, span);
+        }
+    }
+
+    /// Warns of the numbers [`Self::note_missing_percent`] found, once every type expected of each
+    /// is known.
+    ///
+    /// <para>What a warning says to write is accepted where the number is. A number no percentage
+    /// can replace is outside a type's constraint, which is reported already.</para>
+    pub(super) fn report_missing_percents(&mut self) {
+        let mut numbers: Vec<_> = std::mem::take(&mut self.unsuffixed_percentages)
+            .into_iter()
+            .map(|(number, noted)| (self.expr_span(number), noted))
+            .collect();
+        numbers.sort_by_key(|(span, _)| span.start());
+        for (span, noted) in numbers {
+            if let Some(message) = noted.message() {
+                self.warn("percentage-without-unit", message, span);
+            }
         }
     }
 
     /// The plain numbers other than 0 that `expr` can have as its value, negated ones included.
-    fn unsuffixed_numbers_in(&self, expr: ExprId, found: &mut Vec<(ExprId, f64)>) {
-        let written = |expr| match self.expr(expr) {
-            ast::Expr::Literal(Literal::Int(value)) => Some(*value as f64),
-            ast::Expr::Literal(Literal::Float(value)) => Some(value.0),
+    fn unsuffixed_numbers_in(&self, expr: ExprId, found: &mut Vec<(ExprId, Decimal)>) {
+        let written = |expr, sign: &str| match self.expr(expr) {
+            // One a `float64` can't hold is an error of its own.
+            ast::Expr::Literal(Literal::Int(value)) => Primitive::Float64
+                .represents_integer_exactly(*value)
+                .then(|| format!("{sign}{value}")),
+            ast::Expr::Literal(Literal::Float(value)) => Some(format!("{sign}{}", value.0)),
             _ => None,
         };
-        let value = match self.expr(expr) {
+        let number = match self.expr(expr) {
             ast::Expr::UnaryOp {
                 op: ast::UnOp::Neg,
                 expr: operand,
                 ..
-            } => written(*operand).map(|value| -value),
-            _ => written(expr),
+            } => written(*operand, "-"),
+            _ => written(expr, ""),
         };
-        if let Some(value) = value {
-            if value != 0.0 {
+        if let Some(value) = number.and_then(|number| Decimal::parse(&number)) {
+            if value.to_f64() != 0.0 {
                 found.push((expr, value));
             }
             return;
