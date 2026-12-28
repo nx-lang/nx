@@ -4,7 +4,8 @@
 A record or case constructed by position SHALL be an `element` node that refers to its record or union, as the
 element that names the same fields does, and SHALL be marked as written by position, with its name when it has one.
 It SHALL have one `attribute` child for each value, in order, with the name of its field, marked as positional,
-whose range is the value's and whose child is the value's node. The parentheses, the commas and the name SHALL belong to
+whose range is the value's and whose child is the value's node. A signed number among them, `-5`, SHALL be one
+literal, braced or not. The parentheses, the commas and the name SHALL belong to
 the `element` node. The keys SHALL be those of the element with names, so that they are equal in both spellings.
 
 A record's entry and a union case's entry in the declaration table SHALL say whether it is positional, and each of its

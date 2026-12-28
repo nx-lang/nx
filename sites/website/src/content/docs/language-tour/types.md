@@ -64,6 +64,21 @@ type User extends UserBase = {
   is required.
 - Concrete derived records remain constructible, so `<User id="1" name="Ada" />` is valid while `<UserBase ... />` is not.
 
+Declare the fields in parentheses instead, and the record can be written by position, with its name or, where
+its type is expected, without:
+
+```nx
+type Point = (x: float64, y: float64)
+
+external component <Line from: Point to: Point />
+
+let origin = {Point(0, 0)}
+let line = <Line from={origin} to=(100, 50) />
+```
+
+That suits small types whose order everyone knows. See
+[Records by position](/reference/syntax/types#records-by-position).
+
 ## How many: `?`, `+` and `*`
 
 A type names one value unless a suffix says otherwise. There are three, and a type takes at most
@@ -152,7 +167,8 @@ let state: LoadState =
   list spans several lines.
 - Fieldless cases can be referenced with `LoadState.idle`.
 - Payload cases are constructed with element syntax such as
-  `<LoadState.failed message={"Network unavailable"} />`.
+  `<LoadState.failed message={"Network unavailable"} />`. A case declared with parentheses,
+  `rotate(degrees: float64)`, can also be written `rotate(45)`.
 - A case that carries no payload serializes as its bare name, exactly like a scalar choice; only a
   case with fields serializes as a `$type` record. One declaration form covers both.
 

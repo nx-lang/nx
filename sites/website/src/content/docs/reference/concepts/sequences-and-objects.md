@@ -179,7 +179,7 @@ NX reuses element syntax for record definitions and construction so that data an
 
 ```nx
 type User = { id:string name:string email:string avatarUrl?:string }
-type Point = { x:int y:int }
+type Point = (x:int, y:int)
 type Color = { r:int g:int b:int a:float64 = 1.0 }
 
 let user =
@@ -190,12 +190,15 @@ let user =
     avatarUrl="/avatars/john.jpg"
   />
 
-let origin = <Point x=0 y=0 />
+let origin = {Point(0, 0)}        // the same as <Point x=0 y=0 />
 let red = <Color r=255 g=0 b=0 />
 let transparentBlue = <Color r=0 g=0 b=255 a=0.5 />
 
 let root() = { user }
 ```
+
+A small type whose fields are declared in parentheses, as `Point` is here, can also be constructed
+[by position](/reference/syntax/types#records-by-position).
 
 Because the syntax aligns, assembling records from components (and vice versa) feels natural, and a
 sequence of records is written the way a sequence of children is:

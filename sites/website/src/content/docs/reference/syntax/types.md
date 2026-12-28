@@ -603,6 +603,8 @@ type User extends UserBase = {
 
 - Fields use `name: Type` and can optionally declare defaults with `=`. A field that may be left
   out is marked on its name, `name?: Type`; see [Optional properties](#optional-properties).
+- Fields in parentheses, `type Point = (x: float64, y: float64)`, let a record be constructed
+  [by position](#records-by-position) as well.
 - Prefix one field with `content` when element body content should bind to that field during markup-style construction.
 - `abstract type` records can appear in annotations but cannot be instantiated directly.
 - `extends Base` is valid only when `Base` resolves to an abstract record declaration.
@@ -857,6 +859,67 @@ let config = <ChatLinkConfig
   standaloneAppearance={"split"}
 />
 ```
+
+A type whose fields are declared in braces is always constructed with names: `User("123", "John Doe")` is an
+error. The next section has the types that take values without them.
+
+## Records by position
+
+Declare a record's fields in parentheses, and it can be constructed by position too, as a function is
+called:
+
+```nx
+type Point = (x: float64, y: float64)
+type Stop = (offset: float64, color: string = "black")
+
+external component <Ramp from: Point to: Point stops: Stop+ />
+
+let root() = <Ramp from=(0, 0) to=(100, 50) stops={(0, "red") (0.5, "blue") Stop(1)} />
+
+let origin = {Point(0, 0)}
+let corner = <Point x=100 y=50 />
+```
+
+- `Point(0, 0)` works anywhere inside braces, and so does the element form, `<Point x=0 y=0 />`. All of them make the
+  same value.
+- Where the expected type is one such record, leave the name out: `from=(0, 0)`. Go does the same in
+  `[]Point{{0, 0}, {100, 50}}`, and C# with `new(0, 0)`. Where nothing says the type, as in `let p = (0, 0)`, it is an
+  error: write `let p: Point = (0, 0)` or `Point(0, 0)`.
+- Without braces, each value is an unbraced value itself: `from=(0, -5)` and `from=({x + 1}, 0)`. Inside braces, each is an
+  expression: `{(x + 1, 0)}`.
+- The values fill the fields in order. Those that may be left out come last, and a construction may stop
+  before any of them, as `Stop(1)` does. To skip one in the middle, use the element form.
+- `(5)` is just 5 in parentheses. A record of one field needs its name, `Id("a")`.
+- A type or a function named `Point` that is visible is what `Point(…)` means, as with any name.
+
+The order of the fields is then part of what callers rely on. Moving a field, or adding one before the end,
+changes the meaning of the values that they wrote. The [style guide](/reference/style-guide#records-by-position)
+says when to use parentheses.
+
+A list in parentheses has at least one field and no type parameters or `key` clause, and the type isn't `abstract`.
+It may extend a base whose fields can all be left out; those are set with names only. An `action` is
+always declared in braces.
+
+### Union cases by position
+
+A union's case takes parentheses in the same way. It always keeps its name, since several cases may fit
+the same values:
+
+```nx
+type Transform =
+  | none
+  | move(x: float64, y: float64 = 0)
+  | rotate(degrees: float64)
+
+external component <Shape transforms?: Transform+ />
+
+let turned = <Shape transforms=rotate(45) />
+let both = <Shape transforms={rotate(45) move(10)} />
+let quarter = {Transform.rotate(90)}
+```
+
+Inside braces, a visible function named `rotate` wins over the case, and `Transform.rotate(45)` is then the way to
+write it. A prop or a variable that isn't a function doesn't win, since it can't be called.
 
 ## Keys
 A record may say which of its fields identify an item, with a **key clause** on the first line of
@@ -1286,20 +1349,3 @@ result is `<function ... />: object*`.
 - Language Tour: [Types](/language-tour/types)
 - Reference: [Sequences & Object Duality](/reference/concepts/sequences-and-objects)
 - Grammar: [nx-grammar.md – Types](https://github.com/nx-lang/nx/blob/main/nx-grammar.md#types)
-
-## Constructing Records
-
-Construct records with element syntax and named properties. Omitted properties keep their defaults:
-
-```nx
-type User = { name: string age: int = 30 }
-
-let bob = <User name="Bob" />
-
-let user(name: string, age: int = 30): User = <User name={name} age={age} />
-
-let ada = { user("Ada", 42) }
-```
-
-`User("Bob", 42)` is rejected with `record-construction-requires-element`. Define a factory such as
-`user` when a positional interface is useful. Imports and type aliases follow the same rule.

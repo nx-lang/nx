@@ -201,7 +201,9 @@ checker as a hand edit would be.
 ### Requirement: A construction by position is edited in place
 In a construction by position, the value of an attribute SHALL be a whole value for `setValue`. It SHALL be
 spelled as an attribute's value is where the construction is unbraced, and as a value inside braces is
-otherwise.
+otherwise. There, a case that `addProperty` writes SHALL be spelled as one that takes the place of a bare
+case: as its bare name, or qualified when a visible value has that name, and refused as `invalidValue` when
+the file can't name the union.
 
 `addProperty` SHALL write a value at the end of the parentheses, after a comma where there is a value before
 it, when the property has the next position, a content property included. It SHALL otherwise refuse as

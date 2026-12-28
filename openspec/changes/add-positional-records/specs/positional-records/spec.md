@@ -63,7 +63,8 @@ the message SHALL suggest a function. The companions of a positional record, suc
 be positional.
 
 The values SHALL fill the fields in the order they are declared. Every required field SHALL have a value; the
-values MAY stop before any of the omissible ones, and a field left out SHALL have its default or be empty. Each value
+values MAY stop before any of the omissible ones, and a field left out SHALL have its default or be empty. With
+too few values, those that are written SHALL still be checked. Each value
 SHALL be checked as if it were written in braces at the field of the same construction as an element: the
 field's type, its constraint, numeric widening, suffixes, bare case names and implicit cases included.
 
