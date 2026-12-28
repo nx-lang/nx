@@ -2150,6 +2150,11 @@ impl LoweringContext {
             // Values in parentheses that construct what their site expects, `(10, 20)`, and without
             // braces a union's case, `rotate(45)`.
             SyntaxKind::CONTEXTUAL_CONSTRUCTION | SyntaxKind::CONSTRUCTION_EXPRESSION => {
+                // What the parser skipped was a value or a part of one, so the others don't say
+                // which fields they fill.
+                if node.children().any(|c| c.kind() == SyntaxKind::ERROR) {
+                    return self.error_expr(node.span());
+                }
                 let name_node = node.child_by_field("name");
                 let name = name_node.map(|name| Name::new(name.text()));
                 let args: Vec<ExprId> = node

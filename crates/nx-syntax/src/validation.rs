@@ -399,7 +399,7 @@ fn validate_reserved_enum_keyword(
 /// A source-level keyword scan has no other way to tell a declaration from the same words quoted
 /// in a comment, a string, or the text content of an element. Whole regions are collected rather
 /// than individual lines, so a multi-line comment or a raw text body is excluded in one piece.
-fn prose_spans(root: &SyntaxNode) -> Vec<TextRange> {
+pub(crate) fn prose_spans(root: &SyntaxNode) -> Vec<TextRange> {
     let mut spans = Vec::new();
     let mut pending = vec![*root];
 

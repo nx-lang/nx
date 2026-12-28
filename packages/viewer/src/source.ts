@@ -1284,9 +1284,11 @@ export function renderSource(
 
   /**
    * Whether an element value reads as a nested group of fields: its tag holds properties alone, with
-   * no comment a field would lose and nothing it holds.
+   * no comment a field would lose and nothing it holds. Values in parentheses whose record isn't
+   * known have no fields to name.
    */
   const nestable = (at: number): boolean =>
+    !(isPositional(tree.nodes[at]!) && tree.nodes[at]!.declaration === undefined) &&
     childrenOf(at).every((child) => {
       return isEntry(child) && !isContent(child) && !childrenOf(child).some(isNote);
     });

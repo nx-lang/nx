@@ -272,3 +272,159 @@ No finding is left unfixed. New findings from the fixes: Medium 1, Low 3.
 - RF22: a name that may be a case is not reported besides the missing type, in braces or without; the scenario uses `nope.x`.
 - RF23: "A property is added in its element's layout" is MODIFIED to defer to the positional rule.
 - RF24: completion hides a case only behind a visible function.
+
+## New Findings Discovered During 2026-12-28 05:40 Review (implementation)
+
+### Scope
+**Reviewed artifacts:** proposal.md, design.md, tasks.md, the 19 delta specs.
+**Reviewed code:** `git diff origin/main...HEAD` on `claude/project-thread-s3l6xs` (head afde0c79), without
+`crates/nx-graphics-skia/fixtures`: grammar and validation (`crates/nx-syntax`), HIR rewrite (`crates/nx-hir`),
+checker (`crates/nx-types/src/infer/positional.rs`, `infer.rs`, `units.rs`, `implicit.rs`, `check.rs`), language
+service (`positional.rs`, `source_tree.rs`, `source_edit.rs`, `hover.rs`, `bare_names.rs`), viewer
+(`packages/viewer/src`), the four standard libraries and the website pages.
+
+**How:** about 250 small NX programs run with `target/debug/nxlang run` and `codegen`; a build of `origin/main`
+in a scratch copy to compare old programs and old messages; the Node binding for source tree, edits, hover and
+completion; the viewer's built test harness for rendering; two fuzz runs (1,900 mutated sources through the
+language service with edits on every positional node, 2,200 through the CLI).
+
+Counts: High 0, Medium 1, Low 6. No crash, no wrong value, no wrong IR, and no regression of a program or
+message that `origin/main` accepts was found.
+
+### 🟡 Fixed - RF25 Completion of the first value of `(…)` without a name offers the general list
+- **Severity:** Medium
+- **Confidence:** High (run)
+- **Evidence:** `specs/editor-language-service`: "Completion in a value's place SHALL offer what it offers at an
+  attribute of that field". With `type Step = (state: State, align: Align = start, at?: Point)` and
+  `<Box step?: Step />`, the cursor in `step=(⟨⟩)` and in `step=(id⟨⟩)` gets keywords and every type name
+  (`import`, `from`, …, `Box.Props`, …) and not `idle`, `busy`. `step=(⟨⟩, start)` and `step=(idle, ⟨⟩)` are right.
+  The same holds one level down, `step=(idle, start, (⟨⟩))`. Cause: `place_at`
+  (`crates/nx-language-service/src/positional.rs:173`) finds a place only through `artifact().constructions`,
+  and one value in unbraced parentheses is a syntax error that the checker builds nothing for. This is the state
+  every author is in after typing `(`, since editors close the parenthesis. Without the closing one,
+  `step=(idle, ⟨⟩ />` offers the attributes of `Box`.
+- **Recommendation:** when the cursor is in a `contextual_construction` without a name that has no construction,
+  take the record from the type expected at its place (the attribute's or the enclosing field's) and complete
+  the value by its index. Add tests for `(⟨⟩)`, `(id⟨⟩)` and the nested form.
+- **Fix:** `positional_value_completions` asks for the first of two values when the cursor's is the only one in unnamed, unbraced parentheses, so the checker sees a construction. Tests for `(⟨⟩)`, `(id⟨⟩)`, a `let` and the nested form.
+
+### 🟡 Fixed - RF26 A standard function that hides a case gives no hint of the case
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** `specs/discriminated-unions`, "A positional case is constructed by its own name…": a visible
+  function wins, "a standard function such as `merge` … included", and "where the function that wins makes the
+  call an error … the error SHALL also say that the union has a case of that name". With
+  `type Transform = … | merge(a: int)` and `t?: Transform`, `<Box t={merge(1)} />` reports only
+  "Intrinsic 'merge' expects 2 arguments, got 1", and `{merge(1, 2)}` only "Argument 1 to intrinsic 'merge' must
+  be an update record". `t=merge(2)` is the case, as it should be. `infer.rs:1149` goes to
+  `infer_intrinsic_call` before anything records the call's error, so `hint_at_hidden_cases` has nothing to add to.
+- **Recommendation:** call `record_call_error` around `infer_intrinsic_call` as `infer_function_call` does, and
+  add the scenario to `crates/nx-types/tests/positional_records.rs`.
+- **Fix:** The error of a standard function's call is recorded like that of any other call, so the hint is added. New test `a_standard_function_wins_in_braces`.
+
+### 🟡 Fixed - RF27 Visual shows values that the checker gave no record as an element without labels or parentheses
+- **Severity:** Low
+- **Confidence:** High (DOM of the built viewer)
+- **Evidence:** `specs/viewer`: "In code that reads as written, it SHALL keep its parentheses"; `specs/source-tree`:
+  such a node "SHALL refer to nothing". For `<Shape at=(1, 2, 3) turn=(1, 2) n=(1, 2) />` (`at: Point`,
+  `turn: Turn`, `n: float64`, each an error), the inspector draws each as `.nested-head.inline-head` with an empty
+  `.kind-chip`, and one `.inline-prop` per value with an empty label and an editable number: the row reads
+  "N 1 2", "Turn 1 2", "At 1 2 3". `standsAsValue` (`packages/viewer/src/compact.ts:48`) checks
+  `node.declaration !== undefined` for the row, but the inspector's inline path doesn't. A reader sees this
+  whenever the values don't fit yet, for instance while a third value is typed.
+- **Recommendation:** where a positional element has no `declaration`, write it as source (`"written"`, as
+  `shapeOf` does for one that is no row) in the inspector too, and add the case to `test/positional.test.ts`.
+- **Fix:** Values in parentheses whose record isn't known are no nested group in the inspector and read as written, in their parentheses. New viewer test.
+
+### 🟡 Fixed - RF28 "One value takes no parentheses here" fires on broken source with a fix that is wrong
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** `crates/nx-syntax/src/positional.rs:127` reports any nameless `contextual_construction` with one
+  `rhs_expression` child, also where error recovery dropped the others:
+  - `at=(x + 1, {x})`: "write `at={x}`", beside the right error about `x + 1`;
+  - `at=(1 2)`: "write `at=2`";
+  - `ps=()`: "write `ps=`"; `ps=(1,)`: "write `ps=1`";
+  - `n=(f(1))`: "write `n=f(1)`", which is the next error ("A function is called in braces").
+  In the same family, `at=(-x, 1)` reports the right error and also "'Point' takes 2 values, `x` and `y`, and 3
+  are given".
+- **Recommendation:** skip the diagnostic when the construction or its parent has a syntax error or a missing
+  node, and when it has no value; for a value that is no literal suggest the braced form.
+- **Fix:** The message needs parentheses that parsed whole, and shows a named construction in braces, `n={f(1)}`, which is right for a function and a case. A construction in which the parser skipped something lowers to an error, so its values aren't counted. New test over the five sources.
+
+### 🟡 Fixed - RF29 Only the first expression in unbraced parentheses is reported
+- **Severity:** Low
+- **Confidence:** High (run, CLI and language service)
+- **Evidence:** a file with `let a = <Bx at=(1, x + 1) />`, `let b = <Bx n=(x + 1) />` and
+  `let c = <Bx at=(x + 2, 1) />` on three lines gets one diagnostic, for line 1. Lines 2 and 3 get none of any
+  kind until line 1 is fixed, so an editor underlines one of three mistakes. Each alone is reported.
+  `validate_unbraced_constructions` (`crates/nx-syntax/src/positional.rs:215`) scans the text and skips what
+  `prose_spans` covers; after the first error the parser's recovery most likely leaves the rest of the file in
+  a node that counts as prose.
+- **Recommendation:** pass `prose_spans_outside_errors`, or skip only comments and strings found by the scan
+  itself; add a test with two such values in one file.
+- **Fix:** The parser reads the rest of the file as text after such a value. Each reported construction is now taken out of a copy, which is parsed again for the text of what follows, up to 20 times in a file. New test with comments, text and strings between.
+
+### 🟡 Fixed - RF30 Removing the last value deletes a comment that belongs to the value before it
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** `remove` of `enabled` in
+  `(` / `  "s",` / `  "Small", // c` / `  false` / `)` leaves `"Small"` and drops `// c`. `remove_positional`
+  (`crates/nx-language-service/src/source_edit.rs:683`) deletes from the comma to the end of the value; its
+  own comment says "A comment that stands before the comma is about the value that stays", and so is one after
+  the comma on that value's line. `("s", "Small" /* x */, false)` keeps its comment.
+- **Recommendation:** delete the comma, and then from the end of the last comment that starts on the previous
+  value's line (or from the end of that line) to the end of the removed value. Add the case to
+  `source_edit_tests.rs`.
+- **Fix:** A comment after the comma on a line that the removed value isn't on stays, with the line break where something follows the value. Three cases added.
+
+### 🟡 Fixed - RF31 The example type in "Nothing here says what the values … are" may not take the values
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** with `Point` and `type GradientStop = (offset: float64 where in 0.0..=1.0, color: string)` both
+  visible, `let p = (10, 20)` says "add a type annotation, as in `let p: GradientStop = (10, 20)`, or the type's
+  name, as in `GradientStop(10, 20)`"; following it gives two new errors. `positional_record_of`
+  (`crates/nx-types/src/infer/positional.rs:838`) takes the first visible positional record of that many fields
+  by alphabet. The same text says `let p: …` at a property (`o=(1, 2)` at an `object`) and inside an operator.
+- **Recommendation:** prefer a record whose fields accept the values' own types (literal kinds are enough), and
+  name none when no visible one fits: "add a type annotation or the type's name".
+- **Fix:** The example is the first record whose fields take the literals among the values, constraints included. Where none does, the message shows no example. New test. `let p: …` stays as the example of an annotation at a property too: it shows the form, and a property's own annotation is in another declaration.
+
+### Questions
+- None.
+
+### Probed and found right
+- **Declarations:** every scenario of "A type opts in…" (required after omissible, aliases in parentheses,
+  implicit case with units, type parameter, key clause, `action`, `emits`, one case without `|`, base with and
+  without a required field, `abstract`, `(int, int)`, no field, repeated field, two `content` fields), and fields
+  named `key`, `content`, `implicit`, `type`.
+- **By name:** imports, `as` aliases, selective imports with a qualified alias, type aliases, a record that
+  another module can't name, cases through an alias of the union; omitted fields, defaults that read an earlier
+  field, a `content` field, constraints checked statically and at run time, widening, unit suffixes, a record
+  and a case with one name, a shadowing parameter, `Point.Update(1)`, `{Point}`, `{Point (1, 2)}`.
+- **Without a name:** lists, `if`, match arms, `for`, results, arguments, defaults of parameters, props, fields,
+  state and environment values, `provide` (overrides and bundles), `with`, spreads, `apply`, `==`/`!=` on both
+  sides, nested values, type-parameter sites, optional and list sites, two types of one shape, and each message
+  of "Values without a type are reported".
+- **Cases:** unbraced and braced, in lists and branches, a function, a prop and a function-typed prop of the
+  name, forward references and recursion, a site narrowed to one case, implicit cases (one step, not two, not
+  beside `==`, the case's other fields, a case of the field's union).
+- **Parsing:** text content with parentheses, `{(a + b) (a) f(3)}`, `{f (1)}`, `type A = (B)`, `(B)+`, comments
+  and line breaks inside values, patterns, incomplete source (no crash in 4,100 fuzzed inputs).
+- **One form:** IR (`ir explain`) and generated JavaScript equal for `at=(10, 20)`, `at={Point(10, 20)}`,
+  `at={(10, 20)}` and the element; a mixed program gives equal JSON on the Rust runtime and from generated
+  JavaScript; TypeScript and C# typegen equal to the braces form.
+- **Regressions:** all 287 `.nx` files of `origin/main` give the same output on both builds except two notes
+  that now list the new form; 35 old error programs differ only in the messages this change means to change.
+- **Editors:** source tree (keys equal to the element form, signed literals, nested values, declaration table),
+  30 source edits (set, add, remove, move; braced and not; names, cases with a shadowing value, negative
+  numbers, comments), hover on values, parentheses, names and declarations, completion of cases and later values.
+- **Docs:** every NX example added to the website runs.
+- **Seen and not from this change:** generated JavaScript fails on a field default that reads an earlier field
+  (`y: float64 = {x * 2}`: "x is not defined"), for braces on `origin/main` too; `{()}` reaches code generation
+  as "malformed expressions cannot be emitted" on `origin/main` too.
+
+### Summary
+- The language part holds up: no behavior was found that differs from a scenario in `positional-records`,
+  `discriminated-unions`, `implicit-union-cases`, `unbraced-literal-forms`, `function-parameters` or
+  `source-edits`. The findings are in editor support (RF25), one missing hint (RF26), the Visual view of values
+  in error (RF27), and messages or edits around broken or commented source (RF28–RF31).

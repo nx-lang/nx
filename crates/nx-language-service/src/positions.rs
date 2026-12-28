@@ -323,6 +323,18 @@ pub(crate) fn in_unbraced_construction(tree: &SyntaxTree, offset: usize) -> bool
     false
 }
 
+/// Whether the value at `offset` is the only one in the innermost unbraced parentheses without a
+/// name, which are a record's only from two values on.
+pub(crate) fn is_only_unnamed_value(tree: &SyntaxTree, offset: usize) -> bool {
+    let chain = ancestor_chain(tree.root(), offset);
+    (chain.iter().rev())
+        .find(|node| node.kind() == SyntaxKind::CONTEXTUAL_CONSTRUCTION)
+        .is_some_and(|node| {
+            let mut values = node.children().filter(|child| !child.kind().is_comment());
+            node.child_by_field("name").is_none() && values.nth(1).is_none()
+        })
+}
+
 /// Whether `offset` is in a comment, a string or markup text, rather than in an element or an
 /// expression inside one.
 pub(crate) fn in_prose(tree: &SyntaxTree, offset: usize) -> bool {

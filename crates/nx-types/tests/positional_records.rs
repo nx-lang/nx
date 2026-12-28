@@ -358,6 +358,19 @@ fn values_where_nothing_is_expected_ask_for_a_type() {
 }
 
 #[test]
+fn the_type_in_the_example_takes_the_values() {
+    let code = "construction-without-type";
+    reported(
+        "let p = (0.5, \"red\")",
+        &[(code, "(0.5, \"red\")", &["let p: Stop = (0.5, \"red\")"])],
+    );
+    let none = "add a type annotation, or the type's name before the parentheses";
+    for source in ["(2, \"red\")", "(\"a\", \"b\")", "(1, 2, 3)"] {
+        reported(&format!("let p = {source}"), &[(code, source, &[none])]);
+    }
+}
+
+#[test]
 fn values_at_a_union_need_a_name() {
     reported(
         "let a = <Dot transform=(10, 5) />",
@@ -464,6 +477,24 @@ fn a_list_of_cases() {
 #[test]
 fn an_unbraced_case_wins_over_a_function() {
     accepted("let rotate(n: string): float64 = { 1 }\nlet a = <Dot transform=rotate(45) />");
+}
+
+#[test]
+fn a_standard_function_wins_in_braces() {
+    let edit = "type Edit = merge(a: int) | none\nexternal component <Page edit?: Edit />\n";
+    accepted(&format!("{edit}let a = <Page edit=merge(1) />"));
+    reported(
+        &format!("{edit}let a = <Page edit={{merge(1)}} />"),
+        &[(
+            "intrinsic-arg-count",
+            "merge(1)",
+            &[
+                "expects 2 arguments",
+                "`merge` here is a function",
+                "write `edit=merge(1)`",
+            ],
+        )],
+    );
 }
 
 #[test]

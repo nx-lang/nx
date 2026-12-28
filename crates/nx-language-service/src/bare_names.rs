@@ -93,10 +93,15 @@ impl WorkspaceSnapshot {
         resolved: &ResolvedPosition<'_>,
     ) -> Option<Vec<CompletionItem>> {
         let word = name_place(resolved)?;
-        let source = with_asked_name(resolved.document.source(), word);
+        let mut source = with_asked_name(resolved.document.source(), word);
         let tree = parse_str(&source, resolved.document.identity.as_str()).tree?;
-        if !positions::in_unbraced_construction(&tree, usize::from(word.start()) + 1) {
+        let start = usize::from(word.start());
+        if !positions::in_unbraced_construction(&tree, start + 1) {
             return None;
+        }
+        // The first of values that are still to be written.
+        if positions::is_only_unnamed_value(&tree, start + 1) {
+            source.insert_str(start + ASKED.len(), ", 0");
         }
         let asked = self.with_source(&resolved.document.uri, source);
         let union = asked

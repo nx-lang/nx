@@ -127,6 +127,16 @@ fn completion_of_a_value_is_that_of_its_field() {
     ] {
         assert_eq!(labels(marked), ["start", "end"], "{marked}");
     }
+    // The first value, before there is another.
+    for marked in [
+        "let b = <Box step=(⟨cursor⟩) />",
+        "let b = <Box step=(id⟨cursor⟩) />",
+        "let b = <Box step=(⟨cursor⟩, start) />",
+        "let s: Step = (⟨cursor⟩)",
+        "external component <Two steps?: Pair />\ntype Pair = (left: Align, right: Step)\nlet b = <Two steps=(start, (⟨cursor⟩)) />",
+    ] {
+        assert_eq!(labels(marked), ["idle", "busy"], "{marked}");
+    }
     let found = labels("let b = <Box step={(idle, ⟨cursor⟩)} />");
     for name in ["start", "end", "gap", "Point()"] {
         assert!(found.contains(&name.to_string()), "{name}: {found:?}");

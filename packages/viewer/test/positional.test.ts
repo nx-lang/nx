@@ -196,6 +196,16 @@ describe("a record written by position in the Visual view", () => {
     assert.deepEqual(fired, [{ key: `${choices}[1].enabled`, edit: { kind: "remove" } }]);
   });
 
+  it("keeps the parentheses of values that no record takes", async () => {
+    const element = show(await shapes("let root() = <Shape at=(1, 2, 3) turn=(1, 2) same=(1, 2) />\n"), []);
+    element.selection = SHAPE;
+    for (const [name, written] of [["at", "(1, 2, 3)"], ["turn", "(1, 2)"], ["same", "(1, 2)"]] as const) {
+      const field = drawn(element, `${SHAPE}.${name}`);
+      assert.ok(field.textContent!.includes(written), `${name}: ${field.textContent}`);
+      assert.equal(field.querySelector(".nested-kind, .inline-prop"), null, name);
+    }
+  });
+
   it("moves an item as one edit", async () => {
     const element = show(await shapes(BY_POSITION));
     element.selection = "stops.value[0]";

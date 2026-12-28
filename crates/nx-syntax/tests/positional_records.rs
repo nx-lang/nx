@@ -260,6 +260,12 @@ fn one_value_takes_no_parentheses() {
         "write `width=5`",
     );
     rejected("let v: int = (5)", CONSTRUCTION, "(5)", "write `5`");
+    rejected(
+        "let v = <A n=(f(1)) />",
+        CONSTRUCTION,
+        "(f(1))",
+        "write `n={f(1)}`",
+    );
     accepted("let v = <A at=id(5) />");
 }
 
@@ -336,4 +342,33 @@ fn a_file_with_another_error_reports_only_that() {
     for (code, _, message) in errors(&format!("{good}let c = <A d=1 + />\n")) {
         assert_ne!(code, CONSTRUCTION, "{message}");
     }
+}
+
+/// Parentheses that the parser could only read in part say nothing about how many values they hold.
+#[test]
+fn broken_parentheses_are_not_around_one_value() {
+    for value in ["(x + 1, {x})", "(1 2)", "()", "(1,)", "(-x, 1)"] {
+        let found = errors(&format!("let v = <A at={value} />"));
+        assert_eq!(found.len(), 1, "{value}: {found:?}");
+        assert!(!found[0].2.contains("One value"), "{value}: {found:?}");
+    }
+}
+
+#[test]
+fn every_expression_without_braces_is_reported() {
+    let source = "let a = <A at=(1, x + 1) />\n\
+                  // c=(x + 2, 1)\n\
+                  let b = <B n=(x + 3) /> /* d=(x + 4, 1) */\n\
+                  let c = <p>e=(x + 5, 1) and \"</p>\n\
+                  let d: P = (x + 6, \"f=(x + 7, 1)\")\n";
+    let found = errors(source);
+    let places: Vec<_> = found
+        .iter()
+        .map(|(code, at, _)| (code.as_str(), at.as_str()))
+        .collect();
+    assert_eq!(
+        places,
+        ["x + 1", "x + 3", "x + 6"].map(|at| (CONSTRUCTION, at)),
+        "{found:?}"
+    );
 }

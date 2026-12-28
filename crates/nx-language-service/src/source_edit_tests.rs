@@ -2319,6 +2319,18 @@ fn the_last_value_of_a_construction_by_position_is_removed() {
         edited(&lines, "named.value.first.value.state", SourceEdit::Remove),
         lines.replace("    , idle\n", "    \n")
     );
+    // A comment on another line than the removed value stays, and what follows stays out of it.
+    for (value, left) in [
+        ("(\n    2, // two\n    idle\n  )", "(\n    2 // two\n  )"),
+        ("(2, // two\n    idle)", "(2 // two\n    )"),
+        ("(2, /* state */ idle)", "(2)"),
+    ] {
+        let source = STEPS.replace("first=(2, idle)", &format!("first={{Step{value}}}"));
+        assert_eq!(
+            edited(&source, "named.value.first.value.state", SourceEdit::Remove),
+            source.replace(value, left)
+        );
+    }
 }
 
 #[test]

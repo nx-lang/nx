@@ -1146,7 +1146,10 @@ impl<'a> InferenceContext<'a> {
                 // An intrinsic resolves before anything in scope, so the callee is never looked
                 // up: a parameter or local named `merge` is invisible at a call.
                 if let Some(intrinsic) = self.intrinsic_callee(*func) {
-                    self.infer_intrinsic_call(intrinsic, args, *span)
+                    let before = self.diagnostics.len();
+                    let ty = self.infer_intrinsic_call(intrinsic, args, *span);
+                    self.record_call_error(expr_id, before);
+                    ty
                 } else if let Some(ty) = self.infer_construction_call(expr_id, *func, args, *span) {
                     ty
                 } else {

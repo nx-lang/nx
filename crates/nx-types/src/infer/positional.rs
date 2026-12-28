@@ -156,16 +156,16 @@ impl InferenceContext<'_> {
             _ => None,
         };
         let Some(ty) = ty else {
-            let example = self
-                .positional_record_of(args.len())
-                .unwrap_or_else(|| Name::new("Point"));
+            let fix = match self.positional_record_for(args) {
+                Some(example) => format!(
+                    "add a type annotation, as in `let p: {example} = {written}`, or the type's \
+                     name, as in `{example}{written}`"
+                ),
+                None => "add a type annotation, or the type's name before the parentheses".into(),
+            };
             self.error(
                 "construction-without-type",
-                format!(
-                    "Nothing here says what the values in `{written}` are; add a type annotation, \
-                     as in `let p: {example} = {written}`, or the type's name, as in \
-                     `{example}{written}`"
-                ),
+                format!("Nothing here says what the values in `{written}` are; {fix}"),
                 span,
             );
             return self.abandon_construction(expr, args);
@@ -834,19 +834,53 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// A visible record that `count` values construct, for an example in a message.
-    fn positional_record_of(&self, count: usize) -> Option<Name> {
+    /// A visible record that `args` may construct, for an example in a message.
+    fn positional_record_for(&mut self, args: &[ExprId]) -> Option<Name> {
         let mut names: Vec<Name> = self
             .module
             .bindings(PreparedNamespace::Type)
             .map(|binding| binding.visible_name.clone())
             .filter(|name| {
-                self.resolve_record_definition(name)
-                    .is_some_and(|record| record.positional && record.properties.len() == count)
+                self.resolve_record_definition(name).is_some_and(|record| {
+                    record.positional && record.properties.len() == args.len()
+                })
             })
             .collect();
         names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-        names.into_iter().next()
+        names.into_iter().find(|name| {
+            let Type::Named(ty) = self.named_type_quietly(name) else {
+                return false;
+            };
+            let Some(record) = self.record_definition_for(&ty) else {
+                return false;
+            };
+            let positional = self.positional_record(ty, &record, None);
+            positional.is_some_and(|record| {
+                let fields = record.fields.iter();
+                (fields.zip(args)).all(|(field, arg)| self.literal_may_fill(*arg, &field.ty))
+            })
+        })
+    }
+
+    /// Whether `expr` may fill a field of type `ty`, which is certain only for a literal.
+    fn literal_may_fill(&self, expr: ExprId, ty: &Type) -> bool {
+        let ast::Expr::Literal(literal) = self.expr(expr) else {
+            return true;
+        };
+        let base = ty.item().unconstrained();
+        let number = |value: f64, is_whole: bool| {
+            let holds = matches!(base, Type::Primitive(base)
+                if base.is_float() || (is_whole && base.is_numeric()));
+            holds && (ty.constraint()).is_none_or(|(_, interval)| interval.contains(value))
+        };
+        match literal {
+            ast::Literal::Int(value) => number(*value as f64, true),
+            ast::Literal::Int32(value) => number(*value as f64, true),
+            ast::Literal::Float(value) => number(value.0, false),
+            ast::Literal::Float32(value) => number(value.0, false),
+            ast::Literal::Boolean(_) => base == Type::boolean(),
+            ast::Literal::String(_) => base == Type::string(),
+        }
     }
 
     // ---- Functions that hide a case ----

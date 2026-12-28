@@ -695,12 +695,24 @@ fn remove_positional(source: &str, tree: &SourceTree, at: usize) -> Replacement 
             .ok_or(SourceEditRefusal::NotEditable)?;
         return Ok(Some((open + 1, end, String::new())));
     };
-    // A comment that stands before the comma is about the value that stays.
+    // A comment that stands before the comma is about the value that stays, and so is one after the
+    // comma on a line that the removed value isn't on.
     let (_, previous_end) = byte_span(&tree.nodes[previous]);
     let comma = outside_comments(tree, previous_end, start)
         .find(|&index| source.as_bytes()[index] == b',')
         .ok_or(SourceEditRefusal::NotEditable)?;
-    Ok(Some((comma, end, String::new())))
+    let line_end = outside_comments(tree, comma, start).find(|&at| source.as_bytes()[at] == b'\n');
+    let kept = line_end.map_or("", |line_end| source[comma + 1..line_end].trim_end());
+    // What follows the removed value on its line can't join a line comment.
+    let kept = match source[end..]
+        .trim_start_matches([' ', '\t'])
+        .starts_with(['\r', '\n'])
+    {
+        _ if kept.is_empty() => String::new(),
+        true => kept.to_string(),
+        false => source[comma + 1..start].to_string(),
+    };
+    Ok(Some((comma, end, kept)))
 }
 
 /// The attributes of the construction by position at `construction`, in order.

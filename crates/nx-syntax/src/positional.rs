@@ -5,9 +5,10 @@
 //! An unbraced value that holds an expression, `at=(x + 1, 20)`, is one that it can't take, so
 //! those are found by reading the source of a file that has a parse error.
 
-use crate::validation::{code_text, is_within, string_literal_end};
+use crate::validation::{code_text, is_within, prose_spans, string_literal_end};
 use crate::{SyntaxKind, SyntaxNode, SyntaxTree};
 use nx_diagnostics::{Diagnostic, Label};
+use std::borrow::Cow;
 use text_size::{TextRange, TextSize};
 
 /// The code of a declaration with parentheses that has to be written differently.
@@ -15,6 +16,9 @@ const INVALID_DECLARATION: &str = "invalid-positional-declaration";
 
 /// The code of an unbraced value in parentheses that isn't one.
 pub(crate) const INVALID_CONSTRUCTION: &str = "invalid-construction";
+
+/// How many values that need braces are reported in one file, at one more parse each.
+const MOST_REPAIRS: usize = 20;
 
 /// Reports what a declaration with parentheses can't hold, and parentheses where no type or value
 /// has them.
@@ -125,8 +129,10 @@ pub(crate) fn validate_positional_declarations(
             }
         }
         SyntaxKind::CONTEXTUAL_CONSTRUCTION if node.child_by_field("name").is_none() => {
+            // Where the parser skipped or made up a part, the author may have meant more values.
+            let is_whole = !node.parent().unwrap_or(*node).has_error();
             let mut values = children(node, SyntaxKind::RHS_EXPRESSION);
-            if let (Some(value), None) = (values.next(), values.next()) {
+            if let (true, Some(value), None) = (is_whole, values.next(), values.next()) {
                 let property = node
                     .parent()
                     .and_then(|rhs| rhs.parent())
@@ -134,13 +140,18 @@ pub(crate) fn validate_positional_declarations(
                     .and_then(|value| value.child_by_field("name"))
                     .map(|name| format!("{}=", name.text()))
                     .unwrap_or_default();
+                // `(f(1))` may be a function's call, which takes braces, as a union's case can.
+                let is_named = children(&value, SyntaxKind::CONTEXTUAL_CONSTRUCTION)
+                    .next()
+                    .is_some();
+                let value = match is_named {
+                    true => format!("{{{}}}", code_text(value.text())),
+                    false => code_text(value.text()).to_string(),
+                };
                 report(
                     INVALID_CONSTRUCTION,
                     node.span(),
-                    format!(
-                        "One value takes no parentheses here; write `{property}{}`",
-                        code_text(value.text())
-                    ),
+                    format!("One value takes no parentheses here; write `{property}{value}`"),
                     "parentheses around one value",
                 );
             }
@@ -212,6 +223,9 @@ fn single_case_without_bar<'tree>(
 
 /// Reports a value in an unbraced construction that is an expression, `at=(x + 1, 20)`, and a
 /// qualified name before one, `transform=Transform.rotate(45)`.
+///
+/// <para>After such a value the parser may read the rest of the file as something else. So each one that is
+/// found is taken out of a copy of the source, which says where the text of the next ones is.</para>
 pub(crate) fn validate_unbraced_constructions(
     tree: &SyntaxTree,
     file_name: &str,
@@ -223,9 +237,12 @@ pub(crate) fn validate_unbraced_constructions(
     }
     let source = tree.source();
     let bytes = source.as_bytes();
+    let mut prose = Cow::Borrowed(prose);
+    let mut repaired = source.to_string();
+    let mut repairs = 0;
     let mut at = 0;
     while at < bytes.len() {
-        if bytes[at] == b'"' && !is_within(prose, at) {
+        if bytes[at] == b'"' && !is_within(&prose, at) {
             at = string_literal_end(bytes, at);
             continue;
         }
@@ -233,7 +250,7 @@ pub(crate) fn validate_unbraced_constructions(
             && !matches!(bytes.get(at + 1), Some(b'=' | b'>'))
             && !(at > 0 && matches!(bytes[at - 1], b'=' | b'!' | b'<' | b'>'));
         at += 1;
-        if !is_assignment || is_within(prose, at - 1) || declares_type(source, at - 1) {
+        if !is_assignment || is_within(&prose, at - 1) || declares_type(source, at - 1) {
             continue;
         }
         let start = at + leading_space(&source[at..]);
@@ -247,6 +264,24 @@ pub(crate) fn validate_unbraced_constructions(
             }
             diagnostics.push(diagnostic.build());
             at = usize::from(whole.end());
+
+            if repairs == MOST_REPAIRS {
+                return;
+            }
+            repairs += 1;
+            // `{}` of the same length, which any value's place takes.
+            let whole = std::ops::Range::<usize>::from(whole);
+            let empty = format!("{{{}}}", " ".repeat(whole.len() - 2));
+            repaired.replace_range(whole, &empty);
+            let Some(tree_of_repaired) = crate::parser().parse(&repaired, None) else {
+                return;
+            };
+            let repaired_tree =
+                SyntaxTree::new(tree_of_repaired, repaired.clone(), tree.source_id());
+            if !repaired_tree.root().has_error() {
+                return;
+            }
+            prose = Cow::Owned(prose_spans(&repaired_tree.root()));
         }
     }
 }
