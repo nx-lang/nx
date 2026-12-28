@@ -141,7 +141,7 @@ Tried at 52ad4ff with about 210 programs through the wasm SDK built from it, and
 ## New Findings Discovered During 2026-12-28 05:12 Verification
 Tried at 5b4b9a2 with about 190 programs through the wasm SDK built from it and through the published 0.15.0 packages, and with 55,000 random expressions, about a third of them not valid syntax, for crashes and two errors about one literal (none). The names are those of the last round, with `r` a `<Range T=Dur/>` and `s.l`, `s.r` and `s.rel` an empty `Length?`, range and `Rel?`.
 
-### 🟡 Fixed - RF15 A value with units loses them behind a plain default or a minus: `(discount ?? 0) > 10%`
+### ✅ Verified - RF15 A value with units loses them behind a plain default or a minus: `(discount ?? 0) > 10%`
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `??`, `if` and match are searched for a typed value only while they hold a suffixed literal. With a plain number in its place, the joined type is a bare `float64`:
@@ -153,22 +153,25 @@ Tried at 5b4b9a2 with about 190 programs through the wasm SDK built from it and 
   Cause: `first_operand` (crates/nx-types/src/infer/units.rs:482) goes into a form only when its type is `PendingUnits`. "Suffixes work beside operators" says that an operand that is `if`, match, `??` or another of the forms "counts by the values in it", and a negation is one of the forms.
 - **Recommendation:** In `first_operand`, when an operand's own type has no units, search the parts of every form and of a negation, pending or not. Don't go into products or ranges. Add tests with `?? 0`, `else { 0 }` and `-half`, also at a `Channel`.
 - **Fix:** Forms, negations and sums are searched for a value with units whether or not they hold a suffixed literal.
+- **Verification:** Fixed. Every program listed gives the value or the error it should, by evaluation: `(discount ?? 0) > 10%`, `if yes { half } else { 0 } > 10%`, `price * (1 - (discount ?? 0) - 10%)` (45), `-half + 10%` (-0.4), `-(half + 10%) < 10%`, and `s` with `?? 0`. `(s.c ?? 0) >= 50%` compares with 127.5. At a `Channel`, `(s.discount ?? 0) + 10%` and `-half + 10%` are the error of RF8, and `(s.c ?? 0) + 10%` at a `Rate` is 25.5, as `ch + 10%` is.
 
-### 🟡 Fixed - RF16 A default for a union or a range isn't read by it beside another literal: `(width ?? 12px) == 12px`
+### ✅ Verified - RF16 A default for a union or a range isn't read by it beside another literal: `(width ?? 12px) == 12px`
 - **Severity:** Low
 - **Confidence:** High for the behavior; Medium that it should change here
 - **Evidence:** `{(s.l ?? 12px) == 12px}` and `{(s.r ?? (0s..d)) == (0s..1.5s)}` report every literal in them with "Nothing here says what … means", though the left side is a `Length` or a range of `Dur`. These failed in 0.15.0 as well. `{(s.rel ?? 50%) == 50%}` and `{(0%..half) == (0%..half)}` were right there and are errors now. It is RF12 for unions and ranges: both sides are pending, and `chain_units` finds only types with units of their own. The requirement now says that the literal takes the type of the other side, "which for equality MAY be a union or a range", with no exception for this.
 - **Recommendation:** When both sides of `==` or `!=` are pending, look in each form for a value that is a union or a range too, and read both sides by it. Or state the limit in the requirement.
 - **Fix:** Where both sides of `==` or `!=` are pending, a union or a range among their values gives both their type. Two ranges that are both written in place stay an error, and the requirement says so.
+- **Verification:** Fixed for every program listed, by evaluation, also with a value present: with `l=50%`, `(l ?? 12px) == 50%` is true. `!=`, `if` and match in place of `??`, `auto` beside a default, and unions without units work too. `(0%..half) == (0%..half)` is an error, as the requirement says. One sentence of the requirement claims more than the code does (RF19).
 
-### 🟡 Fixed - RF17 An unknown name or field in a comparison brings errors about the percentages beside it
+### ✅ Verified - RF17 An unknown name or field in a comparison brings errors about the percentages beside it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `{(s.discont ?? 20%) > 10%}`, a misspelled field, gives the right error and then "Nothing here says what `%` means" at `20%` and at `10%`. `{undefinedx > 10%}` and `{undefinedx + 20%}` give one extra error. In 0.15.0 each had one error. `{s.discont > 10%}` still has one. `chain_site` keeps quiet beside an operand of unknown type in a sum, but `operand_site` returns `Untyped` for a pending operand without looking for one, and a name that isn't resolved yet is pending, not an error.
 - **Recommendation:** Treat an operand whose form holds an error or an unresolvable name as `Type::Error` in `operand_site`, as `chain_site` does for a sum, and count an unresolvable name as one there.
 - **Fix:** An operand that is an error or an unresolvable name silences the literals beside it, in a comparison as in a sum.
+- **Verification:** Fixed. All four programs give one error each. No silenced literal can go unreported: when a program has no other error, `check.rs` reports each suffixed literal that was left without a value, for example in `(Rate ?? 20%) > 10%`, where `Rate` is a type.
 
-### 🟡 Fixed - RF18 Two messages are wrong or lost their advice
+### ✅ Verified - RF18 Two messages are wrong or lost their advice
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -176,3 +179,17 @@ Tried at 5b4b9a2 with about 190 programs through the wasm SDK built from it and 
   - At `type Theme = | light | dark`, `let t: Theme = {1 - 20%}` says "only on its own can a number with a unit be a `Theme`". It can't on its own either. The new `Summand` without a field is used for every union, also one with no units.
 - **Recommendation:** Use the other side's units only where it is a number or pending. For a union with no units, keep the site, so that the message is the one for `{20%}` there.
 - **Fix:** The other side's units are used only where it is a number, and a union with no units keeps the message it has for a single literal.
+- **Verification:** Fixed. `("" + half) == 10%` expects a `string` and suggests `"10%"`, on either side. At `Theme`, `{1 - 20%}` says that `Theme` has no unit `%`, as `{20%}` does.
+
+## New Findings Discovered During 2026-12-28 05:28 Verification
+Tried at 937f888 with about 300 programs, and with about 140,000 random expressions, through the wasm SDK built from it, through one built from 5b4b9a2, and through the published 0.15.0 packages. The names are those of the last rounds.
+
+### ✅ Verified - RF19 The operator requirement says more than the code does in two places
+- **Severity:** Low
+- **Confidence:** High for the behavior
+- **Evidence:** Both are in "Suffixes work beside operators".
+  - "Where both sides of an equality hold suffixed literals, a union or a range among their values SHALL give both their type." `operand_site` (crates/nx-types/src/infer/units.rs:454 and 472) looks for a number with units first, on both sides, so a union beside one doesn't decide. `{(s.l ?? 12px) == (s.discount ?? 50%)}` says that `float64` has no unit `px`. With `l` a `Length` of 12px and `sp` a `Px`, `{(if yes { l ?? 12px } else { sp }) == 12px}` reads both literals as plain numbers and is false. 5b4b9a2 did the same; the sentence is new.
+  - "a product and a range don't count". A remainder doesn't either: `{(half % 10%) > 5%}` and `{5% + (half % 10%)}` are errors, and so is `{d % 1s > 400ms}`. The first two were right in 0.15.0. The same requirement lists the remainder with `+` and `-` for how a literal takes its units, so a reader would expect it to count like a sum.
+- **Recommendation:** Limit the first sentence to values where no number has units, and add the remainder to the second.
+- **Fix:** Both sentences say so now.
+- **Verification:** The requirement's text matches the behavior that the finding describes. No code changed.

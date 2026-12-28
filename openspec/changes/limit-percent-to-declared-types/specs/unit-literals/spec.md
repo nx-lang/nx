@@ -141,11 +141,11 @@ In `+`, `-` and the remainder, a suffixed literal SHALL take the units of the ot
 chain of `+` and `-`, parentheses included, every suffixed operand SHALL take the units of the first
 operand, from the left, whose type declares any, or, when none does, those of the type the whole
 chain's site expects. An operand that is `if`, match, `??`, a negation or another of the forms counts by the values in it, whether or
-not it holds a suffixed literal; a product and a range don't count. In an ordering or equality comparison it SHALL take the type of the other side,
+not it holds a suffixed literal; a product, a remainder and a range don't count. In an ordering or equality comparison it SHALL take the type of the other side,
 which for equality MAY be a union or a range; where that is a number without units, it SHALL take the units of
 the first value in the other side's sum or form that has any. Between numbers, a side that is itself such a
-form SHALL be read by its own value first. Where both sides of an equality hold suffixed literals, a union or a
-range among their values SHALL give both their type; two ranges that are both written there, as in
+form SHALL be read by its own value first. Where both sides of an equality hold suffixed literals and no
+number among their values has units, a union or a range among those values SHALL give both sides their type; two ranges that are both written there, as in
 `{(0%..half) == (0%..half)}`, have none and SHALL be errors. An operand of unknown type SHALL be reported
 alone, with no error about a suffix beside it. A type's units SHALL apply there as at a site: a suffix that they do not
 list is an error, `%` included, and where there are no units at all every suffix is an error.
