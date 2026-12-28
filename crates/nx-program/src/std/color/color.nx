@@ -3,8 +3,11 @@
 /// A hue in degrees, in [0, 360).
 export type Hue = float32 where >= 0.0 && < 360.0 units { deg  turn=360 }
 
-/// A channel, a lightness or an alpha, as a fraction: 50% is 0.5.
-type ChannelFraction = float32 where in 0.0..=1.0 units { %=0.01 }
+/// A channel, a lightness or an alpha a color stores, as a fraction: 50% is 0.5.
+type ColorChannelFraction = float32 where in 0.0..=1.0 units { %=0.01 }
+
+/// A channel, an alpha, an amount or a weight a function takes or returns, as a fraction: 50% is 0.5.
+type ColorFraction = float64 units { %=0.01 }
 
 /// An Oklch chroma. As in CSS, 100% is 0.4.
 type Chroma = float32 where >= 0.0 units { %=0.004 }
@@ -19,31 +22,31 @@ type OklabAxis = float32 units { %=0.004 }
 export type Color =
   /// Encoded sRGB, the space of hex literals and of `rgb`, `hsl` and `hwb`.
   | srgb {
-      r: ChannelFraction          /// Encoded red.
-      g: ChannelFraction          /// Encoded green.
-      b: ChannelFraction          /// Encoded blue.
-      alpha: ChannelFraction = 1  /// 0 is transparent and 1 is opaque.
+      r: ColorChannelFraction          /// Encoded red.
+      g: ColorChannelFraction          /// Encoded green.
+      b: ColorChannelFraction          /// Encoded blue.
+      alpha: ColorChannelFraction = 1  /// 0 is transparent and 1 is opaque.
     }
   /// Encoded Display P3: the same transfer curve as sRGB with wider primaries.
   | displayP3 {
-      r: ChannelFraction          /// Encoded red.
-      g: ChannelFraction          /// Encoded green.
-      b: ChannelFraction          /// Encoded blue.
-      alpha: ChannelFraction = 1  /// 0 is transparent and 1 is opaque.
+      r: ColorChannelFraction          /// Encoded red.
+      g: ColorChannelFraction          /// Encoded green.
+      b: ColorChannelFraction          /// Encoded blue.
+      alpha: ColorChannelFraction = 1  /// 0 is transparent and 1 is opaque.
     }
   /// Oklab: perceptual lightness and two opponent axes; can describe colors no screen shows.
   | oklab {
-      l: ChannelFraction          /// Lightness: 0 is black and 1 is white.
-      a: OklabAxis                /// Green (negative) to red (positive).
-      b: OklabAxis                /// Blue (negative) to yellow (positive).
-      alpha: ChannelFraction = 1  /// 0 is transparent and 1 is opaque.
+      l: ColorChannelFraction          /// Lightness: 0 is black and 1 is white.
+      a: OklabAxis                     /// Green (negative) to red (positive).
+      b: OklabAxis                     /// Blue (negative) to yellow (positive).
+      alpha: ColorChannelFraction = 1  /// 0 is transparent and 1 is opaque.
     }
   /// Oklch: Oklab as lightness, chroma and hue; can describe colors no screen shows.
   | oklch {
-      l: ChannelFraction          /// Lightness: 0 is black and 1 is white.
-      c: Chroma                   /// Chroma: 0 is gray.
-      h: Hue                      /// Hue in degrees.
-      alpha: ChannelFraction = 1  /// 0 is transparent and 1 is opaque.
+      l: ColorChannelFraction          /// Lightness: 0 is black and 1 is white.
+      c: Chroma                        /// Chroma: 0 is gray.
+      h: Hue                           /// Hue in degrees.
+      alpha: ColorChannelFraction = 1  /// 0 is transparent and 1 is opaque.
     }
 
 /// A gamut that colors can be checked against and mapped into: what a kind of screen can show.
@@ -57,63 +60,60 @@ export type ParseResult =
 /// Rectangular interpolation space.
 export type InterpolationSpace = srgb | linearSrgb | oklab
 
-/// A channel or an alpha of a conversion's result, as a fraction: 50% is 0.5.
-type ResultFraction = float64 units { %=0.01 }
-
 /// Encoded sRGB channels in [0, 255]; alpha is in [0, 1].
 export type RgbChannels = {
-  r: float64             /// Red in [0, 255].
-  g: float64             /// Green in [0, 255].
-  b: float64             /// Blue in [0, 255].
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  r: float64            /// Red in [0, 255].
+  g: float64            /// Green in [0, 255].
+  b: float64            /// Blue in [0, 255].
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 /// Numerical Hsl channels; alpha is in [0, 1].
 export type HslChannels = {
-  h: float64             /// Hue in degrees, in [0, 360).
-  s: ResultFraction      /// Saturation in [0, 1].
-  l: ResultFraction      /// Lightness in [0, 1].
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  h: float64            /// Hue in degrees, in [0, 360).
+  s: ColorFraction      /// Saturation in [0, 1].
+  l: ColorFraction      /// Lightness in [0, 1].
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 /// Numerical Hsv channels; alpha is in [0, 1].
 export type HsvChannels = {
-  h: float64             /// Hue in degrees, in [0, 360).
-  s: ResultFraction      /// Saturation in [0, 1].
-  v: ResultFraction      /// Value in [0, 1].
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  h: float64            /// Hue in degrees, in [0, 360).
+  s: ColorFraction      /// Saturation in [0, 1].
+  v: ColorFraction      /// Value in [0, 1].
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 /// Numerical Hwb channels; alpha is in [0, 1].
 export type HwbChannels = {
-  h: float64             /// Hue in degrees, in [0, 360).
-  w: ResultFraction      /// Whiteness in [0, 1].
-  b: ResultFraction      /// Blackness in [0, 1].
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  h: float64            /// Hue in degrees, in [0, 360).
+  w: ColorFraction      /// Whiteness in [0, 1].
+  b: ColorFraction      /// Blackness in [0, 1].
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 /// Numerical LinearRgb channels; alpha is in [0, 1].
 export type LinearRgbChannels = {
-  r: ResultFraction      /// Linear-light red in [0, 1].
-  g: ResultFraction      /// Linear-light green in [0, 1].
-  b: ResultFraction      /// Linear-light blue in [0, 1].
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  r: ColorFraction      /// Linear-light red in [0, 1].
+  g: ColorFraction      /// Linear-light green in [0, 1].
+  b: ColorFraction      /// Linear-light blue in [0, 1].
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 /// Numerical Oklab channels; alpha is in [0, 1].
 export type OklabChannels = {
-  l: ResultFraction      /// Lightness in [0, 1].
-  a: float64             /// Green-red opponent channel.
-  b: float64             /// Blue-yellow opponent channel.
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  l: ColorFraction      /// Lightness in [0, 1].
+  a: float64            /// Green-red opponent channel.
+  b: float64            /// Blue-yellow opponent channel.
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 /// Numerical Oklch channels; alpha is in [0, 1].
 export type OklchChannels = {
-  l: ResultFraction      /// Lightness in [0, 1].
-  c: float64             /// Nonnegative chroma.
-  h: float64             /// Hue in degrees, in [0, 360).
-  alpha: ResultFraction  /// Alpha in [0, 1].
+  l: ColorFraction      /// Lightness in [0, 1].
+  c: float64            /// Nonnegative chroma.
+  h: float64            /// Hue in degrees, in [0, 360).
+  alpha: ColorFraction  /// Alpha in [0, 1].
 }
 
 // CSS named colors and transparent, using camelCase NX identifiers.

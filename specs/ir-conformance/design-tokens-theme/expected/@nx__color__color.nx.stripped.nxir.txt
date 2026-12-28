@@ -1,10 +1,12 @@
-module @nx/color/color.nx fingerprint 2607636142431139795
+module @nx/color/color.nx fingerprint 3805975747866978842
 requires update-records-v1 property-unions-v1 constraints-v1
 entrypoints functions [] components []
 
 alias Hue
 
-alias ChannelFraction
+alias ColorChannelFraction
+
+alias ColorFraction
 
 alias Chroma
 
@@ -46,8 +48,6 @@ union InterpolationSpace
   case srgb constant
   case linearSrgb constant
   case oklab constant
-
-alias ResultFraction
 
 record RgbChannels
   r: float64 required

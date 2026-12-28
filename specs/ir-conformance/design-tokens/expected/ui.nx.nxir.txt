@@ -1,5 +1,5 @@
 module ui.nx fingerprint 5984742701993045455
-links @nx/color/color.nx version "9c3be6b2c92a01a7" fingerprint 2607636142431139795
+links @nx/color/color.nx version "f8c78cf1f27c0a65" fingerprint 3805975747866978842
 links @nx/design/types.nx version "65f5451c3ba2487c" fingerprint 2552987573760704871
 links @nx/design/tokens.nx version "65f5451c3ba2487c" fingerprint 3129711657228865219
 requires environment-v1 constraints-v1
