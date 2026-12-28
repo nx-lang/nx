@@ -245,14 +245,12 @@ impl InferenceContext<'_> {
     /// type reaches in a form. Empty for any other expression.
     fn valued_parts(&self, expr: ExprId) -> Vec<ExprId> {
         match self.expr(expr) {
-            ast::Expr::BinaryOp { lhs, op, rhs, .. }
-                if matches!(
-                    op,
-                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod
-                ) =>
-            {
-                vec![*lhs, *rhs]
-            }
+            ast::Expr::BinaryOp {
+                lhs,
+                op: BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod,
+                rhs,
+                ..
+            } => vec![*lhs, *rhs],
             ast::Expr::UnaryOp {
                 op: ast::UnOp::Neg,
                 expr,
