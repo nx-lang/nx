@@ -140,10 +140,14 @@ argument of a call and a value read by name SHALL be judged at their own sites o
 In `+`, `-` and the remainder, a suffixed literal SHALL take the units of the other operand. In a
 chain of `+` and `-`, parentheses included, every suffixed operand SHALL take the units of the first
 operand, from the left, whose type declares any, or, when none does, those of the type the whole
-chain's site expects. An operand that is `if`, match, `??` or another of the forms counts by the values in it. In an ordering or equality comparison it SHALL take the type of the other side,
+chain's site expects. An operand that is `if`, match, `??`, a negation or another of the forms counts by the values in it, whether or
+not it holds a suffixed literal; a product and a range don't count. In an ordering or equality comparison it SHALL take the type of the other side,
 which for equality MAY be a union or a range; where that is a number without units, it SHALL take the units of
 the first value in the other side's sum or form that has any. Between numbers, a side that is itself such a
-form SHALL be read by its own value first. A type's units SHALL apply there as at a site: a suffix that they do not
+form SHALL be read by its own value first. Where both sides of an equality hold suffixed literals, a union or a
+range among their values SHALL give both their type; two ranges that are both written there, as in
+`{(0%..half) == (0%..half)}`, have none and SHALL be errors. An operand of unknown type SHALL be reported
+alone, with no error about a suffix beside it. A type's units SHALL apply there as at a site: a suffix that they do not
 list is an error, `%` included, and where there are no units at all every suffix is an error.
 
 Beside a string in `+`, a suffixed literal SHALL be an error that suggests writing it in the text.
@@ -168,12 +172,12 @@ Beside a string in `+`, a suffixed literal SHALL be an error that suggests writi
 
 #### Scenario: A default beside an operator
 - **WHEN** `discount?` has a type with `units { %=0.01 }` and `channel?` one with `units { %=2.55 }`
-- **THEN** in `{price * (1 - (discount ?? 20%))}` the literal SHALL be 0.2, and in `{2 * (channel ?? 20%)}` it SHALL be 51
+- **THEN** in `{price * (1 - (discount ?? 20%))}` and `{(discount ?? 0) + 20%}` the literal SHALL be 0.2, and in `{2 * (channel ?? 20%)}` it SHALL be 51
 - **AND** `{(channel ?? 20%) >= 50%}` SHALL compare with 127.5, and `{(discount + 10%) > 50%}`, with `discount` present, with 0.5
 
 #### Scenario: Comparing ranges
 - **WHEN** `r` is a `<Range T=Duration/>` and `d` a `Duration`
-- **THEN** `{r == (0s..d)}` and `{(0s..d) == r}` SHALL read `0s` as a `Duration`
+- **THEN** `{r == (0s..d)}`, `{(0s..d) == r}` and, with `r` optional, `{(r ?? (0s..d)) == (0s..1.5s)}` SHALL read the bounds as `Duration`s
 
 #### Scenario: A negated sum
 - **WHEN** `price` is 50 at `float64`

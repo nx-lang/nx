@@ -206,10 +206,14 @@ fn a_range_of_an_alias_with_units_reads_its_bounds_by_it() {
         &format!("{bytes}let root() = {{for b in pages.at {{ if b == 1024 {{ b }} }}}}"),
     );
     // Beside a range, a range with a typed bound is read by the other's type, not by the bound's.
-    let top = "let top: Bytes = 2KB\n";
+    let top = "let top: Bytes = 2KB\ntype Spare = { at?: <Range T=Bytes/> }\nlet spare: Spare = <Spare />\n";
     for (suffixed, plain) in [
         ("{pages.at == (0B..top)}", "{pages.at == (0..top)}"),
         ("{(0B..top) == pages.at}", "{(0..top) == pages.at}"),
+        (
+            "{(spare.at ?? (0B..top)) == (0B..2KB)}",
+            "{(spare.at ?? (0..top)) == (0..2048)}",
+        ),
     ] {
         assert_same_program(
             &format!("{bytes}{top}let root() = {suffixed}"),

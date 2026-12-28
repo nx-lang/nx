@@ -602,7 +602,7 @@ impl InferenceContext<'_> {
 
     /// The suffixes a number written at `ty` takes from its own declaration: a numeric type's
     /// units, or those a union's cases list.
-    fn listed_units(&self, ty: &Type) -> Vec<Name> {
+    pub(super) fn listed_units(&self, ty: &Type) -> Vec<Name> {
         match ty {
             Type::Union(union) => self
                 .union_entry_for(&union.name, union.origin())

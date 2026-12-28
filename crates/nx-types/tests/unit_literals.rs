@@ -612,6 +612,16 @@ fn a_form_takes_the_units_of_a_value_in_it() {
             "{(sale.channel ?? 20%) + half}",
             "((sale.channel ?? 51.0) Add half)",
         ),
+        // A plain default does not hide the units, and nor does a minus.
+        (
+            "{(sale.discount ?? 0) + 10%}",
+            "((sale.discount ?? widen(0)) Add 0.1)",
+        ),
+        (
+            "{sale.price * (1 - (sale.discount ?? 0) - 10%)}",
+            "(sale.price Mul ((1.0 Sub (sale.discount ?? widen(0))) Sub 0.1))",
+        ),
+        ("{-half + 10%}", "((Neg half) Add 0.1)"),
         // No value in it declares units, so it is a factor.
         (
             "{2.0 * (sale.plain ?? 20%)}",
@@ -635,6 +645,15 @@ fn a_form_takes_the_units_of_a_value_in_it() {
             "(127.5 Le (sale.channel ?? 51.0))",
         ),
         ("{(half + 10%) > 50%}", "((half Add 0.1) Gt 0.5)"),
+        (
+            "{(sale.channel ?? 0) >= 50%}",
+            "((sale.channel ?? widen(0)) Ge 127.5)",
+        ),
+        (
+            "{if member { half } else { 0 } > 10%}",
+            "(if(half widen(0)) Gt 0.1)",
+        ),
+        ("{-(half + 10%) < 10%}", "((Neg (half Add 0.1)) Lt 0.1)"),
     ] {
         assert_value(&format!("{base}let x: boolean = {written}"), expected);
     }
@@ -644,7 +663,36 @@ fn a_form_takes_the_units_of_a_value_in_it() {
         "20%",
     );
     assert!(message.contains("`float64` lists no `%`"), "{message}");
-    // A union on the other side decides instead.
+    let source = format!("{base}let x: Channel = {{(sale.discount ?? 0) + 10%}}");
+    reported(&source, "unit-literal-type-mismatch", "10%");
+    // A name or a field that isn't there is the only error.
+    for (written, at) in [
+        ("(sale.discont ?? 20%) > 10%", "sale.discont"),
+        ("missing > 10%", "missing"),
+        ("missing + 20%", "missing"),
+    ] {
+        let found = diagnostics(&format!("{base}let x = {{{written}}}"));
+        assert!(
+            found.len() == 1 && found[0].2 == at,
+            "{written}: {found:#?}"
+        );
+    }
+    let message = reported(
+        &format!("{base}let x = {{(\"\" + half) == 10%}}"),
+        "unit-literal-type-mismatch",
+        "10%",
+    );
+    assert!(message.contains("`\"10%\"`"), "{message}");
+    // A union decides instead, on the other side or as the value of a form.
+    let spare =
+        format!("{base}{LENGTH}type Box = {{ width?: Length }}\nlet spare: Box = <Box />\n");
+    for written in [
+        "(spare.width ?? 12px) == 50%",
+        "50% != (spare.width ?? 12px)",
+    ] {
+        let found = diagnostics(&format!("{spare}let x = {{{written}}}"));
+        assert!(found.is_empty(), "{written}: {found:#?}");
+    }
     let union = "type Width = | auto | implicit px { value: float64 }\nlet w: Width = 5\n";
     let source = format!("{base}{union}let x = {{w == if member {{ auto }} else {{ w }}}}");
     assert!(diagnostics(&source).is_empty());
@@ -813,6 +861,14 @@ fn a_sum_takes_the_units_of_its_first_operand_that_has_any() {
         let message = reported(&source, code, "10%");
         assert!(message.contains(&format!("`{ty}`")), "{message}");
     }
+    let theme = "type Theme = | light | dark\nlet x: Theme = {1 - 10%}";
+    let found = diagnostics(theme);
+    assert!(
+        found
+            .iter()
+            .all(|(_, message, _)| !message.contains("only on its own")),
+        "{found:#?}"
+    );
     let found = diagnostics("let x = {1s + 50%}");
     let at: Vec<_> = found
         .iter()

@@ -422,9 +422,8 @@ impl InferenceContext<'_> {
 
         let lhs_ty = self.infer_for_site(lhs);
         let rhs_ty = self.infer_for_site(rhs);
-        let (lhs_units, rhs_units) = (self.chain_units(lhs), self.chain_units(rhs));
-        let lhs_site = Self::operand_site(op, lhs_units.as_ref(), &rhs_ty, rhs_units.as_ref());
-        let rhs_site = Self::operand_site(op, rhs_units.as_ref(), &lhs_ty, lhs_units.as_ref());
+        let lhs_site = self.operand_site(op, lhs, rhs);
+        let rhs_site = self.operand_site(op, rhs, lhs);
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
         let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
         self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
@@ -438,29 +437,59 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// What an operand of `op` beside one of type `other` reads its suffixes by. `own` and
-    /// `others` are the types with units that [`Self::chain_units`] finds in each.
+    /// What `operand` of `op`, beside `other`, reads its suffixes by. Both have been inferred, and
+    /// neither resolved.
     ///
-    /// <para>A form with such a value in it, as `discount ?? 20%`, reads them by that type. In a
-    /// comparison only a number does: beside a union or a range, the other operand decides.</para>
-    fn operand_site(
-        op: BinOp,
-        own: Option<&Type>,
-        other: &Type,
-        others: Option<&Type>,
-    ) -> UnitSite {
-        let item = other.item();
+    /// <para>A form with a value whose type declares units, as `discount ?? 20%`, reads them by
+    /// that type. In a comparison only a number does: beside a union or a range, the other operand
+    /// decides.</para>
+    fn operand_site(&self, op: BinOp, operand: ExprId, other: ExprId) -> UnitSite {
+        let other_ty = self.recorded_type(other);
+        let item = other_ty.item();
+        let pending = other_ty == Type::PendingUnits;
+        let is_number = pending || item.numeric_item().is_some();
         let scales = matches!(op, BinOp::Mul | BinOp::Div);
-        let is_number = item.numeric_item().is_some() || *other == Type::PendingUnits;
-        match (op, own, others) {
-            (_, Some(units), _) if scales || is_number => UnitSite::Type(units.clone()),
-            _ if scales => UnitSite::Scaling(op),
-            (BinOp::And | BinOp::Or, ..) => UnitSite::Untyped,
-            (_, _, Some(units)) => UnitSite::Type(units.clone()),
-            _ if *other == Type::PendingUnits => UnitSite::Untyped,
-            _ if item.is_error() => UnitSite::Type(Type::Error),
-            (BinOp::Eq | BinOp::Ne, ..) if !is_number => Self::unit_site(item),
-            _ => UnitSite::Beside(item.clone()),
+
+        if scales || is_number {
+            if let Some(units) = self.chain_units(operand) {
+                return UnitSite::Type(units);
+            }
+        }
+        if scales {
+            return UnitSite::Scaling(op);
+        }
+        if matches!(op, BinOp::And | BinOp::Or) {
+            return UnitSite::Untyped;
+        }
+        let is_equality = matches!(op, BinOp::Eq | BinOp::Ne);
+        if !is_number {
+            return match item {
+                Type::Error => UnitSite::Type(Type::Error),
+                _ if is_equality => Self::unit_site(item),
+                _ => UnitSite::Beside(item.clone()),
+            };
+        }
+        if let Some(units) = self.chain_units(other) {
+            return UnitSite::Type(units);
+        }
+        if pending && is_equality {
+            let has_cases_or_bounds = |_, ty: &Type| {
+                matches!(ty, Type::Union(_) | Type::UnionCase(_))
+                    || self.prelude_range_argument(ty).is_some()
+            };
+            let value = self
+                .first_operand(operand, &has_cases_or_bounds)
+                .or_else(|| self.first_operand(other, &has_cases_or_bounds));
+            if let Some(ty) = value {
+                return Self::unit_site(&ty);
+            }
+        }
+        if self.has_unknown_operand(operand) || self.has_unknown_operand(other) {
+            UnitSite::Type(Type::Error)
+        } else if pending {
+            UnitSite::Untyped
+        } else {
+            UnitSite::Beside(item.clone())
         }
     }
 
@@ -477,20 +506,34 @@ impl InferenceContext<'_> {
     }
 
     /// The type of the first operand of a `+` and `-` chain, from the left, that `wanted` accepts.
-    /// A form with a suffixed literal in it, as `discount ?? 20%`, is searched for its values. A
-    /// range is not: its bounds have a type of their own.
+    ///
+    /// <para>A form counts by the values in it when its own type isn't accepted: the units of
+    /// `discount` are lost in the type of `discount ?? 0`. A product has none, and the bounds of a
+    /// range have a type of their own.</para>
     fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(ExprId, &Type) -> bool) -> Option<Type> {
         let ty = self.env.get_expr_type(expr)?;
-        if self.additive_parts(expr).is_some() || *ty == Type::PendingUnits {
-            let parts = match self.expr(expr) {
-                ast::Expr::Range { .. } => Vec::new(),
-                _ => self.valued_parts(expr),
-            };
-            return parts
-                .into_iter()
-                .find_map(|part| self.first_operand(part, wanted));
+        let is_sum = self.additive_parts(expr).is_some();
+        if !is_sum && wanted(expr, ty.item()) {
+            return Some(ty.item().clone());
         }
-        wanted(expr, ty.item()).then(|| ty.item().clone())
+        let parts = match self.expr(expr) {
+            ast::Expr::Range { .. } => Vec::new(),
+            ast::Expr::BinaryOp { .. } if !is_sum => Vec::new(),
+            _ => self.valued_parts(expr),
+        };
+        parts
+            .into_iter()
+            .find_map(|part| self.first_operand(part, wanted))
+    }
+
+    /// Whether `expr` holds an operand of unknown type, which may declare units: one already
+    /// reported, or a name that no value has.
+    fn has_unknown_operand(&self, expr: ExprId) -> bool {
+        let is_unknown = |operand, ty: &Type| {
+            ty.is_error()
+                || (*ty == Type::PendingUnits && matches!(self.expr(operand), ast::Expr::Ident(_)))
+        };
+        self.first_operand(expr, &is_unknown).is_some()
     }
 
     fn chain_units(&self, expr: ExprId) -> Option<Type> {
@@ -503,9 +546,7 @@ impl InferenceContext<'_> {
         match site {
             UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
             // An operand of unknown type may declare units, so its chain is not said to have none.
-            _ if self.first_operand(expr, &|_, ty| ty.is_error()).is_some() => {
-                UnitSite::Type(Type::Error)
-            }
+            _ if self.has_unknown_operand(expr) => UnitSite::Type(Type::Error),
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
             // In a product, `1 - 20%` is a fraction. Beside a value, `price + 10%` is not.
             UnitSite::Scaling(_) if self.is_written_number(expr) => site.clone(),
@@ -517,7 +558,10 @@ impl InferenceContext<'_> {
                 });
                 match (beside, site) {
                     (Some(ty), _) => UnitSite::Beside(ty),
-                    (None, UnitSite::Type(union @ (Type::Union(_) | Type::UnionCase(_)))) => {
+                    (None, UnitSite::Type(union @ (Type::Union(_) | Type::UnionCase(_))))
+                        if !matches!(union, Type::Union(_))
+                            || !self.listed_units(union).is_empty() =>
+                    {
                         UnitSite::Summand {
                             union: union.to_string(),
                             field_ty: None,
