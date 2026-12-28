@@ -286,7 +286,10 @@ fn highlights_capture_records_written_by_position() {
     assert_eq!(of("rotate"), ["constant", "constant"], "{captures:?}");
     assert_eq!(of("State"), ["type"], "{captures:?}");
     assert_eq!(of("waiting"), ["variable"], "{captures:?}");
-    assert!(of("Step").contains(&"variable"), "a call's name: {captures:?}");
+    assert!(
+        of("Step").contains(&"variable"),
+        "a call's name: {captures:?}"
+    );
     for number in ["1", "45", "2", "3"] {
         assert_eq!(of(number), ["number"], "{number}: {captures:?}");
     }
