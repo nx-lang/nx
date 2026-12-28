@@ -598,6 +598,10 @@ type that lists `%`, so `price + 10%` is an error: it could be read as 10% more.
 A percentage doesn't scale where the expected type gives `%` another meaning. At the `Length` above,
 `width={size * 50%}` could be half of `size` or 50 percent, so it is an error. Write `width={size * 0.5}`, or the
 case, `<Length.percent value={…} />`.
+The same goes for adding one to a fraction, `width={rate + 10%}`.
+
+A default takes the units of the value it stands in for: where `discount` is a `TaxRate?`, the 20% in
+`price * (1 - (discount ?? 20%))` is 0.2.
 
 `%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`, `10 % -n`. After a
 name nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.

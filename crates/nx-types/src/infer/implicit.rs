@@ -10,6 +10,7 @@ use super::{
     UnionEntry, UnitSite,
 };
 use crate::ty::{read_type, Type};
+use crate::units::Decimal;
 use nx_diagnostics::TextSpan;
 use nx_hir::ast::{self, Literal};
 use nx_hir::{ElementId, ExprId, Item, Name, UnionCaseDef};
@@ -575,7 +576,8 @@ impl InferenceContext<'_> {
     }
 
     /// What `%` means at the union of `site`, when a case of it lists `%` or its implicit case's
-    /// field has a percentage of its own, and how to write a computed one as a case.
+    /// field has a percentage of its own, and how to write a computed one as a case. `None` where
+    /// it is hundredths of the implicit case, as it is of a number.
     fn percent_at_union(&mut self, site: &ImplicitSite) -> Option<(String, Option<String>)> {
         let Type::Union(union) = &site.union else {
             return None;
@@ -584,6 +586,11 @@ impl InferenceContext<'_> {
         let Some(case) = entry.def.cases.iter().find(|case| case.lists_unit("%")) else {
             return Some((Self::own_percent(&site.field_ty)?, None));
         };
+        if case.name == site.case.member
+            && Self::percent_of_case(case).as_ref() == Some(&Decimal::percent())
+        {
+            return None;
+        }
         let name = format!("{}.{}", site.union_name, case.name);
         let fields = self.case_fields(&entry, case);
         let field = fields.first().map(|field| &field.name)?;

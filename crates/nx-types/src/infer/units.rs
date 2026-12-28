@@ -139,6 +139,21 @@ impl InferenceContext<'_> {
                 let site = self.chain_site(expr, site);
                 self.resolve_additive(expr, &site)
             }
+            ast::Expr::UnaryOp {
+                op,
+                expr: operand,
+                span,
+            } => {
+                // Only a number can be negated, so no other type reaches the operand.
+                let site = match site {
+                    UnitSite::Type(ty) if !ty.is_error() && ty.numeric_item().is_none() => {
+                        &UnitSite::Untyped
+                    }
+                    _ => site,
+                };
+                let operand_ty = self.resolve_units(operand, site).unconstrained();
+                self.infer_unop(op, &operand_ty, span)
+            }
             // No other form is left pending.
             _ => Type::Error,
         };
@@ -158,21 +173,23 @@ impl InferenceContext<'_> {
     /// `ty`, the type inference gave `expr`, or what `expr` is at a site expecting `expected` when
     /// it was still pending.
     pub(super) fn settled_at(&mut self, expr: ExprId, ty: Type, expected: &Type) -> Type {
-        let in_percent_case = self.percent_case_values.contains(&expr);
+        let case_percent = self.percent_case_values.get(&expr).cloned();
         let ty = if ty == Type::PendingUnits {
-            let outer = std::mem::replace(&mut self.in_percent_case, in_percent_case);
+            let outer = std::mem::replace(&mut self.case_percent, case_percent.clone());
             let ty = self.resolve_units(expr, &Self::unit_site(expected));
-            self.in_percent_case = outer;
+            self.case_percent = outer;
             ty
         } else {
             ty
         };
-        let percent = if in_percent_case {
-            Some("the value is itself a percentage".to_string())
-        } else {
-            let item = expected.item().clone();
-            let number = self.prelude_range_argument(&item).unwrap_or(item);
-            Self::own_percent(&number)
+        let percent = match case_percent {
+            Some(factor) => (factor != Decimal::percent())
+                .then(|| "the value is itself a percentage".to_string()),
+            None => {
+                let item = expected.item().clone();
+                let number = self.prelude_range_argument(&item).unwrap_or(item);
+                Self::own_percent(&number)
+            }
         };
         match percent {
             Some(meaning) if self.report_scaling(expr, &meaning, None) => Type::Error,
@@ -187,9 +204,15 @@ impl InferenceContext<'_> {
         (factor != Decimal::percent()).then(|| format!("100% is {whole}"))
     }
 
-    /// Reports each percentage that scales a number in `expr`, which is written where `%` has
-    /// another meaning: where `meaning`. `case` is how to write a computed percentage there. False
-    /// when there is none.
+    /// What one `%` is of the number that `case` stores, when it lists `%`.
+    pub(super) fn percent_of_case(case: &UnionCaseDef) -> Option<Decimal> {
+        let units = Units::from_defs(&case.units.as_ref()?.units);
+        units.get("%").map(|unit| unit.factor.clone())
+    }
+
+    /// Reports each percentage read as hundredths in `expr`, which is written where `%` has another
+    /// meaning, since `meaning`. `case` is how to write a computed percentage there. False when
+    /// there is none.
     ///
     /// <para>The walk goes through arithmetic and the forms a site's type reaches through. An
     /// argument, a condition and a value read by name have sites of their own.</para>
@@ -200,12 +223,12 @@ impl InferenceContext<'_> {
         case: Option<&str>,
     ) -> bool {
         let mut literals = Vec::new();
-        self.scaling_percentages_in(expr, &mut literals);
+        self.fraction_percentages_in(expr, &mut literals);
         for literal in &literals {
             let Some(UnitLiteral { value, .. }) = self.unit_literals.remove(literal) else {
                 continue;
             };
-            self.scaling_percentages.remove(literal);
+            self.fraction_percentages.remove(literal);
             self.rejected_unit_literals.insert(*literal);
             let written = self.suffixed_text(*literal);
             let span = self.expr_span(*literal);
@@ -215,8 +238,8 @@ impl InferenceContext<'_> {
             self.error(
                 "unit-literal-type-mismatch",
                 format!(
-                    "`{written}` cannot scale a number where {meaning}, since it could be meant as \
-                     either; to scale, write `{value}`{case}"
+                    "`{written}` would be the number {value} here, and since {meaning}, it could be \
+                     meant as either; for the number, write `{value}`{case}"
                 ),
                 span,
             );
@@ -231,13 +254,13 @@ impl InferenceContext<'_> {
         }
     }
 
-    fn scaling_percentages_in(&self, expr: ExprId, found: &mut Vec<ExprId>) {
-        if self.scaling_percentages.contains(&expr) {
+    fn fraction_percentages_in(&self, expr: ExprId, found: &mut Vec<ExprId>) {
+        if self.fraction_percentages.contains(&expr) {
             found.push(expr);
             return;
         }
         for part in self.valued_parts(expr) {
-            self.scaling_percentages_in(part, found);
+            self.fraction_percentages_in(part, found);
         }
     }
 
@@ -393,13 +416,25 @@ impl InferenceContext<'_> {
             };
         }
 
-        let lhs_ty = self.infer_for_site(lhs);
-        let rhs_ty = self.infer_for_site(rhs);
+        let lhs_ty = self.infer_operand(lhs);
+        let rhs_ty = self.infer_operand(rhs);
         let lhs_site = Self::operand_site(op, &rhs_ty);
         let rhs_site = Self::operand_site(op, &lhs_ty);
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
         let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
         self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
+    }
+
+    /// Infers an operand of an operator other than `+` and `-`. A form with a value whose type
+    /// declares units, as in `discount ?? 20%`, reads its suffixes by that type.
+    fn infer_operand(&mut self, expr: ExprId) -> Type {
+        let ty = self.infer_for_site(expr);
+        match self.chain_units(expr) {
+            Some(units) if ty == Type::PendingUnits => {
+                self.resolve_units(expr, &UnitSite::Type(units))
+            }
+            _ => ty,
+        }
     }
 
     fn resolve_units_of(&mut self, expr: ExprId, ty: Type, site: &UnitSite) -> Type {
@@ -437,16 +472,16 @@ impl InferenceContext<'_> {
     }
 
     /// The type of the first operand of a `+` and `-` chain, from the left, that `wanted` accepts.
+    /// A form with a suffixed literal in it, as `discount ?? 20%`, is searched for its values.
     fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(&Type) -> bool) -> Option<Type> {
-        match self.additive_parts(expr) {
-            Some((_, lhs, rhs, _)) => self
-                .first_operand(lhs, wanted)
-                .or_else(|| self.first_operand(rhs, wanted)),
-            None => {
-                let ty = self.env.get_expr_type(expr)?.item();
-                wanted(ty).then(|| ty.clone())
-            }
+        let ty = self.env.get_expr_type(expr)?;
+        if self.additive_parts(expr).is_some() || *ty == Type::PendingUnits {
+            let parts = self.valued_parts(expr);
+            return parts
+                .into_iter()
+                .find_map(|part| self.first_operand(part, wanted));
         }
+        wanted(ty.item()).then(|| ty.item().clone())
     }
 
     fn chain_units(&self, expr: ExprId) -> Option<Type> {
@@ -464,6 +499,8 @@ impl InferenceContext<'_> {
             // In a product, `1 - 20%` is a fraction. Beside a value, `price + 10%` is not.
             UnitSite::Scaling(_) if self.is_written_number(expr) => site.clone(),
             UnitSite::Beside(_) | UnitSite::Summand { .. } => site.clone(),
+            // No number beside the literals has a type that its author wrote.
+            _ if self.is_written_number(expr) => UnitSite::Untyped,
             _ => self
                 .first_operand(expr, &|ty| ty.numeric_item().is_some())
                 .map_or(UnitSite::Untyped, UnitSite::Beside),
@@ -514,8 +551,11 @@ impl InferenceContext<'_> {
             .and_then(|number| self.read_suffix(&number, unit, &written, span, site));
         match resolved {
             Some(literal) => {
-                if matches!(site, UnitSite::Scaling(_)) {
-                    self.scaling_percentages.insert(expr);
+                if unit.as_str() == "%"
+                    && literal.factor == Decimal::percent()
+                    && matches!(literal.meaning, UnitMeaning::Number(_))
+                {
+                    self.fraction_percentages.insert(expr);
                 }
                 self.unit_literals.insert(expr, literal);
             }
@@ -573,7 +613,9 @@ impl InferenceContext<'_> {
                 return None;
             }
             UnitSite::Beside(other) if is_percent && other.numeric_item().is_some() => {
-                let plain = if other.numeric_item().is_some_and(|base| base.is_float()) {
+                let plain = if let Some(factor) = &self.case_percent {
+                    percentage_without_suffix(&number.times(factor))
+                } else if other.numeric_item().is_some_and(|base| base.is_float()) {
                     format!("; for the number {fraction}, write `{fraction}`")
                 } else {
                     String::new()
@@ -658,24 +700,22 @@ impl InferenceContext<'_> {
         if let Some(unit) = units.get(unit.as_str()) {
             return self.number_at(number, unit.factor.clone(), ty, written, span);
         }
-        let accepted = if is_percent && self.in_percent_case {
-            format!(
-                "the number of a percentage is written without its suffix, as `{}`",
-                written.trim_end_matches('%')
-            )
+        let case_percent = self.case_percent.as_ref().filter(|_| is_percent);
+        let accepted = if let Some(factor) = case_percent {
+            percentage_without_suffix(&number.times(factor))
         } else if !units.is_empty() {
-            format!("its units are {}", units.listed())
+            format!("; its units are {}", units.listed())
         } else if is_percent && base.is_float() {
             format!(
-                "for the number {fraction}, write `{fraction}`; if its values are fractions, name \
-                 a type that says so, as in `type Fraction = float64 units {{ %=0.01 }}`"
+                "; for the number {fraction}, write `{fraction}`; if its values are fractions, \
+                 name a type that says so, as in `type Fraction = {base} units {{ %=0.01 }}`"
             )
         } else {
-            "it declares no units".into()
+            "; it declares no units".into()
         };
         self.error(
             "unknown-unit",
-            format!("`{ty}` has no unit `{unit}`, so it does not take `{written}`; {accepted}"),
+            format!("`{ty}` has no unit `{unit}`, so it does not take `{written}`{accepted}"),
             span,
         );
         None
@@ -903,17 +943,23 @@ impl InferenceContext<'_> {
                         let Some(clause) = case.units.as_ref() else {
                             continue;
                         };
-                        if let Err(problem) = self.unit_field(&entry, case) {
-                            self.error(
-                                "invalid-units",
-                                format!(
-                                    "Case '{}' {problem}; a case with units has exactly one \
-                                     field, a number",
-                                    case.name
-                                ),
-                                clause.span,
-                            );
-                        }
+                        let field_ty = match self.unit_field(&entry, case) {
+                            Ok((_, ty)) => ty,
+                            Err(problem) => {
+                                self.error(
+                                    "invalid-units",
+                                    format!(
+                                        "Case '{}' {problem}; a case with units has exactly one \
+                                         field, a number",
+                                        case.name
+                                    ),
+                                    clause.span,
+                                );
+                                Type::Error
+                            }
+                        };
+                        let case_units = Units::from_defs(&clause.units);
+                        let field_units = field_ty.units();
                         for unit in &clause.units {
                             let first = claimed.iter().find(|(name, _)| *name == unit.name);
                             if let Some((_, first)) = first {
@@ -928,6 +974,23 @@ impl InferenceContext<'_> {
                                 );
                             } else {
                                 claimed.push((unit.name.clone(), case.name.clone()));
+                            }
+                            let name = unit.name.as_str();
+                            let of_case = case_units.get(name).map(|unit| &unit.factor);
+                            let of_field = field_units.get(name).map(|unit| &unit.factor);
+                            if let (Some(of_case), Some(of_field)) = (of_case, of_field) {
+                                if of_case != of_field {
+                                    self.error(
+                                        "invalid-units",
+                                        format!(
+                                            "`{name}` is {of_case} in case '{}', and {of_field} in \
+                                             the type of its field, `{field_ty}`; give both the \
+                                             same factor, as in `{name}={of_field}`",
+                                            case.name
+                                        ),
+                                        unit.span,
+                                    );
+                                }
                             }
                         }
                     }
@@ -945,6 +1008,10 @@ impl InferenceContext<'_> {
             _ => ty,
         }
     }
+}
+
+fn percentage_without_suffix(number: &Decimal) -> String {
+    format!("; the number of a percentage is written without its suffix, as `{number}`")
 }
 
 fn is_one_number(ty: &Type) -> bool {

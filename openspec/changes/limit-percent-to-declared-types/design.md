@@ -68,6 +68,9 @@ fraction. A sum with a value in it isn't, unless that value's type lists `%`. So
 error, as `{price + 10%}` is. There a reader may expect 10% more of `price`, as a calculator gives, and NX
 would add 0.1.
 
+A default stands in for a value, so `discount ?? 20%` in a calculation is read by the type of `discount`,
+as `if` and match are by a value in another branch. With no such type in it, `price * (n ?? 20%)` scales.
+
 Comparisons follow the same rule as sums. `{width > 50%}` is as unclear as `width=50%`, and the checker can't
 tell it from `{done / total > 50%}`, where the meaning is plain. The second has to be written `> 0.5`.
 
@@ -76,11 +79,16 @@ tell it from `{done / total > 50%}`, where the meaning is plain. The second has 
 `x={part * 100%}` reads as "make `part` a percentage" and gives `part` as a length. So where the expected type
 gives `%` a meaning other than hundredths, a percentage in the arithmetic written there is an error:
 
-> At `CanvasCoordinate`, `%` is a percentage, not a factor. To scale a number, write `part * 1`. For a
-> percentage, write `<CanvasCoordinate.percent value={part * 100} />`.
+> `100%` would be the number 1 here, and since `%` is a `CanvasCoordinate.percent`, it could be meant as
+> either; for the number, write `1`; for a percentage, write the case, as in
+> `<CanvasCoordinate.percent value={…} />`.
 
 The same goes for a number type such as a 0 to 255 channel, where 100% is 255, and for the number inside a
 `percent` case.
+
+A sum with a fraction is the same: with `half` a `Rate`, `width={half + 10%}` could mean 60% of the width,
+and would be 0.6 of a pixel. A case that itself stores hundredths, `| implicit relative { fraction: float64 }
+units { %=0.01 }`, has only one reading, so percentages scale there.
 
 This also rejects `width={size * 50%}`, where half of `size` was meant. Most readers would get that one right,
 but the checker can't tell the two apart, and `{size * 0.5}` is as short. A narrower check, for a product that
@@ -94,7 +102,8 @@ A unit without a factor is 1 of the stored number, so `units { % }` stores 8 for
 author of a fraction writes such a clause, and the shortest form would be wrong by a factor of 100. So a numeric
 alias has to say `%=0.01`, or `%=1` for a type that stores percentages. A union case needs no factor, because
 `percent { value: float64 } units { % }` is the usual form and its name says what it stores. A case such as
-`relative { fraction: float64 } units { % }` would still store 50, as it does today.
+`relative { fraction: float64 } units { % }` would still store 50, as it does today. If the field's type is
+itself one that lists `%=0.01`, the two disagree, and the clause is an error.
 
 The alternative, making 0.01 the default for `%` on number types, is shorter. But `units { % }` would then
 mean two things, one on a case and one on an alias.

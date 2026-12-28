@@ -517,8 +517,7 @@ export interface SourceProperty {
    */
   bounds?: SourceBounds;
   /**
-   * The units of the property's type, or of its items', declared directly or through aliases. A
-   * floating-point type with none takes `%` as hundredths, which is not listed.
+   * The units of the property's type, or of its items', declared directly or through aliases.
    */
   units?: SourceUnit[];
   /**

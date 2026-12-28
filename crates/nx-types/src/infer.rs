@@ -9,7 +9,7 @@ use crate::{
         NamedType, Occurrence, Primitive, TypeParameterRef, UnionCaseType, UnionType,
     },
     type_satisfies_expected as generic_type_satisfies_expected,
-    units::Units,
+    units::{Decimal, Units},
     Type, TypeEnvironment,
 };
 use nx_diagnostics::{Diagnostic, Label, TextSpan};
@@ -542,12 +542,12 @@ pub struct InferenceContext<'a> {
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
-    /// The percentages read as hundredths because they scale a number.
-    scaling_percentages: FxHashSet<ExprId>,
-    /// The values written at the number of a union case that lists `%`.
-    percent_case_values: FxHashSet<ExprId>,
-    /// Whether the units being resolved are of one of [`Self::percent_case_values`].
-    in_percent_case: bool,
+    /// The percentages read as hundredths: those that scale a number, and those a type says so of.
+    fraction_percentages: FxHashSet<ExprId>,
+    /// The values written at the number of a union case that lists `%`, with what one is there.
+    percent_case_values: FxHashMap<ExprId, Decimal>,
+    /// What one `%` is, while the units being resolved are of one of [`Self::percent_case_values`].
+    case_percent: Option<Decimal>,
     /// The matches that leave a value unmatched without an `else`, so that they also give the empty
     /// value. A site that gives an arm its type types the match again.
     uncovered_matches: FxHashSet<ExprId>,
@@ -674,9 +674,9 @@ impl<'a> InferenceContext<'a> {
             loop_keys: FxHashMap::default(),
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
-            scaling_percentages: FxHashSet::default(),
-            percent_case_values: FxHashSet::default(),
-            in_percent_case: false,
+            fraction_percentages: FxHashSet::default(),
+            percent_case_values: FxHashMap::default(),
+            case_percent: None,
             uncovered_matches: FxHashSet::default(),
             implicit_cases: FxHashMap::default(),
             unknown_implicit_values: FxHashMap::default(),
@@ -1132,8 +1132,15 @@ impl<'a> InferenceContext<'a> {
 
             // Unary operations
             ast::Expr::UnaryOp { op, expr, span } => {
-                let expr_ty = self.infer_expr(*expr).unconstrained();
-                self.infer_unop(*op, &expr_ty, *span)
+                let (op, operand, span) = (*op, *expr, *span);
+                match self.infer_for_site(operand) {
+                    Type::PendingUnits if op == ast::UnOp::Neg => Type::PendingUnits,
+                    Type::PendingUnits => {
+                        let ty = self.resolve_units(operand, &UnitSite::Untyped);
+                        self.infer_unop(op, &ty, span)
+                    }
+                    ty => self.infer_unop(op, &ty.unconstrained(), span),
+                }
             }
 
             // Function calls
@@ -5873,11 +5880,12 @@ impl<'a> InferenceContext<'a> {
         };
         let property_paths = self.property_paths_for_entries(element.property_entries());
         self.report_duplicate_property_paths(&property_paths, &element.tag);
-        if case.lists_unit("%") {
+        if let Some(percent) = Self::percent_of_case(&case) {
             let written = property_paths.iter().flat_map(PropertyPath::written);
-            self.percent_case_values
-                .extend(written.map(|property| property.value));
-            self.percent_case_values.extend(&element.content);
+            let values = written.map(|property| property.value);
+            for value in values.chain(element.content.iter().copied()) {
+                self.percent_case_values.insert(value, percent.clone());
+            }
         }
 
         let content_from_body = if !element.content.is_empty() {
@@ -8958,8 +8966,8 @@ impl<'a> InferenceContext<'a> {
                         // where it was written.
                         let expected = self.property_slot_type(field.span, &field.name, &field.ty);
                         if let Some(default_expr) = field.default {
-                            if case.lists_unit("%") {
-                                self.percent_case_values.insert(default_expr);
+                            if let Some(percent) = Self::percent_of_case(case) {
+                                self.percent_case_values.insert(default_expr, percent);
                             }
                             let actual = self.infer_for_site(default_expr);
                             self.check_typed_binding_for(

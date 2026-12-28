@@ -10,7 +10,8 @@ suffix" replaces it.
 ### Requirement: A type without units takes no suffix
 At a numeric type that declares no units, every suffix SHALL be an error, `%` included. For `%` at a
 floating-point type the error SHALL offer the fraction as a number and an alias with
-`units { %=0.01 }`, or, at the field of a union case that lists `%`, the number without its suffix. A type whose values are fractions SHALL take percentages by declaring
+`units { %=0.01 }` at the site's own width, or, at the field of a union case that lists `%`, the number that
+the case would store, in a sum too. A type whose values are fractions SHALL take percentages by declaring
 `units { %=0.01 }`.
 
 #### Scenario: A coordinate
@@ -20,6 +21,7 @@ floating-point type the error SHALL offer the fraction as a number and an alias 
 #### Scenario: The number inside a percentage case
 - **WHEN** a file writes `<Length.percent value=50% />` and the case is `percent { value: float64 } units { % }`
 - **THEN** it SHALL be an error that offers `50`, and `width=50%` at `Length` SHALL be `<Length.percent value=50 />`
+- **AND** at `relative { fraction: float64 } units { %=0.01 }` the error SHALL offer `0.5`
 
 #### Scenario: An opacity
 - **WHEN** `opacity=50%` is written at `type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }`
@@ -42,7 +44,7 @@ floating-point type the error SHALL offer the fraction as a number and an alias 
 ### Requirement: The site's type gives a suffix its meaning
 A suffixed literal SHALL be resolved against the item type its site expects, and never against
 lexical scope. A suffix SHALL resolve whether or not the type that defines it is imported. The site's
-type SHALL reach a literal through parentheses, list items, the bounds of a range, the branches of
+type SHALL reach a literal through parentheses, a negation at a number, list items, the bounds of a range, the branches of
 `if` and match, the body of `for`, both sides of `??`, a block's result and a function's declared
 result. The type of the whole expression SHALL then be what it would be had each literal been
 written as the value it resolves to.
@@ -83,7 +85,8 @@ followed by `=` and a factor. A factor SHALL be a positive numeric literal: how 
 number one of that unit is. A unit with no factor SHALL have the factor 1, except that `%` in the clause of a numeric alias SHALL have
 an explicit factor; without one it SHALL be an error that offers `%=0.01`, for a type that stores a
 fraction, and `%=1`, for one that stores the percentage. An empty clause, a
-repeated name and a factor that is not positive SHALL be errors. `units` SHALL remain usable as a
+repeated name and a factor that is not positive SHALL be errors, as SHALL a unit that a case and the type
+of its field both list with different factors. `units` SHALL remain usable as a
 name.
 
 #### Scenario: A factor may be left out
@@ -94,6 +97,10 @@ name.
 - **WHEN** a file declares `type TaxRate = float64 units { % }`
 - **THEN** the clause SHALL be an error that offers `%=0.01` and `%=1`
 - **AND** `percent { value: float64 } units { % }` in a union SHALL be accepted
+
+#### Scenario: A case and its field disagree
+- **WHEN** a case is `relative { fraction: Rate } units { % }` and `Rate` has `units { %=0.01 }`
+- **THEN** the clause SHALL be an error, since `50%` would be 50 at the union and 0.5 at the field
 
 #### Scenario: A field named units
 - **WHEN** a record or a union case declares a field `units: GradientUnits`
@@ -118,18 +125,22 @@ result.
 Beside `*` and `/`, `n%` SHALL be the fraction n divided by 100, whatever units the other operand's
 type declares, and any other suffix SHALL be an error. In a chain of `+` and `-`
 that is such an operand, `n%` SHALL be the same fraction when every other operand is a numeric literal or
-a percentage. This SHALL reach through the forms that a site's type reaches through.
+a percentage. This SHALL reach through the forms that a site's type reaches through. An operand that is
+such a form with a value whose type declares units, as `discount ?? 20%` can be, SHALL instead read its
+suffixes by those units.
 
-Where a site's type gives `%` another meaning, a percentage SHALL NOT scale: in the arithmetic written
-there, through those forms and nested operators, a percentage read as the fraction SHALL be an error
+Where a site's type gives `%` another meaning, a percentage SHALL NOT be read as hundredths: in the
+arithmetic written there, through those forms and nested operators, each such percentage, whether it scales
+or is added to a fraction, SHALL be an error
 that says how to write the number. Such a type is a union with a case that lists `%`, a numeric type that
-lists `%` with a factor other than 0.01, or the type of the field of a case that lists `%`. An
+lists `%` with a factor other than 0.01, or the type of the field of a case that lists `%`. A case that
+lists `%=0.01` gives it no other meaning at its field, nor at its union when it is the implicit case. An
 argument of a call and a value read by name SHALL be judged at their own sites only.
 
 In `+`, `-` and the remainder, a suffixed literal SHALL take the units of the other operand. In a
 chain of `+` and `-`, parentheses included, every suffixed operand SHALL take the units of the first
 operand, from the left, whose type declares any, or, when none does, those of the type the whole
-chain's site expects. In an ordering or equality comparison it SHALL take the type of the other side,
+chain's site expects. An operand that is `if`, match, `??` or another of the forms counts by the values in it. In an ordering or equality comparison it SHALL take the type of the other side,
 which for equality MAY be a union. A type's units SHALL apply there as at a site: a suffix that they do not
 list is an error, `%` included, and where there are no units at all every suffix is an error.
 
@@ -148,6 +159,22 @@ Beside a string in `+`, a suffixed literal SHALL be an error that suggests writi
 - **WHEN** `part` is a `float64` and a file writes `{part * 100%}` at a type with `units { %=2.55 }`, or `<Length.percent value={part * 100%} />` where that case lists `%`
 - **THEN** each SHALL be an error
 - **AND** `{part * 50%}` SHALL be accepted at `float64`, at a type with `units { px }` and at one with `units { %=0.01 }`
+
+#### Scenario: Adding to a fraction where a percentage means something else
+- **WHEN** `half` is 0.5 at a type with `units { %=0.01 }` and a file writes `width={half + 10%}` at a union with a case that lists `%`, or `{half + 10%}` at a type with `units { %=2.55 }`
+- **THEN** each SHALL be an error
+
+#### Scenario: A default beside an operator
+- **WHEN** `discount?` has a type with `units { %=0.01 }` and `channel?` one with `units { %=2.55 }`
+- **THEN** in `{price * (1 - (discount ?? 20%))}` the literal SHALL be 0.2, and in `{2 * (channel ?? 20%)}` it SHALL be 51
+
+#### Scenario: A negated sum
+- **WHEN** `price` is 50 at `float64`
+- **THEN** `{price * -(1 - 20%)}` SHALL be -40
+
+#### Scenario: A sum of written numbers with no type
+- **WHEN** a file writes `let keep = {1 - 20%}`
+- **THEN** the error SHALL ask for a type and offer `0.2`
 
 #### Scenario: A sum with units inside a product
 - **WHEN** `channel` is 200 at a type with `units { %=2.55 }`

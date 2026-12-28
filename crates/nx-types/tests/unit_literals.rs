@@ -125,6 +125,8 @@ fn spelled(module: &nx_hir::LoweredModule, expr: nx_hir::ExprId) -> String {
                 spelled(module, *right)
             )
         }
+        Expr::Member { base, member, .. } => format!("{}.{member}", spelled(module, *base)),
+        Expr::UnaryOp { op, expr, .. } => format!("({op:?} {})", spelled(module, *expr)),
         Expr::For { body, .. } => format!("for({})", spelled(module, *body)),
         Expr::ConstraintCheck { expr, .. } => format!("check({})", spelled(module, *expr)),
         Expr::Widen { expr, .. } => format!("widen({})", spelled(module, *expr)),
@@ -252,6 +254,17 @@ fn a_units_clause_needs_a_place_for_one_number() {
     );
     assert!(message.contains("'a'"), "{message}");
 
+    // One unit can't store two numbers, whichever way the case is written.
+    let rate = "type Rate = float64 units { %=0.01 }\n";
+    let message = reported(
+        &format!("{rate}type T = | a {{ x: Rate }} units {{ % }}"),
+        "invalid-units",
+        "%",
+    );
+    assert!(message.contains("`%=0.01`"), "{message}");
+    let same = format!("{rate}type T = | a {{ x: Rate }} units {{ %=0.01  rate }}\nlet x: T = 50%");
+    assert!(diagnostics(&same).is_empty(), "{:#?}", diagnostics(&same));
+
     for target in ["string", "float64+", "{ x: int }"] {
         let source = format!("type T = {target} units {{ px }}");
         if target.starts_with('{') {
@@ -363,7 +376,10 @@ fn a_type_without_units_takes_no_suffix() {
     ] {
         let message = reported(&format!("let x: {ty} = 50%"), "unknown-unit", "50%");
         assert!(message.contains("write `0.5`"), "{message}");
-        assert!(message.contains("float64 units { %=0.01 }"), "{message}");
+        // The alias has the width of the type it takes the place of.
+        let base = &ty[..7];
+        let alias = format!("type Fraction = {base} units {{ %=0.01 }}");
+        assert!(message.contains(&alias), "{message}");
     }
     reported("let x: float64 = 12px", "unknown-unit", "12px");
     for suffix in ["%", "px"] {
@@ -378,6 +394,8 @@ fn the_number_of_a_percentage_case_takes_no_percentage() {
     for source in [
         "let x = <Length.percent value=50% />",
         "let c = true\nlet x = <Length.percent value={if c { 50% } else { 2 }} />",
+        "let x = <Length.percent value={100.0 - 50%} />",
+        "let part: float64 = 5\nlet x = <Length.percent value={part + 50%} />",
     ] {
         let message = reported(&format!("{LENGTH}{source}"), "unknown-unit", "50%");
         assert!(message.contains("as `50`"), "{message}");
@@ -571,9 +589,99 @@ fn a_sum_of_written_numbers_scales_in_a_product() {
 }
 
 #[test]
+fn a_form_takes_the_units_of_a_value_in_it() {
+    let base = "type Rate = float64 units { %=0.01 }\ntype Channel = float64 units { %=2.55 }\ntype Sale = { price: float64  discount?: Rate  channel?: Channel  plain?: float64 }\nlet sale: Sale = <Sale price=50 />\nlet half: Rate = 50%\nlet channel: Channel = 200\nlet member: boolean = true\n";
+    for (written, expected) in [
+        (
+            "{sale.price * (1 - (sale.discount ?? 20%))}",
+            "(sale.price Mul (1.0 Sub (sale.discount ?? 0.2)))",
+        ),
+        (
+            "{(sale.discount ?? 20%) + 1}",
+            "((sale.discount ?? 0.2) Add 1.0)",
+        ),
+        (
+            "{2.0 * (sale.channel ?? 20%)}",
+            "(2.0 Mul (sale.channel ?? 51.0))",
+        ),
+        (
+            "{2.0 * if member { channel } else { 20% }}",
+            "(2.0 Mul if(channel 51.0))",
+        ),
+        (
+            "{(sale.channel ?? 20%) + half}",
+            "((sale.channel ?? 51.0) Add half)",
+        ),
+        // No value in it declares units, so it is a factor.
+        (
+            "{2.0 * (sale.plain ?? 20%)}",
+            "(2.0 Mul (sale.plain ?? 0.2))",
+        ),
+    ] {
+        assert_value(&format!("{base}let x: float64 = {written}"), expected);
+    }
+    assert_value(
+        &format!("{base}let x: boolean = {{(sale.discount ?? 20%) > 0.5}}"),
+        "((sale.discount ?? 0.2) Gt 0.5)",
+    );
+}
+
+#[test]
+fn a_negated_sum_is_read_as_the_sum() {
+    let base = "type Channel = float64 units { %=2.55 }\ntype Rate32 = float32 units { %=0.01 }\nlet price: float64 = 50\n";
+    assert_value(
+        &format!("{base}let x: float64 = {{price * -(1 - 20%)}}"),
+        "(price Mul (Neg (1.0 Sub 0.2)))",
+    );
+    assert_value(
+        &format!("{base}let x: Channel = {{-(10% + 20%)}}"),
+        "(Neg (25.5 Add 51.0))",
+    );
+    for source in [
+        "let x: Rate32 = {-(10% + 20%)}",
+        "let x: float64 = {-(price - 20.0)}",
+    ] {
+        let found = diagnostics(&format!("{base}{source}"));
+        assert!(found.is_empty(), "`{source}`: {found:#?}");
+    }
+    let source = format!("{base}{LENGTH}let x: Length = {{-(1 - 20%)}}");
+    reported(&source, "unit-literal-without-type", "20%");
+    let source = format!("{base}let x: Channel = {{-(price * 20%)}}");
+    reported(&source, "unit-literal-type-mismatch", "20%");
+    let source = format!("{base}let x = {{!(1 - 20%)}}");
+    reported(&source, "unit-literal-without-type", "20%");
+}
+
+#[test]
+fn a_case_whose_percentage_is_hundredths_takes_one_that_scales() {
+    let base = "type Size = | auto | implicit relative { fraction: float64 } units { %=0.01 }\ntype Other = | implicit px { value: float64 } | relative { fraction: float64 } units { %=0.01 }\nlet part: float64 = 0.25\n";
+    for value in [
+        "let x: Size = {part * 50%}",
+        "let x = <Size.relative fraction={part * 50%} />",
+        "let x: Size = 50%",
+    ] {
+        let found = diagnostics(&format!("{base}{value}"));
+        assert!(found.is_empty(), "`{value}`: {found:#?}");
+    }
+    let message = reported(
+        &format!("{base}let x: Other = {{part * 50%}}"),
+        "unit-literal-type-mismatch",
+        "50%",
+    );
+    assert!(message.contains("`Other.relative`"), "{message}");
+    // The number offered is what the case stores.
+    let message = reported(
+        &format!("{base}let x = <Size.relative fraction=50% />"),
+        "unknown-unit",
+        "50%",
+    );
+    assert!(message.contains("as `0.5`"), "{message}");
+}
+
+#[test]
 fn a_percentage_does_not_scale_where_it_means_something_else() {
     let base = format!(
-        "{LENGTH}{PX}type Channel = float64 units {{ %=2.55 }}\ntype Percent = float64 units {{ %=1 }}\ntype Rate = float64 units {{ %=0.01 }}\nlet part: float64 = 0.25\nlet c: boolean = true\nlet f(rate: Rate): float64 = {{ rate }}\n"
+        "{LENGTH}{PX}type Width = | implicit px {{ value: float64 }} | percent {{ value: float64 }} units {{ % }}\ntype Channel = float64 units {{ %=2.55 }}\ntype Percent = float64 units {{ %=1 }}\ntype Rate = float64 units {{ %=0.01 }}\nlet part: float64 = 0.25\nlet rate: Rate = 0.5\nlet c: boolean = true\nlet f(rate: Rate): float64 = {{ rate }}\n"
     );
     let scaled = |ty: &str, written: &str| format!("{base}let x: {ty} = {{{written}}}");
     for (source, meaning) in [
@@ -592,6 +700,13 @@ fn a_percentage_does_not_scale_where_it_means_something_else() {
         ),
         (
             format!("{base}let x = <Length.percent value={{part * 50%}} />"),
+            "itself a percentage",
+        ),
+        // A sum with a fraction could be meant as either in the same way.
+        (scaled("Channel", "rate + 50%"), "100% is 255"),
+        (scaled("Width", "rate + 50%"), "`%` is a `Width.percent`"),
+        (
+            format!("{base}let x = <Length.percent value={{rate + 50%}} />"),
             "itself a percentage",
         ),
     ] {
@@ -652,10 +767,16 @@ fn a_sum_takes_the_units_of_its_first_operand_that_has_any() {
     );
     let message = reported(&format!("{base}let x = {{n + 1s}}"), "unknown-unit", "1s");
     assert!(message.contains("`float64` declares no units"), "{message}");
-    for written in ["n + 10%", "n * 2.0 - 10%", "1 - 10%"] {
+    for written in ["n + 10%", "n * 2.0 - 10%", "1 - n - 10%"] {
         let source = format!("{base}let x: float64 = {{{written}}}");
         let message = reported(&source, "unknown-unit", "10%");
         assert!(message.contains("`float64` lists no `%`"), "{message}");
+        assert!(message.contains("write `0.1`"), "{message}");
+    }
+    // Written numbers alone say nothing about a percentage.
+    for written in ["1 - 10%", "1.0 - 10%"] {
+        let source = format!("let x = {{{written}}}");
+        let message = reported(&source, "unit-literal-without-type", "10%");
         assert!(message.contains("write `0.1`"), "{message}");
     }
     let found = diagnostics("let x = {1s + 50%}");
